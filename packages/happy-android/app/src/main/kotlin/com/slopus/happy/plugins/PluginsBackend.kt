@@ -384,14 +384,24 @@ class ClusterPlugins(
                 presentedName = json["presentation"].obj?.get("name").str?.takeIf { it.isNotEmpty() },
                 ownerUserId = json["ownerUserId"].str?.takeIf { it.isNotEmpty() },
                 enabled = json["enabled"].bool != false,
+                connectedTo = connectedTo(json),
+                connectedBy = json["connectedBy"].obj?.let { by ->
+                    Connector(by["userId"].str?.takeIf { it.isNotEmpty() } ?: return@let null, by["name"].str?.takeIf { it.isNotEmpty() } ?: return@let null)
+                },
             )
         }
+
+        private fun connectedTo(json: JsonObject): List<String> = json["connectedTo"].arr.orEmpty().mapNotNull { it.str?.takeIf(String::isNotEmpty) }
 
         fun memberInstallation(json: JsonObject): MemberInstallation? = MemberInstallation(
             pluginKey = json["plugin"].str?.takeIf { it.isNotEmpty() } ?: return null,
             userId = json["userId"].str?.takeIf { it.isNotEmpty() } ?: return null,
             name = json["name"].str?.takeIf { it.isNotEmpty() },
             status = if (json["status"].str == "active") InstallationStatus.Active else InstallationStatus.NeedsSetup,
+            enabled = json["enabled"].bool != false,
+            label = json["label"].str?.takeIf { it.isNotEmpty() },
+            presentedName = json["presentation"].obj?.get("name").str?.takeIf { it.isNotEmpty() },
+            connectedTo = connectedTo(json),
         )
 
         /** A refusal as a [PluginsException]; an unreachable server or a garbled answer is [PluginRefusal.Failed]. */

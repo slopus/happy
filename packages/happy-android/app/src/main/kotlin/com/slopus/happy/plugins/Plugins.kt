@@ -150,18 +150,29 @@ data class PluginInstallation(
     val ownerUserId: String? = null,
     /** Switched off, no agent gets its tools. */
     val enabled: Boolean = true,
+    /** The accounts and servers it is connected to, such as `mcp.example.com`. */
+    val connectedTo: List<String> = emptyList(),
+    /** Who connected it, or installed it while it has no connection. */
+    val connectedBy: Connector? = null,
 ) {
     /** The reader's own, rather than the team's. */
     val own: Boolean get() = ownerUserId != null
 
     /** What it is connected to, as that service names itself, else its plugin's name. */
     val connectedName: String get() = presentedName ?: name
+
+    /** What it leads with in a list: until it is connected, its label says the most. */
+    val integrationName: String get() = presentedName ?: label.takeIf { status != InstallationStatus.Active } ?: name
 }
 
+/** A member who connected an installation. */
+@Immutable
+data class Connector(val userId: String, val name: String)
+
 /**
- * That a member has a private installation of a plugin, which the server
- * tells people who manage plugins: who and its status, never its ID, label
- * or what it is connected to.
+ * A member's private installation of a plugin, which the server tells people
+ * who manage plugins: whose it is and what it is connected to, never its
+ * secret, nor its ID, as only its owner opens or changes it.
  */
 @Immutable
 data class MemberInstallation(
@@ -170,11 +181,20 @@ data class MemberInstallation(
     /** Null for someone whose profile is gone. */
     val name: String?,
     val status: InstallationStatus,
+    val enabled: Boolean = true,
+    val label: String? = null,
+    /** What the service it is connected to calls itself. */
+    val presentedName: String? = null,
+    val connectedTo: List<String> = emptyList(),
 )
 
-/** A plugin's installations as its page groups them: the team's, then people's own, the reader's first and the others by name. */
+/** One person's own installations of a plugin. */
 @Immutable
-data class InstallationGroups(val team: List<PluginInstallation>, val mine: List<PluginInstallation>, val others: List<MemberInstallation>)
+data class MemberGroup(val userId: String, val name: String?, val installations: List<MemberInstallation>)
+
+/** A plugin's installations as its page groups them: the team's, the reader's own, then each other person's, by name. */
+@Immutable
+data class InstallationGroups(val team: List<PluginInstallation>, val mine: List<PluginInstallation>, val others: List<MemberGroup>)
 
 /** An account an installation signed in to, which disconnect may remove alone. */
 @Immutable
@@ -198,6 +218,8 @@ data class PluginsSnapshot(
     fun groupsOf(key: String): InstallationGroups {
         val (mine, team) = installationsOf(key).partition { it.own }
         val others = memberInstallations.filter { it.pluginKey == key }
+            .groupBy { it.userId }
+            .map { (userId, theirs) -> MemberGroup(userId, theirs.first().name, theirs) }
             .sortedWith(compareBy({ it.name == null }, { it.name.orEmpty().lowercase() }, { it.userId }))
         return InstallationGroups(team, mine, others)
     }

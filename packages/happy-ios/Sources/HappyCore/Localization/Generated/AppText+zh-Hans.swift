@@ -4497,17 +4497,18 @@ extension SimplifiedChineseText {
     public func native_plugins_installedCount(count: Int) -> String {
         Plural.chinese(count, other: "已安装 \(TextNumber.format(count, "zh-Hans")) 个")
     }
-    public var native_plugins_people: String { "个人" }
     public var native_plugins_someMember: String { "一位团队成员" }
-    public func native_plugins_connectedTo(name: String) -> String {
-        "已连接到：\(name)"
+    public func native_plugins_connectedBy(name: String) -> String {
+        "连接者：\(name)"
+    }
+    public func native_plugins_addedBy(name: String) -> String {
+        "添加者：\(name)"
     }
     public var native_plugins_off: String { "关" }
-    public var native_plugins_private: String { "私密" }
     public var native_plugins_notConnectedYet: String { "尚未连接" }
     public var native_plugins_whoFor: String { "适用对象" }
     public var native_plugins_justForMe: String { "仅供我使用" }
-    public var native_plugins_justForMeSummary: String { "只有你的智能体会使用它，并使用你自己的账户。只有你能设置它。管理插件的人能看到你安装了它，但看不到它连接到了什么。" }
+    public var native_plugins_justForMeSummary: String { "只有你的智能体会使用它，并使用你自己的账户。只有你能设置它。管理插件的人能看到它连接到了什么，但看不到你的登录信息。" }
     public var native_plugins_forTheTeam: String { "供团队使用" }
     public var native_plugins_forTheTeamSummary: String { "每位成员的智能体都会以你登录的账户使用它。只需为所有人设置一次。" }
     public var native_plugins_noteTeam: String { "供整个团队使用，或仅供你使用。" }

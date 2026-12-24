@@ -228,6 +228,15 @@ final class PluginStoreLayoutTests: XCTestCase {
         XCTAssertEqual(people.rows.map(\.frame), [rect(0, 117, 393, 77), rect(0, 194, 393, 56)])
         XCTAssertEqual(people.rows[0].separator, rect(68, 76.5, 325, 0.5))
         assertSize(layout.size, CGSize(width: 393, height: 250))
+        XCTAssertNil(people.face)
+
+        // A person's face leads their group's heading, centred on it.
+        let person = PluginInstallationsLayout(width: 393, groups: [
+            .init(heading: fixed(80, 18), hasFace: true, rows: [.init(name: fixed(60, 20), detail: nil, status: fixed(40, 16))]),
+        ], hairline: 0.5).groups[0]
+        XCTAssertEqual(person.face, rect(20, 0, 22, 22))
+        XCTAssertEqual(person.heading, rect(50, 2, 323, 18))
+        XCTAssertEqual(person.rows[0].frame.minY, 24)
     }
 
     func testInformationPutsLabelsLeftAndValuesRight() {

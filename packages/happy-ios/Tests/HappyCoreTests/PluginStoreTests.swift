@@ -174,24 +174,39 @@ final class PluginStoreTests: XCTestCase {
     func testInstallationsSayWhoseTheyAreAndWhatTheyAreConnectedTo() throws {
         let read = try JSONDecoder().decode([PluginInstallation].self, from: Data(#"""
         [{"id":"a","plugin":"mcp","pluginName":"Remote MCP","ordinal":1,"label":"Peec AI","status":"active","available":true,"presentation":{"name":"AppTweak"},"ownerUserId":"me"},
-         {"id":"b","plugin":"mcp","pluginName":"Remote MCP","ordinal":2,"label":null,"status":"active","available":true,"presentation":{"name":"Peec AI MCP"},"ownerUserId":null,"enabled":false},
-         {"id":"c","plugin":"mcp","pluginName":"Remote MCP","ordinal":3,"label":null,"status":"not_configured","available":true,"ownerUserId":"me"}]
+         {"id":"b","plugin":"mcp","pluginName":"Remote MCP","ordinal":2,"label":null,"status":"active","available":true,"presentation":{"name":"Peec AI MCP"},"ownerUserId":null,"enabled":false,"connectedTo":["mcp.peec.ai"],"connectedBy":{"userId":"me","name":"Kai"}},
+         {"id":"c","plugin":"mcp","pluginName":"Remote MCP","ordinal":3,"label":"Linear","status":"not_configured","available":true,"ownerUserId":"me"}]
         """#.utf8))
         XCTAssertEqual(read.map(\.connectedName), ["AppTweak", "Peec AI MCP", "Remote MCP"])
-        XCTAssertEqual(read.map(\.title), ["AppTweak · Peec AI", "Peec AI MCP", "Remote MCP"])
+        XCTAssertEqual(read.map(\.title), ["AppTweak · Peec AI", "Peec AI MCP", "Remote MCP · Linear"])
+        XCTAssertEqual(read.map(\.integrationName), ["AppTweak", "Peec AI MCP", "Linear"], "its label says the most until it is connected")
+        XCTAssertEqual(read.map(\.connectedTo), [[], ["mcp.peec.ai"], []])
+        XCTAssertEqual(read.map(\.connectedBy), [nil, .init(userId: "me", name: "Kai"), nil])
         XCTAssertEqual(read.map(\.enabled), [true, false, true])
         let others = [PluginMemberInstallation(pluginId: "mcp", userId: "t", name: "Tom"), PluginMemberInstallation(pluginId: "mcp", userId: "x"),
-                      PluginMemberInstallation(pluginId: "mcp", userId: "a", name: "ana"), PluginMemberInstallation(pluginId: "other", userId: "a", name: "ana")]
+                      PluginMemberInstallation(pluginId: "mcp", userId: "a", name: "ana"), PluginMemberInstallation(pluginId: "mcp", userId: "a", name: "ana", status: .notConfigured),
+                      PluginMemberInstallation(pluginId: "other", userId: "a", name: "ana")]
         let plugin = Plugin(id: "mcp", name: "Remote MCP", sharing: .private)
         let catalog = PluginCatalog(plugins: [plugin], installations: read, canManage: true, memberInstallations: others)
         let groups = catalog.installationGroups(of: "mcp")
         XCTAssertEqual(groups.team.map(\.id), ["b"])
         XCTAssertEqual(groups.mine.map(\.id), ["a", "c"])
-        XCTAssertEqual(groups.others.map(\.userId), ["a", "t", "x"], "by name, one without a name last")
-        XCTAssertEqual(catalog.installationCount(of: "mcp"), 6)
+        XCTAssertEqual(groups.others.map(\.userId), ["a", "t", "x"], "a group for each person, by name, one without a name last")
+        XCTAssertEqual(groups.others.map(\.installations.count), [2, 1, 1])
+        XCTAssertEqual(catalog.installationCount(of: "mcp"), 7)
         XCTAssertTrue(catalog.isSetUp("mcp"))
         XCTAssertTrue(catalog.isSetUp("mcp", installationId: "a"))
         XCTAssertFalse(catalog.isSetUp("mcp", installationId: "c"), "another one being ready doesn't make this one so")
+    }
+
+    /// Who manages plugins is told what others' own are connected to; an older server says only that they exist.
+    func testOthersOwnSayWhatTheyAreConnectedTo() throws {
+        let read = try JSONDecoder().decode([PluginMemberInstallation].self, from: Data(#"""
+        [{"plugin":"mcp","userId":"a","name":"Ana","status":"active","enabled":false,"label":"Work","presentation":{"name":"Linear"},"connectedTo":["mcp.linear.app"]},
+         {"plugin":"mcp","userId":"t","name":null,"status":"not_configured"}]
+        """#.utf8))
+        XCTAssertEqual(read, [PluginMemberInstallation(pluginId: "mcp", userId: "a", name: "Ana", enabled: false, label: "Work", presentedName: "Linear", connectedTo: ["mcp.linear.app"]),
+                              PluginMemberInstallation(pluginId: "mcp", userId: "t", status: .notConfigured)])
     }
 
     func testWhoMayInstallAndWhetherItAsksWhose() {

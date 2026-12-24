@@ -95,22 +95,25 @@ class PluginScreensTest {
 
     /** The team's, then people's own: the reader first as "Name (you)", others by name with nothing said of what theirs is connected to. */
     @Test
-    fun severalInstallationsAreGroupedByTeamAndPeople() {
+    fun severalInstallationsAreGroupedByTeamAndPerson() {
         val opened = mutableListOf<String>()
         var installs = 0
         rule.setHappyContent {
             PluginScreen(PluginsState.Loaded(StoreFixtures.several()), "mcp", {}, {}, onInstall = { installs++ }, people = StoreFixtures.people, onInstallation = { opened += it.id })
         }
-        rule.onNodeWithText("6 installed").assertExists()
-        val rows = listOf("i-mcp-1", "i-mcp-2", "i-mcp-3", "i-mcp-4", "u-ada.0", "u-zoe.1")
+        rule.onNodeWithText("7 installed").assertExists()
+        val rows = listOf("i-mcp-1", "i-mcp-2", "i-mcp-3", "i-mcp-4", "u-ada.0", "u-ada.1", "u-zoe.0")
         val tops = rows.map { rule.node(PluginsTags.installation(it)).bounds.top }
         assertEquals(tops.sorted(), tops)
-        val people = rule.onNodeWithText("People").bounds.top
-        assertTrue("the team's first", tops[1] < people && people < tops[2])
-        rule.onAllNodesWithText("Kai Moreno (you)", useUnmergedTree = true).assertCountEquals(2)
-        rule.onNodeWithText("Connected to: Grafana", useUnmergedTree = true).assertExists()
-        rule.onNodeWithText("Peec AI MCP", useUnmergedTree = true).assertExists()
-        rule.onAllNodesWithText("Private", useUnmergedTree = true).assertCountEquals(2)
+        // Each person heads a group of their own, the reader's first.
+        for ((person, first) in listOf("Kai Moreno (you)" to 2, "Ada Lindqvist" to 4, "Zoe Haddad" to 6)) {
+            val heading = rule.onNodeWithText(person, useUnmergedTree = true).bounds.top
+            assertTrue(person, tops[first - 1] < heading && heading < tops[first])
+        }
+        // What it is leads, then who connected it and to where, others' own included.
+        for (text in listOf("Grafana", "Analytics · Connected by Kai Moreno (you)", "mcp.grafana.com", "Connected by Ada Lindqvist", "Issues", "Sentry", "mcp.sentry.dev", "Figma", "Work", "Off")) {
+            rule.onNodeWithText(text, useUnmergedTree = true).assertExists()
+        }
         rule.onAllNodesWithTag(PluginsTags.BANNER, useUnmergedTree = true).assertCountEquals(0)
         for (row in rows) rule.node(PluginsTags.installation(row)).performScrollTo().performClick()
         assertEquals("another member's opens nothing", rows.take(4), opened)
@@ -125,7 +128,7 @@ class PluginScreensTest {
             PluginScreen(PluginsState.Loaded(StoreFixtures.several(canManage = false)), "mcp", {}, {}, people = StoreFixtures.people, onInstallation = { opened += it.id })
         }
         rule.onNodeWithText("4 installed").assertExists()
-        rule.onAllNodesWithText("Private", useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithText("Sentry", useUnmergedTree = true).assertCountEquals(0)
         for (id in listOf("i-mcp-1", "i-mcp-3")) rule.node(PluginsTags.installation(id)).performScrollTo().performClick()
         assertEquals("only their own", listOf("i-mcp-3"), opened)
         button().assertIsEnabled()

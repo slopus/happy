@@ -15,6 +15,7 @@ import com.slopus.happy.plugins.GuideLink
 import com.slopus.happy.plugins.Installability
 import com.slopus.happy.plugins.InstallationStatus
 import com.slopus.happy.plugins.Plugin
+import com.slopus.happy.plugins.Connector
 import com.slopus.happy.plugins.MemberInstallation
 import com.slopus.happy.plugins.PluginAuthMethod
 import com.slopus.happy.plugins.PluginField
@@ -202,14 +203,15 @@ object StoreFixtures {
     const val ME = "u-kai"
     val people = listOf(TeamUser(ME, "Kai Moreno"), TeamUser("u-ada", "Ada Lindqvist")).associateBy(TeamUser::id)
     private val mcpInstallations = listOf(
-        PluginInstallation("i-mcp-1", "mcp", "Remote MCP", 1, "Analytics", InstallationStatus.Active, "server", null, true, presentedName = "Grafana"),
-        PluginInstallation("i-mcp-2", "mcp", "Remote MCP", 2, null, InstallationStatus.Active, "server", null, true, presentedName = "Peec AI MCP"),
-        PluginInstallation("i-mcp-3", "mcp", "Remote MCP", 3, "Issues", InstallationStatus.Active, "server", null, true, presentedName = "Linear", ownerUserId = ME),
+        PluginInstallation("i-mcp-1", "mcp", "Remote MCP", 1, "Analytics", InstallationStatus.Active, "server", null, true, presentedName = "Grafana", connectedTo = listOf("mcp.grafana.com"), connectedBy = Connector(ME, "Kai Moreno")),
+        PluginInstallation("i-mcp-2", "mcp", "Remote MCP", 2, null, InstallationStatus.Active, "server", null, true, presentedName = "Peec AI MCP", connectedTo = listOf("mcp.peec.ai"), connectedBy = Connector("u-ada", "Ada Lindqvist")),
+        PluginInstallation("i-mcp-3", "mcp", "Remote MCP", 3, "Issues", InstallationStatus.Active, "server", null, true, presentedName = "Linear", ownerUserId = ME, connectedTo = listOf("mcp.linear.app")),
         PluginInstallation("i-mcp-4", "mcp", "Remote MCP", 4, null, InstallationStatus.NeedsSetup, null, null, true, ownerUserId = ME),
     )
     val memberInstallations = listOf(
         MemberInstallation("mcp", "u-zoe", "Zoe Haddad", InstallationStatus.NeedsSetup),
-        MemberInstallation("mcp", "u-ada", "Ada Lindqvist", InstallationStatus.Active),
+        MemberInstallation("mcp", "u-ada", "Ada Lindqvist", InstallationStatus.Active, presentedName = "Sentry", connectedTo = listOf("mcp.sentry.dev")),
+        MemberInstallation("mcp", "u-ada", "Ada Lindqvist", InstallationStatus.Active, enabled = false, label = "Work", presentedName = "Figma", connectedTo = listOf("mcp.figma.com")),
     )
 
     /** The store with a plugin installed several times. */

@@ -2668,15 +2668,14 @@
   "native.plugins.installedCount": {
     "other": "已安装 ${count} 个"
   },
-  "native.plugins.people": "个人",
   "native.plugins.someMember": "一位团队成员",
-  "native.plugins.connectedTo": "已连接到：${name}",
+  "native.plugins.connectedBy": "连接者：${name}",
+  "native.plugins.addedBy": "添加者：${name}",
   "native.plugins.off": "关",
-  "native.plugins.private": "私密",
   "native.plugins.notConnectedYet": "尚未连接",
   "native.plugins.whoFor": "适用对象",
   "native.plugins.justForMe": "仅供我使用",
-  "native.plugins.justForMeSummary": "只有你的智能体会使用它，并使用你自己的账户。只有你能设置它。管理插件的人能看到你安装了它，但看不到它连接到了什么。",
+  "native.plugins.justForMeSummary": "只有你的智能体会使用它，并使用你自己的账户。只有你能设置它。管理插件的人能看到它连接到了什么，但看不到你的登录信息。",
   "native.plugins.forTheTeam": "供团队使用",
   "native.plugins.forTheTeamSummary": "每位成员的智能体都会以你登录的账户使用它。只需为所有人设置一次。",
   "native.plugins.noteTeam": "供整个团队使用，或仅供你使用。",

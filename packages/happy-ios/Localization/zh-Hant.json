@@ -2668,15 +2668,14 @@
   "native.plugins.installedCount": {
     "other": "已安裝 ${count} 個"
   },
-  "native.plugins.people": "個人",
   "native.plugins.someMember": "一位團隊成員",
-  "native.plugins.connectedTo": "已連線到：${name}",
+  "native.plugins.connectedBy": "連線者：${name}",
+  "native.plugins.addedBy": "新增者：${name}",
   "native.plugins.off": "關",
-  "native.plugins.private": "私人",
   "native.plugins.notConnectedYet": "尚未連線",
   "native.plugins.whoFor": "適用對象",
   "native.plugins.justForMe": "僅供我使用",
-  "native.plugins.justForMeSummary": "只有你的代理程式會使用它，並使用你自己的帳號。只有你能設定它。管理外掛的人看得到你安裝了它，但看不到它連接到什麼。",
+  "native.plugins.justForMeSummary": "只有你的代理程式會使用它，並使用你自己的帳號。只有你能設定它。管理外掛的人看得到它連接到什麼，但看不到你的登入資訊。",
   "native.plugins.forTheTeam": "供團隊使用",
   "native.plugins.forTheTeamSummary": "每位成員的代理程式都會以你登入的帳號使用它。只需為所有人設定一次。",
   "native.plugins.noteTeam": "供整個團隊使用，或僅供你使用。",

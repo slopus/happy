@@ -158,9 +158,9 @@ class PluginsTest {
             {"id":"mcp","name":"Remote MCP","kind":"integration","sharing":"private","auth":{"required":true,"methods":[]}},
             {"id":"github","name":"GitHub","kind":"integration","sharing":"team_only","auth":{"required":true,"methods":[]}}]}"""
         fun listed(canManage: Boolean, members: String) = """{"canManage":$canManage,"memberInstallations":$members,"installations":[
-            {"id":"i1","plugin":"mcp","pluginName":"Remote MCP","ordinal":1,"label":null,"status":"active","authMethod":"server","presentation":{"name":"Peec AI MCP"},"ownerUserId":null,"enabled":false,"available":true},
+            {"id":"i1","plugin":"mcp","pluginName":"Remote MCP","ordinal":1,"label":null,"status":"active","authMethod":"server","presentation":{"name":"Peec AI MCP"},"ownerUserId":null,"connectedTo":["mcp.peec.ai"],"connectedBy":{"userId":"u1","name":"Ada"},"enabled":false,"available":true},
             {"id":"i2","plugin":"mcp","pluginName":"Remote MCP","ordinal":2,"label":"Peec AI","status":"active","authMethod":"server","presentation":{"name":"AppTweak"},"ownerUserId":"me","enabled":true,"available":true}]}"""
-        val members = """[{"plugin":"mcp","userId":"u2","name":"Zoe","status":"not_configured"},{"plugin":"mcp","userId":"u3","name":null,"status":"active"},{"plugin":"mcp","userId":"u1","name":"Ada","status":"active"}]"""
+        val members = """[{"plugin":"mcp","userId":"u2","name":"Zoe","status":"not_configured"},{"plugin":"mcp","userId":"u3","name":null,"status":"active"},{"plugin":"mcp","userId":"u1","name":"Ada","status":"active","enabled":false,"label":"Work","presentation":{"name":"Linear"},"connectedTo":["mcp.linear.app"]},{"plugin":"mcp","userId":"u1","name":"Ada","status":"not_configured","label":"Notion"}]"""
         fun read(canManage: Boolean, members: String) = runBlocking {
             backend(Server(mapOf("GET /v0/plugins" to listOf(200 to offered), "GET /v0/plugins/installations" to listOf(200 to listed(canManage, members))))).read()!!
         }
@@ -169,8 +169,18 @@ class PluginsTest {
         assertEquals(listOf("i1"), team.map { it.id })
         assertFalse("switched off", team.single().enabled)
         assertEquals("AppTweak", mine.single().connectedName)
-        assertEquals("by name, the nameless last", listOf("u1", "u2", "u3"), others.map { it.userId })
-        assertEquals(5, manager.countOf("mcp"))
+        assertEquals(listOf("mcp.peec.ai"), team.single().connectedTo)
+        assertEquals(Connector("u1", "Ada"), team.single().connectedBy)
+        assertNull("nobody known", mine.single().connectedBy)
+        assertEquals("a group each, by name, the nameless last", listOf("u1", "u2", "u3"), others.map { it.userId })
+        assertEquals(
+            listOf(
+                MemberInstallation("mcp", "u1", "Ada", InstallationStatus.Active, enabled = false, label = "Work", presentedName = "Linear", connectedTo = listOf("mcp.linear.app")),
+                MemberInstallation("mcp", "u1", "Ada", InstallationStatus.NeedsSetup, label = "Notion"),
+            ),
+            others.first().installations,
+        )
+        assertEquals(6, manager.countOf("mcp"))
         val mcp = manager.plugin("mcp")!!
         val github = manager.plugin("github")!!
         assertTrue(manager.asksWhose(mcp))

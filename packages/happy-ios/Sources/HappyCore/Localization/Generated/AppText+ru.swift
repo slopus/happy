@@ -4497,17 +4497,18 @@ extension RussianText {
     public func native_plugins_installedCount(count: Int) -> String {
         Plural.russian(count, one: "Установлен \(TextNumber.format(count, "ru"))", few: "Установлено \(TextNumber.format(count, "ru"))", many: "Установлено \(TextNumber.format(count, "ru"))", other: "Установлено \(TextNumber.format(count, "ru"))")
     }
-    public var native_plugins_people: String { "Люди" }
     public var native_plugins_someMember: String { "Участник команды" }
-    public func native_plugins_connectedTo(name: String) -> String {
-        "Подключено к: \(name)"
+    public func native_plugins_connectedBy(name: String) -> String {
+        "Кто подключил: \(name)"
+    }
+    public func native_plugins_addedBy(name: String) -> String {
+        "Кто добавил: \(name)"
     }
     public var native_plugins_off: String { "Выкл." }
-    public var native_plugins_private: String { "Личный" }
     public var native_plugins_notConnectedYet: String { "Пока не подключено" }
     public var native_plugins_whoFor: String { "Для кого" }
     public var native_plugins_justForMe: String { "Только для меня" }
-    public var native_plugins_justForMeSummary: String { "Им пользуются только ваши агенты, с вашей учётной записью. Настраиваете его только вы. Те, кто управляет плагинами, видят, что он у вас есть, но не к чему он подключён." }
+    public var native_plugins_justForMeSummary: String { "Им пользуются только ваши агенты, с вашей учётной записью. Настраиваете его только вы. Те, кто управляет плагинами, видят, к чему он подключён, но не ваши данные для входа." }
     public var native_plugins_forTheTeam: String { "Для команды" }
     public var native_plugins_forTheTeamSummary: String { "Им пользуются агенты всех участников от имени учётной записи, в которую вы войдёте. Настраивается один раз для всех." }
     public var native_plugins_noteTeam: String { "Для всей команды или только для вас." }

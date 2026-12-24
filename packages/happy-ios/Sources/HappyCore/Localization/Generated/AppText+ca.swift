@@ -4497,17 +4497,18 @@ extension CatalanText {
     public func native_plugins_installedCount(count: Int) -> String {
         Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) instal·lat", many: "\(TextNumber.format(count, "ca")) d’instal·lats", other: "\(TextNumber.format(count, "ca")) instal·lats")
     }
-    public var native_plugins_people: String { "Persones" }
     public var native_plugins_someMember: String { "Un membre de l’equip" }
-    public func native_plugins_connectedTo(name: String) -> String {
-        "Connectat a: \(name)"
+    public func native_plugins_connectedBy(name: String) -> String {
+        "Connectat per \(name)"
+    }
+    public func native_plugins_addedBy(name: String) -> String {
+        "Afegit per \(name)"
     }
     public var native_plugins_off: String { "Desactivat" }
-    public var native_plugins_private: String { "Privat" }
     public var native_plugins_notConnectedYet: String { "Encara no connectat" }
     public var native_plugins_whoFor: String { "Per a qui és" }
     public var native_plugins_justForMe: String { "Només per a mi" }
-    public var native_plugins_justForMeSummary: String { "Només els teus agents l’usen, amb el teu propi compte. Només tu el configures. Qui gestiona els plugins veu que el tens, no a què està connectat." }
+    public var native_plugins_justForMeSummary: String { "Només els teus agents l’usen, amb el teu propi compte. Només tu el configures. Qui gestiona els plugins veu a què està connectat, mai les teves credencials." }
     public var native_plugins_forTheTeam: String { "Per a l’equip" }
     public var native_plugins_forTheTeamSummary: String { "L’usen els agents de tots els membres, que actuen amb el compte amb què iniciïs la sessió. Es configura una vegada, per a tothom." }
     public var native_plugins_noteTeam: String { "Per a tot l’equip o només per a tu." }

@@ -4497,17 +4497,18 @@ extension JapaneseText {
     public func native_plugins_installedCount(count: Int) -> String {
         Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) 件インストール済み")
     }
-    public var native_plugins_people: String { "メンバー個人" }
     public var native_plugins_someMember: String { "チームメンバー" }
-    public func native_plugins_connectedTo(name: String) -> String {
-        "接続先：\(name)"
+    public func native_plugins_connectedBy(name: String) -> String {
+        "接続した人：\(name)"
+    }
+    public func native_plugins_addedBy(name: String) -> String {
+        "追加した人：\(name)"
     }
     public var native_plugins_off: String { "オフ" }
-    public var native_plugins_private: String { "非公開" }
     public var native_plugins_notConnectedYet: String { "未接続" }
     public var native_plugins_whoFor: String { "対象" }
     public var native_plugins_justForMe: String { "自分専用" }
-    public var native_plugins_justForMeSummary: String { "自分のアカウントで、自分のエージェントだけが使います。設定できるのは自分だけです。プラグインの管理者には、持っていることだけが見え、接続先は見えません。" }
+    public var native_plugins_justForMeSummary: String { "自分のアカウントで、自分のエージェントだけが使います。設定できるのは自分だけです。プラグインの管理者には接続先が見えますが、サインイン情報は見えません。" }
     public var native_plugins_forTheTeam: String { "チーム向け" }
     public var native_plugins_forTheTeamSummary: String { "全メンバーのエージェントが、あなたがサインインしたアカウントとして使います。全員分を一度だけ設定します。" }
     public var native_plugins_noteTeam: String { "チーム全体、または自分だけで使えます。" }

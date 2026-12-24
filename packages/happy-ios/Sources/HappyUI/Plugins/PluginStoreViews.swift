@@ -708,35 +708,31 @@ final class PluginInfoView: UIView {
     }
 }
 
-/// Every installation of a plugin (`PluginInstallationsLayout`): whose it
-/// is, what it is connected to and where it stands. A tap on one the
+/// Every installation of a plugin (`PluginInstallationsLayout`), grouped by
+/// whose it is: what it is, who connected it, to where, and where it stands. A tap on one the
 /// person may set up opens its setup.
 final class PluginInstallationsView: UIView {
     enum Tone { case ready, waiting, quiet }
 
     struct Item {
         var id: String
-        var mark: Mark
+        var picture: UIImage?
         var name: String
         var detail: String
         var status: String
         var tone: Tone
         var opened: (() -> Void)?
-
-        enum Mark {
-            case picture(UIImage?)
-            case person(Row.Mark)
-        }
     }
 
     struct Group {
         var heading: String
+        /// Whose it is, for a person's.
+        var face: Row.Mark?
         var items: [Item]
     }
 
     private final class RowView: UIControl {
         let icon = PluginIconView()
-        let face = DetailMarkView()
         let name = UILabel.store(StoreFonts.groupTitle, Palette.text)
         let detail = UILabel.store(StoreFonts.groupDescription, Palette.settingsSecondary, lines: 3)
         let dot = UIView()
@@ -747,13 +743,12 @@ final class PluginInstallationsView: UIView {
 
         override init(frame: CGRect) {
             super.init(frame: frame)
-            face.round = true
             dot.layer.cornerRadius = PluginInstallationsLayout.Metrics.dot / 2
             status.textAlignment = .right
             chevron.tintColor = UIColor(Palette.settingsSecondary)
             chevron.contentMode = .center
             separator.backgroundColor = UIColor(Palette.storeHairline)
-            for view in [icon, face, name, detail, dot, status, chevron, separator] as [UIView] {
+            for view in [icon, name, detail, dot, status, chevron, separator] as [UIView] {
                 view.isUserInteractionEnabled = false
                 addSubview(view)
             }
@@ -767,14 +762,8 @@ final class PluginInstallationsView: UIView {
             didSet { backgroundColor = isHighlighted ? UIColor(Palette.rowPressed) : nil }
         }
 
-        func show(_ item: Item, images: Images) {
-            switch item.mark {
-            case .picture(let picture): icon.show(picture, radius: PluginInstallationsLayout.Metrics.markRadius)
-            case .person(let mark):
-                face.images = images
-                face.mark = mark
-            }
-            if case .person = item.mark { icon.isHidden = true; face.isHidden = false } else { icon.isHidden = false; face.isHidden = true }
+        func show(_ item: Item) {
+            icon.show(item.picture, radius: PluginInstallationsLayout.Metrics.markRadius)
             name.text = item.name
             detail.text = item.detail
             detail.isHidden = item.detail.isEmpty
@@ -790,19 +779,27 @@ final class PluginInstallationsView: UIView {
     }
 
     private var headings: [UILabel] = []
+    private var faces: [DetailMarkView] = []
     private var rows: [[RowView]] = []
-    /// What it shows, for the tests: each group's heading with its rows' names.
-    private(set) var shown: [(heading: String, names: [String])] = []
+    /// What it shows, for the tests: each group's heading with its rows' names and details.
+    private(set) var shown: [(heading: String, names: [String], details: [String])] = []
 
     func show(_ groups: [Group], images: Images) {
-        shown = groups.map { ($0.heading, $0.items.map(\.name)) }
+        shown = groups.map { ($0.heading, $0.items.map(\.name), $0.items.map(\.detail)) }
         if rows.map(\.count) != groups.map(\.items.count) {
-            for view in headings as [UIView] + rows.flatMap({ $0 }) { view.removeFromSuperview() }
+            for view in headings as [UIView] + faces + rows.flatMap({ $0 }) { view.removeFromSuperview() }
             headings = groups.map { _ in
                 let label = UILabel.store(StoreFonts.groupCount, Palette.settingsSecondary)
                 label.accessibilityTraits = .header
                 addSubview(label)
                 return label
+            }
+            faces = groups.map { _ in
+                let face = DetailMarkView()
+                face.round = true
+                face.isUserInteractionEnabled = false
+                addSubview(face)
+                return face
             }
             rows = groups.map { group in
                 group.items.map { _ in
@@ -814,14 +811,17 @@ final class PluginInstallationsView: UIView {
         }
         for (index, group) in groups.enumerated() {
             headings[index].text = group.heading
-            for (row, item) in zip(rows[index], group.items) { row.show(item, images: images) }
+            faces[index].images = images
+            faces[index].isHidden = group.face == nil
+            faces[index].mark = group.face ?? .none
+            for (row, item) in zip(rows[index], group.items) { row.show(item) }
         }
         setNeedsLayout()
     }
 
     func layout(width: CGFloat) -> PluginInstallationsLayout {
-        PluginInstallationsLayout(width: width, groups: zip(headings, rows).map { heading, rows in
-            .init(heading: .label(heading), rows: rows.map { .init(name: .label($0.name), detail: $0.detail.isHidden ? nil : .label($0.detail), status: .label($0.status)) })
+        PluginInstallationsLayout(width: width, groups: zip(zip(headings, faces), rows).map { head, rows in
+            .init(heading: .label(head.0), hasFace: !head.1.isHidden, rows: rows.map { .init(name: .label($0.name), detail: $0.detail.isHidden ? nil : .label($0.detail), status: .label($0.status)) })
         }, hairline: 1 / max(1, traitCollection.displayScale))
     }
 
@@ -830,10 +830,10 @@ final class PluginInstallationsView: UIView {
         let layout = layout(width: bounds.width)
         for (index, group) in layout.groups.enumerated() {
             headings[index].frame = group.heading
+            faces[index].frame = group.face ?? .zero
             for (row, laid) in zip(rows[index], group.rows) {
                 row.frame = laid.frame
                 row.icon.frame = laid.mark
-                row.face.frame = laid.mark
                 row.name.frame = laid.name
                 row.detail.frame = laid.detail ?? .zero
                 row.dot.frame = laid.dot

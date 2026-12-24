@@ -4497,17 +4497,18 @@ extension PolishText {
     public func native_plugins_installedCount(count: Int) -> String {
         Plural.polish(count, one: "\(TextNumber.format(count, "pl")) zainstalowana", few: "\(TextNumber.format(count, "pl")) zainstalowane", many: "\(TextNumber.format(count, "pl")) zainstalowanych", other: "\(TextNumber.format(count, "pl")) zainstalowanej")
     }
-    public var native_plugins_people: String { "Osoby" }
     public var native_plugins_someMember: String { "Członek zespołu" }
-    public func native_plugins_connectedTo(name: String) -> String {
-        "Połączono z: \(name)"
+    public func native_plugins_connectedBy(name: String) -> String {
+        "Połączone przez: \(name)"
+    }
+    public func native_plugins_addedBy(name: String) -> String {
+        "Dodane przez: \(name)"
     }
     public var native_plugins_off: String { "Wył." }
-    public var native_plugins_private: String { "Prywatna" }
     public var native_plugins_notConnectedYet: String { "Jeszcze nie połączono" }
     public var native_plugins_whoFor: String { "Dla kogo" }
     public var native_plugins_justForMe: String { "Tylko dla mnie" }
-    public var native_plugins_justForMeSummary: String { "Korzystają z niej tylko Twoi agenci, z Twoim kontem. Konfigurujesz ją tylko Ty. Osoby zarządzające wtyczkami widzą, że ją masz, ale nie z czym jest połączona." }
+    public var native_plugins_justForMeSummary: String { "Korzystają z niej tylko Twoi agenci, z Twoim kontem. Konfigurujesz ją tylko Ty. Osoby zarządzające wtyczkami widzą, z czym jest połączona, ale nigdy Twoich danych logowania." }
     public var native_plugins_forTheTeam: String { "Dla zespołu" }
     public var native_plugins_forTheTeamSummary: String { "Korzystają z niej agenci wszystkich członków, działając na koncie, na które się zalogujesz. Konfiguruje się ją raz, dla wszystkich." }
     public var native_plugins_noteTeam: String { "Dla całego zespołu lub tylko dla Ciebie." }

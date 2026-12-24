@@ -4497,17 +4497,18 @@ extension ItalianText {
     public func native_plugins_installedCount(count: Int) -> String {
         Plural.italian(count, one: "\(TextNumber.format(count, "it")) installato", many: "\(TextNumber.format(count, "it")) di installati", other: "\(TextNumber.format(count, "it")) installati")
     }
-    public var native_plugins_people: String { "Persone" }
     public var native_plugins_someMember: String { "Un membro del team" }
-    public func native_plugins_connectedTo(name: String) -> String {
-        "Connesso a: \(name)"
+    public func native_plugins_connectedBy(name: String) -> String {
+        "Connesso da \(name)"
+    }
+    public func native_plugins_addedBy(name: String) -> String {
+        "Aggiunto da \(name)"
     }
     public var native_plugins_off: String { "Disattivato" }
-    public var native_plugins_private: String { "Privato" }
     public var native_plugins_notConnectedYet: String { "Non ancora collegato" }
     public var native_plugins_whoFor: String { "Per chi è" }
     public var native_plugins_justForMe: String { "Solo per me" }
-    public var native_plugins_justForMeSummary: String { "Lo usano solo i tuoi agenti, con il tuo account. Solo tu lo configuri. Chi gestisce i plugin vede che ce l’hai, non a cosa è connesso." }
+    public var native_plugins_justForMeSummary: String { "Lo usano solo i tuoi agenti, con il tuo account. Solo tu lo configuri. Chi gestisce i plugin vede a cosa è connesso, mai le tue credenziali." }
     public var native_plugins_forTheTeam: String { "Per il team" }
     public var native_plugins_forTheTeamSummary: String { "Lo usano gli agenti di tutti i membri, che agiscono con l’account con cui accedi. Si configura una volta, per tutti." }
     public var native_plugins_noteTeam: String { "Per tutto il team o solo per te." }

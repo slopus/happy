@@ -198,17 +198,28 @@ public struct PluginInstallation: Decodable, Equatable, Sendable, Identifiable {
     public var ownerUserId: String?
     /// Switched off, no agent gets its tools.
     public var enabled: Bool
+    /// The accounts and servers it is connected to, such as `mcp.example.com`.
+    public var connectedTo: [String]
+    /// Who connected it, or installed it while it has no connection.
+    public var connectedBy: Connector?
+
+    public struct Connector: Decodable, Equatable, Sendable {
+        public var userId: String
+        public var name: String
+        public init(userId: String, name: String) { self.userId = userId; self.name = name }
+    }
 
     public init(id: String, pluginId: String, pluginName: String? = nil, ordinal: Int = 1, label: String? = nil, status: Status = .active,
                 authMethod: String? = nil, toolPrefix: String = "", image: PluginImage? = nil, available: Bool = true,
-                presentedName: String? = nil, ownerUserId: String? = nil, enabled: Bool = true) {
+                presentedName: String? = nil, ownerUserId: String? = nil, enabled: Bool = true, connectedTo: [String] = [], connectedBy: Connector? = nil) {
         self.id = id; self.pluginId = pluginId; self.pluginName = pluginName; self.ordinal = ordinal; self.label = label; self.status = status
         self.authMethod = authMethod; self.toolPrefix = toolPrefix; self.image = image; self.available = available
         self.presentedName = presentedName; self.ownerUserId = ownerUserId; self.enabled = enabled
+        self.connectedTo = connectedTo; self.connectedBy = connectedBy
     }
 
-    enum CodingKeys: String, CodingKey { case id, plugin, pluginName, ordinal, label, status, reason, authMethod, toolPrefix, image, available, presentation, ownerUserId, enabled }
-    private struct Presentation: Decodable { var name: String? }
+    enum CodingKeys: String, CodingKey { case id, plugin, pluginName, ordinal, label, status, reason, authMethod, toolPrefix, image, available, presentation, ownerUserId, enabled, connectedTo, connectedBy }
+    struct Presentation: Decodable { var name: String? }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -232,6 +243,8 @@ public struct PluginInstallation: Decodable, Equatable, Sendable, Identifiable {
         presentedName = (try? c.decodeIfPresent(Presentation.self, forKey: .presentation))?.name.flatMap { $0.isEmpty ? nil : $0 }
         ownerUserId = (try? c.decodeIfPresent(String.self, forKey: .ownerUserId)).flatMap { $0.isEmpty ? nil : $0 }
         enabled = (try? c.decodeIfPresent(Bool.self, forKey: .enabled)) ?? true
+        connectedTo = (try? c.decodeIfPresent([String].self, forKey: .connectedTo)) ?? []
+        connectedBy = try? c.decodeIfPresent(Connector.self, forKey: .connectedBy)
     }
 
     /// Signed in with a method, and serving: it has a way out (Sign Out).
@@ -243,6 +256,9 @@ public struct PluginInstallation: Decodable, Equatable, Sendable, Identifiable {
     /// What it is connected to, as that service names itself, else its plugin's name.
     public var connectedName: String { presentedName ?? pluginName ?? pluginId }
 
+    /// What it leads with in a list: until it is connected, its label says the most.
+    public var integrationName: String { presentedName ?? (status == .active ? nil : label) ?? pluginName ?? pluginId }
+
     /// How it is named to people: what it is connected to, with its label when it has one.
     public var title: String {
         let name = connectedName
@@ -251,21 +267,28 @@ public struct PluginInstallation: Decodable, Equatable, Sendable, Identifiable {
     }
 }
 
-/// That a member has a private installation of a plugin, which the server
-/// tells people who manage plugins: who and its status, never its ID,
-/// label or what it is connected to.
+/// A member's private installation of a plugin, which the server tells
+/// people who manage plugins: whose it is and what it is connected to,
+/// never its secret, nor its ID, as only its owner opens or changes it.
 public struct PluginMemberInstallation: Decodable, Equatable, Sendable {
     public var pluginId: String
     public var userId: String
     /// Nil for someone whose profile is gone.
     public var name: String?
     public var status: PluginInstallation.Status
+    public var enabled: Bool
+    public var label: String?
+    /// What the service it is connected to calls itself.
+    public var presentedName: String?
+    public var connectedTo: [String]
 
-    public init(pluginId: String, userId: String, name: String? = nil, status: PluginInstallation.Status = .active) {
-        self.pluginId = pluginId; self.userId = userId; self.name = name; self.status = status
+    public init(pluginId: String, userId: String, name: String? = nil, status: PluginInstallation.Status = .active, enabled: Bool = true,
+                label: String? = nil, presentedName: String? = nil, connectedTo: [String] = []) {
+        self.pluginId = pluginId; self.userId = userId; self.name = name; self.status = status; self.enabled = enabled
+        self.label = label; self.presentedName = presentedName; self.connectedTo = connectedTo
     }
 
-    enum CodingKeys: String, CodingKey { case plugin, userId, name, status }
+    enum CodingKeys: String, CodingKey { case plugin, userId, name, status, enabled, label, presentation, connectedTo }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         pluginId = try c.decode(String.self, forKey: .plugin)
@@ -277,7 +300,19 @@ public struct PluginMemberInstallation: Decodable, Equatable, Sendable {
         case "failed": .failed
         default: .notConfigured
         }
+        enabled = (try? c.decodeIfPresent(Bool.self, forKey: .enabled)) ?? true
+        label = (try? c.decodeIfPresent(String.self, forKey: .label)).flatMap { $0.isEmpty ? nil : $0 }
+        presentedName = (try? c.decodeIfPresent(PluginInstallation.Presentation.self, forKey: .presentation))?.name.flatMap { $0.isEmpty ? nil : $0 }
+        connectedTo = (try? c.decodeIfPresent([String].self, forKey: .connectedTo)) ?? []
     }
+}
+
+/// One person's own installations of a plugin, as its page groups them.
+public struct PluginMemberGroup: Equatable, Sendable {
+    public var userId: String
+    /// Nil for someone whose profile is gone.
+    public var name: String?
+    public var installations: [PluginMemberInstallation]
 }
 
 /// The plugins one server offers and the team's installations of them, as
@@ -310,12 +345,14 @@ public struct PluginCatalog: Equatable, Sendable {
         memberInstallations.filter { $0.pluginId == pluginId }
     }
 
-    /// Its installations as its page groups them: the team's, then
-    /// people's own, the reader's first and the others by name.
-    public func installationGroups(of pluginId: String) -> (team: [PluginInstallation], mine: [PluginInstallation], others: [PluginMemberInstallation]) {
+    /// Its installations as its page groups them: the team's, the
+    /// reader's own, then each other person's, by name.
+    public func installationGroups(of pluginId: String) -> (team: [PluginInstallation], mine: [PluginInstallation], others: [PluginMemberGroup]) {
         let all = installations(of: pluginId)
-        return (all.filter { !$0.isPrivate }, all.filter(\.isPrivate),
-                memberInstallations(of: pluginId).sorted { ($0.name?.lowercased() ?? "\u{10FFFF}", $0.userId) < ($1.name?.lowercased() ?? "\u{10FFFF}", $1.userId) })
+        let others = Dictionary(grouping: memberInstallations(of: pluginId), by: \.userId)
+            .map { PluginMemberGroup(userId: $0.key, name: $0.value.first?.name, installations: $0.value) }
+            .sorted { ($0.name?.lowercased() ?? "\u{10FFFF}", $0.userId) < ($1.name?.lowercased() ?? "\u{10FFFF}", $1.userId) }
+        return (all.filter { !$0.isPrivate }, all.filter(\.isPrivate), others)
     }
 
     /// Every installation of it the person knows of, other members' own included.

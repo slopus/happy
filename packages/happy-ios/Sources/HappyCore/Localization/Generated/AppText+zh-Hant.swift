@@ -4497,17 +4497,18 @@ extension TraditionalChineseText {
     public func native_plugins_installedCount(count: Int) -> String {
         Plural.chinese(count, other: "已安裝 \(TextNumber.format(count, "zh-Hant")) 個")
     }
-    public var native_plugins_people: String { "個人" }
     public var native_plugins_someMember: String { "一位團隊成員" }
-    public func native_plugins_connectedTo(name: String) -> String {
-        "已連線到：\(name)"
+    public func native_plugins_connectedBy(name: String) -> String {
+        "連線者：\(name)"
+    }
+    public func native_plugins_addedBy(name: String) -> String {
+        "新增者：\(name)"
     }
     public var native_plugins_off: String { "關" }
-    public var native_plugins_private: String { "私人" }
     public var native_plugins_notConnectedYet: String { "尚未連線" }
     public var native_plugins_whoFor: String { "適用對象" }
     public var native_plugins_justForMe: String { "僅供我使用" }
-    public var native_plugins_justForMeSummary: String { "只有你的代理程式會使用它，並使用你自己的帳號。只有你能設定它。管理外掛的人看得到你安裝了它，但看不到它連接到什麼。" }
+    public var native_plugins_justForMeSummary: String { "只有你的代理程式會使用它，並使用你自己的帳號。只有你能設定它。管理外掛的人看得到它連接到什麼，但看不到你的登入資訊。" }
     public var native_plugins_forTheTeam: String { "供團隊使用" }
     public var native_plugins_forTheTeamSummary: String { "每位成員的代理程式都會以你登入的帳號使用它。只需為所有人設定一次。" }
     public var native_plugins_noteTeam: String { "供整個團隊使用，或僅供你使用。" }

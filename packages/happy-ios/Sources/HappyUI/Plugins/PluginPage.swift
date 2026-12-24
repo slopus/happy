@@ -114,7 +114,7 @@ final class PluginViewController: UIViewController, AnalyticsPlaced {
     /// The main button's action as shown: for the tests.
     var shownAction: PluginStoreAction? { sections.contains(.header) ? header.button.action : nil }
     /// The installations as shown, each group's heading with its names: for the tests.
-    var shownInstallations: [(heading: String, names: [String])] { sections.contains(.installed) ? installed.shown : [] }
+    var shownInstallations: [(heading: String, names: [String], details: [String])] { sections.contains(.installed) ? installed.shown : [] }
     /// The "…" menu's items as shown: for the tests.
     var shownMoreItems: [String] { header.more.menu?.children.compactMap { ($0 as? UIAction)?.title ?? ($0 as? UIMenu)?.title } ?? [] }
 
@@ -267,24 +267,20 @@ final class PluginViewController: UIViewController, AnalyticsPlaced {
         show(shown)
     }
 
-    /// Every installation the person knows of: the team's by name, then
-    /// people's own, the reader's first as "Name (you)". Who else has one
-    /// is only told to people who manage plugins, and never what it is
-    /// connected to.
+    /// Every installation the person knows of: the team's, then a group for
+    /// each person with their own, the reader's first as "Name (you)". A row
+    /// leads with what the integration is; who connected it is under it, or
+    /// heads the group when it is a person's own.
     private func groups(_ plugin: Plugin, catalog: PluginCatalog, scale: CGFloat) -> [PluginInstallationsView.Group] {
         typealias Text = Strings.Plugins
         typealias Item = PluginInstallationsView.Item
         let (team, mine, others) = catalog.installationGroups(of: pluginId)
         let me = session.home.userId ?? mine.first?.ownerUserId
-        session.viewerPeople.want((mine.compactMap(\.ownerUserId) + others.map(\.userId)))
-        func person(_ id: String, name: String) -> Item.Mark {
-            .person(UserProfileViewController.mark(AgentWire.ProfileUser(id: id, name: name, photo: session.viewerPeople.user(id)?.photo), me: me, myPhoto: session.home.profilePhoto))
-        }
-        func tone(_ status: PluginInstallation.Status, enabled: Bool = true) -> PluginInstallationsView.Tone {
-            !enabled || status == .installing ? .quiet : status == .active ? .ready : .waiting
-        }
-        func connected(_ installation: PluginInstallation) -> String {
-            installation.status == .active ? Text.connectedTo(installation.connectedName) : Text.notConnectedYet
+        session.viewerPeople.want(mine.compactMap(\.ownerUserId) + others.map(\.userId))
+        let myName = me.flatMap { session.viewerPeople.user($0)?.name ?? session.snapshot.references.users[$0] }
+        let picture = art.image(plugin.image, points: PluginInstallationsLayout.Metrics.mark, scale: scale)
+        func face(_ id: String, name: String) -> Row.Mark {
+            UserProfileViewController.mark(AgentWire.ProfileUser(id: id, name: name, photo: session.viewerPeople.user(id)?.photo), me: me, myPhoto: session.home.profilePhoto)
         }
         func opens(_ installation: PluginInstallation) -> (() -> Void)? {
             guard installation.available, catalog.mayChange(installation), !plugin.authMethods.isEmpty || !plugin.toolGroups.isEmpty else { return nil }
@@ -293,24 +289,35 @@ final class PluginViewController: UIViewController, AnalyticsPlaced {
                 self?.presentConfigure(installationId: installation.id)
             }
         }
-        func item(_ installation: PluginInstallation, mark: Item.Mark, name: String, detail: [String?]) -> Item {
-            Item(id: installation.id, mark: mark, name: name, detail: detail.compactMap { $0 }.joined(separator: "\n"),
-                 status: installation.enabled ? Text.status(installation) : Text.off, tone: tone(installation.status, enabled: installation.enabled), opened: opens(installation))
+        func item(_ installation: PluginInstallation, by: String? = nil, opened: (() -> Void)?) -> Item {
+            let name = installation.integrationName
+            let label = installation.label == name ? nil : installation.label
+            let to = installation.connectedTo.joined(separator: ", ")
+            let detail = [[label, by].compactMap { $0 }.joined(separator: " · "), !to.isEmpty ? to : installation.status == .active ? "" : Text.notConnectedYet]
+            let status = installation.status
+            return Item(id: installation.id, picture: picture, name: name, detail: detail.filter { !$0.isEmpty }.joined(separator: "\n"),
+                        status: installation.enabled ? Text.status(installation) : Text.off,
+                        tone: !installation.enabled || status == .installing ? .quiet : status == .active ? .ready : .waiting, opened: opened)
+        }
+        func connector(_ installation: PluginInstallation) -> String? {
+            installation.connectedBy.map { by in
+                let name = by.userId == me ? Strings.Members.yourself(by.name) : by.name
+                return installation.status == .active && !installation.connectedTo.isEmpty ? Text.connectedBy(name) : Text.addedBy(name)
+            }
         }
         var groups: [PluginInstallationsView.Group] = []
         if !team.isEmpty {
-            let picture = art.image(plugin.image, points: PluginInstallationsLayout.Metrics.mark, scale: scale)
-            groups.append(.init(heading: Text.wholeTeam, items: team.map { item($0, mark: .picture(picture), name: $0.label ?? $0.connectedName, detail: [connected($0)]) }))
+            groups.append(.init(heading: Text.wholeTeam, face: nil, items: team.map { item($0, by: connector($0), opened: opens($0)) }))
         }
-        if !mine.isEmpty || !others.isEmpty {
-            let name = me.flatMap { session.viewerPeople.user($0)?.name ?? session.snapshot.references.users[$0] }
-            groups.append(.init(heading: Text.people, items: mine.map { installation in
-                item(installation, mark: person(installation.ownerUserId ?? "", name: name ?? ""), name: name.map(Strings.Members.yourself) ?? Strings.Messaging.you,
-                     detail: [installation.label, connected(installation)])
-            } + others.enumerated().map { index, other in
-                let name = other.name ?? Text.someMember
-                return Item(id: "member-\(other.userId)-\(index)", mark: person(other.userId, name: name), name: name, detail: Text.isPrivate,
-                            status: Text.status(PluginInstallation(id: "", pluginId: other.pluginId, status: other.status)), tone: tone(other.status), opened: nil)
+        if !mine.isEmpty {
+            groups.append(.init(heading: myName.map(Strings.Members.yourself) ?? Strings.Messaging.you, face: face(me ?? "", name: myName ?? ""),
+                                items: mine.map { item($0, opened: opens($0)) }))
+        }
+        for person in others {
+            let name = person.name ?? Text.someMember
+            groups.append(.init(heading: name, face: face(person.userId, name: name), items: person.installations.enumerated().map { index, other in
+                item(PluginInstallation(id: "member-\(other.userId)-\(index)", pluginId: other.pluginId, pluginName: plugin.name, label: other.label, status: other.status,
+                                        presentedName: other.presentedName, enabled: other.enabled, connectedTo: other.connectedTo), opened: nil)
             }))
         }
         return groups

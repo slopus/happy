@@ -4497,17 +4497,18 @@ extension EnglishText {
     public func native_plugins_installedCount(count: Int) -> String {
         Plural.english(count, one: "\(TextNumber.format(count, "en")) installed", other: "\(TextNumber.format(count, "en")) installed")
     }
-    public var native_plugins_people: String { "People" }
     public var native_plugins_someMember: String { "A team member" }
-    public func native_plugins_connectedTo(name: String) -> String {
-        "Connected to: \(name)"
+    public func native_plugins_connectedBy(name: String) -> String {
+        "Connected by \(name)"
+    }
+    public func native_plugins_addedBy(name: String) -> String {
+        "Added by \(name)"
     }
     public var native_plugins_off: String { "Off" }
-    public var native_plugins_private: String { "Private" }
     public var native_plugins_notConnectedYet: String { "Not connected yet" }
     public var native_plugins_whoFor: String { "Who it is for" }
     public var native_plugins_justForMe: String { "Just for me" }
-    public var native_plugins_justForMeSummary: String { "Only your agents use it, with your own account. Only you set it up. People who manage plugins can see that you have it, not what it is connected to." }
+    public var native_plugins_justForMeSummary: String { "Only your agents use it, with your own account. Only you set it up. People who manage plugins can see what it is connected to, never your sign-in." }
     public var native_plugins_forTheTeam: String { "For the team" }
     public var native_plugins_forTheTeamSummary: String { "Every member’s agents use it, all acting as the account you sign in with. It is set up once, for everyone." }
     public var native_plugins_noteTeam: String { "For the whole team, or just for you." }

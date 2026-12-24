@@ -18,17 +18,17 @@ private actor InstallationsCloud: AgentTransport {
       {"id":"mcp","name":"Remote MCP","kind":"integration","sharing":"private","description":"Tools from any MCP server.","version":"1.4.0","tools":[],
        "auth":{"required":true,"methods":[{"id":"server","label":"Remote MCP server","type":"fields","fields":[{"key":"url","label":"Server URL","help":"The address its docs give.","required":true,"secret":false,"multiline":false}]}]}}]}
     """#
-    private static func installation(_ id: String, _ ordinal: Int, label: String?, status: String, connected: String?, owner: String?) -> String {
+    private static func installation(_ id: String, _ ordinal: Int, label: String?, status: String, connected: String?, to: String? = nil, owner: String?) -> String {
         func text(_ value: String?) -> String { value.map { "\"\($0)\"" } ?? "null" }
-        return #"{"id":"\#(id)","plugin":"mcp","pluginName":"Remote MCP","ordinal":\#(ordinal),"label":\#(text(label)),"status":"\#(status)","reason":null,"authMethod":\#(status == "active" ? "\"server\"" : "null"),"toolPrefix":"plugin_mcp_\#(ordinal)_","image":null,"available":true,"enabled":true,"ownerUserId":\#(text(owner)),"presentation":\#(connected.map { "{\"name\":\"\($0)\"}" } ?? "null")}"#
+        return #"{"id":"\#(id)","plugin":"mcp","pluginName":"Remote MCP","ordinal":\#(ordinal),"label":\#(text(label)),"status":"\#(status)","reason":null,"authMethod":\#(status == "active" ? "\"server\"" : "null"),"toolPrefix":"plugin_mcp_\#(ordinal)_","image":null,"available":true,"enabled":true,"ownerUserId":\#(text(owner)),"presentation":\#(connected.map { "{\"name\":\"\($0)\"}" } ?? "null"),"connectedTo":[\#(to.map { "\"\($0)\"" } ?? "")],"connectedBy":\#(owner == nil && ordinal == 2 ? "{\"userId\":\"ada\",\"name\":\"Ada Lindqvist\"}" : "{\"userId\":\"me\",\"name\":\"Kai Moreno\"}")}"#
     }
     static let installations = [
-        installation("t1", 1, label: "Analytics", status: "active", connected: "Grafana", owner: nil),
-        installation("t2", 2, label: nil, status: "active", connected: "Peec AI MCP", owner: nil),
-        installation("m1", 3, label: "Issues", status: "active", connected: "Linear", owner: "me"),
+        installation("t1", 1, label: "Analytics", status: "active", connected: "Grafana", to: "mcp.grafana.com", owner: nil),
+        installation("t2", 2, label: nil, status: "active", connected: "Peec AI MCP", to: "mcp.peec.ai", owner: nil),
+        installation("m1", 3, label: "Issues", status: "active", connected: "Linear", to: "mcp.linear.app", owner: "me"),
         installation("m2", 4, label: nil, status: "not_configured", connected: nil, owner: "me"),
     ].joined(separator: ",")
-    static let members = #"[{"plugin":"mcp","userId":"zoe","name":"Zoe Haddad","status":"not_configured"},{"plugin":"mcp","userId":"ada","name":"Ada Lindqvist","status":"active"}]"#
+    static let members = #"[{"plugin":"mcp","userId":"zoe","name":"Zoe Haddad","status":"not_configured"},{"plugin":"mcp","userId":"ada","name":"Ada Lindqvist","status":"active","enabled":true,"label":null,"presentation":{"name":"Sentry"},"connectedTo":["mcp.sentry.dev"]},{"plugin":"mcp","userId":"ada","name":"Ada Lindqvist","status":"active","enabled":false,"label":"Work","presentation":{"name":"Figma"},"connectedTo":["mcp.figma.com"]}]"#
 
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
         func ok(_ text: String) -> HTTP1Response { HTTP1Response(status: 200, headers: ["content-type": "application/json"], body: Data(text.utf8)) }
@@ -50,7 +50,7 @@ private actor InstallationsCloud: AgentTransport {
 }
 
 /// A plugin installed several times: the store keeps it and counts it; its
-/// page lists each one, the team's then people's own, the reader first.
+/// page lists each one, the team's then a group for each person, the reader first.
 @MainActor
 final class HostedPluginInstallationsTests: XCTestCase {
     func testSomeoneWhoManagesPluginsSeesEveryInstallation() async throws {
@@ -62,9 +62,11 @@ final class HostedPluginInstallationsTests: XCTestCase {
 
         let page = PluginViewController(session: session, pluginId: "mcp")
         navigation.pushViewController(page, animated: false)
-        try await until("named") { page.shownInstallations.last?.names.first == "Kai Moreno (you)" }
-        XCTAssertEqual(page.shownInstallations.map(\.heading), ["Whole team", "People"])
-        XCTAssertEqual(page.shownInstallations.map(\.names), [["Analytics", "Peec AI MCP"], ["Kai Moreno (you)", "Kai Moreno (you)", "Ada Lindqvist", "Zoe Haddad"]])
+        try await until("named") { page.shownInstallations.contains { $0.heading == "Kai Moreno (you)" } }
+        XCTAssertEqual(page.shownInstallations.map(\.heading), ["Whole team", "Kai Moreno (you)", "Ada Lindqvist", "Zoe Haddad"])
+        XCTAssertEqual(page.shownInstallations.map(\.names), [["Grafana", "Peec AI MCP"], ["Linear", "Remote MCP"], ["Sentry", "Figma"], ["Remote MCP"]])
+        XCTAssertEqual(page.shownInstallations.first?.details, ["Analytics · Connected by Kai Moreno (you)\nmcp.grafana.com", "Connected by Ada Lindqvist\nmcp.peec.ai"])
+        XCTAssertEqual(page.shownInstallations.dropFirst().map(\.details), [["Issues\nmcp.linear.app", "Not connected yet"], ["mcp.sentry.dev", "Work\nmcp.figma.com"], ["Not connected yet"]])
         XCTAssertEqual(page.shownAction, .install, "several: the button installs another")
         shoot(window, "2-page-light")
         window.overrideUserInterfaceStyle = .dark
@@ -83,8 +85,8 @@ final class HostedPluginInstallationsTests: XCTestCase {
         let (session, navigation, window) = try await host(manages: false)
         let page = PluginViewController(session: session, pluginId: "mcp")
         navigation.pushViewController(page, animated: false)
-        try await until("named") { page.shownInstallations.last?.names.first == "Kai Moreno (you)" }
-        XCTAssertEqual(page.shownInstallations.map(\.names), [["Analytics", "Peec AI MCP"], ["Kai Moreno (you)", "Kai Moreno (you)"]])
+        try await until("named") { page.shownInstallations.contains { $0.heading == "Kai Moreno (you)" } }
+        XCTAssertEqual(page.shownInstallations.map(\.names), [["Grafana", "Peec AI MCP"], ["Linear", "Remote MCP"]])
         XCTAssertEqual(page.shownAction, .install, "they may add one of their own")
         shoot(window, "5-page-member")
     }

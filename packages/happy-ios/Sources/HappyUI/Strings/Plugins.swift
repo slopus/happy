@@ -70,12 +70,11 @@ extension Strings {
         static var versionLabel: String { L.native_plugins_versionLabel }
         static var more: String { L.native_plugins_more }
         static func installedCount(_ count: Int) -> String { L.native_plugins_installedCount(count: count) }
-        static var people: String { L.native_plugins_people }
         static var someMember: String { L.native_plugins_someMember }
         static var off: String { L.native_plugins_off }
-        static var isPrivate: String { L.native_plugins_private }
         static var notConnectedYet: String { L.native_plugins_notConnectedYet }
-        static func connectedTo(_ name: String) -> String { L.native_plugins_connectedTo(name: name) }
+        static func connectedBy(_ name: String) -> String { L.native_plugins_connectedBy(name: name) }
+        static func addedBy(_ name: String) -> String { L.native_plugins_addedBy(name: name) }
         static var whoFor: String { L.native_plugins_whoFor }
         static var justForMe: String { L.native_plugins_justForMe }
         static var justForMeSummary: String { L.native_plugins_justForMeSummary }

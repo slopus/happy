@@ -2667,15 +2667,14 @@
   "native.plugins.installedCount": {
     "other": "${count}개 설치됨"
   },
-  "native.plugins.people": "개인",
   "native.plugins.someMember": "팀 멤버",
-  "native.plugins.connectedTo": "연결된 서비스: ${name}",
+  "native.plugins.connectedBy": "연결한 사람: ${name}",
+  "native.plugins.addedBy": "추가한 사람: ${name}",
   "native.plugins.off": "꺼짐",
-  "native.plugins.private": "비공개",
   "native.plugins.notConnectedYet": "아직 연결 안 됨",
   "native.plugins.whoFor": "사용 대상",
   "native.plugins.justForMe": "나만 사용",
-  "native.plugins.justForMeSummary": "내 계정으로 내 에이전트만 사용해요. 나만 설정할 수 있어요. 플러그인 관리자는 내가 설치한 사실만 볼 수 있고, 무엇에 연결됐는지는 볼 수 없어요.",
+  "native.plugins.justForMeSummary": "내 계정으로 내 에이전트만 사용해요. 나만 설정할 수 있어요. 플러그인 관리자는 무엇에 연결됐는지 볼 수 있지만, 내 로그인 정보는 볼 수 없어요.",
   "native.plugins.forTheTeam": "팀용",
   "native.plugins.forTheTeamSummary": "모든 멤버의 에이전트가 내가 로그인한 계정으로 사용해요. 모두를 위해 한 번만 설정하면 돼요.",
   "native.plugins.noteTeam": "팀 전체 또는 나만 사용하도록 설치할 수 있어요.",

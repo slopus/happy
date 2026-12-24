@@ -625,6 +625,9 @@ public struct PluginInstallationsLayout: Equatable, Sendable {
         public static let gap: CGFloat = 12
         public static let padding: CGFloat = 10
         public static let headingGap: CGFloat = 2
+        /// The face heading a person's group.
+        public static let face: CGFloat = 22
+        public static let faceGap: CGFloat = 8
         public static let groupGap: CGFloat = 18
         public static let lineGap: CGFloat = 1
         public static let dot: CGFloat = 7
@@ -643,8 +646,10 @@ public struct PluginInstallationsLayout: Equatable, Sendable {
 
     public struct Group {
         public var heading: Measurable
+        /// Whether a person's face leads the heading.
+        public var hasFace: Bool
         public var rows: [Row]
-        public init(heading: Measurable, rows: [Row]) { self.heading = heading; self.rows = rows }
+        public init(heading: Measurable, hasFace: Bool = false, rows: [Row]) { self.heading = heading; self.hasFace = hasFace; self.rows = rows }
     }
 
     public struct LaidRow: Equatable, Sendable {
@@ -662,6 +667,7 @@ public struct PluginInstallationsLayout: Equatable, Sendable {
 
     public struct LaidGroup: Equatable, Sendable {
         public var heading: CGRect
+        public var face: CGRect?
         public var rows: [LaidRow]
     }
 
@@ -679,9 +685,12 @@ public struct PluginInstallationsLayout: Equatable, Sendable {
         var laid: [LaidGroup] = []
         for (index, group) in groups.enumerated() {
             if index > 0 { y += M.groupGap }
-            let headingSize = group.heading.size(fitting: inner)
-            let heading = CGRect(x: M.margin, y: y, width: inner, height: headingSize.height)
-            y += headingSize.height + M.headingGap
+            let lead = group.hasFace ? M.face + M.faceGap : 0
+            let headingSize = group.heading.size(fitting: max(0, inner - lead))
+            let line = max(headingSize.height, group.hasFace ? M.face : 0)
+            let heading = CGRect(x: M.margin + lead, y: y + ((line - headingSize.height) / 2).rounded(), width: max(0, inner - lead), height: headingSize.height)
+            let face = group.hasFace ? CGRect(x: M.margin, y: y + ((line - M.face) / 2).rounded(), width: M.face, height: M.face) : nil
+            y += line + M.headingGap
             var rows: [LaidRow] = []
             for (at, row) in group.rows.enumerated() {
                 let status = row.status.size(fitting: inner * M.statusShare)
@@ -704,7 +713,7 @@ public struct PluginInstallationsLayout: Equatable, Sendable {
                     separator: at < group.rows.count - 1 ? CGRect(x: textX, y: height - hairline, width: max(0, width - textX), height: hairline) : nil))
                 y += height
             }
-            laid.append(LaidGroup(heading: heading, rows: rows))
+            laid.append(LaidGroup(heading: heading, face: face, rows: rows))
         }
         self.groups = laid
         size = CGSize(width: width, height: y)

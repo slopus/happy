@@ -2668,15 +2668,14 @@
   "native.plugins.installedCount": {
     "other": "${count} 件インストール済み"
   },
-  "native.plugins.people": "メンバー個人",
   "native.plugins.someMember": "チームメンバー",
-  "native.plugins.connectedTo": "接続先：${name}",
+  "native.plugins.connectedBy": "接続した人：${name}",
+  "native.plugins.addedBy": "追加した人：${name}",
   "native.plugins.off": "オフ",
-  "native.plugins.private": "非公開",
   "native.plugins.notConnectedYet": "未接続",
   "native.plugins.whoFor": "対象",
   "native.plugins.justForMe": "自分専用",
-  "native.plugins.justForMeSummary": "自分のアカウントで、自分のエージェントだけが使います。設定できるのは自分だけです。プラグインの管理者には、持っていることだけが見え、接続先は見えません。",
+  "native.plugins.justForMeSummary": "自分のアカウントで、自分のエージェントだけが使います。設定できるのは自分だけです。プラグインの管理者には接続先が見えますが、サインイン情報は見えません。",
   "native.plugins.forTheTeam": "チーム向け",
   "native.plugins.forTheTeamSummary": "全メンバーのエージェントが、あなたがサインインしたアカウントとして使います。全員分を一度だけ設定します。",
   "native.plugins.noteTeam": "チーム全体、または自分だけで使えます。",
