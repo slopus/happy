@@ -4608,6 +4608,7 @@
   "native.messaging.inReplyTo": "In risposta a ${name}: ${words}",
   "native.messaging.forwardedFrom": "Inoltrato da ${name}",
   "native.messaging.forwardedFromIn": "Inoltrato da ${name} in #${channel}",
+  "native.messaging.forwardedFromTask": "Inoltrato da un’attività",
   "native.messaging.forwardMessage": "Inoltra messaggio",
   "native.messaging.searchChats": "Cerca chat",
   "native.messaging.forwardingFrom": "Inoltro da ${name}",

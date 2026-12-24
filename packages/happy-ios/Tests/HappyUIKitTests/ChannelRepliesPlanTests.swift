@@ -112,6 +112,22 @@ final class ChannelRepliesPlanTests: XCTestCase {
         XCTAssertFalse(hidden.hits.contains { if case .openForwarded = $0.action { true } else { false } })
     }
 
+    func testAForwardFromATaskNamesAndOpensItUnlessItIsPrivate() throws {
+        var from = MessagingWire.Message.ForwardedFrom(authorUserId: "olga", agent: .init(agentId: nil, ownerUserId: "olga"), createdAt: 1,
+                                                       task: .init(name: "Fix the login", agentId: "a", messageId: "m"))
+        let open = plan(try XCTUnwrap(items([message("f", seq: 1, text: "news", from: from)])["f"]))
+        let line = try XCTUnwrap(words(open).first { $0.text == "Forwarded from Fix the login" })
+        XCTAssertEqual(tap(open, in: line.frame), .openForwardedTask(agentId: "a", messageId: "m"))
+        let kept = try JSONDecoder().decode(MessagingWire.Message.ForwardedFrom.self, from: JSONEncoder().encode(from))
+        XCTAssertEqual(kept, from)
+
+        let hidden = #"{"authorUserId":"olga","agent":{"agentId":null,"ownerUserId":"olga","name":null},"createdAt":1,"task":{"name":null,"agentId":null,"messageId":null}}"#
+        from = try JSONDecoder().decode(MessagingWire.Message.ForwardedFrom.self, from: Data(hidden.utf8))
+        let shut = plan(try XCTUnwrap(items([message("f", seq: 1, text: "news", from: from)])["f"]))
+        XCTAssertTrue(words(shut).contains { $0.text == "Forwarded from a task" })
+        XCTAssertFalse(shut.hits.contains { if case .openForwardedTask = $0.action { true } else { false } })
+    }
+
     func testLargeForwardSurvivesCacheEncodingAndLaysOutThroughTheLastFile() throws {
         let text = String(repeating: "Annex one ", count: 9999) + "Last words"
         XCTAssertEqual(text.utf16.count, 100_000)

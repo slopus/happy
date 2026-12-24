@@ -4637,6 +4637,7 @@
   "native.messaging.inReplyTo": "En respuesta a ${name}: ${words}",
   "native.messaging.forwardedFrom": "Reenviado de ${name}",
   "native.messaging.forwardedFromIn": "Reenviado de ${name} en #${channel}",
+  "native.messaging.forwardedFromTask": "Reenviado desde una tarea",
   "native.messaging.forwardMessage": "Reenviar mensaje",
   "native.messaging.searchChats": "Buscar chats",
   "native.messaging.forwardingFrom": "Reenviando de ${name}",

@@ -11990,6 +11990,9 @@ public protocol AppText: Sendable {
     /// native.messaging.forwardedFromIn: Forwarded from ${name} in #${channel}
     /// - Note: Over a message forwarded from a public channel. name is a person's name, or “Happy (for Olga)”; channel is the channel's name. Neither can be inflected.
     func native_messaging_forwardedFromIn(name: String, channel: String) -> String
+    /// native.messaging.forwardedFromTask: Forwarded from a task
+    /// - Note: Over a message forwarded from a private task, which is never named.
+    var native_messaging_forwardedFromTask: String { get }
     /// native.messaging.forwardMessage: Forward message
     /// - Note: Title of the sheet that picks the chat a message is forwarded to.
     var native_messaging_forwardMessage: String { get }
@@ -12220,7 +12223,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5315)
+        index.reserveCapacity(5316)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -18220,6 +18223,7 @@ extension TranslationCatalog {
         index["native.messaging.inReplyTo"] = { text, values in text.native_messaging_inReplyTo(name: values.text("name"), words: values.text("words")) }
         index["native.messaging.forwardedFrom"] = { text, values in text.native_messaging_forwardedFrom(name: values.text("name")) }
         index["native.messaging.forwardedFromIn"] = { text, values in text.native_messaging_forwardedFromIn(name: values.text("name"), channel: values.text("channel")) }
+        index["native.messaging.forwardedFromTask"] = { text, _ in text.native_messaging_forwardedFromTask }
         index["native.messaging.forwardMessage"] = { text, _ in text.native_messaging_forwardMessage }
         index["native.messaging.searchChats"] = { text, _ in text.native_messaging_searchChats }
         index["native.messaging.forwardingFrom"] = { text, values in text.native_messaging_forwardingFrom(name: values.text("name")) }

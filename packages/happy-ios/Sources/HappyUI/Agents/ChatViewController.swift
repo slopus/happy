@@ -3966,6 +3966,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             focusIfReady()
         case .openForwarded(let channelId, let messageId):
             openMessage(HappyLink.Message(conversation: .channel(channelId), messageId: messageId), rows: sidebarRows, session: session)
+        case .openForwardedTask(let agentId, let messageId):
+            openMessage(HappyLink.Message(conversation: .agent(agentId), messageId: messageId), rows: sidebarRows, session: session)
         case .toggleDownload(let key):
             // Here already: the ring is gone, so the tap opens it.
             if media.isDownloaded(key) { open(key) } else { media.toggleDownload(key) }

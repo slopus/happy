@@ -4679,6 +4679,7 @@
   "native.messaging.inReplyTo": "W odpowiedzi do: ${name} – ${words}",
   "native.messaging.forwardedFrom": "Przekazano od: ${name}",
   "native.messaging.forwardedFromIn": "Przekazano od: ${name} z #${channel}",
+  "native.messaging.forwardedFromTask": "Przekazano z zadania",
   "native.messaging.forwardMessage": "Przekaż wiadomość",
   "native.messaging.searchChats": "Szukaj czatów",
   "native.messaging.forwardingFrom": "Przekazywanie od: ${name}",

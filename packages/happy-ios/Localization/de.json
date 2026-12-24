@@ -4528,6 +4528,7 @@
   "native.messaging.inReplyTo": "Als Antwort an ${name}: ${words}",
   "native.messaging.forwardedFrom": "Weitergeleitet von ${name}",
   "native.messaging.forwardedFromIn": "Weitergeleitet von ${name} in #${channel}",
+  "native.messaging.forwardedFromTask": "Weitergeleitet aus einer Aufgabe",
   "native.messaging.forwardMessage": "Nachricht weiterleiten",
   "native.messaging.searchChats": "Chats suchen",
   "native.messaging.forwardingFrom": "Weiterleiten von ${name}",

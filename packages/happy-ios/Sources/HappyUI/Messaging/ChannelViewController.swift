@@ -1641,6 +1641,8 @@ extension ChannelViewController: AgentChatTranscriptHost {
             _ = focus(HappyLink.Message(conversation: .channel(channelId), messageId: messageId))
         case .openForwarded(let channelId, let messageId):
             openMessage(HappyLink.Message(conversation: .channel(channelId), messageId: messageId), rows: rows, session: session)
+        case .openForwardedTask(let agentId, let messageId):
+            openMessage(HappyLink.Message(conversation: .agent(agentId), messageId: messageId), rows: rows, session: session)
         default:
             break
         }
