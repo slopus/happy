@@ -1593,9 +1593,6 @@ extension FrenchText {
     public var native_privateTasks_shared: String { "Partagé" }
     public var native_scanner_hint: String { "Dirigez l’appareil photo vers le code QR" }
     public var native_scanner_explanation: String { "Ouvrez Happy sur votre ordinateur." }
-    public var native_scanner_reading: String { "Lecture du H" }
-    public var native_scanner_checking: String { "Vérification du H…" }
-    public var native_scanner_fallback: String { "Impossible de vérifier le H. Scannez le code QR sur votre ordinateur." }
     public var native_shares_share: String { "Partager" }
     public var native_shares_shareLink: String { "Partager le lien" }
     public var native_shares_title: String { "Partager" }

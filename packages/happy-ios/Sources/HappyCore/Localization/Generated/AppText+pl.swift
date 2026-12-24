@@ -1593,9 +1593,6 @@ extension PolishText {
     public var native_privateTasks_shared: String { "Wspólny" }
     public var native_scanner_hint: String { "Skieruj aparat na kod QR" }
     public var native_scanner_explanation: String { "Otwórz Happy na komputerze." }
-    public var native_scanner_reading: String { "Skanowanie litery H" }
-    public var native_scanner_checking: String { "Sprawdzanie litery H…" }
-    public var native_scanner_fallback: String { "Nie udało się zweryfikować litery H. Zeskanuj kod QR na komputerze." }
     public var native_shares_share: String { "Udostępnij" }
     public var native_shares_shareLink: String { "Udostępnij link" }
     public var native_shares_title: String { "Udostępnij" }

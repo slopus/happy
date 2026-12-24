@@ -1593,9 +1593,6 @@ extension CatalanText {
     public var native_privateTasks_shared: String { "Compartit" }
     public var native_scanner_hint: String { "Apunta la càmera al codi QR" }
     public var native_scanner_explanation: String { "Obre el Happy a l’ordinador." }
-    public var native_scanner_reading: String { "Escanejant la H" }
-    public var native_scanner_checking: String { "Verificant la H…" }
-    public var native_scanner_fallback: String { "No s’ha pogut verificar la H. Escaneja el codi QR de l’ordinador." }
     public var native_shares_share: String { "Comparteix" }
     public var native_shares_shareLink: String { "Comparteix l’enllaç" }
     public var native_shares_title: String { "Comparteix" }

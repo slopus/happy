@@ -1593,9 +1593,6 @@ extension RussianText {
     public var native_privateTasks_shared: String { "Общая" }
     public var native_scanner_hint: String { "Наведите камеру на QR-код" }
     public var native_scanner_explanation: String { "Откройте Happy на компьютере." }
-    public var native_scanner_reading: String { "Сканирование буквы H" }
-    public var native_scanner_checking: String { "Проверяем букву H…" }
-    public var native_scanner_fallback: String { "Не удалось проверить букву H. Отсканируйте QR-код на компьютере." }
     public var native_shares_share: String { "Поделиться" }
     public var native_shares_shareLink: String { "Поделиться ссылкой" }
     public var native_shares_title: String { "Поделиться" }

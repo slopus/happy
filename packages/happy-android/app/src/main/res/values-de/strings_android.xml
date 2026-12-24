@@ -30,8 +30,6 @@
     <string name="scan_close">Schließen</string>
     <string name="toast_close">Schließen</string>
     <string name="scan_hint">Richte die Kamera auf den QR-Code</string>
-    <string name="scan_hold_steady">Ruhig halten</string>
-    <string name="scan_h_failed">Das H konnte nicht überprüft werden. Versuche einen neuen Code oder scanne den QR-Code.</string>
     <string name="scan_open_settings">Einstellungen öffnen</string>
     <string name="scan_torch_on">Taschenlampe einschalten</string>
     <string name="scan_torch_off">Taschenlampe ausschalten</string>

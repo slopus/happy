@@ -13,13 +13,8 @@ public struct SignInRequestLink: Equatable, Sendable, CustomStringConvertible {
     public var description: String { "SignInRequestLink(redacted)" }
 
     public init?(_ text: String) {
-        guard text.utf8.count == Self.prefix.utf8.count + 43, text.hasPrefix(Self.prefix) else { return nil }
-        self.init(encodedPublicKey: String(text.dropFirst(Self.prefix.count)))
-    }
-
-    /// The animated H resolves to the same key without constructing a URL.
-    public init?(encodedPublicKey: String) {
-        guard encodedPublicKey.utf8.count == 43, let key = CanonicalBase64URL.decode(encodedPublicKey), key.count == 32 else { return nil }
+        guard text.utf8.count == Self.prefix.utf8.count + 43, text.hasPrefix(Self.prefix),
+              let key = CanonicalBase64URL.decode(String(text.dropFirst(Self.prefix.count))), key.count == 32 else { return nil }
         publicKey = key
     }
 }

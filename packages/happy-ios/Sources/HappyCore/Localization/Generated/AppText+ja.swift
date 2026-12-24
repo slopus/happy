@@ -1593,9 +1593,6 @@ extension JapaneseText {
     public var native_privateTasks_shared: String { "共有" }
     public var native_scanner_hint: String { "カメラを QR コードに向けてください" }
     public var native_scanner_explanation: String { "パソコンで Happy を開いてください。" }
-    public var native_scanner_reading: String { "H をスキャン中" }
-    public var native_scanner_checking: String { "H を確認中…" }
-    public var native_scanner_fallback: String { "H を確認できませんでした。パソコンの QR コードをスキャンしてください。" }
     public var native_shares_share: String { "共有" }
     public var native_shares_shareLink: String { "リンクを共有" }
     public var native_shares_title: String { "共有" }

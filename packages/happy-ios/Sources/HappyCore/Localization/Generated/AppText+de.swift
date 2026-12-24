@@ -1593,9 +1593,6 @@ extension GermanText {
     public var native_privateTasks_shared: String { "Geteilt" }
     public var native_scanner_hint: String { "Richte die Kamera auf den QR-Code" }
     public var native_scanner_explanation: String { "Öffne Happy auf deinem Computer." }
-    public var native_scanner_reading: String { "Das H wird gescannt" }
-    public var native_scanner_checking: String { "Das H wird geprüft…" }
-    public var native_scanner_fallback: String { "Das H konnte nicht verifiziert werden. Scanne den QR-Code auf deinem Computer." }
     public var native_shares_share: String { "Teilen" }
     public var native_shares_shareLink: String { "Link teilen" }
     public var native_shares_title: String { "Teilen" }

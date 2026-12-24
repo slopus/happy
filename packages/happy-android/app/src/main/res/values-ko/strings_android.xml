@@ -33,8 +33,6 @@
     <string name="scan_close">닫기</string>
     <string name="toast_close">닫기</string>
     <string name="scan_hint">카메라를 QR 코드에 맞추세요</string>
-    <string name="scan_hold_steady">움직이지 마세요</string>
-    <string name="scan_h_failed">H를 확인하지 못했습니다. 새 코드를 사용하거나 QR 코드를 스캔하세요.</string>
     <string name="scan_open_settings">설정 열기</string>
     <string name="scan_torch_on">손전등 켜기</string>
     <string name="scan_torch_off">손전등 끄기</string>

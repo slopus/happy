@@ -53,7 +53,7 @@ class OnboardingChatCardsTest {
 
     private val phases = listOf(
         SetupStepCard.Phase.Pending, SetupStepCard.Phase.Working, SetupStepCard.Phase.Waiting, SetupStepCard.Phase.Done("Connected GitHub as sam"),
-        SetupStepCard.Phase.Done("Paired Sam's MacBook Pro (scanned the colorful H from the phone)"), SetupStepCard.Phase.Skipped,
+        SetupStepCard.Phase.Done("Paired Sam's MacBook Pro (scanned the QR code from the phone)"), SetupStepCard.Phase.Skipped,
         SetupStepCard.Phase.Continued,
     )
     // The computer card opens the handoff page, tested below.

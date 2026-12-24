@@ -71,7 +71,6 @@ object QrScannerTags {
     const val CLOSE = "qrScanner.close"
     const val VIEWFINDER = "qrScanner.viewfinder"
     const val HINT = "qrScanner.hint"
-    const val PROGRESS = "qrScanner.progress"
     const val EXPLANATION = "qrScanner.explanation"
     const val TORCH = "qrScanner.torch"
     const val DENIED = "qrScanner.denied"
@@ -120,8 +119,7 @@ object QrScannerSpec {
  * does what back does. Over the camera a 50% black scrim with a square cut
  * out, centred in the window: side min(260, width − 96, height − 48 × 2 −
  * 144), at least 120, its 2 white border rounded 24. The hint (15/20, white
- * 80%) is centred 24 below the square, 32 in from the sides. While an H
- * is in view [PrismProgress] replaces the hint 16 below the square. With a flash,
+ * 80%) is centred 24 below the square, 32 in from the sides. With a flash,
  * a 56 round torch button (white 20%, white 26 bolt, filled while on) sits
  * centred 32 above the navigation bar; in a window wider than tall, where
  * the hint takes the room below, it sits centred 32 in from the end (past
@@ -151,8 +149,6 @@ fun QrScannerScreen(
     serverLabel: String? = null,
     onWay: (ScannerWay) -> Unit = {},
     explanation: String? = null,
-    prismPages: Int = 0,
-    prismFailed: Boolean = false,
     preview: @Composable () -> Unit,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color.Black).testTag(QrScannerTags.CAMERA)) {
@@ -206,22 +202,18 @@ fun QrScannerScreen(
                         .testTag(QrScannerTags.VIEWFINDER)
                         .border(QrScannerSpec.viewfinderStroke, Color.White, RoundedCornerShape(QrScannerSpec.viewfinderRadius)),
                 )
-                if (prismPages in 1..4) {
-                    PrismProgress(prismPages, Modifier.align(Alignment.TopCenter).offset(y = top + side + 16.dp))
-                } else {
-                    Text(
-                        text = stringResource(if (prismFailed) R.string.scan_h_failed else R.string.scan_hint),
-                        style = QrScannerSpec.hint,
-                        color = Color.White.copy(alpha = 0.8f),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .offset(y = top + side + QrScannerSpec.hintGap)
-                            .fillMaxWidth()
-                            .testTag(QrScannerTags.HINT)
-                            .padding(horizontal = QrScannerSpec.hintPadding),
-                    )
-                }
+                Text(
+                    text = stringResource(R.string.scan_hint),
+                    style = QrScannerSpec.hint,
+                    color = Color.White.copy(alpha = 0.8f),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .offset(y = top + side + QrScannerSpec.hintGap)
+                        .fillMaxWidth()
+                        .testTag(QrScannerTags.HINT)
+                        .padding(horizontal = QrScannerSpec.hintPadding),
+                )
                 if (torchOn != null) {
                     RoundIconButton(
                         icon = if (torchOn) Ionicon.Flash else Ionicon.FlashOutline,

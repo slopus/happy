@@ -1593,9 +1593,6 @@ extension TraditionalChineseText {
     public var native_privateTasks_shared: String { "共享" }
     public var native_scanner_hint: String { "將相機對準 QR 碼" }
     public var native_scanner_explanation: String { "在電腦上開啟 Happy。" }
-    public var native_scanner_reading: String { "正在掃描字母 H" }
-    public var native_scanner_checking: String { "正在驗證字母 H…" }
-    public var native_scanner_fallback: String { "無法驗證字母 H。請掃描電腦上的 QR 碼。" }
     public var native_shares_share: String { "共享" }
     public var native_shares_shareLink: String { "共享連結" }
     public var native_shares_title: String { "共享" }

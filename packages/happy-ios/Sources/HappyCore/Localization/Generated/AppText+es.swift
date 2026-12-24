@@ -1593,9 +1593,6 @@ extension SpanishText {
     public var native_privateTasks_shared: String { "Compartido" }
     public var native_scanner_hint: String { "Apunta la cámara al código QR" }
     public var native_scanner_explanation: String { "Abre Happy en tu ordenador." }
-    public var native_scanner_reading: String { "Escaneando la H" }
-    public var native_scanner_checking: String { "Verificando la H…" }
-    public var native_scanner_fallback: String { "No se pudo verificar la H. Escanea el código QR de tu ordenador." }
     public var native_shares_share: String { "Compartir" }
     public var native_shares_shareLink: String { "Compartir enlace" }
     public var native_shares_title: String { "Compartir" }

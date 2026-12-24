@@ -52,14 +52,14 @@ enum HappyScan {
     /// `controller` already shows: UIKit drops a second presentation
     /// without a word, and the scan would never end.
     static func read(from controller: UIViewController, otherWays: [ScannerWay] = [], explanation: String? = nil,
-                     step: AnalyticsEvent.OnboardingStep? = nil, gate: AnalyticsEvent.OnboardingGate? = nil) async -> QRScannerViewController.Reading? {
+                     step: AnalyticsEvent.OnboardingStep? = nil, gate: AnalyticsEvent.OnboardingGate? = nil) async -> String? {
         guard !Task.isCancelled else { return nil }
         let scanner = QRScannerViewController()
         scanner.otherWays = otherWays
         scanner.analyticsStep = step
         scanner.analyticsGate = gate
         scanner.explanation = explanation
-        let reading = await withTaskCancellationHandler {
+        let text = await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 scanner.onFinish = { continuation.resume(returning: $0) }
                 var presenter = controller
@@ -69,7 +69,7 @@ enum HappyScan {
         } onCancel: {
             Task { @MainActor in scanner.cancelRead() }
         }
-        return Task.isCancelled ? nil : reading
+        return Task.isCancelled ? nil : text
     }
 
     /// Reads a code and opens it. `busy` brackets the network work;
@@ -88,11 +88,11 @@ enum HappyScan {
         // in its settings.
         let explanation = intent == .connect ? nil : Strings.Scanner.explanation
         // Adding an account, it is the getting-in step `pair`.
-        guard let reading = await read(from: controller, otherWays: otherWays, explanation: explanation, step: intent == .addAccount ? .pair : nil) else {
+        guard let text = await read(from: controller, otherWays: otherWays, explanation: explanation, step: intent == .addAccount ? .pair : nil) else {
             log.debug("scanner closed without a code")
             return .ended
         }
-        return await open(reading, intent: intent, context: context, on: controller, invite: invite, busy: busy)
+        return await open(text, intent: intent, context: context, on: controller, start: .scan, invite: invite, busy: busy)
     }
 
     /// `scan` with nothing to bracket.
@@ -100,19 +100,6 @@ enum HappyScan {
     static func scan(intent: ScanIntent, context: AppContext, on controller: UIViewController, otherWays: [ScannerWay] = [],
                      invite: (@MainActor (CloudInviteLink) -> Void)? = nil) async -> Result {
         await scan(intent: intent, context: context, on: controller, otherWays: otherWays, invite: invite, busy: { _ in })
-    }
-
-    /// H carries only a computer request. Give it the exact same routing,
-    /// including onboarding's switch prompt, as the QR for that request.
-    @discardableResult
-    static func open(_ reading: QRScannerViewController.Reading, intent: ScanIntent, context: AppContext, on controller: UIViewController,
-                     invite: (@MainActor (CloudInviteLink) -> Void)? = nil, busy: (Bool) -> Void = { _ in }) async -> Result {
-        switch reading {
-        case .text(let text):
-            return await open(text, intent: intent, context: context, on: controller, start: .scan, invite: invite, busy: busy)
-        case .request(let link):
-            return await open(.approveSignIn(link), context: context, on: controller, start: .scan, busy: busy)
-        }
     }
 
     /// `open` with nothing to bracket.
@@ -157,11 +144,7 @@ enum HappyScan {
             NotificationCenter.default.post(name: AppCoordinator.openLinkRequested, object: controller.view.window, userInfo: ["link": trimmed])
             return .happyLink
         }
-        return await open(route(text, intent: intent, context: context), text: text, context: context, on: controller, start: start, busy: busy)
-    }
-
-    private static func open(_ route: ScanRoute, text: String? = nil, context: AppContext, on controller: UIViewController,
-                             start: PairingStart, busy: (Bool) -> Void) async -> Result {
+        let route = route(text, intent: intent, context: context)
         // External links ask before the coordinator clears any presentations.
         if start != .openedLink {
             guard await OnboardingScan.allows(OnboardingScan.destination(route, start: start), from: controller, context: context) else { return .ended }
@@ -186,7 +169,6 @@ enum HappyScan {
             presenter.present(ComputerSignInViewController.flow(link, context: context), animated: true)
             return .signingComputerIn
         case .connectAgent:
-            guard let text else { return .ended }
             PairingFlow.openIfAgentPairing(text, context: context, on: controller, start: start)
             return .pairing
         case .connectComputer(let key):
