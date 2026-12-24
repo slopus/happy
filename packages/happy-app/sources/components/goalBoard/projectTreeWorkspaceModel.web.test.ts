@@ -63,10 +63,12 @@ import {
     buildActiveSessionForest,
     buildChildrenByParent,
     buildGlobalTreeSessions,
+    buildProjectFlatSessions,
     buildTaskTreeSessions,
     classifySessionStatus,
     collectAllWorkspaceFeatures,
     computeFeatureLiveCounts,
+    computeProjectFlatCounts,
     groupActiveWorkspaceProjects,
     resolveActiveWorkspaceFeatures,
     resolveSessionGoalScope,
@@ -952,5 +954,89 @@ describe('projectTreeWorkspaceModel', () => {
         expect(sessionRowMatchesQuery(parentRow, 'code reviewer', childrenByParent)).toBe(true);
         expect(taskMatchesFilter(task, [parentRow], '权限等待', 'attention', false, childrenByParent)).toBe(true);
         expect(taskMatchesFilter(task, [parentRow], '权限等待', 'running', false, childrenByParent)).toBe(false);
+    });
+
+    it('propagates per-project showGoalTree and flattens project/feature/task sessions by recency with specificity dedup', () => {
+        const projects: GoalProject[] = [
+            {
+                projectPath: '/p-flat',
+                title: 'Flat Project',
+                direct: { featurePath: '/p-flat', title: 'Flat Project' },
+                features: [],
+            },
+            {
+                projectPath: '/p-goal',
+                title: 'Goal Project',
+                features: [
+                    { featurePath: '/p-goal/features/f1', title: '子目标一' },
+                ],
+            },
+        ];
+        const library: ProjectLibraryEntry[] = [
+            { machineId: 'm1', kind: 'project', projectPath: '/p-goal', favorite: true, state: 'active', showGoalTree: true },
+            { machineId: 'm1', kind: 'project', projectPath: '/p-flat', favorite: true, state: 'active' },
+        ];
+        const { all, active } = resolveActiveWorkspaceFeatures(projects, library);
+        const scopes = workspaceChatScopes(active, all);
+        const groups = groupActiveWorkspaceProjects(scopes, projects);
+
+        expect(groups.find(g => g.projectPath === '/p-flat')?.showGoalTree).toBe(false);
+        expect(groups.find(g => g.projectPath === '/p-goal')?.showGoalTree).toBe(true);
+
+        const goalGroup = groups.find(g => g.projectPath === '/p-goal')!;
+        const featScope = goalGroup.features[0];
+        const taskA: GoalTask = {
+            id: 't1',
+            code: 'TASK 01',
+            title: '01 · 梳理方案',
+            status: 'running',
+            goal: 'Goal',
+            indexPath: '/p-goal/features/f1/tasks/01/index.md',
+            dependencies: [],
+            expectedDeliverables: [],
+            artifacts: [],
+            execution: { state: 'never' },
+        };
+        const flat = buildProjectFlatSessions(
+            {
+                scope: goalGroup.projectScope,
+                globalRows: [
+                    { sessionId: 's-proj', title: '项目主会话', displayTitle: '项目主会话', directory: '/p-goal', updatedAt: 200, executed: true, status: 'completed' },
+                    { sessionId: 's-shared', title: '重复会话', displayTitle: '重复会话', directory: '/p-goal', updatedAt: 100, executed: false, status: 'history' },
+                ],
+                tasks: [],
+                taskSessionsMap: {},
+            },
+            [
+                {
+                    scope: featScope,
+                    globalRows: [
+                        { sessionId: 's-feat', title: '子目标讨论', displayTitle: '子目标讨论', directory: '/p-goal/features/f1', updatedAt: 300, executed: true, status: 'idle' },
+                    ],
+                    tasks: [taskA],
+                    taskSessionsMap: {
+                        t1: [
+                            { sessionId: 's-shared', title: '任务执行会话', displayTitle: '任务执行会话', directory: '/p-goal/features/f1/tasks/01', updatedAt: 400, executed: true, status: 'running' },
+                        ],
+                    },
+                },
+            ],
+        );
+
+        expect(flat.map(item => item.session.sessionId)).toEqual(['s-shared', 's-feat', 's-proj']);
+        expect(flat[0].task?.id).toBe('t1');
+        expect(flat[0].contextLabel).toBe('01 · 梳理方案');
+        expect(flat[0].session.status).toBe('running');
+        expect(flat[1].task).toBeUndefined();
+        expect(flat[1].contextLabel).toBe('子目标一');
+        expect(flat[2].contextLabel).toBeUndefined();
+
+        const counts = computeProjectFlatCounts(flat, {
+            's-feat': [
+                { id: 'session:child-1', sessionId: 'child-1', title: '待处理子会话', status: 'attention', updatedAt: 500, kind: 'delegated' },
+                { id: 'session:s-shared', sessionId: 's-shared', title: '已去重', status: 'running', updatedAt: 400, kind: 'goalChild' },
+            ],
+        });
+        expect(counts).toEqual({ running: 1, attention: 1, totalSessions: 3 });
     });
 });

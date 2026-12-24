@@ -897,12 +897,14 @@ export function ProjectWorkspaceLibraryModal({
     onClose,
     projects,
     activeProjectPaths,
+    goalTreeProjectPaths,
     archived,
     trashed,
     loadingArchiveState,
     error,
     overlay,
     onToggleProjectVisibility,
+    onToggleProjectGoalTree,
     onSelectProject,
     onCreateProject,
     onOpenArchiveItemMenu,
@@ -917,12 +919,14 @@ export function ProjectWorkspaceLibraryModal({
     onClose: () => void;
     projects: GoalProject[];
     activeProjectPaths: ReadonlySet<string>;
+    goalTreeProjectPaths?: ReadonlySet<string>;
     archived: GoalArchiveEntry[];
     trashed: GoalTrashEntry[];
     loadingArchiveState?: boolean;
     error?: string | null;
     overlay?: React.ReactNode;
     onToggleProjectVisibility: (project: GoalProject, currentlyInWorkspace: boolean) => void;
+    onToggleProjectGoalTree?: (project: GoalProject, currentlyShown: boolean) => void;
     onSelectProject: (project: GoalProject) => void;
     onCreateProject: () => void;
     onOpenArchiveItemMenu: (entry: GoalArchiveEntry, anchor: ActionMenuRect, triggerEl: HTMLElement | null) => void;
@@ -1079,10 +1083,12 @@ export function ProjectWorkspaceLibraryModal({
                                 </Text>
                             </View>
                         ) : filteredProjects.map(project => {
-                            const inWorkspace = activeProjectPaths.has(normalizeArchivePath(project.projectPath));
+                            const normPath = normalizeArchivePath(project.projectPath);
+                            const inWorkspace = activeProjectPaths.has(normPath);
+                            const goalTreeShown = !!goalTreeProjectPaths?.has(normPath);
                             return (
                                 <View key={project.projectPath} style={styles.recordRow} testID={`library-modal-item-${project.projectPath}`}>
-                                    <Ionicons name="briefcase-outline" size={17} color={theme.colors.textLink} />
+                                    <Ionicons name={goalTreeShown ? 'git-branch-outline' : 'briefcase-outline'} size={17} color={theme.colors.textLink} />
                                     <Pressable
                                         accessibilityRole="button"
                                         accessibilityLabel={project.title}
@@ -1094,31 +1100,68 @@ export function ProjectWorkspaceLibraryModal({
                                     >
                                         <Text numberOfLines={1} style={styles.recordTitle}>{project.title}</Text>
                                         <Text numberOfLines={1} style={styles.recordSub}>
-                                            {`${copy.kindProject} · ${inWorkspace ? copy.libraryInWorkspace : copy.libraryRemovedFromWorkspace}`}
+                                            {[
+                                                copy.kindProject,
+                                                inWorkspace ? copy.libraryInWorkspace : copy.libraryRemovedFromWorkspace,
+                                                inWorkspace && goalTreeShown ? copy.goalConfiguredTag : '',
+                                            ].filter(Boolean).join(' · ')}
                                         </Text>
                                     </Pressable>
-                                    <Pressable
-                                        testID={`library-modal-pin-${project.projectPath}`}
-                                        accessibilityRole="button"
-                                        accessibilityLabel={inWorkspace ? copy.unpinFromWorkspace : copy.pinToWorkspace}
-                                        onPress={() => onToggleProjectVisibility(project, inWorkspace)}
-                                        style={({ pressed }) => [
-                                            styles.recordActionBtn,
-                                            inWorkspace
-                                                ? { backgroundColor: theme.colors.surfaceHigh, borderColor: theme.colors.divider, borderWidth: 1 }
-                                                : { backgroundColor: theme.colors.surfaceSelected },
-                                            pressed && { opacity: 0.84 },
-                                        ]}
-                                    >
-                                        <Text
-                                            style={[
-                                                styles.recordActionText,
-                                                { color: inWorkspace ? theme.colors.text : theme.colors.textLink },
+                                    <View style={styles.recordActions}>
+                                        {inWorkspace && !readOnly && onToggleProjectGoalTree && (
+                                            <Pressable
+                                                testID={`library-modal-goal-tree-${project.projectPath}`}
+                                                accessibilityRole="button"
+                                                accessibilityLabel={goalTreeShown ? copy.goalTasksToggleOff : copy.goalTasksToggleOn}
+                                                accessibilityState={{ selected: goalTreeShown }}
+                                                onPress={() => onToggleProjectGoalTree(project, goalTreeShown)}
+                                                style={({ pressed }) => [
+                                                    styles.recordActionBtn,
+                                                    styles.recordGoalBtn,
+                                                    goalTreeShown
+                                                        ? { backgroundColor: theme.colors.surfaceSelected }
+                                                        : { backgroundColor: theme.colors.surfaceHigh, borderColor: theme.colors.divider, borderWidth: 1 },
+                                                    pressed && { opacity: 0.84 },
+                                                ]}
+                                            >
+                                                <Ionicons
+                                                    name="git-branch-outline"
+                                                    size={13}
+                                                    color={goalTreeShown ? theme.colors.textLink : theme.colors.textSecondary}
+                                                />
+                                                <Text
+                                                    style={[
+                                                        styles.recordActionText,
+                                                        { color: goalTreeShown ? theme.colors.textLink : theme.colors.textSecondary },
+                                                    ]}
+                                                >
+                                                    {copy.showGoalTasksShort}
+                                                </Text>
+                                            </Pressable>
+                                        )}
+                                        <Pressable
+                                            testID={`library-modal-pin-${project.projectPath}`}
+                                            accessibilityRole="button"
+                                            accessibilityLabel={inWorkspace ? copy.unpinFromWorkspace : copy.pinToWorkspace}
+                                            onPress={() => onToggleProjectVisibility(project, inWorkspace)}
+                                            style={({ pressed }) => [
+                                                styles.recordActionBtn,
+                                                inWorkspace
+                                                    ? { backgroundColor: theme.colors.surfaceHigh, borderColor: theme.colors.divider, borderWidth: 1 }
+                                                    : { backgroundColor: theme.colors.surfaceSelected },
+                                                pressed && { opacity: 0.84 },
                                             ]}
                                         >
-                                            {inWorkspace ? copy.unpinFromWorkspace : copy.pinToWorkspace}
-                                        </Text>
-                                    </Pressable>
+                                            <Text
+                                                style={[
+                                                    styles.recordActionText,
+                                                    { color: inWorkspace ? theme.colors.text : theme.colors.textLink },
+                                                ]}
+                                            >
+                                                {inWorkspace ? copy.unpinFromWorkspace : copy.pinToWorkspace}
+                                            </Text>
+                                        </Pressable>
+                                    </View>
                                 </View>
                             );
                         })
@@ -1648,12 +1691,22 @@ const styles = StyleSheet.create(theme => ({
         color: theme.colors.textSecondary,
         ...Typography.default(),
     },
+    recordActions: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        flexShrink: 0,
+    },
     recordActionBtn: {
         minHeight: 30,
         paddingHorizontal: 10,
         borderRadius: 7,
         alignItems: 'center',
         justifyContent: 'center',
+    },
+    recordGoalBtn: {
+        flexDirection: 'row',
+        gap: 4,
     },
     recordActionText: {
         fontSize: 12,

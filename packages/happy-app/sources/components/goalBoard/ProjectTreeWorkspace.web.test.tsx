@@ -19,6 +19,8 @@ const mock = vi.hoisted(() => ({
     sessions: {} as Record<string, any>,
     unread: new Set<string>(),
     libraryItems: [] as ProjectLibraryEntry[],
+    libraryRevision: 1,
+    libraryListeners: new Set<() => void>(),
     boardsByFeature: {} as Record<string, ProjectBoardData>,
     taskHistoryByKey: {} as Record<string, GoalTaskSession[]>,
     openReference: vi.fn(),
@@ -50,7 +52,7 @@ vi.mock('react-dom', () => ({
     createPortal: (node: any) => node,
 }));
 vi.mock('react-native', () => ({
-    Platform: { OS: 'web' },
+    Platform: { OS: 'web', select: (map: Record<string, any>) => map.web ?? map.default },
     Modal: ({ visible, children }: any) => (visible ? children : null),
     Pressable: 'Pressable',
     View: 'View',
@@ -176,10 +178,13 @@ vi.mock('@/sync/conversationSession', async (importOriginal) => {
     };
 });
 vi.mock('@/sync/projectLibrary', () => ({
-    getProjectLibraryRevision: () => 1,
+    getProjectLibraryRevision: () => mock.libraryRevision,
     projectLibraryOwner: () => 'owner-1',
     readLibraryItems: () => mock.libraryItems,
-    subscribeProjectLibrary: () => () => {},
+    subscribeProjectLibrary: (listener: () => void) => {
+        mock.libraryListeners.add(listener);
+        return () => { mock.libraryListeners.delete(listener); };
+    },
     updateLibraryItem: (...args: any[]) => mock.updateLibraryItem(...args),
     libraryItemAvailable: () => true,
 }));
@@ -414,6 +419,22 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
         };
         mock.unread = new Set();
         mock.libraryItems = [];
+        mock.libraryRevision = 1;
+        mock.updateLibraryItem.mockImplementation((machineId: string, kind: 'project' | 'feature' | 'file', projectPath: string, patch: Record<string, any>) => {
+            const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '');
+            const idx = mock.libraryItems.findIndex(
+                item => item.machineId === machineId && item.kind === kind && norm(item.projectPath) === norm(projectPath),
+            );
+            const prev = idx >= 0 ? mock.libraryItems[idx] : { machineId, kind, projectPath, favorite: false, state: 'active' as const };
+            const next = { ...prev, ...patch, machineId, kind, projectPath } as ProjectLibraryEntry;
+            const remaining = idx >= 0 ? mock.libraryItems.filter((_, i) => i !== idx) : [...mock.libraryItems];
+            if (next.favorite || next.state !== 'active' || next.hiddenFromWorkspace || next.showGoalTree) {
+                remaining.push(next);
+            }
+            mock.libraryItems = remaining;
+            mock.libraryRevision++;
+            mock.libraryListeners.forEach(listener => listener());
+        });
         mock.boardsByFeature = { '/p1': board1, '/p2': board2, '/p3': board3 };
         mock.taskHistoryByKey = {
             '/p1::t1': [{ sessionId: 'sess-hist-1', title: 'Archived task run', directory: '/p1/tasks/01-tree', updatedAt: 500, executed: true }],
@@ -438,7 +459,14 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
         mock.sessionUpdateMetadata = vi.fn().mockResolvedValue({ version: 2, metadata: {} });
         mock.readProjectCache = vi.fn((..._args: any[]) => null);
         mock.openReference = vi.fn().mockResolvedValue(undefined);
-        mock.projectSessionMatchesTask = vi.fn((..._args: any[]) => true);
+        mock.projectSessionMatchesTask = vi.fn((metadata: any, machineId: string, featurePath: string, taskId: string, directory: string) => {
+            if (!metadata || metadata.machineId !== machineId) return false;
+            const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '');
+            if (metadata.goalBoard) {
+                return metadata.goalBoard.taskId === taskId && norm(metadata.goalBoard.featurePath) === norm(featurePath);
+            }
+            return typeof metadata.path === 'string' && norm(metadata.path) === norm(directory);
+        });
         renderer = null;
     });
 
@@ -449,7 +477,7 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
         }
     });
 
-    it('loads real historical task sessions via loadProjectTaskHistory even when daemon board.sessions is empty, and renders strictly 2 right-panel tabs', async () => {
+    it('defaults to flat list sessions with quick-create, loads historical task sessions, and reveals goal tasks only when configured per project', async () => {
         renderWorkspace();
         await act(async () => {});
 
@@ -457,9 +485,24 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
         expect(renderer.root.findAllByProps({ testID: 'project-active-tree-sidebar' })).toHaveLength(1);
         expect(renderer.root.findAllByProps({ testID: 'tree-feature-/p1' })).toHaveLength(1);
         expect(renderer.root.findAllByProps({ testID: 'tree-feature-/p2' })).toHaveLength(1);
-        expect(renderer.root.findAllByProps({ testID: 'tree-task-t1' })).toHaveLength(1);
+        // Flat list default: quick-create row & flattened sessions show immediately; goal-first-ops task block stays hidden until enabled.
+        expect(renderer.root.findAll((n: any) => n.type === 'Pressable' && n.props.testID === 'tree-project-new-session-/p1')).toHaveLength(1);
+        expect(renderer.root.findAllByProps({ testID: 'tree-task-t1' })).toHaveLength(0);
+        expect(renderer.root.findAllByProps({ testID: 'tree-project-goal-badge-/p1' })).toHaveLength(0);
         expect(renderer.root.findAll((n: any) => n.type === 'Pressable' && n.props.testID === 'tree-session-sess-1')).toHaveLength(1);
         expect(renderer.root.findAll((n: any) => n.type === 'Pressable' && n.props.testID === 'tree-session-sess-hist-1')).toHaveLength(1);
+
+        // Enabling goal-first-ops display via project menu reveals Goal badge and task block for /p1 only (sibling /p2 stays flat).
+        act(() => {
+            renderer.root.find((n: any) => n.type === 'Pressable' && n.props.testID === 'tree-project-menu-/p1').props.onPress({});
+        });
+        act(() => {
+            renderer.root.find((n: any) => n.type === 'Pressable' && n.props.testID === 'menu-action-toggle-goal-tree').props.onPress();
+        });
+        expect(renderer.root.findAllByProps({ testID: 'tree-project-goal-badge-/p1' })).toHaveLength(1);
+        expect(renderer.root.findAllByProps({ testID: 'tree-task-t1' })).toHaveLength(1);
+        expect(renderer.root.findAllByProps({ testID: 'tree-project-goal-badge-/p2' })).toHaveLength(0);
+        expect(renderer.root.findAllByProps({ testID: 'tree-task-t2' })).toHaveLength(0);
 
         // 3 right inspector panel tabs: Task/Overview, Steward Bot, Files (no redundant Sessions tab)
         const rightTabButtons = renderer.root.findAll(
@@ -538,14 +581,33 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
         expect(renderer.root.findAllByProps({ testID: 'project-tree-doc-pane' })).toHaveLength(1);
     });
 
-    it('allows collapsing the currently selected task via its chevron', async () => {
-        renderWorkspace();
+    it('collapses the optional goal-tasks block independently while keeping flat sessions visible, and supports toggling from Manage modal', async () => {
+        mock.libraryItems = [
+            { machineId: 'm1', kind: 'project', projectPath: '/p1', favorite: true, state: 'active', showGoalTree: true },
+            { machineId: 'm1', kind: 'project', projectPath: '/p2', favorite: true, state: 'active', showGoalTree: false },
+        ];
+        renderWorkspace({ libraryOpen: true });
         await act(async () => {});
 
+        expect(renderer.root.findAllByProps({ testID: 'tree-task-t1' })).toHaveLength(1);
         expect(renderer.root.findAll((n: any) => n.type === 'Pressable' && n.props.testID === 'tree-session-sess-1')).toHaveLength(1);
-        const toggleBtn = renderer.root.findByProps({ testID: 'tree-task-toggle-t1' });
-        act(() => toggleBtn.props.onPress());
-        expect(renderer.root.findAll((n: any) => n.type === 'Pressable' && n.props.testID === 'tree-session-sess-1')).toHaveLength(0);
+
+        // Collapsing the goal-tasks block hides tasks while keeping flat sessions immediately clickable.
+        const goalsToggle = renderer.root.find((n: any) => n.type === 'Pressable' && n.props.testID === 'tree-project-goals-toggle-/p1');
+        act(() => goalsToggle.props.onPress());
+        expect(renderer.root.findAllByProps({ testID: 'tree-task-t1' })).toHaveLength(0);
+        expect(renderer.root.findAll((n: any) => n.type === 'Pressable' && n.props.testID === 'tree-session-sess-1')).toHaveLength(1);
+
+        // Manage Workspace modal toggles goal-first-ops display for /p2 on and /p1 off.
+        const p2GoalBtn = renderer.root.find((n: any) => n.type === 'Pressable' && n.props.testID === 'library-modal-goal-tree-/p2');
+        act(() => p2GoalBtn.props.onPress());
+        expect(renderer.root.findAllByProps({ testID: 'tree-project-goal-badge-/p2' })).toHaveLength(1);
+        expect(renderer.root.findAllByProps({ testID: 'tree-task-t2' })).toHaveLength(1);
+
+        const p1GoalBtn = renderer.root.find((n: any) => n.type === 'Pressable' && n.props.testID === 'library-modal-goal-tree-/p1');
+        act(() => p1GoalBtn.props.onPress());
+        expect(renderer.root.findAllByProps({ testID: 'tree-project-goal-badge-/p1' })).toHaveLength(0);
+        expect(renderer.root.findAllByProps({ testID: 'tree-project-goals-/p1' })).toHaveLength(0);
     });
 
     it('loads collapsed 3rd active feature when searching and avoids render-time cache thrashing', async () => {
@@ -650,7 +712,9 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
         });
         const historical = { sessionId: 'old', title: 'Earlier discussion', directory: '/book', updatedAt: 10, executed: true };
 
-        it('reveals the exact bound author, switches to a child, and returns to the same project session and file root', async () => {
+        it('flattens project and feature sessions directly under the project, switches between them cleanly, and supports one-click new session', async () => {
+            const ops = await import('@/sync/ops');
+            vi.mocked(ops.machineStartGoalAuthor).mockClear();
             mock.sessions = { original: live('original', '/book', 100), newer: live('newer', '/book', 200), child: live('child', '/book/a', 300) };
             const onNavigate = vi.fn();
             const follow = () => {
@@ -662,21 +726,20 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
             expect(onNavigate).not.toHaveBeenCalled();
             expect(mock.loadProjectScopeHistory).toHaveBeenCalledWith('m1', '/book');
             expect(mock.loadProjectGoalBoard).not.toHaveBeenCalledWith('m1', '/book', expect.anything());
-            expect(button('tree-global-/book').props.accessibilityLabel).toBe('Book · 项目全局对话');
-            expect(button('tree-global-/book/a').props.accessibilityLabel).toBe('Case A · 子目标全局对话');
+            // Redundant 项目全局对话 / 子目标全局对话 rows are removed in flat list mode.
+            expect(renderer.root.findAll((n: any) => n.type === 'Pressable' && n.props.testID === 'tree-global-/book')).toHaveLength(0);
+            expect(renderer.root.findAll((n: any) => n.type === 'Pressable' && n.props.testID === 'tree-global-/book/a')).toHaveLength(0);
             expect(row('original').props.accessibilityState.selected).toBe(true);
             expect(row('newer').props.accessibilityState.selected).toBe(false);
             expect(row('original').props.style({ pressed: false })).toContainEqual({ backgroundColor: 'token-surfaceSelected' });
-            act(() => button('tree-global-/book').props.onPress());
-            expect(onNavigate.mock.lastCall![0].conversation).toBe('original');
-            act(() => button('tree-global-/book/a').props.onPress());
+            // Switch directly to a sub-feature session from the flat project list.
+            act(() => row('child').props.onPress());
             follow();
             await act(async () => {});
             expect(renderer.root.findByType('SessionViewMock').props.id).toBe('child');
             expect(row('child').props.accessibilityState.selected).toBe(true);
             expect(row('original').props.accessibilityState.selected).toBe(false);
-            act(() => button('tree-global-/book').props.onPress());
-            expect(onNavigate.mock.lastCall![0].conversation).toBe('original');
+            // Return to the project root session and verify file root switches back to /book.
             act(() => row('original').props.onPress());
             expect(onNavigate.mock.lastCall![0]).toEqual({ project: '/book', feature: undefined, task: undefined, author: undefined, conversation: 'original' });
             follow();
@@ -685,6 +748,11 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
             expect(row('original').props.accessibilityState.selected).toBe(true);
             act(() => renderer.root.findByProps({ 'data-testid': 'project-tree-right-tab-files' }).props.onClick());
             expect(renderer.root.findByType('ProjectArchiveTreeMock').props.rootPath).toBe('/book');
+            // One-click "+ 在此项目中新建会话" launches directly at project root /book.
+            await act(async () => {
+                await button('tree-project-new-session-/book').props.onPress();
+            });
+            expect(ops.machineStartGoalAuthor).toHaveBeenCalledWith('m1', expect.objectContaining({ scopePath: '/book', agent: 'codex' }));
         });
 
         it('finds history-only project chats from a child without loading a root task board', async () => {
@@ -703,7 +771,13 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
         });
 
         it('shows a retry action instead of a false empty history after a failed read', async () => {
-            mock.loadProjectScopeHistory.mockRejectedValueOnce(new Error('unavailable')).mockResolvedValueOnce([historical]);
+            let bookCalls = 0;
+            mock.loadProjectScopeHistory.mockImplementation(async (_m: string, path: string) => {
+                if (path !== '/book') return [];
+                bookCalls++;
+                if (bookCalls === 1) throw new Error('unavailable');
+                return [historical];
+            });
             renderWorkspace({ ...initial, authorSessionId: 'old' });
             await act(async () => {});
             const retry = renderer.root.findByProps({ accessibilityLabel: '历史会话读取失败，点击重试' });
@@ -711,21 +785,18 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
             expect(row('old').props.accessibilityState.selected).toBe(true);
         });
 
-        it.each([true, false])('loads once on first click and respects subsequent navigation (leave=%s)', async leave => {
+        it('loads expanded project root scope history once without duplicating requests across re-renders', async () => {
             let finish!: (rows: GoalTaskSession[]) => void;
             const slow = new Promise<GoalTaskSession[]>(resolve => { finish = resolve; });
             mock.loadProjectScopeHistory.mockImplementation(async (_m: string, path: string) => path === '/book' ? slow : []);
             const onNavigate = vi.fn();
             renderWorkspace({ ...initial, selectedFeaturePath: '/book/a', onNavigate });
             await act(async () => {});
-            act(() => button('tree-global-/book').props.onPress());
             renderWorkspace({ ...initial, onNavigate });
             await act(async () => {});
             expect(mock.loadProjectScopeHistory.mock.calls.filter(([, path]) => path === '/book')).toHaveLength(1);
-            if (leave) renderWorkspace({ ...initial, selectedFeaturePath: '/book/b', onNavigate });
             await act(async () => finish([historical]));
-            expect(onNavigate).toHaveBeenCalledTimes(leave ? 1 : 2);
-            if (!leave) expect(onNavigate.mock.lastCall![0].conversation).toBe('old');
+            expect(row('old').props.accessibilityLabel).toBe('Earlier discussion');
         });
     });
 
@@ -761,9 +832,12 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
         expect(renderer.root.findByProps({ testID: 'overview-active-items' })).toBeDefined();
         expect(renderer.root.findByProps({ testID: 'overview-active-item-t1' })).toBeDefined();
 
-        // Open Project Small Steward template modal from sidebar sparkle action and await initial profile hydration.
+        // Open Project Small Steward template modal from project ··· menu (available even in flat list mode) and await initial profile hydration.
+        act(() => {
+            renderer.root.find((n: any) => n.type === 'Pressable' && n.props.testID === 'tree-project-menu-/p1').props.onPress({});
+        });
         await act(async () => {
-            renderer.root.findByProps({ testID: 'tree-global-steward-/p1' }).props.onPress();
+            renderer.root.find((n: any) => n.type === 'Pressable' && n.props.testID === 'menu-action-project-steward').props.onPress();
         });
         expect(renderer.root.findByProps({ 'data-testid': 'project-steward-template-modal' })).toBeDefined();
         expect(renderer.root.findByProps({ testID: 'steward-engineering-path-input' }).props.value).toBe('/repos/p1');
@@ -804,7 +878,11 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
 
         // Verify Context Rollover toolbar button drafts a session-bound Goal First rollover checkpoint and clears after consumption.
         mock.sessions = {
-            'sess-global-new': { id: 'sess-global-new', updatedAt: 500, metadata: { machineId: 'm1', path: '/p1' } },
+            'sess-global-new': {
+                id: 'sess-global-new',
+                updatedAt: 500,
+                metadata: { machineId: 'm1', path: '/p1/tasks/01-tree', goalBoard: { featurePath: '/p1', taskId: 't1' } },
+            },
         };
         renderWorkspace({
             projects: [projectWithEng],
@@ -840,6 +918,9 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
         };
         const focusedRef = { current: true };
         const focusEpochRef = { current: 1 };
+        mock.libraryItems = [
+            { machineId: 'm1', kind: 'project', projectPath: '/p1', favorite: true, state: 'active', showGoalTree: true },
+        ];
         const { onNavigate } = renderWorkspace({
             projects: [projectWithEng],
             selectedProjectPath: '/p1',
@@ -928,7 +1009,10 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
             features: [],
         };
 
-        it('collapses a multi-feature project into a single row hiding both project chat and sub-features (C2)', async () => {
+        it('collapses a multi-feature project into a single row hiding quick-create, sessions, and configured goal sub-features (C2)', async () => {
+            mock.libraryItems = [
+                { machineId: 'm1', kind: 'project', projectPath: '/ai-3d-video', favorite: true, state: 'active', showGoalTree: true },
+            ];
             renderWorkspace({
                 projects: [ai3d, secondProj],
                 selectedProjectPath: '/ai-3d-video',
@@ -940,20 +1024,20 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
             await act(async () => {});
 
             expect(findHostAll('tree-project-/ai-3d-video')).toHaveLength(1);
-            expect(findHostAll('tree-global-/ai-3d-video')).toHaveLength(1);
+            expect(findHostAll('tree-project-new-session-/ai-3d-video')).toHaveLength(1);
             expect(findHostAll('tree-feature-/ai-3d-video/features/sutro-baths')).toHaveLength(1);
 
-            // Collapsing the project row hides project-wide chat AND all child features at once
+            // Collapsing the project row hides quick-create AND all goal sub-features at once
             const toggle = findHost('tree-project-toggle-/ai-3d-video');
             act(() => toggle.props.onPress());
 
-            expect(findHostAll('tree-global-/ai-3d-video')).toHaveLength(0);
+            expect(findHostAll('tree-project-new-session-/ai-3d-video')).toHaveLength(0);
             expect(findHostAll('tree-feature-/ai-3d-video/features/rain-alley')).toHaveLength(0);
             expect(findHostAll('tree-feature-/ai-3d-video/features/sutro-baths')).toHaveLength(0);
 
             // Re-expanding brings them back
             act(() => findHost('tree-project-toggle-/ai-3d-video').props.onPress());
-            expect(findHostAll('tree-global-/ai-3d-video')).toHaveLength(1);
+            expect(findHostAll('tree-project-new-session-/ai-3d-video')).toHaveLength(1);
             expect(findHostAll('tree-feature-/ai-3d-video/features/sutro-baths')).toHaveLength(1);
         });
 
@@ -987,6 +1071,9 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
         });
 
         it('opens feature menu for move and delete-to-trash confirmation and invokes real RPCs (C3/C4)', async () => {
+            mock.libraryItems = [
+                { machineId: 'm1', kind: 'project', projectPath: '/ai-3d-video', favorite: true, state: 'active', showGoalTree: true },
+            ];
             const onNavigate = vi.fn();
             renderWorkspace({
                 projects: [ai3d, secondProj],
@@ -1134,6 +1221,9 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
         });
 
         it('passes taskDirectoryPath (not featurePath) for all task menu mutations and exposes New Task on direct-only projects', async () => {
+            mock.libraryItems = [
+                { machineId: 'm1', kind: 'project', projectPath: '/p1', favorite: true, state: 'active', showGoalTree: true },
+            ];
             const onNavigate = vi.fn();
             renderWorkspace({ onNavigate });
             await act(async () => {});
@@ -1386,8 +1476,7 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
         expect(findHost('tree-filter-running').props.accessibilityLabel).not.toMatch(/\d/);
         expect(findHost('tree-filter-attention').props.accessibilityLabel).not.toMatch(/\d/);
 
-        // Inline child sessions nested under a Goal project task session still render, toggle, and open cleanly.
-        act(() => findHost('tree-task-toggle-t1').props.onPress({ stopPropagation() {} }));
+        // Inline child sessions nested under a flattened project session render immediately without needing to expand a task node.
         expect(findHostAll('tree-session-sess-1')).toHaveLength(1);
         expect(findHostAll('tree-session-child-session:child-worker-1')).toHaveLength(1);
         expect(findHostAll('tree-session-child-session:child-goal-1')).toHaveLength(1);
@@ -1564,9 +1653,13 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
         expect(renderer.root.findByType('SessionViewMock').props.id).toBe('sess-unloaded-task');
     });
 
-    it('hides empty-task expand chevron and zero-session placeholder rows when tasks have no sessions', async () => {
+    it('hides empty-task expand chevron and zero-session placeholder rows when goal tasks are enabled and have no sessions', async () => {
         mock.sessions = {};
         mock.taskHistoryByKey = {};
+        mock.libraryItems = [
+            { machineId: 'm1', kind: 'project', projectPath: '/p1', favorite: true, state: 'active', showGoalTree: true },
+            { machineId: 'm1', kind: 'project', projectPath: '/p2', favorite: true, state: 'active', showGoalTree: true },
+        ];
         renderWorkspace({
             selectedTaskId: undefined,
             selectedConversationId: undefined,
@@ -1834,6 +1927,7 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
             },
             features: [],
             pinned: true,
+            showGoalTree: false,
             ephemeral: false,
         });
         const baseSidebarProps = (overrides: Record<string, any> = {}) => ({
@@ -1848,8 +1942,6 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
             selectedConversationId: undefined,
             expandedProjects: {},
             expandedFeatures: {},
-            expandedGlobals: {},
-            expandedTasks: {},
             boards: {},
             loadingFeatures: {},
             errorsByFeature: {},
@@ -1857,7 +1949,6 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
             taskHistories: {},
             globalFailed: {},
             onRetryGlobal: vi.fn(),
-            lastGlobalByPath: {},
             liveSessions: {},
             unreadSessions: new Set<string>(),
             connected: true,
@@ -1868,8 +1959,6 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
             onFilterChange: vi.fn(),
             onToggleProject: vi.fn(),
             onToggleFeature: vi.fn(),
-            onToggleGlobal: vi.fn(),
-            onToggleTask: vi.fn(),
             onSelectGlobal: vi.fn(),
             onSelectTask: vi.fn(),
             onSelectSession: vi.fn(),
@@ -2171,5 +2260,165 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
         });
         expect(onRefreshCatalog).toHaveBeenCalledTimes(1);
         expect(onRefresh).not.toHaveBeenCalled();
+    });
+
+    it('auto-loads bounded historical task sessions for expanded projects without a selected task, handles board errors in flat mode, re-opens toggled Goal boxes, and supports combined filter+query & theme opacity', async () => {
+        // 1) Landing with selectedTaskId=undefined and empty liveSessions still auto-loads expanded /p1 historical task sessions,
+        // while collapsed /p3 triggers zero task history RPCs.
+        mock.sessions = {};
+        mock.libraryItems = [
+            { machineId: 'm1', kind: 'project', projectPath: '/p1', favorite: true, state: 'active' },
+            { machineId: 'm1', kind: 'project', projectPath: '/p2', favorite: true, state: 'active' },
+            { machineId: 'm1', kind: 'project', projectPath: '/p3', favorite: true, state: 'active' },
+        ];
+        renderWorkspace({
+            selectedProjectPath: '/p1',
+            selectedFeaturePath: '/p1',
+            selectedTaskId: undefined,
+            selectedConversationId: undefined,
+        });
+        await act(async () => {});
+        await act(async () => {});
+
+        expect(mock.loadProjectTaskHistory).toHaveBeenCalledWith('m1', '/p1', 't1', undefined, undefined, 'rev-1');
+        expect(mock.loadProjectTaskHistory.mock.calls.some((c: any[]) => c[1] === '/p3')).toBe(false);
+        expect(renderer.root.findAll((n: any) => n.type === 'Pressable' && n.props.testID === 'tree-session-sess-hist-1')).toHaveLength(1);
+
+        // 2) Combining status filter (running) + search query surfaces matching flat-mode goal task (showGoalTree: false).
+        act(() => {
+            renderer.root.find((n: any) => n.type === 'Pressable' && n.props.testID === 'tree-filter-running').props.onPress();
+        });
+        act(() => {
+            renderer.root.findByProps({ testID: 'tree-search-input' }).props.onChangeText('Implement');
+        });
+        expect(renderer.root.findAllByProps({ testID: 'tree-task-t1' })).toHaveLength(1);
+
+        // Reset filter/search and verify Goal box collapse -> toggle off -> toggle on reopens expanded.
+        act(() => {
+            renderer.root.find((n: any) => n.type === 'Pressable' && n.props.testID === 'tree-filter-all').props.onPress();
+            renderer.root.findByProps({ testID: 'tree-search-input' }).props.onChangeText('');
+        });
+        act(() => {
+            renderer.root.find((n: any) => n.type === 'Pressable' && n.props.testID === 'tree-project-menu-/p1').props.onPress({});
+        });
+        act(() => {
+            renderer.root.find((n: any) => n.type === 'Pressable' && n.props.testID === 'menu-action-toggle-goal-tree').props.onPress();
+        });
+        expect(renderer.root.findAllByProps({ testID: 'tree-task-t1' })).toHaveLength(1);
+
+        // Collapse Goal box inside /p1
+        act(() => {
+            renderer.root.find((n: any) => n.type === 'Pressable' && n.props.testID === 'tree-project-goals-toggle-/p1').props.onPress();
+        });
+        expect(renderer.root.findAllByProps({ testID: 'tree-task-t1' })).toHaveLength(0);
+
+        // Toggle showGoalTree OFF then back ON -> Goal box must open expanded again (not stuck collapsed).
+        act(() => {
+            renderer.root.find((n: any) => n.type === 'Pressable' && n.props.testID === 'tree-project-menu-/p1').props.onPress({});
+        });
+        act(() => {
+            renderer.root.find((n: any) => n.type === 'Pressable' && n.props.testID === 'menu-action-toggle-goal-tree').props.onPress();
+        });
+        act(() => {
+            renderer.root.find((n: any) => n.type === 'Pressable' && n.props.testID === 'tree-project-menu-/p1').props.onPress({});
+        });
+        act(() => {
+            renderer.root.find((n: any) => n.type === 'Pressable' && n.props.testID === 'menu-action-toggle-goal-tree').props.onPress();
+        });
+        expect(renderer.root.findAllByProps({ testID: 'tree-task-t1' })).toHaveLength(1);
+
+        // 3) Moving a task into flat-mode /p2 automatically enables showGoalTree on /p2 so moved task stays visible.
+        mock.moveGoalItem.mockResolvedValueOnce({ success: true, projectPath: '/p2', featurePath: '/p2', taskId: 't1' });
+        act(() => {
+            renderer.root.find((n: any) => n.type === 'Pressable' && n.props.testID === 'tree-task-menu-t1').props.onPress({});
+        });
+        act(() => {
+            renderer.root.find((n: any) => n.type === 'Pressable' && n.props.testID === 'menu-action-move').props.onPress();
+        });
+        await act(async () => {
+            await renderer.root.find((n: any) => n.type === 'Pressable' && n.props.testID === 'goal-form-submit').props.onPress();
+        });
+        expect(mock.libraryItems.some(item => item.projectPath === '/p2' && item.showGoalTree)).toBe(true);
+
+        // 4) Board load error in flat mode surfaces retry action instead of false empty state.
+        mock.loadProjectGoalBoard.mockImplementation(async (_m: string, fp: string) => {
+            if (fp === '/p-err') throw new Error('board timeout');
+            return mock.boardsByFeature[fp];
+        });
+        const errProject: GoalProject = {
+            projectPath: '/p-err',
+            title: 'Errored Project',
+            direct: { featurePath: '/p-err', title: 'Errored Project', projectPath: '/p-err', projectTitle: 'Errored Project' },
+            features: [],
+        };
+        mock.libraryItems = [{ machineId: 'm2', kind: 'project', projectPath: '/p-err', favorite: true, state: 'active' }];
+        renderWorkspace({
+            machineId: 'm2',
+            projects: [errProject],
+            selectedProjectPath: '/p-err',
+            selectedFeaturePath: '/p-err',
+            selectedTaskId: undefined,
+            selectedConversationId: undefined,
+        });
+        await act(async () => {});
+        expect(renderer.root.findAll((n: any) => n.type === 'Pressable' && n.props.testID === 'tree-project-board-retry-/p-err')).toHaveLength(1);
+        const sidebarTexts = renderer.root
+            .findByProps({ testID: 'project-active-tree-sidebar' })
+            .findAllByType('Text')
+            .map((n: any) => String(n.props.children ?? ''))
+            .join(' ');
+        expect(sidebarTexts).not.toContain('这个项目还没有会话');
+
+        // 5) Searching a sub-feature title includes its task sessions in the project's flattened session list.
+        const multiFeatProject: GoalProject = {
+            projectPath: '/p-multi',
+            title: 'Multi Project',
+            features: [{ featurePath: '/p-multi/features/alpha', title: 'Alpha Engine', projectPath: '/p-multi', projectTitle: 'Multi Project' }],
+        };
+        const alphaTask: GoalTask = {
+            ...task1,
+            id: 't-alpha',
+            code: 'TASK 01',
+            title: 'Build parser',
+            indexPath: '/p-multi/features/alpha/tasks/01-parser/index.md',
+        };
+        mock.boardsByFeature['/p-multi/features/alpha'] = {
+            snapshot: { featurePath: '/p-multi/features/alpha', title: 'Alpha Engine', revision: 'r-a', updatedAt: 1000, warnings: [], tasks: [alphaTask] },
+            sessions: {},
+        };
+        mock.sessions = {
+            'sess-alpha-1': {
+                id: 'sess-alpha-1',
+                active: true,
+                thinking: false,
+                updatedAt: 900,
+                seq: 1,
+                metadata: { machineId: 'm3', path: '/p-multi/features/alpha/tasks/01-parser', summary: { text: 'Parser chat' }, goalBoard: { featurePath: '/p-multi/features/alpha', taskId: 't-alpha' } },
+            },
+        };
+        mock.libraryItems = [{ machineId: 'm3', kind: 'project', projectPath: '/p-multi', favorite: true, state: 'active' }];
+        renderWorkspace({
+            machineId: 'm3',
+            projects: [multiFeatProject],
+            selectedProjectPath: '/p-multi',
+            selectedFeaturePath: '/p-multi/features/alpha',
+            selectedTaskId: undefined,
+            selectedConversationId: undefined,
+        });
+        await act(async () => {});
+        act(() => {
+            renderer.root.findByProps({ testID: 'tree-search-input' }).props.onChangeText('Alpha Engine');
+        });
+        expect(renderer.root.findAll((n: any) => n.type === 'Pressable' && n.props.testID === 'tree-session-sess-alpha-1')).toHaveLength(1);
+
+        // 6) Real appThemes opacity contract: light (caramelLight) and non-default dark (ginghamDark) resolve valid rgba tints.
+        const { appThemes } = await import('@/themePacks');
+        const { multiplyColorOpacity } = await import('@/utils/colorOpacity');
+        for (const themePack of [appThemes.caramelLight, appThemes.ginghamDark]) {
+            for (const alpha of [0.06, 0.14, 0.28]) {
+                const resolved = multiplyColorOpacity(themePack.colors.textLink, alpha);
+                expect(resolved).toMatch(/^rgba\(\d+,\s*\d+,\s*\d+,\s*[\d.]+\)$/);
+            }
+        }
     });
 });

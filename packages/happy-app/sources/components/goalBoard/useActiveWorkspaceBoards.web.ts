@@ -36,6 +36,9 @@ function mergeSessionLists(a: GoalTaskSession[], b: GoalTaskSession[]): GoalTask
     return [...map.values()].sort((x, y) => y.updatedAt - x.updatedAt || y.sessionId.localeCompare(x.sessionId));
 }
 
+const MAX_AUTO_TASK_HISTORIES_PER_FEATURE = 12;
+const MAX_AUTO_TASK_HISTORIES_TOTAL = 24;
+
 /**
  * Loads and caches Goal boards, global scope histories, and paginated task histories
  * for every expanded active feature/task in the left Active Workspace tree.
@@ -47,6 +50,7 @@ export function useActiveWorkspaceBoards(input: {
     featurePaths: string[];
     globalExpandedPaths: string[];
     expandedTaskTargets: Array<{ featurePath: string; taskId: string }>;
+    autoLoadBoardTaskHistories?: boolean;
     offline: boolean;
     readOnly?: boolean;
     revision?: string;
@@ -59,6 +63,7 @@ export function useActiveWorkspaceBoards(input: {
         featurePaths,
         globalExpandedPaths,
         expandedTaskTargets,
+        autoLoadBoardTaskHistories = false,
         offline,
         readOnly = false,
         revision,
@@ -82,7 +87,6 @@ export function useActiveWorkspaceBoards(input: {
 
     const featureKey = JSON.stringify(featurePaths);
     const globalKey = JSON.stringify(globalExpandedPaths);
-    const taskTargetKey = JSON.stringify(expandedTaskTargets);
 
     const [boards, setBoards] = React.useState<Record<string, ProjectBoardData>>({});
     const [loadingFeatures, setLoadingFeatures] = React.useState<Record<string, boolean>>({});
@@ -406,24 +410,6 @@ export function useActiveWorkspaceBoards(input: {
         }
     }, [machineId, globalKey, offline, readOnly, revision, fetchGlobal]);
 
-    // Fetch real historical task sessions via goalTaskHistory for expanded or selected tasks.
-    React.useEffect(() => {
-        if (!machineId || expandedTaskTargets.length === 0) return;
-        for (const target of expandedTaskTargets) {
-            const key = taskHistoryKey(target.featurePath, target.taskId);
-            if (!hydratedTaskCacheRef.current.has(key)) {
-                hydratedTaskCacheRef.current.add(key);
-                const cached = readProjectCache(projectCacheKey('history', machineId, target.featurePath, target.taskId), projectHistorySchema)?.value.sessions ?? [];
-                if (cached.length > 0) {
-                    setTaskHistories(prev => ({ ...prev, [key]: mergeSessionLists(prev[key] ?? [], cached) }));
-                }
-            }
-            if (!offline) {
-                void fetchTaskHistory(target.featurePath, target.taskId);
-            }
-        }
-    }, [machineId, taskTargetKey, offline, revision, fetchTaskHistory]);
-
     const addLocalGlobalSession = React.useCallback((featurePath: string, session: GoalTaskSession) => {
         setGlobalSessions(prev => {
             const existing = prev[featurePath] ?? [];
@@ -611,11 +597,64 @@ export function useActiveWorkspaceBoards(input: {
         return next ?? base;
     }, [scopeTuple, isSameScope, globalSessions, machineId, globalKey]);
 
+    const allTaskTargets = React.useMemo(() => {
+        const targets: Array<{ featurePath: string; taskId: string }> = [];
+        const seen = new Set<string>();
+        for (const target of expandedTaskTargets) {
+            const key = taskHistoryKey(target.featurePath, target.taskId);
+            if (seen.has(key)) continue;
+            seen.add(key);
+            targets.push(target);
+        }
+        if (autoLoadBoardTaskHistories) {
+            let autoAddedTotal = 0;
+            for (const fp of featurePaths) {
+                if (autoAddedTotal >= MAX_AUTO_TASK_HISTORIES_TOTAL) break;
+                const board = effectiveBoards[fp];
+                if (!board) continue;
+                const prioritized = [
+                    ...board.snapshot.tasks.filter(task => task.status !== 'done'),
+                    ...board.snapshot.tasks.filter(task => task.status === 'done'),
+                ];
+                let autoAddedForFeature = 0;
+                for (const task of prioritized) {
+                    if (autoAddedForFeature >= MAX_AUTO_TASK_HISTORIES_PER_FEATURE || autoAddedTotal >= MAX_AUTO_TASK_HISTORIES_TOTAL) break;
+                    const key = taskHistoryKey(fp, task.id);
+                    if (seen.has(key)) continue;
+                    seen.add(key);
+                    targets.push({ featurePath: fp, taskId: task.id });
+                    autoAddedForFeature++;
+                    autoAddedTotal++;
+                }
+            }
+        }
+        return targets;
+    }, [expandedTaskTargets, autoLoadBoardTaskHistories, featureKey, effectiveBoards]);
+    const taskTargetKey = JSON.stringify(allTaskTargets);
+
+    // Fetch real historical task sessions via goalTaskHistory for selected tasks and bounded expanded-project boards.
+    React.useEffect(() => {
+        if (!machineId || allTaskTargets.length === 0) return;
+        for (const target of allTaskTargets) {
+            const key = taskHistoryKey(target.featurePath, target.taskId);
+            if (!hydratedTaskCacheRef.current.has(key)) {
+                hydratedTaskCacheRef.current.add(key);
+                const cached = readProjectCache(projectCacheKey('history', machineId, target.featurePath, target.taskId), projectHistorySchema)?.value.sessions ?? [];
+                if (cached.length > 0) {
+                    setTaskHistories(prev => ({ ...prev, [key]: mergeSessionLists(prev[key] ?? [], cached) }));
+                }
+            }
+            if (!offline) {
+                void fetchTaskHistory(target.featurePath, target.taskId);
+            }
+        }
+    }, [machineId, taskTargetKey, offline, revision, fetchTaskHistory]);
+
     const effectiveTaskHistories = React.useMemo(() => {
         const base = isSameScope ? taskHistories : {};
-        if (!machineId || expandedTaskTargets.length === 0) return base;
+        if (!machineId || allTaskTargets.length === 0) return base;
         let next: Record<string, GoalTaskSession[]> | null = null;
-        for (const target of expandedTaskTargets) {
+        for (const target of allTaskTargets) {
             const key = taskHistoryKey(target.featurePath, target.taskId);
             if (base[key]) continue;
             const cached = readProjectCache(projectCacheKey('history', machineId, target.featurePath, target.taskId), projectHistorySchema);
@@ -632,9 +671,9 @@ export function useActiveWorkspaceBoards(input: {
         await Promise.all([
             ...allBoardPaths.map(fp => fetchBoard(fp, true)),
             ...globalExpandedPaths.map(fp => fetchGlobal(fp, true)),
-            ...expandedTaskTargets.map(t => fetchTaskHistory(t.featurePath, t.taskId, true)),
+            ...allTaskTargets.map(t => fetchTaskHistory(t.featurePath, t.taskId, true)),
         ]);
-    }, [featurePaths, selectedFeaturePath, globalExpandedPaths, expandedTaskTargets, fetchBoard, fetchGlobal, fetchTaskHistory]);
+    }, [featurePaths, selectedFeaturePath, globalExpandedPaths, allTaskTargets, fetchBoard, fetchGlobal, fetchTaskHistory]);
 
     return {
         boards: effectiveBoards,

@@ -75,6 +75,8 @@ export type WorkspaceProjectGroup = {
     /** Sub-features nested cleanly inside this project row. */
     features: ActiveWorkspaceFeature[];
     pinned: boolean;
+    /** Whether goal-first-ops subprojects/tasks are explicitly expanded in the left sidebar. Defaults to false (flat session list). */
+    showGoalTree: boolean;
     ephemeral: boolean;
 };
 
@@ -93,12 +95,21 @@ export type ActiveWorkspaceFeature = {
     pinned: boolean;
     archived: boolean;
     hiddenFromWorkspace?: boolean;
+    showGoalTree?: boolean;
     ephemeral: boolean;
 };
 
 export type TreeSessionRow = GoalTaskSession & {
     displayTitle: string;
     status: TreeSessionStatus;
+};
+
+export type ProjectFlatSessionItem = {
+    session: TreeSessionRow;
+    scope: ActiveWorkspaceFeature;
+    task?: GoalTask;
+    /** Compact origin label when the session belongs to a sub-feature or task. */
+    contextLabel?: string;
 };
 
 export type FeatureLiveCounts = {
@@ -145,12 +156,22 @@ export function treeWorkspaceCopy() {
         return {
             activeWorkspace: '活跃工作台',
             manage: '管理',
-            searchPlaceholder: '搜索活跃项目、Task 或会话…',
+            searchPlaceholder: '搜索项目、会话或目标任务…',
             all: '全部',
             running: '执行中',
             attention: '待处理',
             projectChat: '项目全局对话',
             featureChat: '子目标全局对话',
+            newSessionInProject: '在此项目中新建会话',
+            flatEmptySessions: '这个项目还没有会话',
+            boardUnavailableRetry: '部分项目会话加载失败 · 点击重试',
+            goalBadge: 'Goal',
+            goalSectionLabel: '目标任务',
+            emptyGoalTasks: '暂无目标任务',
+            showGoalTasksShort: '目标任务',
+            goalTasksToggleOn: '显示 goal-first-ops 目标任务',
+            goalTasksToggleOff: '隐藏 goal-first-ops 目标任务',
+            goalConfiguredTag: '已显示目标任务',
             noSessions: '暂无会话',
             newSession: '新建会话',
             newShort: '新建',
@@ -305,12 +326,22 @@ export function treeWorkspaceCopy() {
     return {
         activeWorkspace: 'Active Workspace',
         manage: 'Manage',
-        searchPlaceholder: 'Search active projects, tasks, or sessions…',
+        searchPlaceholder: 'Search projects, sessions, or goal tasks…',
         all: 'All',
         running: 'Running',
         attention: 'Needs action',
         projectChat: 'Project-wide chat',
         featureChat: 'Feature-wide chat',
+        newSessionInProject: 'New session in project',
+        flatEmptySessions: 'No sessions in this project yet',
+        boardUnavailableRetry: 'Some project sessions failed to load · Retry',
+        goalBadge: 'Goal',
+        goalSectionLabel: 'Goal tasks',
+        emptyGoalTasks: 'No goal tasks yet',
+        showGoalTasksShort: 'Goal tasks',
+        goalTasksToggleOn: 'Show goal-first-ops tasks',
+        goalTasksToggleOff: 'Hide goal-first-ops tasks',
+        goalConfiguredTag: 'Goal tasks shown',
         noSessions: 'No sessions yet',
         newSession: 'New session',
         newShort: 'New',
@@ -495,6 +526,7 @@ export function collectAllWorkspaceFeatures(
         const projDeleted = projEntry?.state === 'deleted';
         const projArchived = projEntry?.state === 'archived';
         const projHidden = !!projEntry?.hiddenFromWorkspace;
+        const projShowGoalTree = !!projEntry?.showGoalTree;
         if (projDeleted) continue;
 
         const subEntries: Array<{
@@ -550,6 +582,7 @@ export function collectAllWorkspaceFeatures(
                 pinned: !archived && !projHidden && (featurePinned || (parentPinned && !featureExplicitlyUnpinned)),
                 archived,
                 hiddenFromWorkspace: projHidden,
+                showGoalTree: projShowGoalTree,
                 ephemeral: false,
             });
         }
@@ -614,7 +647,7 @@ export function workspaceChatScopes(
             projectPath: item.projectPath, featurePath: item.projectPath,
             projectTitle: item.projectTitle, title: item.projectTitle, githubUrl: item.githubUrl, engineeringPath: item.engineeringPath,
             isDirect: true, projectChatOnly: true, libraryKind: 'project',
-            pinned: false, archived: item.archived, ephemeral,
+            pinned: false, archived: item.archived, showGoalTree: item.showGoalTree, ephemeral,
         });
     }
     // A link from ordinary chat may point outside the current favorites.
@@ -674,6 +707,7 @@ export function groupActiveWorkspaceProjects(
                     libraryKind: 'project',
                     pinned: scope.pinned,
                     archived: scope.archived,
+                    showGoalTree: scope.showGoalTree,
                     ephemeral: scope.ephemeral,
                 };
             group = {
@@ -685,6 +719,7 @@ export function groupActiveWorkspaceProjects(
                 projectScope: fallbackProjectScope,
                 features: [],
                 pinned: scope.pinned,
+                showGoalTree: Boolean(scope.showGoalTree),
                 ephemeral: scope.ephemeral,
             };
             groups.set(projNorm, group);
@@ -693,10 +728,12 @@ export function groupActiveWorkspaceProjects(
         if (scope.isDirect) {
             group.projectScope = scope;
             group.pinned = group.pinned || scope.pinned;
+            group.showGoalTree = group.showGoalTree || Boolean(scope.showGoalTree);
             group.ephemeral = group.ephemeral && scope.ephemeral;
         } else if (!group.features.some(f => normalizeArchivePath(f.featurePath) === normalizeArchivePath(scope.featurePath))) {
             group.features.push(scope);
             group.pinned = group.pinned || scope.pinned;
+            group.showGoalTree = group.showGoalTree || Boolean(scope.showGoalTree);
             group.ephemeral = group.ephemeral && scope.ephemeral;
         }
     }
@@ -823,6 +860,97 @@ export function computeFeatureLiveCounts(
         }
     }
     return { running, attention, totalSessions };
+}
+
+export type ProjectFlatScopeInput = {
+    scope: ActiveWorkspaceFeature;
+    globalRows: TreeSessionRow[];
+    tasks: GoalTask[];
+    taskSessionsMap: Record<string, TreeSessionRow[]>;
+};
+
+/**
+ * Flatten all sessions belonging to a project (project root, sub-features, and tasks)
+ * into a single chronological list sorted by most recent activity, deduplicating by sessionId
+ * while preserving the most specific binding (task > sub-feature > project root).
+ */
+export function buildProjectFlatSessions(
+    projectScopeInput: ProjectFlatScopeInput,
+    featureInputs: ProjectFlatScopeInput[],
+): ProjectFlatSessionItem[] {
+    const byId = new Map<string, { item: ProjectFlatSessionItem; rank: number }>();
+
+    const upsert = (candidate: ProjectFlatSessionItem, rank: number) => {
+        const id = candidate.session.sessionId;
+        const prev = byId.get(id);
+        if (!prev) {
+            byId.set(id, { item: candidate, rank });
+            return;
+        }
+        const preferred = rank > prev.rank ? candidate : prev.item;
+        const other = rank > prev.rank ? prev.item : candidate;
+        const mergedStatus = preferred.session.status !== 'history' ? preferred.session.status : other.session.status;
+        const mergedSession: TreeSessionRow = {
+            ...preferred.session,
+            displayTitle: preferred.session.displayTitle || other.session.displayTitle || id,
+            updatedAt: Math.max(preferred.session.updatedAt, other.session.updatedAt),
+            executed: preferred.session.executed || other.session.executed,
+            status: mergedStatus,
+        };
+        byId.set(id, {
+            item: { ...preferred, session: mergedSession },
+            rank: Math.max(rank, prev.rank),
+        });
+    };
+
+    for (const sess of projectScopeInput.globalRows) {
+        upsert({ session: sess, scope: projectScopeInput.scope }, 0);
+    }
+
+    for (const feat of featureInputs) {
+        for (const sess of feat.globalRows) {
+            upsert({ session: sess, scope: feat.scope, contextLabel: feat.scope.title }, 1);
+        }
+    }
+
+    const allScopes = [projectScopeInput, ...featureInputs];
+    for (const scopeInput of allScopes) {
+        scopeInput.tasks.forEach((task, idx) => {
+            const compactCode = (task.code || String(idx + 1).padStart(2, '0')).replace(/^TASK\s*/i, '');
+            const cleanTitle = stripLeadingTaskCode(task.title, compactCode);
+            const contextLabel = compactCode ? `${compactCode} · ${cleanTitle}` : cleanTitle;
+            for (const sess of scopeInput.taskSessionsMap[task.id] ?? []) {
+                upsert({ session: sess, scope: scopeInput.scope, task, contextLabel }, 2);
+            }
+        });
+    }
+
+    return [...byId.values()]
+        .map(entry => entry.item)
+        .sort((a, b) => b.session.updatedAt - a.session.updatedAt || b.session.sessionId.localeCompare(a.session.sessionId));
+}
+
+export function computeProjectFlatCounts(
+    flatSessions: ProjectFlatSessionItem[],
+    childrenByParent?: Record<string, ActiveChildSessionRow[]>,
+): FeatureLiveCounts {
+    let running = 0;
+    let attention = 0;
+    const seenIds = new Set<string>(flatSessions.map(item => item.session.sessionId));
+    for (const item of flatSessions) {
+        const s = item.session;
+        if (s.status === 'running') running++;
+        else if (s.status === 'attention' || s.status === 'failed') attention++;
+        if (childrenByParent) {
+            for (const child of childrenByParent[s.sessionId] ?? []) {
+                if (child.sessionId && seenIds.has(child.sessionId)) continue;
+                if (child.sessionId) seenIds.add(child.sessionId);
+                if (child.status === 'running') running++;
+                else if (child.status === 'attention' || child.status === 'failed') attention++;
+            }
+        }
+    }
+    return { running, attention, totalSessions: flatSessions.length };
 }
 
 export function sessionMatchesStatusFilter(status: TreeSessionStatus, filter: WorkspaceStatusFilter): boolean {

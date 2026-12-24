@@ -450,6 +450,15 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         }
         return set;
     }, [projectGroups]);
+    const goalTreeProjectPaths = React.useMemo(() => {
+        const set = new Set<string>();
+        for (const item of libraryItems) {
+            if (item.kind === 'project' && item.showGoalTree) {
+                set.add(normalizeArchivePath(item.projectPath));
+            }
+        }
+        return set;
+    }, [libraryItems]);
     const activeFeature = React.useMemo<ActiveWorkspaceFeature | undefined>(() => {
         const path = selectedFeaturePath ?? selectedProjectPath;
         if (!path) return activeFeatures[0];
@@ -501,8 +510,6 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
     const [treeFilter, setTreeFilter] = React.useState<WorkspaceStatusFilter>('all');
     const [expandedProjects, setExpandedProjects] = React.useState<Record<string, boolean>>({});
     const [expandedFeatures, setExpandedFeatures] = React.useState<Record<string, boolean>>({});
-    const [expandedTasks, setExpandedTasks] = React.useState<Record<string, boolean>>({});
-    const [expandedGlobals, setExpandedGlobals] = React.useState<Record<string, boolean>>({});
     const [libraryInitialTab, setLibraryInitialTab] = React.useState<WorkspaceLibraryTab>('all');
     const [archiveState, setArchiveState] = React.useState<{ archived: GoalArchiveEntry[]; trashed: GoalTrashEntry[] }>({
         archived: [],
@@ -514,6 +521,18 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
     const [confirmDialog, setConfirmDialog] = React.useState<GoalConfirmDialogState | null>(null);
     const [manageBusy, setManageBusy] = React.useState(false);
     const [manageError, setManageError] = React.useState<string | null>(null);
+
+    // Reset sidebar expand/filter state when switching machines or accounts so Machine A never leaks to Machine B.
+    const prevTreeScopeRef = React.useRef(`${machineId}:${libraryOwner}`);
+    React.useEffect(() => {
+        const nextScope = `${machineId}:${libraryOwner}`;
+        if (prevTreeScopeRef.current === nextScope) return;
+        prevTreeScopeRef.current = nextScope;
+        setExpandedProjects({});
+        setExpandedFeatures({});
+        setTreeQuery('');
+        setTreeFilter('all');
+    }, [machineId, libraryOwner]);
 
     // Default-expand the active project/feature and up to 2 active projects/features so parallelism is visible immediately.
     React.useEffect(() => {
@@ -547,37 +566,29 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             }
             return changed ? next : prev;
         });
-    }, [activeFeature?.projectPath, activeFeature?.featurePath, projectGroups, activeFeatures]);
+    }, [machineId, libraryOwner, activeFeature?.projectPath, activeFeature?.featurePath, projectGroups, activeFeatures]);
 
-    const [lastGlobalByPath, setLastGlobalByPath] = React.useState<Record<string, string>>({});
     // Reveal links from ordinary chat and Back/Forward exactly once per selection.
     React.useEffect(() => {
         const path = activeFeature?.featurePath;
         if (!path || !selectedSessionId || selectedTaskId) return;
-        setLastGlobalByPath(prev => prev[path] === selectedSessionId ? prev : { ...prev, [path]: selectedSessionId });
         if (activeFeature?.projectPath) {
             const proj = activeFeature.projectPath;
             setExpandedProjects(prev => prev[proj] ? prev : { ...prev, [proj]: true });
         }
         setExpandedFeatures(prev => prev[path] ? prev : { ...prev, [path]: true });
-        setExpandedGlobals(prev => prev[path] ? prev : { ...prev, [path]: true });
     }, [activeFeature?.projectPath, activeFeature?.featurePath, selectedSessionId, selectedTaskId]);
 
     const filterOrSearchActive = treeQuery.trim().length > 0 || treeFilter !== 'all';
 
-    // When search or status filter is active, expand & load all active features so collapsed projects are included.
+    // When a project is expanded (or search/status filter is active), load all its feature boards
+    // and scope histories so sessions flatten directly under the project like Sidebar Lists.
     const expandedFeaturePaths = React.useMemo(
         () =>
             activeFeatures
-                .filter(item =>
-                    filterOrSearchActive
-                    || (
-                        !!expandedProjects[item.projectPath]
-                        && (item.isDirect || !!expandedFeatures[item.featurePath])
-                    ),
-                )
+                .filter(item => filterOrSearchActive || !!expandedProjects[item.projectPath])
                 .map(item => item.featurePath),
-        [activeFeatures, expandedProjects, expandedFeatures, filterOrSearchActive],
+        [activeFeatures, expandedProjects, filterOrSearchActive],
     );
     const expandedGlobalPaths = React.useMemo(
         () =>
@@ -585,42 +596,24 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                 .filter(
                     item =>
                         filterOrSearchActive
-                        || expandedGlobals[item.featurePath]
+                        || !!expandedProjects[item.projectPath]
                         || (activeFeature?.featurePath === item.featurePath && !selectedTaskId),
                 )
                 .map(item => item.featurePath),
-        [treeScopes, expandedGlobals, activeFeature?.featurePath, selectedTaskId, filterOrSearchActive],
+        [treeScopes, expandedProjects, activeFeature?.featurePath, selectedTaskId, filterOrSearchActive],
     );
 
     const expandedTaskTargets = React.useMemo(() => {
-        const targets: Array<{ featurePath: string; taskId: string }> = [];
-        const seen = new Set<string>();
-        for (const [key, open] of Object.entries(expandedTasks)) {
-            if (!open) continue;
-            const sep = key.lastIndexOf('::');
-            if (sep <= 0) continue;
-            const featurePath = key.slice(0, sep);
-            const taskId = key.slice(sep + 2);
-            if (!seen.has(key)) {
-                seen.add(key);
-                targets.push({ featurePath, taskId });
-            }
-        }
-        if (activeFeature && selectedTaskId) {
-            const key = taskHistoryKey(activeFeature.featurePath, selectedTaskId);
-            if (!seen.has(key)) {
-                seen.add(key);
-                targets.push({ featurePath: activeFeature.featurePath, taskId: selectedTaskId });
-            }
-        }
-        return targets;
-    }, [expandedTasks, activeFeature?.featurePath, selectedTaskId]);
+        if (!activeFeature || !selectedTaskId) return [];
+        return [{ featurePath: activeFeature.featurePath, taskId: selectedTaskId }];
+    }, [activeFeature?.featurePath, selectedTaskId]);
 
     const activeBoards = useActiveWorkspaceBoards({
         machineId,
         featurePaths: expandedFeaturePaths,
         globalExpandedPaths: expandedGlobalPaths,
         expandedTaskTargets,
+        autoLoadBoardTaskHistories: true,
         offline,
         readOnly,
         revision,
@@ -641,15 +634,6 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
 
     const currentTasks = currentBoard?.snapshot.tasks ?? [];
     const currentTask = selectedTaskId ? findProjectTask(currentTasks, selectedTaskId) : undefined;
-
-    // Auto-expand the selected task once when selectedTaskId changes (without locking out manual collapse!).
-    React.useEffect(() => {
-        const resolvedId = currentTask?.id ?? selectedTaskId;
-        if (activeFeature && resolvedId) {
-            const key = taskHistoryKey(activeFeature.featurePath, resolvedId);
-            setExpandedTasks(prev => (prev[key] ? prev : { ...prev, [key]: true }));
-        }
-    }, [activeFeature?.featurePath, currentTask?.id, selectedTaskId]);
 
     const [leftOpen, setLeftOpen] = React.useState(true);
     const [rightOpen, setRightOpen] = React.useState(true);
@@ -791,6 +775,26 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         [machineId, libraryOwner, libraryItems, allFeatures, projectGroups],
     );
 
+    const handleToggleProjectGoalTree = React.useCallback(
+        (project: Pick<GoalProject, 'projectPath' | 'title'>, currentlyShown: boolean) => {
+            try {
+                updateLibraryItem(
+                    machineId,
+                    'project',
+                    project.projectPath,
+                    { showGoalTree: !currentlyShown, title: project.title },
+                    libraryOwner,
+                );
+                if (!currentlyShown) {
+                    setExpandedProjects(v => ({ ...v, [project.projectPath]: true }));
+                }
+            } catch (err) {
+                setActionError(err instanceof Error ? err.message : String(err));
+            }
+        },
+        [machineId, libraryOwner],
+    );
+
     const handleNewGlobalSession = React.useCallback(
         async (feature: ActiveWorkspaceFeature) => {
             if (launchLockRef.current || actionBusy || offline || readOnly || !canCreateProjectConversation()) return;
@@ -819,8 +823,8 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                 const prev = readProjectCache(cacheKey, projectHistorySchema)?.value.sessions ?? [];
                 writeProjectCache(cacheKey, { sessions: [linked, ...prev.filter(s => s.sessionId !== linked.sessionId)] });
                 if (navEpochRef.current !== epoch) return;
+                setExpandedProjects(v => ({ ...v, [feature.projectPath]: true }));
                 setExpandedFeatures(v => ({ ...v, [feature.featurePath]: true }));
-                setExpandedGlobals(v => ({ ...v, [feature.featurePath]: true }));
                 setActiveCenterTab('chat');
                 navigateSafe(globalChatLocation(feature, res.sessionId));
             } catch (err) {
@@ -928,8 +932,8 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                 ) {
                     return;
                 }
+                setExpandedProjects(v => ({ ...v, [target.projectPath]: true }));
                 setExpandedFeatures(v => ({ ...v, [target.featurePath]: true }));
-                setExpandedGlobals(v => ({ ...v, [target.featurePath]: true }));
                 setActiveCenterTab('chat');
                 setRightOpen(true);
                 setRightTab('steward');
@@ -1000,8 +1004,8 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                 writeProjectCache(cacheKey, { sessions: [linked, ...known.filter(s => s.sessionId !== sessionId)].slice(0, 1000) });
                 if (mode === 'execute') void activeBoards.refreshFeature(feature.featurePath);
                 if (navEpochRef.current !== epoch) return;
+                setExpandedProjects(v => ({ ...v, [feature.projectPath]: true }));
                 setExpandedFeatures(v => ({ ...v, [feature.featurePath]: true }));
-                setExpandedTasks(v => ({ ...v, [key]: true }));
                 navigateSafe({ project: feature.projectPath, feature: feature.featurePath, task: task.id, conversation: sessionId });
             } catch (err) {
                 if (mode === 'execute') {
@@ -1030,7 +1034,6 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             const key = taskHistoryKey(feature.featurePath, task.id);
             setExpandedProjects(v => ({ ...v, [feature.projectPath]: true }));
             setExpandedFeatures(v => ({ ...v, [feature.featurePath]: true }));
-            setExpandedTasks(v => ({ ...v, [key]: true }));
             const board = activeBoards.boards[feature.featurePath];
             const dir = taskDirectoryPath(task);
             const rows = buildTaskTreeSessions(
@@ -1078,10 +1081,8 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
     const handleSelectSession = React.useCallback(
         (feature: ActiveWorkspaceFeature, task: GoalTask, sessionId: string) => {
             setActionError(null);
-            const key = taskHistoryKey(feature.featurePath, task.id);
             setExpandedProjects(v => ({ ...v, [feature.projectPath]: true }));
             setExpandedFeatures(v => ({ ...v, [feature.featurePath]: true }));
-            setExpandedTasks(v => ({ ...v, [key]: true }));
             setActiveCenterTab('chat');
             navigateSafe({
                 project: feature.projectPath,
@@ -1099,7 +1100,6 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             setActionError(null);
             setExpandedProjects(v => ({ ...v, [feature.projectPath]: true }));
             setExpandedFeatures(v => ({ ...v, [feature.featurePath]: true }));
-            setExpandedGlobals(v => ({ ...v, [feature.featurePath]: true }));
             setActiveCenterTab('chat');
             navigateSafe(globalChatLocation(feature, sessionId));
             // Expansion owns the history request. A second request here used to
@@ -1116,12 +1116,6 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
     }, []);
     const handleToggleFeature = React.useCallback((fp: string) => {
         setExpandedFeatures(prev => ({ ...prev, [fp]: !prev[fp] }));
-    }, []);
-    const handleToggleTask = React.useCallback((key: string) => {
-        setExpandedTasks(prev => ({ ...prev, [key]: !prev[key] }));
-    }, []);
-    const handleToggleGlobal = React.useCallback((fp: string) => {
-        setExpandedGlobals(prev => ({ ...prev, [fp]: !prev[fp] }));
     }, []);
     const handleOpenLibrary = React.useCallback(() => {
         setActiveMenu(null);
@@ -1250,6 +1244,23 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             const items: ActionMenuItem[] = [
                 {
                     type: 'item',
+                    id: 'toggle-goal-tree',
+                    label: group.showGoalTree ? copy.goalTasksToggleOff : copy.goalTasksToggleOn,
+                    icon: group.showGoalTree ? 'eye-off-outline' : 'git-branch-outline',
+                    testID: 'menu-action-toggle-goal-tree',
+                    onPress: () => handleToggleProjectGoalTree(projectObj, group.showGoalTree),
+                },
+                {
+                    type: 'item',
+                    id: 'project-steward',
+                    label: copy.stewardTemplates,
+                    icon: 'sparkles-outline',
+                    testID: 'menu-action-project-steward',
+                    onPress: () => handleOpenStewardTemplates(group.projectScope),
+                },
+                { type: 'divider', id: 'div-goal' },
+                {
+                    type: 'item',
                     id: 'new-feature',
                     label: copy.newFeature,
                     icon: 'folder-open-outline',
@@ -1368,7 +1379,7 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                 items,
             });
         },
-        [projects, activeBoards.boards, activeProjectPaths, copy, handleNewGlobalSession, handleToggleProjectVisibility, computeProjectCounts, openOrToggleMenu],
+        [projects, activeBoards.boards, activeProjectPaths, copy, handleToggleProjectGoalTree, handleOpenStewardTemplates, handleNewGlobalSession, handleToggleProjectVisibility, computeProjectCounts, openOrToggleMenu],
     );
 
     const handleOpenFeatureMenu = React.useCallback(
@@ -1753,6 +1764,13 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             if (res.projectPath) {
                 setExpandedProjects(v => ({ ...v, [res.projectPath!]: true }));
                 ensureProjectVisibleInWorkspace(res.projectPath, res.kind === 'project' ? res.title : undefined);
+                if (res.kind === 'feature' || res.kind === 'task') {
+                    try {
+                        updateLibraryItem(machineId, 'project', res.projectPath, { showGoalTree: true }, libraryOwner);
+                    } catch {
+                        // Ignore local preference write failure after successful restore.
+                    }
+                }
             }
             if (res.featurePath) {
                 setExpandedFeatures(v => ({ ...v, [res.featurePath!]: true }));
@@ -1769,7 +1787,7 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             manageLockRef.current = false;
             if (aliveRef.current && accountKey() === owner) setManageBusy(false);
         }
-    }, [manageBusy, offline, readOnly, machineId, ensureProjectVisibleInWorkspace, props, activeBoards, refreshArchiveState]);
+    }, [manageBusy, offline, readOnly, machineId, libraryOwner, ensureProjectVisibleInWorkspace, props, activeBoards, refreshArchiveState]);
 
     const handleOpenArchiveItemMenu = React.useCallback(
         (entry: GoalArchiveEntry, anchor: ActionMenuRect, triggerEl: HTMLElement | null) => {
@@ -1888,7 +1906,7 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         if (!targets.length || !machineId) return;
         const currentItems = readLibraryItems(machineId);
         for (const item of currentItems) {
-            if (!item.favorite) continue;
+            if (!item.favorite && !item.showGoalTree) continue;
             const normItem = normalizeArchivePath(item.projectPath);
             const normParent = item.parentProjectPath ? normalizeArchivePath(item.parentProjectPath) : '';
             const matches = targets.some(
@@ -1903,7 +1921,7 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                         machineId,
                         item.kind,
                         item.projectPath,
-                        { favorite: false, state: 'active' },
+                        { favorite: false, ...(item.showGoalTree ? { showGoalTree: false } : {}), state: 'active' },
                         libraryOwner,
                     );
                 } catch {
@@ -1974,6 +1992,11 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                         return { ...prev, [projKey]: nextList };
                     });
                     setExpandedProjects(v => ({ ...v, [res.projectPath]: true }));
+                    try {
+                        updateLibraryItem(machineId, 'project', res.projectPath, { showGoalTree: true }, libraryOwner);
+                    } catch {
+                        // Ignore local preference write failure after successful archive creation.
+                    }
                 }
                 setExpandedFeatures(v => ({ ...v, [res.featurePath!]: true }));
                 if (hasExplicitPins && res.projectPath) {
@@ -2012,7 +2035,15 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                     execution: { state: 'never' },
                 };
                 activeBoards.addLocalTask(res.featurePath, optimisticTask, targetFeature?.title);
-                if (res.projectPath) setExpandedProjects(v => ({ ...v, [res.projectPath]: true }));
+                const targetProjectPath = res.projectPath ?? targetFeature?.projectPath;
+                if (targetProjectPath) {
+                    setExpandedProjects(v => ({ ...v, [targetProjectPath]: true }));
+                    try {
+                        updateLibraryItem(machineId, 'project', targetProjectPath, { showGoalTree: true }, libraryOwner);
+                    } catch {
+                        // Ignore local preference write failure after successful task creation.
+                    }
+                }
                 setExpandedFeatures(v => ({ ...v, [res.featurePath!]: true }));
                 requestReveal(`tree-task-${res.taskId}`);
                 navigateSafe({ project: res.projectPath, feature: res.featurePath, task: res.taskId, conversation: undefined });
@@ -2176,7 +2207,18 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                     return changed ? next : prev;
                 });
             }
-            if (res.projectPath) setExpandedProjects(v => ({ ...v, [res.projectPath!]: true }));
+            const destFeature = res.featurePath
+                ? allFeatures.find(f => normalizeArchivePath(f.featurePath) === normalizeArchivePath(res.featurePath!))
+                : undefined;
+            const destProjectPath = res.projectPath ?? destFeature?.projectPath;
+            if (destProjectPath) {
+                setExpandedProjects(v => ({ ...v, [destProjectPath]: true }));
+                try {
+                    updateLibraryItem(machineId, 'project', destProjectPath, { showGoalTree: true }, libraryOwner);
+                } catch {
+                    // Ignore local preference write failure after successful move.
+                }
+            }
             if (res.featurePath) setExpandedFeatures(v => ({ ...v, [res.featurePath!]: true }));
             if (payload.kind === 'task' && (res.taskId ?? payload.taskId)) {
                 requestReveal(`tree-task-${res.taskId ?? payload.taskId}`);
@@ -2206,7 +2248,7 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             manageLockRef.current = false;
             if (aliveRef.current && accountKey() === owner) setManageBusy(false);
         }
-    }, [manageBusy, offline, readOnly, machineId, libraryOwner, clearLibraryFavoritesForPaths, requestReveal, navigateSafe, props, activeBoards, refreshArchiveState]);
+    }, [manageBusy, offline, readOnly, machineId, libraryOwner, allFeatures, clearLibraryFavoritesForPaths, requestReveal, navigateSafe, props, activeBoards, refreshArchiveState]);
 
     const closeConfirmAndReturn = React.useCallback((returnTab?: WorkspaceLibraryTab) => {
         setConfirmDialog(null);
@@ -2426,10 +2468,6 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                 if (directGoalScope.featurePath) {
                     setExpandedFeatures(prev => (prev[directGoalScope.featurePath!] ? prev : { ...prev, [directGoalScope.featurePath!]: true }));
                 }
-                if (directGoalScope.featurePath && directGoalScope.taskId) {
-                    const key = taskHistoryKey(directGoalScope.featurePath, directGoalScope.taskId);
-                    setExpandedTasks(prev => (prev[key] ? prev : { ...prev, [key]: true }));
-                }
                 setActiveCenterTab('chat');
                 navigateSafe({
                     project: directGoalScope.projectPath,
@@ -2568,11 +2606,12 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             trashCount={archiveState.trashed.length}
             boards={activeBoards.boards}
             loadingFeatures={activeBoards.loadingFeatures}
+            loadingGlobal={activeBoards.loadingGlobal}
             errorsByFeature={activeBoards.errorsByFeature}
             globalSessionsByFeature={activeBoards.globalSessions}
             globalFailed={activeBoards.globalFailed}
             onRetryGlobal={activeBoards.refreshGlobal}
-            lastGlobalByPath={lastGlobalByPath}
+            onRetryBoard={activeBoards.refreshFeature}
             taskHistories={activeBoards.taskHistories}
             liveSessions={liveSessions}
             unreadSessions={unreadSessions}
@@ -2588,12 +2627,8 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             selectedConversationId={selectedSessionId}
             expandedProjects={expandedProjects}
             expandedFeatures={expandedFeatures}
-            expandedTasks={expandedTasks}
-            expandedGlobals={expandedGlobals}
             onToggleProject={handleToggleProject}
             onToggleFeature={handleToggleFeature}
-            onToggleTask={handleToggleTask}
-            onToggleGlobal={handleToggleGlobal}
             onSelectGlobal={handleSelectGlobal}
             onSelectTask={handleSelectTask}
             onSelectSession={handleSelectSession}
@@ -2784,6 +2819,7 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                 }}
                 projects={projects}
                 activeProjectPaths={activeProjectPaths}
+                goalTreeProjectPaths={goalTreeProjectPaths}
                 archived={archiveState.archived}
                 trashed={archiveState.trashed}
                 loadingArchiveState={loadingArchiveState}
@@ -2794,6 +2830,7 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                     ) : null
                 }
                 onToggleProjectVisibility={handleToggleProjectVisibility}
+                onToggleProjectGoalTree={handleToggleProjectGoalTree}
                 onSelectProject={project => {
                     const targetFeature = project.direct?.featurePath ?? project.features[0]?.featurePath;
                     setExpandedProjects(v => ({ ...v, [project.projectPath]: true }));

@@ -68,6 +68,14 @@ describe('durable project library preferences', () => {
         updateProjectLibrary('machine', '/a', { state: 'archived' });
         expect(readProjectLibrary('machine')['/a'].state).toBe('archived');
     });
+    it('persists per-project showGoalTree without requiring favorite and prunes when turned off', () => {
+        updateProjectLibrary('machine', '/a', { showGoalTree: true });
+        mock.account.generation = 'reload';
+        expect(readProjectLibrary('machine')['/a']).toMatchObject({ favorite: false, state: 'active', showGoalTree: true });
+        expect(readProjectLibrary('other')).toEqual({});
+        updateProjectLibrary('machine', '/a', { showGoalTree: false });
+        expect(readProjectLibrary('machine')).toEqual({});
+    });
 });
 
 describe('subproject and document library', () => {

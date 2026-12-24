@@ -7,6 +7,7 @@ import type { ProjectBoardData } from '@/sync/projectGoals';
 import { projectTaskExecutionAttempted, taskCanExecute } from '@/sync/projectGoals';
 import type { Session } from '@/sync/storageTypes';
 import { Typography } from '@/constants/Typography';
+import { multiplyColorOpacity } from '@/utils/colorOpacity';
 import { formatLastSeen } from '@/utils/sessionUtils';
 import { ComposerTooltip } from '@/components/DesktopShortcutTooltip';
 import { GoalBoardButton as Button } from './GoalBoardButton';
@@ -15,9 +16,10 @@ import { taskHistoryKey } from './useActiveWorkspaceBoards.web';
 import type { ActionMenuRect } from './ProjectTreeManageDialogs.web';
 import {
     buildGlobalTreeSessions,
+    buildProjectFlatSessions,
     buildTaskTreeSessions,
     childMatchesQuery,
-    computeFeatureLiveCounts,
+    computeProjectFlatCounts,
     normalizeArchivePath,
     sessionMatchesStatusFilter,
     sessionRowMatchesFilter,
@@ -28,6 +30,7 @@ import {
     treeWorkspaceCopy,
     type ActiveChildSessionRow,
     type ActiveWorkspaceFeature,
+    type ProjectFlatSessionItem,
     type SessionGoalScopeRef,
     type TreeSessionRow,
     type TreeSessionStatus,
@@ -47,12 +50,13 @@ type TreeSidebarProps = {
     trashCount: number;
     boards: Record<string, ProjectBoardData>;
     loadingFeatures: Record<string, boolean>;
+    loadingGlobal?: Record<string, boolean>;
     errorsByFeature: Record<string, string>;
     globalSessionsByFeature: Record<string, GoalTaskSession[]>;
     taskHistories: Record<string, GoalTaskSession[]>;
     globalFailed: Record<string, boolean>;
     onRetryGlobal: (path: string) => void;
-    lastGlobalByPath: Record<string, string>;
+    onRetryBoard?: (featurePath: string) => void;
     liveSessions: Record<string, Session>;
     unreadSessions: ReadonlySet<string>;
     connected: boolean;
@@ -67,12 +71,8 @@ type TreeSidebarProps = {
     selectedConversationId?: string;
     expandedProjects: Record<string, boolean>;
     expandedFeatures: Record<string, boolean>;
-    expandedTasks: Record<string, boolean>;
-    expandedGlobals: Record<string, boolean>;
     onToggleProject: (projectPath: string) => void;
     onToggleFeature: (featurePath: string) => void;
-    onToggleTask: (taskKey: string) => void;
-    onToggleGlobal: (featurePath: string) => void;
     onSelectGlobal: (feature: ActiveWorkspaceFeature, sessionId?: string) => void;
     onSelectTask: (feature: ActiveWorkspaceFeature, task: GoalTask) => void;
     onSelectSession: (feature: ActiveWorkspaceFeature, task: GoalTask, sessionId: string) => void;
@@ -258,12 +258,59 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
     const [trashHovered, setTrashHovered] = React.useState(false);
     const [trashFocused, setTrashFocused] = React.useState(false);
     const [expandedTreeParents, setExpandedTreeParents] = React.useState<Record<string, boolean>>({});
+    const [collapsedGoalSections, setCollapsedGoalSections] = React.useState<Record<string, boolean>>({});
+    const prevShowGoalTreeRef = React.useRef<Record<string, boolean>>({});
+    const prevMachineIdRef = React.useRef(props.machineId);
     const sidebarRef = React.useRef<View>(null);
     const scrollRef = React.useRef<ScrollView>(null);
     const lastRevealedNonceRef = React.useRef<number>(0);
     const revealAttemptStartRef = React.useRef<{ nonce: number; startedAt: number } | null>(null);
     const q = props.query.trim().toLowerCase();
     const filterActive = props.filter !== 'all';
+
+    // Reset local sidebar UI expand/collapse state cleanly on machine switch so Machine A never leaks to Machine B.
+    React.useEffect(() => {
+        if (prevMachineIdRef.current === props.machineId) return;
+        prevMachineIdRef.current = props.machineId;
+        setExpandedTreeParents({});
+        setCollapsedGoalSections({});
+        prevShowGoalTreeRef.current = {};
+    }, [props.machineId]);
+
+    // When a project transitions showGoalTree false -> true, always re-open its Goal section instead of staying stuck collapsed.
+    React.useEffect(() => {
+        const prev = prevShowGoalTreeRef.current;
+        const reopened: string[] = [];
+        const nextMap: Record<string, boolean> = {};
+        for (const group of props.projectGroups) {
+            nextMap[group.projectPath] = group.showGoalTree;
+            if (group.showGoalTree && prev[group.projectPath] === false) {
+                reopened.push(group.projectPath);
+            }
+        }
+        prevShowGoalTreeRef.current = nextMap;
+        if (reopened.length > 0) {
+            setCollapsedGoalSections(cur => {
+                let changed = false;
+                const next = { ...cur };
+                for (const path of reopened) {
+                    if (next[path]) {
+                        delete next[path];
+                        changed = true;
+                    }
+                }
+                return changed ? next : cur;
+            });
+        }
+    }, [props.projectGroups]);
+
+    React.useEffect(() => {
+        const target = props.revealTarget;
+        if (!target) return;
+        if (target.testID.startsWith('tree-task-') || target.testID.startsWith('tree-feature-')) {
+            setCollapsedGoalSections(prev => (Object.keys(prev).length === 0 ? prev : {}));
+        }
+    }, [props.revealTarget]);
 
     React.useEffect(() => {
         const target = props.revealTarget;
@@ -400,7 +447,7 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
             consumeReveal();
         }, Math.max(0, MAX_WAIT_MS - elapsed));
         return () => clearTimeout(timeout);
-    }, [props.revealTarget, props.onRevealHandled, props.projectGroups, props.boards, props.expandedProjects, props.expandedFeatures, q, filterActive]);
+    }, [props.revealTarget, props.onRevealHandled, props.projectGroups, props.boards, props.expandedProjects, props.expandedFeatures, collapsedGoalSections, q, filterActive]);
 
     const hoverBg = surfaces ? surfaces.surface : theme.colors.surfaceHigh;
     const pressedBg = surfaces ? surfaces.pressed : theme.colors.surfacePressed;
@@ -460,6 +507,7 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
         sess: TreeSessionRow,
         selected: boolean,
         onPress: () => void,
+        contextLabel?: string,
     ) => {
         const nestedChildren = props.childrenByParent?.[sess.sessionId] ?? [];
         const hasNestedChildren = nestedChildren.length > 0;
@@ -505,6 +553,11 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                                 <Text style={[styles.sessionStatusText, { color: statusTextColor(sess.status) }]}>
                                     {sessionStatusText(sess.status, copy)}
                                 </Text>
+                                {!!contextLabel && (
+                                    <Text numberOfLines={1} style={styles.sessionContextTag}>
+                                        · {contextLabel}
+                                    </Text>
+                                )}
                                 {hasNestedChildren && (
                                     <Text numberOfLines={1} style={styles.childCountLink}>
                                         ↳ {copy.childSessionsCount(nestedChildren.length)}
@@ -562,7 +615,6 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                 },
             );
         }
-        const counts = computeFeatureLiveCounts(globalRows, taskSessionsMap, props.childrenByParent);
         const scopeMatchedQuery = parentMatchedQuery || !q || `${scope.projectTitle} ${scope.title}`.toLowerCase().includes(q);
         const filteredGlobalRows = globalRows.filter(
             s => (scopeMatchedQuery || sessionRowMatchesQuery(s, q, props.childrenByParent))
@@ -580,110 +632,11 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
             tasks,
             globalRows,
             taskSessionsMap,
-            counts,
             filteredGlobalRows,
             filteredTasks,
             hasLoadedBoard,
             visible: !hiddenByQuery && !hiddenByFilter,
         };
-    };
-
-    const renderGlobalSection = (
-        evalScope: ReturnType<typeof evaluateScope>,
-        isProjectRoot: boolean,
-    ) => {
-        const { scope, globalRows, filteredGlobalRows } = evalScope;
-        if (filterActive && filteredGlobalRows.length === 0) return null;
-        const globalLabel = isProjectRoot ? copy.projectChat : copy.featureChat;
-        const normScope = normalizeArchivePath(scope.featurePath);
-        const isCurrentScope = isProjectRoot
-            ? (!props.selectedFeaturePath && !!props.selectedProjectPath && normalizeArchivePath(props.selectedProjectPath) === normScope)
-                || (!!props.selectedFeaturePath && normalizeArchivePath(props.selectedFeaturePath) === normScope)
-            : !!props.selectedFeaturePath && normalizeArchivePath(props.selectedFeaturePath) === normScope;
-        const globalSelected = isCurrentScope && !props.selectedTaskId;
-        const globalOpen = !!props.expandedGlobals[scope.featurePath] || ((!!q || filterActive) && filteredGlobalRows.length > 0);
-        const preferredId = globalSelected && props.selectedConversationId
-            ? props.selectedConversationId
-            : props.lastGlobalByPath[scope.featurePath];
-        const currentGlobal = filteredGlobalRows.find(row => row.sessionId === preferredId);
-
-        // Surface in-memory & cached global sessions at 0ms without flashing a loading spinner row;
-        // background history reconciliation silently appends any older remote sessions when ready.
-        const globalHasContent = filteredGlobalRows.length > 0 || (props.globalFailed[scope.featurePath] && !props.offline);
-        const globalCanExpand = globalHasContent;
-
-        return (
-            <View style={styles.taskBlock}>
-                <View style={[styles.taskRow, globalSelected && { backgroundColor: selectedBg }]}>
-                    {globalCanExpand ? (
-                        <CompactActionIcon
-                            icon={globalOpen ? 'chevron-down' : 'chevron-forward'}
-                            label={`${globalOpen ? copy.collapseLabel : copy.expandLabel} ${globalLabel}`}
-                            expanded={globalOpen}
-                            color={theme.colors.textSecondary}
-                            onPress={() => props.onToggleGlobal(scope.featurePath)}
-                        />
-                    ) : (
-                        <View style={styles.chevronSpacer} />
-                    )}
-                    <InteractivePressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`${isProjectRoot ? scope.projectTitle : scope.title} · ${globalLabel}`}
-                        accessibilityState={{ selected: globalSelected }}
-                        onPress={() => props.onSelectGlobal(scope, currentGlobal?.sessionId ?? filteredGlobalRows[0]?.sessionId)}
-                        hoverBg={hoverBg}
-                        pressedBg={pressedBg}
-                        focusColor={theme.colors.textLink}
-                        style={styles.taskMainBtn}
-                        testID={`tree-global-${scope.featurePath}`}
-                    >
-                        <Ionicons name="planet-outline" size={13} color={theme.colors.textSecondary} />
-                        <Text numberOfLines={1} style={styles.globalLabelText}>{globalLabel}</Text>
-                        {globalRows.length > 0 && (
-                            <Text style={styles.mutedCount}>{globalRows.length}</Text>
-                        )}
-                    </InteractivePressable>
-                    <View style={styles.taskActions}>
-                        {props.onOpenStewardTemplates && !props.readOnly && (
-                            <CompactActionIcon
-                                icon="sparkles-outline"
-                                label={`${copy.stewardTemplates} · ${scope.title}`}
-                                color={theme.colors.textLink}
-                                disabled={props.busy || props.offline}
-                                onPress={() => props.onOpenStewardTemplates?.(scope)}
-                                testID={`tree-global-steward-${scope.featurePath}`}
-                            />
-                        )}
-                        <CompactActionIcon
-                            icon="add"
-                            label={`${copy.newSession} · ${globalLabel}`}
-                            color={theme.colors.textSecondary}
-                            disabled={props.busy || props.offline || props.readOnly}
-                            onPress={() => props.onNewGlobalSession(scope)}
-                            testID={`tree-global-new-${scope.featurePath}`}
-                        />
-                    </View>
-                </View>
-
-                {globalOpen && globalHasContent && (
-                    <View style={styles.sessionsIndent}>
-                        {filteredGlobalRows.length > 0 ? filteredGlobalRows.map(sess => {
-                            const selected = globalSelected && props.selectedConversationId === sess.sessionId;
-                            return renderSessionRow(sess, selected, () => props.onSelectGlobal(scope, sess.sessionId));
-                        }) : (
-                            <Pressable
-                                accessibilityRole="button"
-                                accessibilityLabel={copy.historyUnavailable}
-                                onPress={() => props.onRetryGlobal(scope.featurePath)}
-                                style={styles.emptySessionHint}
-                            >
-                                <Text style={styles.inlineLink}>{copy.historyUnavailable}</Text>
-                            </Pressable>
-                        )}
-                    </View>
-                )}
-            </View>
-        );
     };
 
     const renderTasksSection = (evalScope: ReturnType<typeof evaluateScope>) => {
@@ -705,36 +658,17 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                     <Text numberOfLines={2} style={styles.errorText}>{featureError}</Text>
                 )}
                 {filteredTasks.map((task, idx) => {
-                    const taskKey = taskHistoryKey(scope.featurePath, task.id);
                     const allTaskSessions = taskSessionsMap[task.id] ?? [];
-                    const taskSessions = allTaskSessions.filter(s => sessionRowMatchesFilter(s, props.filter, props.childrenByParent));
                     const isTaskSelected = isCurrentFeature && props.selectedTaskId === task.id;
-                    const taskOpen = !!props.expandedTasks[taskKey] || q.length > 0 || filterActive;
                     const compactCode = (task.code || String(idx + 1).padStart(2, '0')).replace(/^TASK\s*/i, '');
                     const cleanTitle = stripLeadingTaskCode(task.title, compactCode);
                     const canRun = !props.readOnly && !props.offline && taskCanExecute(task)
                         && !projectTaskExecutionAttempted(props.machineId, task)
                         && !allTaskSessions.some(s => s.executed);
 
-                    // Render in-memory & cached task sessions immediately at 0ms; never pop a phantom chevron
-                    // or spinning "loading history" row while background RPC reconciliation runs.
-                    const hasTaskSessions = taskSessions.length > 0;
-
                     return (
                         <View key={task.id} style={styles.taskBlock} testID={`tree-task-${task.id}`}>
                             <View style={[styles.taskRow, isTaskSelected && { backgroundColor: selectedBg }]}>
-                                {hasTaskSessions ? (
-                                    <CompactActionIcon
-                                        icon={taskOpen ? 'chevron-down' : 'chevron-forward'}
-                                        label={`${taskOpen ? copy.collapseLabel : copy.expandLabel} ${cleanTitle}`}
-                                        expanded={taskOpen}
-                                        color={theme.colors.textSecondary}
-                                        onPress={() => props.onToggleTask(taskKey)}
-                                        testID={`tree-task-toggle-${task.id}`}
-                                    />
-                                ) : (
-                                    <View style={styles.chevronSpacer} />
-                                )}
                                 <InteractivePressable
                                     accessibilityRole="button"
                                     accessibilityLabel={`${task.code || compactCode} · ${cleanTitle}`}
@@ -786,15 +720,6 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                                     )}
                                 </View>
                             </View>
-
-                            {taskOpen && hasTaskSessions && (
-                                <View style={styles.sessionsIndent}>
-                                    {taskSessions.map(sess => {
-                                        const isSessSelected = isTaskSelected && props.selectedConversationId === sess.sessionId;
-                                        return renderSessionRow(sess, isSessSelected, () => props.onSelectSession(scope, task, sess.sessionId));
-                                    })}
-                                </View>
-                            )}
                         </View>
                     );
                 })}
@@ -806,19 +731,86 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
         const projectMatchedQuery = !q || group.title.toLowerCase().includes(q);
         const projectScopeEval = evaluateScope(group.projectScope, projectMatchedQuery);
         const featureEvals = group.features.map(feature => evaluateScope(feature, projectMatchedQuery));
-        const visibleFeatureEvals = featureEvals.filter(item => item.visible);
 
-        const groupVisible = projectScopeEval.visible || visibleFeatureEvals.length > 0 || (projectMatchedQuery && !filterActive);
+        const allFlatSessions = buildProjectFlatSessions(projectScopeEval, featureEvals);
+        const projectCounts = computeProjectFlatCounts(allFlatSessions, props.childrenByParent);
+        const filteredFlatSessions = allFlatSessions.filter(
+            item =>
+                (
+                    projectMatchedQuery
+                    || !q
+                    || sessionRowMatchesQuery(item.session, q, props.childrenByParent)
+                    || (item.contextLabel ?? '').toLowerCase().includes(q)
+                    || item.scope.title.toLowerCase().includes(q)
+                )
+                && sessionRowMatchesFilter(item.session, props.filter, props.childrenByParent),
+        );
+
+        const directTasks = !group.projectScope.projectChatOnly ? projectScopeEval.filteredTasks : [];
+        const visibleFeatureEvals = featureEvals.filter(item => {
+            if (!filterActive && !q) return true;
+            if (filterActive) return item.filteredTasks.length > 0;
+            return projectMatchedQuery || item.scope.title.toLowerCase().includes(q) || item.filteredTasks.length > 0;
+        });
+        const totalGoalTasks = (!group.projectScope.projectChatOnly ? projectScopeEval.tasks.length : 0)
+            + featureEvals.reduce((sum, item) => sum + item.tasks.length, 0);
+        const hasVisibleGoals = directTasks.length > 0 || visibleFeatureEvals.length > 0;
+        const hasMatchingGoalByQuery = q.length > 0
+            && !projectMatchedQuery
+            && (
+                directTasks.length > 0
+                || visibleFeatureEvals.some(item => item.scope.title.toLowerCase().includes(q) || item.filteredTasks.length > 0)
+            );
+        const hasMatchingGoalByFilter = filterActive
+            && group.showGoalTree
+            && (directTasks.length > 0 || visibleFeatureEvals.some(item => item.filteredTasks.length > 0));
+        const showGoalSection = q.length > 0
+            ? (hasMatchingGoalByQuery || (group.showGoalTree && hasVisibleGoals))
+            : filterActive
+                ? hasMatchingGoalByFilter
+                : group.showGoalTree;
+
+        const groupVisible = filterActive
+            ? (filteredFlatSessions.length > 0 || hasMatchingGoalByFilter || hasMatchingGoalByQuery)
+            : (projectMatchedQuery || filteredFlatSessions.length > 0 || hasMatchingGoalByQuery);
         if (!groupVisible) return null;
 
         visibleProjectCount++;
-        const totalRunning = projectScopeEval.counts.running + featureEvals.reduce((sum, item) => sum + item.counts.running, 0);
-        const totalAttention = projectScopeEval.counts.attention + featureEvals.reduce((sum, item) => sum + item.counts.attention, 0);
+        const totalRunning = projectCounts.running;
+        const totalAttention = projectCounts.attention;
 
         const normProj = normalizeArchivePath(group.projectPath);
         const isCurrentProject = !!props.selectedProjectPath && normalizeArchivePath(props.selectedProjectPath) === normProj;
         const isProjectOpen = !!props.expandedProjects[group.projectPath] || q.length > 0 || filterActive;
         const directOnly = group.features.length === 0 && !group.projectScope.projectChatOnly;
+        const goalSectionOpen = q.length > 0 || filterActive || !collapsedGoalSections[group.projectPath];
+        const allScopes = [group.projectScope, ...group.features];
+        const failedGlobalScope = allScopes.find(
+            scope => props.globalFailed[scope.featurePath] && !props.offline,
+        );
+        const failedBoardScope = allScopes.find(
+            scope => !scope.projectChatOnly && !!props.errorsByFeature[scope.featurePath] && !props.boards[scope.featurePath] && !props.offline,
+        );
+        const isLoadingProject = allScopes.some(
+            scope =>
+                (!scope.projectChatOnly && !!props.loadingFeatures[scope.featurePath] && !props.boards[scope.featurePath])
+                || (!!props.loadingGlobal?.[scope.featurePath] && !(props.globalSessionsByFeature[scope.featurePath]?.length)),
+        );
+        const noGoalItems = totalGoalTasks === 0
+            && visibleFeatureEvals.length === 0
+            && (group.projectScope.projectChatOnly || (projectScopeEval.hasLoadedBoard && !props.errorsByFeature[group.projectScope.featurePath]));
+
+        const goalTintBg = multiplyColorOpacity(theme.colors.textLink, 0.06);
+        const goalTintBorder = multiplyColorOpacity(theme.colors.textLink, 0.28);
+        const goalBadgeBg = multiplyColorOpacity(theme.colors.textLink, 0.14);
+
+        const handleSelectFlatSession = (item: ProjectFlatSessionItem) => {
+            if (item.task) {
+                props.onSelectSession(item.scope, item.task, item.session.sessionId);
+            } else {
+                props.onSelectGlobal(item.scope, item.session.sessionId);
+            }
+        };
 
         return (
             <View
@@ -829,7 +821,7 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                 <View
                     style={[
                         styles.projectRow,
-                        isCurrentProject && !props.selectedTaskId && (!props.selectedFeaturePath || normalizeArchivePath(props.selectedFeaturePath) === normProj) && {
+                        isCurrentProject && !props.selectedTaskId && !props.selectedConversationId && {
                             backgroundColor: hoverBg,
                         },
                     ]}
@@ -851,8 +843,29 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                             size={13}
                             color={theme.colors.textSecondary}
                         />
-                        <Ionicons name="briefcase-outline" size={15} color={theme.colors.textLink} />
+                        <View
+                            style={[
+                                styles.projectGlyph,
+                                { backgroundColor: group.showGoalTree ? goalBadgeBg : theme.colors.surfaceHigh },
+                            ]}
+                        >
+                            <Ionicons
+                                name={group.showGoalTree ? 'git-branch-outline' : (isProjectOpen ? 'folder-open-outline' : 'folder-outline')}
+                                size={14}
+                                color={group.showGoalTree ? theme.colors.textLink : theme.colors.textSecondary}
+                            />
+                        </View>
                         <Text numberOfLines={1} style={styles.projectTitle}>{group.title}</Text>
+                        {group.showGoalTree && (
+                            <View
+                                testID={`tree-project-goal-badge-${group.projectPath}`}
+                                style={[styles.goalBadge, { backgroundColor: goalBadgeBg }]}
+                            >
+                                <Text style={[styles.goalBadgeText, { color: theme.colors.textLink }]}>
+                                    {copy.goalBadge}
+                                </Text>
+                            </View>
+                        )}
                     </InteractivePressable>
                     <View style={styles.badgeRow}>
                         {totalRunning > 0 && (
@@ -864,6 +877,9 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                             <View style={[styles.countPill, { backgroundColor: theme.colors.activityBadge.notificationBackground }]}>
                                 <Text style={[styles.countPillText, { color: theme.colors.activityBadge.notificationText }]}>{totalAttention}</Text>
                             </View>
+                        )}
+                        {totalRunning === 0 && totalAttention === 0 && projectCounts.totalSessions > 0 && (
+                            <Text style={styles.mutedCount}>{projectCounts.totalSessions}</Text>
                         )}
                         {!props.readOnly && (
                             <CompactActionIcon
@@ -880,77 +896,189 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
 
                 {isProjectOpen && (
                     <View style={styles.childrenIndent}>
-                        {renderGlobalSection(projectScopeEval, true)}
-                        {!group.projectScope.projectChatOnly && renderTasksSection(projectScopeEval)}
+                        {!props.readOnly && (
+                            <InteractivePressable
+                                accessibilityRole="button"
+                                accessibilityLabel={`${copy.newSessionInProject} · ${group.title}`}
+                                disabled={props.busy || props.offline}
+                                hoverBg={hoverBg}
+                                pressedBg={pressedBg}
+                                focusColor={theme.colors.textLink}
+                                onPress={() => props.onNewGlobalSession(group.projectScope)}
+                                testID={`tree-project-new-session-${group.projectPath}`}
+                                style={styles.newSessionRow}
+                            >
+                                <Ionicons name="add" size={15} color={theme.colors.textSecondary} />
+                                <Text numberOfLines={1} style={styles.newSessionText}>
+                                    {copy.newSessionInProject}
+                                </Text>
+                            </InteractivePressable>
+                        )}
 
-                        {visibleFeatureEvals.map(evalFeature => {
-                            const feature = evalFeature.scope;
-                            const isCurrentFeature = !!props.selectedFeaturePath
-                                && normalizeArchivePath(props.selectedFeaturePath) === normalizeArchivePath(feature.featurePath);
-                            const isFeatureOpen = !!props.expandedFeatures[feature.featurePath] || q.length > 0 || filterActive;
-
-                            return (
-                                <View key={feature.featurePath} style={styles.featureBlock} testID={`tree-feature-${feature.featurePath}`}>
-                                    <View style={[styles.featureRow, isCurrentFeature && !props.selectedTaskId && { backgroundColor: hoverBg }]}>
-                                        <InteractivePressable
-                                            accessibilityRole="button"
-                                            accessibilityLabel={`${isFeatureOpen ? copy.collapseLabel : copy.expandLabel} ${feature.title}`}
-                                            accessibilityState={{ expanded: isFeatureOpen }}
-                                            onPress={() => props.onToggleFeature(feature.featurePath)}
-                                            hoverBg={hoverBg}
-                                            pressedBg={pressedBg}
-                                            focusColor={theme.colors.textLink}
-                                            style={styles.featureMainBtn}
-                                            testID={`tree-feature-toggle-${feature.featurePath}`}
-                                        >
-                                            <Ionicons
-                                                name={isFeatureOpen ? 'chevron-down' : 'chevron-forward'}
-                                                size={13}
-                                                color={theme.colors.textSecondary}
-                                            />
-                                            <Ionicons
-                                                name={isFeatureOpen ? 'folder-open-outline' : 'folder-outline'}
-                                                size={14}
-                                                color={theme.colors.textLink}
-                                            />
-                                            <Text numberOfLines={1} style={styles.featureTitle}>{feature.title}</Text>
-                                        </InteractivePressable>
-                                        <View style={styles.badgeRow}>
-                                            {evalFeature.counts.running > 0 && (
-                                                <View style={[styles.countPill, { backgroundColor: theme.colors.activityBadge.runningBackground }]}>
-                                                    <Text style={[styles.countPillText, { color: theme.colors.activityBadge.runningText }]}>{evalFeature.counts.running}</Text>
-                                                </View>
-                                            )}
-                                            {evalFeature.counts.attention > 0 && (
-                                                <View style={[styles.countPill, { backgroundColor: theme.colors.activityBadge.notificationBackground }]}>
-                                                    <Text style={[styles.countPillText, { color: theme.colors.activityBadge.notificationText }]}>{evalFeature.counts.attention}</Text>
-                                                </View>
-                                            )}
-                                            {evalFeature.counts.running === 0 && evalFeature.counts.attention === 0 && evalFeature.hasLoadedBoard && evalFeature.tasks.length > 0 && (
-                                                <Text style={styles.mutedCount}>{evalFeature.tasks.length}</Text>
-                                            )}
-                                            {!props.readOnly && (
-                                                <CompactActionIcon
-                                                    icon="ellipsis-horizontal"
-                                                    label={`${copy.moreActions} · ${feature.title}`}
-                                                    color={theme.colors.textSecondary}
-                                                    disabled={props.busy || props.offline}
-                                                    onPress={event => measureTriggerEvent(event, (anchor, el) => props.onOpenFeatureMenu(feature, anchor, el))}
-                                                    testID={`tree-feature-menu-${feature.featurePath}`}
-                                                />
-                                            )}
-                                        </View>
-                                    </View>
-
-                                    {isFeatureOpen && (
-                                        <View style={styles.childrenIndent}>
-                                            {renderGlobalSection(evalFeature, false)}
-                                            {renderTasksSection(evalFeature)}
-                                        </View>
+                        {showGoalSection && (
+                            <View
+                                testID={`tree-project-goals-${group.projectPath}`}
+                                style={[
+                                    styles.goalSectionBox,
+                                    { backgroundColor: goalTintBg, borderColor: goalTintBorder },
+                                ]}
+                            >
+                                <View style={styles.goalSectionHeader}>
+                                    <InteractivePressable
+                                        accessibilityRole="button"
+                                        accessibilityLabel={`${goalSectionOpen ? copy.collapseLabel : copy.expandLabel} ${copy.goalSectionLabel} · ${group.title}`}
+                                        accessibilityState={{ expanded: goalSectionOpen }}
+                                        hoverBg={hoverBg}
+                                        pressedBg={pressedBg}
+                                        focusColor={theme.colors.textLink}
+                                        onPress={() => setCollapsedGoalSections(prev => ({
+                                            ...prev,
+                                            [group.projectPath]: !prev[group.projectPath],
+                                        }))}
+                                        testID={`tree-project-goals-toggle-${group.projectPath}`}
+                                        style={styles.goalSectionToggle}
+                                    >
+                                        <Ionicons
+                                            name={goalSectionOpen ? 'chevron-down' : 'chevron-forward'}
+                                            size={12}
+                                            color={theme.colors.textLink}
+                                        />
+                                        <Text numberOfLines={1} style={[styles.goalSectionTitle, { color: theme.colors.textLink }]}>
+                                            {copy.goalSectionLabel}
+                                        </Text>
+                                        {totalGoalTasks > 0 && (
+                                            <Text style={styles.mutedCount}>{totalGoalTasks}</Text>
+                                        )}
+                                    </InteractivePressable>
+                                    {props.onOpenStewardTemplates && !props.readOnly && (
+                                        <CompactActionIcon
+                                            icon="sparkles-outline"
+                                            label={`${copy.stewardTemplates} · ${group.title}`}
+                                            color={theme.colors.textLink}
+                                            disabled={props.busy || props.offline}
+                                            onPress={() => props.onOpenStewardTemplates?.(group.projectScope)}
+                                            testID={`tree-global-steward-${group.projectScope.featurePath}`}
+                                        />
                                     )}
                                 </View>
-                            );
-                        })}
+
+                                {goalSectionOpen && (
+                                    <View style={styles.goalSectionBody}>
+                                        {!group.projectScope.projectChatOnly && renderTasksSection(projectScopeEval)}
+                                        {noGoalItems && !q && !filterActive && (
+                                            <Text style={styles.emptyFlatHint}>{copy.emptyGoalTasks}</Text>
+                                        )}
+                                        {visibleFeatureEvals.map(evalFeature => {
+                                            const feature = evalFeature.scope;
+                                            const isCurrentFeature = !!props.selectedFeaturePath
+                                                && normalizeArchivePath(props.selectedFeaturePath) === normalizeArchivePath(feature.featurePath);
+                                            const isFeatureOpen = !!props.expandedFeatures[feature.featurePath] || q.length > 0 || filterActive;
+
+                                            return (
+                                                <View key={feature.featurePath} style={styles.featureBlock} testID={`tree-feature-${feature.featurePath}`}>
+                                                    <View style={[styles.featureRow, isCurrentFeature && !props.selectedTaskId && { backgroundColor: hoverBg }]}>
+                                                        <InteractivePressable
+                                                            accessibilityRole="button"
+                                                            accessibilityLabel={`${isFeatureOpen ? copy.collapseLabel : copy.expandLabel} ${feature.title}`}
+                                                            accessibilityState={{ expanded: isFeatureOpen }}
+                                                            onPress={() => props.onToggleFeature(feature.featurePath)}
+                                                            hoverBg={hoverBg}
+                                                            pressedBg={pressedBg}
+                                                            focusColor={theme.colors.textLink}
+                                                            style={styles.featureMainBtn}
+                                                            testID={`tree-feature-toggle-${feature.featurePath}`}
+                                                        >
+                                                            <Ionicons
+                                                                name={isFeatureOpen ? 'chevron-down' : 'chevron-forward'}
+                                                                size={12}
+                                                                color={theme.colors.textSecondary}
+                                                            />
+                                                            <Ionicons
+                                                                name={isFeatureOpen ? 'folder-open-outline' : 'folder-outline'}
+                                                                size={13}
+                                                                color={theme.colors.textLink}
+                                                            />
+                                                            <Text numberOfLines={1} style={styles.featureTitle}>{feature.title}</Text>
+                                                        </InteractivePressable>
+                                                        <View style={styles.badgeRow}>
+                                                            {evalFeature.hasLoadedBoard && evalFeature.tasks.length > 0 && (
+                                                                <Text style={styles.mutedCount}>{evalFeature.tasks.length}</Text>
+                                                            )}
+                                                            {props.onOpenStewardTemplates && !props.readOnly && (
+                                                                <CompactActionIcon
+                                                                    icon="sparkles-outline"
+                                                                    label={`${copy.stewardTemplates} · ${feature.title}`}
+                                                                    color={theme.colors.textLink}
+                                                                    disabled={props.busy || props.offline}
+                                                                    onPress={() => props.onOpenStewardTemplates?.(feature)}
+                                                                    testID={`tree-global-steward-${feature.featurePath}`}
+                                                                />
+                                                            )}
+                                                            {!props.readOnly && (
+                                                                <CompactActionIcon
+                                                                    icon="ellipsis-horizontal"
+                                                                    label={`${copy.moreActions} · ${feature.title}`}
+                                                                    color={theme.colors.textSecondary}
+                                                                    disabled={props.busy || props.offline}
+                                                                    onPress={event => measureTriggerEvent(event, (anchor, el) => props.onOpenFeatureMenu(feature, anchor, el))}
+                                                                    testID={`tree-feature-menu-${feature.featurePath}`}
+                                                                />
+                                                            )}
+                                                        </View>
+                                                    </View>
+
+                                                    {isFeatureOpen && (
+                                                        <View style={styles.goalFeatureIndent}>
+                                                            {renderTasksSection(evalFeature)}
+                                                        </View>
+                                                    )}
+                                                </View>
+                                            );
+                                        })}
+                                    </View>
+                                )}
+                            </View>
+                        )}
+
+                        {filteredFlatSessions.length > 0 && (
+                            <View style={styles.flatSessionsList}>
+                                {filteredFlatSessions.map(item => {
+                                    const selected = props.selectedConversationId === item.session.sessionId;
+                                    return renderSessionRow(
+                                        item.session,
+                                        selected,
+                                        () => handleSelectFlatSession(item),
+                                        item.contextLabel,
+                                    );
+                                })}
+                            </View>
+                        )}
+
+                        {failedGlobalScope && (
+                            <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel={copy.historyUnavailable}
+                                onPress={() => props.onRetryGlobal(failedGlobalScope.featurePath)}
+                                style={styles.emptySessionHint}
+                                testID={`tree-project-global-retry-${group.projectPath}`}
+                            >
+                                <Text style={styles.inlineLink}>{copy.historyUnavailable}</Text>
+                            </Pressable>
+                        )}
+                        {failedBoardScope && (!showGoalSection || !goalSectionOpen) && (
+                            <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel={copy.boardUnavailableRetry}
+                                onPress={() => props.onRetryBoard?.(failedBoardScope.featurePath)}
+                                style={styles.emptySessionHint}
+                                testID={`tree-project-board-retry-${group.projectPath}`}
+                            >
+                                <Text style={styles.inlineLink}>{copy.boardUnavailableRetry}</Text>
+                            </Pressable>
+                        )}
+                        {!failedGlobalScope && !failedBoardScope && !isLoadingProject && filteredFlatSessions.length === 0 && !q && !filterActive && (
+                            <Text style={styles.emptyFlatHint}>{copy.flatEmptySessions}</Text>
+                        )}
                     </View>
                 )}
             </View>
@@ -1285,6 +1413,95 @@ const styles = StyleSheet.create(theme => ({
         color: theme.colors.text,
         ...Typography.default('semiBold'),
     },
+    projectGlyph: {
+        width: 24,
+        height: 24,
+        borderRadius: 6,
+        alignItems: 'center',
+        justifyContent: 'center',
+        flexShrink: 0,
+    },
+    goalBadge: {
+        paddingHorizontal: 5,
+        paddingVertical: 1,
+        borderRadius: 4,
+        flexShrink: 0,
+    },
+    goalBadgeText: {
+        fontSize: 9.5,
+        lineHeight: 13,
+        ...Typography.default('semiBold'),
+    },
+    newSessionRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 7,
+        paddingHorizontal: 8,
+        paddingVertical: 7,
+        borderRadius: 7,
+    },
+    newSessionText: {
+        flex: 1,
+        minWidth: 0,
+        fontSize: 12,
+        lineHeight: 16,
+        color: theme.colors.textSecondary,
+        ...Typography.default('semiBold'),
+    },
+    goalSectionBox: {
+        borderRadius: 8,
+        borderWidth: StyleSheet.hairlineWidth,
+        paddingHorizontal: 6,
+        paddingVertical: 5,
+        marginVertical: 2,
+        gap: 4,
+    },
+    goalSectionHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+    },
+    goalSectionToggle: {
+        flex: 1,
+        minWidth: 0,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+        paddingHorizontal: 4,
+        paddingVertical: 3,
+        borderRadius: 6,
+    },
+    goalSectionTitle: {
+        flexShrink: 1,
+        minWidth: 0,
+        fontSize: 11.5,
+        lineHeight: 16,
+        ...Typography.default('semiBold'),
+    },
+    goalSectionBody: {
+        gap: 2,
+        paddingTop: 2,
+        borderTopWidth: StyleSheet.hairlineWidth,
+        borderColor: theme.colors.divider,
+    },
+    goalFeatureIndent: {
+        marginLeft: 10,
+        paddingLeft: 6,
+        borderLeftWidth: StyleSheet.hairlineWidth,
+        borderColor: theme.colors.divider,
+        gap: 2,
+    },
+    flatSessionsList: {
+        gap: 2,
+    },
+    emptyFlatHint: {
+        fontSize: 11.5,
+        lineHeight: 17,
+        color: theme.colors.textSecondary,
+        paddingHorizontal: 8,
+        paddingVertical: 5,
+        ...Typography.default(),
+    },
     featureBlock: {
         gap: 2,
     },
@@ -1365,14 +1582,6 @@ const styles = StyleSheet.create(theme => ({
         paddingVertical: 2,
         borderRadius: 6,
     },
-    globalLabelText: {
-        flex: 1,
-        minWidth: 0,
-        fontSize: 12,
-        lineHeight: 17,
-        color: theme.colors.textSecondary,
-        ...Typography.default(),
-    },
     taskCode: {
         fontSize: 10,
         color: theme.colors.textSecondary,
@@ -1406,14 +1615,6 @@ const styles = StyleSheet.create(theme => ({
     disabled: {
         opacity: 0.4,
     },
-    sessionsIndent: {
-        marginLeft: 15,
-        paddingLeft: 8,
-        borderLeftWidth: StyleSheet.hairlineWidth,
-        borderColor: theme.colors.divider,
-        gap: 2,
-        marginBottom: 4,
-    },
     sessionRowWrap: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -1443,9 +1644,19 @@ const styles = StyleSheet.create(theme => ({
         gap: 6,
     },
     statusInline: {
+        flex: 1,
+        minWidth: 0,
         flexDirection: 'row',
         alignItems: 'center',
         gap: 5,
+    },
+    sessionContextTag: {
+        flexShrink: 1,
+        minWidth: 0,
+        fontSize: 10.5,
+        lineHeight: 14,
+        color: theme.colors.textSecondary,
+        ...Typography.default(),
     },
     sessionStatusText: {
         fontSize: 10.5,
@@ -1465,11 +1676,6 @@ const styles = StyleSheet.create(theme => ({
         paddingHorizontal: 6,
         paddingVertical: 4,
         gap: 6,
-    },
-    inlineActions: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
     },
     inlineLink: {
         fontSize: 11.5,
@@ -1550,11 +1756,6 @@ const styles = StyleSheet.create(theme => ({
         fontSize: 12.5,
         color: theme.colors.text,
         ...Typography.default('semiBold'),
-    },
-    chevronSpacer: {
-        width: 22,
-        height: 22,
-        flexShrink: 0,
     },
     statusNotice: {
         fontSize: 11,

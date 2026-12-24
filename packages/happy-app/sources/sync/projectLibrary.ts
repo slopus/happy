@@ -6,6 +6,7 @@ import { loadProjectLibraryPreferences, saveProjectLibraryPreferences } from './
 const entrySchema = z.object({
     machineId: z.string(), projectPath: z.string(), favorite: z.boolean(), state: z.enum(['active', 'archived', 'deleted']),
     hiddenFromWorkspace: z.boolean().optional(),
+    showGoalTree: z.boolean().optional(),
     // projectPath remains the item's identity path for compatibility with v1 storage.
     kind: z.enum(['project', 'feature', 'file']).default('project'),
     title: z.string().optional(), parentProjectPath: z.string().optional(),
@@ -31,7 +32,7 @@ function entries(): ProjectLibraryEntry[] {
 export function readProjectLibrary(machineId: string): Record<string, ProjectLibraryEntry> {
     return Object.fromEntries(readLibraryItems(machineId).filter(entry => entry.kind === 'project').map(entry => [entry.projectPath, entry]));
 }
-export function updateProjectLibrary(machineId: string, projectPath: string, patch: Partial<Pick<ProjectLibraryEntry, 'favorite' | 'state'>>, owner = projectLibraryOwner()) {
+export function updateProjectLibrary(machineId: string, projectPath: string, patch: Partial<Pick<ProjectLibraryEntry, 'favorite' | 'state' | 'showGoalTree'>>, owner = projectLibraryOwner()) {
     updateLibraryItem(machineId, 'project', projectPath, patch, owner);
 }
 export function updateLibraryItem(machineId: string, kind: LibraryItemKind, projectPath: string, patch: Partial<Omit<ProjectLibraryEntry, 'machineId' | 'projectPath' | 'kind'>>, owner = projectLibraryOwner()) {
@@ -41,7 +42,7 @@ export function updateLibraryItem(machineId: string, kind: LibraryItemKind, proj
     const previous = all.find(matches);
     const next = entrySchema.parse({ favorite: false, state: 'active', ...previous, ...patch, machineId, kind, projectPath });
     const remaining = all.filter(entry => !matches(entry));
-    if (next.favorite || next.state !== 'active' || next.hiddenFromWorkspace) remaining.push(next);
+    if (next.favorite || next.state !== 'active' || next.hiddenFromWorkspace || next.showGoalTree) remaining.push(next);
     // Do not silently evict a deleted/archived project when capacity or storage is exhausted.
     saveProjectLibraryPreferences(JSON.stringify(preferencesSchema.parse(remaining)));
     revision++;
