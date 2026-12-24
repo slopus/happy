@@ -771,7 +771,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
     val channelNames = remember(joinedChannels) { joinedChannels.channels.mapNotNull { joined -> joined.channel.name?.let { joined.id to it } }.toMap() }
     // The conversations messages were forwarded from, named as this reader may see them; read once each.
     val origins = remember(state.rows) { state.rows.mapNotNull { (it as? ConversationRow.User)?.forwardedFrom?.origin }.distinct() }
-    val places = if (origins.isEmpty()) null else session.references.references.collectAsStateWithLifecycle().value
+    val originNames = if (origins.isEmpty()) null else session.references.references.collectAsStateWithLifecycle().value
     LaunchedEffect(origins) { session.references.readOrigins(origins) }
     val automaton = com.slopus.happy.ui.automata.rememberAutomatonChat(
         session, conversation, state, exists = route.agentId != null, network = network,
@@ -814,7 +814,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             replying = replying,
             shared = shared,
             channelNames = channelNames,
-            places = places,
+            origins = originNames,
             link = link,
             usage = usage,
             onRefreshUsage = session.usage::refresh,
