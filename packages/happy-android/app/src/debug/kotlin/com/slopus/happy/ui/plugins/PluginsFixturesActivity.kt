@@ -120,11 +120,12 @@ private class FakePlugins(private val canManage: Boolean) : PluginsBackend {
         installations.removeAll { it.id == installationId }
     }
 
-    override suspend fun configure(installationId: String, methodId: String, values: Map<String, String>) {
+    override suspend fun configure(installationId: String, methodId: String, values: Map<String, String>): String? {
         delay(700)
         val token = values.values.firstOrNull().orEmpty()
         if (methodId == "token" && !token.startsWith("ghp_") && !token.startsWith("github_pat_")) throw PluginsException(PluginRefusal.Fields(mapOf("token" to "GitHub didn't accept this token.")))
         update(installationId) { it.copy(status = InstallationStatus.Active, authMethod = methodId) }
+        return null
     }
 
     override suspend fun connect(installationId: String, methodId: String): String {

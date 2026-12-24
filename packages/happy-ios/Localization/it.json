@@ -2771,6 +2771,8 @@
   "native.plugins.recommended": "Consigliato",
   "native.plugins.connectWith": "Collega con ${label}",
   "native.plugins.connectHint": "Apre la pagina del provider. Torna qui quando hai finito.",
+  "native.plugins.copySignInLink": "Copia link di accesso",
+  "native.plugins.copySignInLinkHint": "Il link si apre in qualsiasi browser, su qualsiasi dispositivo. Funziona una sola volta e scade dopo pochi minuti. Non condividerlo: chi accede collega qui il proprio account.",
   "native.plugins.enterFields": "Inserisci ${label}",
   "native.plugins.connected": "Collegato",
   "native.plugins.howToGet": "Come ottenerlo",

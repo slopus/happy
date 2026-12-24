@@ -110,4 +110,6 @@
     </plurals>
     <string name="plugins_discover_empty">Vous avez installé tous les plugins.</string>
     <string name="plugins_groups_on">Groupes activés : %1$d sur %2$d</string>
+    <string name="plugins_copy_sign_in_link">Copier le lien de connexion</string>
+    <string name="plugins_copy_sign_in_link_hint">Le lien s’ouvre dans n’importe quel navigateur, sur n’importe quel appareil. Il fonctionne une seule fois et expire au bout de quelques minutes. Ne le partagez pas : la personne qui se connecte associe son compte ici.</string>
 </resources>

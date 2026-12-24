@@ -4524,6 +4524,8 @@ extension ItalianText {
         "Collega con \(label)"
     }
     public var native_plugins_connectHint: String { "Apre la pagina del provider. Torna qui quando hai finito." }
+    public var native_plugins_copySignInLink: String { "Copia link di accesso" }
+    public var native_plugins_copySignInLinkHint: String { "Il link si apre in qualsiasi browser, su qualsiasi dispositivo. Funziona una sola volta e scade dopo pochi minuti. Non condividerlo: chi accede collega qui il proprio account." }
     public func native_plugins_enterFields(label: String) -> String {
         "Inserisci \(label)"
     }

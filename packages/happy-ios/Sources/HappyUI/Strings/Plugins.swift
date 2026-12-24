@@ -100,6 +100,8 @@ extension Strings {
         static var recommended: String { L.native_plugins_recommended }
         static func connectWith(_ label: String) -> String { L.native_plugins_connectWith(label: label) }
         static var connectHint: String { L.native_plugins_connectHint }
+        static var copySignInLink: String { L.native_plugins_copySignInLink }
+        static var copySignInLinkHint: String { L.native_plugins_copySignInLinkHint }
         static func enterFields(_ label: String) -> String { L.native_plugins_enterFields(label: label) }
         static var connected: String { L.native_plugins_connected }
         static var howToGet: String { L.native_plugins_howToGet }

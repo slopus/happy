@@ -2685,6 +2685,8 @@
   "native.plugins.recommended": "おすすめ",
   "native.plugins.connectWith": "${label} で接続",
   "native.plugins.connectHint": "プロバイダのページが開きます。完了したらここに戻ってください。",
+  "native.plugins.copySignInLink": "サインインリンクをコピー",
+  "native.plugins.copySignInLinkHint": "リンクはどのデバイスのどのブラウザでも開けます。使えるのは1回だけで、数分で期限が切れます。共有しないでください。サインインした人のアカウントがここに接続されます。",
   "native.plugins.enterFields": "${label} を入力",
   "native.plugins.connected": "接続済み",
   "native.plugins.howToGet": "取得方法",

@@ -34,8 +34,12 @@ interface PluginsBackend {
     /** Removes an installation with its secrets; one already gone counts as removed. */
     suspend fun remove(installationId: String)
 
-    /** Signs an installation in with a fields method. */
-    suspend fun configure(installationId: String, methodId: String, values: Map<String, String>)
+    /**
+     * Signs an installation in with a fields method. Null once it is done;
+     * the ID of the OAuth method to go on with when what the form names
+     * signs people in (`409 sign_in_required`).
+     */
+    suspend fun configure(installationId: String, methodId: String, values: Map<String, String>): String?
 
     /** Starts an OAuth sign-in and answers the `https` page to send the person to. */
     suspend fun connect(installationId: String, methodId: String): String
@@ -112,8 +116,8 @@ class ClusterPlugins(
         }
     }
 
-    override suspend fun configure(installationId: String, methodId: String, values: Map<String, String>) {
-        refusals {
+    override suspend fun configure(installationId: String, methodId: String, values: Map<String, String>): String? = refusals {
+        try {
             client.send(
                 "POST",
                 "${installation(installationId)}/configure",
@@ -122,6 +126,9 @@ class ClusterPlugins(
                     putJsonObject("values") { values.forEach { (key, value) -> put(key, value) } }
                 },
             )
+            null
+        } catch (e: AgentApiException) {
+            e.body.obj?.get("method").str?.takeIf { e.status == 409 && e.code == "sign_in_required" && it.isNotEmpty() } ?: throw e
         }
     }
 
@@ -329,7 +336,7 @@ class ClusterPlugins(
             val id = json["id"].str?.takeIf { it.isNotEmpty() } ?: return null
             val label = json["label"].str?.takeIf { it.isNotEmpty() } ?: id
             return when (json["type"].str) {
-                "oauth" -> PluginAuthMethod.OAuth(id, label, json["scopes"].arr.orEmpty().mapNotNull { it.str })
+                "oauth" -> PluginAuthMethod.OAuth(id, label, json["scopes"].arr.orEmpty().mapNotNull { it.str }, json["after"].str?.takeIf { it.isNotEmpty() })
                 "fields" -> PluginAuthMethod.Fields(
                     id,
                     label,

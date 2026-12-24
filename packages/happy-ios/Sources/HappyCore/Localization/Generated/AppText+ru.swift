@@ -4524,6 +4524,8 @@ extension RussianText {
         "Подключиться через \(label)"
     }
     public var native_plugins_connectHint: String { "Откроется страница провайдера. Когда закончите, вернитесь сюда." }
+    public var native_plugins_copySignInLink: String { "Скопировать ссылку для входа" }
+    public var native_plugins_copySignInLinkHint: String { "Ссылка открывается в любом браузере на любом устройстве. Она работает один раз и истекает через несколько минут. Не делитесь ею: кто войдёт, тот подключит сюда свой аккаунт." }
     public func native_plugins_enterFields(label: String) -> String {
         "Введите \(label)"
     }

@@ -36,7 +36,8 @@ final class PluginConfigureViewController: SettingsPageViewController {
         self.pluginId = pluginId
         self.installationId = installationId
         selected = method
-        super.init(title: Strings.Plugins.setUpTitle(session.plugins.state.catalog?.name(of: pluginId) ?? Strings.Plugins.title))
+        let catalog = session.plugins.state.catalog
+        super.init(title: Strings.Plugins.setUpTitle(catalog?.installations?.first { $0.id == installationId }?.title ?? catalog?.name(of: pluginId) ?? Strings.Plugins.title))
     }
 
     override func viewDidLoad() {
@@ -81,7 +82,7 @@ final class PluginConfigureViewController: SettingsPageViewController {
     private func chosen(_ plugin: Plugin) -> PluginAuthMethod? {
         let methods = plugin.orderedMethods
         let id = selected ?? (installation?.isSignedIn == true ? installation?.authMethod : nil)
-        return methods.first { $0.id == id } ?? methods.first
+        return plugin.authMethods.first { $0.id == id } ?? methods.first
     }
 
     override func makeRows() -> [[SettingsRow]] {
@@ -107,8 +108,8 @@ final class PluginConfigureViewController: SettingsPageViewController {
                                       action: manage ? { [weak self] in self?.selected = option.id } : nil)
                 row.subtitle = store.summary.isEmpty ? nil : store.summary
                 row.subtitleLines = 0
-                row.valueView = option.id == method.id ? Self.check() : store.recommended ? Self.recommended() : nil
-                row.spoken = [option.label, store.recommended ? Text.recommended : nil, store.summary, option.id == method.id ? Text.connected : nil]
+                row.valueView = option.id == (method.after ?? method.id) ? Self.check() : store.recommended ? Self.recommended() : nil
+                row.spoken = [option.label, store.recommended ? Text.recommended : nil, store.summary, option.id == (method.after ?? method.id) ? Text.connected : nil]
                     .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
                 return row
             }
@@ -145,8 +146,19 @@ final class PluginConfigureViewController: SettingsPageViewController {
                 var row = acting(SettingsRow(id: "connect-\(method.id)", title: Text.connectWith(method.label), icon: ("globe-outline", .action), accessory: .none,
                                              action: manage ? { [weak self] in self?.connect(method) } : nil))
                 row.dimmed = !manage
-                row.footer = Text.connectHint
                 card.append(row)
+                var copy = acting(SettingsRow(id: "copy-link-\(method.id)", title: Text.copySignInLink, icon: ("link-outline", .action), accessory: .none,
+                                              action: manage ? { [weak self] in self?.copySignInLink(method) } : nil))
+                copy.dimmed = !manage
+                card.append(copy)
+                // A sign-in that continues a form: the way back to it.
+                if let form = plugin.authMethods.first(where: { $0.id == method.after }) {
+                    var back = SettingsRow(id: "fields-\(form.id)", title: Text.enterFields(form.label), icon: ("key-outline", .action),
+                                           action: manage ? { [weak self] in self?.connect(form) } : nil)
+                    back.dimmed = !manage
+                    card.append(back)
+                }
+                card[card.count - 1].footer = [Text.connectHint, Text.copySignInLinkHint].joined(separator: "\n\n")
             case .fields:
                 var row = SettingsRow(id: "fields-\(method.id)", title: Text.enterFields(method.label), icon: ("key-outline", .action),
                                       action: manage ? { [weak self] in self?.connect(method) } : nil)
@@ -241,8 +253,14 @@ final class PluginConfigureViewController: SettingsPageViewController {
             let form = FieldsFormViewController(title: label, fields: fields.map(FieldsFormViewController.Field.init), footer: Strings.Plugins.setupHint,
                                                action: Strings.Plugins.connect, failure: Strings.Plugins.setupFailed, words: Strings.Plugins.words) { [weak self] values in
                 guard let self else { throw CancellationError() }
-                _ = try await SettingsAnalytics.change(.pluginConfigure, on: .pluginConfigure) {
-                    try await session.plugins.write { try await $0.configurePluginInstallation(id, method: method.id, values: values) }
+                try await SettingsAnalytics.change(.pluginConfigure, on: .pluginConfigure) {
+                    do {
+                        _ = try await session.plugins.write { try await $0.configurePluginInstallation(id, method: method.id, values: values) }
+                    } catch let next as PluginSignInRequired {
+                        // Saved: the form closes onto the sign-in that goes on from it.
+                        self.selected = next.method
+                        self.reload()
+                    }
                 }
             }
             navigationController?.pushViewController(form, animated: true)
@@ -268,6 +286,26 @@ final class PluginConfigureViewController: SettingsPageViewController {
                     Alerts.show(Strings.Plugins.connectFailed, Strings.Plugins.words(error), on: self)
                 }
             }
+        }
+    }
+
+    /// Starts a sign-in and copies its address, to finish in a browser of
+    /// the person's choosing; `plugins.changed` says when it is done.
+    func copySignInLink(_ method: PluginAuthMethod) {
+        let (row, id) = ("copy-link-\(method.id)", installationId)
+        guard !busy.contains(row) else { return }
+        busy.insert(row)
+        reload()
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let url = try await session.plugins.write { try await $0.connectPluginInstallation(id, method: method.id) }
+                CopyLinkItem.copy(url.absoluteString, said: true)
+            } catch {
+                Alerts.show(Strings.Plugins.connectFailed, Strings.Plugins.words(error), on: self)
+            }
+            busy.remove(row)
+            reload()
         }
     }
 

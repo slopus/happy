@@ -104,4 +104,6 @@
     </plurals>
     <string name="plugins_discover_empty">Du hast alle Plugins installiert.</string>
     <string name="plugins_groups_on">Aktive Gruppen: %1$d von %2$d</string>
+    <string name="plugins_copy_sign_in_link">Anmeldelink kopieren</string>
+    <string name="plugins_copy_sign_in_link_hint">Der Link öffnet sich in jedem Browser auf jedem Gerät. Er funktioniert einmal und läuft nach wenigen Minuten ab. Teile ihn nicht: Wer sich anmeldet, verbindet hier sein eigenes Konto.</string>
 </resources>

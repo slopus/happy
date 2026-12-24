@@ -4524,6 +4524,8 @@ extension EnglishText {
         "Connect with \(label)"
     }
     public var native_plugins_connectHint: String { "Opens the provider’s page. Come back here when you’re done." }
+    public var native_plugins_copySignInLink: String { "Copy sign-in link" }
+    public var native_plugins_copySignInLinkHint: String { "The link opens in any browser, on any device. It works once and expires in a few minutes. Don’t share it: whoever signs in connects their account here." }
     public func native_plugins_enterFields(label: String) -> String {
         "Enter \(label)"
     }

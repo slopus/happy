@@ -102,4 +102,6 @@
     </plurals>
     <string name="plugins_discover_empty">您已安装所有插件。</string>
     <string name="plugins_groups_on">已开启 %1$d / %2$d 组</string>
+    <string name="plugins_copy_sign_in_link">复制登录链接</string>
+    <string name="plugins_copy_sign_in_link_hint">链接可在任何设备的任何浏览器中打开，只能使用一次，几分钟后过期。请勿分享：谁登录，就会把谁的账号连接到这里。</string>
 </resources>

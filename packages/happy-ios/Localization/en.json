@@ -6086,6 +6086,8 @@
     "t": "Opens the provider’s page. Come back here when you’re done.",
     "note": "A setup step's header: \"2 · Connect\"."
   },
+  "native.plugins.copySignInLink": "Copy sign-in link",
+  "native.plugins.copySignInLinkHint": "The link opens in any browser, on any device. It works once and expires in a few minutes. Don’t share it: whoever signs in connects their account here.",
   "native.plugins.enterFields": {
     "t": "Enter ${label}",
     "note": "A setup step's header: \"2 · Connect\"."

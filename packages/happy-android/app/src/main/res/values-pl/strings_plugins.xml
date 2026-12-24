@@ -108,4 +108,6 @@
     </plurals>
     <string name="plugins_discover_empty">Masz już zainstalowane wszystkie wtyczki.</string>
     <string name="plugins_groups_on">Włączone grupy: %1$d z %2$d</string>
+    <string name="plugins_copy_sign_in_link">Kopiuj link do logowania</string>
+    <string name="plugins_copy_sign_in_link_hint">Link otworzysz w dowolnej przeglądarce, na dowolnym urządzeniu. Działa raz i wygasa po kilku minutach. Nie udostępniaj go: kto się zaloguje, połączy tu swoje konto.</string>
 </resources>

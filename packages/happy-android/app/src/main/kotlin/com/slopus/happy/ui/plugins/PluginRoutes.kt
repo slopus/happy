@@ -23,6 +23,7 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.toRoute
 import com.slopus.happy.AppGraph
+import com.slopus.happy.R
 import com.slopus.happy.analytics.Analytics
 import com.slopus.happy.analytics.ConfigAction
 import com.slopus.happy.analytics.Control
@@ -33,6 +34,7 @@ import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.agent.Permission
 import com.slopus.happy.plugins.ClusterPlugins
 import com.slopus.happy.plugins.InstallationStatus
+import com.slopus.happy.plugins.PluginAuthMethod
 import com.slopus.happy.plugins.PluginConnection
 import com.slopus.happy.plugins.PluginsSource
 import com.slopus.happy.plugins.PluginsState
@@ -49,7 +51,11 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
+import android.os.Build
+import android.widget.Toast
 import androidx.core.content.FileProvider
 import java.io.File
 import com.slopus.happy.conversation.MediaFiles
@@ -268,6 +274,7 @@ private fun SetupPage(plugins: PagePlugins, nav: NavHostController, pluginKey: S
     val context = LocalContext.current
     val dark = HappyTheme.colors.dark
     var signingIn by rememberSaveable { mutableStateOf(false) }
+    var next by remember { mutableStateOf<PluginSignInNext?>(null) }
     val installation = (state as? PluginsState.Loaded)?.snapshot?.installations?.firstOrNull { it.id == installationId }
     // How its tool groups stand, read once the installation is known; null keeps step 3 hidden.
     val groups by produceState<Map<String, GroupState>?>(null, installation != null) {
@@ -302,17 +309,32 @@ private fun SetupPage(plugins: PagePlugins, nav: NavHostController, pluginKey: S
             onSave = { method, values, picked ->
                 Analytics.control(Control.Save)
                 scope.launch {
+                    var signIn: String? = null
                     val saved = acts.run(PluginActionTags.SAVE, ConfigAction.PluginConfigure) {
-                        if (method != null) source.write { configure(installationId, method.id, values) }
+                        if (method != null) signIn = source.write { configure(installationId, method.id, values) }
                         if (picked != null) source.write { setToolGroups(installationId, picked) }
                     }
-                    if (saved) nav.popBackStack()
+                    // Saved, and what it names signs people in: go on to that here.
+                    signIn?.let { next = PluginSignInNext(it) }
+                    if (saved && signIn == null) nav.popBackStack()
                 }
             },
             onLink = { openCustomTab(context, it, dark) },
             onPlay = { asset -> scope.launch { plugins.pictures?.let { playVideo(context, it, asset) } } },
             onClose = { Analytics.control(Control.Close); nav.popBackStack() },
+            next = next,
+            onCopyLink = { method -> scope.launch { copySignInLink(context, source, acts, installationId, method) } },
         )
+    }
+}
+
+/** Starts a sign-in and copies its address, to finish in a browser of the person's choosing. */
+private suspend fun copySignInLink(context: android.content.Context, source: PluginsSource, acts: PluginActs, installationId: String, method: PluginAuthMethod.OAuth) {
+    acts.run(PluginActionTags.copyLink(method.id), ConfigAction.PluginConfigure) {
+        val url = source.write { connect(installationId, method.id) }
+        context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.plugins_copy_sign_in_link), url))
+        // Android 13 and later say what was copied themselves.
+        if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, R.string.share_sheet_link_copied, Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -346,6 +368,7 @@ private fun InstallationPage(plugins: PagePlugins, nav: NavHostController, insta
     val context = LocalContext.current
     val dark = HappyTheme.colors.dark
     var signingIn by rememberSaveable { mutableStateOf(false) }
+    var next by remember { mutableStateOf<PluginSignInNext?>(null) }
     // The accounts it signed in to, read again as the installation changes.
     val installation = (state as? PluginsState.Loaded)?.snapshot?.installations?.firstOrNull { it.id == installationId }
     val connections by produceState(emptyList<PluginConnection>(), installation) {
@@ -377,7 +400,11 @@ private fun InstallationPage(plugins: PagePlugins, nav: NavHostController, insta
             },
             onConfigure = { _, method, values ->
                 Analytics.control(Control.PluginConfigure)
-                scope.launch { acts.run(PluginActionTags.method(method.id), ConfigAction.PluginConfigure) { source.write { configure(installationId, method.id, values) } } }
+                scope.launch {
+                    acts.run(PluginActionTags.method(method.id), ConfigAction.PluginConfigure) {
+                        source.write { configure(installationId, method.id, values) }?.let { next = PluginSignInNext(it) }
+                    }
+                }
             },
             onDisconnect = { _, connection ->
                 Analytics.control(Control.PluginDisable)
@@ -388,6 +415,8 @@ private fun InstallationPage(plugins: PagePlugins, nav: NavHostController, insta
                 scope.launch { if (acts.run(PluginActionTags.REMOVE, ConfigAction.PluginUninstall) { source.write { remove(installationId) } }) nav.popBackStack() }
             },
             onBack = { nav.popBackStack() },
+            next = next,
+            onCopyLink = { _, method -> scope.launch { copySignInLink(context, source, acts, installationId, method) } },
         )
     }
 }

@@ -4524,6 +4524,8 @@ extension CatalanText {
         "Connecta amb \(label)"
     }
     public var native_plugins_connectHint: String { "S’obre la pàgina del proveïdor. Torna aquí quan acabis." }
+    public var native_plugins_copySignInLink: String { "Copia l’enllaç d’inici de sessió" }
+    public var native_plugins_copySignInLinkHint: String { "L’enllaç s’obre en qualsevol navegador i dispositiu. Funciona una vegada i caduca al cap d’uns minuts. No el comparteixis: qui iniciï la sessió connectarà aquí el seu compte." }
     public func native_plugins_enterFields(label: String) -> String {
         "Escriu \(label)"
     }

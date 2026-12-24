@@ -109,4 +109,6 @@
     </plurals>
     <string name="plugins_discover_empty">You\'ve installed every plugin.</string>
     <string name="plugins_groups_on">Groups on: %1$d of %2$d</string>
+    <string name="plugins_copy_sign_in_link">Copy sign-in link</string>
+    <string name="plugins_copy_sign_in_link_hint">The link opens in any browser, on any device. It works once and expires in a few minutes. Don’t share it: whoever signs in connects their account here.</string>
 </resources>

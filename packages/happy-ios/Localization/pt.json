@@ -2770,6 +2770,8 @@
   "native.plugins.recommended": "Recomendado",
   "native.plugins.connectWith": "Conectar com ${label}",
   "native.plugins.connectHint": "Abre a página do provedor. Volte aqui quando terminar.",
+  "native.plugins.copySignInLink": "Copiar link de login",
+  "native.plugins.copySignInLinkHint": "O link abre em qualquer navegador, em qualquer dispositivo. Funciona uma vez e expira em alguns minutos. Não compartilhe: quem entrar conectará a própria conta aqui.",
   "native.plugins.enterFields": "Informe ${label}",
   "native.plugins.connected": "Conectado",
   "native.plugins.howToGet": "Como obter",

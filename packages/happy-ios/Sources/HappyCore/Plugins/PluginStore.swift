@@ -364,9 +364,10 @@ extension Plugin {
     }
 
     /// Its ways in, the recommended one first, else as the server lists them.
+    /// A sign-in that continues a form isn't one to pick.
     public var orderedMethods: [PluginAuthMethod] {
-        let recommended = authMethods.filter { methodStore($0).recommended }
-        return recommended + authMethods.filter { !methodStore($0).recommended }
+        let pickable = authMethods.filter { $0.after == nil }
+        return pickable.filter { methodStore($0).recommended } + pickable.filter { !methodStore($0).recommended }
     }
 }
 

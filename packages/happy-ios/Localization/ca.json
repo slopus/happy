@@ -2775,6 +2775,8 @@
   "native.plugins.recommended": "Recomanat",
   "native.plugins.connectWith": "Connecta amb ${label}",
   "native.plugins.connectHint": "S’obre la pàgina del proveïdor. Torna aquí quan acabis.",
+  "native.plugins.copySignInLink": "Copia l’enllaç d’inici de sessió",
+  "native.plugins.copySignInLinkHint": "L’enllaç s’obre en qualsevol navegador i dispositiu. Funciona una vegada i caduca al cap d’uns minuts. No el comparteixis: qui iniciï la sessió connectarà aquí el seu compte.",
   "native.plugins.enterFields": "Escriu ${label}",
   "native.plugins.connected": "Connectat",
   "native.plugins.howToGet": "Com obtenir-ho",

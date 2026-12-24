@@ -106,4 +106,6 @@
     </plurals>
     <string name="plugins_discover_empty">Ja has instal·lat tots els connectors.</string>
     <string name="plugins_groups_on">Grups activats: %1$d de %2$d</string>
+    <string name="plugins_copy_sign_in_link">Copia l’enllaç d’inici de sessió</string>
+    <string name="plugins_copy_sign_in_link_hint">L’enllaç s’obre en qualsevol navegador i dispositiu. Funciona una vegada i caduca al cap d’uns minuts. No el comparteixis: qui iniciï la sessió connectarà aquí el seu compte.</string>
 </resources>

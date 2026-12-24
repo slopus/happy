@@ -2724,6 +2724,8 @@
   "native.plugins.recommended": "Empfohlen",
   "native.plugins.connectWith": "Mit ${label} verbinden",
   "native.plugins.connectHint": "Öffnet die Seite des Anbieters. Komm danach hierher zurück.",
+  "native.plugins.copySignInLink": "Anmeldelink kopieren",
+  "native.plugins.copySignInLinkHint": "Der Link öffnet sich in jedem Browser auf jedem Gerät. Er funktioniert einmal und läuft nach wenigen Minuten ab. Teile ihn nicht: Wer sich anmeldet, verbindet hier sein eigenes Konto.",
   "native.plugins.enterFields": "${label} eingeben",
   "native.plugins.connected": "Verbunden",
   "native.plugins.howToGet": "So bekommst du es",

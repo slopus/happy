@@ -102,4 +102,6 @@
     </plurals>
     <string name="plugins_discover_empty">すべてのプラグインをインストール済みです。</string>
     <string name="plugins_groups_on">%1$d / %2$d グループがオン</string>
+    <string name="plugins_copy_sign_in_link">サインインリンクをコピー</string>
+    <string name="plugins_copy_sign_in_link_hint">リンクはどのデバイスのどのブラウザでも開けます。使えるのは1回だけで、数分で期限が切れます。共有しないでください。サインインした人のアカウントがここに接続されます。</string>
 </resources>

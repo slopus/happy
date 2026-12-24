@@ -2685,6 +2685,8 @@
   "native.plugins.recommended": "推荐",
   "native.plugins.connectWith": "使用 ${label} 连接",
   "native.plugins.connectHint": "将打开服务商的页面。完成后请回到这里。",
+  "native.plugins.copySignInLink": "复制登录链接",
+  "native.plugins.copySignInLinkHint": "链接可在任何设备的任何浏览器中打开，只能使用一次，几分钟后过期。请勿分享：谁登录，就会把谁的账号连接到这里。",
   "native.plugins.enterFields": "输入 ${label}",
   "native.plugins.connected": "已连接",
   "native.plugins.howToGet": "如何获取",

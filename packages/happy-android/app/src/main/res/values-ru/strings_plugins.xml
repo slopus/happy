@@ -108,4 +108,6 @@
     </plurals>
     <string name="plugins_discover_empty">Вы установили все плагины.</string>
     <string name="plugins_groups_on">Включено групп: %1$d из %2$d</string>
+    <string name="plugins_copy_sign_in_link">Скопировать ссылку для входа</string>
+    <string name="plugins_copy_sign_in_link_hint">Ссылка открывается в любом браузере на любом устройстве. Она работает один раз и истекает через несколько минут. Не делитесь ею: кто войдёт, тот подключит сюда свой аккаунт.</string>
 </resources>

@@ -186,6 +186,30 @@ class PluginsTest {
         )
     }
 
+    /** Remote MCP: a URL whose server signs people in is saved, and names the sign-in that continues the form. */
+    @Test
+    fun aServerThatSignsPeopleInGoesOnWithItsSignIn() = runBlocking {
+        val server = Server(
+            mapOf(
+                "POST /v0/plugins/installations/i1/configure" to listOf(
+                    409 to """{"error":"This server signs people in: continue by signing in.","code":"sign_in_required","method":"sign_in"}""",
+                    409 to """{"error":"Busy.","code":"conflict","method":"sign_in"}""",
+                ),
+            ),
+        )
+        val plugins = backend(server)
+        assertEquals("sign_in", plugins.configure("i1", "server", mapOf("url" to "https://mcp.example.com/mcp")))
+        // Any other conflict stays a refusal.
+        try {
+            plugins.configure("i1", "server", emptyMap())
+            fail("not refused")
+        } catch (e: PluginsException) {
+            assertEquals(PluginRefusal.Said("Busy."), e.refusal)
+        }
+        val method = ClusterPlugins.method(kotlinx.serialization.json.Json.parseToJsonElement("""{"type":"oauth","id":"sign_in","label":"Sign in","scopes":[],"after":"server"}""") as JsonObject)
+        assertEquals(PluginAuthMethod.OAuth("sign_in", "Sign in", emptyList(), after = "server"), method)
+    }
+
     @Test
     fun refusalsSayWhyInTypedReasons() = runBlocking {
         val server = Server(

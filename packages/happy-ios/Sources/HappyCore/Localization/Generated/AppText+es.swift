@@ -4524,6 +4524,8 @@ extension SpanishText {
         "Conectar con \(label)"
     }
     public var native_plugins_connectHint: String { "Abre la página del proveedor. Vuelve aquí cuando termines." }
+    public var native_plugins_copySignInLink: String { "Copiar enlace de inicio de sesión" }
+    public var native_plugins_copySignInLinkHint: String { "El enlace se abre en cualquier navegador y dispositivo. Funciona una vez y caduca en unos minutos. No lo compartas: quien inicie sesión conectará aquí su cuenta." }
     public func native_plugins_enterFields(label: String) -> String {
         "Introduce \(label)"
     }

@@ -112,18 +112,25 @@ public enum PluginAuthMethod: Decodable, Equatable, Sendable {
         }
     }
 
-    case oauth(id: String, label: String, scopes: [String])
+    /// `after`: it continues that fields method, once the server the form
+    /// named answers that it signs people in; never a way in to pick by itself.
+    case oauth(id: String, label: String, scopes: [String], after: String? = nil)
     case fields(id: String, label: String, fields: [Field])
 
     public var id: String {
-        switch self { case .oauth(let id, _, _), .fields(let id, _, _): id }
+        switch self { case .oauth(let id, _, _, _), .fields(let id, _, _): id }
     }
 
     public var label: String {
-        switch self { case .oauth(_, let label, _), .fields(_, let label, _): label }
+        switch self { case .oauth(_, let label, _, _), .fields(_, let label, _): label }
     }
 
-    enum CodingKeys: String, CodingKey { case type, id, label, scopes, fields }
+    /// The form this sign-in continues, if it does.
+    public var after: String? {
+        if case .oauth(_, _, _, let after) = self { after } else { nil }
+    }
+
+    enum CodingKeys: String, CodingKey { case type, id, label, scopes, fields, after }
     struct Unknown: Error {}
 
     public init(from decoder: Decoder) throws {
@@ -131,7 +138,8 @@ public enum PluginAuthMethod: Decodable, Equatable, Sendable {
         let id = try c.decode(String.self, forKey: .id)
         let label = (try? c.decodeIfPresent(String.self, forKey: .label)).flatMap { $0.isEmpty ? nil : $0 } ?? id
         switch try c.decode(String.self, forKey: .type) {
-        case "oauth": self = .oauth(id: id, label: label, scopes: (try? c.decodeIfPresent([String].self, forKey: .scopes)) ?? [])
+        case "oauth": self = .oauth(id: id, label: label, scopes: (try? c.decodeIfPresent([String].self, forKey: .scopes)) ?? [],
+                                  after: (try? c.decodeIfPresent(String.self, forKey: .after)).flatMap { $0.isEmpty ? nil : $0 })
         case "fields": self = .fields(id: id, label: label, fields: ((try? c.decodeIfPresent([Lossy<Field>].self, forKey: .fields)) ?? []).compactMap(\.value))
         default: throw Unknown()
         }
@@ -276,6 +284,13 @@ public struct PluginFieldsRefusal: Error, Equatable, Sendable {
     public init(message: String?, fields: [String: String]) { self.message = message; self.fields = fields }
 }
 
+/// A form the server took (`409 sign_in_required`): what it names signs
+/// people in, so setting up goes on with the sign-in `method`.
+public struct PluginSignInRequired: Error, Equatable, Sendable {
+    public var method: String
+    public init(method: String) { self.method = method }
+}
+
 extension AgentClient {
     /// The catalog and the installations, which every member reads, with
     /// whether the person may change them (`canManage`). A server from
@@ -308,7 +323,8 @@ extension AgentClient {
     }
 
     /// Signs an installation in with a fields method. Refused fields throw
-    /// `PluginFieldsRefusal`.
+    /// `PluginFieldsRefusal`; a server that signs people in throws
+    /// `PluginSignInRequired`, whose method goes on from there.
     public func configurePluginInstallation(_ id: String, method: String, values: [String: String]) async throws -> PluginInstallation {
         struct Response: Decodable { var installation: PluginInstallation }
         let body = try JSONEncoder().encode(JSONValue.object(["method": .string(method), "values": .object(values.mapValues(JSONValue.string))]))
@@ -317,6 +333,10 @@ extension AgentClient {
         if response.status == 422, let refusal = try? JSONValue.decode(response.body), refusal["code"]?.stringValue == "invalid_fields",
            let fields = refusal["fields"]?.objectValue {
             throw PluginFieldsRefusal(message: refusal["error"]?.stringValue ?? refusal["message"]?.stringValue, fields: fields.compactMapValues(\.stringValue))
+        }
+        if response.status == 409, let refusal = try? JSONValue.decode(response.body), refusal["code"]?.stringValue == "sign_in_required",
+           let method = refusal["method"]?.stringValue {
+            throw PluginSignInRequired(method: method)
         }
         let checked = try Self.checked(response)
         do { return try JSONDecoder().decode(Response.self, from: checked.body).installation }

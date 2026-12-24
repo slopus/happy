@@ -178,6 +178,34 @@ final class PluginsTests: XCTestCase {
         }
     }
 
+    /// Remote MCP: a URL whose server signs people in names the sign-in that
+    /// continues the form, which is never offered to pick by itself.
+    func testAServerThatSignsPeopleInGoesOnWithItsSignIn() async throws {
+        let server = ProvidersServer()
+        let path = "POST /v0/plugins/installations/i4/configure"
+        await server.answer(path, 409, #"{"code":"sign_in_required","error":"This server signs people in: continue by signing in.","method":"sign_in"}"#)
+        let client = AgentClient(transport: server, token: "t")
+        do {
+            _ = try await client.configurePluginInstallation("i4", method: "server", values: ["url": "https://mcp.example.com/mcp"])
+            XCTFail("a sign-in was skipped")
+        } catch let next as PluginSignInRequired {
+            XCTAssertEqual(next, PluginSignInRequired(method: "sign_in"))
+        }
+        await server.answer(path, 409, #"{"code":"conflict","error":"Busy.","method":"sign_in"}"#)
+        do {
+            _ = try await client.configurePluginInstallation("i4", method: "server", values: [:])
+            XCTFail("a refusal was taken")
+        } catch let error as AgentClientError {
+            XCTAssertEqual(error, .status(409, code: "conflict", message: "Busy."))
+        }
+        let methods = try JSONDecoder().decode([PluginAuthMethod].self, from: Data(#"""
+        [{"type":"oauth","id":"sign_in","label":"Sign in","scopes":[],"after":"server"},{"type":"fields","id":"server","label":"Server","fields":[]}]
+        """#.utf8))
+        XCTAssertEqual(methods.map(\.after), ["server", nil])
+        let plugin = Plugin(id: "mcp", name: "Remote MCP", authMethods: methods)
+        XCTAssertEqual(plugin.orderedMethods.map(\.id), ["server"])
+    }
+
     func testConnectTakesOnlyAnHttpsPage() async throws {
         let server = ProvidersServer()
         let client = AgentClient(transport: server, token: "t")

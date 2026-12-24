@@ -23,6 +23,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +55,7 @@ import com.slopus.happy.plugins.PluginRefusal
 import com.slopus.happy.plugins.PluginsState
 import com.slopus.happy.plugins.SetupGuide
 import com.slopus.happy.plugins.StoreAsset
+import com.slopus.happy.plugins.continues
 import com.slopus.happy.ui.chat.MarkdownView
 import com.slopus.happy.ui.components.HappySwitch
 import com.slopus.happy.ui.components.HappyTextField
@@ -79,9 +81,14 @@ object PluginSetupTags {
     const val GROUPS_FOOTER = "pluginSetup.groupsFooter"
     fun method(id: String) = "pluginSetup.method.$id"
     fun connect(id: String) = "pluginSetup.connect.$id"
+    fun copyLink(id: String) = "pluginSetup.copyLink.$id"
+    fun back(id: String) = "pluginSetup.back.$id"
     fun group(id: String) = "pluginSetup.group.$id"
     fun asset(name: String) = "pluginSetup.asset.$name"
 }
+
+/** The sign-in a saved form goes on with; a new one each time, so saving again goes on again. */
+class PluginSignInNext(val methodId: String)
 
 /** Sizes of the setup dialog. */
 object PluginSetupSpec {
@@ -112,7 +119,9 @@ object PluginSetupSpec {
  * link; (3) which tool groups agents may use, one switch each, when the
  * server says how they stand ([groups]).
  * [onSave] gets the fields typed (empty for none) and the groups picked
- * when they changed; the page closes once it worked.
+ * when they changed; the page closes once it worked, or goes on to the
+ * sign-in [next] names when the server the form named signs people in.
+ * [onCopyLink] copies a sign-in's address, to finish in any browser.
  */
 @Composable
 fun PluginSetupScreen(
@@ -127,18 +136,23 @@ fun PluginSetupScreen(
     onLink: (String) -> Unit,
     onPlay: (StoreAsset) -> Unit,
     onClose: () -> Unit,
+    next: PluginSignInNext? = null,
+    onCopyLink: (PluginAuthMethod.OAuth) -> Unit = {},
 ) {
     val snapshot = (state as? PluginsState.Loaded)?.snapshot
     val plugin = snapshot?.plugin(pluginKey)
     val installation = snapshot?.installations?.firstOrNull { it.id == installationId }
     val store = plugin?.store
     val methods = plugin?.authMethods.orEmpty()
+    // A sign-in that continues a form is reached through it, never picked.
+    val pickable = methods.filter { it.continues == null }
     // Only the person's own pick is kept: the default is read again each time, since the page opens before its plugins are read.
     var chosen by rememberSaveable(installationId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(next) { if (next != null) chosen = next.methodId }
     val picked = chosen?.takeIf { id -> methods.any { it.id == id } }
         ?: installation?.authMethod?.takeIf { id -> methods.any { it.id == id } }
         ?: store?.methods?.firstOrNull { it.recommended }?.id?.takeIf { id -> methods.any { it.id == id } }
-        ?: methods.firstOrNull()?.id
+        ?: pickable.firstOrNull()?.id
     val method = methods.firstOrNull { it.id == picked }
     val values = remember(installationId) { mutableStateMapOf<String, String>() }
     val switches = remember(installationId) { mutableStateMapOf<String, Boolean>() }
@@ -158,7 +172,7 @@ fun PluginSetupScreen(
     Screen(
         header = {
             StackHeader(
-                plugin?.let { stringResource(R.string.plugins_setup_title, it.name) } ?: stringResource(R.string.plugins_title),
+                plugin?.let { stringResource(R.string.plugins_setup_title, installation?.let(::installationTitle) ?: it.name) } ?: stringResource(R.string.plugins_title),
                 onClose,
                 closes = true,
             ) {
@@ -196,12 +210,12 @@ fun PluginSetupScreen(
                     Text(stringResource(R.string.plugins_setup_intro), style = PluginSetupSpec.body, color = colors.textSecondary)
                 }
                 var step = 0
-                if (methods.size > 1) {
+                if (pickable.size > 1) {
                     Step(++step, stringResource(R.string.plugins_step_method))
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        methods.forEach { each ->
+                        pickable.forEach { each ->
                             val about = store?.method(each.id)
-                            MethodCard(each.id, each.label, about?.summary, about?.recommended == true, each.id == picked) { chosen = each.id }
+                            MethodCard(each.id, each.label, about?.summary, about?.recommended == true, each.id == (method?.continues ?: picked)) { chosen = each.id }
                         }
                     }
                 }
@@ -210,6 +224,7 @@ fun PluginSetupScreen(
                     is PluginAuthMethod.OAuth -> {
                         Step(++step, stringResource(R.string.plugins_step_connect))
                         ConnectCard(plugin.name, method, connected, acts.pending == PluginActionTags.method(method.id), acts.pending == null) { onConnect(method) }
+                        if (!connected) CopySignInLink(method, acts, { onCopyLink(method) }, method.after?.let { form -> { chosen = form } })
                         if (signingIn && !connected) Text(stringResource(R.string.plugins_signed_in_browser), style = StoreSpec.note, color = colors.textSecondary, modifier = Modifier.padding(top = 8.dp))
                     }
                     is PluginAuthMethod.Fields -> {
@@ -344,6 +359,31 @@ private fun ConnectCard(name: String, method: PluginAuthMethod.OAuth, connected:
             loading = loading,
             enabled = enabled,
         )
+    }
+}
+
+/** The sign-in's address to finish in any browser, what that means, and the way back to the form it continues. */
+@Composable
+private fun CopySignInLink(method: PluginAuthMethod.OAuth, acts: PluginActs, onCopy: () -> Unit, onBack: (() -> Unit)?) {
+    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        StoreButton(
+            stringResource(R.string.plugins_copy_sign_in_link),
+            onCopy,
+            Modifier.fillMaxWidth().testTag(PluginSetupTags.copyLink(method.id)),
+            quiet = true,
+            loading = acts.pending == PluginActionTags.copyLink(method.id),
+            enabled = acts.pending == null,
+        )
+        Text(stringResource(R.string.plugins_copy_sign_in_link_hint), style = StoreSpec.note, color = HappyTheme.colors.textSecondary)
+        if (onBack != null) {
+            StoreButton(
+                stringResource(R.string.common_back),
+                onBack,
+                Modifier.fillMaxWidth().testTag(PluginSetupTags.back(method.id)),
+                quiet = true,
+                enabled = acts.pending == null,
+            )
+        }
     }
 }
 

@@ -4524,6 +4524,8 @@ extension TraditionalChineseText {
         "使用 \(label) 連接"
     }
     public var native_plugins_connectHint: String { "會開啟供應商的頁面。完成後請回到這裡。" }
+    public var native_plugins_copySignInLink: String { "複製登入連結" }
+    public var native_plugins_copySignInLinkHint: String { "連結可在任何裝置的任何瀏覽器中開啟，只能使用一次，幾分鐘後過期。請勿分享：誰登入，就會把誰的帳號連接到這裡。" }
     public func native_plugins_enterFields(label: String) -> String {
         "輸入 \(label)"
     }

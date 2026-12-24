@@ -30,6 +30,7 @@ import com.slopus.happy.analytics.ConfigError
 import com.slopus.happy.plugins.InstallationStatus
 import com.slopus.happy.plugins.Plugin
 import com.slopus.happy.plugins.PluginAuthMethod
+import com.slopus.happy.plugins.continues
 import com.slopus.happy.plugins.PluginConnection
 import com.slopus.happy.plugins.PluginInstallation
 import com.slopus.happy.plugins.PluginRefusal
@@ -62,6 +63,7 @@ object PluginActionTags {
     const val SAVE = "plugins.save"
     const val BROWSER_NOTE = "plugins.browserNote"
     fun method(id: String) = "plugins.method.$id"
+    fun copyLink(id: String) = "pluginAction.copyLink.$id"
     fun field(key: String) = "plugins.field.$key"
     fun fieldError(key: String) = "plugins.fieldError.$key"
     fun connection(id: String) = "plugins.connection.$id"
@@ -160,6 +162,9 @@ fun PluginInstallationScreen(
     onDisconnect: (PluginInstallation, PluginConnection?) -> Unit,
     onRemove: (PluginInstallation) -> Unit,
     onBack: () -> Unit,
+    /** The sign-in the saved form goes on with, once the server it named asks for one. */
+    next: PluginSignInNext? = null,
+    onCopyLink: (PluginInstallation, PluginAuthMethod.OAuth) -> Unit = { _, _ -> },
 ) {
     val snapshot = (state as? PluginsState.Loaded)?.snapshot
     val installation = snapshot?.installations?.firstOrNull { it.id == installationId }
@@ -195,16 +200,29 @@ fun PluginInstallationScreen(
                     title = stringResource(R.string.plugins_set_up),
                     footer = if (signingIn) stringResource(R.string.plugins_signed_in_browser) else null,
                 ) {
-                    val single = plugin.authMethods.size == 1
-                    for (method in plugin.authMethods) {
+                    // A sign-in that continues a form shows once that form asks for it.
+                    val shown = plugin.authMethods.filter { it.continues == null || it.id == next?.methodId }
+                    val single = shown.count { it.continues == null } == 1
+                    for (method in shown) {
                         when (method) {
-                            is PluginAuthMethod.OAuth -> Item(
-                                title = stringResource(R.string.plugins_continue_with, method.label),
-                                onClick = { onConnect(installation, method) },
-                                loading = acts.pending == PluginActionTags.method(method.id),
-                                enabled = acts.pending == null,
-                                modifier = Modifier.testTag(PluginActionTags.method(method.id)),
-                            )
+                            is PluginAuthMethod.OAuth -> {
+                                Item(
+                                    title = stringResource(R.string.plugins_continue_with, method.label),
+                                    onClick = { onConnect(installation, method) },
+                                    loading = acts.pending == PluginActionTags.method(method.id),
+                                    enabled = acts.pending == null,
+                                    modifier = Modifier.testTag(PluginActionTags.method(method.id)),
+                                )
+                                Item(
+                                    title = stringResource(R.string.plugins_copy_sign_in_link),
+                                    subtitle = stringResource(R.string.plugins_copy_sign_in_link_hint),
+                                    onClick = { onCopyLink(installation, method) },
+                                    showChevron = false,
+                                    loading = acts.pending == PluginActionTags.copyLink(method.id),
+                                    enabled = acts.pending == null,
+                                    modifier = Modifier.testTag(PluginActionTags.copyLink(method.id)),
+                                )
+                            }
                             is PluginAuthMethod.Fields -> FieldsMethod(method, single, acts) { values -> onConfigure(installation, method, values) }
                         }
                     }

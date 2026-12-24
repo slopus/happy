@@ -4524,6 +4524,8 @@ extension FrenchText {
         "Se connecter avec \(label)"
     }
     public var native_plugins_connectHint: String { "Ouvre la page du fournisseur. Revenez ici ensuite." }
+    public var native_plugins_copySignInLink: String { "Copier le lien de connexion" }
+    public var native_plugins_copySignInLinkHint: String { "Le lien s’ouvre dans n’importe quel navigateur, sur n’importe quel appareil. Il fonctionne une seule fois et expire au bout de quelques minutes. Ne le partagez pas : la personne qui se connecte associe son compte ici." }
     public func native_plugins_enterFields(label: String) -> String {
         "Saisissez \(label)"
     }

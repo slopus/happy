@@ -4524,6 +4524,8 @@ extension JapaneseText {
         "\(label) で接続"
     }
     public var native_plugins_connectHint: String { "プロバイダのページが開きます。完了したらここに戻ってください。" }
+    public var native_plugins_copySignInLink: String { "サインインリンクをコピー" }
+    public var native_plugins_copySignInLinkHint: String { "リンクはどのデバイスのどのブラウザでも開けます。使えるのは1回だけで、数分で期限が切れます。共有しないでください。サインインした人のアカウントがここに接続されます。" }
     public func native_plugins_enterFields(label: String) -> String {
         "\(label) を入力"
     }

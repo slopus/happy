@@ -4524,6 +4524,8 @@ extension PortugueseText {
         "Conectar com \(label)"
     }
     public var native_plugins_connectHint: String { "Abre a página do provedor. Volte aqui quando terminar." }
+    public var native_plugins_copySignInLink: String { "Copiar link de login" }
+    public var native_plugins_copySignInLinkHint: String { "O link abre em qualquer navegador, em qualquer dispositivo. Funciona uma vez e expira em alguns minutos. Não compartilhe: quem entrar conectará a própria conta aqui." }
     public func native_plugins_enterFields(label: String) -> String {
         "Informe \(label)"
     }

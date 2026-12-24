@@ -30,12 +30,19 @@ sealed interface PluginAuthMethod {
     val id: String
     val label: String
 
-    /** A sign-in in the browser; the server finishes it. */
-    data class OAuth(override val id: String, override val label: String, val scopes: List<String>) : PluginAuthMethod
+    /**
+     * A sign-in in the browser; the server finishes it. One with [after]
+     * continues that fields method, once the server the form named answers
+     * that it signs people in, and is never a way in to pick by itself.
+     */
+    data class OAuth(override val id: String, override val label: String, val scopes: List<String>, val after: String? = null) : PluginAuthMethod
 
     /** Values typed here and sent once, such as a token. */
     data class Fields(override val id: String, override val label: String, val fields: List<PluginField>) : PluginAuthMethod
 }
+
+/** The form this sign-in continues, if it does. */
+val PluginAuthMethod.continues: String? get() = (this as? PluginAuthMethod.OAuth)?.after
 
 /** Whether this connection can install a catalog entry; a Happy Agent host refuses some with its own reason. */
 @Immutable

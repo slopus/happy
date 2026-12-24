@@ -315,6 +315,53 @@ class PluginScreensTest {
         assertEquals(0, rule.onAllNodesWithText("SIGNED IN").fetchSemanticsNodes().size)
     }
 
+    private val serverForm = com.slopus.happy.plugins.PluginAuthMethod.Fields(
+        "server", "Remote MCP server",
+        listOf(com.slopus.happy.plugins.PluginField("url", "Server URL", "", required = true, secret = false, multiline = false)),
+    )
+    private val serverSignIn = com.slopus.happy.plugins.PluginAuthMethod.OAuth("sign_in", "Sign in to the server", emptyList(), after = "server")
+    private val remoteMcp = PluginsState.Loaded(
+        PluginsSnapshot(
+            plugins = listOf(plugin("mcp", "Remote MCP").copy(authMethods = listOf(serverForm, serverSignIn))),
+            installations = listOf(installation("i1", "mcp", "Remote MCP", InstallationStatus.NeedsSetup).copy(label = "Analytics")),
+            canManage = true,
+        ),
+    )
+
+    /** Remote MCP: the sign-in is never picked; saving the URL goes on to it, with a link to copy and the way back. */
+    @Test
+    fun aSavedServerGoesOnToItsSignIn() {
+        var next by mutableStateOf<PluginSignInNext?>(null)
+        val copied = mutableListOf<String>()
+        rule.setHappyContent {
+            PluginSetupScreen(
+                remoteMcp, "mcp", "i1", null, PluginActs(), false, {}, { _, _, _ -> next = PluginSignInNext("sign_in") }, {}, {}, {},
+                next = next, onCopyLink = { copied += it.id },
+            )
+        }
+        rule.onAllNodesWithTag(PluginSetupTags.method("sign_in"), useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithTag(PluginSetupTags.connect("sign_in"), useUnmergedTree = true).assertCountEquals(0)
+        rule.node(PluginActionTags.field("url")).performTextInput("https://mcp.example.com/mcp")
+        rule.node(PluginSetupTags.SAVE).performClick()
+        rule.node(PluginSetupTags.connect("sign_in")).assertExists()
+        rule.node(PluginSetupTags.copyLink("sign_in")).performClick()
+        assertEquals(listOf("sign_in"), copied)
+        // Back to the form, what was typed still there; saving it again goes on again.
+        rule.node(PluginSetupTags.back("sign_in")).performClick()
+        rule.node(PluginSetupTags.SAVE).performClick()
+        rule.node(PluginSetupTags.connect("sign_in")).assertExists()
+    }
+
+    @Test
+    fun anInstallationsPageShowsASignInOnceItsFormAsks() {
+        var next by mutableStateOf<PluginSignInNext?>(null)
+        rule.setHappyContent { PluginInstallationScreen(remoteMcp, "i1", emptyList(), PluginActs(), false, { _, _ -> }, { _, _, _ -> }, { _, _ -> }, {}, {}, next = next) }
+        rule.onAllNodesWithTag(PluginActionTags.method("sign_in"), useUnmergedTree = true).assertCountEquals(0)
+        next = PluginSignInNext("sign_in")
+        rule.node(PluginActionTags.method("sign_in")).assertExists()
+        rule.node(PluginActionTags.copyLink("sign_in")).assertExists()
+    }
+
     @Test
     fun aRefusedFieldSaysWhyUnderIt() {
         val acts = PluginActs().apply { refusal = com.slopus.happy.plugins.PluginRefusal.Fields(mapOf("token" to "GitHub didn't accept this token.")) }

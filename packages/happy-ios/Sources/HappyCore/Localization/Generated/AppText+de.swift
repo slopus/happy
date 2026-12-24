@@ -4524,6 +4524,8 @@ extension GermanText {
         "Mit \(label) verbinden"
     }
     public var native_plugins_connectHint: String { "Öffnet die Seite des Anbieters. Komm danach hierher zurück." }
+    public var native_plugins_copySignInLink: String { "Anmeldelink kopieren" }
+    public var native_plugins_copySignInLinkHint: String { "Der Link öffnet sich in jedem Browser auf jedem Gerät. Er funktioniert einmal und läuft nach wenigen Minuten ab. Teile ihn nicht: Wer sich anmeldet, verbindet hier sein eigenes Konto." }
     public func native_plugins_enterFields(label: String) -> String {
         "\(label) eingeben"
     }

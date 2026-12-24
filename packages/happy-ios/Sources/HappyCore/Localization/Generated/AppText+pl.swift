@@ -4524,6 +4524,8 @@ extension PolishText {
         "Połącz przez \(label)"
     }
     public var native_plugins_connectHint: String { "Otwiera stronę dostawcy. Wróć tutaj, gdy skończysz." }
+    public var native_plugins_copySignInLink: String { "Kopiuj link do logowania" }
+    public var native_plugins_copySignInLinkHint: String { "Link otworzysz w dowolnej przeglądarce, na dowolnym urządzeniu. Działa raz i wygasa po kilku minutach. Nie udostępniaj go: kto się zaloguje, połączy tu swoje konto." }
     public func native_plugins_enterFields(label: String) -> String {
         "Wpisz \(label)"
     }

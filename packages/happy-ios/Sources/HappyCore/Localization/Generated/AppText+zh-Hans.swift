@@ -4524,6 +4524,8 @@ extension SimplifiedChineseText {
         "使用 \(label) 连接"
     }
     public var native_plugins_connectHint: String { "将打开服务商的页面。完成后请回到这里。" }
+    public var native_plugins_copySignInLink: String { "复制登录链接" }
+    public var native_plugins_copySignInLinkHint: String { "链接可在任何设备的任何浏览器中打开，只能使用一次，几分钟后过期。请勿分享：谁登录，就会把谁的账号连接到这里。" }
     public func native_plugins_enterFields(label: String) -> String {
         "输入 \(label)"
     }

@@ -106,4 +106,6 @@
     </plurals>
     <string name="plugins_discover_empty">Você já instalou todos os plugins.</string>
     <string name="plugins_groups_on">Grupos ativados: %1$d de %2$d</string>
+    <string name="plugins_copy_sign_in_link">Copiar link de login</string>
+    <string name="plugins_copy_sign_in_link_hint">O link abre em qualquer navegador, em qualquer dispositivo. Funciona uma vez e expira em alguns minutos. Não compartilhe: quem entrar conectará a própria conta aqui.</string>
 </resources>

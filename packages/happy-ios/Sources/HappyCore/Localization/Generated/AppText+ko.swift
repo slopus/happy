@@ -4524,6 +4524,8 @@ extension KoreanText {
         "\(label)(으)로 연결"
     }
     public var native_plugins_connectHint: String { "제공업체의 페이지가 열립니다. 완료한 후 여기로 돌아오십시오." }
+    public var native_plugins_copySignInLink: String { "로그인 링크 복사" }
+    public var native_plugins_copySignInLinkHint: String { "링크는 어떤 기기의 어떤 브라우저에서든 열 수 있어요. 한 번만 쓸 수 있고 몇 분 뒤 만료돼요. 공유하지 마세요. 로그인한 사람의 계정이 여기에 연결돼요." }
     public func native_plugins_enterFields(label: String) -> String {
         "\(label) 입력"
     }
