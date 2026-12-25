@@ -883,7 +883,7 @@ final class HomeViewController: UIViewController {
         if shown is MemoryViewController { return rows.first { $0.targetKind == "memory" }?.id }
         if shown is FilesViewController { return rows.first { $0.targetKind == "files" }?.id }
         if let channel = shown as? ChannelViewController { return MessagingRows.rowId(channel.channelId) }
-        if let project = shown as? ServerProjectViewController { return rows.first { $0.targetKind == ServerProject.rowKind && $0.targetId == project.projectId }?.id }
+        if let project = shown as? ServerProjectViewController { return rows.first { ServerProject.opened($0) == project.projectId }?.id }
         return nil
     }
 
@@ -917,7 +917,7 @@ final class HomeViewController: UIViewController {
         case .space where row.targetKind == MessagingRows.channelKind:
             guard let id = row.targetId else { return }
             show(ChannelViewController(session: session, channelId: id, title: MessagingRows.screenTitle(row), focusing: row.mentionAt?.messageId), for: row, animated: animated)
-        case .space where row.targetKind == ServerProject.rowKind:
+        case .space where ServerProject.opened(row) != nil:
             guard let controller = place(row) else { return }
             sidebar.selectedRowId = row.id
             show(controller, for: row, animated: animated)
@@ -1035,6 +1035,7 @@ final class HomeViewController: UIViewController {
     /// Unpin, Remove from sidebar, as desktop's), then what else it has; an
     /// empty widget's takes the widget away.
     private func menu(_ row: Row) -> [[MenuItem]]? {
+        if let moves = serverProjectMenu(row) { return [moves] }
         let groups = (messagingMenu(row) ?? []) + (sharedMenu(row) ?? []) + iconMenu(row)
         let messaging = groups.isEmpty ? nil : groups
         guard arrangement != nil, let store = session?.engine.arrangement else { return messaging }
@@ -1072,6 +1073,18 @@ final class HomeViewController: UIViewController {
             place.append(MenuItem(title: Strings.Widgets.deleteWidget, icon: "trash-outline", destructive: true) { [weak self] in self?.deleteWidget(widget) })
         }
         return [place] + (messaging ?? [])
+    }
+
+    /// A row of the Projects section: Move up and Move down, the person's
+    /// own order on this device (`SyncEngine.moveServerProject`).
+    private func serverProjectMenu(_ row: Row) -> [MenuItem]? {
+        guard row.targetKind == ServerProject.sectionKind, let id = row.targetId, let session,
+              let shown = session.home.serverProjects, let index = shown.firstIndex(where: { $0.id == id }) else { return nil }
+        let engine = session.engine
+        var items: [MenuItem] = []
+        if index > 0 { items.append(MenuItem(title: Strings.Todos.moveUp, icon: "arrow-up") { Task { await engine.moveServerProject(id, by: -1) } }) }
+        if index < shown.count - 1 { items.append(MenuItem(title: Strings.Todos.moveDown, icon: "arrow-down") { Task { await engine.moveServerProject(id, by: 1) } }) }
+        return items.isEmpty ? nil : items
     }
 
     /// The widget sidebar `item` names, where the person may delete it.
@@ -1235,8 +1248,8 @@ final class HomeViewController: UIViewController {
         case "handbook": return HandbookViewController(session: session)
         case "memory": return MemoryViewController(session: session)
         case "files": return FilesViewController(session: session)
-        case ServerProject.rowKind: return row.targetId.map { ServerProjectViewController(session: session, projectId: $0, title: row.label) }
-        default: return nil
+        default:
+            return ServerProject.opened(row).map { ServerProjectViewController(session: session, projectId: $0, title: row.label) }
         }
     }
 

@@ -26,8 +26,10 @@ public enum SidebarRows {
     /// the server says. `shares`: what was shared with the person, newest
     /// first (`Shares`), merged into Tasks' Recent by when it was shared.
     /// `serverProjects`: a Happy Cloud server's projects (`ServerProject`),
-    /// each a tab: a row only the server's sidebar layout draws, as its
-    /// `project:<id>` item (`SidebarArrangementRows`); nil where its flag is off.
+    /// in the person's order, nil where its flag is off: each a tab only the
+    /// server's sidebar layout draws, as its `project:<id>` item
+    /// (`SidebarArrangementRows`), and all of them in a Projects section of
+    /// their own as well (Steve, 2026-12-25: "just in case").
     public static func make(_ desktop: DesktopSnapshot, settings: [String: JSONValue], users: [String: TeamUser] = [:], feed: FeedRow? = nil, openedSpaces: [SpaceApp.Opened] = [], plugins: Bool = false, pipelines: Bool = false,
                             automations: Bool = false, widgets: Bool = false, handbook: Bool = false, memory: Bool = false, files: Bool = false, messaging: [Row] = [], brought: [String: Double] = [:], shares: [Shares.Entry] = [],
                             serverProjects: [ServerProject]? = nil) -> [Row] {
@@ -219,9 +221,10 @@ public enum SidebarRows {
             flushShares(after: nil)
         }
         // The server's projects, each a tab (`project:<id>`) the sidebar
-        // layout places; apart from Happy Agent's projects below, and drawn
-        // nowhere else (`Drawer.home`).
-        rows += (serverProjects ?? []).sorted { ($0.at, $1.id) > ($1.at, $0.id) }.map(\.row)
+        // layout places and the old list leaves out (`Drawer.home`), then
+        // their own section, which both draw; apart from Happy Agent's below.
+        rows += (serverProjects ?? []).map { $0.row() }
+        rows += ServerProject.section(serverProjects ?? [], title: L.native_sidebarRows_projects)
         if !DesktopSettingKeys.projectsHidden(settings) {
             let projects = desktop.projects.filter { $0.status != "archived" && $0.status != "archiving" }.sorted { ($0.orderKey, $0.id) < ($1.orderKey, $1.id) }
             // The phone makes no projects: a title over them, no "+", and

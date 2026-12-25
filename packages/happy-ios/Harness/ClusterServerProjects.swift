@@ -6,7 +6,8 @@ import HappyWire
 /// A Happy Cloud server's projects on `ClusterServer` (`-serverprojects`):
 /// the `projects` flag on in `GET /v0/config`, and three projects, one in
 /// a picture, one in an emoji and one with none, as happy-cluster lists
-/// them. `-open project:<id>` opens one's screen.
+/// them. `-open project:<id>` opens one's screen; `-moveproject <id>`
+/// moves one up in the Projects section.
 enum ClusterServerProjects {
     static let served = ProcessInfo.processInfo.arguments.contains("-serverprojects")
     static let now = 1_798_000_000_000.0

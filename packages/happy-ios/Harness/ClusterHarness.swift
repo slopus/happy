@@ -1651,6 +1651,11 @@ final class ClusterHarness {
             if let steps = value("-steps", in: arguments) { await walk(steps, home: home, window: window, arguments: arguments) }
             // `-online`: the link as a live one, so titles say what they say then, not "Connecting…".
             if arguments.contains("-online") { session.link.want(.online) }
+            // `-serverprojects -moveproject <id>`: that project up one in the Projects section, as its Move up does.
+            if let id = value("-moveproject", in: arguments) {
+                try? await Task.sleep(for: .seconds(2))
+                await session.engine.moveServerProject(id, by: -1)
+            }
             switch open {
             // `-places -open handbook|handbook:<page>|memory|memory:<entity>|files|files:<vault>`: the team's places,
             // `-table` Memory's table, `-select <entity>` one picked on its graph (`-zoom <factor>` in on it).

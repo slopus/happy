@@ -38,8 +38,19 @@ public struct ServerProject: Equatable, Sendable, Identifiable, Decodable {
     public static let featureFlag = "projects"
     /// Said after a project is made or its avatar changes: the list is read again.
     public static let event = "projects.changed"
-    /// A project's tab's `targetKind`, apart from Happy Agent's `project`.
+    /// A project's tab's `targetKind`, apart from Happy Agent's `project`:
+    /// a `project:<id>` item of the server's sidebar layout.
     public static let rowKind = "serverProject"
+    /// Its row's `targetKind` in the Projects section, which the person
+    /// orders on this device.
+    public static let sectionKind = "serverProjectSection"
+    /// The Projects section's heading.
+    public static let headingId = "direct:serverProjects"
+
+    /// The project a row opens, a tab's or the section's.
+    public static func opened(_ row: Row) -> String? {
+        row.targetKind == rowKind || row.targetKind == sectionKind ? row.targetId : nil
+    }
 
     public var avatarPath: String { "/v0/projects/\(AgentClient.escape(id))/avatar" }
 
@@ -49,17 +60,41 @@ public struct ServerProject: Equatable, Sendable, Identifiable, Decodable {
         AgentWire.Avatar.icon(avatar, path: avatarPath) ?? .placeholder(seed: id)
     }
 
-    /// Its tab: a row among the tasks, as a task's.
-    var row: Row {
-        let key = "serverProject:" + id
-        var row = Row(id: key, nodeId: key, kind: .space, label: name, mark: mark, targetKind: Self.rowKind)
+    /// Its tab, which only the sidebar layout draws, or its row in the
+    /// Projects section.
+    func row(inSection: Bool = false) -> Row {
+        let key = (inSection ? "serverProjectSection:" : "serverProject:") + id
+        var row = Row(id: key, nodeId: key, kind: .space, label: name, mark: mark, targetKind: inSection ? Self.sectionKind : Self.rowKind)
         row.titled = !name.isEmpty
         row.targetId = id
         return row
     }
 
-    /// When it last changed (ms): where it stands among the tabs.
-    var at: Double { updatedAt ?? createdAt ?? 0 }
+    /// The Projects section: every project in the person's order; nothing
+    /// at all while there are none.
+    static func section(_ projects: [ServerProject], title: String) -> [Row] {
+        guard !projects.isEmpty else { return [] }
+        return [Row(id: headingId, nodeId: headingId, kind: .section, label: title)] + projects.map { $0.row(inSection: true) }
+    }
+
+    /// `projects` (newest first, as the server lists them) in the person's
+    /// own `order`, kept on this device: one it doesn't name yet goes on
+    /// top, and one that is gone drops out of it.
+    public static func ordered(_ projects: [ServerProject], by order: [String]) -> [ServerProject] {
+        let byId = Dictionary(projects.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let known = Set(order)
+        return projects.filter { !known.contains($0.id) } + order.compactMap { byId[$0] }
+    }
+
+    /// The order after `id` moves `offset` places in `shown` (up is
+    /// negative); nil where it can't.
+    public static func moving(_ id: String, by offset: Int, in shown: [ServerProject]) -> [String]? {
+        var ids = shown.map(\.id)
+        guard let from = ids.firstIndex(of: id), ids.indices.contains(from + offset) else { return nil }
+        ids.swapAt(from, from + offset)
+        return ids
+    }
+
 
     /// Whether `GET /v0/config`'s answer turns projects on: its
     /// `featureFlags` (at the top or under `config`) holds `projects`.

@@ -78,8 +78,9 @@ public struct HomeSnapshot: Equatable, Sendable {
     /// The name the server's Chief of Staff goes by (`ChiefOfStaffName`);
     /// nil until a bootstrap names it.
     public var chiefOfStaffName: String?
-    /// A Happy Cloud server's projects (`ServerProject`), newest first,
-    /// while its `projects` flag is on; nil while it is off, or unread.
+    /// A Happy Cloud server's projects (`ServerProject`) in the person's
+    /// order for the Projects section, while its `projects` flag is on;
+    /// nil while it is off, or unread.
     public var serverProjects: [ServerProject]?
 
     public func serves(_ flag: String) -> Bool { capabilities.contains(flag) }
@@ -217,6 +218,10 @@ public actor SyncEngine {
     /// nil while the flag is off, or before a read.
     private var serverProjects: [ServerProject]?
     private var serverProjectsRead = (reading: false, again: false, done: false)
+    /// The Projects section's order, the person's own, kept on this device
+    /// (`ServerProject.ordered`).
+    private var serverProjectOrder: [String] = []
+    private static let serverProjectOrderKey = "serverProjectOrder"
     private var feedFollowing: Task<Void, Never>?
     /// Everything a Feed row can name (`FeedDirectory`), as last made, and
     /// what it is made from beside the bootstrap.
@@ -762,6 +767,9 @@ public actor SyncEngine {
             }
             if cloud, let kept = try await database.checkpoint("features") {
                 features = AccountFeatures(AccountFeatures.read(kept.value))
+            }
+            if cloud, let kept = try await database.checkpoint(Self.serverProjectOrderKey) {
+                serverProjectOrder = (kept.value.arrayValue ?? []).compactMap(\.stringValue)
             }
             if users.isEmpty, let kept = try await database.checkpoint("users"),
                let list = try? JSONDecoder().decode([Lossy<TeamUser>].self, from: JSONEncoder().encode(kept.value)) {
@@ -1442,6 +1450,20 @@ public actor SyncEngine {
         derive()
     }
 
+    /// The projects in the Projects section's order.
+    private var shownServerProjects: [ServerProject]? {
+        serverProjects.map { ServerProject.ordered($0, by: serverProjectOrder) }
+    }
+
+    /// The person moved a project up (`offset` -1) or down (+1) in the
+    /// Projects section: kept on this device, the server told nothing.
+    public func moveServerProject(_ id: String, by offset: Int) async {
+        guard let shown = shownServerProjects, let order = ServerProject.moving(id, by: offset, in: shown) else { return }
+        serverProjectOrder = order
+        try? await database().commit(.init(value: .array(order.map { .string($0) }), cursor: nil), named: Self.serverProjectOrderKey)
+        derive()
+    }
+
     // MARK: People
 
     /// Someone's name or picture changed (`profile.updated`): the signed-in
@@ -1680,7 +1702,7 @@ public actor SyncEngine {
                                                               handbook: desktop.health?.supports(Handbook.capability) == true,
                                                               memory: cloud && features.available(AccountFeatures.memory), files: desktop.health?.supports(Files.capability) == true,
                                                               messaging: messagingRows(me: desktop.profile?.userId), brought: overlay.brought, shares: sharesShown,
-                                                              serverProjects: serverProjects))
+                                                              serverProjects: shownServerProjects))
             recentAgents = SidebarRows.recentAgents(desktop, brought: overlay.brought)
             unreadTasks = Set((desktop.taskMemberships ?? []).filter { $0.unread != nil }.map(\.taskId))
             agentRows = [:]
@@ -1709,7 +1731,7 @@ public actor SyncEngine {
             snapshot.archivingTasks = Set((desktop.tasks ?? []).filter(\.isArchiving).map(\.id))
             snapshot.botKinds = desktop.bots?.contains { $0.kind != nil } == true
             snapshot.chiefOfStaffName = desktop.chiefOfStaffName
-            snapshot.serverProjects = serverProjects
+            snapshot.serverProjects = shownServerProjects
             snapshot.hidesSubtasksServed = desktop.hidesSubtasksServed
             sayActivity(desktop.health?.supports("viewersPresence") == true)
             serveClientTools(desktop.health?.supports(ClientToolWire.capability) == true)
