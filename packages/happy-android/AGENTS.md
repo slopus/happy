@@ -4676,6 +4676,38 @@ through `HomeRowOpeners.onOpenTeamPage` / `LocalTeamPageOpener` and
   `--ez knowledge.offline true`, `--ez knowledge.memoryOff true`.
   Tests: `HandbookTest`, `MemoryTest`, `KnowledgeScreensTest`.
 
+### Happy Cloud projects (prototype)
+
+Steve, 2026-12-25 (the cross-repo Projects contract): a Happy Cloud server's
+own projects (`/v0/projects`), made by agents, with a name and the shared
+entity avatar. Unrelated to Happy Agent's projects (`projects/`,
+`AgentCatalog.projects`, `AgentFeedSection.Projects`, folders on home); the
+code says `ServerProject*` (`serverprojects/`, `ui/serverprojects/`) and never
+reuses those names.
+
+- **When shown.** Only on a Happy Cloud server whose `GET /v0/config`
+  `featureFlags` hold `projects` (`serverProjectsOffered`); the config is read
+  on every connect and `config.updated` (`AgentSession.cloudConfig`, shared
+  with calls' `voice_calls`). Off: no section, no page, links inert.
+- **Data.** `ServerProjectsStore` (`AgentSession.serverProjects`, null off Happy
+  Cloud) reads `GET /v0/projects` when the flag turns on, on HELLO and on
+  `projects.changed` (a hint), keeps the list as the `server-projects` resource,
+  and drops it when the flag goes off.
+- **Home.** `AgentFeedSection.ServerProjects` ("Projects", no +) after Recent,
+  one `AgentFeedRow.ServerProject` per project: its avatar
+  (`ServerProjectMark`: `EntityIconMark`, else its ID's placeholder) and name.
+  In the new sidebar it stays its own section under the recents, as Happy
+  Agent's projects do. A row opens through `LocalTeamPageOpener` /
+  `agentPlaceRoute` (`MainPanelKey.serverProject` on a tablet).
+- **Page** (`ServerProjectRoute`, `ServerProjectScreen`): the bar's back and
+  name; its 72 avatar, name (22 semibold) and owner ("Owned by …", from the
+  team directory) centred; an empty body. One the list lacks is read by
+  `GET /v0/projects/:id`; a 404 is "Project not available". Words are
+  `strings_server_projects.xml`.
+- **Links.** `happy://projects/<id>` on such a server reads as the project's
+  name (`References.projects`) and opens its page (`ReferenceOpener`,
+  `HappyLinks.go`); elsewhere it stays what it was.
+
 ### Sharing Spaces and automata
 
 Behind health's `capabilities.shares` (`ConversationFeatures.shares`,

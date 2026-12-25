@@ -43,6 +43,7 @@ class AgentSearchTest {
             is AgentFeedRow.Conversation -> row.title ?: "New chat"
             is AgentFeedRow.Folder -> row.name
             is AgentFeedRow.Surface -> row.name
+            is AgentFeedRow.ServerProject -> row.name
             AgentFeedRow.Artifacts -> "Artifacts"
             is AgentFeedRow.OpenSpace -> null
             AgentFeedRow.Plugins -> "Plugins"

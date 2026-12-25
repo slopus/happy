@@ -1,6 +1,7 @@
 package com.slopus.happy.ui.connection
 
 import com.slopus.happy.ui.knowledge.knowledgeRoutes
+import com.slopus.happy.ui.serverprojects.serverProjectRoutes
 import com.slopus.happy.ui.automations.automationRoutes
 import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.ui.widgets.widgetRoutes
@@ -143,7 +144,7 @@ fun NavGraphBuilder.agentConnectionRoutes(graph: AppGraph, nav: NavHostControlle
     automationRoutes(graph, nav)
     widgetRoutes(graph, nav)
     knowledgeRoutes(graph, nav)
-    com.slopus.happy.ui.serverprojects.serverProjectRoutes(graph, nav)
+    serverProjectRoutes(graph, nav)
     messagingRoutes(graph, nav)
     cloudOnboardingRoutes(graph, nav)
     chatGateRoutes(graph, nav)
