@@ -6,6 +6,7 @@ import { join } from 'path';
 export const isProduction = process.env.NODE_ENV === 'production';
 
 const MODULE_WIDTH = 18;
+const useJsonLogs = process.env.LOG_FORMAT === 'json';
 const remoteDebugEnabled = Boolean(process.env.DANGEROUSLY_LOG_TO_SERVER_FOR_AI_AUTO_DEBUGGING);
 
 // Single log file name created once at startup
@@ -49,7 +50,10 @@ function formatLocalTime(timestamp?: number) {
 // Synchronous in-process streams (pino-pretty as a stream + pino.destination,
 // composed with pino.multistream) need no worker and no on-disk resolution, so
 // they work identically whether bundled or run from source.
-const prettyStream = pretty({
+//
+// LOG_FORMAT=json skips pino-pretty and writes raw single-line JSON to stdout
+// for log aggregators (Loki, Datadog, etc.).
+const consoleStream = useJsonLogs ? pino.destination(1) : pretty({
     colorize: !isProduction,
     translateTime: false,
     ignore: 'pid,hostname,module,localTime,level,time',
@@ -67,7 +71,7 @@ const prettyStream = pretty({
 // info logs. Explicit remote-debug files still receive every level.
 const loggerStreams: pino.StreamEntry[] = [{
     level: isProduction ? 'error' : 'debug',
-    stream: prettyStream
+    stream: consoleStream
 }];
 
 if (remoteDebugEnabled && consolidatedLogFile) {
@@ -78,7 +82,7 @@ if (remoteDebugEnabled && consolidatedLogFile) {
 }
 
 // Shared core options: both loggers add localTime to every entry and emit the
-// same timestamp shape. Stream selection (pretty/file) is layered on top.
+// same timestamp shape. Stream selection (console/file) is layered on top.
 const baseOptions = {
     level: isProduction && !remoteDebugEnabled ? 'error' : 'debug',
     formatters: {
@@ -98,7 +102,7 @@ export const logger = pino(baseOptions, pino.multistream(loggerStreams));
 
 // This logger bypasses the production error threshold only for the explicit
 // 30-second aggregate emitted by productionLogSummary.
-const summaryLogger = pino({ ...baseOptions, level: 'info' }, prettyStream);
+const summaryLogger = pino({ ...baseOptions, level: 'info' }, consoleStream);
 
 // Optional file-only logger for remote logs from CLI/mobile
 export const fileConsolidatedLogger = remoteDebugEnabled && consolidatedLogFile ?
