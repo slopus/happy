@@ -417,6 +417,8 @@ private class Local(
     val updatedAt: Long = 0,
     /** What it is as the daemon would have said it, for what the phone draws no row of (a Space, an automaton). */
     val hit: SearchHit? = null,
+    /** One of a New Tab's Go to places: found by its name, it leads what search shows. */
+    val place: Boolean = false,
     val result: (HomeCardPlace) -> AgentSearchResult?,
 ) {
     /** How well its name answers the query ([AgentSearch.rank]), once ranked. */
@@ -505,10 +507,12 @@ private fun localSearch(feed: AgentFeed, query: String, label: (AgentFeedRow) ->
     for (row in feed.rows) {
         if (!row.homePage) continue
         val title = label(row) ?: continue
-        candidates += Local("home:${row.key}", title, emptyList(), 0) { place -> AgentSearchResult.Home(AgentHomeItem.Row(row, place.first, place.last)) }
+        // A Space opened here is a Space, and Pipelines no New Tab offers: neither is a place to go.
+        val goTo = row !is AgentFeedRow.OpenSpace && row != AgentFeedRow.Pipelines
+        candidates += Local("home:${row.key}", title, emptyList(), if (goTo) -1 else 0, place = goTo) { place -> AgentSearchResult.Home(AgentHomeItem.Row(row, place.first, place.last)) }
     }
     for (entry in places) {
-        candidates += Local("place:${entry.id}", entry.title, emptyList(), 0) { place -> AgentSearchResult.Entry(entry, place) }
+        candidates += Local("place:${entry.id}", entry.title, emptyList(), -1, place = true) { place -> AgentSearchResult.Entry(entry, place) }
     }
     return candidates.withIndex()
         .mapNotNull { (index, local) -> AgentSearch.rank(local.title, query, local.secondary)?.let { rank -> local.rank = rank; index to local } }
@@ -594,7 +598,11 @@ fun agentSearchResults(
     }
     val local = localSearch(feed, query, label, words, sources, places).take(AgentSearch.FOUND_LIMIT)
     val hits = remote?.hits.orEmpty().filter { searchHitOpens(it, cloud) }
-    val fused = SearchFusion.fuse(hits, local, SearchHit::fusionKey, { it.rank }, { it.key }).take(AgentSearch.FOUND_LIMIT)
+    // A Go to place whose name answers is where the person means to go: it leads, ahead of the daemon's too.
+    val leading = local.filter { it.place && it.rank < AgentSearch.SECONDARY_PENALTY }.mapTo(HashSet()) { it.key }
+    val fused = SearchFusion.fuse(hits, local, SearchHit::fusionKey, { it.rank }, { it.key })
+        .sortedBy { it.key !in leading }
+        .take(AgentSearch.FOUND_LIMIT)
     val names = SearchNames(feed, label, sources, words)
     val found = ArrayList<AgentSearchResult>()
     fused.forEachIndexed { index, one ->
@@ -623,7 +631,7 @@ fun agentSearchResults(
     val peopleRows = if (persons.isEmpty()) emptyList() else listOf(AgentSearchResult.Heading(words.people)) +
         persons.mapIndexed { index, hit -> AgentSearchResult.Person(hit.userId, hit.name, HomeCardPlace(first = index == 0, last = index == persons.lastIndex)) }
     val answered = hits.isNotEmpty() || persons.isNotEmpty()
-    val foundBest = if (answered) Int.MIN_VALUE else local.minOfOrNull { it.rank } ?: Int.MAX_VALUE
+    val foundBest = if (answered || leading.isNotEmpty()) Int.MIN_VALUE else local.minOfOrNull { it.rank } ?: Int.MAX_VALUE
     listOf(found to foundBest, peopleRows to Int.MIN_VALUE, section(words.actions, actions), section(words.settings, settings))
         .filter { it.first.isNotEmpty() }
         // Stable: among equals, what was found, then the actions, then the settings.

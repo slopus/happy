@@ -1246,7 +1246,8 @@ private fun SignedInAgentHome(
             onAdd = { add?.scan() },
             onConnect = connect,
             onOpenArtifacts = { opening(com.slopus.happy.sidebar.SidebarItem.ARTIFACTS); onOpenArtifacts() },
-            onOpenSpaces = onOpenSpaces,
+            // The catalog is the Artifacts page's, as its tab is on desktop.
+            onOpenSpaces = { opening(com.slopus.happy.sidebar.SidebarItem.ARTIFACTS); onOpenSpaces() },
             onOpenSpace = { spaceId, preview -> opening(com.slopus.happy.sidebar.SidebarItem.space(spaceId)); onOpenSpace(spaceId, preview) },
             onOpenPlugins = onOpenPlugins,
             onOpenPipelines = { opening(com.slopus.happy.sidebar.SidebarItem.PIPELINES); onOpenPipelines() },

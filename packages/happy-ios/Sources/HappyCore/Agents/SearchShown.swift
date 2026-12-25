@@ -261,8 +261,12 @@ extension Search {
     /// What was found, as desktop's palette lists it (`foundRows`): the
     /// phone's best `foundLimit`, fused with what the computer found that
     /// the phone can open, at most `foundLimit` in all.
-    public static func found(local: [String], remote: [(key: String, rank: Int)]) -> [Placed] {
-        fuse(remote: remote, local: Array(local.prefix(foundLimit))).prefix(foundLimit).map { Placed(key: $0.key, local: $0.local, remote: $0.remote) }
+    /// The keys in `leading` (a Go to place found by its name) come first,
+    /// in their own order.
+    public static func found(local: [String], remote: [(key: String, rank: Int)], leading: Set<String> = []) -> [Placed] {
+        let fused = fuse(remote: remote, local: Array(local.prefix(foundLimit)))
+        let led = fused.filter { leading.contains($0.key) } + fused.filter { !leading.contains($0.key) }
+        return led.prefix(foundLimit).map { Placed(key: $0.key, local: $0.local, remote: $0.remote) }
     }
 
     /// Where the found things stand among the quick actions and settings,
