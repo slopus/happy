@@ -6,5 +6,4 @@
     <string name="credits_added">Credit was added. Retry to keep going.</string>
     <string name="credits_pending">Stripe hasn’t confirmed your payment yet, so no credit has been added. This page moves on by itself once it does.</string>
     <string name="credits_payment_ended">The payment didn’t go through, so no credit was added. You can try again.</string>
-    <string name="credits_bonus">Your %1$s card bonus was added. Go back to the chat and retry, or add more credit.</string>
 </resources>

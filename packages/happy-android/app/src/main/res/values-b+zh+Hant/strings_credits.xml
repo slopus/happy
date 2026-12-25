@@ -9,5 +9,4 @@
     <string name="credits_added">額度已新增。請重試以繼續。</string>
     <string name="credits_pending">Stripe 尚未確認你的付款，因此還沒有新增額度。確認後，此頁面會自動繼續。</string>
     <string name="credits_payment_ended">付款未成功，因此沒有新增額度。你可以再試一次。</string>
-    <string name="credits_bonus">%1$s 的綁卡獎勵已入帳。請返回聊天重試，或新增更多額度。</string>
 </resources>

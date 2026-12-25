@@ -539,7 +539,7 @@ class AgentSession internal constructor(
     private val creditAdded = MutableStateFlow(0L)
 
     /**
-     * When the server last added credit bought or earned from this phone's Add credit ([CreditTopUp]), by its own
+     * When the server last added credit bought from this phone's Add credit ([CreditTopUp]), by its own
      * clock; 0 for never. A turn that failed for want of credit before then can be retried.
      */
     val creditAddedAt: StateFlow<Long> = creditAdded.asStateFlow()

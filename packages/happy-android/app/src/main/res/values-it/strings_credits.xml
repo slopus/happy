@@ -9,5 +9,4 @@
     <string name="credits_added">Il credito è stato aggiunto. Riprova per continuare.</string>
     <string name="credits_pending">Stripe non ha ancora confermato il pagamento, quindi non è stato aggiunto alcun credito. Questa pagina andrà avanti da sola appena arriverà la conferma.</string>
     <string name="credits_payment_ended">Il pagamento non è andato a buon fine, quindi non è stato aggiunto alcun credito. Puoi riprovare.</string>
-    <string name="credits_bonus">Il bonus di %1$s per la carta è stato aggiunto. Torna alla chat e riprova, oppure aggiungi altro credito.</string>
 </resources>

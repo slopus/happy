@@ -9,5 +9,4 @@
     <string name="credits_added">Das Guthaben wurde aufgeladen. Versuche es erneut, um weiterzumachen.</string>
     <string name="credits_pending">Stripe hat deine Zahlung noch nicht bestätigt, daher wurde noch kein Guthaben aufgeladen. Diese Seite geht von selbst weiter, sobald das passiert.</string>
     <string name="credits_payment_ended">Die Zahlung ist nicht durchgegangen, daher wurde kein Guthaben aufgeladen. Du kannst es erneut versuchen.</string>
-    <string name="credits_bonus">Dein Kartenbonus von %1$s wurde gutgeschrieben. Geh zurück zum Chat und versuche es erneut, oder lade mehr Guthaben auf.</string>
 </resources>

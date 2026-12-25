@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -64,11 +66,10 @@ class TopUpPageTest {
     @After fun leaveStripe() = StripePage.back()
 
     private fun show(server: FakePayments, theme: ThemePreference = ThemePreference.Light) {
-        val client = AgentClient(server, "t")
-        val topUp = CreditTopUp(ClusterCredit(client))
+        val topUp = CreditTopUp(ClusterCredit(AgentClient(server, "t")))
         rule.setContent {
             HappyTheme(preference = theme) {
-                CompositionLocalProvider(LocalLifecycleOwner provides owner) { TopUpPage(client, topUp, events, offered = null) { left++ } }
+                CompositionLocalProvider(LocalLifecycleOwner provides owner) { TopUpPage(topUp, events, offered = null) { left++ } }
             }
         }
         rule.waitUntil(5_000) { topUp.state.value.step != CreditTopUp.Step.Loading }
@@ -178,35 +179,22 @@ class TopUpPageTest {
         assertEquals(0, left)
     }
 
-    @Test fun withoutACardTheBonusIsOfferedThenTheTopUp() {
-        val server = FakePayments(card = false, bonus = "available")
+    @Test fun withoutACardTheAmountsComeFirstAndNoPromotionIsShown() {
+        val server = FakePayments(card = false)
         show(server)
-        rule.onNodeWithText("Get $10 free credit").assertIsDisplayed()
-        rule.onNodeWithText("Add a card to claim, valid for 30 days. You won't be charged now.").assertIsDisplayed()
-        shot("card-first")
-        rule.onNodeWithText("Add card").performClick()
-        rule.waitForIdle()
-        assertEquals("https://checkout.stripe.com/setup", page())
-        server.addCard()
-        back("happy://payments/done?kind=setup")
-        rule.onNodeWithText("Your $10 card bonus was added. Go back to the chat and retry, or add more credit.").assertIsDisplayed()
-        rule.onNodeWithText("Add $10").assertIsEnabled()
-        shot("top-up-after-bonus")
-        assertEquals(0, left)
-    }
-
-    @Test fun theCardCanBeSkipped() {
-        show(FakePayments(card = false, bonus = "available"))
-        rule.barSkip().performClick()
-        rule.waitForIdle()
-        rule.onNodeWithText("Add $10").assertIsDisplayed()
-        rule.barSkipMissing()
-    }
-
-    @Test fun withoutTheBonusTheTopUpComesFirst() {
-        show(FakePayments(card = false, bonus = null))
-        rule.onNodeWithText("Add $10").assertIsDisplayed()
+        rule.onNodeWithTag(OnboardingStepTags.amount(1000)).assertIsSelected()
         rule.onNodeWithText("Add card").assertDoesNotExist()
+        rule.barSkipMissing()
+        rule.onNodeWithTag(OnboardingStepTags.PERKS).assertDoesNotExist()
+        for (word in listOf("bonus", "free", "claim", "try everything", "perk")) rule.onAllNodesWithText(word, substring = true, ignoreCase = true).assertCountEquals(0)
+        shot("top-up-no-card")
+        rule.onNodeWithText("Add $10").performClick()
+        rule.waitForIdle()
+        assertEquals("https://checkout.stripe.com/t1", page())
+        server.pay()
+        back("happy://payments/done?kind=top-up")
+        assertEquals(1, left)
+        assertTrue("no promotion read, no card setup", server.calls.none { "promotions" in it || "setup" in it })
     }
 
     @Test fun refusedByTheServerOffersNoPayment() {

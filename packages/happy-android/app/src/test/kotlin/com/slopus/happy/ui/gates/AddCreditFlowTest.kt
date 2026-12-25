@@ -59,7 +59,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AddCreditFlowTest {
     @get:Rule val rule = createComposeRule()
-    private val payments = FakePayments()
+    private val payments = FakePayments(card = false)
     private val retried = CopyOnWriteArrayList<String>()
     @Volatile private var granted = """"content.write","payments.manage""""
     private val team = ShareTeam().apply {
@@ -125,6 +125,7 @@ class AddCreditFlowTest {
         waitFor("the amounts") { nav!!.currentBackStackEntry!!.destination.hasRoute<TopUpRoute>() && shows("Add $10") }
         rule.onNodeWithText("Add $10").performClick()
         waitFor("Stripe's page") { StripePage.showing.value }
+        assertTrue("no promotion read", payments.calls.none { "promotions" in it })
         // Paid there: the page over the app closes by itself once the server has it, or Stripe sends the person back.
         payments.pay()
         waitFor("the conversation again") { nav!!.currentBackStackEntry!!.destination.hasRoute<ConversationRoute>() && shows("Credit was added. Retry to keep going.") }

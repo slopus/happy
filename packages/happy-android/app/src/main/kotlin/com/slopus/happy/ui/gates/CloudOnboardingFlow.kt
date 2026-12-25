@@ -75,7 +75,6 @@ import com.slopus.happy.connection.HappyCloud
 import com.slopus.happy.onboarding.CloudOnboarding
 import com.slopus.happy.onboarding.OnboardingApi
 import com.slopus.happy.onboarding.NotificationConsent
-import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.onboarding.Event
 import com.slopus.happy.onboarding.OnboardingFlow
@@ -541,24 +540,18 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
 /** Add a card's Stripe page for [gateId] ([CardStep]), the walk's and the onboarding chat's ([ChatGatePage]). */
 @Composable
 internal fun rememberCardHost(session: AgentSession, driver: OnboardingDriver, gateId: String, bonus: Pair<Boolean, Promotion?>): CardHost {
-    val client = session.client
-    return rememberCardHost(client, rememberCheckout(driver, gateId, ConfigAction.PaymentMethodAdd) { CardSetup.sync(client) }, bonus)
-}
-
-/** Add a card's Stripe page, [checkout] saying when the card is there. */
-@Composable
-internal fun rememberCardHost(client: AgentClient, checkout: Checkout, bonus: Pair<Boolean, Promotion?>, control: com.slopus.happy.analytics.Control = com.slopus.happy.analytics.Control.GatePaymentMethodAdd): CardHost {
     val context = LocalContext.current
     val dark = HappyTheme.colors.dark
+    val client = session.client
+    val checkout = rememberCheckout(driver, gateId, ConfigAction.PaymentMethodAdd) { CardSetup.sync(client) }
     val scope = rememberCoroutineScope()
     return CardHost(
         promotion = bonus.second,
         promotionRead = bonus.first,
         start = { checkout.start { CardSetup.start(client) } },
-        // Closes by itself once the card is there ([StripePage]).
+        // Closes by itself once the gate is done ([StripePage]).
         open = { url -> checkout.open { StripePage.open(context, url, dark, scope, checkout::done) } },
         sync = checkout::refresh,
-        control = control,
     )
 }
 
@@ -581,6 +574,7 @@ internal fun rememberCreditHost(
     control: com.slopus.happy.analytics.Control = com.slopus.happy.analytics.Control.GatePaymentBuy,
     body: String? = null,
     pending: Boolean = false,
+    perks: Boolean = true,
 ): CreditHost {
     val context = LocalContext.current
     val dark = HappyTheme.colors.dark
@@ -595,6 +589,7 @@ internal fun rememberCreditHost(
         control = control,
         body = body,
         pending = pending,
+        perks = perks,
     )
 }
 

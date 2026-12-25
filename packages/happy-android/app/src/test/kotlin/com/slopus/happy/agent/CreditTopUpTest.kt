@@ -5,66 +5,25 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Add credit from a conversation, against happy-cluster's payments routes: which step comes first, and that only the server's word is a payment. */
+/** Add credit from a conversation, against happy-cluster's payments routes: the amounts come first, and only the server's word is a payment. */
 class CreditTopUpTest {
     private val added = mutableListOf<Long>()
     private fun visit(server: FakePayments, saved: List<String> = emptyList()) = CreditTopUp(ClusterCredit(AgentClient(server, "t")), saved) { added += it }
     private val ten = Money(1000, "usd")
 
-    @Test fun `a team with a card goes straight to the top-up, whatever the bonus`() = runTest {
-        val topUp = visit(FakePayments(card = true, bonus = "available"))
-        assertEquals(Step.Loading, topUp.state.value.step)
-        topUp.load()
-        assertEquals(Step.Credit, topUp.state.value.step)
-    }
-
-    @Test fun `a team with no card is offered one first only while the bonus is available`() = runTest {
-        for ((bonus, step) in listOf("available" to Step.Card, "claimed" to Step.Credit, "notEligible" to Step.Credit, null to Step.Credit)) {
-            val topUp = visit(FakePayments(card = false, bonus = bonus))
+    @Test fun `the amounts come first with a card or without, and no promotion is read`() = runTest {
+        for (card in listOf(true, false)) {
+            val server = FakePayments(card = card)
+            val topUp = visit(server)
+            assertEquals(Step.Loading, topUp.state.value.step)
             topUp.load()
-            assertEquals("bonus $bonus", step, topUp.state.value.step)
+            assertEquals("card $card", Step.Credit, topUp.state.value.step)
+            assertEquals(listOf("GET /v0/payments"), server.calls)
         }
-        // A server that takes no payments now takes no card either.
-        val off = visit(FakePayments(card = false, bonus = "available").apply { enabled = false })
-        off.load()
-        assertEquals(Step.Credit, off.state.value.step)
-    }
-
-    @Test fun `the card can be passed by, and a card added moves on with its bonus once granted`() = runTest {
-        val skipped = visit(FakePayments(card = false, bonus = "available"))
-        skipped.load()
-        skipped.skipCard()
-        assertEquals(Step.Credit, skipped.state.value.step)
-        assertFalse(skipped.cardAdded)
-
-        val server = FakePayments(card = false, bonus = "available")
-        val topUp = visit(server)
-        topUp.load()
-        topUp.checkCard()
-        assertEquals("no card yet", Step.Card, topUp.state.value.step)
-        assertNull(topUp.state.value.bonus)
-        server.addCard()
-        topUp.checkCard()
-        assertEquals(Step.Credit, topUp.state.value.step)
-        assertEquals(ten, topUp.state.value.bonus)
-        assertEquals(listOf(FakePayments.OPENED), added)
-        assertFalse(topUp.state.value.paid)
-    }
-
-    @Test fun `a card without the grant promises nothing`() = runTest {
-        val server = FakePayments(card = false, bonus = "available")
-        val topUp = visit(server)
-        topUp.load()
-        server.card = true
-        topUp.checkCard()
-        assertEquals(Step.Credit, topUp.state.value.step)
-        assertNull(topUp.state.value.bonus)
-        assertTrue(added.isEmpty())
     }
 
     @Test fun `paid only once the server says so`() = runTest {

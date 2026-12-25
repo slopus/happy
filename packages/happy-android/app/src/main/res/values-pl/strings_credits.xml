@@ -9,5 +9,4 @@
     <string name="credits_added">Środki zostały dodane. Spróbuj ponownie, aby kontynuować.</string>
     <string name="credits_pending">Stripe nie potwierdził jeszcze płatności, więc środki nie zostały dodane. Ta strona przejdzie dalej sama, gdy to nastąpi.</string>
     <string name="credits_payment_ended">Płatność się nie powiodła, więc środki nie zostały dodane. Możesz spróbować ponownie.</string>
-    <string name="credits_bonus">Dodano bonus %1$s za kartę. Wróć do czatu i spróbuj ponownie albo dodaj więcej środków.</string>
 </resources>

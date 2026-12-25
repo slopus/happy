@@ -100,8 +100,6 @@ data class PaymentsAccount(
 
     val testMode: Boolean get() = mode == "test"
 
-    val hasCard: Boolean get() = paymentMethod != null || standing.hasPaymentMethod
-
     /** What the pending top-ups come to; zero with none. */
     val pending: Money get() = Money(pendingTopUps.sumOf { it.amount.minor }, currency)
 

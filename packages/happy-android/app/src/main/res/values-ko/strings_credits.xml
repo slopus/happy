@@ -9,5 +9,4 @@
     <string name="credits_added">크레딧이 추가되었습니다. 계속하려면 다시 시도하세요.</string>
     <string name="credits_pending">Stripe에서 아직 결제를 확인하지 않아 크레딧이 추가되지 않았습니다. 확인되면 이 페이지가 자동으로 넘어갑니다.</string>
     <string name="credits_payment_ended">결제가 완료되지 않아 크레딧이 추가되지 않았습니다. 다시 시도할 수 있습니다.</string>
-    <string name="credits_bonus">카드 추가 보너스 %1$s이(가) 지급되었습니다. 채팅으로 돌아가 다시 시도하거나 크레딧을 더 추가하세요.</string>
 </resources>

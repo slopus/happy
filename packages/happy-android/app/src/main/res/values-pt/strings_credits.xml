@@ -9,5 +9,4 @@
     <string name="credits_added">O crédito foi adicionado. Tente novamente para continuar.</string>
     <string name="credits_pending">O Stripe ainda não confirmou seu pagamento, então nenhum crédito foi adicionado. Esta página avança sozinha quando ele confirmar.</string>
     <string name="credits_payment_ended">O pagamento não foi concluído, então nenhum crédito foi adicionado. Você pode tentar novamente.</string>
-    <string name="credits_bonus">Seu bônus de %1$s pelo cartão foi adicionado. Volte à conversa e tente novamente ou adicione mais crédito.</string>
 </resources>

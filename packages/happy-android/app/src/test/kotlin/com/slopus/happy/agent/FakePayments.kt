@@ -7,8 +7,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.util.concurrent.CopyOnWriteArrayList
 
-/** happy-cluster's payments routes and card bonus in memory (API.md, "Payments" and "Promotions"), for a team out of credit. Nothing is ever paid but by [pay]. */
-class FakePayments(@Volatile var card: Boolean = true, @Volatile var bonus: String? = null) : Transport {
+/** happy-cluster's payments routes in memory, with the card bonus available to whoever would ask (API.md, "Payments" and "Promotions"), for a team out of credit. Nothing is ever paid but by [pay]. */
+class FakePayments(private val card: Boolean = true) : Transport {
     class Top(val id: String, val key: String, val minor: Long, @Volatile var state: String = "open")
 
     val calls = CopyOnWriteArrayList<String>()
@@ -22,15 +22,6 @@ class FakePayments(@Volatile var card: Boolean = true, @Volatile var bonus: Stri
     fun pay(index: Int = tops.lastIndex) {
         tops[index].state = "paid"
         available += tops[index].minor
-    }
-
-    /** A card is on file, which claims an available bonus. */
-    fun addCard() {
-        card = true
-        if (bonus == "available") {
-            bonus = "claimed"
-            available += 1000
-        }
     }
 
     fun answers(path: String) = path.startsWith("/v0/payments") || path.startsWith("/v0/promotions/")
@@ -47,16 +38,14 @@ class FakePayments(@Volatile var card: Boolean = true, @Volatile var bonus: Stri
     override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
         calls += "$method $path"
         if (path == "/v0/promotions/card-bonus") {
-            val status = bonus ?: return json("""{"error":"No such promotion.","code":"promotion_not_found"}""", 404)
             return json(
-                """{"id":"card-bonus","title":"Card bonus","headline":"$10 to try everything","description":"","howTo":"","perks":[],
-                    "reward":{"credit":${money(1000)},"expiresInDays":30},"status":"$status","claimedAt":${if (status == "claimed") "$OPENED" else "null"}}""",
+                """{"id":"card-bonus","title":"Card bonus","headline":"$10 to try everything","description":"","howTo":"","perks":[{"emoji":"🎁","title":"Bonus perk","detail":""}],
+                    "reward":{"credit":${money(1000)},"expiresInDays":30},"status":"available","claimedAt":null}""",
             )
         }
         refusal?.let { (status, code) -> return json("""{"error":"No.","code":"$code"}""", status) }
         return when (path) {
             "/v0/payments", "/v0/payments/sync" -> json(account())
-            "/v0/payments/setup" -> json("""{"url":"https://checkout.stripe.com/setup"}""")
             "/v0/payments/top-ups" -> {
                 val sent = AgentClient.json.parseToJsonElement(body!!.decodeToString()) as JsonObject
                 val key = sent["idempotencyKey"]!!.jsonPrimitive.content

@@ -31,7 +31,6 @@ import androidx.navigation.NavHostController
 import androidx.navigation.toRoute
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
-import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.agent.AgentEvent
 import com.slopus.happy.agent.ClusterCredit
 import com.slopus.happy.agent.CreditTopUp
@@ -40,11 +39,8 @@ import com.slopus.happy.agent.PaymentsSource
 import com.slopus.happy.analytics.Analytics
 import com.slopus.happy.analytics.ConfigAction
 import com.slopus.happy.analytics.Control
-import com.slopus.happy.analytics.OverlayShown
-import com.slopus.happy.analytics.Screen
 import com.slopus.happy.onboarding.OnboardingGate
 import com.slopus.happy.ui.browser.StripePage
-import com.slopus.happy.ui.connection.BarTextControl
 import com.slopus.happy.ui.connection.CloudBar
 import com.slopus.happy.ui.connection.GetHelpMenu
 import com.slopus.happy.ui.connection.LocalHeaderOver
@@ -62,8 +58,8 @@ import kotlinx.serialization.Serializable
 
 /**
  * Add credit from a conversation whose turn failed because the team's Happy
- * credits ran out ([CreditTopUp]): onboarding's own steps ([CardStep],
- * [CreditStep]) and Stripe's pages, with no onboarding gate behind them.
+ * credits ran out ([CreditTopUp]): onboarding's own step ([CreditStep])
+ * and Stripe's page, with no onboarding gate behind them and no promotion.
  * Settings › Billing stays read-only and never opens it.
  */
 @Serializable data class TopUpRoute(val connectionId: String)
@@ -89,7 +85,7 @@ fun NavGraphBuilder.topUpRoutes(graph: AppGraph, nav: NavHostController) {
         // Onboarding's amounts: the server's own where its gate names them.
         val offered = session.onboarding?.flow?.value?.onboarding?.gates?.firstNotNullOfOrNull { it.kind as? OnboardingGate.Kind.Payment }
         var left by remember { mutableStateOf(false) }
-        TopUpPage(session.client, topUp, session.events, offered) {
+        TopUpPage(topUp, session.events, offered) {
             if (!left) {
                 left = true
                 nav.popBackStack()
@@ -98,9 +94,9 @@ fun NavGraphBuilder.topUpRoutes(graph: AppGraph, nav: NavHostController) {
     }
 }
 
-/** The page on [topUp]: the card where one is offered first, then the top-up, and back to the conversation ([leave]) once the server has the payment. */
+/** The page on [topUp]: the amounts, and back to the conversation ([leave]) once the server has the payment. */
 @Composable
-internal fun TopUpPage(client: AgentClient, topUp: CreditTopUp, events: Flow<AgentEvent>, offered: OnboardingGate.Kind.Payment?, leave: () -> Unit) {
+internal fun TopUpPage(topUp: CreditTopUp, events: Flow<AgentEvent>, offered: OnboardingGate.Kind.Payment?, leave: () -> Unit) {
     val state by topUp.state.collectAsStateWithLifecycle()
     LaunchedEffect(topUp) {
         topUp.load()
@@ -109,7 +105,7 @@ internal fun TopUpPage(client: AgentClient, topUp: CreditTopUp, events: Flow<Age
     }
     LaunchedEffect(topUp, events) {
         events.filter { it.type == PaymentsSource.EVENT }.collect {
-            quietly { if (topUp.state.value.step == Step.Card) topUp.checkCard() else topUp.check(event = true) }
+            quietly { topUp.check(event = true) }
         }
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -122,15 +118,12 @@ internal fun TopUpPage(client: AgentClient, topUp: CreditTopUp, events: Flow<Age
         }
     }
     val ink = if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText
-    val bar = remember { OnboardingBarActions() }
-    val step = state.step
     Box(Modifier.fillMaxSize().testTag(TopUpTags.PAGE)) {
         CompositionLocalProvider(
             LocalOnboardingHeader provides { _ -> },
             LocalHeaderOver provides false,
-            LocalOnboardingBarSlot provides OnboardingBarSlot(bar, step.name),
         ) {
-            when (step) {
+            when (state.step) {
                 Step.Loading -> Box(Modifier.fillMaxSize().testTag(TopUpTags.LOADING), contentAlignment = Alignment.Center) {
                     GrainGradient(palette = if (HappyTheme.colors.dark) StartSpec.darkPalette else StartSpec.lightPalette, modifier = Modifier.fillMaxSize())
                     Spinner()
@@ -142,16 +135,6 @@ internal fun TopUpPage(client: AgentClient, topUp: CreditTopUp, events: Flow<Age
                     primaryControl = Control.Retry,
                 )
                 Step.Refused -> Notice(R.raw.state_owl, stringResource(R.string.cloud_onboarding_credit_title), stringResource(R.string.credits_spent_member), primary = null)
-                Step.Card -> {
-                    OverlayShown(Screen.PaymentMethodAdd)
-                    val checkout = rememberCheckout(topUp) {
-                        Checkout(ConfigAction.PaymentMethodAdd, sync = {}, check = topUp::checkCard) { if (topUp.cardAdded) Checkout.Status.Done else Checkout.Status.Open }
-                    }
-                    CardStep(
-                        stepActions(skip = topUp::skipCard, card = rememberCardHost(client, checkout, true to state.promotion, Control.BillingAddPaymentMethod)),
-                        gateId = CARD,
-                    )
-                }
                 Step.Credit -> {
                     val checkout = rememberCheckout(topUp) {
                         Checkout(ConfigAction.CreditPurchase, sync = {}, check = { topUp.check(said = StripePage.ended == StripePage.Ended.Done) }) {
@@ -166,13 +149,14 @@ internal fun TopUpPage(client: AgentClient, topUp: CreditTopUp, events: Flow<Age
                             done = state.paid,
                             leave = leave,
                             credit = rememberCreditHost(
-                                checkout, true to state.promotion, topUp::start, Control.BillingBuyCredit,
+                                checkout, true to null, topUp::start, Control.BillingBuyCredit,
                                 body = when {
                                     state.pending -> stringResource(R.string.credits_pending)
                                     state.ended -> stringResource(R.string.credits_payment_ended)
-                                    else -> state.bonus?.let { stringResource(R.string.credits_bonus, it.short()) }
+                                    else -> null
                                 },
                                 pending = state.pending,
+                                perks = false,
                             ),
                         ),
                         gateId = CREDIT,
@@ -182,27 +166,24 @@ internal fun TopUpPage(client: AgentClient, topUp: CreditTopUp, events: Flow<Age
         }
         Box(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
             CloudBar(ink, onBack = { Analytics.control(Control.Back); leave() }) {
-                val skip = bar.action(step.name)
-                if (skip != null) BarTextControl(skip, ink) else GetHelpMenu(ink)
+                GetHelpMenu(ink)
             }
         }
     }
 }
 
-/** The steps' names here: no gate's, so their Skip is no gate's either. */
-private const val CARD = "topUp.card"
+/** The step's name here: no gate's. */
 private const val CREDIT = "topUp.credit"
 
-private fun stepActions(done: Boolean = false, leave: () -> Unit = {}, skip: (() -> Unit)? = null, card: CardHost? = null, credit: CreditHost? = null) = OnboardingActions(
-    skip = { skip?.invoke() },
+private fun stepActions(done: Boolean, leave: () -> Unit, credit: CreditHost) = OnboardingActions(
+    skip = {},
     check = {},
     saveName = {},
     savePhoto = {},
     web = null,
     done = done,
-    skippable = skip != null,
+    skippable = false,
     leave = leave,
-    card = card,
     credit = credit,
 )
 

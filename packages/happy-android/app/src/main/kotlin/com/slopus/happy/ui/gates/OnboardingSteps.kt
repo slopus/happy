@@ -1020,8 +1020,6 @@ class CardHost(
     val open: (url: String) -> Unit,
     /** Has the server read the card from Stripe, then reads onboarding again. */
     val sync: suspend () -> Unit,
-    /** Add card, as `control_used` names it. */
-    val control: com.slopus.happy.analytics.Control = com.slopus.happy.analytics.Control.GatePaymentMethodAdd,
 )
 
 /**
@@ -1084,7 +1082,7 @@ internal fun CardStep(actions: OnboardingActions, gateId: String = "paymentMetho
     val primary = when {
         actions.done -> continueAction(actions)
         unavailable -> CloudAction(stringResource(R.string.cloud_onboarding_try_again), add, enabled = runner.running == null, loading = runner.running == 0, control = com.slopus.happy.analytics.Control.Retry)
-        else -> CloudAction(stringResource(R.string.cloud_onboarding_add_card), add, enabled = runner.running == null, loading = runner.running == 0, control = host?.control)
+        else -> CloudAction(stringResource(R.string.cloud_onboarding_add_card), add, enabled = runner.running == null, loading = runner.running == 0, control = com.slopus.happy.analytics.Control.GatePaymentMethodAdd)
     }
     val offer = host?.promotion?.takeIf { it.status == Promotion.Status.Available }
     val closeNotice = { runner.problem = null; status = null }
@@ -1196,6 +1194,8 @@ class CreditHost(
     val body: String? = null,
     /** Paid on Stripe's page and not confirmed yet: no second payment is offered, only Check again. */
     val pending: Boolean = false,
+    /** Whether what credit buys is listed under the amounts; not for a team that has used some ([TopUpPage]). */
+    val perks: Boolean = true,
 )
 
 /**
@@ -1289,7 +1289,7 @@ internal fun CreditStep(payment: OnboardingGate.Kind.Payment, actions: Onboardin
             onChoose = { chosen = it },
         )
         // What the credit buys, as the card step lists it.
-        if (host?.promotionRead != false) PerkList(creditPerks(host?.promotion))
+        if (host?.perks != false && host?.promotionRead != false) PerkList(creditPerks(host?.promotion))
     }
 }
 

@@ -632,16 +632,17 @@ win:
   permissions are unknown, Retry only and nobody is sent away. Add credit
   opens `TopUpRoute` (`ui/gates/TopUpPage.kt`) over `CreditTopUp`
   (`agent/CreditTopUp.kt`), which needs no onboarding driver and no open
-  gate: it draws onboarding's `CardStep` and `CreditStep` and pays through
-  the same `Checkout`. A team with no card and `card-bonus` `available` sees
-  the card step first, with Skip; any other goes straight to the amounts,
-  since Stripe's page takes the card. **Credit is said to be added only when
+  gate: it draws onboarding's `CreditStep` and pays through the same
+  `Checkout`. It is the amounts at once, card on file or not, since Stripe's
+  page takes the card. **No promotion is read or shown here** (Kirill:
+  whoever runs out has had the welcome credit): no card step, no card bonus,
+  no perks (`CreditHost.perks`). **Credit is said to be added only when
   the server's own top-up is `paid`**: never from the return link, nor from
   a balance, which can be positive on a refused turn. Until then the page
   says Stripe hasn't confirmed and offers only Check again. Once paid, it
   goes back and the card's button is Retry (`AgentSession.creditAddedAt`, in
   memory: after a restart an old card offers Add credit again). The page
-  records `credit_purchase` / `payment_method_add` as onboarding does; the
+  records `credit_purchase` as onboarding does; the
   tap on the card is not recorded, as the shared catalog's
   `chat_failure_action_clicked` has no value for it.
 - **Settings › System monitor** (`ui/monitor/SystemMonitorSettings.kt`;

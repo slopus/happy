@@ -9,5 +9,4 @@
     <string name="credits_added">クレジットが追加されました。続けるには再試行してください。</string>
     <string name="credits_pending">Stripe での支払いがまだ確認されていないため、クレジットは追加されていません。確認されると、このページは自動で次に進みます。</string>
     <string name="credits_payment_ended">支払いが完了しなかったため、クレジットは追加されていません。もう一度お試しいただけます。</string>
-    <string name="credits_bonus">カード追加の特典 %1$s が付与されました。チャットに戻って再試行するか、クレジットをさらに追加してください。</string>
 </resources>
