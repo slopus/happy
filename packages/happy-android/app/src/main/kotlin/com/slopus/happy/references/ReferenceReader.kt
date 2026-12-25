@@ -146,6 +146,17 @@ class ReferenceReader(
         if (now.unknownSpaces(text)) readSpaces()
     }
 
+    /**
+     * Reads the artifacts and agents the new sidebar places that nothing here
+     * names yet ([com.slopus.happy.ui.connection.sidebarEntryRows]), once
+     * each; [known] artifacts are the catalog's. Any thread.
+     */
+    fun readEntries(artifacts: Collection<String>, agents: Collection<String>, known: Set<String>) {
+        val now = references.value
+        artifacts.filter { it !in known && it !in now.artifacts }.takeIf { it.isNotEmpty() }?.let(::readArtifacts)
+        agents.filter { it !in now.agents && it !in now.agentTitles }.takeIf { it.isNotEmpty() }?.let(::readAgents)
+    }
+
     /** Reads the agents among [origins] that nothing names yet, as [read] does those a message names. Any thread. */
     fun readOrigins(origins: List<com.slopus.happy.messaging.ForwardedOrigin>) {
         val now = references.value

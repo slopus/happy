@@ -30,11 +30,14 @@ object SidebarItem {
     const val MEMORY = "nav:memory"
     const val FILES = "nav:files"
     const val PLUGINS = "nav:plugins"
+    const val INBOX = "nav:inbox"
+    /** The Spaces catalog: Artifacts opened on Spaces. */
+    const val SPACES = "nav:spaces"
     /** The Widgets page: no space pins it by default. */
     const val WIDGETS = com.slopus.happy.widgets.Widget.NAV_ITEM
 
-    private val NAV = setOf(ACTIVITY, ARTIFACTS, AUTOMATIONS, PIPELINES, WIDGETS, HANDBOOK, MEMORY, FILES, PLUGINS)
-    private val KINDS = setOf("nav", "bot", "task", "channel", "automaton", "space", "widget", "split", "project")
+    private val NAV = setOf(ACTIVITY, ARTIFACTS, AUTOMATIONS, PIPELINES, WIDGETS, HANDBOOK, MEMORY, FILES, PLUGINS, INBOX, SPACES)
+    private val KINDS = setOf("nav", "bot", "task", "channel", "automaton", "space", "widget", "split", "project", "artifact", "surface", "agent")
     private const val SPLIT = "split:"
 
     fun bot(id: String) = "bot:$id"
@@ -42,6 +45,11 @@ object SidebarItem {
     fun channel(id: String) = "channel:$id"
     fun space(id: String) = "space:$id"
     fun automaton(id: String) = "automaton:$id"
+    fun artifact(id: String) = "artifact:$id"
+    /** A Surface: a vault, a chat… */
+    fun surface(id: String) = "surface:$id"
+    /** A subtask's or helper's conversation; the server makes a root conversation's its own item (`task:`, `bot:`…). */
+    fun agent(id: String) = "agent:$id"
     /** A Happy Cloud server's project's tab (prototype), not Happy Agent's projects. */
     fun project(id: String) = "project:$id"
     fun widget(id: String) = com.slopus.happy.widgets.Widget.item(id)

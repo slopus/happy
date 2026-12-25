@@ -4678,30 +4678,43 @@ through `HomeRowOpeners.onOpenTeamPage` / `LocalTeamPageOpener` and
 
 ### Sidebar visits (unified visit)
 
-Steve, 2026-12-25: whatever the person opens that can be a sidebar item, from
-any way in, tells the server once, and the server adds it where it is missing.
-`SidebarVisitsEffect` (in `HappyApp`, beside `PipelinesOffEffect`) watches the
-app's one back stack and, for each page entering it (once per
-`NavBackStackEntry.id`; coming back is no visit), sends
-`POST /v0/sidebar/entries/open {item, mutationId}` with **no** `spaceId`
+Steve, 2026-12-25: whatever the person opens, from any way in, tells the
+server once, and the server adds it where it is missing ("nothing ignored":
+every kind is a real sidebar item). `SidebarVisitsEffect` (in `HappyApp`,
+beside `PipelinesOffEffect`) watches the app's one back stack and, for each
+page entering it (once per `NavBackStackEntry.id`; coming back is no visit),
+sends `POST /v0/sidebar/entries/open {item, mutationId}` with **no** `spaceId`
 (`SidebarLayoutStore.visited`, `SidebarOp.VisitItem`): every space of the
 person's shows it on top of its recents where it stands nowhere or was taken
 out. It is the one place; never add a per-tap or per-screen open call.
 
 - **Keys** (`SidebarVisits.itemOf`): a conversation is `bot:`/`task:` (home's
-  row), `automaton:` (a shared row or `AgentKinds`), else `agent:<id>` (a
-  conversation home doesn't know yet waits up to 10 s for it); `channel:`
-  (channels and DMs), `space:`, `widget:` (Widgets opened on one), `project:`
-  (flag `projects`), and the pages `nav:activity` (Inbox, or the Feed where
-  there is none), `nav:artifacts` (and the Spaces catalog), `nav:automations`,
-  `nav:files`, `nav:handbook`, `nav:memory`, `nav:pipelines`, `nav:plugins`,
-  `nav:widgets`. Also `artifact:<id>` and `surface:<id>` (vaults, chats), which
-  the server ignores for now. Settings and Happy Agent's sessions send nothing.
+  row), `automaton:` (a shared row or `AgentKinds`), else `agent:<id>`, which
+  the server turns into a root conversation's own item; `channel:` (channels
+  and DMs), `space:`, `widget:` (Widgets opened on one), `project:` (flag
+  `projects`), `artifact:<id>`, `surface:<id>` (a Surface or any vault page),
+  and the pages `nav:activity` (the Feed), `nav:inbox`, `nav:artifacts`,
+  `nav:spaces` (Artifacts opened on Spaces), `nav:automations`, `nav:files`,
+  `nav:handbook`, `nav:memory`, `nav:pipelines`, `nav:plugins`,
+  `nav:widgets`. Settings and Happy Agent's sessions send nothing.
 - Visits wait (10 s) for `sidebarLayoutAvailable`, so a push or link that
   opens the app is still visited. Locally a visit lays the item over every
   space at once; a refused one shows no failure.
-- `nav:plugins` is drawn as the Plugins row where the layout places it;
-  elsewhere Plugins stays above the layout as before.
+- **Drawing the newer kinds.** `sidebarEntryRows` makes the rows of placed
+  `artifact:` (the artifacts catalog, else `GET /v0/artifacts/:id` through
+  `ReferenceReader.readEntries`; `AgentFeedRow.Artifact`, its avatar or kind's
+  glyph), `surface:` (the Surface catalog; `AgentFeedRow.Surface`) and
+  `agent:` (the catalog's title, else `GET /v0/agents/:id`;
+  `AgentFeedRow.AgentEntry`, home's mark where home lists it) entries; one
+  whose data isn't here is not drawn. `nav:spaces` is
+  `AgentFeedRow.SpacesCatalog`. All of them hold with the layout's menu (pin,
+  pin as icon, remove, split) and open through `onOpenTeamPage` /
+  `agentPlaceRoute`, a conversation through `onOpenConversation`.
+- **Activity and Inbox.** `nav:activity` is the Feed and `nav:inbox` the
+  inbox (`AgentFeedRow.Inbox`); where the server keeps no Feed, Activity is
+  the inbox and `nav:inbox` draws it again under its own row key.
+- `nav:plugins` and `nav:inbox` are drawn where the layout places them;
+  elsewhere they stand above the layout as home's places.
 
 ### Happy Cloud projects (prototype)
 

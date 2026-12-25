@@ -73,8 +73,8 @@ sealed interface AgentFeedRow {
     }
 
     /** The person's inbox (§12), first among home's places: how many of its entries are unread. */
-    data class Inbox(val unread: Int) : AgentFeedRow {
-        override val key get() = "inbox"
+    data class Inbox(val unread: Int, val entry: Boolean = false) : AgentFeedRow {
+        override val key get() = if (entry) "inbox-entry" else "inbox"
     }
 
     /** Desktop's Feed row (Activity), first on home, while the computer keeps a feed for the person: how many entries they haven't seen. */
@@ -88,6 +88,29 @@ sealed interface AgentFeedRow {
      */
     data class Surface(val id: String, val name: String, val type: String, val locked: Boolean = false) : AgentFeedRow {
         override val key get() = "surface-$id"
+    }
+
+    /**
+     * An artifact standing in the new sidebar (`artifact:<id>`): its picture,
+     * else its kind's glyph, and its title, as Artifacts lists it; it opens on
+     * its latest version.
+     */
+    data class Artifact(val summary: com.slopus.happy.artifacts.ArtifactSummary) : AgentFeedRow {
+        override val key get() = "artifact-${summary.id}"
+    }
+
+    /** The Spaces catalog standing in the new sidebar (`nav:spaces`): Artifacts opened on Spaces. */
+    data object SpacesCatalog : AgentFeedRow {
+        override val key get() = "spaces-catalog"
+    }
+
+    /**
+     * A subtask's or helper's conversation standing in the new sidebar on its
+     * own (`agent:<id>`): its [title], and home's [conversation] row's mark
+     * where home lists it. Its own key, so it never clashes with that row.
+     */
+    data class AgentEntry(val agentId: String, val title: String, val conversation: Conversation? = null) : AgentFeedRow {
+        override val key get() = "agent-entry-$agentId"
     }
 
     /**

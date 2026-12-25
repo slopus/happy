@@ -418,6 +418,8 @@ fun AgentHomeScreen(
                 is AgentFeedRow.Shared -> null
                 // The new sidebar's alone: each half is found as its own row.
                 is AgentFeedRow.Split -> null
+                // The new sidebar's own entries; search finds them as artifacts, pages and conversations.
+                is AgentFeedRow.Artifact, AgentFeedRow.SpacesCatalog, is AgentFeedRow.AgentEntry -> null
                 is AgentFeedRow.Section -> null
             }
         }
@@ -1217,16 +1219,25 @@ private fun SignedInAgentHome(
     val widgets by session.widgets.state.collectAsStateWithLifecycle()
     // A Happy Cloud server's projects are its tabs too, where its config turns them on.
     val serverProjects = (session.serverProjects?.projects ?: remember { kotlinx.coroutines.flow.MutableStateFlow(null) }).collectAsStateWithLifecycle().value
-    val blocks = remember(feed, widgets, serverProjects) { HomeLayoutBlocks.of(feed, widgets?.widgets.orEmpty(), serverProjects.orEmpty()) }
+    val sidebarSpaces = session.sidebarLayout.state.collectAsStateWithLifecycle().value.spaces
+    val placed = remember(sidebarSpaces) { sidebarPlaced(sidebarSpaces) }
+    fun idsOf(kind: String) = placed.filter { it.startsWith("$kind:") }.map { it.substringAfter(':') }
     // A project the sidebar places that the list doesn't hold yet (an agent made it a moment ago, its `sidebar.updated`
     // ahead of `projects.changed`): the list is read again, so its tab shows.
-    val sidebarSpaces = session.sidebarLayout.state.collectAsStateWithLifecycle().value.spaces
-    val placedProjects = remember(sidebarSpaces) {
-        val prefix = com.slopus.happy.sidebar.SidebarItem.project("")
-        sidebarSpaces.flatMap { space -> space.recents + space.widgets.flatMap { it.items } + space.splits.flatMap { it.items } }
-            .filter { it.startsWith(prefix) }.map { it.removePrefix(prefix) }.toSet()
-    }
+    val placedProjects = remember(placed) { idsOf("project").toSet() }
     LaunchedEffect(placedProjects, serverProjects != null) { session.serverProjects?.want(placedProjects) }
+    // Artifacts, Surfaces and subtasks' conversations stand in the sidebar too: named from the catalogs, else read by ID.
+    val artifactCatalog by session.artifacts.state.collectAsStateWithLifecycle()
+    val surfaceCatalog by session.surfaces.collectAsStateWithLifecycle()
+    val references by session.references.references.collectAsStateWithLifecycle()
+    val artifactsById = remember(artifactCatalog.items, references.summaries) { references.summaries + artifactCatalog.items.associateBy { it.id } }
+    LaunchedEffect(placed, artifactsById, references) { session.references.readEntries(idsOf("artifact"), idsOf("agent"), artifactsById.keys) }
+    val entryRows = remember(placed, artifactsById, surfaceCatalog, references, feed) {
+        sidebarEntryRows(placed, artifactsById, surfaceCatalog, { id ->
+            references.agents[id]?.label ?: (references.agentTitles[id] as? com.slopus.happy.references.References.AgentTitle.Ready)?.title
+        }, feed)
+    }
+    val blocks = remember(feed, widgets, serverProjects, entryRows) { HomeLayoutBlocks.of(feed, widgets?.widgets.orEmpty(), serverProjects.orEmpty(), entryRows) }
     val splitsAvailable by session.sidebarSplitsAvailable.collectAsStateWithLifecycle()
     val layout = rememberHomeLayout(session.sidebarLayout, layoutAvailable, listState, blocks, separates = splitsAvailable)
     // A widget's creator or a server owner deletes it from its sidebar menu, asked first.

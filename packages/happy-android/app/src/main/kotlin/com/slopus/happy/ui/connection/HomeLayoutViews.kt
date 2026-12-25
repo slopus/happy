@@ -162,8 +162,9 @@ class HomeRowOpeners(
     /** [shared] opens a Space or automaton shared with the person ([LocalSharedRowActions]). */
     fun open(row: AgentFeedRow, shared: SharedRowActions? = null) {
         when (row) {
-            AgentFeedRow.Handbook, AgentFeedRow.Memory, AgentFeedRow.Files, is AgentFeedRow.ServerProject -> onOpenTeamPage(row)
+            AgentFeedRow.Handbook, AgentFeedRow.Memory, AgentFeedRow.Files, is AgentFeedRow.ServerProject, is AgentFeedRow.Artifact, AgentFeedRow.SpacesCatalog -> onOpenTeamPage(row)
             is AgentFeedRow.Conversation -> onOpen(row.agentId)
+            is AgentFeedRow.AgentEntry -> onOpen(row.agentId)
             AgentFeedRow.Artifacts -> onOpenArtifacts()
             is AgentFeedRow.OpenSpace -> onOpenSpace(row.id, row.preview)
             AgentFeedRow.Plugins -> onOpenPlugins()
@@ -624,6 +625,10 @@ private fun tileLabel(row: AgentFeedRow): String = when (row) {
     is AgentFeedRow.DirectMessage -> com.slopus.happy.ui.messaging.dmTitle(row.people)
     is AgentFeedRow.OpenSpace -> row.title
     is AgentFeedRow.ServerProject -> row.name
+    is AgentFeedRow.Artifact -> row.summary.title.ifBlank { stringResource(R.string.agent_artifacts_untitled) }
+    AgentFeedRow.SpacesCatalog -> stringResource(R.string.spaces_title)
+    is AgentFeedRow.AgentEntry -> row.title.ifBlank { stringResource(R.string.session_new_chat) }
+    is AgentFeedRow.Surface -> row.name
     AgentFeedRow.Artifacts -> stringResource(R.string.artifacts_title)
     AgentFeedRow.Pipelines -> stringResource(R.string.pipelines_title)
     AgentFeedRow.Automations -> stringResource(R.string.automations_title)

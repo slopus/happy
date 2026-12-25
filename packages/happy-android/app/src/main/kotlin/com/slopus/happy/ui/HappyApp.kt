@@ -420,6 +420,8 @@ private fun agentPlaceRoute(connectionId: String, row: AgentFeedRow): Any? = whe
     AgentFeedRow.Memory -> com.slopus.happy.ui.knowledge.MemoryRoute(connectionId)
     AgentFeedRow.Files -> com.slopus.happy.ui.vaults.FilesRoute(connectionId)
     is AgentFeedRow.ServerProject -> com.slopus.happy.ui.serverprojects.ServerProjectRoute(connectionId, row.id, row.name)
+    is AgentFeedRow.Artifact -> row.summary.ref.let { com.slopus.happy.ui.artifacts.ArtifactRoute(connectionId, it.id, it.version, it.type, it.title, it.followsLatest, it.pinned) }
+    AgentFeedRow.SpacesCatalog -> AgentArtifactsRoute(connectionId, spaces = true)
     else -> null
 }
 

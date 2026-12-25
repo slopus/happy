@@ -55,6 +55,8 @@ data class HomeLayoutBlocks(
             feed: AgentFeed,
             widgets: List<com.slopus.happy.widgets.Widget> = emptyList(),
             serverProjects: List<com.slopus.happy.serverprojects.ServerProject> = emptyList(),
+            /** The placed entries home has no row of its own for ([sidebarEntryRows]), by item key. */
+            entries: Map<String, AgentFeedRow> = emptyMap(),
         ): HomeLayoutBlocks {
             val blocks = LinkedHashMap<String, MutableList<AgentFeedRow>>()
             val listed = ArrayList<String>()
@@ -70,8 +72,9 @@ data class HomeLayoutBlocks(
                 open = mutableListOf(row).also { blocks[key] = it }
                 if (lists) listed += key
             }
-            // Desktop's Activity is the inbox where the server keeps one, else the Feed.
-            val inbox = feed.rows.any { it is AgentFeedRow.Inbox }
+            // Activity is the Feed, and the inbox its own entry (`nav:inbox`), drawn above the layout while the space
+            // shown doesn't place it; without a Feed, Activity is the inbox.
+            val hasFeed = feed.rows.any { it is AgentFeedRow.Feed }
             for (row in feed.rows) {
                 if (row is AgentFeedRow.Section) {
                     section = row.section
@@ -84,8 +87,14 @@ data class HomeLayoutBlocks(
                     continue
                 }
                 when (row) {
-                    is AgentFeedRow.Inbox -> start(SidebarItem.ACTIVITY, row, false)
-                    is AgentFeedRow.Feed -> if (inbox) places += row else start(SidebarItem.ACTIVITY, row, false)
+                    is AgentFeedRow.Inbox -> if (hasFeed) {
+                        start(SidebarItem.INBOX, row, false)
+                        places += row
+                    } else {
+                        start(SidebarItem.ACTIVITY, row, false)
+                        blocks.getOrPut(SidebarItem.INBOX) { mutableListOf(row.copy(entry = true)) }
+                    }
+                    is AgentFeedRow.Feed -> start(SidebarItem.ACTIVITY, row, false)
                     AgentFeedRow.Artifacts -> start(SidebarItem.ARTIFACTS, row, false)
                     // Plugins stands where the layout places `nav:plugins`, else above it as before.
                     AgentFeedRow.Plugins -> {
@@ -117,6 +126,8 @@ data class HomeLayoutBlocks(
             }
             // Every live widget can stand in the layout (`widget:<id>`); none is listed on its own.
             for (widget in widgets) blocks.getOrPut(SidebarItem.widget(widget.id)) { mutableListOf(AgentFeedRow.Widget(widget)) }
+            if (feed.spaces) blocks.getOrPut(SidebarItem.SPACES) { mutableListOf(AgentFeedRow.SpacesCatalog) }
+            for ((key, row) in entries) blocks.getOrPut(key) { mutableListOf(row) }
             for (project in serverProjects) {
                 blocks.getOrPut(SidebarItem.project(project.id)) { mutableListOf(AgentFeedRow.ServerProject(project.id, project.name, project.icon, tab = true)) }
             }
@@ -124,6 +135,38 @@ data class HomeLayoutBlocks(
         }
 
         private val AgentFeedRow.homePlace: Boolean get() = this == AgentFeedRow.Plugins
+    }
+}
+
+/** Every item key [spaces] place: in a widget, the recents or a split. */
+fun sidebarPlaced(spaces: List<SidebarSpace>): Set<String> =
+    spaces.flatMapTo(LinkedHashSet()) { space -> space.recents + space.widgets.flatMap { it.items } + space.splits.flatMap { it.items } }
+
+/**
+ * The rows of [placed] entries that are none of home's own: an artifact
+ * ([artifacts]), a Surface ([surfaces]) or a subtask's or helper's
+ * conversation ([agentTitle]), as the app draws them elsewhere. One whose
+ * data isn't here (not read yet, deleted, not the person's) is left out, and
+ * so not drawn, as an entry of any kind is.
+ */
+fun sidebarEntryRows(
+    placed: Collection<String>,
+    artifacts: Map<String, com.slopus.happy.artifacts.ArtifactSummary>,
+    surfaces: com.slopus.happy.agent.SurfaceCatalog,
+    agentTitle: (String) -> String?,
+    feed: AgentFeed,
+): Map<String, AgentFeedRow> = buildMap {
+    for (key in placed) {
+        val kind = key.substringBefore(':')
+        val id = key.substringAfter(':')
+        when (kind) {
+            "artifact" -> artifacts[id]?.let { put(key, AgentFeedRow.Artifact(it)) }
+            "surface" -> surfaces[id]?.let { put(key, AgentFeedRow.Surface(it.id, it.name, it.type)) }
+            "agent" -> agentTitle(id)?.let { title ->
+                val row = feed.rows.firstOrNull { it is AgentFeedRow.Conversation && it.agentId == id } as? AgentFeedRow.Conversation
+                put(key, AgentFeedRow.AgentEntry(id, title, row?.copy(depth = 0)))
+            }
+        }
     }
 }
 

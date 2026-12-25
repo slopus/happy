@@ -24,9 +24,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * naming its item key (`POST /v0/sidebar/entries/open` without a space), and
  * the server adds it to every space where it stands nowhere. Read from the
  * stack itself, so no way in can forget it: each page entering the stack is
- * visited once ([NavBackStackEntry.id]); coming back to it is no visit. Kinds
- * that can't be items yet (an artifact, a vault, a subtask) are sent too; the
- * server ignores them.
+ * visited once ([NavBackStackEntry.id]); coming back to it is no visit.
  */
 object SidebarVisits {
     /**
@@ -37,10 +35,13 @@ object SidebarVisits {
     fun itemOf(entry: NavBackStackEntry, feed: AgentFeed, kinds: Map<String, AgentKind>): String? {
         val destination = entry.destination
         return when {
-            destination.hasRoute<com.slopus.happy.ui.artifacts.ArtifactRoute>() -> artifact(entry.toRoute<com.slopus.happy.ui.artifacts.ArtifactRoute>().artifactId)
-            destination.hasRoute<com.slopus.happy.ui.vaults.VaultFolderRoute>() -> surface(entry.toRoute<com.slopus.happy.ui.vaults.VaultFolderRoute>().surfaceId)
-            destination.hasRoute<com.slopus.happy.ui.vaults.VaultFileRoute>() -> surface(entry.toRoute<com.slopus.happy.ui.vaults.VaultFileRoute>().surfaceId)
-            destination.hasRoute<com.slopus.happy.ui.vaults.VaultPathRoute>() -> surface(entry.toRoute<com.slopus.happy.ui.vaults.VaultPathRoute>().surfaceId)
+            destination.hasRoute<com.slopus.happy.ui.artifacts.ArtifactRoute>() -> SidebarItem.artifact(entry.toRoute<com.slopus.happy.ui.artifacts.ArtifactRoute>().artifactId)
+            // The Spaces catalog is its own page, though Artifacts shows it.
+            destination.hasRoute<com.slopus.happy.ui.artifacts.AgentArtifactsRoute>() ->
+                if (entry.toRoute<com.slopus.happy.ui.artifacts.AgentArtifactsRoute>().spaces) SidebarItem.SPACES else SidebarItem.ARTIFACTS
+            destination.hasRoute<com.slopus.happy.ui.vaults.VaultFolderRoute>() -> SidebarItem.surface(entry.toRoute<com.slopus.happy.ui.vaults.VaultFolderRoute>().surfaceId)
+            destination.hasRoute<com.slopus.happy.ui.vaults.VaultFileRoute>() -> SidebarItem.surface(entry.toRoute<com.slopus.happy.ui.vaults.VaultFileRoute>().surfaceId)
+            destination.hasRoute<com.slopus.happy.ui.vaults.VaultPathRoute>() -> SidebarItem.surface(entry.toRoute<com.slopus.happy.ui.vaults.VaultPathRoute>().surfaceId)
             // The Widgets page opened on one widget is that widget.
             destination.hasRoute<com.slopus.happy.ui.widgets.WidgetsRoute>() ->
                 entry.toRoute<com.slopus.happy.ui.widgets.WidgetsRoute>().focus?.let(SidebarItem::widget) ?: SidebarItem.WIDGETS
@@ -56,7 +57,7 @@ object SidebarVisits {
             kind == "conversation" -> conversationItem(id, feed, kinds)
             kind == "space" -> SidebarItem.space(id)
             kind == "channel" -> SidebarItem.channel(id)
-            kind == "surface" -> surface(id)
+            kind == "surface" -> SidebarItem.surface(id)
             kind == "server-project" -> SidebarItem.project(id).takeIf { feed.serverProjects }
             key == MainPanelKey.ARTIFACTS -> SidebarItem.ARTIFACTS
             key == MainPanelKey.PLUGINS -> SidebarItem.PLUGINS
@@ -66,22 +67,25 @@ object SidebarVisits {
             key == MainPanelKey.HANDBOOK -> SidebarItem.HANDBOOK
             key == MainPanelKey.MEMORY -> SidebarItem.MEMORY
             key == MainPanelKey.FILES -> SidebarItem.FILES
-            // Activity is the inbox where the server keeps one, else the Feed.
-            key == MainPanelKey.INBOX -> SidebarItem.ACTIVITY
-            key == MainPanelKey.FEED -> SidebarItem.ACTIVITY.takeIf { feed.rows.none { it is AgentFeedRow.Inbox } }
+            key == MainPanelKey.INBOX -> SidebarItem.INBOX
+            key == MainPanelKey.FEED -> SidebarItem.ACTIVITY
             else -> null
         }
     }
 
-    /** A bot's, a task's or an automaton's conversation by its own key; any other agent's (a subtask, a helper) as itself. */
+    /**
+     * A bot's, a task's or an automaton's conversation by its own key; any
+     * other (a subtask, a helper, one home doesn't know yet) as `agent:`,
+     * which the server turns into a root conversation's own item.
+     */
     private fun conversationItem(agentId: String, feed: AgentFeed, kinds: Map<String, AgentKind>): String {
         known(agentId, feed)?.let { return it }
         (kinds[agentId] as? AgentKind.Automaton)?.let { return SidebarItem.automaton(it.id) }
-        return agent(agentId)
+        return SidebarItem.agent(agentId)
     }
 
     /** What home's [feed] says [agentId]'s conversation is, if it lists it. */
-    internal fun known(agentId: String, feed: AgentFeed): String? {
+    private fun known(agentId: String, feed: AgentFeed): String? {
         for (row in feed.rows) when (row) {
             is AgentFeedRow.Conversation -> if (row.agentId == agentId && row.depth == 0) {
                 row.botId?.let { return SidebarItem.bot(it) }
@@ -92,19 +96,12 @@ object SidebarVisits {
         }
         return null
     }
-
-    // Not items yet: the server takes and ignores them.
-    const val AGENT = "agent:"
-    fun artifact(id: String) = "artifact:$id"
-    fun surface(id: String) = "surface:$id"
-    fun agent(id: String) = AGENT + id
 }
 
 /**
  * Visits ([SidebarVisits]) each page of [session]'s stack [nav] as it enters,
  * where the server lays out the new sidebar. A page opened before the server
- * said so (a push or a link opening the app) waits for it a while, and a
- * conversation for home to say whose it is.
+ * said so (a push or a link opening the app) waits for it a while.
  */
 @Composable
 fun SidebarVisitsEffect(nav: NavHostController, session: AgentSession?) {
@@ -115,12 +112,7 @@ fun SidebarVisitsEffect(nav: NavHostController, session: AgentSession?) {
             if (!seen.add(entry.id)) return@collect
             launch {
                 withTimeoutOrNull(VISIT_WAIT) { session.sidebarLayoutAvailable.first { it } } ?: return@launch
-                var item = SidebarVisits.itemOf(entry, session.feed.value, session.agentKinds.state.value) ?: return@launch
-                if (item.startsWith(SidebarVisits.AGENT)) {
-                    val agentId = item.removePrefix(SidebarVisits.AGENT)
-                    withTimeoutOrNull(VISIT_WAIT) { session.feed.first { SidebarVisits.known(agentId, it) != null } }
-                        ?.let { feed -> SidebarVisits.known(agentId, feed)?.let { item = it } }
-                }
+                val item = SidebarVisits.itemOf(entry, session.feed.value, session.agentKinds.state.value) ?: return@launch
                 session.sidebarLayout.visited(item)
             }
         }

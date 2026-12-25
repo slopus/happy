@@ -55,6 +55,7 @@ class AgentSearchTest {
             AgentFeedRow.Files -> "Files"
             is AgentFeedRow.Widget -> row.widget.name
             is AgentFeedRow.Split -> null
+            is AgentFeedRow.Artifact, AgentFeedRow.SpacesCatalog, is AgentFeedRow.AgentEntry -> null
             is AgentFeedRow.Feed -> "Activity"
             is AgentFeedRow.Inbox -> "Inbox"
             is AgentFeedRow.Channel -> "#${row.name}"

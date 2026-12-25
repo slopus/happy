@@ -128,10 +128,25 @@ class SidebarLayoutTest {
         assertEquals("bot:a", visited.spaces[0].recents.first())
         assertTrue(visited.spaces[0].hidden.isEmpty())
         // What can't be an item here waits for the server's answer.
-        assertSame(removed, removed.apply(SidebarOp.VisitItem("artifact:x")))
+        assertSame(removed, removed.apply(SidebarOp.VisitItem("unknown:x")))
         val request = SidebarOp.VisitItem("nav:plugins").request("m1") { it }
         assertEquals("/v0/sidebar/entries/open", request.path)
         assertEquals(setOf("item", "mutationId"), request.body.keys)
+    }
+
+    @Test fun artifactsSurfacesAndSubtasksAreEntriesWhereTheirDataIs() {
+        val artifact = com.slopus.happy.artifacts.ArtifactSummary("x", "markdown", "Plan", 1, null, createdAt = 0, updatedAt = 0)
+        val surfaces = com.slopus.happy.agent.SurfaceCatalog(listOf(com.slopus.happy.agent.Surface("v", "vault", "Files")))
+        val placed = listOf("artifact:x", "artifact:gone", "surface:v", "surface:gone", "agent:ag-a1", "agent:private", "nav:inbox", "nav:spaces")
+        val rows = com.slopus.happy.ui.connection.sidebarEntryRows(placed, mapOf("x" to artifact), surfaces, { id -> "Sub".takeIf { id == "ag-a1" } }, feed())
+        assertEquals(setOf("artifact:x", "surface:v", "agent:ag-a1"), rows.keys)
+        assertEquals(0, (rows["agent:ag-a1"] as AgentFeedRow.AgentEntry).conversation!!.depth)
+        for (key in placed) assertEquals(key, SidebarItem.read(key))
+        val blocks = HomeLayoutBlocks.of(feed().let { it.copy(rows = listOf(AgentFeedRow.Inbox(2)) + it.rows, spaces = true) }, entries = rows)
+        assertEquals("feed", blocks.blocks["nav:activity"]!!.single().key)
+        assertEquals("inbox", blocks.blocks["nav:inbox"]!!.single().key)
+        assertEquals(AgentFeedRow.SpacesCatalog, blocks.blocks["nav:spaces"]!!.single())
+        assertEquals("agent-entry-ag-a1", blocks.blocks["agent:ag-a1"]!!.single().key)
     }
 
     @Test fun aWidgetGoneGivesItsItemsToTheTopOfTheRecents() {
