@@ -68,7 +68,7 @@ const SidebarNavigatorContent = React.memo(() => {
     const safeArea = useSafeAreaInsets();
     const workspacePath = useDesktopWorkspacePathname();
     const projectWorkspace = workspacePath === '/projects';
-    const botsWorkspace = workspacePath === '/bots' || workspacePath.startsWith('/bots/') || workspacePath === '/scheduled-tasks';
+    const botsWorkspace = workspacePath === '/bots' || workspacePath.startsWith('/bots/') || workspacePath === '/scheduled-tasks' || workspacePath === '/gallery';
     const { theme } = useUnistyles();
     const desktopSkinId = useLocalSetting('desktopSkinId');
     const dreamskin = Platform.OS === 'web' && isTablet && desktopSkinId !== 'default';
@@ -260,7 +260,7 @@ const PersistentHeader = React.memo(({ globalBar = false }: { globalBar?: boolea
     const router = useRouter();
     const workspacePath = useDesktopWorkspacePathname();
     const projectWorkspace = workspacePath === '/projects';
-    const botsWorkspace = workspacePath === '/bots' || workspacePath.startsWith('/bots/') || workspacePath === '/scheduled-tasks';
+    const botsWorkspace = workspacePath === '/bots' || workspacePath.startsWith('/bots/') || workspacePath === '/scheduled-tasks' || workspacePath === '/gallery';
     const {
         leftPinned: sidebarPinned,
         leftVisible: sidebarVisible,

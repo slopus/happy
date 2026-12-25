@@ -348,6 +348,7 @@ describe('SidebarView Agent space exit', () => {
     it.each([
         ['/bots', 'sidebar-bots-button'],
         ['/scheduled-tasks', 'sidebar-scheduled-tasks-button'],
+        ['/gallery', 'sidebar-gallery-button'],
     ])('returns Home from %s without changing the saved sidebar pin', (path, selectedId) => {
         mocks.pathname = path;
         for (const pinned of [false, true]) {

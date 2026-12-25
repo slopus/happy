@@ -463,7 +463,8 @@ export const SidebarView = React.memo(({
     }, [pathname]);
     const botsActive = pathname === '/bots' || pathname.startsWith('/bots/');
     const scheduledTasksActive = pathname === '/scheduled-tasks';
-    const hasOwnSidebar = pathname === '/projects' || botsActive || scheduledTasksActive;
+    const galleryActive = pathname === '/gallery';
+    const hasOwnSidebar = pathname === '/projects' || botsActive || scheduledTasksActive || galleryActive;
     const advisorSidebarActive = railNavigation && (mobileNavigation ? mobilePanel === 'advisor' : pathname === '/relationship-advisor');
     const navigation = useNavigation();
     const realtimeStatus = useRealtimeStatus();
@@ -738,6 +739,22 @@ export const SidebarView = React.memo(({
 
                 <Pressable
                     accessibilityRole="button"
+                    accessibilityState={{ selected: galleryActive }}
+                    onPress={() => go('/gallery')}
+                    testID="sidebar-gallery-button"
+                    style={({ pressed }) => [
+                        styles.newSessionButton,
+                        desktopDensity && styles.newSessionButtonDesktop,
+                        galleryActive && styles.navigationRowSelected,
+                        pressed && styles.newSessionButtonPressed,
+                    ]}
+                >
+                    <Ionicons name="images-outline" size={16} color={stylesheet.newSessionText.color} />
+                    <Text style={styles.newSessionText}>{t('gallery.title')}</Text>
+                </Pressable>
+
+                <Pressable
+                    accessibilityRole="button"
                     onPress={openPluginMarketplace}
                     testID="sidebar-plugins-button"
                     style={({ pressed }) => [
@@ -808,6 +825,14 @@ export const SidebarView = React.memo(({
                 selected={pathname === '/projects'}
                 testID="sidebar-project-goals-button"
             />}
+            <DesktopRailItem
+                icon="images-outline"
+                label={t('gallery.title')}
+                onPress={() => go('/gallery')}
+                selected={galleryActive}
+                testID="sidebar-gallery-button"
+                showLabel={mobileNavigation}
+            />
             <DesktopRailItem
                 icon="extension-puzzle-outline"
                 label={t('relationshipAdvisorPlugin.marketTitle')}

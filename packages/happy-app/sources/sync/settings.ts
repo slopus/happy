@@ -167,6 +167,7 @@ export const SettingsSchema = z.object({
         }).default({}),
     }).default({ perMachine: {}, global: {} }).describe('Tracks which CLI installation warnings user has dismissed (per-machine or globally)'),
     agents: AgentLauncherListSchema.describe('（已迁移到 localSettings·设备本地）保留仅为兼容；运行时真源在 localSettings.agents'),
+    galleryUrl: z.string().nullable().describe('User-configured private gallery service URL (e.g. Tailscale HTTPS endpoint), synced across devices'),
 });
 
 //
@@ -241,6 +242,7 @@ export const settingsDefaults: Settings = {
     sidebarOrganizationRaw: null,
     dismissedCLIWarnings: { perMachine: {}, global: {} },
     agents: [],
+    galleryUrl: null,
 };
 Object.freeze(settingsDefaults);
 
@@ -447,6 +449,11 @@ export function mergeServerSettings(
             ))
         && currentSettings.sessionPinnedOrder.length > 0) {
         baseSettings = { ...baseSettings, sessionPinnedOrder: currentSettings.sessionPinnedOrder };
+    }
+    if (!hasOwnField(pendingSettings, 'galleryUrl')
+        && !hasOwnField(rawServerSettings, 'galleryUrl')
+        && currentSettings.galleryUrl !== null) {
+        baseSettings = { ...baseSettings, galleryUrl: currentSettings.galleryUrl };
     }
 
     return Object.keys(pendingSettings).length > 0

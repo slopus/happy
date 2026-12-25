@@ -411,6 +411,21 @@ describe('SidebarNavigator drawer behavior', () => {
         act(() => renderer.unmount());
     });
 
+    it('collapses the secondary sidebar column to rail width on /gallery just like standalone workspaces', () => {
+        mocks.pathname = '/gallery';
+        mocks.desktopLeftSidebarCollapsed = false;
+        let renderer: any;
+        act(() => { renderer = TestRenderer.create(<SidebarNavigator />); });
+        const drawer = renderer.root.findByType('Drawer');
+        const content = drawer.props.drawerContent({ navigation: { closeDrawer: vi.fn() } });
+        expect(drawer.props.screenOptions.drawerStyle.width).toBe(60);
+        expect(content.props.children.props.desktopSecondaryVisible).toBe(false);
+        expect(renderer.root.findAllByProps({ testID: 'desktop-navigation-sidebar-button' })).toHaveLength(0);
+        expect(renderer.root.findAllByProps({ 'data-testid': 'desktop-left-panel-resize-handle' })).toHaveLength(0);
+        act(() => renderer.unmount());
+        mocks.pathname = '/';
+    });
+
     it('keeps root drawer sibling routes lazy across desktop, phone, and unauthenticated modes', () => {
         for (const state of [
             { isAuthenticated: true, isTablet: true, windowWidth: 1440 },

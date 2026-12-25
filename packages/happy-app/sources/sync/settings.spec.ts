@@ -418,6 +418,7 @@ describe('settings', () => {
                 sidebarOrganizationRaw: null,
                 dismissedCLIWarnings: { perMachine: {}, global: {} },
                 agents: [],
+                galleryUrl: null,
             });
         });
 
@@ -967,6 +968,20 @@ describe('settings', () => {
 
             expect(merged.experiments).toBe(true);
             expect(merged.dismissedCLIWarnings).toEqual(pendingChanges.dismissedCLIWarnings);
+        });
+
+        it('preserves galleryUrl across older-client syncs omitting the field while allowing explicit null clearing', () => {
+            expect(settingsDefaults.galleryUrl).toBeNull();
+            const current = settingsParse({ galleryUrl: 'https://sample-host.tail1234.ts.net:8453' });
+            const rawOlderServer = { viewInline: true };
+            const serverParsed = settingsParse(rawOlderServer);
+
+            const preserved = mergeServerSettings(current, serverParsed, {}, rawOlderServer);
+            expect(preserved.galleryUrl).toBe('https://sample-host.tail1234.ts.net:8453');
+
+            const rawExplicitClear = { viewInline: true, galleryUrl: null };
+            const cleared = mergeServerSettings(current, settingsParse(rawExplicitClear), {}, rawExplicitClear);
+            expect(cleared.galleryUrl).toBeNull();
         });
     });
 });

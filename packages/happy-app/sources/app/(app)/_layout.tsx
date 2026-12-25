@@ -50,6 +50,7 @@ export default function RootLayout() {
         >
             <Stack.Screen name="projects" options={{ headerShown: false, ...(photoSceneStyle ? { contentStyle: photoSceneStyle } : {}) }} />
             <Stack.Screen name="scheduled-tasks" options={{ headerShown: !isDesktopWeb, headerTitle: t('scheduledTasks.title') }} />
+            <Stack.Screen name="gallery" options={{ headerShown: !isDesktopWeb, headerTitle: t('gallery.title'), ...(photoSceneStyle ? { contentStyle: photoSceneStyle } : {}) }} />
             <Stack.Screen
                 name="index"
                 options={{

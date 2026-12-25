@@ -1,0 +1,133 @@
+import { describe, expect, it, vi } from 'vitest';
+import { probeGalleryHealth, validateGalleryUrl } from './galleryUrl';
+
+describe('validateGalleryUrl', () => {
+    it('accepts Tailscale HTTPS URLs, subpath proxies, and normalizes trailing slash', () => {
+        expect(validateGalleryUrl('https://sample-host.tail1234.ts.net:8453/')).toEqual({
+            ok: true,
+            url: 'https://sample-host.tail1234.ts.net:8453',
+            origin: 'https://sample-host.tail1234.ts.net:8453',
+            healthBaseUrl: 'https://sample-host.tail1234.ts.net:8453',
+            displayHost: 'sample-host.tail1234.ts.net:8453',
+        });
+        expect(validateGalleryUrl('https://sample-host.tail1234.ts.net/gallery/')).toEqual({
+            ok: true,
+            url: 'https://sample-host.tail1234.ts.net/gallery',
+            origin: 'https://sample-host.tail1234.ts.net',
+            healthBaseUrl: 'https://sample-host.tail1234.ts.net/gallery',
+            displayHost: 'sample-host.tail1234.ts.net',
+        });
+    });
+
+    it('adds implicit https:// for remote host:port and http:// for loopback including query strings', () => {
+        expect(validateGalleryUrl('sample-host.tail1234.ts.net:8453')).toEqual({
+            ok: true,
+            url: 'https://sample-host.tail1234.ts.net:8453',
+            origin: 'https://sample-host.tail1234.ts.net:8453',
+            healthBaseUrl: 'https://sample-host.tail1234.ts.net:8453',
+            displayHost: 'sample-host.tail1234.ts.net:8453',
+        });
+        expect(validateGalleryUrl('127.0.0.1:43127?tab=1')).toEqual({
+            ok: true,
+            url: 'http://127.0.0.1:43127?tab=1',
+            origin: 'http://127.0.0.1:43127',
+            healthBaseUrl: 'http://127.0.0.1:43127',
+            displayHost: '127.0.0.1:43127',
+        });
+        expect(validateGalleryUrl('localhost:43127?view=packs')).toEqual({
+            ok: true,
+            url: 'http://localhost:43127?view=packs',
+            origin: 'http://localhost:43127',
+            healthBaseUrl: 'http://localhost:43127',
+            displayHost: 'localhost:43127',
+        });
+    });
+
+    it('rejects empty, bare words, integer shorthands, protocol-relative, credentials, non-HTTP, and insecure remote HTTP URLs', () => {
+        expect(validateGalleryUrl('')).toEqual({ ok: false, reason: 'empty' });
+        expect(validateGalleryUrl('   ')).toEqual({ ok: false, reason: 'empty' });
+        expect(validateGalleryUrl(null)).toEqual({ ok: false, reason: 'empty' });
+        expect(validateGalleryUrl('8453')).toEqual({ ok: false, reason: 'invalid' });
+        expect(validateGalleryUrl('https://8453')).toEqual({ ok: false, reason: 'invalid' });
+        expect(validateGalleryUrl('hello')).toEqual({ ok: false, reason: 'invalid' });
+        expect(validateGalleryUrl('.')).toEqual({ ok: false, reason: 'invalid' });
+        expect(validateGalleryUrl('//evil.example/gallery')).toEqual({ ok: false, reason: 'invalid' });
+        expect(validateGalleryUrl('http://sample-host.tail1234.ts.net:8453')).toEqual({ ok: false, reason: 'insecure' });
+        expect(validateGalleryUrl('javascript:alert(1)')).toEqual({ ok: false, reason: 'invalid' });
+        expect(validateGalleryUrl('data:text/html,hi')).toEqual({ ok: false, reason: 'invalid' });
+        expect(validateGalleryUrl('https://user:pass@sample-host.tail1234.ts.net:8453')).toEqual({ ok: false, reason: 'invalid' });
+        expect(validateGalleryUrl('https://bad host.example')).toEqual({ ok: false, reason: 'invalid' });
+    });
+});
+
+describe('probeGalleryHealth', () => {
+    it('probes health under configured subpath and parses gallery metadata on HTTP 200', async () => {
+        const fetchMock = vi.fn(async () => ({
+            ok: true,
+            json: async () => ({
+                status: 'ok',
+                assetCount: 353,
+                styleCount: 11,
+                packCount: 3,
+                title: 'Paws Gallery',
+            }),
+        })) as unknown as typeof fetch;
+
+        const res = await probeGalleryHealth('https://sample-host.tail1234.ts.net/gallery', {
+            fetchImpl: fetchMock,
+            isWeb: true,
+        });
+
+        expect(fetchMock).toHaveBeenCalledWith(
+            'https://sample-host.tail1234.ts.net/gallery/health',
+            expect.objectContaining({
+                method: 'GET',
+                credentials: 'omit',
+                mode: 'cors',
+                cache: 'no-store',
+            }),
+        );
+        expect(res).toEqual({
+            ok: true,
+            assetCount: 353,
+            styleCount: 11,
+            packCount: 3,
+            title: 'Paws Gallery',
+        });
+    });
+
+    it('returns http-error on non-200 or malformed body and unreachable on network failure', async () => {
+        const errFetch = vi.fn(async () => ({
+            ok: false,
+            status: 503,
+            json: async () => ({ status: 'error' }),
+        })) as unknown as typeof fetch;
+        expect(await probeGalleryHealth('https://sample-host.tail1234.ts.net:8453', { fetchImpl: errFetch }))
+            .toEqual({ ok: false, reason: 'http-error' });
+
+        const badJsonFetch = vi.fn(async () => ({
+            ok: true,
+            json: async () => ({ status: 'degraded' }),
+        })) as unknown as typeof fetch;
+        expect(await probeGalleryHealth('https://sample-host.tail1234.ts.net:8453', { fetchImpl: badJsonFetch }))
+            .toEqual({ ok: false, reason: 'http-error' });
+
+        const netErrFetch = vi.fn(async () => {
+            throw new TypeError('Failed to fetch');
+        }) as unknown as typeof fetch;
+        expect(await probeGalleryHealth('https://sample-host.tail1234.ts.net:8453', { fetchImpl: netErrFetch }))
+            .toEqual({ ok: false, reason: 'unreachable' });
+    });
+
+    it('short-circuits cleanly when caller signal is already aborted', async () => {
+        const controller = new AbortController();
+        controller.abort();
+        const fetchMock = vi.fn() as unknown as typeof fetch;
+        const res = await probeGalleryHealth('https://sample-host.tail1234.ts.net:8453', {
+            signal: controller.signal,
+            fetchImpl: fetchMock,
+        });
+        expect(res).toEqual({ ok: false, reason: 'unreachable' });
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+});

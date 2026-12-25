@@ -29,7 +29,7 @@ const SETTINGS_COMPACT_SIDEBAR_BREAKPOINT = 880;
 
 // NativeStackView on Web mounts even display:none routes. Keep browser history
 // intact, but don't keep rendering every prior visit to a plain rail destination.
-const railPages = new Set(['index', 'scheduled-tasks', 'bots', 'projects']);
+const railPages = new Set(['index', 'scheduled-tasks', 'bots', 'projects', 'gallery']);
 function desktopPresentationState(state: StackNavigationState<ParamListBase>) {
     if (state.index !== state.routes.length - 1) return state;
     const seen = new Set<string>();
