@@ -4801,5 +4801,8 @@
   "native.status.removeEmoji": "Убрать эмодзи",
   "native.status.couldNotSave": "Не удалось изменить статус",
   "native.messaging.withAI": "с ИИ",
-  "native.messaging.nameWithAI": "${name} (с ИИ)"
+  "native.messaging.nameWithAI": "${name} (с ИИ)",
+  "native.serverProjects.untitled": "Проект",
+  "native.serverProjects.empty": "Здесь пока ничего нет.",
+  "native.serverProjects.owner": "Владелец: ${name}"
 }

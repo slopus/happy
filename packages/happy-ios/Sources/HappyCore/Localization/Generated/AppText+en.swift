@@ -6744,4 +6744,9 @@ extension EnglishText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name) (with AI)"
     }
+    public var native_serverProjects_untitled: String { "Project" }
+    public var native_serverProjects_empty: String { "Nothing here yet." }
+    public func native_serverProjects_owner(name: String) -> String {
+        "Owned by \(name)"
+    }
 }

@@ -6744,4 +6744,9 @@ extension TraditionalChineseText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name)（使用 AI）"
     }
+    public var native_serverProjects_untitled: String { "專案" }
+    public var native_serverProjects_empty: String { "這裡還沒有內容。" }
+    public func native_serverProjects_owner(name: String) -> String {
+        "擁有者：\(name)"
+    }
 }

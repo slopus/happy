@@ -6744,4 +6744,9 @@ extension PortugueseText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name) (com IA)"
     }
+    public var native_serverProjects_untitled: String { "Projeto" }
+    public var native_serverProjects_empty: String { "Ainda não há nada aqui." }
+    public func native_serverProjects_owner(name: String) -> String {
+        "Proprietário: \(name)"
+    }
 }

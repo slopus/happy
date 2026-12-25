@@ -4556,5 +4556,8 @@
   "native.status.removeEmoji": "이모지 제거",
   "native.status.couldNotSave": "상태를 변경할 수 없음",
   "native.messaging.withAI": "AI 사용",
-  "native.messaging.nameWithAI": "${name}(AI 사용)"
+  "native.messaging.nameWithAI": "${name}(AI 사용)",
+  "native.serverProjects.untitled": "프로젝트",
+  "native.serverProjects.empty": "아직 아무것도 없습니다.",
+  "native.serverProjects.owner": "소유자: ${name}"
 }

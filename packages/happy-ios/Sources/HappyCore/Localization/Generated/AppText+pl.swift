@@ -6744,4 +6744,9 @@ extension PolishText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name) (z AI)"
     }
+    public var native_serverProjects_untitled: String { "Projekt" }
+    public var native_serverProjects_empty: String { "Nic tu jeszcze nie ma." }
+    public func native_serverProjects_owner(name: String) -> String {
+        "Właściciel: \(name)"
+    }
 }

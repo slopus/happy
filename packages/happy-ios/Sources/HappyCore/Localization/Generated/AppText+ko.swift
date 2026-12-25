@@ -6744,4 +6744,9 @@ extension KoreanText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name)(AI 사용)"
     }
+    public var native_serverProjects_untitled: String { "프로젝트" }
+    public var native_serverProjects_empty: String { "아직 아무것도 없습니다." }
+    public func native_serverProjects_owner(name: String) -> String {
+        "소유자: \(name)"
+    }
 }

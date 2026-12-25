@@ -4713,5 +4713,8 @@
   "native.status.removeEmoji": "Rimuovi emoji",
   "native.status.couldNotSave": "Impossibile cambiare il tuo stato",
   "native.messaging.withAI": "con IA",
-  "native.messaging.nameWithAI": "${name} (con IA)"
+  "native.messaging.nameWithAI": "${name} (con IA)",
+  "native.serverProjects.untitled": "Progetto",
+  "native.serverProjects.empty": "Non c'è ancora niente qui.",
+  "native.serverProjects.owner": "Proprietario: ${name}"
 }

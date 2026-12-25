@@ -6744,4 +6744,9 @@ extension JapaneseText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name)（AI使用）"
     }
+    public var native_serverProjects_untitled: String { "プロジェクト" }
+    public var native_serverProjects_empty: String { "まだ何もありません。" }
+    public func native_serverProjects_owner(name: String) -> String {
+        "オーナー: \(name)"
+    }
 }

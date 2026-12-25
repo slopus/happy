@@ -6744,4 +6744,9 @@ extension RussianText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name) (с ИИ)"
     }
+    public var native_serverProjects_untitled: String { "Проект" }
+    public var native_serverProjects_empty: String { "Здесь пока ничего нет." }
+    public func native_serverProjects_owner(name: String) -> String {
+        "Владелец: \(name)"
+    }
 }

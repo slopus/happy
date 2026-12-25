@@ -101,6 +101,12 @@ extension UIViewController {
             openArtifact(artifact, session: session)
             return
         }
+        if reference.kind == "project", references.serverProjects != nil {
+            // A Happy Cloud server's project (`ServerProject`), not Happy Agent's.
+            let name = references.serverProjects?[reference.id] ?? ""
+            navigationController?.pushViewController(ServerProjectViewController(session: session, projectId: reference.id, title: name), animated: true)
+            return
+        }
         if reference.kind == "surface" {
             // A todo list, document or calendar kept its ID when it became
             // an artifact: a link naming no Surface opens the artifact.

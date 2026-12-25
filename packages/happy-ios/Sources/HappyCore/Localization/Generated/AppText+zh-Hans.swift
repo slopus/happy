@@ -6744,4 +6744,9 @@ extension SimplifiedChineseText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name)（使用 AI）"
     }
+    public var native_serverProjects_untitled: String { "项目" }
+    public var native_serverProjects_empty: String { "这里还没有内容。" }
+    public func native_serverProjects_owner(name: String) -> String {
+        "所有者：\(name)"
+    }
 }

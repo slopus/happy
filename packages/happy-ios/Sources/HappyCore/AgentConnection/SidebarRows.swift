@@ -25,8 +25,11 @@ public enum SidebarRows {
     /// (`TaskAccess`), with when: listed, live and first in Tasks, until
     /// the server says. `shares`: what was shared with the person, newest
     /// first (`Shares`), merged into Tasks' Recent by when it was shared.
+    /// `serverProjects`: a Happy Cloud server's projects (`ServerProject`),
+    /// their own section after the tasks; nil where its flag is off.
     public static func make(_ desktop: DesktopSnapshot, settings: [String: JSONValue], users: [String: TeamUser] = [:], feed: FeedRow? = nil, openedSpaces: [SpaceApp.Opened] = [], plugins: Bool = false, pipelines: Bool = false,
-                            automations: Bool = false, widgets: Bool = false, handbook: Bool = false, memory: Bool = false, files: Bool = false, messaging: [Row] = [], brought: [String: Double] = [:], shares: [Shares.Entry] = []) -> [Row] {
+                            automations: Bool = false, widgets: Bool = false, handbook: Bool = false, memory: Bool = false, files: Bool = false, messaging: [Row] = [], brought: [String: Double] = [:], shares: [Shares.Entry] = [],
+                            serverProjects: [ServerProject]? = nil) -> [Row] {
         var rows: [Row] = []
         var descendants = Set<String>()
         // Subtasks stay out, as the person asked (§11): reached from their parent instead.
@@ -214,6 +217,8 @@ public enum SidebarRows {
             heading("direct:shared", L.native_sidebarRows_recent, add: nil)
             flushShares(after: nil)
         }
+        // The server's own projects, apart from Happy Agent's below.
+        rows += ServerProject.section(serverProjects ?? [], title: L.native_sidebarRows_projects)
         if !DesktopSettingKeys.projectsHidden(settings) {
             let projects = desktop.projects.filter { $0.status != "archived" && $0.status != "archiving" }.sorted { ($0.orderKey, $0.id) < ($1.orderKey, $1.id) }
             // The phone makes no projects: a title over them, no "+", and

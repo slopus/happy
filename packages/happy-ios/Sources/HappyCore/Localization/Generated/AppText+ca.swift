@@ -6744,4 +6744,9 @@ extension CatalanText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name) (amb IA)"
     }
+    public var native_serverProjects_untitled: String { "Projecte" }
+    public var native_serverProjects_empty: String { "Encara no hi ha res aquí." }
+    public func native_serverProjects_owner(name: String) -> String {
+        "Propietari: \(name)"
+    }
 }

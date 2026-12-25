@@ -10015,5 +10015,8 @@
   "native.messaging.nameWithAI": {
     "t": "${name} (with AI)",
     "note": "Who a forwarded message came from, when their agent wrote it as them."
-  }
+  },
+  "native.serverProjects.untitled": "Project",
+  "native.serverProjects.empty": "Nothing here yet.",
+  "native.serverProjects.owner": "Owned by ${name}"
 }

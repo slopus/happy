@@ -883,6 +883,7 @@ final class HomeViewController: UIViewController {
         if shown is MemoryViewController { return rows.first { $0.targetKind == "memory" }?.id }
         if shown is FilesViewController { return rows.first { $0.targetKind == "files" }?.id }
         if let channel = shown as? ChannelViewController { return MessagingRows.rowId(channel.channelId) }
+        if let project = shown as? ServerProjectViewController { return rows.first { $0.targetKind == ServerProject.rowKind && $0.targetId == project.projectId }?.id }
         return nil
     }
 
@@ -916,6 +917,10 @@ final class HomeViewController: UIViewController {
         case .space where row.targetKind == MessagingRows.channelKind:
             guard let id = row.targetId else { return }
             show(ChannelViewController(session: session, channelId: id, title: MessagingRows.screenTitle(row), focusing: row.mentionAt?.messageId), for: row, animated: animated)
+        case .space where row.targetKind == ServerProject.rowKind:
+            guard let controller = place(row) else { return }
+            sidebar.selectedRowId = row.id
+            show(controller, for: row, animated: animated)
         case .space where row.targetKind == "project" || row.targetKind == "workspace":
             // A folder opens nothing: its sessions are listed under it.
             break
@@ -1230,6 +1235,7 @@ final class HomeViewController: UIViewController {
         case "handbook": return HandbookViewController(session: session)
         case "memory": return MemoryViewController(session: session)
         case "files": return FilesViewController(session: session)
+        case ServerProject.rowKind: return row.targetId.map { ServerProjectViewController(session: session, projectId: $0, title: row.label) }
         default: return nil
         }
     }

@@ -6744,4 +6744,9 @@ extension SpanishText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name) (con IA)"
     }
+    public var native_serverProjects_untitled: String { "Proyecto" }
+    public var native_serverProjects_empty: String { "Aún no hay nada aquí." }
+    public func native_serverProjects_owner(name: String) -> String {
+        "Propietario: \(name)"
+    }
 }

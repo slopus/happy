@@ -4712,5 +4712,8 @@
   "native.status.removeEmoji": "Treu l’emoji",
   "native.status.couldNotSave": "No s’ha pogut canviar l’estat",
   "native.messaging.withAI": "amb IA",
-  "native.messaging.nameWithAI": "${name} (amb IA)"
+  "native.messaging.nameWithAI": "${name} (amb IA)",
+  "native.serverProjects.untitled": "Projecte",
+  "native.serverProjects.empty": "Encara no hi ha res aquí.",
+  "native.serverProjects.owner": "Propietari: ${name}"
 }

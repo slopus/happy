@@ -78,6 +78,9 @@ public struct HomeSnapshot: Equatable, Sendable {
     /// The name the server's Chief of Staff goes by (`ChiefOfStaffName`);
     /// nil until a bootstrap names it.
     public var chiefOfStaffName: String?
+    /// A Happy Cloud server's projects (`ServerProject`), newest first,
+    /// while its `projects` flag is on; nil while it is off, or unread.
+    public var serverProjects: [ServerProject]?
 
     public func serves(_ flag: String) -> Bool { capabilities.contains(flag) }
     /// The tasks whose agents are cleaning up before their archive: a chat
@@ -208,6 +211,11 @@ public actor SyncEngine {
     private var features = AccountFeatures()
     /// One read of them at a time; news meanwhile reads them once more after.
     private var featuresRead = (reading: false, again: false)
+    /// The server's projects while its `projects` flag is on (cloud only),
+    /// read on every connect, on coming back to the foreground and on
+    /// `projects.changed`; nil while the flag is off, or before a read.
+    private var serverProjects: [ServerProject]?
+    private var serverProjectsRead = (reading: false, again: false)
     private var feedFollowing: Task<Void, Never>?
     /// Everything a Feed row can name (`FeedDirectory`), as last made, and
     /// what it is made from beside the bootstrap.
@@ -551,6 +559,7 @@ public actor SyncEngine {
         readFeatures()
         readShares()
         readAutomata()
+        readServerProjects()
     }
 
     /// Whether this pause still owns the engine when done: no other pause
@@ -904,6 +913,7 @@ public actor SyncEngine {
                         publish()
                         profileChanged()
                         readFeatures()
+                        readServerProjects()
                         await feed.opened()
                         await lookups.opened()
                         // The documents on screen, as the chat on screen.
@@ -980,6 +990,7 @@ public actor SyncEngine {
                         snapshot.draining = true
                         publish()
                     }
+                    if cloud, let type = event["type"]?.stringValue, type == ServerProject.event || type == AccountFeatures.updated { readServerProjects() }
                     if cloud, event["type"] == .string(AccountFeatures.updated), let list = AccountFeatures.read(event["payload"]) {
                         if featuresRead.reading { featuresRead.again = true }
                         await adopt(AccountFeatures(list))
@@ -1395,6 +1406,36 @@ public actor SyncEngine {
         readFeatures()
     }
 
+    // MARK: Projects
+
+    /// Reads whether the server has projects on (`GET /v0/config`) and, if
+    /// it does, every project (`GET /v0/projects`). A read that fails keeps
+    /// what was read; a flag found off takes them all away.
+    private func readServerProjects() {
+        guard cloud, !stopped else { return }
+        guard !serverProjectsRead.reading else { serverProjectsRead.again = true; return }
+        serverProjectsRead = (true, false)
+        let client = client
+        Task {
+            var read: [ServerProject]?? = nil
+            do {
+                let offered = try await client.serverProjectsOffered()
+                read = .some(offered ? try await client.serverProjects() : nil)
+            } catch {}
+            await self.landServerProjects(read)
+        }
+    }
+
+    private func landServerProjects(_ read: [ServerProject]??) {
+        let again = serverProjectsRead.again
+        serverProjectsRead = (false, false)
+        // News came while it was on its way: what it read may be older.
+        if again { readServerProjects(); return }
+        guard let read, !stopped, read != serverProjects else { return }
+        serverProjects = read
+        derive()
+    }
+
     // MARK: People
 
     /// Someone's name or picture changed (`profile.updated`): the signed-in
@@ -1632,7 +1673,8 @@ public actor SyncEngine {
             snapshot.allRows = overlay.apply(SidebarRows.make(desktop, settings: snapshot.settings, users: users, feed: feedRow, openedSpaces: openedSpaces.items, plugins: plugins, pipelines: pipelines && features.available(AccountFeatures.pipelines), automations: automataListed != nil, widgets: widgetsState != nil,
                                                               handbook: desktop.health?.supports(Handbook.capability) == true,
                                                               memory: cloud && features.available(AccountFeatures.memory), files: desktop.health?.supports(Files.capability) == true,
-                                                              messaging: messagingRows(me: desktop.profile?.userId), brought: overlay.brought, shares: sharesShown))
+                                                              messaging: messagingRows(me: desktop.profile?.userId), brought: overlay.brought, shares: sharesShown,
+                                                              serverProjects: serverProjects))
             recentAgents = SidebarRows.recentAgents(desktop, brought: overlay.brought)
             unreadTasks = Set((desktop.taskMemberships ?? []).filter { $0.unread != nil }.map(\.taskId))
             agentRows = [:]
@@ -1661,6 +1703,7 @@ public actor SyncEngine {
             snapshot.archivingTasks = Set((desktop.tasks ?? []).filter(\.isArchiving).map(\.id))
             snapshot.botKinds = desktop.bots?.contains { $0.kind != nil } == true
             snapshot.chiefOfStaffName = desktop.chiefOfStaffName
+            snapshot.serverProjects = serverProjects
             snapshot.hidesSubtasksServed = desktop.hidesSubtasksServed
             sayActivity(desktop.health?.supports("viewersPresence") == true)
             serveClientTools(desktop.health?.supports(ClientToolWire.capability) == true)

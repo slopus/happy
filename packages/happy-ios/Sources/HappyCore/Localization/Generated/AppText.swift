@@ -12229,6 +12229,12 @@ public protocol AppText: Sendable {
     /// native.messaging.nameWithAI: ${name} (with AI)
     /// - Note: Who a forwarded message came from, when their agent wrote it as them.
     func native_messaging_nameWithAI(name: String) -> String
+    /// native.serverProjects.untitled: Project
+    var native_serverProjects_untitled: String { get }
+    /// native.serverProjects.empty: Nothing here yet.
+    var native_serverProjects_empty: String { get }
+    /// native.serverProjects.owner: Owned by ${name}
+    func native_serverProjects_owner(name: String) -> String
 }
 
 extension AppText where Self == EnglishText {
@@ -12259,7 +12265,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5333)
+        index.reserveCapacity(5336)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -18371,5 +18377,8 @@ extension TranslationCatalog {
         index["native.status.couldNotSave"] = { text, _ in text.native_status_couldNotSave }
         index["native.messaging.withAI"] = { text, _ in text.native_messaging_withAI }
         index["native.messaging.nameWithAI"] = { text, values in text.native_messaging_nameWithAI(name: values.text("name")) }
+        index["native.serverProjects.untitled"] = { text, _ in text.native_serverProjects_untitled }
+        index["native.serverProjects.empty"] = { text, _ in text.native_serverProjects_empty }
+        index["native.serverProjects.owner"] = { text, values in text.native_serverProjects_owner(name: values.text("name")) }
     }
 }

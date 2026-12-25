@@ -6744,4 +6744,9 @@ extension GermanText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name) (mit KI)"
     }
+    public var native_serverProjects_untitled: String { "Projekt" }
+    public var native_serverProjects_empty: String { "Hier ist noch nichts." }
+    public func native_serverProjects_owner(name: String) -> String {
+        "Inhaber: \(name)"
+    }
 }

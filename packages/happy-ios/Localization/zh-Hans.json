@@ -4558,5 +4558,8 @@
   "native.status.removeEmoji": "移除表情",
   "native.status.couldNotSave": "无法更改状态",
   "native.messaging.withAI": "使用 AI",
-  "native.messaging.nameWithAI": "${name}（使用 AI）"
+  "native.messaging.nameWithAI": "${name}（使用 AI）",
+  "native.serverProjects.untitled": "项目",
+  "native.serverProjects.empty": "这里还没有内容。",
+  "native.serverProjects.owner": "所有者：${name}"
 }

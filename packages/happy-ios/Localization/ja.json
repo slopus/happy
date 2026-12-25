@@ -4560,5 +4560,8 @@
   "native.status.removeEmoji": "絵文字を削除",
   "native.status.couldNotSave": "ステータスを変更できませんでした",
   "native.messaging.withAI": "AI使用",
-  "native.messaging.nameWithAI": "${name}（AI使用）"
+  "native.messaging.nameWithAI": "${name}（AI使用）",
+  "native.serverProjects.untitled": "プロジェクト",
+  "native.serverProjects.empty": "まだ何もありません。",
+  "native.serverProjects.owner": "オーナー: ${name}"
 }

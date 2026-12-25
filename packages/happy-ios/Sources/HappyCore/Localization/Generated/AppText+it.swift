@@ -6744,4 +6744,9 @@ extension ItalianText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name) (con IA)"
     }
+    public var native_serverProjects_untitled: String { "Progetto" }
+    public var native_serverProjects_empty: String { "Non c'è ancora niente qui." }
+    public func native_serverProjects_owner(name: String) -> String {
+        "Proprietario: \(name)"
+    }
 }

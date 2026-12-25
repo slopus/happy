@@ -6744,4 +6744,9 @@ extension FrenchText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name) (avec IA)"
     }
+    public var native_serverProjects_untitled: String { "Projet" }
+    public var native_serverProjects_empty: String { "Rien ici pour l’instant." }
+    public func native_serverProjects_owner(name: String) -> String {
+        "Propriétaire : \(name)"
+    }
 }
