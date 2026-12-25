@@ -1218,6 +1218,15 @@ private fun SignedInAgentHome(
     // A Happy Cloud server's projects are its tabs too, where its config turns them on.
     val serverProjects = (session.serverProjects?.projects ?: remember { kotlinx.coroutines.flow.MutableStateFlow(null) }).collectAsStateWithLifecycle().value
     val blocks = remember(feed, widgets, serverProjects) { HomeLayoutBlocks.of(feed, widgets?.widgets.orEmpty(), serverProjects.orEmpty()) }
+    // A project the sidebar places that the list doesn't hold yet (an agent made it a moment ago, its `sidebar.updated`
+    // ahead of `projects.changed`): the list is read again, so its tab shows.
+    val sidebarSpaces = session.sidebarLayout.state.collectAsStateWithLifecycle().value.spaces
+    val placedProjects = remember(sidebarSpaces) {
+        val prefix = com.slopus.happy.sidebar.SidebarItem.project("")
+        sidebarSpaces.flatMap { space -> space.recents + space.widgets.flatMap { it.items } + space.splits.flatMap { it.items } }
+            .filter { it.startsWith(prefix) }.map { it.removePrefix(prefix) }.toSet()
+    }
+    LaunchedEffect(placedProjects, serverProjects != null) { session.serverProjects?.want(placedProjects) }
     val splitsAvailable by session.sidebarSplitsAvailable.collectAsStateWithLifecycle()
     val layout = rememberHomeLayout(session.sidebarLayout, layoutAvailable, listState, blocks, separates = splitsAvailable)
     // A widget's creator or a server owner deletes it from its sidebar menu, asked first.
@@ -1269,10 +1278,8 @@ private fun SignedInAgentHome(
             com.slopus.happy.ui.components.Alert(stringResource(R.string.widgets_delete_failed), message.ifBlank { null }, listOf(com.slopus.happy.ui.components.AlertButton("OK"))),
         ) { deleteFailure = null }
     }
-    val currentLayout by rememberUpdatedState(layout)
-    // Opening what stands nowhere in the space shown, or was taken out of it, brings it to the top of its recents.
-    val opening = remember { { key: String? -> key?.let { currentLayout?.opened(it) }; Unit } }
-    val messaging = remember(messagingRows) { messagingRows?.withOpen { channelId -> opening(com.slopus.happy.sidebar.SidebarItem.channel(channelId)) } }
+    // What is opened from here is visited in the new sidebar as every page is, as it opens (SidebarVisitsEffect).
+    val messaging = messagingRows
     // Every conversation's hold shares it: the share sheet on its link, saying what it is.
     val shareSheet = com.slopus.happy.ui.shares.LocalShareSheet.current
     val shareWord = stringResource(R.string.media_export_share)
@@ -1288,7 +1295,7 @@ private fun SignedInAgentHome(
     }
     val actions = remember(messaging, graph, session, push, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSpaces, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, add, connect, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn, billing, onAskChief, newBotAsk, botActions, taskIcons, hasChief, hideSubtasksAvailable, receiptsAvailable, serverAvailable, clientToolsAvailable, onOpenInbox, onOpenMessage, onOpenAutomations, onOpenWidgets, onOpenTeamPage, shareHold) {
         AgentHomeActions(
-            onOpenConversation = { agentId -> opening(currentLayout?.keyOfConversation(agentId)); onOpenConversation(agentId) },
+            onOpenConversation = onOpenConversation,
             onCompose = onCompose,
             onComposeWithPicture = onComposeWithPicture,
             onSettings = onSettings,
@@ -1296,20 +1303,20 @@ private fun SignedInAgentHome(
             onSwitchAccount = switchAccount,
             onAdd = { add?.scan() },
             onConnect = connect,
-            onOpenArtifacts = { opening(com.slopus.happy.sidebar.SidebarItem.ARTIFACTS); onOpenArtifacts() },
+            onOpenArtifacts = onOpenArtifacts,
             // The catalog is the Artifacts page's, as its tab is on desktop.
-            onOpenSpaces = { opening(com.slopus.happy.sidebar.SidebarItem.ARTIFACTS); onOpenSpaces() },
-            onOpenSpace = { spaceId, preview -> opening(com.slopus.happy.sidebar.SidebarItem.space(spaceId)); onOpenSpace(spaceId, preview) },
+            onOpenSpaces = onOpenSpaces,
+            onOpenSpace = onOpenSpace,
             onOpenPlugins = onOpenPlugins,
-            onOpenPipelines = { opening(com.slopus.happy.sidebar.SidebarItem.PIPELINES); onOpenPipelines() },
-            onOpenAutomations = { opening(com.slopus.happy.sidebar.SidebarItem.AUTOMATIONS); onOpenAutomations() },
-            onOpenWidgets = { widgetId -> opening(widgetId?.let(com.slopus.happy.widgets.Widget::item) ?: com.slopus.happy.sidebar.SidebarItem.WIDGETS); onOpenWidgets(widgetId) },
-            onOpenTeamPage = { row -> opening(row.teamItem() ?: (row as? AgentFeedRow.ServerProject)?.let { com.slopus.happy.sidebar.SidebarItem.project(it.id) }); onOpenTeamPage(row) },
+            onOpenPipelines = onOpenPipelines,
+            onOpenAutomations = onOpenAutomations,
+            onOpenWidgets = onOpenWidgets,
+            onOpenTeamPage = onOpenTeamPage,
             onOpenSurface = onOpenSurface,
             onOpenArtifact = onOpenArtifact,
             // Activity is the inbox where the server keeps one, else the Feed ([HomeLayoutBlocks]).
-            onOpenFeed = { if (currentLayout?.activity() is AgentFeedRow.Feed) opening(com.slopus.happy.sidebar.SidebarItem.ACTIVITY); onOpenFeed() },
-            onOpenInbox = { if (currentLayout?.activity() is AgentFeedRow.Inbox) opening(com.slopus.happy.sidebar.SidebarItem.ACTIVITY); onOpenInbox() },
+            onOpenFeed = onOpenFeed,
+            onOpenInbox = onOpenInbox,
             // On the message where the server reads a window around one; else the conversation, as it always opened.
             onOpenMessage = { place: com.slopus.happy.agent.HappyLink.MessagePlace, messageId: String ->
                 when {
@@ -1350,7 +1357,6 @@ private fun SignedInAgentHome(
     val sharedRows = remember(session, graph, id, sharesAvailable, onOpenSpace, onOpenConversation, shareLauncher, context) {
         SharedRowActions(
             onOpen = { row ->
-                opening(row.item.wire)
                 session.shares.seen(row.item)
                 when (row.item) {
                     is com.slopus.happy.shares.ShareItem.Space -> onOpenSpace(row.item.id, false)

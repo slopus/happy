@@ -341,6 +341,8 @@ fun HappyApp(
                     com.slopus.happy.push.PushPermissionPromptEffect(graph, nav, agent)
                     SessionEndedEffect(graph, nav, agent)
                     com.slopus.happy.ui.pipelines.PipelinesOffEffect(graph, nav, agent)
+                    // Every page that can be a sidebar item is visited as it opens, whichever way it was opened.
+                    com.slopus.happy.ui.connection.SidebarVisitsEffect(nav, agent?.let { graph.agentSessions.session(it) })
                     val start: Any = if (open == OpenAccount.None) StartRoute else HomeRoute
                     val motion = com.slopus.happy.ui.gates.coveredMotion(rememberNavMotion(), onboarding)
                     RetainedNavHost(nav, start, motion, modifier = Modifier.backdrop(nav)) {

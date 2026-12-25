@@ -177,12 +177,19 @@ class SidebarLayoutStore(
         }
     }
 
-    /** Queues [op] unless it would change nothing or the layout isn't known yet; whether it was. */
+    /**
+     * Queues [op] unless it would change nothing or the layout isn't known yet; whether it was. A visit always goes,
+     * once while one for the same item waits: it may change spaces this phone isn't showing.
+     */
     private fun enqueue(op: SidebarOp): Boolean {
         synchronized(lock) {
-            if (confirmed == null) return false
-            val shown = shown()
-            if (shown.apply(op) == shown) return false
+            if (op is SidebarOp.VisitItem) {
+                if (queue.any { it.op == op }) return false
+            } else {
+                if (confirmed == null) return false
+                val shown = shown()
+                if (shown.apply(op) == shown) return false
+            }
             queue = queue + Queued(op, newId())
             failed = false
         }
@@ -234,7 +241,8 @@ class SidebarLayoutStore(
                 if (op is SidebarOp.CreateWidget) answer?.get("widgetId")?.str?.let { named[op.widgetId] = it }
                 if (op is SidebarOp.CreateSplit) answer?.get("splitId")?.str?.let { named[op.splitId] = it }
                 queue = queue.drop(1).map { Queued(it.op.renamed { id -> named[id] ?: id }, it.mutationId) }
-                if (refused) failed = true
+                // A visit's refusal is nothing the person did.
+                if (refused && op !is SidebarOp.VisitItem) failed = true
             }
             // What the server holds after a change it refused is read again.
             if (refused) rereads.trySend(Unit)
@@ -351,6 +359,14 @@ class SidebarLayoutStore(
     /** [item] was opened: it joins the top of the recents unless it already stands in the shown space; one hidden there shows again. */
     fun opened(item: String) {
         enqueue(SidebarOp.OpenItem(shownSpace().id, item))
+    }
+
+    /**
+     * [item] was opened, from anywhere ([com.slopus.happy.ui.connection.SidebarVisits]): every space of the person's
+     * shows it on top of its recents where it stands nowhere or was taken out (`entries/open` without a space).
+     */
+    fun visited(item: String) {
+        enqueue(SidebarOp.VisitItem(item))
     }
 
     fun dismissFailure() {

@@ -4676,6 +4676,33 @@ through `HomeRowOpeners.onOpenTeamPage` / `LocalTeamPageOpener` and
   `--ez knowledge.offline true`, `--ez knowledge.memoryOff true`.
   Tests: `HandbookTest`, `MemoryTest`, `KnowledgeScreensTest`.
 
+### Sidebar visits (unified visit)
+
+Steve, 2026-12-25: whatever the person opens that can be a sidebar item, from
+any way in, tells the server once, and the server adds it where it is missing.
+`SidebarVisitsEffect` (in `HappyApp`, beside `PipelinesOffEffect`) watches the
+app's one back stack and, for each page entering it (once per
+`NavBackStackEntry.id`; coming back is no visit), sends
+`POST /v0/sidebar/entries/open {item, mutationId}` with **no** `spaceId`
+(`SidebarLayoutStore.visited`, `SidebarOp.VisitItem`): every space of the
+person's shows it on top of its recents where it stands nowhere or was taken
+out. It is the one place; never add a per-tap or per-screen open call.
+
+- **Keys** (`SidebarVisits.itemOf`): a conversation is `bot:`/`task:` (home's
+  row), `automaton:` (a shared row or `AgentKinds`), else `agent:<id>` (a
+  conversation home doesn't know yet waits up to 10 s for it); `channel:`
+  (channels and DMs), `space:`, `widget:` (Widgets opened on one), `project:`
+  (flag `projects`), and the pages `nav:activity` (Inbox, or the Feed where
+  there is none), `nav:artifacts` (and the Spaces catalog), `nav:automations`,
+  `nav:files`, `nav:handbook`, `nav:memory`, `nav:pipelines`, `nav:plugins`,
+  `nav:widgets`. Also `artifact:<id>` and `surface:<id>` (vaults, chats), which
+  the server ignores for now. Settings and Happy Agent's sessions send nothing.
+- Visits wait (10 s) for `sidebarLayoutAvailable`, so a push or link that
+  opens the app is still visited. Locally a visit lays the item over every
+  space at once; a refused one shows no failure.
+- `nav:plugins` is drawn as the Plugins row where the layout places it;
+  elsewhere Plugins stays above the layout as before.
+
 ### Happy Cloud projects (prototype)
 
 Steve, 2026-12-25 (the cross-repo Projects contract): a Happy Cloud server's
@@ -4700,8 +4727,10 @@ reuses those names.
     `HomeLayoutBlocks.of` makes each project's block from the store's list
     (`AgentFeedRow.ServerProject(tab = true)`), not listed on its own, so it
     is drawn only where the layout puts it, as a row or a tile. Its hold is
-    the sidebar's (pin, pin as icon, remove from sidebar); a tap sends
-    `entries/open`.
+    the sidebar's (pin, pin as icon, remove from sidebar). Its page is
+    visited as every page is (below). A project the layout places before
+    the list holds it (an agent made it a moment ago) reads the list again
+    (`ServerProjectsStore.want`).
   - **Projects section.** `AgentFeedSection.ServerProjects` ("Projects", no
     +) after Recent on the old home, and under the recents in the new
     sidebar, as Happy Agent's projects stand: every project in the person's

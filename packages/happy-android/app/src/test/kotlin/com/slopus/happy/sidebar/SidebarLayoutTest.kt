@@ -122,6 +122,18 @@ class SidebarLayoutTest {
         assertTrue(moved.spaces[0].hidden.isEmpty())
     }
 
+    @Test fun aVisitOpensInEverySpaceAndIsSentWithoutOne() {
+        val removed = layout(space()).apply(SidebarOp.RemoveItem("s1", "bot:a"))
+        val visited = removed.apply(SidebarOp.VisitItem("bot:a"))
+        assertEquals("bot:a", visited.spaces[0].recents.first())
+        assertTrue(visited.spaces[0].hidden.isEmpty())
+        // What can't be an item here waits for the server's answer.
+        assertSame(removed, removed.apply(SidebarOp.VisitItem("artifact:x")))
+        val request = SidebarOp.VisitItem("nav:plugins").request("m1") { it }
+        assertEquals("/v0/sidebar/entries/open", request.path)
+        assertEquals(setOf("item", "mutationId"), request.body.keys)
+    }
+
     @Test fun aWidgetGoneGivesItsItemsToTheTopOfTheRecents() {
         val gone = layout(space()).apply(SidebarOp.RemoveWidget("s1", "w1"))
         assertTrue(gone.spaces[0].widgets.isEmpty())

@@ -17,8 +17,8 @@ import com.slopus.happy.sidebar.SidebarWidgetKind
  * which travel with it. [listed] are those the server keeps in the recents on
  * its own (bots, tasks, channels and direct messages), in home's order; one it
  * has not placed yet is drawn on top of the recents until it has. [places] are
- * home's own pages the layout has no item for (Plugins), drawn above it where
- * home lists places; [projects] (Happy Agent's) stay their own section
+ * home's own pages drawn above it where home lists places while the space
+ * shown doesn't place them (Plugins, `nav:plugins`); [projects] (Happy Agent's) stay their own section
  * under the recents, as does a Happy Cloud server's Projects section. Its
  * [serverProjects] are also tabs (`project:<id>`), drawn where the server
  * placed them: none is listed on its own.
@@ -87,6 +87,11 @@ data class HomeLayoutBlocks(
                     is AgentFeedRow.Inbox -> start(SidebarItem.ACTIVITY, row, false)
                     is AgentFeedRow.Feed -> if (inbox) places += row else start(SidebarItem.ACTIVITY, row, false)
                     AgentFeedRow.Artifacts -> start(SidebarItem.ARTIFACTS, row, false)
+                    // Plugins stands where the layout places `nav:plugins`, else above it as before.
+                    AgentFeedRow.Plugins -> {
+                        start(SidebarItem.PLUGINS, row, false)
+                        places += row
+                    }
                     AgentFeedRow.Pipelines -> start(SidebarItem.PIPELINES, row, false)
                     AgentFeedRow.Automations -> start(SidebarItem.AUTOMATIONS, row, false)
                     AgentFeedRow.Widgets -> start(SidebarItem.WIDGETS, row, false)
@@ -222,9 +227,11 @@ fun homeLayoutItems(sections: List<HomeLayoutSection>, blocks: HomeLayoutBlocks,
             else block.forEach { out += AgentHomeItem.Row(it, first = false, last = false) }
         }
     }
-    if (places && blocks.places.isNotEmpty()) {
+    val placed = sections.flatMapTo(HashSet()) { it.keys }
+    val unplaced = blocks.places.filter { blocks.keyOfRow[it.key] !in placed }
+    if (places && unplaced.isNotEmpty()) {
         out += AgentHomeItem.Gap(AgentFeedSection.Places, first = true)
-        blocks.places.forEach { out += AgentHomeItem.Row(it, first = false, last = false) }
+        unplaced.forEach { out += AgentHomeItem.Row(it, first = false, last = false) }
     }
     for (section in sections) {
         val widget = section.widget

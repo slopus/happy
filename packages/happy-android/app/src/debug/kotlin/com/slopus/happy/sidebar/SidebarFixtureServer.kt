@@ -109,6 +109,11 @@ class SidebarFixtureServer(
                 val space = layout.spaces.firstOrNull { space -> space.widgets.any { it.id == parts[1] } } ?: refuse(404, "not_found")
                 layout = layout.apply(SidebarOp.MoveWidget(space.id, parts[1], o?.get("afterWidgetId")?.str))
             }
+            // A visit: every space, and nothing refused for a key that can't be an item.
+            method == "POST" && parts == listOf("entries", "open") && o?.containsKey("spaceId") != true -> {
+                if (o?.get("item")?.str.isNullOrEmpty()) refuse(400, "invalid_request")
+                layout = layout.apply(SidebarOp.VisitItem(o["item"]!!.str!!))
+            }
             method == "POST" && parts.size == 2 && parts[0] == "entries" -> {
                 val spaceId = space(o?.get("spaceId")?.str ?: refuse(400, "invalid_request"))
                 val item = SidebarItem.read(o?.get("item")?.str) ?: refuse(400, "invalid_request")

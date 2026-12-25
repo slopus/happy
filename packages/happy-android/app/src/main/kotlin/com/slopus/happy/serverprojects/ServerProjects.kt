@@ -254,7 +254,14 @@ class ServerProjectsStore(
     /** The project [id] as the list has it, else read on its own (a link to one the list hasn't read yet); null where there is none. */
     suspend fun project(id: String): ServerProject? {
         projectsState.value?.firstOrNull { it.id == id }?.let { return it }
-        return readOne(id)
+        // One the list hasn't read yet (made a moment ago): the list is read again, so its tab and row show too.
+        return readOne(id)?.also { if (projectsState.value != null) scope.launch { refresh() } }
+    }
+
+    /** Reads the list again where [ids] (the sidebar's `project:<id>` items) name a project it doesn't hold yet. */
+    fun want(ids: Collection<String>) {
+        val held = projectsState.value ?: return
+        if (ids.any { id -> held.none { it.id == id } }) scope.launch { refresh() }
     }
 
     companion object {
