@@ -6,9 +6,9 @@ import XCTest
 /// row in the Projects section; one opened by a link is visited and joins it.
 @MainActor
 final class ServerProjectSidebarUITests: XCTestCase {
-    private func launch(_ more: [String] = []) -> XCUIApplication {
+    private func launch(_ more: [String] = [], shell: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-screen", "cluster", "-messaging", "-shell", "-online", "-sidebar", "-serverprojects"] + more
+        app.launchArguments = ["-screen", "cluster", "-messaging"] + (shell ? ["-shell"] : []) + ["-online", "-replies", "-sidebar", "-serverprojects"] + more
         app.launch()
         return app
     }
@@ -33,16 +33,33 @@ final class ServerProjectSidebarUITests: XCTestCase {
         return condition()
     }
 
-    func testTheMadeProjectIsATabAndAVisitedOneJoinsIt() {
+    func testTheMadeProjectIsATab() {
         let app = launch()
         XCTAssertTrue(named(app, "Hiring").firstMatch.waitForExistence(timeout: 30), "the Projects section")
         XCTAssertTrue(wait { self.named(app, "Website relaunch").count >= 2 }, "the made project's tab isn't in the sidebar")
         XCTAssertEqual(named(app, "Q1 launch").count, 1, "only its row in Projects: the server placed no tab")
         shot("1-made-project-tab")
-        named(app, "Q1 launch").firstMatch.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["server-project"].waitForExistence(timeout: 10))
-        if app.navigationBars.buttons.firstMatch.exists { app.navigationBars.buttons.firstMatch.tap() }
+    }
+
+    /// Opened by a link, a project is visited: the server adds it, and its tab comes.
+    func testAProjectOpenedByALinkJoinsTheSidebar() {
+        let app = launch(["-open", "project:prjlaunch"], shell: false)
+        XCTAssertTrue(app.descendants(matching: .any)["server-project"].waitForExistence(timeout: 30))
+        Thread.sleep(forTimeInterval: 2)
+        // Back, by the edge.
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
+        edge.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        XCTAssertTrue(named(app, "Hiring").firstMatch.waitForExistence(timeout: 15), "home again")
         XCTAssertTrue(wait { self.named(app, "Q1 launch").count >= 2 }, "the visited project didn't join the sidebar")
         shot("2-visited-project-tab")
+    }
+
+    /// The sidebar places the new project before the list has it: the list
+    /// is read again, and its tab comes.
+    func testAProjectPlacedBeforeTheListHasItComes() {
+        let app = launch(["-projectlate"])
+        XCTAssertTrue(named(app, "Hiring").firstMatch.waitForExistence(timeout: 30), "the Projects section")
+        XCTAssertTrue(wait { self.named(app, "Website relaunch").count >= 2 }, "the made project's tab never came")
+        shot("3-late-project-tab")
     }
 }

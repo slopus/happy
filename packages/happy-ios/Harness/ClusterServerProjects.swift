@@ -13,6 +13,10 @@ import HappyWire
 /// project:<id> -edit`, its owner's Edit opens the picker.
 enum ClusterServerProjects {
     static let served = ProcessInfo.processInfo.arguments.contains("-serverprojects")
+    /// `-projectlate`: the first list is read before the agent's new
+    /// project (`prjrelaunch`) is in it, while the sidebar already places it.
+    static let late = ProcessInfo.processInfo.arguments.contains("-projectlate")
+    nonisolated(unsafe) static var listsRead = 0
     static let now = 1_798_000_000_000.0
 
     static var projects: String {
@@ -47,7 +51,11 @@ enum ClusterServerProjects {
         let path = path.split(separator: "?").first.map(String.init) ?? path
         switch path {
         case "/v0/config": return ok(#"{"config":{},"featureFlags":["projects"]}"#)
-        case "/v0/projects": return ok(projects)
+        case "/v0/projects":
+            listsRead += 1
+            guard late, listsRead == 1, let value = try? JSONValue.decode(Data(projects.utf8)),
+                  let body = try? JSONEncoder().encode(JSONValue.object(["projects": .array((value["projects"]?.arrayValue ?? []).filter { $0["id"]?.stringValue != "prjrelaunch" })])) else { return ok(projects) }
+            return HTTP1Response(status: 200, headers: ["content-type": "application/json"], body: body)
         case "/v0/projects/prjrelaunch/avatar": return HTTP1Response(status: 200, headers: ["content-type": "image/png"], body: ClusterServer.cardImage.png)
         default:
             guard path.hasPrefix("/v0/projects/"), let value = try? JSONValue.decode(Data(projects.utf8)),

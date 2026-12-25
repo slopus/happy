@@ -218,6 +218,10 @@ public actor SyncEngine {
     /// nil while the flag is off, or before a read.
     private var serverProjects: [ServerProject]?
     private var serverProjectsRead = (reading: false, again: false, done: false)
+    /// Conversations visited before home was read, to say once it is.
+    private var conversationsVisited: [String] = []
+    /// The projects the layout placed before the list held them, read for once.
+    private var serverProjectsAsked: Set<String> = []
     /// The Projects section's order, the person's own, kept on this device
     /// (`ServerProject.ordered`).
     private var serverProjectOrder: [String] = []
@@ -1459,8 +1463,10 @@ public actor SyncEngine {
     /// search, a link, a notification. The server adds it to the sidebar
     /// where it stands nowhere (`SidebarArrangement.visit`). Every screen
     /// that shows such a thing says so as it appears (`SidebarVisits`).
+    /// Made before the layout is followed (a notification at launch), it
+    /// waits in the store until it can be sent.
     public func visited(_ key: String) {
-        guard !stopped, arrangementFollowing != nil else { return }
+        guard !stopped else { return }
         let arrangement = arrangement
         Task { await arrangement.visit(key) }
     }
@@ -1468,6 +1474,11 @@ public actor SyncEngine {
     /// The person visited a conversation: the item of the bot, task or
     /// automaton home lists it as, else the agent itself.
     public func visitedConversation(_ agentId: String) {
+        // Home isn't read yet (a notification at launch): told once it is.
+        guard snapshot.loaded else {
+            if !conversationsVisited.contains(agentId) { conversationsVisited.append(agentId) }
+            return
+        }
         let row = snapshot.allRows.first { $0.depth == 0 && $0.agentId == agentId && SidebarArrangementRows.item($0) != nil }
         visited(row.flatMap(SidebarArrangementRows.item) ?? "agent:\(agentId)")
     }
@@ -1741,6 +1752,11 @@ public actor SyncEngine {
                 if SidebarRows.drawsAgent(snapshot.allRows[index]), let agentId = snapshot.allRows[index].agentId { agentRows[agentId, default: []].append(index) }
             }
             snapshot.rows = Rows.visible(snapshot.allRows)
+            if !conversationsVisited.isEmpty {
+                let visited = conversationsVisited
+                conversationsVisited = []
+                for agentId in visited { visitedConversation(agentId) }
+            }
             followArrangement(desktop.health?.supports(SidebarArrangementStore.capability) == true)
             followWidgets(desktop.health?.supports(Widget.capability) == true)
             snapshot.widgets = widgetsState
@@ -1963,8 +1979,23 @@ public actor SyncEngine {
         arrangementState = state
         // The server has them seen now: nothing more to hold.
         sharesSeenHere = sharesSeenHere.filter { item in state.shared[item.key]?.new == true || sharesHeld.contains { $0.item == item && $0.new } }
+        readUnlistedServerProjects(state)
         arrange()
         publish()
+    }
+
+    /// A project the layout places that the list doesn't hold yet (an agent
+    /// just made it, and its `projects.changed` hasn't come): its tab is
+    /// drawn from the list, so the list is read again, once for each.
+    private func readUnlistedServerProjects(_ state: SidebarArrangementStore.State) {
+        guard cloud, state.loaded else { return }
+        let placed = state.spaces.flatMap { $0.widgets.flatMap(\.items) + $0.recents + $0.splits.flatMap(\.items) }
+        let listed = Set((serverProjects ?? []).map(\.id))
+        let unlisted = Set(placed.filter { $0.hasPrefix("project:") }.map { String($0.dropFirst("project:".count)) })
+            .subtracting(listed).subtracting(serverProjectsAsked)
+        guard !unlisted.isEmpty else { return }
+        serverProjectsAsked.formUnion(unlisted)
+        readServerProjects()
     }
 
     /// The shown space's rows from home's, once the layout is known.

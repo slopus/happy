@@ -304,14 +304,22 @@ final class SidebarArrangementStoreTests: XCTestCase {
         XCTAssertEqual(sent.map(\.body), [["item": "artifact:a1"], ["item": "bot:research"], ["spaceId": "home", "item": "bot:research", "mutationId": "m1"]])
     }
 
-    func testNoVisitGoesOffline() async {
+    /// A visit made offline, or before the store runs (a notification at
+    /// launch), waits and goes once it can.
+    func testAVisitWaitsUntilItCanGo() async {
         let server = Server(layout: sidebar)
         let store = store(server)
+        await store.visit("channel:general")
         await store.start()
         await eventually { await store.current.loaded }
         await store.visit("task:crash")
+        await store.visit("channel:general")
         try? await Task.sleep(for: .milliseconds(50))
+        let none = await server.sent
+        XCTAssertEqual(none, [], "offline: kept, not sent")
+        await store.setOnline(true)
+        await eventually { await server.sent.count == 2 }
         let sent = await server.sent
-        XCTAssertEqual(sent, [])
+        XCTAssertEqual(Set(sent.map(\.body)), [["item": "task:crash"], ["item": "channel:general"]], "each once")
     }
 }

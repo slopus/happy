@@ -100,6 +100,7 @@ public actor SidebarArrangementStore {
     private var writer: Task<Void, Never>?
     private var saving: Task<Void, Never>?
     private var failureClearing: Task<Void, Never>?
+    private var visitsWaiting: [String] = []
 
     /// The real wait, stored once (`AsyncDefaultArgumentTests`).
     public static let taskSleep: Sleep = { try await Task.sleep(for: $0) }
@@ -146,6 +147,7 @@ public actor SidebarArrangementStore {
         publish()
         load()
         write()
+        sendWaitingVisits()
     }
 
     /// Stops reading and sending; what is held and queued stays for the next start.
@@ -165,7 +167,10 @@ public actor SidebarArrangementStore {
     /// Reachable or not: changes are sent only while it is.
     public func setOnline(_ online: Bool) {
         self.online = online
-        if online { write() }
+        if online {
+            write()
+            sendWaitingVisits()
+        }
     }
 
     /// Connected again: the layout is read again, as anything could have
@@ -494,9 +499,25 @@ public actor SidebarArrangementStore {
     /// sent once, the sidebar it answers kept. A server from before visits
     /// wants a space and refuses it: there the shown space's open is
     /// queued instead, for an item it knows.
+    /// One made before the store runs and is online (a notification opening
+    /// a conversation at launch) waits until it is.
     public func visit(_ key: String) {
-        guard running, online, confirmed != nil else { return }
+        guard running, online else {
+            visitsWaiting.removeAll { $0 == key }
+            visitsWaiting = Array((visitsWaiting + [key]).suffix(Self.visitsKept))
+            return
+        }
         Task { await self.sendVisit(key) }
+    }
+
+    /// The visits made while it could not send, at most this many.
+    static let visitsKept = 16
+
+    private func sendWaitingVisits() {
+        guard running, online, !visitsWaiting.isEmpty else { return }
+        let waiting = visitsWaiting
+        visitsWaiting = []
+        for key in waiting { Task { await self.sendVisit(key) } }
     }
 
     private func sendVisit(_ key: String) async {
