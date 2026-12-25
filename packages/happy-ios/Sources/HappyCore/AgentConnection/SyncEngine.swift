@@ -213,9 +213,10 @@ public actor SyncEngine {
     private var featuresRead = (reading: false, again: false)
     /// The server's projects while its `projects` flag is on (cloud only),
     /// read on every connect, on coming back to the foreground and on
-    /// `projects.changed`; nil while the flag is off, or before a read.
+    /// `projects.changed`, and after the first home read until one lands;
+    /// nil while the flag is off, or before a read.
     private var serverProjects: [ServerProject]?
-    private var serverProjectsRead = (reading: false, again: false)
+    private var serverProjectsRead = (reading: false, again: false, done: false)
     private var feedFollowing: Task<Void, Never>?
     /// Everything a Feed row can name (`FeedDirectory`), as last made, and
     /// what it is made from beside the bootstrap.
@@ -1355,6 +1356,7 @@ public actor SyncEngine {
         deriveDirectory()
         readShares()
         if !automataRead.done { readAutomata() }
+        if !serverProjectsRead.done { readServerProjects() }
         // The Feed's names wait for a bootstrap to know the rest by.
         await wantReferences()
     }
@@ -1414,7 +1416,8 @@ public actor SyncEngine {
     private func readServerProjects() {
         guard cloud, !stopped else { return }
         guard !serverProjectsRead.reading else { serverProjectsRead.again = true; return }
-        serverProjectsRead = (true, false)
+        serverProjectsRead.reading = true
+        serverProjectsRead.again = false
         let client = client
         Task {
             var read: [ServerProject]?? = nil
@@ -1428,10 +1431,13 @@ public actor SyncEngine {
 
     private func landServerProjects(_ read: [ServerProject]??) {
         let again = serverProjectsRead.again
-        serverProjectsRead = (false, false)
+        serverProjectsRead.reading = false
+        serverProjectsRead.again = false
         // News came while it was on its way: what it read may be older.
         if again { readServerProjects(); return }
-        guard let read, !stopped, read != serverProjects else { return }
+        guard let read, !stopped else { return }
+        serverProjectsRead.done = true
+        guard read != serverProjects else { return }
         serverProjects = read
         derive()
     }

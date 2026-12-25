@@ -960,6 +960,7 @@ actor ClusterServer: AgentTransport {
         func ok(_ text: String, status: Int = 200) -> HTTP1Response { HTTP1Response(status: status, headers: ["content-type": "application/json"], body: Data(text.utf8)) }
         func refuse(_ status: Int, _ code: String, _ error: String) -> HTTP1Response { ok(#"{"code":"\#(code)","error":"\#(error)"}"#, status: status) }
         let sent = body.flatMap { try? JSONValue.decode($0) }
+        if let answer = ClusterServerProjects.answer(method, path) { return answer }
         if ClusterShares.served, let answer = ClusterShares.answer(method, path) { return answer }
         if servesCalls, let answer = callsPreview(method, path) { return answer }
         if let answer = ClusterPresence.answer(method, path, sent: sent) { return answer }
@@ -1687,6 +1688,9 @@ final class ClusterHarness {
                     try? await Task.sleep(for: .seconds(1.5))
                     files.open("vault:\(parts[1])")
                 }
+            case let open? where open.hasPrefix("project:"):
+                // `-serverprojects -open project:<id>`: a server project's screen.
+                navigation.pushViewController(ServerProjectViewController(session: session, projectId: String(open.dropFirst("project:".count))), animated: false)
             case "drawer":
                 // The phone's drawer open over home, its places listed.
                 PhoneDrawer.of(navigation)?.open(animated: false)
