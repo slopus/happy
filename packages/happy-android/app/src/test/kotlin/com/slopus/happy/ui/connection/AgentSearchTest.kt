@@ -53,7 +53,7 @@ class AgentSearchTest {
             AgentFeedRow.Memory -> "Memory"
             AgentFeedRow.Files -> "Files"
             is AgentFeedRow.Widget -> row.widget.name
-            is AgentFeedRow.Split -> null
+            is AgentFeedRow.Split, is AgentFeedRow.TabFolder -> null
             is AgentFeedRow.Feed -> "Activity"
             is AgentFeedRow.Inbox -> "Inbox"
             is AgentFeedRow.Channel -> "#${row.name}"
