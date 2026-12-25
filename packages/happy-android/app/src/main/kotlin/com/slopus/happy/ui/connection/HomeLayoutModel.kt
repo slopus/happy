@@ -19,8 +19,9 @@ import com.slopus.happy.sidebar.SidebarWidgetKind
  * has not placed yet is drawn on top of the recents until it has. [places] are
  * home's own pages the layout has no item for (Plugins), drawn above it where
  * home lists places; [projects] (Happy Agent's) stay their own section
- * under the recents. A Happy Cloud server's project is a tab (`project:<id>`),
- * listed as tasks are.
+ * under the recents. A Happy Cloud server's [serverProjects] are tabs of the
+ * layout alone (`project:<id>`), drawn where the server placed them: none is
+ * listed on its own, and the old home has no row for one.
  */
 @Immutable
 data class HomeLayoutBlocks(
@@ -50,7 +51,11 @@ data class HomeLayoutBlocks(
     }
 
     companion object {
-        fun of(feed: AgentFeed, widgets: List<com.slopus.happy.widgets.Widget> = emptyList()): HomeLayoutBlocks {
+        fun of(
+            feed: AgentFeed,
+            widgets: List<com.slopus.happy.widgets.Widget> = emptyList(),
+            serverProjects: List<com.slopus.happy.serverprojects.ServerProject> = emptyList(),
+        ): HomeLayoutBlocks {
             val blocks = LinkedHashMap<String, MutableList<AgentFeedRow>>()
             val listed = ArrayList<String>()
             val places = ArrayList<AgentFeedRow>()
@@ -91,7 +96,6 @@ data class HomeLayoutBlocks(
                     is AgentFeedRow.OpenSpace -> start(SidebarItem.space(row.id), row, false)
                     is AgentFeedRow.Channel -> start(SidebarItem.channel(row.channelId), row, true)
                     is AgentFeedRow.DirectMessage -> start(SidebarItem.channel(row.channelId), row, true)
-                    is AgentFeedRow.ServerProject -> start(SidebarItem.project(row.id), row, true)
                     // A shared Space or automaton is its own entry (`space:`, `automaton:`), as iOS's.
                     is AgentFeedRow.Shared -> start(row.item.wire, row, true)
                     is AgentFeedRow.Conversation -> when {
@@ -108,6 +112,9 @@ data class HomeLayoutBlocks(
             }
             // Every live widget can stand in the layout (`widget:<id>`); none is listed on its own.
             for (widget in widgets) blocks.getOrPut(SidebarItem.widget(widget.id)) { mutableListOf(AgentFeedRow.Widget(widget)) }
+            for (project in serverProjects) {
+                blocks.getOrPut(SidebarItem.project(project.id)) { mutableListOf(AgentFeedRow.ServerProject(project.id, project.name, project.icon)) }
+            }
             return HomeLayoutBlocks(blocks, listed, places, projects)
         }
 
