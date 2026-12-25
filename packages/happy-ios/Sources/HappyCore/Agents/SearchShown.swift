@@ -23,6 +23,8 @@ extension Search {
         case message(agentId: String, messageId: String, title: String)
         /// A channel or DM; one the reader isn't in opens as its preview, to join.
         case channel(id: String, title: String)
+        /// A Happy Cloud server's project (`ServerProject`), its screen.
+        case serverProject(id: String, title: String)
     }
 
     /// One result of the computer's as its row shows it.
@@ -36,6 +38,8 @@ extension Search {
         /// The words a content match was found in, which a row the phone
         /// holds shows under its title too.
         public var snippet: String?
+        /// Its own face in place of the glyph: a project's avatar.
+        public var mark: Row.Mark?
     }
 
     /// What the phone holds to name a result the computer names only by ID.
@@ -52,9 +56,13 @@ extension Search {
         /// conversations are in no workspace, and whose message results
         /// name the message.
         public var v2: Bool
+        /// The server has projects on (`ServerProject.featureFlag`): its
+        /// `project` results are its projects, shown; off, they are passed over.
+        public var serverProjects: Bool
 
         public init(surfaces: [String: AgentWire.Surface] = [:], artifacts: [String: String] = [:], conversations: [String: String] = [:], timeZone: TimeZone = .current, locale: Locale = AppLocalization.locale,
-                    v2: Bool = false) {
+                    v2: Bool = false, serverProjects: Bool = false) {
+            self.serverProjects = serverProjects
             self.surfaces = surfaces
             self.artifacts = artifacts
             self.conversations = conversations
@@ -140,8 +148,9 @@ extension Search {
     }
 
     /// One thing the computer found, as the row that opens it here (desktop's
-    /// `remoteRow`); nil for what the phone has nowhere to open: a skill, a
-    /// project or a workspace, which have no screen on the phone, anything
+    /// `remoteRow`); nil for what the phone has nowhere to open: a skill,
+    /// Happy Agent's project or a workspace, which have no screen on the
+    /// phone (a Happy Cloud server's project has, while its flag is on), anything
     /// archived, a conversation, or a message of one, in no workspace, and
     /// a vault's file or folder, or a Surface, the phone doesn't show
     /// (`SurfaceKinds`). A document, a todo or an event opens its artifact.
@@ -236,6 +245,12 @@ extension Search {
             // A channel's name under its hash, as the sidebar draws it.
             shown = Shown(title: name, detail: joined([dm ? L.native_searchShown_directMessage : L.native_searchShown_channel, state]), glyph: dm ? "people-outline" : "hash",
                           opens: .channel(id: channelId, title: dm ? name : "# " + name))
+        case "project":
+            // Only a Happy Cloud server's, with projects on; Happy Agent's open nowhere here.
+            guard names.serverProjects, let id = result.id else { return nil }
+            let project = ServerProject(id: id, name: result.name ?? result.title ?? "", avatar: result.avatar, ownerUserId: result.ownerUserId)
+            let name = project.name.isEmpty ? L.native_serverProjects_untitled : project.name
+            shown = Shown(title: name, detail: L.native_serverProjects_untitled, glyph: "folder-outline", opens: .serverProject(id: id, title: name), mark: project.mark)
         case "agent":
             guard let agentId = result.agentId, result.archived != true, result.workspaceId != nil || names.v2 else { return nil }
             let title = result.title ?? ""

@@ -42,6 +42,8 @@ extension Search {
         switch result.type {
         case "task", "bot", "automaton": result.agentId.map { "agent:\($0)" } ?? result.key
         case "space": result.spaceId.map { "space:\($0)" } ?? result.key
+        // A Happy Cloud server's project, as its rows are keyed (`ServerProject.searchKey`).
+        case "project" where result.id != nil: ServerProject.searchKey(result.id!)
         default: result.key
         }
     }
@@ -53,6 +55,12 @@ extension Search {
         public var type: String
         public var key: String
         public var rank: Int
+        /// A Happy Cloud server's project's own ID, its avatar and owner
+        /// (`project`, `ServerProject`); Happy Agent's projects name theirs
+        /// `projectId`.
+        public var id: String?
+        public var avatar: AgentWire.Avatar?
+        public var ownerUserId: String?
         public var surfaceId: String?
         public var fileId: String?
         public var folderId: String?

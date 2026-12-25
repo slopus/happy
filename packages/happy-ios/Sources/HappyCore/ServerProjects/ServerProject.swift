@@ -47,6 +47,10 @@ public struct ServerProject: Equatable, Sendable, Identifiable, Decodable {
     /// The Projects section's heading.
     public static let headingId = "direct:serverProjects"
 
+    /// What search keys a project under, its tab's, its section row's and
+    /// the server's result alike, so they are found once.
+    public static func searchKey(_ id: String) -> String { "serverProject:" + id }
+
     /// The project a row opens, a tab's or the section's.
     public static func opened(_ row: Row) -> String? {
         row.targetKind == rowKind || row.targetKind == sectionKind ? row.targetId : nil

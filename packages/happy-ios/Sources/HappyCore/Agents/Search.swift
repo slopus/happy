@@ -131,6 +131,8 @@ public enum Search {
             if row.targetKind == "space", let id = row.targetId { return "space:\(id)" }
             // A channel is its own, wherever it is filed.
             if row.targetKind == MessagingRows.channelKind, let id = row.targetId { return "channel:\(id)" }
+            // A server project, its tab and its row in Projects as one.
+            if let id = ServerProject.opened(row) { return ServerProject.searchKey(id) }
             return row.id
         default:
             return nil
@@ -201,6 +203,8 @@ public enum Search {
                 candidate.detail = agentKindLabel(row.targetKind == "agent" ? "chat" : row.targetKind)
             case "space", "openSpace":
                 candidate.detail = L.native_search_space
+            case ServerProject.rowKind, ServerProject.sectionKind:
+                candidate.detail = L.native_serverProjects_untitled
             case let kind? where row.kind == .space && goToKinds.contains(kind):
                 // Among equal names, a place to go comes first.
                 candidate.tier = -1

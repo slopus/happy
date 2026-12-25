@@ -7,7 +7,9 @@ import HappyWire
 /// the `projects` flag on in `GET /v0/config`, and three projects, one in
 /// a picture, one in an emoji and one with none, as happy-cluster lists
 /// them. `-open project:<id>` opens one's screen; `-moveproject <id>`
-/// moves one up in the Projects section.
+/// moves one up in the Projects section. Search is served (`POST
+/// /v0/search`): the projects whose names hold the query, as `project`
+/// results; `-find <query>` types it into home's search.
 enum ClusterServerProjects {
     static let served = ProcessInfo.processInfo.arguments.contains("-serverprojects")
     static let now = 1_798_000_000_000.0
@@ -21,9 +23,21 @@ enum ClusterServerProjects {
         """#
     }
 
-    static func answer(_ method: String, _ path: String) -> HTTP1Response? {
-        guard served, method == "GET" else { return nil }
+    static func answer(_ method: String, _ path: String, sent: JSONValue? = nil) -> HTTP1Response? {
+        guard served else { return nil }
         func ok(_ text: String) -> HTTP1Response { HTTP1Response(status: 200, headers: ["content-type": "application/json"], body: Data(text.utf8)) }
+        if method == "POST", path == "/v0/search" {
+            let asked = sent?["q"]?.stringValue?.lowercased() ?? ""
+            let all = (try? JSONValue.decode(Data(projects.utf8)))?["projects"]?.arrayValue ?? []
+            let found = all.filter { !asked.isEmpty && ($0["name"]?.stringValue?.lowercased().contains(asked) ?? false) }.enumerated().map { index, project -> JSONValue in
+                .object(["type": .string("project"), "key": .string("project:" + (project["id"]?.stringValue ?? "")), "rank": .number(Double(index + 1)),
+                         "id": project["id"] ?? .null, "name": project["name"] ?? .null, "avatar": project["avatar"] ?? .null,
+                         "ownerUserId": project["ownerUserId"] ?? .null, "match": .string("name")])
+            }
+            guard let body = try? JSONEncoder().encode(JSONValue.object(["results": .array(found), "truncated": .bool(false), "partial": .bool(false)])) else { return nil }
+            return HTTP1Response(status: 200, headers: ["content-type": "application/json"], body: body)
+        }
+        guard method == "GET" else { return nil }
         let path = path.split(separator: "?").first.map(String.init) ?? path
         switch path {
         case "/v0/config": return ok(#"{"config":{},"featureFlags":["projects"]}"#)

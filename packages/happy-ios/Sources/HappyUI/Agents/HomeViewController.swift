@@ -590,7 +590,8 @@ final class HomeViewController: UIViewController {
                 var row: Row
                 switch found {
                 case .row(let held):
-                    row = Row(id: id, nodeId: id, kind: .result, label: held.label, mark: .glyph(Self.glyph(held)))
+                    // A project wears its own avatar, as its tab does.
+                    row = Row(id: id, nodeId: id, kind: .result, label: held.label, mark: ServerProject.opened(held) != nil ? held.mark : .glyph(Self.glyph(held)))
                     row.isPlaceholder = held.isPlaceholder
                     runs[id] = { [weak self] in self?.open(held) }
                 case .surface(let surface):
@@ -613,7 +614,7 @@ final class HomeViewController: UIViewController {
                 rows.append(row)
             } else if let index = one.remote {
                 let shown = remote[index].shown
-                var row = Row(id: id, nodeId: id, kind: .result, label: shown.title, mark: .glyph(shown.glyph))
+                var row = Row(id: id, nodeId: id, kind: .result, label: shown.title, mark: shown.mark ?? .glyph(shown.glyph))
                 row.detail = shown.detail
                 rows.append(row)
                 runs[id] = { [weak self] in self?.open(shown.opens, row: id) }
@@ -669,7 +670,8 @@ final class HomeViewController: UIViewController {
         for row in snapshot.allRows where row.targetKind != "surface" {
             if let agentId = row.agentId, conversations[agentId] == nil { conversations[agentId] = row.label }
         }
-        return HappyCore.Search.Names(surfaces: named, artifacts: titles, conversations: conversations, v2: session?.home.serves("searchV2") == true)
+        return HappyCore.Search.Names(surfaces: named, artifacts: titles, conversations: conversations, v2: session?.home.serves("searchV2") == true,
+                                      serverProjects: session?.home.serverProjects != nil)
     }
 
     /// A sidebar row's glyph among the results, as the computer's result
@@ -702,6 +704,8 @@ final class HomeViewController: UIViewController {
             show(ChatViewController(session: session, agentId: agentId, title: title, spaceId: nil, intro: nil, focusing: messageId), for: row)
         case .channel(let id, let title):
             show(ChannelViewController(session: session, channelId: id, title: title), for: row)
+        case .serverProject(let id, let title):
+            show(ServerProjectViewController(session: session, projectId: id, title: title), for: row)
         case .surface(let id, let type, let name):
             openSurface(AgentWire.Surface(id: id, type: type, name: name), row: row)
         case .space(let id, let preview, let title):
