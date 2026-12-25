@@ -1495,7 +1495,7 @@ final class ClusterHarness {
     private func artTiming(session: Session, navigation: UINavigationController) async {
         try? await Task.sleep(for: .seconds(3))
         for round in 0..<5 {
-            let chat = NewWork.chat(session, task: NewTask(client: session.client))
+            let chat = await NewWork.chat(session, task: NewTask(client: session.client))
             chat.focusesOnOpen = false
             let start = CACurrentMediaTime()
             var last = start, longest = 0.0
@@ -1904,10 +1904,18 @@ final class ClusterHarness {
                 // `-newtab thread|channel|dm`: the New Tab page's Start, as this device remembers it.
                 if let start = value("-newtab", in: arguments).flatMap(NewTab.Start.init(rawValue:)) { NewTab.saveStart(start) }
                 // New work on a server whose bots its admin bot makes: a task, no Task | Bot.
-                let chat = NewWork.chat(session, task: NewTask(client: session.client))
+                let task = NewTask(client: session.client)
+                // `-draft <words>`: words kept from before wait in its composer.
+                if let words = value("-draft", in: arguments) {
+                    await session.drafts.keep(task.agentId, Draft(text: words, updatedAt: Date().timeIntervalSince1970 * 1000, synced: true))
+                }
+                let chat = await NewWork.chat(session, task: task)
                 // `-nokeyboard`: as it stands once the keyboard went down.
                 if arguments.contains("-nokeyboard") { chat.focusesOnOpen = false }
-                navigation.pushViewController(chat, animated: false)
+                // `-push`: pushed from home as the app does, once home has settled.
+                let pushes = arguments.contains("-push")
+                if pushes { try? await Task.sleep(for: .seconds(4)) }
+                navigation.pushViewController(chat, animated: pushes)
                 // `-expand`: home cards' stack tapped open; `-start`, the first card's action tapped.
                 if arguments.contains("-expand") || arguments.contains("-start") {
                     try? await Task.sleep(for: .seconds(1.5))

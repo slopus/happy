@@ -219,7 +219,7 @@ final class MentionsHarness {
                 return
             }
             let chat = value("-open") == "new"
-                ? NewWork.chat(session, task: NewTask(client: session.client))
+                ? await NewWork.chat(session, task: NewTask(client: session.client))
                 : ChatViewController(session: session, agentId: "launch-agent", title: "Plan the launch", spaceId: "launch", intro: nil)
             navigation.pushViewController(chat, animated: false)
             try? await Task.sleep(for: .seconds(1))

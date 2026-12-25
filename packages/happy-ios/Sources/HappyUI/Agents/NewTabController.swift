@@ -15,7 +15,7 @@ final class NewTabController {
     private let session: Session
     private weak var host: UIViewController?
     private(set) var start: NewTab.Start
-    private var messaging = MessagingLibrary.State()
+    private var messaging: MessagingLibrary.State
     private var people: [(id: String, name: String)] = []
     private var peopleRead = false
     private var query = ""
@@ -40,6 +40,8 @@ final class NewTabController {
         self.session = session
         self.host = host
         start = NewTab.savedStart()
+        // As it is known now, so the first frame is the page as it stays.
+        messaging = session.engine.messaging.latest
         view.start = start
         view.onStart = { [weak self] start in self?.pick(start) }
         view.onPlace = { [weak self] place in self?.go(place) }
@@ -70,7 +72,9 @@ final class NewTabController {
     private var messages: Bool { messaging.loaded && messaging.available }
 
     private func showAvailable() {
-        view.startsAvailable = messages ? Set(NewTab.Start.allCases) : [.thread]
+        // Not read yet, the Start remembered stands: the page opens on it
+        // rather than on Thread and then again on it.
+        view.startsAvailable = messages ? Set(NewTab.Start.allCases) : messaging.loaded ? [.thread] : [.thread, start]
         var places: Set<NewTabView.Place> = []
         if session.snapshot.references.servesSpaces { places.insert(.spaces) }
         let kinds = Set(session.home.allRows.compactMap(\.targetKind))

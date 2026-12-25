@@ -325,7 +325,7 @@ final class ClientToolScreens: ClientToolHost {
         }
         let task = await session.store.newTask(drafts: session.drafts)
         try Task.checkCancellation()
-        return try await show(NewWork.chat(session, task: task, prefill: prefill), in: shell, prefill: prefill)
+        return try await show(await NewWork.chat(session, task: task, prefill: prefill), in: shell, prefill: prefill)
     }
 
     func open(page: URL) async throws {

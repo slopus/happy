@@ -44,6 +44,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     var focusesOnOpen = true
     /// Opened on the "+" sheet: the first thing added brings the keyboard up, once.
     var focusesAfterPick = false
+    /// What this phone kept of new work's draft (`NewWork`): in the composer
+    /// before the first layout. The conversation's own, the same or newer,
+    /// takes over once it is read.
+    var openingDraft: Draft?
     /// The keyboard new work opens with, not yet asked for.
     private var focusPending = false
     /// The ask a screen opened this conversation with (Settings' rename
@@ -538,6 +542,12 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             homeCardsView.onExpand = { [weak self] expanded in if expanded { self?.view.endEditing(true) } }
             view.addSubview(homeCardsView)
             homeCardsWatch = session.homeCards.watch { [weak self] cards in self?.showHomeCards(cards) }
+        }
+        if let openingDraft, !openingDraft.text.isEmpty {
+            // The conversation's first snapshots, from before its draft is
+            // read, don't empty it.
+            lastDraftEdit = openingDraft.updatedAt
+            showDraft(openingDraft.text)
         }
         if newWorkPanel != nil { setUpNewTab() }
         followDeletion()
@@ -1768,14 +1778,15 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         Task { @MainActor in
             defer { composing = false }
             let task = await store.newTask(drafts: session.drafts)
+            let chat = task === newTask ? nil : await NewWork.chat(session, task: task)
             guard self.navigationController?.topViewController === self else { return }
             Haptics.play(.newWork)
-            if task === newTask {
+            guard let chat else {
                 card.focus()
                 return
             }
             // New work opens with the keyboard down (`NewWork`).
-            ComposeNavigation.replace(self, with: NewWork.chat(session, task: task), keyboard: false)
+            ComposeNavigation.replace(self, with: chat, keyboard: false)
         }
     }
 

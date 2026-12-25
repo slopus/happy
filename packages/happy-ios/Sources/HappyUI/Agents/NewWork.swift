@@ -21,10 +21,13 @@ protocol NavigationTransitionProviding: AnyObject {
 enum NewWork {
     /// `prefill` is an ask typed in for the person, unsent (`ChatPrefill`);
     /// `saying`, words said into home's microphone, sent as it opens.
-    static func chat(_ session: Session, task: NewTask, library: Bool = false, prefill: ChatPrefill? = nil, saying: String? = nil) -> ChatViewController {
+    /// Words kept from when it was last open are read first, so its first
+    /// frame has them and nothing on it moves for them.
+    static func chat(_ session: Session, task: NewTask, library: Bool = false, prefill: ChatPrefill? = nil, saying: String? = nil) async -> ChatViewController {
         let chat = ChatViewController(session: session, agentId: task.agentId, title: Strings.untitled, spaceId: nil, intro: nil, newTask: task, prefill: prefill, saying: saying)
         chat.focusesOnOpen = !library && saying == nil && prefill != nil
         chat.focusesAfterPick = library
+        chat.openingDraft = await session.drafts.draft(task.agentId)
         return chat
     }
 }

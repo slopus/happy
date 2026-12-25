@@ -52,11 +52,11 @@ enum ChiefOfStaffAsk {
         let store = session.store
         Task { @MainActor in
             defer { opening = false }
-            let task = await store.newTask(drafts: session.drafts)
+            let chat = await NewWork.chat(session, task: store.newTask(drafts: session.drafts), prefill: ask)
             // Gone from the screen meanwhile: nothing is pushed over another.
             guard navigation.topViewController === controller else { return }
             Haptics.play(.newWork)
-            navigation.pushViewController(NewWork.chat(session, task: task, prefill: ask), animated: true)
+            navigation.pushViewController(chat, animated: true)
         }
     }
 

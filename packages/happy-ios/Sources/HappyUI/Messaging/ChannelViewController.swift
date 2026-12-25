@@ -616,10 +616,10 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         let (store, session) = (session.store, session)
         Task { @MainActor in
             defer { composing = false }
-            let task = await store.newTask(drafts: session.drafts)
+            let chat = await NewWork.chat(session, task: store.newTask(drafts: session.drafts))
             guard self.navigationController?.topViewController === self else { return }
             Haptics.play(.newWork)
-            ComposeNavigation.replace(self, with: NewWork.chat(session, task: task), keyboard: false)
+            ComposeNavigation.replace(self, with: chat, keyboard: false)
         }
     }
 

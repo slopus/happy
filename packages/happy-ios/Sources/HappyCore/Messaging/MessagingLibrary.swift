@@ -97,10 +97,22 @@ public actor MessagingLibrary {
     /// Who the person is: their own messages aren't unread.
     public private(set) var me: String?
     private nonisolated let feeds = FeedRegistry()
+    private nonisolated let published = Published()
     private var queuedChannels: Set<String> = []
     private var queueSave: Task<Void, Never>?
     private var online = false
     private var keptRead = false
+
+    /// The state as listeners last had it, for `latest`.
+    private final class Published: @unchecked Sendable {
+        private let lock = NSLock()
+        private var state = State()
+
+        var value: State {
+            get { lock.withLock { state } }
+            set { lock.withLock { state = newValue } }
+        }
+    }
 
     /// A screen can get the account's one feed per channel synchronously;
     /// every read, write, and observation of its content is on the feed actor.
@@ -129,6 +141,10 @@ public actor MessagingLibrary {
 
     public var routesForScreens: any MessagingRoutes { routes }
 
+    /// The state last published, read without waiting: what a screen shows
+    /// on its first frame, before `states()` first answers it.
+    public nonisolated var latest: State { published.value }
+
     public func states() -> AsyncStream<State> {
         let id = UUID()
         let (stream, continuation) = AsyncStream.makeStream(of: State.self, bufferingPolicy: .bufferingNewest(1))
@@ -143,6 +159,7 @@ public actor MessagingLibrary {
     private func unlisten(_ id: UUID) { listeners[id] = nil }
 
     private func publish() {
+        published.value = state
         for listener in listeners.values { listener.yield(state) }
     }
 

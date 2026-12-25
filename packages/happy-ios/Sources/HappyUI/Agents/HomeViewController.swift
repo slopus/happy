@@ -969,7 +969,7 @@ final class HomeViewController: UIViewController {
             defer { opening = false }
             let chat: ChatViewController
             if let task = await session.store.newTask(openingDraft: taskId) {
-                chat = NewWork.chat(session, task: task)
+                chat = await NewWork.chat(session, task: task)
             } else {
                 chat = ChatViewController(session: session, agentId: agentId, title: row.label, spaceId: row.spaceId, intro: nil)
             }
@@ -1364,11 +1364,10 @@ final class HomeViewController: UIViewController {
         let store = session.store
         Task { @MainActor in
             defer { opening = false }
-            let task = await store.newTask(drafts: session.drafts)
+            let chat = await NewWork.chat(session, task: store.newTask(drafts: session.drafts), library: library, prefill: draft.map { ChatPrefill(prefix: $0) }, saying: saying)
             // Gone from the screen meanwhile: nothing is pushed over another.
             guard navigationController?.topViewController === parent || navigationController?.topViewController === self else { return }
             Haptics.play(.newWork)
-            let chat = NewWork.chat(session, task: task, library: library, prefill: draft.map { ChatPrefill(prefix: $0) }, saying: saying)
             guard let navigation = navigationController else { return }
             if draft != nil {
                 // The words to finish: the keyboard first, then the push in
@@ -1401,11 +1400,11 @@ final class HomeViewController: UIViewController {
             let accepted = await conversation.send(text: words)
             // Waits for the message to be handed to the computer, and saves.
             await conversation.stop()
-            let made = await task.isMade
-            guard !made, let self,
-                  navigationController?.topViewController === parent || navigationController?.topViewController === self else { return }
+            guard !(await task.isMade), let session = self?.session else { return }
             // Not saved: the words come back typed in, to send again.
-            let chat = NewWork.chat(session, task: task, prefill: accepted ? nil : ChatPrefill(prefix: words))
+            let chat = await NewWork.chat(session, task: task, prefill: accepted ? nil : ChatPrefill(prefix: words))
+            guard let self,
+                  navigationController?.topViewController === parent || navigationController?.topViewController === self else { return }
             navigationController?.pushViewController(chat, animated: true)
         }
     }
