@@ -32,14 +32,20 @@ enum HomeEvent {
         switch type {
         case "task.created":
             guard var task = decode(DesktopSnapshot.Owner.self, payload["task"]) else { return .reread }
-            // Left out of the event, which every member gets: the daemon's
-            // rule as far as the phone can tell it, a team's owner's own
-            // right to it left to the next read.
-            if task.canArchive == nil {
-                let me = desktop.profile?.userId
-                task.canArchive = me == nil || task.ownerUserId == me
-            }
-            if let index = tasks.firstIndex(where: { $0.id == task.id }) { tasks[index] = task } else { tasks.append(task) }
+            // Left out of the event, which every member gets: what the daemon
+            // last said of a task held already (a draft is announced again as
+            // its first message publishes it), else its rules as far as the
+            // phone can tell them. The person's own task is theirs to archive,
+            // rename and picture; a team's owner's own right to archive it,
+            // and whether another member's may be edited, are left to the
+            // next read.
+            let index = tasks.firstIndex { $0.id == task.id }
+            let held = index.map { tasks[$0] }
+            let me = desktop.profile?.userId
+            let mine = me == nil || task.ownerUserId == me
+            task.canArchive = task.canArchive ?? held?.canArchive ?? mine
+            task.canEdit = task.canEdit ?? held?.canEdit ?? (mine ? true : nil)
+            if let index { tasks[index] = task } else { tasks.append(task) }
         case "task.updated":
             guard let id = payload["taskId"]?.stringValue, let changes = payload["changes"]?.objectValue,
                   changes.keys.allSatisfy(ownFields.contains),
