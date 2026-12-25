@@ -6,6 +6,7 @@
 <resources>
     <string name="credits_spent">I crediti Happy del tuo team sono esauriti. Aggiungi credito per continuare.</string>
     <string name="credits_spent_member">I crediti Happy del tuo team sono esauriti. Chiedi a una persona titolare del server di aggiungere credito.</string>
+    <string name="credits_capped">Il team ha raggiunto il limite di spesa mensile. Un owner può aumentarlo in Happy Desktop.</string>
     <string name="credits_added">Il credito è stato aggiunto. Riprova per continuare.</string>
     <string name="credits_pending">Stripe non ha ancora confermato il pagamento, quindi non è stato aggiunto alcun credito. Questa pagina andrà avanti da sola appena arriverà la conferma.</string>
     <string name="credits_payment_ended">Il pagamento non è andato a buon fine, quindi non è stato aggiunto alcun credito. Puoi riprovare.</string>

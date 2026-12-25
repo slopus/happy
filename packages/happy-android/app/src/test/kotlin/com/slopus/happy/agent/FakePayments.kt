@@ -15,6 +15,8 @@ class FakePayments(private val card: Boolean = true) : Transport {
     val tops = CopyOnWriteArrayList<Top>()
     @Volatile var available = 0L
     @Volatile var enabled = true
+    /** What the monthly cap leaves; null for no cap. */
+    @Volatile var capLeft: Long? = null
     /** Every payments route refuses with this status and code. */
     @Volatile var refusal: Pair<Int, String>? = null
 
@@ -31,7 +33,7 @@ class FakePayments(private val card: Boolean = true) : Transport {
 
     private fun account() = """{"enabled":$enabled,"mode":"test","currency":"usd",
         "paymentMethod":${if (card) """{"type":"card","brand":"visa","last4":"4242","expMonth":12,"expYear":2030}""" else "null"},
-        "balance":${money(available)},"held":${money(0)},"available":${money(available)},"spentThisPeriod":${money(500)},"cap":null,
+        "balance":${money(available)},"held":${money(0)},"available":${money(available)},"spentThisPeriod":${money(500)},"cap":${capLeft?.let { """{"limit":${money(20_000)},"period":"month","remaining":${money(it)},"resetsAt":1798761600000}""" }},
         "standing":{"hasPaymentMethod":$card,"paidUp":true,"hasCredit":${available > 0}},
         "pendingTopUps":[${tops.filter { it.state == "open" }.joinToString { """{"id":"${it.id}","amount":${money(it.minor)},"createdAt":$OPENED}""" }}],"updatedAt":1}"""
 

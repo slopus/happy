@@ -629,7 +629,13 @@ win:
   `FailureRow`) says the team's Happy credits ran out. With
   `payments.manage` its main action is Add credit, Retry beside it; without
   it, it says to ask a server owner and has Retry only; while the
-  permissions are unknown, Retry only and nobody is sent away. Add credit
+  permissions are unknown, Retry only and nobody is sent away. **The monthly
+  spending cap comes first**: the server fails a turn alike for no credit and
+  for the cap, so while such a failure waits `rememberCapReached`
+  (`SpendingCap.kt`) reads `GET /v0/payments` for whoever has
+  `payments.manage`, and a cap with nothing remaining says so in place of the
+  run-out words, with Retry only, whatever the balance (paying would leave
+  the team blocked). Unread or refused, the card is as without a cap. Add credit
   opens `TopUpRoute` (`ui/gates/TopUpPage.kt`) over `CreditTopUp`
   (`agent/CreditTopUp.kt`), which needs no onboarding driver and no open
   gate: it draws onboarding's `CreditStep` and pays through the same

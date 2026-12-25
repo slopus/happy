@@ -190,6 +190,8 @@ class SpentCredits(
     val access: Access,
     /** When the server last added credit from this phone, by its own clock: a turn that failed before then only needs Retry. */
     val addedAt: Long = 0,
+    /** The team's monthly spending cap has nothing left ([rememberCapReached]): the server fails a turn alike for it, and credit wouldn't help. */
+    val capped: Boolean = false,
     /** Opens Add credit ([com.slopus.happy.ui.gates.TopUpRoute]). */
     val onAdd: () -> Unit,
 ) {
@@ -1388,13 +1390,15 @@ private fun FailureDetails(request: com.slopus.happy.conversation.FailureRequest
  * team's Happy credits ran out, Add credit is its button (a 32 pill in a 48
  * target) with Retry beside it for a reader who may pay; anyone else is told
  * whom to ask. Once credit was added since, the card says so and Retry is
- * its button.
+ * its button. A monthly cap reached comes before all of that: it says so,
+ * with Retry only.
  */
 @Composable
 private fun FailureRow(row: ConversationRow.Failure, actions: ConversationRowActions, modifier: Modifier) {
     val colors = HappyTheme.colors
     val credits = actions.credits?.takeIf { row.reason == FailureReason.CreditsSpent && !row.resolved }
-    val added = credits != null && row.createdAt < credits.addedAt
+    val capped = credits?.capped == true
+    val added = credits != null && !capped && row.createdAt < credits.addedAt
     val retry = {
         Analytics.record(AnalyticsEvent.ChatFailureActionClicked(FailureKind.of(row.kind), FailureAction.Retry))
         actions.onRetryFailure(row.messageId)
@@ -1414,6 +1418,7 @@ private fun FailureRow(row: ConversationRow.Failure, actions: ConversationRowAct
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(if (added) Ionicon.CheckmarkCircleOutline else Ionicon.AlertCircleOutline, 18.dp, if (added) colors.text else colors.textDestructive)
             val words = when {
+                capped -> stringResource(R.string.credits_capped)
                 added -> stringResource(R.string.credits_added)
                 credits?.access == SpentCredits.Access.Denied -> stringResource(R.string.credits_spent_member)
                 else -> failureText(row.reason)
@@ -1424,7 +1429,7 @@ private fun FailureRow(row: ConversationRow.Failure, actions: ConversationRowAct
         when {
             row.resolved -> Text(stringResource(R.string.conversation_failure_resolved), style = ConversationRowSpec.label, color = colors.textSecondary)
             added -> CardButton(stringResource(R.string.common_retry), ConversationRowTags.FAILURE_RETRY, retry)
-            credits?.access == SpentCredits.Access.Allowed -> FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            credits?.access == SpentCredits.Access.Allowed && !capped -> FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 CardButton(stringResource(R.string.cloud_chat_step_credit_primary), ConversationRowTags.FAILURE_ADD_CREDIT, credits.onAdd)
                 RetryLink(retry, Modifier.minimumInteractiveComponentSize())
             }

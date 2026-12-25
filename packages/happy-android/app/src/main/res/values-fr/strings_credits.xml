@@ -6,6 +6,7 @@
 <resources>
     <string name="credits_spent">Les crédits Happy de votre équipe sont épuisés. Ajoutez du crédit pour continuer.</string>
     <string name="credits_spent_member">Les crédits Happy de votre équipe sont épuisés. Demandez à une personne propriétaire du serveur d’ajouter du crédit.</string>
+    <string name="credits_capped">L’équipe a atteint son plafond de dépenses mensuel. Un propriétaire peut l’augmenter dans Happy Desktop.</string>
     <string name="credits_added">Du crédit a été ajouté. Réessayez pour continuer.</string>
     <string name="credits_pending">Stripe n’a pas encore confirmé votre paiement : aucun crédit n’a été ajouté pour l’instant. Cette page avancera d’elle-même dès la confirmation.</string>
     <string name="credits_payment_ended">Le paiement n’a pas abouti : aucun crédit n’a été ajouté. Vous pouvez réessayer.</string>

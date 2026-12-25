@@ -6,6 +6,7 @@
 <resources>
     <string name="credits_spent">Se agotaron los créditos de Happy de tu equipo. Añade crédito para continuar.</string>
     <string name="credits_spent_member">Se agotaron los créditos de Happy de tu equipo. Pide a alguien con el rol de titular del servidor que añada crédito.</string>
+    <string name="credits_capped">El equipo ha alcanzado su límite de gasto mensual. Un propietario puede aumentarlo en Happy Desktop.</string>
     <string name="credits_added">Se añadió crédito. Reintenta para continuar.</string>
     <string name="credits_pending">Stripe aún no ha confirmado tu pago, así que todavía no se ha añadido crédito. Esta página avanzará sola cuando lo confirme.</string>
     <string name="credits_payment_ended">El pago no se completó, así que no se añadió crédito. Puedes intentarlo de nuevo.</string>

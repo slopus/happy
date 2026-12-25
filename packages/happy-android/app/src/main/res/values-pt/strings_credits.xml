@@ -6,6 +6,7 @@
 <resources>
     <string name="credits_spent">Os créditos Happy da sua equipe acabaram. Adicione crédito para continuar.</string>
     <string name="credits_spent_member">Os créditos Happy da sua equipe acabaram. Peça a uma pessoa proprietária do servidor para adicionar crédito.</string>
+    <string name="credits_capped">A equipe atingiu o limite mensal de gastos. Um proprietário pode aumentá-lo no Happy Desktop.</string>
     <string name="credits_added">O crédito foi adicionado. Tente novamente para continuar.</string>
     <string name="credits_pending">O Stripe ainda não confirmou seu pagamento, então nenhum crédito foi adicionado. Esta página avança sozinha quando ele confirmar.</string>
     <string name="credits_payment_ended">O pagamento não foi concluído, então nenhum crédito foi adicionado. Você pode tentar novamente.</string>

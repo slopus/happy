@@ -647,8 +647,10 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
     val roleCanSend = permissions.allows(Permission.CONTENT_WRITE)
     // Who can pay when a turn fails because the team's Happy credits ran out, and what was paid since.
     val creditAddedAt by session.creditAddedAt.collectAsStateWithLifecycle()
-    val credits = remember(permissions, creditAddedAt, nav) {
-        SpentCredits(SpentCredits.Access.of(permissions), creditAddedAt) { nav.navigate(TopUpRoute(route.connectionId)) { launchSingleTop = true } }
+    val access = SpentCredits.Access.of(permissions)
+    val capped = rememberCapReached(session.client, session.events, if (access == SpentCredits.Access.Allowed) spentFailure(state.rows) else null)
+    val credits = remember(access, creditAddedAt, capped, nav) {
+        SpentCredits(access, creditAddedAt, capped) { nav.navigate(TopUpRoute(route.connectionId)) { launchSingleTop = true } }
     }
     // Whom "@" can mention: the bootstrap's teammates (Happy Agent in team mode, Happy Cloud), kept offline.
     val people by remember(session) { session.team.users.map { it.values.toList() } }.collectAsStateWithLifecycle(session.team.users.value.values.toList())

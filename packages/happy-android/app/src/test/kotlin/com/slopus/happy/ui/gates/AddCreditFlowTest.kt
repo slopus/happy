@@ -144,4 +144,54 @@ class AddCreditFlowTest {
         assertTrue("nothing asked of payments", payments.calls.isEmpty())
         shot("chat-member")
     }
+
+    private val cap = "The team has reached its monthly spending cap. An owner can raise it in Happy Desktop."
+    private val spent = "Your team’s Happy credits have run out. Add credit to keep going."
+
+    private fun theCapIsSaid() {
+        openTheTask()
+        waitFor("the cap") { shows(cap) }
+        assertTrue(!shows(spent))
+        assertTrue(!exists(ConversationRowTags.FAILURE_ADD_CREDIT))
+        assertTrue(exists(ConversationRowTags.FAILURE_RETRY))
+    }
+
+    /** The account read, then the card settled on what it said. */
+    private fun creditIsOffered() {
+        openTheTask()
+        waitFor("the account read") { payments.count("GET /v0/payments") > 0 && exists(ConversationRowTags.FAILURE_ADD_CREDIT) }
+        repeat(10) { rule.waitForIdle(); Thread.sleep(30) }
+        assertTrue(shows(spent))
+        assertTrue(!shows(cap))
+        assertTrue(exists(ConversationRowTags.FAILURE_ADD_CREDIT))
+    }
+
+    @Test fun aReachedCapWithCreditLeftOffersNoCredit() {
+        payments.available = 1240
+        payments.capLeft = 0
+        theCapIsSaid()
+        shot("chat-capped")
+        rule.onNodeWithTag(ConversationRowTags.FAILURE_RETRY).performClick()
+        waitFor("the retry") { retried.isNotEmpty() }
+    }
+
+    /** Paying would leave the team blocked by its cap still. */
+    @Test fun creditAndCapBothExhaustedSaysTheCap() {
+        payments.available = 0
+        payments.capLeft = 0
+        theCapIsSaid()
+    }
+
+    @Test fun aCapWithRoomLeftOffersCredit() {
+        payments.capLeft = 1
+        creditIsOffered()
+    }
+
+    @Test fun noCapOffersCredit() = creditIsOffered()
+
+    @Test fun anAccountThatCannotBeReadOffersCreditAsBefore() {
+        payments.capLeft = 0
+        payments.refusal = 500 to "internal"
+        creditIsOffered()
+    }
 }

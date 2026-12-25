@@ -40,10 +40,10 @@ class SpentCreditsCardTest {
     private val asked = mutableListOf<String>()
     private val spent = ConversationRow.Failure("f1:failure", "f1", FailureReason.CreditsSpent, retryable = true, resolved = false, kind = "usage_limit", createdAt = 1_000)
 
-    private fun show(row: ConversationRow.Failure = spent, access: Access? = Access.Allowed, addedAt: Long = 0) = rule.setHappyContent {
+    private fun show(row: ConversationRow.Failure = spent, access: Access? = Access.Allowed, addedAt: Long = 0, capped: Boolean = false) = rule.setHappyContent {
         val actions = ConversationRowActions(
             legacy = MessageCallbacks(), onRetryFailure = { asked += "retry $it" }, loadMedia = { ByteArray(0) },
-            credits = access?.let { SpentCredits(it, addedAt) { asked += "add" } },
+            credits = access?.let { SpentCredits(it, addedAt, capped) { asked += "add" } },
         )
         Column { ConversationRowView(row, userMessageBubblePalette(null, false), actions) }
     }
@@ -93,6 +93,31 @@ class SpentCreditsCardTest {
         rule.onNodeWithTag(ConversationRowTags.FAILURE_RETRY).performClick()
         assertEquals(listOf("retry f1"), asked)
         shot("card-credit-added")
+    }
+
+    /** Credit wouldn't help: not even just after some was added. */
+    @Test fun aReachedCapOffersNoCreditAndKeepsRetry() {
+        show(capped = true, addedAt = 2_000)
+        rule.onNodeWithText("The team has reached its monthly spending cap. An owner can raise it in Happy Desktop.").assertIsDisplayed()
+        rule.onNodeWithText("run out", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Credit was added", substring = true).assertDoesNotExist()
+        noAddCredit()
+        rule.onNodeWithTag(ConversationRowTags.FAILURE_RETRY).performClick()
+        assertEquals(listOf("retry f1"), asked)
+        shot("card-capped")
+    }
+
+    @Test fun anOrdinaryUsageLimitKnowsNoCap() {
+        show(spent.copy(reason = FailureReason.UsageLimit("Claude")), capped = true)
+        rule.onNodeWithText("Claude usage limit reached.").assertIsDisplayed()
+        rule.onNodeWithTag(ConversationRowTags.FAILURE_RETRY).assertIsDisplayed()
+    }
+
+    @Test fun theNewestUnresolvedSpentFailureIsTheOneFollowed() {
+        val later = spent.copy(messageId = "f2", createdAt = 2_000)
+        assertEquals("f2", spentFailure(listOf(spent, later)))
+        assertEquals("f1", spentFailure(listOf(spent, later.copy(resolved = true))))
+        assertEquals(null, spentFailure(listOf(spent.copy(reason = FailureReason.UsageLimit("Claude")))))
     }
 
     /** Out again after that credit: the newer failure asks for more. */

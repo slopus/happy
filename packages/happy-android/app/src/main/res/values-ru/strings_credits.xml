@@ -6,6 +6,7 @@
 <resources>
     <string name="credits_spent">На балансе Happy вашей команды закончились средства. Пополните баланс, чтобы продолжить.</string>
     <string name="credits_spent_member">На балансе Happy вашей команды закончились средства. Попросите владельца сервера пополнить баланс.</string>
+    <string name="credits_capped">Команда достигла ежемесячного лимита расходов. Владелец может увеличить его в Happy Desktop.</string>
     <string name="credits_added">Баланс пополнен. Повторите попытку, чтобы продолжить.</string>
     <string name="credits_pending">Stripe ещё не подтвердил платёж, поэтому баланс пока не пополнен. Страница продолжит сама, когда подтверждение придёт.</string>
     <string name="credits_payment_ended">Платёж не прошёл, баланс не пополнен. Можно попробовать ещё раз.</string>

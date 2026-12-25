@@ -100,6 +100,9 @@ data class PaymentsAccount(
 
     val testMode: Boolean get() = mode == "test"
 
+    /** The month's cap stops the team's spending whatever credit it has, so more credit wouldn't help. */
+    val capReached: Boolean get() = cap != null && cap.remaining.minor <= 0
+
     /** What the pending top-ups come to; zero with none. */
     val pending: Money get() = Money(pendingTopUps.sumOf { it.amount.minor }, currency)
 

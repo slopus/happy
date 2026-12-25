@@ -6,6 +6,7 @@
 <resources>
     <string name="credits_spent">Das Happy-Guthaben deines Teams ist aufgebraucht. Lade Guthaben auf, um weiterzumachen.</string>
     <string name="credits_spent_member">Das Happy-Guthaben deines Teams ist aufgebraucht. Bitte eine Person mit Owner-Rolle auf diesem Server, Guthaben aufzuladen.</string>
+    <string name="credits_capped">Das Team hat sein monatliches Ausgabenlimit erreicht. Eine Person mit Inhaberrechten kann es in Happy Desktop erhöhen.</string>
     <string name="credits_added">Das Guthaben wurde aufgeladen. Versuche es erneut, um weiterzumachen.</string>
     <string name="credits_pending">Stripe hat deine Zahlung noch nicht bestätigt, daher wurde noch kein Guthaben aufgeladen. Diese Seite geht von selbst weiter, sobald das passiert.</string>
     <string name="credits_payment_ended">Die Zahlung ist nicht durchgegangen, daher wurde kein Guthaben aufgeladen. Du kannst es erneut versuchen.</string>

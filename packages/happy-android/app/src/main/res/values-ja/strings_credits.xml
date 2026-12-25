@@ -6,6 +6,7 @@
 <resources>
     <string name="credits_spent">チームの Happy クレジットがなくなりました。続けるにはクレジットを追加してください。</string>
     <string name="credits_spent_member">チームの Happy クレジットがなくなりました。サーバーのオーナーにクレジットの追加を依頼してください。</string>
+    <string name="credits_capped">チームが月間利用上限に達しました。所有者は Happy Desktop で上限を引き上げられます。</string>
     <string name="credits_added">クレジットが追加されました。続けるには再試行してください。</string>
     <string name="credits_pending">Stripe での支払いがまだ確認されていないため、クレジットは追加されていません。確認されると、このページは自動で次に進みます。</string>
     <string name="credits_payment_ended">支払いが完了しなかったため、クレジットは追加されていません。もう一度お試しいただけます。</string>

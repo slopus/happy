@@ -6,6 +6,7 @@
 <resources>
     <string name="credits_spent">你團隊的 Happy 額度已用完。請新增額度以繼續。</string>
     <string name="credits_spent_member">你團隊的 Happy 額度已用完。請聯絡伺服器擁有者新增額度。</string>
+    <string name="credits_capped">團隊已達每月支出上限。擁有者可以在 Happy Desktop 中提高上限。</string>
     <string name="credits_added">額度已新增。請重試以繼續。</string>
     <string name="credits_pending">Stripe 尚未確認你的付款，因此還沒有新增額度。確認後，此頁面會自動繼續。</string>
     <string name="credits_payment_ended">付款未成功，因此沒有新增額度。你可以再試一次。</string>
