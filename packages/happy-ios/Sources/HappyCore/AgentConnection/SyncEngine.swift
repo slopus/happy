@@ -218,6 +218,9 @@ public actor SyncEngine {
     /// nil while the flag is off, or before a read.
     private var serverProjects: [ServerProject]?
     private var serverProjectsRead = (reading: false, again: false, done: false)
+    /// The placed items read because home didn't know them (`SidebarPlacedItems`), and those asked for.
+    private var placedRead: [String: SidebarPlacedItems.Thing] = [:]
+    private var placedAsked: Set<String> = []
     /// Conversations visited before home was read, to say once it is.
     private var conversationsVisited: [String] = []
     /// The projects the layout placed before the list held them, read for once.
@@ -1479,8 +1482,10 @@ public actor SyncEngine {
             if !conversationsVisited.contains(agentId) { conversationsVisited.append(agentId) }
             return
         }
-        let row = snapshot.allRows.first { $0.depth == 0 && $0.agentId == agentId && SidebarArrangementRows.item($0) != nil }
-        visited(row.flatMap(SidebarArrangementRows.item) ?? "agent:\(agentId)")
+        // Its own row first: a Surface kept for a bot or task names its conversation too.
+        let items = snapshot.allRows.filter { $0.depth == 0 && $0.agentId == agentId }.compactMap(SidebarArrangementRows.item)
+        // Else the server makes the agent the item it is (a subtask's, or a root's own).
+        visited(items.first { !$0.hasPrefix("surface:") } ?? items.first ?? "agent:\(agentId)")
     }
 
     /// The projects in the Projects section's order.
@@ -2008,8 +2013,71 @@ public actor SyncEngine {
         snapshot.arrangement = state
         // Shared items are marked from the layout's own entries (`shared`).
         let placeable = WidgetRows.inserting(widgetsState?.widgets ?? [], into: snapshot.allRows)
-        let rows = SidebarArrangementRows.sharing(placeable, shared: state.shared, users: users, automata: automataHeld, seen: Set(sharesSeenHere.map(\.key)))
+        let shared = SidebarArrangementRows.sharing(placeable, shared: state.shared, users: users, automata: automataHeld, seen: Set(sharesSeenHere.map(\.key)))
+        // What the layout places that home lists nowhere else: drawn once known.
+        let things = placedThings(state.space)
+        lookUpPlaced(SidebarPlacedItems.missing(shared, space: state.space, things: things))
+        let rows = SidebarPlacedItems.adding(shared, space: state.space, things: things, servesSpaces: servesSpaces)
         snapshot.arranged = Rows.visible(SidebarArrangementRows.make(rows, space: state.space, heading: state.spaces.count > 1 ? state.space.name : nil))
+    }
+
+    /// The placed artifacts and Surfaces home already knows, over what was read for the rest.
+    private func placedThings(_ space: SidebarArrangement.Space) -> [String: SidebarPlacedItems.Thing] {
+        var things = placedRead
+        let placed = SidebarPlacedItems.placed(space)
+        let artifacts = Dictionary(artifactItems.filter { !$0.deleted }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let surfaces = Dictionary((desktop?.surfaces ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for item in placed {
+            let id = SidebarPlacedItems.id(item)
+            if item.hasPrefix("artifact:"), let artifact = artifacts[id] {
+                things[item] = .artifact(title: artifact.title, type: artifact.type)
+            } else if item.hasPrefix("surface:"), let surface = surfaces[id], let desktop {
+                // As home draws one the person is in: its chat, or what it was kept for.
+                let row = SidebarRows.surfaceRow(surface, desktop: desktop)
+                things[item] = .surface(AgentWire.Surface(id: surface.id, type: surface.type, name: surface.name, access: surface.access, policyVault: surface.policyVault),
+                                        agentId: row.agentId, artifactId: row.artifactId)
+            }
+        }
+        return things
+    }
+
+    /// Reads, once each, the placed items home doesn't know: one that
+    /// can't be read is not drawn.
+    private func lookUpPlaced(_ items: [String]) {
+        let wanted = items.filter { !placedAsked.contains($0) }
+        guard !wanted.isEmpty, !stopped else { return }
+        placedAsked.formUnion(wanted)
+        let client = client
+        for item in wanted {
+            Task { [weak self] in
+                let thing = await Self.lookUp(item, client: client)
+                await self?.landPlaced(item, thing)
+            }
+        }
+    }
+
+    private static func lookUp(_ item: String, client: AgentClient) async -> SidebarPlacedItems.Thing? {
+        let id = SidebarPlacedItems.id(item)
+        if item.hasPrefix("artifact:") {
+            guard let object = try? await client.artifact(id), case .active(let title, let type, _) = References.artifact(object) else { return nil }
+            return .artifact(title: title, type: type)
+        }
+        if item.hasPrefix("surface:") {
+            guard let surface = try? await client.surface(id) else { return nil }
+            return .surface(surface)
+        }
+        if item.hasPrefix("agent:") {
+            guard let agent = try? await client.agent(id) else { return nil }
+            return .agent(title: agent.title ?? "")
+        }
+        return nil
+    }
+
+    private func landPlaced(_ item: String, _ thing: SidebarPlacedItems.Thing?) {
+        guard let thing, !stopped, placedRead[item] != thing else { return }
+        placedRead[item] = thing
+        arrange()
+        publish()
     }
 
     // MARK: Widgets
@@ -2184,6 +2252,11 @@ public actor SyncEngine {
     private func artifactsChanged(_ items: [ArtifactSummary]) async {
         guard items != artifactItems else { return }
         artifactItems = items
+        // A placed artifact is named from the catalog.
+        if arrangementState?.spaces.contains(where: { SidebarPlacedItems.placed($0).contains { $0.hasPrefix("artifact:") } }) == true {
+            arrange()
+            publish()
+        }
         if deriveDirectory() { await wantReferences() }
     }
 

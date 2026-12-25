@@ -38,6 +38,7 @@ final class InboxViewController: SettingsPageViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        sidebarVisited(.item("nav:inbox"), session: session)
         view.accessibilityIdentifier = "inbox"
         let readAll = UIBarButtonItem(image: Glyphs.image("checkmark-done-outline", size: 22), style: .plain, target: self, action: #selector(markAllRead))
         readAll.accessibilityLabel = Strings.Inbox.markAllRead

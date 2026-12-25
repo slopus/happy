@@ -67,7 +67,8 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        sidebarVisited(.item("nav:artifacts"), session: session)
+        // The Spaces catalog is a page of its own in the sidebar.
+        sidebarVisited(.item(opensOnSpaces ? "nav:spaces" : "nav:artifacts"), session: session)
         followsTextSize()
         view.backgroundColor = UIColor(Palette.groupedGround)
         view.accessibilityIdentifier = "direct-artifacts"

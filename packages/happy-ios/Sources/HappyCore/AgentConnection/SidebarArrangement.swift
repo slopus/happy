@@ -174,7 +174,7 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
 
     /// The app's own pages an item may name. Every new space starts with
     /// `startingPins`; Widgets, Handbook, Memory and Files are never among them.
-    public static let navItems = ["activity", "artifacts", "automations", "pipelines", "widgets", "handbook", "memory", "files", "plugins"]
+    public static let navItems = ["activity", "artifacts", "automations", "pipelines", "widgets", "handbook", "memory", "files", "plugins", "inbox", "spaces"]
     /// What a new space's one widget holds.
     public static let startingPins = ["nav:activity", "nav:artifacts", "nav:automations"]
 
@@ -192,8 +192,11 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
         switch kind {
         case "nav": return navItems.contains(String(rest))
         // `project`: a server project's tab (`ServerProject`), which the
-        // server sends only where it has the `projects` flag.
-        case "bot", "task", "channel", "automaton", "space", "widget", "split", "project": return true
+        // server sends only where it has the `projects` flag. `artifact`,
+        // `surface` and `agent` (a subtask's or helper's conversation):
+        // what the person visited that home lists nowhere else
+        // (`SidebarPlacedItems`).
+        case "bot", "task", "channel", "automaton", "space", "widget", "split", "project", "artifact", "surface", "agent": return true
         default: return false
         }
     }

@@ -936,6 +936,11 @@ final class HomeViewController: UIViewController {
         case .space where row.openSpace != nil:
             guard let viewer = place(row) else { return }
             present(viewer, animated: animated)
+        case .space where row.targetKind == SidebarPlacedItems.artifactKind:
+            // An artifact the new sidebar placed: open as search opens one.
+            guard let id = row.targetId else { return }
+            sidebar.selectedRowId = row.id
+            openArtifact(id: id, type: row.surfaceType ?? "", title: row.label, row: row.id)
         case .space where row.targetKind == "space":
             // A Space shared with the person: its published version.
             guard let id = row.targetId, session.snapshot.references.servesSpaces else { return }

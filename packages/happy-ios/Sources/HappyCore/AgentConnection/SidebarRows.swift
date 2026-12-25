@@ -287,23 +287,26 @@ public enum SidebarRows {
             guard let member = surface.members.first(where: { $0.userId == desktop.profile?.userId }) else { return nil }
             return (surface, member.orderKey)
         }.sorted { ($0.1, $0.0.id) < ($1.1, $1.0.id) }
-        return joined.map { surface, _ in
-            var row = Row(id: "surface:\(surface.id)", nodeId: "surface:\(surface.id)", kind: .space,
-                label: surface.name, mark: .glyph(Rows.surfaceGlyph(surface.type, access: surface.access, policyVault: surface.policyVault)), agentId: surface.chatAgentId, targetKind: "surface")
-            row.targetId = surface.id
-            row.surfaceType = surface.type
-            // One kept for an artifact, bot or task opens what it points
-            // at, not a chat of its own (desktop's `surfaceTargetOpen`);
-            // one the reader can't see, nothing.
-            if ["artifact", "bot", "task"].contains(surface.type) {
-                let target = surface.target.flatMap { $0.available ? $0 : nil }
-                let owners = surface.type == "bot" ? desktop.bots : desktop.tasks
-                let ownerId = surface.type == "bot" ? target?.botId : target?.taskId
-                row.artifactId = surface.type == "artifact" ? target?.artifactId : nil
-                row.agentId = ownerId.flatMap { id in owners?.first { $0.id == id }?.agent?.id }
-            }
-            return row
+        return joined.map { surface, _ in surfaceRow(surface, desktop: desktop) }
+    }
+
+    /// A Surface's row, the person in it or not (`SidebarPlacedItems`).
+    static func surfaceRow(_ surface: DesktopSnapshot.Surface, desktop: DesktopSnapshot) -> Row {
+        var row = Row(id: "surface:\(surface.id)", nodeId: "surface:\(surface.id)", kind: .space,
+            label: surface.name, mark: .glyph(Rows.surfaceGlyph(surface.type, access: surface.access, policyVault: surface.policyVault)), agentId: surface.chatAgentId, targetKind: "surface")
+        row.targetId = surface.id
+        row.surfaceType = surface.type
+        // One kept for an artifact, bot or task opens what it points
+        // at, not a chat of its own (desktop's `surfaceTargetOpen`);
+        // one the reader can't see, nothing.
+        if ["artifact", "bot", "task"].contains(surface.type) {
+            let target = surface.target.flatMap { $0.available ? $0 : nil }
+            let owners = surface.type == "bot" ? desktop.bots : desktop.tasks
+            let ownerId = surface.type == "bot" ? target?.botId : target?.taskId
+            row.artifactId = surface.type == "artifact" ? target?.artifactId : nil
+            row.agentId = ownerId.flatMap { id in owners?.first { $0.id == id }?.agent?.id }
         }
+        return row
     }
 
     /// What of an agent's row its agent draws (`make`): its status, its

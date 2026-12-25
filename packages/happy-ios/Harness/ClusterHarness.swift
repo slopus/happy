@@ -303,7 +303,7 @@ actor ClusterServer: AgentTransport {
         // With `-iconavatars`, #media (in its custom icon) stands in for #seven.
         let fourth = ProcessInfo.processInfo.arguments.contains("-iconavatars") ? "channel:jump" : "channel:seven"
         let pinned = icons ? ["channel:general", "channel:launch", "channel:humans", fourth, "bot:helper", "channel:olga"] : ["channel:general", "bot:helper", "channel:olga"]
-        let made = ClusterServerProjects.served ? ["project:prjrelaunch"] : []
+        let made = (ClusterServerProjects.served ? ["project:prjrelaunch"] : []) + (placesItems ? placedItems : [])
         let listed = ["channel:release"] + made + ["task:t1", "channel:launch", "bot:cos", "channel:spec", "channel:humans", "channel:trio", "channel:seven", "channel:design"]
         let recent = (visited.reversed().filter { !listed.contains($0) && !pinned.contains($0) } + listed).filter { !pinned.contains($0) }
         // `-pinsavatars`: the bots as large avatars, above the pins.
@@ -319,6 +319,11 @@ actor ClusterServer: AgentTransport {
     /// Agent conversations take forwards too (`-agentforwards`, `ClusterAgentForwards`).
     private nonisolated var servesAgentForwards: Bool { ProcessInfo.processInfo.arguments.contains("-agentforwards") }
     private nonisolated var servesSidebar: Bool { ProcessInfo.processInfo.arguments.contains("-sidebar") }
+    /// `-placeditems`: the sidebar holds what visits put there beyond the
+    /// usual kinds: an artifact, a helper's conversation, the Files vault,
+    /// the Inbox and the Spaces catalog; and one artifact that can't be read.
+    private static var placesItems: Bool { ProcessInfo.processInfo.arguments.contains("-placeditems") }
+    private static let placedItems = ["artifact:\(notesArtifact)", "agent:helper-venue", "surface:files", "nav:inbox", "nav:spaces", "artifact:gone"]
 
     /// The server takes replies and forwards (`-replies`).
     private nonisolated var servesReplies: Bool { ProcessInfo.processInfo.arguments.contains("-replies") }
@@ -996,6 +1001,11 @@ actor ClusterServer: AgentTransport {
             return ok(String(decoding: (try? JSONEncoder().encode(Self.dm(with: user))) ?? Data(), as: UTF8.self))
         }
         if servesSidebar, method == "GET", path == "/v0/sidebar" { return ok(Self.sidebar(visited: visits)) }
+        // `-placeditems`: the helper's conversation the sidebar holds, and an artifact gone.
+        if Self.placesItems, method == "GET", path == "/v0/agents/helper-venue" {
+            return ok(#"{"agent":{"id":"helper-venue","title":"Find the venue","status":"idle","rootAgentId":"t1-agent","parentAgentId":"t1-agent"}}"#)
+        }
+        if Self.placesItems, method == "GET", path == "/v0/artifacts/gone" { return ok(#"{"code":"not_found","error":"Not found"}"#, status: 404) }
         // A visit: every space, so no `spaceId`; answered with the sidebar after it.
         if servesSidebar, method == "POST", path == "/v0/sidebar/entries/open", sent?["spaceId"] == nil, let item = sent?["item"]?.stringValue {
             visits.append(item)

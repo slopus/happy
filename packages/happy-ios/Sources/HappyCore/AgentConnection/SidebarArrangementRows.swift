@@ -105,12 +105,24 @@ public enum SidebarArrangementRows {
         case "memory": return Memory.navItem
         case "files": return Files.navItem
         case "plugins": return "nav:plugins"
-        // The Spaces catalog search found: the Artifacts page's, as on desktop.
-        case PlaceRows.spacesKind: return "nav:artifacts"
+        case "inbox": return "nav:inbox"
+        // A Surface the person is in, or one the layout placed (`SidebarPlacedItems`).
+        case "surface": return row.targetId.map { "surface:\($0)" }
+        case SidebarPlacedItems.artifactKind: return row.targetId.map { "artifact:\($0)" }
+        case SidebarPlacedItems.agentKind: return row.agentId.map { "agent:\($0)" }
+        // The Spaces catalog: its own page.
+        case PlaceRows.spacesKind: return "nav:spaces"
         // A widget, drawn as its live card (`widgetRows`).
         case WidgetRows.kind: return row.targetId.map(Widget.item)
         default: return nil
         }
+    }
+
+    /// Items whose rows stand above the layout, where home always drew
+    /// them, until the layout places them: the Surfaces the person is in
+    /// and the Inbox.
+    static func keptAbove(_ item: String) -> Bool {
+        item.hasPrefix("surface:") || item == "nav:inbox"
     }
 
     /// The items the server keeps in the recents on its own: bots, tasks,
@@ -148,6 +160,7 @@ public enum SidebarArrangementRows {
                 guard entries.blocks[item] == nil else { continue }
                 entries.blocks[item] = block
                 if listed(item) { entries.listed.append(item) }
+                if keptAbove(item) { entries.above += block }
             } else if row.kind == .space, row.depth == 0 {
                 // A place the layout doesn't name: the inbox, Plugins, a chat or vault.
                 entries.above += block
@@ -170,6 +183,9 @@ public enum SidebarArrangementRows {
             let blocks = split.items.compactMap { entries.blocks[$0] }
             entries.blocks[split.item] = blocks.count == 2 ? [Self.split(split.item, blocks.map { $0[0] })] : blocks.first
         }
+        // Placed, a Surface or the Inbox stands where the layout put it, not above.
+        let standing = Set(space.widgets.flatMap(\.items) + space.recents + space.splits.flatMap { [$0.item] + $0.items })
+        entries.above = entries.above.filter { row in row.depth > 0 || item(row).map { !standing.contains($0) } ?? true }
         var out: [Row] = []
         func card(_ id: String, _ rows: [Row]) {
             guard !rows.isEmpty else { return }

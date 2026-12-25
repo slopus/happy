@@ -408,6 +408,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             made = Task { [weak self, engine = session.engine] in
                 guard let id = try? await newTask.made() else { return }
                 self?.media.agentId = id
+                // Made, it is visited as any conversation opened (`SidebarVisits`).
+                self?.sidebarVisited(.conversation(agentId: id), session: self?.session)
                 self?.creating = false
                 if let self {
                     followViewers(id)

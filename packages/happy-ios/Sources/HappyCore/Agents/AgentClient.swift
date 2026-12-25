@@ -454,6 +454,15 @@ public final class AgentClient: Sendable {
         _ = try await send("POST", "/v0/surfaces/\(Self.escape(surfaceId))/leave", json: .object(["mutationId": .string(mutationId)]))
     }
 
+    /// One Surface (`GET /v0/surfaces/:id`); a server without that route
+    /// finds it in the list.
+    public func surface(_ surfaceId: String) async throws -> AgentWire.Surface? {
+        struct Response: Decodable { let surface: AgentWire.Surface }
+        do { return try await decode(Response.self, "GET", "/v0/surfaces/\(Self.escape(surfaceId))").surface }
+        catch AgentClientError.status(404, _, _) { return nil }
+        catch AgentClientError.status(405, _, _) { return try await surfaces()?.first { $0.id == surfaceId } }
+    }
+
     /// The joined Surfaces; nil where the daemon serves none (`404`, `501`).
     public func surfaces() async throws -> [AgentWire.Surface]? {
         struct Response: Decodable { let surfaces: [Lossy<AgentWire.Surface>] }
