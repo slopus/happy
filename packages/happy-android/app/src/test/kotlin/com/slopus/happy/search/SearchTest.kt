@@ -100,6 +100,16 @@ class SearchTest {
         assertTrue(answer.truncated && answer.partial)
     }
 
+    /** One of the app's own pages, by its `pageId`; one this build doesn't know doesn't read, and it fuses as itself. */
+    @Test
+    fun aPageReadsByItsIdAndAnUnknownOneIsLeftOut() {
+        val page = SearchHit.parse(Json.parseToJsonElement("""{"type":"page","key":"page:activity","rank":1,"pageId":"activity","name":"Activity","later":true}"""))
+        assertEquals(SearchHit.Page("page:activity", 1, "activity", "Activity"), page)
+        assertEquals("page:activity", SearchHit.fusionKey(page!!))
+        for (id in SearchHit.PAGE_IDS) assertEquals(id, (SearchHit.parse(Json.parseToJsonElement("""{"type":"page","key":"page:$id","rank":1,"pageId":"$id","name":"x"}""")) as SearchHit.Page).pageId)
+        assertNull(SearchHit.parse(Json.parseToJsonElement("""{"type":"page","key":"page:garden","rank":2,"pageId":"garden","name":"Garden"}""")))
+    }
+
     /** The cluster's people (`type: "user"`) carry only `userId` and `name`, their picture read apart; one without a `userId` doesn't read. */
     @Test
     fun aPersonReadsByTheirIdAndName() {
@@ -133,14 +143,15 @@ class SearchTest {
         assertFalse(AgentIdentity.refresh(requester(""), "fallback").search)
     }
 
-    /** searchV2 (§4): every type is named, so tasks come as tasks; a page is never asked for, and never reads. */
+    /** searchV2 (§4): every type is named, so tasks come as tasks, and the app's own pages first, in the daemon's provider order. */
     @Test
-    fun searchV2NamesEveryTypeButPages() {
+    fun searchV2NamesEveryType() {
         val types = (SearchClient.request("launch", 20, v2 = true)["types"] as kotlinx.serialization.json.JsonArray).map { (it as kotlinx.serialization.json.JsonPrimitive).content }
         assertTrue(types.containsAll(listOf("message", "agent", "task", "bot", "automaton", "channel")))
-        assertFalse("page" in types)
+        assertEquals("page", types.first())
         assertFalse("folder" in types)
         assertNull(SearchClient.request("launch", 20, v2 = false)["types"])
+        // A page of an artifact, as an older cluster said it, is no page of the app's and doesn't read.
         assertNull(SearchHit.parse(Json.parseToJsonElement("""{"type":"page","key":"page:a1","rank":1,"artifactId":"a1","title":"Plan","parentId":null}""")))
         val task = SearchHit.parse(Json.parseToJsonElement("""{"type":"task","key":"task:t1","rank":1,"taskId":"t1","agentId":"ag1","title":"Plan","joined":true,"left":false,"archived":false,"draft":true,"inFolder":true}"""))
         assertEquals(SearchHit.Task("task:t1", 1, "t1", "ag1", "Plan", draft = true), task)

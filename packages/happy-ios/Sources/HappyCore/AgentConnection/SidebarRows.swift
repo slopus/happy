@@ -136,17 +136,18 @@ public enum SidebarRows {
         }
         if let feed {
             // Bold while something is unread, with how many beside it.
-            var row = Row(id: "direct:feed", nodeId: "direct:feed", kind: .space, label: L.native_sidebarRows_activity, mark: .glyph("feed"), unread: feed.unread > 0, targetKind: "feed")
+            var row = PlaceRows.activity()
+            row.unread = feed.unread > 0
             row.count = feed.unread > 0 ? feed.unread : nil
             rows.append(row)
         }
-        rows.append(Row(id: "direct:artifacts", nodeId: "direct:artifacts", kind: .space, label: L.native_sidebarRows_artifacts, mark: .glyph("doc"), targetKind: "artifacts"))
+        rows.append(PlaceRows.artifacts())
         // Desktop's Automations, under Artifacts, on a server that has automata.
         if automations {
-            rows.append(Row(id: "direct:automations", nodeId: "direct:automations", kind: .space, label: L.native_sidebarRows_automations, mark: .glyph(Rows.automatonGlyph), targetKind: "automations"))
+            rows.append(PlaceRows.automations())
         }
         if plugins {
-            rows.append(Row(id: "direct:plugins", nodeId: "direct:plugins", kind: .space, label: L.native_sidebarRows_plugins, mark: .glyph("plugin"), targetKind: "plugins"))
+            rows.append(PlaceRows.plugins())
         }
         if pipelines {
             rows.append(Row(id: "direct:pipelines", nodeId: "direct:pipelines", kind: .space, label: L.native_sidebarRows_pipelines, mark: .glyph("pipeline"), targetKind: "pipelines"))

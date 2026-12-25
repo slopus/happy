@@ -25,6 +25,8 @@ extension Search {
         case channel(id: String, title: String)
         /// A Happy Cloud server's project (`ServerProject`), its screen.
         case serverProject(id: String, title: String)
+        /// One of the app's own pages, as a New Tab's Go to opens it (`PlaceRows.page`).
+        case page(id: String)
     }
 
     /// One result of the computer's as its row shows it.
@@ -251,6 +253,11 @@ extension Search {
             let project = ServerProject(id: id, name: result.name ?? result.title ?? "", avatar: result.avatar, ownerUserId: result.ownerUserId)
             let name = project.name.isEmpty ? L.native_serverProjects_untitled : project.name
             shown = Shown(title: name, detail: L.native_serverProjects_untitled, glyph: "folder-outline", opens: .serverProject(id: id, title: name), mark: project.mark)
+        case "page":
+            // One of the app's own pages, in the person's language; one this build doesn't know isn't shown.
+            guard let id = result.pageId, let row = PlaceRows.page(id) else { return nil }
+            let glyph = if case .glyph(let name) = row.mark { name } else { "doc" }
+            shown = Shown(title: row.label, glyph: glyph, opens: .page(id: id))
         case "agent":
             guard let agentId = result.agentId, result.archived != true, result.workspaceId != nil || names.v2 else { return nil }
             let title = result.title ?? ""
@@ -276,12 +283,8 @@ extension Search {
     /// What was found, as desktop's palette lists it (`foundRows`): the
     /// phone's best `foundLimit`, fused with what the computer found that
     /// the phone can open, at most `foundLimit` in all.
-    /// The keys in `leading` (a Go to place found by its name) come first,
-    /// in their own order.
-    public static func found(local: [String], remote: [(key: String, rank: Int)], leading: Set<String> = []) -> [Placed] {
-        let fused = fuse(remote: remote, local: Array(local.prefix(foundLimit)))
-        let led = fused.filter { leading.contains($0.key) } + fused.filter { !leading.contains($0.key) }
-        return led.prefix(foundLimit).map { Placed(key: $0.key, local: $0.local, remote: $0.remote) }
+    public static func found(local: [String], remote: [(key: String, rank: Int)]) -> [Placed] {
+        fuse(remote: remote, local: Array(local.prefix(foundLimit))).prefix(foundLimit).map { Placed(key: $0.key, local: $0.local, remote: $0.remote) }
     }
 
     /// Where the found things stand among the quick actions and settings,

@@ -20,7 +20,8 @@ final class SearchShownTests: XCTestCase {
     func testThePhoneAsksAsDesktopDoesForEveryType() throws {
         XCTAssertEqual(Search.request("launch"), .object(["q": .string("launch"), "limit": .number(20)]))
         XCTAssertNil(Search.request("launch")["types"], "every type is searched, as on desktop")
-        XCTAssertEqual(Search.resultTypes.count, 14)
+        XCTAssertEqual(Search.resultTypes.count, 15)
+        XCTAssertEqual(Search.resultTypes.first, "page", "the computer's provider order")
     }
 
     func testAVaultFileSaysWhereItIsOrTheWordsItMatched() throws {
@@ -135,6 +136,42 @@ final class SearchShownTests: XCTestCase {
         let list = ArtifactSummary(id: "t1", type: "todo", title: "Groceries", latestVersion: 1, entry: nil, createdAt: 1, updatedAt: 1)
         XCTAssertEqual(Search.local(rows: [], artifacts: [list], query: "todo").map(\.key), ["artifact:t1"])
         XCTAssertEqual(Search.local(rows: [], artifacts: [list], query: "todo").map(\.detail), ["Todo list"])
+    }
+
+    /// One of the app's own pages (`page`): its name in the person's
+    /// language and its sidebar glyph, opening as a New Tab's Go to does;
+    /// the sidebar's row for it is the same result, and a page this build
+    /// doesn't know, or a cluster's old page of an artifact, isn't shown.
+    func testAPageIsTheAppsOwnPlaceAndFusesWithItsRow() throws {
+        let activity = try result(#"""
+        {"type":"page","key":"page:activity","rank":1,"pageId":"activity","name":"Activity"}
+        """#)
+        XCTAssertEqual(activity.pageId, "activity")
+        let shown = try XCTUnwrap(Search.shown(activity, names: names))
+        XCTAssertEqual(shown.title, AppLocalization.text.native_sidebarRows_activity)
+        XCTAssertNil(shown.detail)
+        XCTAssertEqual(shown.glyph, "feed")
+        XCTAssertEqual(shown.opens, .page(id: "activity"))
+        let spaces = try XCTUnwrap(Search.shown(result(#"{"type":"page","key":"page:spaces","rank":2,"pageId":"spaces","name":"Spaces"}"#), names: names))
+        XCTAssertEqual([spaces.title, spaces.glyph], [AppLocalization.text.native_newTab_spaces, "layers"])
+        XCTAssertNil(Search.shown(try result(#"{"type":"page","key":"page:garden","rank":3,"pageId":"garden","name":"Garden"}"#), names: names))
+        XCTAssertNil(Search.shown(try result(#"{"type":"page","key":"page:a1","rank":4,"artifactId":"a1","title":"Plan","parentId":null}"#), names: names))
+        for id in PlaceRows.pageIds {
+            let row = try XCTUnwrap(PlaceRows.page(id), id)
+            XCTAssertEqual(PlaceRows.pageId(row), id)
+            XCTAssertEqual(Search.key(row), "page:\(id)")
+        }
+        // Home's Activity row and the computer's page are one result, the phone's row.
+        let rows = [PlaceRows.activity(), PlaceRows.artifacts()]
+        let local = Search.local(rows: rows, query: "activ")
+        XCTAssertEqual(local.map(\.key), ["page:activity"])
+        let fused = Search.found(local: local.map(\.key), remote: [(Search.fusionKey(activity), activity.rank)])
+        XCTAssertEqual(fused, [Search.Placed(key: "page:activity", local: 0, remote: 0)])
+        // The inbox is no page a New Tab offers: it stays the phone's own.
+        var inbox = PlaceRows.activity()
+        inbox.targetKind = "inbox"
+        inbox.id = "direct:inbox"
+        XCTAssertEqual(Search.key(inbox), "direct:inbox")
     }
 
     // MARK: searchV2 (sidebar-folders-mentions-presence 4)

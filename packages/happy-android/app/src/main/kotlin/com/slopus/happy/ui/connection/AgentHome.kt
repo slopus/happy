@@ -423,8 +423,8 @@ fun AgentHomeScreen(
         }
         // Only the answer to what is typed now joins in; an earlier query's would bring in what no longer answers.
         val answer = remote?.takeIf { it.query == query.trim().take(SearchClient.MAX_QUERY) }?.let { found ->
-            // A server's projects are found only while its `projects` flag is on.
-            found.copy(hits = found.hits.filterNot { (it is SearchHit.Space && !feed.spaces) || (it is SearchHit.ServerProject && !feed.serverProjects) })
+            // A server's projects are found only while its `projects` flag is on; a Space, or the Spaces catalog, only where Spaces are.
+            found.copy(hits = found.hits.filterNot { ((it is SearchHit.Space || (it as? SearchHit.Page)?.pageId == "spaces") && !feed.spaces) || (it is SearchHit.ServerProject && !feed.serverProjects) })
         }
         // The Spaces catalog has no home row, but a New Tab's Go to opens it, so search finds it too.
         val places = if (feed.spaces) listOf(AgentSearchEntry("spaces", spacesTitle, Ionicon.LayersOutline, actions.onOpenSpaces)) else emptyList()
@@ -728,6 +728,19 @@ private fun openHit(hit: SearchHit, actions: AgentHomeActions): (() -> Unit)? = 
     is SearchHit.VaultFolder -> { { actions.onOpenVaultItem(hit.surfaceId, hit.folderId, true, hit.name) } }
     is SearchHit.User -> actions.onOpenPerson?.let { open -> { open(hit.userId) } }
     is SearchHit.ServerProject -> { { actions.onOpenTeamPage(AgentFeedRow.ServerProject(hit.projectId, hit.name, hit.icon)) } }
+    // As a New Tab's Go to opens it, into the sidebar's recents whether or not it lists it; Plugins only its page.
+    is SearchHit.Page -> when (hit.pageId) {
+        "spaces" -> actions.onOpenSpaces
+        "plugins" -> actions.onOpenPlugins
+        "automations" -> actions.onOpenAutomations
+        "widgets" -> { { actions.onOpenWidgets(null) } }
+        "artifacts" -> actions.onOpenArtifacts
+        "activity" -> actions.onOpenFeed
+        "handbook" -> { { actions.onOpenTeamPage(AgentFeedRow.Handbook) } }
+        "memory" -> { { actions.onOpenTeamPage(AgentFeedRow.Memory) } }
+        "files" -> { { actions.onOpenTeamPage(AgentFeedRow.Files) } }
+        else -> null
+    }
     is SearchHit.Project, is SearchHit.Workspace -> null
 }
 
@@ -759,8 +772,23 @@ private fun rememberAgentSearchWords(): AgentSearchWords {
             archived = resources.getString(R.string.pipelines_archived),
             draft = resources.getString(R.string.pins_draft),
             project = resources.getString(R.string.share_kind_project),
+            page = { pageId -> pageName(pageId)?.let(resources::getString) },
         )
     }
+}
+
+/** One of the app's own pages' name, as home's row and a New Tab's Go to say it. */
+private fun pageName(pageId: String): Int? = when (pageId) {
+    "spaces" -> R.string.spaces_title
+    "plugins" -> R.string.plugins_title
+    "automations" -> R.string.automations_title
+    "widgets" -> R.string.widgets_title
+    "artifacts" -> R.string.artifacts_title
+    "activity" -> R.string.feed_title
+    "handbook" -> R.string.handbook_title
+    "memory" -> R.string.memory_title
+    "files" -> R.string.vaults_files_title
+    else -> null
 }
 
 /** A Surface kind's name (desktop's `surfaceTypeLabel`), which a query finds it by too. */

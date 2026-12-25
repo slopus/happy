@@ -570,17 +570,15 @@ final class HomeViewController: UIViewController {
         let local = Array(HappyCore.Search.local(rows: searchRows, unjoined: agentHome.unjoinedTasks, surfaces: surfaces, artifacts: artifacts, spaces: servesSpacesNow ? spaceApps : [],
                                                  automata: agentHome.automata.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }, query: query).prefix(HappyCore.Search.foundLimit))
         let names = searchNames()
-        // A Space found opens only where the computer serves Spaces.
+        // A Space found, or the Spaces catalog, opens only where the computer serves Spaces.
         let servesSpaces = servesSpacesNow
         // One opened from here is an automation's from its first frame.
         for result in answer ?? [] where result.type == "automaton" {
             guard let agentId = result.agentId, let id = result.automatonId else { continue }
             session?.namedAutomata[agentId] = .hint(id: id, name: result.name ?? "", agentId: agentId)
         }
-        let remote = (answer ?? []).filter { $0.type != "space" || servesSpaces }.compactMap { result in HappyCore.Search.shown(result, names: names).map { (result: result, shown: $0) } }
-        // A Go to place found by its name leads, ahead of what the computer found.
-        let leading = Set(local.filter(\.leads).map(\.key))
-        let fused = HappyCore.Search.found(local: local.map(\.key), remote: remote.map { (HappyCore.Search.fusionKey($0.result), $0.result.rank) }, leading: leading)
+        let remote = (answer ?? []).filter { ($0.type != "space" && $0.pageId != PlaceRows.spacesKind) || servesSpaces }.compactMap { result in HappyCore.Search.shown(result, names: names).map { (result: result, shown: $0) } }
+        let fused = HappyCore.Search.found(local: local.map(\.key), remote: remote.map { (HappyCore.Search.fusionKey($0.result), $0.result.rank) })
         var rows: [Row] = []
         var runs: [String: () -> Void] = [:]
         for one in fused {
@@ -620,7 +618,7 @@ final class HomeViewController: UIViewController {
                 runs[id] = { [weak self] in self?.open(shown.opens, row: id) }
             }
         }
-        let best = HappyCore.Search.foundBest(localRanks: local.map(\.rank), answered: !remote.isEmpty || !leading.isEmpty)
+        let best = HappyCore.Search.foundBest(localRanks: local.map(\.rank), answered: !remote.isEmpty)
         return (rows, runs, best)
     }
 
@@ -712,6 +710,11 @@ final class HomeViewController: UIViewController {
             present(SpaceViewController(session: session, id: id, preview: preview, title: title), animated: true)
         case .artifact(let id, let type, let title):
             openArtifact(id: id, type: type, title: title, row: row)
+        case .page(let id):
+            // As a New Tab's Go to opens it, and as the sidebar's row does,
+            // into the recents whether or not the sidebar lists it.
+            guard let page = snapshot.allRows.first(where: { $0.depth == 0 && PlaceRows.pageId($0) == id }) ?? PlaceRows.page(id) else { return }
+            open(page)
         case .vaultItem(let surfaceId, let id, let folder, let vaultName):
             let vaultName = vaultName ?? Strings.Vaults.title
             // The vault opens on the item and takes its place in the sidebar, as desktop's `onVaultItemOpen` opens it.

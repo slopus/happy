@@ -26,6 +26,54 @@ public enum PlaceRows {
     public static func spaces(label: String = AppLocalization.text.native_newTab_spaces) -> Row {
         Row(id: "direct:spaces", nodeId: "direct:spaces", kind: .space, label: label, mark: .glyph("layers"), targetKind: spacesKind)
     }
+
+    public static func activity(label: String = AppLocalization.text.native_sidebarRows_activity) -> Row {
+        Row(id: "direct:feed", nodeId: "direct:feed", kind: .space, label: label, mark: .glyph("feed"), targetKind: "feed")
+    }
+
+    public static func artifacts(label: String = AppLocalization.text.native_sidebarRows_artifacts) -> Row {
+        Row(id: "direct:artifacts", nodeId: "direct:artifacts", kind: .space, label: label, mark: .glyph("doc"), targetKind: "artifacts")
+    }
+
+    public static func automations(label: String = AppLocalization.text.native_sidebarRows_automations) -> Row {
+        Row(id: "direct:automations", nodeId: "direct:automations", kind: .space, label: label, mark: .glyph(Rows.automatonGlyph), targetKind: "automations")
+    }
+
+    public static func plugins(label: String = AppLocalization.text.native_sidebarRows_plugins) -> Row {
+        Row(id: "direct:plugins", nodeId: "direct:plugins", kind: .space, label: label, mark: .glyph("plugin"), targetKind: "plugins")
+    }
+
+    /// The app's own pages the computer's search finds (`page`, API.md
+    /// "Result types"), as a New Tab's Go to lists them.
+    public static let pageIds = ["spaces", "plugins", "automations", "widgets", "artifacts", "activity", "handbook", "memory", "files"]
+
+    /// The page a place's row opens, by its `pageId`; nil for any other
+    /// row, and for a place no New Tab offers (the inbox, Pipelines).
+    public static func pageId(_ row: Row) -> String? {
+        guard row.kind == .space, row.openSpace == nil else { return nil }
+        switch row.targetKind {
+        case "feed": return "activity"
+        case spacesKind, "plugins", "automations", WidgetRows.placeKind, "artifacts", "handbook", "memory", "files": return row.targetKind
+        default: return nil
+        }
+    }
+
+    /// The row of the page `pageId` names, as the sidebar draws it, with
+    /// its name in the person's language; nil for one this build doesn't know.
+    public static func page(_ pageId: String) -> Row? {
+        switch pageId {
+        case "spaces": spaces()
+        case "plugins": plugins()
+        case "automations": automations()
+        case "widgets": WidgetRows.place()
+        case "artifacts": artifacts()
+        case "activity": activity()
+        case "handbook": handbook()
+        case "memory": memory()
+        case "files": files()
+        default: nil
+        }
+    }
 }
 
 /// The Files page: every vault Surface the reader can see, each opening as

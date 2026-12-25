@@ -116,8 +116,37 @@ class AgentSearchTest {
         assertTrue(found("happy").none { it.startsWith("project:") })
         assertEquals(listOf("agent:at3"), found("plan"))
         // Home's own pages, which only the phone has.
-        assertEquals(listOf("home:artifacts"), found("artif"))
+        assertEquals(listOf("page:artifacts"), found("artif"))
         assertTrue(found("zzzz").isEmpty())
+    }
+
+    /**
+     * The app's own pages (`page`): home's row for one and the daemon's are one result, drawn as home's row, with
+     * no lead of their own; one home has no row of draws as the daemon's, named in the person's language.
+     */
+    @Test
+    fun aPageIsHomesOwnRowAndTheDaemonsPageIsTheSameResult() {
+        val artifacts = SearchHit.Page("page:artifacts", 2, "artifacts", "Artifacts")
+        val chat = SearchHit.Agent("agent:z9", 1, "z9", "Artifact review", workspaceId = "w1")
+        val fused = agentSearchResults(feed, "artif", label, words, emptyList(), emptyList(), remote = SearchAnswer("artif", listOf(chat, artifacts)))
+            .filterIsInstance<AgentSearchResult.Found>()
+        // Found by both, it is one result, ranked by the fusion alone.
+        assertEquals(listOf("page:artifacts", "agent:z9"), fused.map { it.key })
+        val page = fused.first()
+        assertEquals(artifacts, page.hit)
+        assertEquals(AgentFeedRow.Artifacts, (page.drawn as AgentSearchResult.Home).item.row)
+        // A page home has no row of: the daemon's, in the person's language.
+        val named = AgentSearchWords("Quick actions", "Settings", { it }, { it }, page = { if (it == "spaces") "Espacios" else null })
+        val spaces = agentSearchResults(feed, "spa", label, named, emptyList(), emptyList(), remote = SearchAnswer("spa", listOf(SearchHit.Page("page:spaces", 1, "spaces", "Spaces"))))
+            .filterIsInstance<AgentSearchResult.Found>().single()
+        assertEquals("Espacios" to null, spaces.title to spaces.detail)
+        assertNull(spaces.local)
+        // The Spaces catalog the phone finds itself fuses with the daemon's.
+        val entry = AgentSearchEntry("spaces", "Spaces", com.slopus.happy.ui.components.Ionicon.LayersOutline) {}
+        val both = agentSearchResults(feed, "spa", label, words, emptyList(), emptyList(), remote = SearchAnswer("spa", listOf(SearchHit.Page("page:spaces", 1, "spaces", "Spaces"))), places = listOf(entry))
+            .filterIsInstance<AgentSearchResult.Found>().single()
+        assertEquals("page:spaces", both.key)
+        assertTrue(both.local is AgentSearchResult.Entry && both.hit != null)
     }
 
     /** Desktop's `workOffers`: a subtask isn't found apart, its title finds its bot or task, under every title match. */

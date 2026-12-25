@@ -107,18 +107,12 @@ public enum Search {
         public var found: Found
         public var rank: Int
         public var detail: String?
-        /// One of a New Tab's Go to places, found by its name: it leads
-        /// what search shows (`goToKinds`).
-        public var leads = false
     }
 
-    /// The places a New Tab's Go to opens, as home's rows name them: a
-    /// match on one's name leads the results, ahead of the computer's too.
-    public static let goToKinds: Set<String> = ["feed", "inbox", "artifacts", "automations", "plugins", "widgets", "handbook", "memory", "files", PlaceRows.spacesKind]
-
     /// A sidebar row's key: a conversation is its agent's, a Surface its
-    /// own (a document's as a document), and any other space only the
-    /// phone's, which the computer never returns.
+    /// own (a document's as a document), one of the app's own pages the
+    /// computer's `page:<pageId>` (`PlaceRows.pageId`), and any other
+    /// space only the phone's, which the computer never returns.
     public static func key(_ row: Row) -> String? {
         switch row.kind {
         case .session:
@@ -133,6 +127,7 @@ public enum Search {
             if row.targetKind == MessagingRows.channelKind, let id = row.targetId { return "channel:\(id)" }
             // A server project, its tab and its row in Projects as one.
             if let id = ServerProject.opened(row) { return ServerProject.searchKey(id) }
+            if let page = PlaceRows.pageId(row) { return "page:\(page)" }
             return row.id
         default:
             return nil
@@ -169,7 +164,6 @@ public enum Search {
             var tier = 0
             var updatedAt: Double = 0
             var detail: String?
-            var goTo = false
         }
         let catalog = Dictionary(surfaces.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var candidates: [Candidate] = []
@@ -205,10 +199,6 @@ public enum Search {
                 candidate.detail = L.native_search_space
             case ServerProject.rowKind, ServerProject.sectionKind:
                 candidate.detail = L.native_serverProjects_untitled
-            case let kind? where row.kind == .space && goToKinds.contains(kind):
-                // Among equal names, a place to go comes first.
-                candidate.tier = -1
-                candidate.goTo = true
             default:
                 if row.kind == .session {
                     // A project's conversation is one of its tabs on desktop, after what the sidebar lists.
@@ -246,8 +236,7 @@ public enum Search {
             .compactMap { entry -> (order: (Int, Int, Double, Int), local: Local)? in
                 let candidate = entry.element
                 guard let rank = rank(candidate.found.label, query, secondary: candidate.secondary) else { return nil }
-                return ((rank, candidate.tier, -candidate.updatedAt, entry.offset),
-                        Local(key: candidate.key, found: candidate.found, rank: rank, detail: candidate.detail, leads: candidate.goTo && rank < secondaryPenalty))
+                return ((rank, candidate.tier, -candidate.updatedAt, entry.offset), Local(key: candidate.key, found: candidate.found, rank: rank, detail: candidate.detail))
             }
             .sorted { $0.order < $1.order }
             .filter { seen.insert($0.local.key).inserted }

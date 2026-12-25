@@ -16,7 +16,7 @@ extension Search {
     /// order (API.md "Result types"). The phone asks for all of them, as
     /// desktop does, and leaves out at showing what it has no screen for
     /// (`shown`); a type it doesn't know is passed over.
-    public static let resultTypes = ["vault_file", "vault_folder", "document", "message", "todo", "calendar_event", "artifact", "space", "surface", "agent", "project", "workspace", "user", "skill"]
+    public static let resultTypes = ["page", "vault_file", "vault_folder", "document", "message", "todo", "calendar_event", "artifact", "space", "surface", "agent", "project", "workspace", "user", "skill"]
 
     /// The types a server with `capabilities.searchV2` adds (sidebar-
     /// folders-mentions-presence 4): tasks, bots and automata as
@@ -85,6 +85,8 @@ extension Search {
         public var draft: Bool?
         /// A page's nearest listed ancestor, nil at the top.
         public var parentId: String?
+        /// One of the app's own pages (`page`): which (`PlaceRows.pageIds`).
+        public var pageId: String?
         /// A person's (`user`), found on a Happy Cloud server.
         public var userId: String?
         /// An agent's or a message's workspace and project, when it has them.

@@ -143,6 +143,13 @@ sealed interface SearchHit {
     @Serializable
     data class Channel(override val key: String, override val rank: Int, val channelId: String, val kind: String = "channel", val name: String = "", val joined: Boolean = true, val archived: Boolean = false) : SearchHit
 
+    /**
+     * One of the app's own pages, the places a New Tab's Go to offers: [pageId] one of [PAGE_IDS], [name] its English
+     * name, which the phone says in the person's language. One this build doesn't know never reads.
+     */
+    @Serializable
+    data class Page(override val key: String, override val rank: Int, val pageId: String, val name: String = "") : SearchHit
+
     @Serializable
     data class Project(override val key: String, override val rank: Int, val projectId: String, val name: String, val archived: Boolean = false) : SearchHit
 
@@ -185,10 +192,13 @@ sealed interface SearchHit {
 
     companion object {
         /** The types in the daemon's provider order, which the phone's own search ranks in too. */
-        val TYPES = listOf("vault_file", "vault_folder", "document", "message", "todo", "calendar_event", "artifact", "space", "surface", "agent", "project", "workspace", "user")
+        val TYPES = listOf("page", "vault_file", "vault_folder", "document", "message", "todo", "calendar_event", "artifact", "space", "surface", "agent", "project", "workspace", "user")
 
-        /** The types a server with `capabilities.searchV2` adds (happy-cluster's §4); its pages are never asked for. */
+        /** The types a server with `capabilities.searchV2` adds (happy-cluster's §4). */
         val V2_TYPES = listOf("task", "bot", "automaton", "channel")
+
+        /** The pages a [Page] can be, in a New Tab's order. */
+        val PAGE_IDS = listOf("spaces", "plugins", "automations", "widgets", "artifacts", "activity", "handbook", "memory", "files")
 
         /**
          * What [hit] fuses under: what it opens, so home's row for it and every result naming it are
@@ -229,11 +239,12 @@ sealed interface SearchHit {
                 "bot" -> Bot.serializer()
                 "automaton" -> Automaton.serializer()
                 "channel" -> Channel.serializer()
+                "page" -> Page.serializer()
                 else -> return null
             }
             return try {
                 AgentClient.json.decodeFromJsonElement(serializer, obj).takeIf {
-                    it !is Space || (it.spaceType == "html" && com.slopus.happy.spaces.Space.validId(it.spaceId))
+                    (it !is Space || (it.spaceType == "html" && com.slopus.happy.spaces.Space.validId(it.spaceId))) && (it !is Page || it.pageId in PAGE_IDS)
                 }
             } catch (_: Exception) {
                 null
