@@ -525,6 +525,11 @@ private actor GroupedHomeTransport: AgentTransport {
         case ("DELETE", "splits", 2):
             guard let space = layout.spaces.first(where: { $0.splits.contains { $0.id == rest[1] } }) else { return try answer() }
             ops = [.splitRemove(spaceId: space.id, splitId: rest[1])]
+        case ("POST", "entries", 2) where rest[1] == "open" && sent["spaceId"] == nil:
+            // A visit: into every space it stands nowhere in; a key the
+            // server keeps no item for changes nothing.
+            guard let item = sent["item"] as? String else { return try refuse(400, "invalid_request") }
+            if SidebarArrangement.isItem(item) { ops = layout.spaces.map { .itemOpen(spaceId: $0.id, item: item) } }
         case ("POST", "entries", 2):
             guard let spaceId = sent["spaceId"] as? String, let item = sent["item"] as? String else { return try refuse(400, "invalid_request") }
             switch rest[1] {

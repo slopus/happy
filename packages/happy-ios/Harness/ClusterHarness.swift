@@ -255,6 +255,8 @@ actor ClusterServer: AgentTransport {
 
     /// The DMs made from the chat picker (`-replies`), by whom they are with.
     private var openedDMs: [String] = []
+    /// What the app said was visited (`-sidebar`), in order.
+    private(set) var visits: [String] = []
 
     private static func dm(with userId: String) -> MessagingWire.JoinedChannel {
         .init(channel: .init(id: "dm-\(userId)", kind: .dm, name: nil, visibility: .private, dmUserIds: ["steve", userId].sorted(), createdBy: "steve", memberCount: 2, version: "preview"),
@@ -290,24 +292,30 @@ actor ClusterServer: AgentTransport {
 
     /// The sidebar the server lays out (`-sidebar`): a channel, a DM and a
     /// bot pinned (`-pinsicons`: four channels more, as an icons widget), then channels, DMs and a task; the rest stays hidden.
-    private static let sidebar: String = {
+    /// With `-serverprojects`, the project an agent just made for Steve, as
+    /// happy-cluster raises it: first in the recents under the channels on
+    /// top. `visited`: what was visited since (`POST /v0/sidebar/entries/open`
+    /// without a space), each on top of the recents where it stood nowhere.
+    private static func sidebar(visited: [String] = []) -> String {
         func entry(_ item: String, _ widget: String?, _ key: String) -> String { #"{"spaceId":"home","item":"\#(item)","widgetId":\#(widget.map { "\"\($0)\"" } ?? "null"),"orderKey":"\#(key)"}"# }
         // `-pinsicons`: the pins as an icons widget, with #launch, #humans and #colours.
         let icons = ProcessInfo.processInfo.arguments.contains("-pinsicons")
         // With `-iconavatars`, #media (in its custom icon) stands in for #seven.
         let fourth = ProcessInfo.processInfo.arguments.contains("-iconavatars") ? "channel:jump" : "channel:seven"
         let pinned = icons ? ["channel:general", "channel:launch", "channel:humans", fourth, "bot:helper", "channel:olga"] : ["channel:general", "bot:helper", "channel:olga"]
-        let recent = ["channel:release", "task:t1", "channel:launch", "bot:cos", "channel:spec", "channel:humans", "channel:trio", "channel:seven", "channel:design"].filter { !pinned.contains($0) }
+        let made = ClusterServerProjects.served ? ["project:prjrelaunch"] : []
+        let listed = ["channel:release"] + made + ["task:t1", "channel:launch", "bot:cos", "channel:spec", "channel:humans", "channel:trio", "channel:seven", "channel:design"]
+        let recent = (visited.reversed().filter { !listed.contains($0) && !pinned.contains($0) } + listed).filter { !pinned.contains($0) }
         // `-pinsavatars`: the bots as large avatars, above the pins.
         let avatars = ProcessInfo.processInfo.arguments.contains("-pinsavatars")
         let large = avatars ? ["bot:helper", "bot:cos"] : []
         let pins = pinned.filter { !large.contains($0) }
         let entries = zip(large, "ab").map { entry($0, "bots", String($1)) } + zip(pins, "abcdef").map { entry($0, "pins", String($1)) }
-            + zip(recent.filter { !large.contains($0) }, "abcdefghijk").map { entry($0, nil, String($1)) }
-        let hidden = ["channel:specn", "channel:mine", "channel:jump", "channel:twin", "bot:notes"].filter { !pinned.contains($0) }.map { #"{"spaceId":"home","item":"\#($0)"}"# }
+            + recent.filter { !large.contains($0) }.enumerated().map { entry($1, nil, String(format: "r%03d", $0)) }
+        let hidden = ["channel:specn", "channel:mine", "channel:jump", "channel:twin", "bot:notes"].filter { !pinned.contains($0) && !visited.contains($0) }.map { #"{"spaceId":"home","item":"\#($0)"}"# }
         let widgets = (avatars ? [#"{"id":"bots","kind":"avatars","orderKey":"0"}"#] : []) + [#"{"id":"pins","kind":"\#(icons ? "icons" : "list")","orderKey":"a"}"#]
-        return #"{"revision":1,"spaces":[{"id":"home","name":"Home","orderKey":"a","widgets":[\#(widgets.joined(separator: ","))]}],"entries":[\#(entries.joined(separator: ","))],"hidden":[\#(hidden.joined(separator: ","))],"splits":[]}"#
-    }()
+        return #"{"revision":\#(1 + visited.count),"spaces":[{"id":"home","name":"Home","orderKey":"a","widgets":[\#(widgets.joined(separator: ","))]}],"entries":[\#(entries.joined(separator: ","))],"hidden":[\#(hidden.joined(separator: ","))],"splits":[]}"#
+    }
     /// Agent conversations take forwards too (`-agentforwards`, `ClusterAgentForwards`).
     private nonisolated var servesAgentForwards: Bool { ProcessInfo.processInfo.arguments.contains("-agentforwards") }
     private nonisolated var servesSidebar: Bool { ProcessInfo.processInfo.arguments.contains("-sidebar") }
@@ -987,7 +995,12 @@ actor ClusterServer: AgentTransport {
             if !openedDMs.contains(user) { openedDMs.append(user) }
             return ok(String(decoding: (try? JSONEncoder().encode(Self.dm(with: user))) ?? Data(), as: UTF8.self))
         }
-        if servesSidebar, method == "GET", path == "/v0/sidebar" { return ok(Self.sidebar) }
+        if servesSidebar, method == "GET", path == "/v0/sidebar" { return ok(Self.sidebar(visited: visits)) }
+        // A visit: every space, so no `spaceId`; answered with the sidebar after it.
+        if servesSidebar, method == "POST", path == "/v0/sidebar/entries/open", sent?["spaceId"] == nil, let item = sent?["item"]?.stringValue {
+            visits.append(item)
+            return ok(Self.sidebar(visited: visits))
+        }
         if servesMessaging, method == "PUT", path.contains("/channels/jump/uploads/") { return ok(await jumpUpload(path)) }
         if servesMessaging, method == "POST", path == "/v0/messaging/channels/jump/messages" { return ok(jumpPost(sent)) }
         // Any other channel's message, as the server answers a post: the New Tab page's send.

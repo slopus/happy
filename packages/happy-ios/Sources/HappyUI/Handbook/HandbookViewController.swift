@@ -62,6 +62,7 @@ final class HandbookViewController: UIViewController, UISearchResultsUpdating {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        sidebarVisited(.item(Handbook.navItem), session: session)
         followsTextSize()
         view.backgroundColor = UIColor(Palette.surface)
         view.accessibilityIdentifier = "handbook"

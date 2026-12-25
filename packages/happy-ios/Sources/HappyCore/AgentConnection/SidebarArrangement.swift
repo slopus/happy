@@ -174,7 +174,7 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
 
     /// The app's own pages an item may name. Every new space starts with
     /// `startingPins`; Widgets, Handbook, Memory and Files are never among them.
-    public static let navItems = ["activity", "artifacts", "automations", "pipelines", "widgets", "handbook", "memory", "files"]
+    public static let navItems = ["activity", "artifacts", "automations", "pipelines", "widgets", "handbook", "memory", "files", "plugins"]
     /// What a new space's one widget holds.
     public static let startingPins = ["nav:activity", "nav:artifacts", "nav:automations"]
 
@@ -191,7 +191,9 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
         let kind = value[..<colon], rest = value[value.index(after: colon)...]
         switch kind {
         case "nav": return navItems.contains(String(rest))
-        case "bot", "task", "channel", "automaton", "space", "widget", "split": return true
+        // `project`: a server project's tab (`ServerProject`), which the
+        // server sends only where it has the `projects` flag.
+        case "bot", "task", "channel", "automaton", "space", "widget", "split", "project": return true
         default: return false
         }
     }
@@ -377,6 +379,13 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
         public var method: String
         public var path: String
         public var body: JSONValue
+    }
+
+    /// The person visited `key` (`task:<id>`, `nav:plugins`, `artifact:<id>` …),
+    /// however it was opened: the server puts it in every space it stands in
+    /// nowhere, as an open does, and ignores a key it keeps no item for.
+    public static func visit(_ key: String) -> Request {
+        Request(method: "POST", path: "/v0/sidebar/entries/open", body: .object(["item": .string(key)]))
     }
 
     /// The layout with `op` laid over it, as the server will make it. A

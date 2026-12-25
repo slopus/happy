@@ -80,6 +80,7 @@ final class VaultViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        sidebarVisited(folder == nil ? .item("surface:\(surfaceId)") : nil, session: session)
         followsTextSize()
         view.backgroundColor = UIColor(Palette.groupedGround)
         view.accessibilityIdentifier = "vault"

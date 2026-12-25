@@ -11,6 +11,8 @@ import UIKit
 enum ArtifactScreens {
     static func make(session: Session, artifact: Artifact) -> UIViewController {
         let title = artifact.title
+        // Every artifact's screen comes from here: visited (`SidebarVisits`).
+        Task { [engine = session.engine, key = "artifact:\(artifact.id)"] in await engine.visited(key) }
         switch artifact.type {
         case "todo", "rich_document", "calendar":
             // Opened: the Feed counts it seen, as the viewer does its own.

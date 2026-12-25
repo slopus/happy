@@ -51,6 +51,7 @@ final class FilesViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        sidebarVisited(.item(Files.navItem), session: session)
         followsTextSize()
         view.backgroundColor = UIColor(Palette.groupedGround)
         view.accessibilityIdentifier = "files"

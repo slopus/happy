@@ -490,6 +490,26 @@ public actor SidebarArrangementStore {
         enqueue(.itemOpen(spaceId: shownSpace.id, item: item))
     }
 
+    /// The person visited `key`, from wherever (`SidebarArrangement.visit`):
+    /// sent once, the sidebar it answers kept. A server from before visits
+    /// wants a space and refuses it: there the shown space's open is
+    /// queued instead, for an item it knows.
+    public func visit(_ key: String) {
+        guard running, online, confirmed != nil else { return }
+        Task { await self.sendVisit(key) }
+    }
+
+    private func sendVisit(_ key: String) async {
+        do {
+            let answer = try await routes.changeSidebarArrangement(SidebarArrangement.visit(key))
+            guard running, let read = SidebarArrangement.read(answer) else { return }
+            adopt(read)
+            publish()
+        } catch let error as AgentClientError where Self.refusal(error) {
+            if running, SidebarArrangement.isItem(key) { itemOpened(key) }
+        } catch {}
+    }
+
     // MARK: Tests
 
     var queued: [Queued] { queue }

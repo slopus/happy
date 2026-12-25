@@ -33,6 +33,7 @@ final class ServerProjectViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        sidebarVisited(.item("project:\(projectId)"), session: session)
         view.backgroundColor = UIColor(Palette.settingsGround)
         view.accessibilityIdentifier = "server-project"
         scroll.alwaysBounceVertical = true

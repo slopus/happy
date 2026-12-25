@@ -48,6 +48,7 @@ final class WidgetsViewController: UIViewController, WidgetActing {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        sidebarVisited(.item(focus.map(Widget.item) ?? Widget.navItem), session: session)
         view.backgroundColor = UIColor(Palette.groupedGround)
         view.accessibilityIdentifier = "widgets"
         scroll.alwaysBounceVertical = true

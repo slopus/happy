@@ -104,6 +104,7 @@ final class PluginsViewController: UIViewController, UISearchResultsUpdating, An
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        sidebarVisited(.item("nav:plugins"), session: session)
         view.accessibilityIdentifier = "plugins"
         view.backgroundColor = UIColor(Palette.storeGround)
         navigationItem.largeTitleDisplayMode = .never

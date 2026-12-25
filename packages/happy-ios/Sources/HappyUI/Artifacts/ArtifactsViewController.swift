@@ -67,6 +67,7 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        sidebarVisited(.item("nav:artifacts"), session: session)
         followsTextSize()
         view.backgroundColor = UIColor(Palette.groupedGround)
         view.accessibilityIdentifier = "direct-artifacts"

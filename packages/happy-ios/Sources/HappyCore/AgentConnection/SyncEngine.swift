@@ -1454,6 +1454,24 @@ public actor SyncEngine {
     /// ahead of the `projects.changed` that says so.
     public func refreshServerProjects() { readServerProjects() }
 
+    /// The person visited `key` (`task:<id>`, `channel:<id>`, `project:<id>`,
+    /// `nav:plugins`, `artifact:<id>` …), however it was opened: its row,
+    /// search, a link, a notification. The server adds it to the sidebar
+    /// where it stands nowhere (`SidebarArrangement.visit`). Every screen
+    /// that shows such a thing says so as it appears (`SidebarVisits`).
+    public func visited(_ key: String) {
+        guard !stopped, arrangementFollowing != nil else { return }
+        let arrangement = arrangement
+        Task { await arrangement.visit(key) }
+    }
+
+    /// The person visited a conversation: the item of the bot, task or
+    /// automaton home lists it as, else the agent itself.
+    public func visitedConversation(_ agentId: String) {
+        let row = snapshot.allRows.first { $0.depth == 0 && $0.agentId == agentId && SidebarArrangementRows.item($0) != nil }
+        visited(row.flatMap(SidebarArrangementRows.item) ?? "agent:\(agentId)")
+    }
+
     /// The projects in the Projects section's order.
     private var shownServerProjects: [ServerProject]? {
         serverProjects.map { ServerProject.ordered($0, by: serverProjectOrder) }
@@ -1628,10 +1646,7 @@ public actor SyncEngine {
         } else {
             openedSpaces.open(item, viewer: viewer)
             // Opened from elsewhere: it joins the shown space's recents.
-            if arrangementFollowing != nil {
-                let arrangement = arrangement
-                Task { await arrangement.itemOpened("space:\(item.id)") }
-            }
+            visited("space:\(item.id)")
         }
         // An in-flight answer may predate this new authorization, even if
         // the label and scope of the shortcut are unchanged.

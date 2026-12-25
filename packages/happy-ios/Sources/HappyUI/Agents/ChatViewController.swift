@@ -431,6 +431,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        // However it was opened, its bot or task is in the sidebar (`SidebarVisits`).
+        sidebarVisited(previewing || newTask != nil ? nil : .conversation(agentId: shownAgentId), session: session)
         NotificationCenter.default.addObserver(self, selector: #selector(cancelOpeningPreview), name: UIApplication.willResignActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(reportFailures), name: UIApplication.didBecomeActiveNotification, object: nil)
         view.insertSubview(wallpaper, at: 0)

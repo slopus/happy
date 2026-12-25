@@ -906,12 +906,8 @@ final class HomeViewController: UIViewController {
     func open(_ row: Row, animated: Bool = true) {
         guard let session else { return }
         Task { await session.store.attentionInput() }
-        // Opened, an item the new sidebar has taken out or not placed yet
-        // comes back on top of its recents; one with a place stays there.
-        if arrangement != nil, let item = row.arranged?.item ?? SidebarArrangementRows.item(row) {
-            let store = session.engine.arrangement
-            Task { await store.itemOpened(item) }
-        }
+        // What it opens says it was visited, as it loads (`SidebarVisits`):
+        // one the new sidebar has taken out or not placed yet comes back.
         // Shared with the person: opened, it is new no longer.
         if let share = row.share { Task { await session.engine.markShareSeen(share.item) } }
         // A quick action or a setting search found; the search stays for coming back.

@@ -53,6 +53,7 @@ final class MemoryViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        sidebarVisited(.item(Memory.navItem), session: session)
         view.backgroundColor = UIColor(Palette.surface)
         view.accessibilityIdentifier = "memory"
         modes.selectedSegmentIndex = mode.rawValue

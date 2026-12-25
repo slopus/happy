@@ -201,6 +201,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        sidebarVisited(.item("channel:\(channelId)"), session: session)
         followsTextSize()
         // Everything in the transcript is a bubble, so it lies on a
         // wallpaper, whose ground the header's and the composer's edges
