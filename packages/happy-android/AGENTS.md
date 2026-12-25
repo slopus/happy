@@ -4653,7 +4653,17 @@ above. With it, home and the phone's drawer draw the server's layout.
   with the folder open, joining it (`entries/open`) where the space shown
   hasn't it. Every change is laid over the server's last answer
   (`SidebarOp.CreateFolder`…`DeleteFolder`). The chat picker reads a folder
-  as its items. Tests: `TabFoldersTest`, `TabFoldersLayoutTest`.
+  as its items. Where health also says `capabilities.sidebarFolderShares`
+  (`AgentSession.sidebarFolderSharesAvailable`, with `capabilities.shares`),
+  the folder's hold offers Share… after Rename (Steve, 2026-12-25: "allow
+  share and pick a user to share with"): `ui/shares/SharePeopleDialog`, the
+  members but the reader (`PeoplePickerScreen` with its `extra` slot) and an
+  optional message, posting `POST /v0/shares` with `item: "folder:<id>"`
+  (`ShareItem.Folder`, `SharesStore.share`); refused, it stays up and says why.
+  A folder shared with the person comes in as its share's `Shared` row under
+  the same key, which `withFolders` folds into the folder's row: New, and
+  "Shared by <name>", until it is first opened (`folderSeen`, `POST
+  /v0/shares/seen`). Tests: `TabFoldersTest`, `TabFoldersLayoutTest`.
 - **Fixture:** debug `ui.connection.SidebarFixturesActivity` runs the
   real store over `SidebarFixtureServer` (in memory, the server's
   refusals included), with extras `sidebar.space`, `sidebar.empty`,
@@ -4662,7 +4672,9 @@ above. With it, home and the phone's drawer draw the server's layout.
   tag `sidebar-fixture`. Words are `strings_sidebar_layout.xml`, and the
   tests are `SidebarLayoutTest` and `SplitTabsLayoutTest`. `sidebar.split`
   shows split tabs in the pinned list and the recents, `sidebar.folders` a
-  tab folder pinned (open) and one in the recents.
+  tab folder pinned (open) and one in the recents, shared by Ada and new; its
+  Share… posts to the fixture server's `/v0/shares` (`members`, `sharedOut`,
+  `shareIn`).
 
 ### Handbook, Memory and Files
 
