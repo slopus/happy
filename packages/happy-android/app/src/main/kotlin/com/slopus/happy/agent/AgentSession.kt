@@ -1172,9 +1172,10 @@ class AgentSession internal constructor(
         feedLibrary.state.map { if (it.available == true) it.unread else null }.distinctUntilChanged(),
         combine(
             combine(people, widgets.state.map { it != null }.distinctUntilChanged(), combine(handbookAvailable, memoryAvailable, vaultsAvailability.available, ::Triple), ::Triple),
-            combine(pluginsAvailable, pipelinesAvailable, automataAvailable, ::Triple), combine(messaging?.list ?: MutableStateFlow(null), spacesAvailable, inboxUnread, ::Triple), sharedEntries,
-        ) { (users, widgets, team), (plugins, pipelines, automations), (channels, spaces, inbox), shared ->
-            FeedExtras(users, plugins, pipelines, automations, channels, spaces, inbox, shared, widgets, team.first, team.second, team.third)
+            combine(pluginsAvailable, pipelinesAvailable, automataAvailable, ::Triple), combine(messaging?.list ?: MutableStateFlow(null), spacesAvailable, inboxUnread, ::Triple),
+            combine(sharedEntries, serverProjects?.ordered ?: MutableStateFlow(null), ::Pair),
+        ) { (users, widgets, team), (plugins, pipelines, automations), (channels, spaces, inbox), (shared, projects) ->
+            FeedExtras(users, plugins, pipelines, automations, channels, spaces, inbox, shared, widgets, team.first, team.second, team.third, projects)
         },
     ) { (current, subtasksHidden), (git, tasks), feedUnread, extras ->
         val (catalog, pending) = current
@@ -1185,6 +1186,7 @@ class AgentSession internal constructor(
             reads = catalog.reads(), hideSubtasks = subtasksHidden,
             inboxUnread = extras.inbox,
             shared = extras.shared,
+            serverProjects = extras.serverProjects,
         )
     }
         // The forms waiting in each conversation, beside its title; none while the server raises none.
@@ -2800,6 +2802,7 @@ private data class FeedExtras(
     val handbook: Boolean = false,
     val memory: Boolean = false,
     val files: Boolean = false,
+    val serverProjects: List<com.slopus.happy.serverprojects.ServerProject>? = null,
 )
 
 /** `completed` of a computer's onboarding answer when it is a JSON boolean; null when it isn't there or is anything else. */

@@ -17,7 +17,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -26,6 +29,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -114,19 +118,26 @@ class ServerProjectsClient(private val client: AgentClient) {
  * newest first. The list is kept on the phone ([kept], [keep]) so home draws it
  * offline; it is read again on every connect, on `config.updated`, and on
  * `projects.changed`, a hint that says only which project changed. A failed
- * read keeps what is shown.
+ * read keeps what is shown. [ordered] is the Projects section's order, the
+ * person's own (Steve: "reorderable by client"), kept on this phone alone:
+ * projects not in it yet first, newest first, then the saved order without
+ * those that are gone.
  */
 class ServerProjectsStore(
     private val read: suspend () -> List<ServerProject>,
     private val readOne: suspend (String) -> ServerProject?,
     events: SharedFlow<AgentEvent>,
     config: Flow<JsonObject?>,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
     kept: suspend () -> JsonObject?,
     private val keep: suspend (JsonObject) -> Unit,
 ) {
     private val projectsState = MutableStateFlow<List<ServerProject>?>(null)
     val projects: StateFlow<List<ServerProject>?> = projectsState.asStateFlow()
+    private val orderState = MutableStateFlow<List<String>>(emptyList())
+    /** [projects] in the person's order for the Projects section; null while they are off. */
+    val ordered: StateFlow<List<ServerProject>?> = combine(projectsState, orderState) { list, order -> list?.let { inOrder(it, order) } }
+        .stateIn(scope, SharingStarted.Eagerly, null)
 
     /** Whether the server's config turns projects on; null until read on this run. */
     @Volatile private var offered: Boolean? = null
@@ -135,8 +146,12 @@ class ServerProjectsStore(
     init {
         scope.launch {
             // What was kept, until the first read: kept only while the server had them on.
-            val list = kept()?.let { it[PROJECTS] as? JsonArray }?.let(ServerProject::list)
-            lock.withLock { if (projectsState.value == null && offered != false) projectsState.value = list }
+            val kept = kept()
+            val list = kept?.let { it[PROJECTS] as? JsonArray }?.let(ServerProject::list)
+            lock.withLock {
+                if (projectsState.value == null && offered != false) projectsState.value = list
+                if (orderState.value.isEmpty()) orderState.value = kept?.get(ORDER).strings.orEmpty()
+            }
         }
         scope.launch {
             config.map { it?.let(::serverProjectsOffered) }.distinctUntilChanged().collect { on ->
@@ -144,6 +159,7 @@ class ServerProjectsStore(
                 offered = on
                 if (on) refresh() else lock.withLock {
                     projectsState.value = null
+                    orderState.value = emptyList()
                     keep(JsonObject(emptyMap()))
                 }
             }
@@ -161,11 +177,38 @@ class ServerProjectsStore(
             val list = read()
             if (offered == false) return@withLock
             projectsState.value = list
-            keep(buildJsonObject { put(PROJECTS, JsonArray(list.map { it.toJson() })) })
+            keepAll()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             // Offline or refused: what was read last stays.
+        }
+    }
+
+    private suspend fun keepAll() {
+        val list = projectsState.value ?: return
+        keep(buildJsonObject {
+            put(PROJECTS, JsonArray(list.map { it.toJson() }))
+            put(ORDER, JsonArray(orderState.value.map(::JsonPrimitive)))
+        })
+    }
+
+    /**
+     * Moves [id] [by] places in the Projects section (-1 up, 1 down), as the
+     * person orders it on this phone; the order is kept with the list. Gone
+     * projects leave the saved order.
+     */
+    fun move(id: String, by: Int) {
+        scope.launch {
+            lock.withLock {
+                val ids = inOrder(projectsState.value ?: return@withLock, orderState.value).map { it.id }.toMutableList()
+                val at = ids.indexOf(id)
+                val to = at + by
+                if (at < 0 || to !in ids.indices) return@withLock
+                ids.add(to, ids.removeAt(at))
+                orderState.value = ids
+                keepAll()
+            }
         }
     }
 
@@ -181,6 +224,14 @@ class ServerProjectsStore(
         /** Where the list is kept beside the catalog. */
         const val RESOURCE = "server-projects"
         private const val PROJECTS = "projects"
+        private const val ORDER = "order"
+
+        /** [list] (newest first) in [order]: those it doesn't name yet first, as the server sends them, then the rest as ordered. */
+        fun inOrder(list: List<ServerProject>, order: List<String>): List<ServerProject> {
+            val known = order.toHashSet()
+            val byId = list.associateBy { it.id }
+            return list.filter { it.id !in known } + order.mapNotNull(byId::get)
+        }
 
         /** The names [projects] read as in a message's links, by ID. */
         fun names(projects: Flow<List<ServerProject>?>): Flow<Map<String, String>> =

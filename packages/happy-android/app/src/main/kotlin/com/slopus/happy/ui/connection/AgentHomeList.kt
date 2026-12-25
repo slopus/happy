@@ -319,6 +319,9 @@ private fun TileBox(tile: RowTile, size: Dp, glyph: @Composable (Dp, Color) -> U
 /** Reads bots' and repos' pictures for the rows; null where nothing serves them (tests, fixtures). */
 val LocalAgentPictures = staticCompositionLocalOf<AgentPictures?> { null }
 
+/** Moves a Happy Cloud server's project up (-1) or down (1) in its Projects section, the person's order on this phone; null where it can't (tests, fixtures). */
+val LocalServerProjectMover = staticCompositionLocalOf<((String, Int) -> Unit)?> { null }
+
 /** Opens Handbook, Memory, Files or a server's project by its row, wherever home draws one; null opens nothing (tests, fixtures). */
 val LocalTeamPageOpener = staticCompositionLocalOf<((AgentFeedRow) -> Unit)?> { null }
 
@@ -721,7 +724,21 @@ internal fun AgentHomeCardRow(
             is AgentFeedRow.Surface -> SurfaceRow(row) { onOpenSurface(row) }
             is AgentFeedRow.ServerProject -> {
                 val open = LocalTeamPageOpener.current
-                PlaceRow(row.name.ifBlank { stringResource(R.string.server_project_untitled) }, { PlaceMark(row) }, { open?.invoke(row) }, onLongClick = hold)
+                val name = row.name.ifBlank { stringResource(R.string.server_project_untitled) }
+                // The sidebar's tab holds as its other tabs do; a row of the Projects section moves up or down in the person's order.
+                val mover = LocalServerProjectMover.current?.takeIf { !row.tab }
+                if (mover == null) PlaceRow(name, { PlaceMark(row) }, { open?.invoke(row) }, onLongClick = hold)
+                else {
+                    var moving by remember { mutableStateOf(false) }
+                    PlaceRow(name, { PlaceMark(row) }, { open?.invoke(row) }, onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); moving = true })
+                    ActionMenu(
+                        moving,
+                        listOf(
+                            HoldAction(stringResource(R.string.todo_move_up), Ionicon.ArrowUp, enabled = !item.first) { mover(row.id, -1) },
+                            HoldAction(stringResource(R.string.todo_move_down), Ionicon.ArrowDown, enabled = !item.last) { mover(row.id, 1) },
+                        ),
+                    ) { moving = false }
+                }
             }
             is AgentFeedRow.Channel -> ChannelHomeRow(row, messaging)
             is AgentFeedRow.DirectMessage -> DirectMessageHomeRow(row, messaging)
