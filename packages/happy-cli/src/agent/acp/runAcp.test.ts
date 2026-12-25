@@ -292,6 +292,14 @@ describe('runAcp', () => {
       expect(mocks.backendState.cancelCalls).toEqual(['acp-session-1']);
     });
 
+    // The cancel's 'stopped' status ends the turn, not the session: the next
+    // message is still prompted and the backend is not disposed.
+    mocks.getUserMessageHandler()!({ role: 'user', content: { type: 'text', text: 'after stop' } });
+    await vi.waitFor(() => {
+      expect(mocks.backendState.prompts.map((p) => p.prompt)).toEqual(['after stop']);
+    });
+    expect(mocks.backendState.disposeCalls).toBe(0);
+
     await mocks.getKillHandler()!();
     await runPromise;
   });
