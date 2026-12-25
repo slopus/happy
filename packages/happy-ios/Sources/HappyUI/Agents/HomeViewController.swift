@@ -578,7 +578,9 @@ final class HomeViewController: UIViewController {
             session?.namedAutomata[agentId] = .hint(id: id, name: result.name ?? "", agentId: agentId)
         }
         let remote = (answer ?? []).filter { $0.type != "space" || servesSpaces }.compactMap { result in HappyCore.Search.shown(result, names: names).map { (result: result, shown: $0) } }
-        let fused = HappyCore.Search.found(local: local.map(\.key), remote: remote.map { (HappyCore.Search.fusionKey($0.result), $0.result.rank) })
+        // A Go to place found by its name leads, ahead of what the computer found.
+        let leading = Set(local.filter(\.leads).map(\.key))
+        let fused = HappyCore.Search.found(local: local.map(\.key), remote: remote.map { (HappyCore.Search.fusionKey($0.result), $0.result.rank) }, leading: leading)
         var rows: [Row] = []
         var runs: [String: () -> Void] = [:]
         for one in fused {
@@ -617,7 +619,7 @@ final class HomeViewController: UIViewController {
                 runs[id] = { [weak self] in self?.open(shown.opens, row: id) }
             }
         }
-        let best = HappyCore.Search.foundBest(localRanks: local.map(\.rank), answered: !remote.isEmpty)
+        let best = HappyCore.Search.foundBest(localRanks: local.map(\.rank), answered: !remote.isEmpty || !leading.isEmpty)
         return (rows, runs, best)
     }
 
@@ -649,8 +651,10 @@ final class HomeViewController: UIViewController {
         return (rows, runs, best)
     }
 
-    /// What search finds among the person's own: the sidebar's rows.
-    private var searchRows: [Row] { snapshot.allRows }
+    /// What search finds among the person's own: the sidebar's rows, and
+    /// the Spaces catalog where the computer serves it, which no sidebar
+    /// lists but a New Tab's Go to opens.
+    private var searchRows: [Row] { snapshot.allRows + (servesSpacesNow ? [PlaceRows.spaces()] : []) }
 
     /// What the phone holds to name what the computer found.
     private func searchNames() -> HappyCore.Search.Names {
@@ -928,6 +932,10 @@ final class HomeViewController: UIViewController {
             // A Space shared with the person: its published version.
             guard let id = row.targetId, session.snapshot.references.servesSpaces else { return }
             present(SpaceViewController(session: session, id: id, preview: false, title: row.label), animated: animated)
+        case .space where row.targetKind == PlaceRows.spacesKind:
+            // The Spaces catalog search found, as a New Tab's Go to opens it.
+            guard session.snapshot.references.servesSpaces else { return }
+            show(ArtifactsViewController(session: session, opensOnSpaces: true), for: row, animated: animated)
         case .space where Drawer.placeKinds.contains(row.targetKind ?? ""):
             guard let controller = place(row) else { return }
             sidebar.selectedRowId = row.id

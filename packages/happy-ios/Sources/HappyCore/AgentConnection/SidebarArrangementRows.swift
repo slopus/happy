@@ -102,6 +102,8 @@ public enum SidebarArrangementRows {
         case "handbook": return Handbook.navItem
         case "memory": return Memory.navItem
         case "files": return Files.navItem
+        // The Spaces catalog search found: the Artifacts page's, as on desktop.
+        case PlaceRows.spacesKind: return "nav:artifacts"
         // A widget, drawn as its live card (`widgetRows`).
         case WidgetRows.kind: return row.targetId.map(Widget.item)
         default: return nil
