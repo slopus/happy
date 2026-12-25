@@ -1146,6 +1146,9 @@ class AgentSession internal constructor(
             com.slopus.happy.serverprojects.ServerProjectsStore(
                 read = { checkSessionAllowed(); api.list() },
                 readOne = { id -> checkSessionAllowed(); api.project(id) },
+                renameOne = { id, name -> checkSessionAllowed(); api.rename(id, name) },
+                avatarOne = { id, change -> checkSessionAllowed(); api.setAvatar(id, change) },
+                me = { catalogState.value.userId },
                 events = events, config = cloudConfig, scope = scope,
                 kept = { withContext(Dispatchers.IO) { cachedResource(com.slopus.happy.serverprojects.ServerProjectsStore.RESOURCE) } },
                 keep = { value -> withContext(Dispatchers.IO) { keepResource(com.slopus.happy.serverprojects.ServerProjectsStore.RESOURCE, value) } },

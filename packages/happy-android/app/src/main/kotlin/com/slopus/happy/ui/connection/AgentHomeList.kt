@@ -319,8 +319,14 @@ private fun TileBox(tile: RowTile, size: Dp, glyph: @Composable (Dp, Color) -> U
 /** Reads bots' and repos' pictures for the rows; null where nothing serves them (tests, fixtures). */
 val LocalAgentPictures = staticCompositionLocalOf<AgentPictures?> { null }
 
-/** Moves a Happy Cloud server's project up (-1) or down (1) in its Projects section, the person's order on this phone; null where it can't (tests, fixtures). */
-val LocalServerProjectMover = staticCompositionLocalOf<((String, Int) -> Unit)?> { null }
+/**
+ * What a Happy Cloud server's project's held row offers: [move] it up (-1) or down (1) in its
+ * Projects section, the person's order on this phone, and, to its owner alone ([editable]), Edit
+ * name and icon… ([edit]). Null where nothing is offered (tests, fixtures).
+ */
+class ServerProjectActions(val move: (String, Int) -> Unit, val editable: (String) -> Boolean, val edit: (String) -> Unit)
+
+val LocalServerProjectActions = staticCompositionLocalOf<ServerProjectActions?> { null }
 
 /** Opens Handbook, Memory, Files or a server's project by its row, wherever home draws one; null opens nothing (tests, fixtures). */
 val LocalTeamPageOpener = staticCompositionLocalOf<((AgentFeedRow) -> Unit)?> { null }
@@ -726,17 +732,23 @@ internal fun AgentHomeCardRow(
                 val open = LocalTeamPageOpener.current
                 val name = row.name.ifBlank { stringResource(R.string.server_project_untitled) }
                 // The sidebar's tab holds as its other tabs do; a row of the Projects section moves up or down in the person's order.
-                val mover = LocalServerProjectMover.current?.takeIf { !row.tab }
-                if (mover == null) PlaceRow(name, { PlaceMark(row) }, { open?.invoke(row) }, onLongClick = hold)
+                val projects = LocalServerProjectActions.current?.takeIf { !row.tab }
+                if (projects == null) PlaceRow(name, { PlaceMark(row) }, { open?.invoke(row) }, onLongClick = hold)
                 else {
                     var moving by remember { mutableStateOf(false) }
                     PlaceRow(name, { PlaceMark(row) }, { open?.invoke(row) }, onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); moving = true })
+                    val up = stringResource(R.string.todo_move_up)
+                    val down = stringResource(R.string.todo_move_down)
+                    val editWords = stringResource(R.string.entity_icon_edit)
                     ActionMenu(
                         moving,
-                        listOf(
-                            HoldAction(stringResource(R.string.todo_move_up), Ionicon.ArrowUp, enabled = !item.first) { mover(row.id, -1) },
-                            HoldAction(stringResource(R.string.todo_move_down), Ionicon.ArrowDown, enabled = !item.last) { mover(row.id, 1) },
-                        ),
+                        remember(moving) {
+                            if (!moving) emptyList() else listOfNotNull(
+                                HoldAction(up, Ionicon.ArrowUp, enabled = !item.first) { projects.move(row.id, -1) },
+                                HoldAction(down, Ionicon.ArrowDown, enabled = !item.last) { projects.move(row.id, 1) },
+                                HoldAction(editWords, Ionicon.CreateOutline) { projects.edit(row.id) }.takeIf { projects.editable(row.id) },
+                            )
+                        },
                     ) { moving = false }
                 }
             }

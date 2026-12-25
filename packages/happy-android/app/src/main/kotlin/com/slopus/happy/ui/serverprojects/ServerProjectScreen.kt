@@ -30,6 +30,7 @@ import androidx.navigation.toRoute
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
 import com.slopus.happy.serverprojects.ServerProject
+import com.slopus.happy.serverprojects.ServerProjectsStore
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.Screen
 import com.slopus.happy.ui.components.StackHeader
@@ -68,6 +69,19 @@ object ServerProjectSpec {
     val owner = happyTextStyle(fontSize = 15, lineHeight = 20)
 }
 
+/**
+ * Edit name and icon… on [project], its owner's: the picker every task, Space and channel has
+ * ([com.slopus.happy.ui.connection.EntityIconPicker]), its name put by `PATCH /v0/projects/:id`
+ * and its avatar by `PUT|DELETE /v0/projects/:id/avatar`. Nothing changes until the server answers.
+ */
+fun editServerProject(edits: com.slopus.happy.ui.connection.EntityAvatarEdits, store: ServerProjectsStore, project: ServerProject) {
+    edits.edit(
+        com.slopus.happy.ui.connection.EntityIconTarget(project.id, project.name, project.icon) { size, radius -> ServerProjectMark(project.id, null, size, radius) },
+        change = { store.setAvatar(project.id, it) },
+        rename = { store.rename(project.id, it) },
+    )
+}
+
 /** What the page shows: the project, or that it is being read, or that there is none to show. */
 @Immutable
 sealed interface ServerProjectState {
@@ -98,6 +112,9 @@ fun ServerProjectPage(graph: AppGraph, route: ServerProjectRoute, onBack: () -> 
     }
     val projects by store.projects.collectAsStateWithLifecycle()
     val users by session.team.users.collectAsStateWithLifecycle()
+    // Its owner renames it and changes its icon from the bar's menu.
+    val edits = com.slopus.happy.ui.connection.rememberEntityAvatarEdits(session)
+    val me = session.catalog.collectAsStateWithLifecycle().value.userId
     var read by remember(route.id) { mutableStateOf<ServerProjectState>(ServerProjectState.Loading) }
     val listed = projects?.firstOrNull { it.id == route.id }
     // One the list hasn't read (a link, or before the first read) is read on its own: a server with projects off answers 404.
@@ -116,21 +133,34 @@ fun ServerProjectPage(graph: AppGraph, route: ServerProjectRoute, onBack: () -> 
         project != null -> ServerProjectState.Found(project, project.ownerUserId?.let { users[it]?.name }?.takeIf { it.isNotBlank() })
         else -> read
     }
-    ServerProjectScreen(route.name, state, onBack)
+    val editable = listed != null && listed.ownerUserId != null && listed.ownerUserId == me
+    ServerProjectScreen(route.name, state, onBack, onEdit = if (editable && listed != null) ({ editServerProject(edits, store, listed) }) else null)
 }
 
 /**
  * A project's page: the bar's back and its name; under it, its avatar (72,
  * as a task's, Space's or channel's is drawn, else the placeholder its ID
  * picks), its name (22 semibold) and its owner, centred; then the empty body,
- * which says nothing is in it yet. [title] titles the bar until it is read.
+ * which says nothing is in it yet. Its owner's bar has a menu with Edit name and icon ([onEdit]). [title] titles the bar until it is read.
  */
 @Composable
-fun ServerProjectScreen(title: String, state: ServerProjectState, onBack: () -> Unit) {
+fun ServerProjectScreen(title: String, state: ServerProjectState, onBack: () -> Unit, onEdit: (() -> Unit)? = null) {
     val colors = HappyTheme.colors
     val untitled = stringResource(R.string.server_project_untitled)
     val name = (state as? ServerProjectState.Found)?.project?.name?.ifBlank { untitled } ?: title
-    Screen(header = { StackHeader(name, onBack) }) {
+    Screen(header = {
+        StackHeader(name, onBack) {
+            if (onEdit != null) {
+                var menu by remember { mutableStateOf(false) }
+                Box {
+                    com.slopus.happy.ui.connection.BarIconButton(Ionicon.EllipsisVertical, stringResource(R.string.cloud_team_more), { menu = true })
+                    com.slopus.happy.ui.components.HappyDropdownMenu(menu, { menu = false }) {
+                        com.slopus.happy.ui.components.HappyMenuItem(stringResource(R.string.entity_icon_edit), { menu = false; onEdit() })
+                    }
+                }
+            }
+        }
+    }) {
         when (state) {
             ServerProjectState.Loading -> StatePage(title = null, body = null, busy = true)
             ServerProjectState.Missing -> StatePage(
