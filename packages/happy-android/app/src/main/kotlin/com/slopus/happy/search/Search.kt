@@ -146,6 +146,40 @@ sealed interface SearchHit {
     @Serializable
     data class Project(override val key: String, override val rank: Int, val projectId: String, val name: String, val archived: Boolean = false) : SearchHit
 
+    /**
+     * A Happy Cloud server's project (prototype), found by name: what a
+     * cluster's `project` result is (`id`, `name`, `avatar`, `ownerUserId`),
+     * shown only while the server's `projects` flag is on. Keyed
+     * `project:<id>`, as the phone's own Projects rows are. Happy Agent's
+     * `project` results stay [Project].
+     */
+    data class ServerProject(
+        override val key: String,
+        override val rank: Int,
+        val projectId: String,
+        val name: String,
+        val avatar: JsonObject? = null,
+        val ownerUserId: String? = null,
+    ) : SearchHit {
+        val icon: com.slopus.happy.agent.EntityIcon? get() = com.slopus.happy.agent.EntityIcon.of(com.slopus.happy.serverprojects.ServerProject.path(projectId), avatar)
+
+        companion object {
+            /** A cluster's `project` result, its [rank] its place in the list where it says none; null without an ID. */
+            fun of(obj: JsonObject, rank: Int): ServerProject? {
+                fun string(name: String) = (obj[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                val id = (string("id") ?: string("projectId"))?.takeIf { it.isNotBlank() } ?: return null
+                return ServerProject(
+                    key = "project:$id",
+                    rank = (obj["rank"] as? JsonPrimitive)?.content?.toIntOrNull() ?: rank,
+                    projectId = id,
+                    name = string("name").orEmpty(),
+                    avatar = obj["avatar"] as? JsonObject,
+                    ownerUserId = string("ownerUserId"),
+                )
+            }
+        }
+    }
+
     @Serializable
     data class Workspace(override val key: String, override val rank: Int, val workspaceId: String, val projectId: String? = null, val name: String, val archived: Boolean = false) : SearchHit
 
@@ -173,8 +207,10 @@ sealed interface SearchHit {
          * know left out ([AgentClient.json] ignores them); null for a type
          * it doesn't know, or one that doesn't read.
          */
-        fun parse(value: kotlinx.serialization.json.JsonElement): SearchHit? {
+        fun parse(value: kotlinx.serialization.json.JsonElement, cloud: Boolean = false, rank: Int = 1): SearchHit? {
             val obj = value as? JsonObject ?: return null
+            // On Happy Cloud a `project` is the server's own (prototype), never Happy Agent's folder.
+            if (cloud && (obj["type"] as? JsonPrimitive)?.content == "project") return ServerProject.of(obj, rank)
             val serializer: KSerializer<out SearchHit> = when ((obj["type"] as? JsonPrimitive)?.content) {
                 "vault_file" -> VaultFile.serializer()
                 "vault_folder" -> VaultFolder.serializer()
@@ -232,7 +268,7 @@ class SearchClient(private val client: AgentClient) {
         } catch (e: Exception) {
             throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse).initCause(e)
         }
-        val hits = (body["results"] as? JsonArray).orEmpty().mapNotNull(SearchHit::parse)
+        val hits = (body["results"] as? JsonArray).orEmpty().mapIndexedNotNull { index, value -> SearchHit.parse(value, client.cloud, index + 1) }
         fun flag(name: String) = (body[name] as? JsonPrimitive)?.content == "true"
         return SearchAnswer(q, hits, flag("truncated"), flag("partial"))
     }
