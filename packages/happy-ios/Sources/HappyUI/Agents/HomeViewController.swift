@@ -1039,7 +1039,11 @@ final class HomeViewController: UIViewController {
     /// Unpin, Remove from sidebar, as desktop's), then what else it has; an
     /// empty widget's takes the widget away.
     private func menu(_ row: Row) -> [[MenuItem]]? {
-        if let moves = serverProjectMenu(row) { return [moves] }
+        // A Projects row: its owner's Edit, then Move up and Move down.
+        if row.targetKind == ServerProject.sectionKind {
+            let groups = iconMenu(row) + (serverProjectMenu(row).map { [$0] } ?? [])
+            return groups.isEmpty ? nil : groups
+        }
         let groups = (messagingMenu(row) ?? []) + (sharedMenu(row) ?? []) + iconMenu(row)
         let messaging = groups.isEmpty ? nil : groups
         guard arrangement != nil, let store = session?.engine.arrangement else { return messaging }

@@ -1704,7 +1704,13 @@ final class ClusterHarness {
                 }
             case let open? where open.hasPrefix("project:"):
                 // `-serverprojects -open project:<id>`: a server project's screen.
-                navigation.pushViewController(ServerProjectViewController(session: session, projectId: String(open.dropFirst("project:".count))), animated: false)
+                let project = ServerProjectViewController(session: session, projectId: String(open.dropFirst("project:".count)))
+                navigation.pushViewController(project, animated: false)
+                // `-edit`: its owner's Edit, the picker up.
+                if arguments.contains("-edit") {
+                    try? await Task.sleep(for: .seconds(2))
+                    project.edit()
+                }
             case "drawer":
                 // The phone's drawer open over home, its places listed.
                 PhoneDrawer.of(navigation)?.open(animated: false)

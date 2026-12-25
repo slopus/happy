@@ -9,7 +9,8 @@ import HappyWire
 /// them. `-open project:<id>` opens one's screen; `-moveproject <id>`
 /// moves one up in the Projects section. Search is served (`POST
 /// /v0/search`): the projects whose names hold the query, as `project`
-/// results; `-find <query>` types it into home's search.
+/// results; `-find <query>` types it into home's search. With `-open
+/// project:<id> -edit`, its owner's Edit opens the picker.
 enum ClusterServerProjects {
     static let served = ProcessInfo.processInfo.arguments.contains("-serverprojects")
     static let now = 1_798_000_000_000.0
@@ -36,6 +37,11 @@ enum ClusterServerProjects {
             }
             guard let body = try? JSONEncoder().encode(JSONValue.object(["results": .array(found), "truncated": .bool(false), "partial": .bool(false)])) else { return nil }
             return HTTP1Response(status: 200, headers: ["content-type": "application/json"], body: body)
+        }
+        // A rename or an icon set, as the server takes them: the project as it was.
+        if method == "PATCH" || method == "PUT" || method == "DELETE", path.hasPrefix("/v0/projects/") {
+            let id = path.split(separator: "/").dropFirst(2).first.map(String.init) ?? ""
+            return answer("GET", "/v0/projects/" + id)
         }
         guard method == "GET" else { return nil }
         let path = path.split(separator: "?").first.map(String.init) ?? path

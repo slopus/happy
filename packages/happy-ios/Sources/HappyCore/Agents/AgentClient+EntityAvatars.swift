@@ -18,6 +18,8 @@ public enum EntityIconTarget: Equatable, Sendable {
     case artifact(String)
     case repository(String)
     case server
+    /// A Happy Cloud server's project (`ServerProject`), its owner's to change.
+    case project(String)
 
     /// Whether a change names the version it was made over.
     public var needsVersion: Bool {
@@ -47,6 +49,7 @@ public enum EntityIconTarget: Equatable, Sendable {
         case .space(let id): "/v0/spaces/\(AgentClient.escape(id))/avatar"
         case .channel(let id): "/v0/messaging/channels/\(AgentClient.escape(id))/avatar"
         case .bot(let id): "/v0/bots/\(AgentClient.escape(id))/avatar"
+        case .project(let id): "/v0/projects/\(AgentClient.escape(id))/avatar"
         }
     }
 }

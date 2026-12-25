@@ -7,13 +7,16 @@ import UIKit
 /// large, its name and its owner, over a body with nothing in it yet.
 /// Opened from its row in home's Projects or a `happy://projects/<id>`
 /// link; kept current from home's list, which `projects.changed` reads
-/// again. One home doesn't hold yet is read by its ID.
+/// again. One home doesn't hold yet is read by its ID. Its owner has Edit
+/// in the bar: its name and its icon, in the picker every kind's Edit opens
+/// (`EntityIconActions`); nobody else has it.
 final class ServerProjectViewController: UIViewController {
     private let session: Session
     let projectId: String
     private var project: ServerProject?
     private var homeWatch: Watch?
     private var reading: Task<Void, Never>?
+    private lazy var entityIcons = EntityIconActions(session: session, controller: self)
 
     private let scroll = DetailScrollView()
     private let header = ProfileHeaderView()
@@ -73,7 +76,27 @@ final class ServerProjectViewController: UIViewController {
         let owner = project?.ownerUserId.flatMap { session.snapshot.references.users[$0] }?.trimmingCharacters(in: .whitespacesAndNewlines)
         header.subtitle.text = owner.flatMap { $0.isEmpty ? nil : Strings.ServerProjects.owner($0) } ?? ""
         header.presence.text = Strings.ServerProjects.empty
+        applyEdit()
         view.setNeedsLayout()
+    }
+
+    /// Edit for its owner alone, once it is read.
+    private func applyEdit() {
+        guard let project, EntityIconActions.projectSubject(project, session: session) != nil else {
+            navigationItem.rightBarButtonItem = nil
+            return
+        }
+        guard navigationItem.rightBarButtonItem == nil else { return }
+        let item = UIBarButtonItem(image: Glyphs.image("create-outline", size: 20), primaryAction: UIAction { [weak self] _ in self?.edit() })
+        item.accessibilityLabel = Strings.EntityIcons.edit
+        item.accessibilityIdentifier = "server-project-edit"
+        navigationItem.rightBarButtonItem = item
+    }
+
+    /// The picker for its name and icon, its owner's.
+    func edit() {
+        guard let project else { return }
+        entityIcons.editProject(project)
     }
 
     override func viewDidLayoutSubviews() {

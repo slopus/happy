@@ -1450,6 +1450,10 @@ public actor SyncEngine {
         derive()
     }
 
+    /// Reads the projects again: one was renamed or its icon changed here,
+    /// ahead of the `projects.changed` that says so.
+    public func refreshServerProjects() { readServerProjects() }
+
     /// The projects in the Projects section's order.
     private var shownServerProjects: [ServerProject]? {
         serverProjects.map { ServerProject.ordered($0, by: serverProjectOrder) }

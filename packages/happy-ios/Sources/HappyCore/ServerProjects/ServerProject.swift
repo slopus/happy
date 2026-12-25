@@ -56,7 +56,10 @@ public struct ServerProject: Equatable, Sendable, Identifiable, Decodable {
         row.targetKind == rowKind || row.targetKind == sectionKind ? row.targetId : nil
     }
 
-    public var avatarPath: String { "/v0/projects/\(AgentClient.escape(id))/avatar" }
+    public var avatarPath: String { EntityIconTarget.project(id).path }
+
+    /// Whether `userId` owns it: only the owner renames it or changes its icon.
+    public func owned(by userId: String?) -> Bool { userId != nil && ownerUserId == userId }
 
     /// Its avatar as rows draw it: a picture, an icon, art or an emoji,
     /// else the placeholder its ID picks, as a task's.
@@ -121,6 +124,15 @@ extension AgentClient {
     /// Every project on the server, newest first (`GET /v0/projects`).
     public func serverProjects() async throws -> [ServerProject] {
         try await decode(ServerProjectList.self, "GET", "/v0/projects").projects
+    }
+
+    /// Renames a project, its owner only (`PATCH /v0/projects/:id`): the project as saved.
+    @discardableResult
+    public func renameServerProject(_ id: String, name: String) async throws -> ServerProject {
+        let response = try await send("PATCH", "/v0/projects/\(Self.escape(id))", json: .object(["name": .string(name)]))
+        guard let value = try? JSONValue.decode(response.body), let project = value["project"],
+              let decoded = try? JSONDecoder().decode(ServerProject.self, from: JSONEncoder().encode(project)) else { throw AgentClientError.invalidResponse }
+        return decoded
     }
 
     /// One project (`GET /v0/projects/:id`).
