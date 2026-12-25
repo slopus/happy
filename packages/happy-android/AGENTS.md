@@ -606,11 +606,13 @@ win:
   Settings shows, never on connect; any refusal, 403 included, hides it
   silently). The page reads again on `payments.updated`, `hello` and each
   resume after the first.
-- **Cloud onboarding's card step** (`CardStep`, `agent/Promotion.kt`) is
-  the one place the phone touches a card (Steve, 2026-12-15: every country,
-  Play's billing-policy risk accepted): the owner's `paymentMethod` gate is
+- **The phone takes payments in two places only**: Cloud onboarding, and Add
+  credit on a failed turn. Both are Stripe's own pages (`StripePage`), never
+  a card form of ours. Settings › Billing stays read only and opens neither.
+- **Cloud onboarding's card step** (`CardStep`, `agent/Promotion.kt`; Steve,
+  2026-12-15: every country, Play's billing-policy risk accepted): the owner's `paymentMethod` gate is
   required after skipping Connect AI, optional after connecting AI. The
-  server supplies the requirement. Add card is `POST /v0/payments/setup` `{returnTo: "app"}` in
+  server supplies the requirement. Add card is `POST /v0/payments/setup` `{returnTo: "mobile"}` in
   a Custom Tab; a resume or `payments.updated` runs `POST /v0/payments/sync`
   and reads onboarding again, and the done gate moves on by itself. The
   bonus words come from `GET /v0/promotions/card-bonus` only while it is
@@ -620,7 +622,28 @@ win:
   promotion's `headline` as the title, the reward line, its `perks` (emoji,
   title, detail; up to 8) as a list, and a strong Add card; without one it
   is the calm Add a card. Skip for now is in the bar (`CloudFrame`'s
-  `barAction`), as iOS's. Buying credit (`payment`) is still passed over.
+  `barAction`), as iOS's.
+- **Add credit on a failed turn** (Kirill, 2026-12-25): a `usage_limit`
+  failure with `creditsSpent: true` is `FailureReason.CreditsSpent`; without
+  the flag it stays the ordinary usage limit. Its card (`SpentCredits`,
+  `FailureRow`) says the team's Happy credits ran out. With
+  `payments.manage` its main action is Add credit, Retry beside it; without
+  it, it says to ask a server owner and has Retry only; while the
+  permissions are unknown, Retry only and nobody is sent away. Add credit
+  opens `TopUpRoute` (`ui/gates/TopUpPage.kt`) over `CreditTopUp`
+  (`agent/CreditTopUp.kt`), which needs no onboarding driver and no open
+  gate: it draws onboarding's `CardStep` and `CreditStep` and pays through
+  the same `Checkout`. A team with no card and `card-bonus` `available` sees
+  the card step first, with Skip; any other goes straight to the amounts,
+  since Stripe's page takes the card. **Credit is said to be added only when
+  the server's own top-up is `paid`**: never from the return link, nor from
+  a balance, which can be positive on a refused turn. Until then the page
+  says Stripe hasn't confirmed and offers only Check again. Once paid, it
+  goes back and the card's button is Retry (`AgentSession.creditAddedAt`, in
+  memory: after a restart an old card offers Add credit again). The page
+  records `credit_purchase` / `payment_method_add` as onboarding does; the
+  tap on the card is not recorded, as the shared catalog's
+  `chat_failure_action_clicked` has no value for it.
 - **Settings › System monitor** (`ui/monitor/SystemMonitorSettings.kt`;
   desktop ce24ec454) is the machine the agent runs on, live, in Server after
   Members (`SystemMonitorTags.ROW`), listed where health says

@@ -83,6 +83,11 @@ class ProblemTextTest {
         assertEquals(FailureReason.SignInMissing("Claude Code", "claude login"), failure("""{"kind":"signin_missing",$claude,"product":"Claude Code","command":"claude login"}"""))
         assertEquals(FailureReason.CannotAuthenticate("Claude Code"), failure("""{"kind":"signin_missing",$claude}"""))
         assertEquals(FailureReason.UsageLimit("Claude"), failure("""{"kind":"usage_limit",$claude}"""))
+        // The team's own credit, only where the server says so; any other usage limit as ever.
+        assertEquals(FailureReason.CreditsSpent, failure("""{"kind":"usage_limit",$claude,"creditsSpent":true,"message":"The team's Happy credits have run out."}"""))
+        assertEquals(FailureReason.CreditsSpent, failure("""{"kind":"usage_limit","creditsSpent":true}"""))
+        assertEquals(FailureReason.UsageLimit("Claude"), failure("""{"kind":"usage_limit",$claude,"creditsSpent":false}"""))
+        assertEquals(FailureReason.RateLimited("Claude"), failure("""{"kind":"rate_limited",$claude,"creditsSpent":true}"""))
         assertEquals(FailureReason.NoAccountAvailable("Team"), failure("""{"kind":"no_account_available","poolName":"Team"}"""))
         assertEquals(FailureReason.RateLimited("Claude"), failure("""{"kind":"rate_limited",$claude}"""))
         assertEquals(FailureReason.ProviderUnavailable("Claude"), failure("""{"kind":"provider_unavailable",$claude}"""))
@@ -111,6 +116,8 @@ class ProblemTextTest {
     @Test
     fun failuresReadInThePersonsLanguage() {
         assertEquals("Claude usage limit reached.", english.failureText(FailureReason.UsageLimit("Claude")))
+        assertEquals("Your team’s Happy credits have run out. Add credit to keep going.", english.failureText(FailureReason.CreditsSpent))
+        assertNotEquals(english.failureText(FailureReason.CreditsSpent), russian.failureText(FailureReason.CreditsSpent))
         assertEquals("Claude Code isn't signed in. Run `claude login`, then retry.", english.failureText(FailureReason.SignInMissing("Claude Code", "claude login")))
         assertEquals("Every account in “Team” is out of usage.", english.failureText(FailureReason.NoAccountAvailable("Team")))
         assertEquals("Something went wrong: disk full", english.failureText(FailureReason.Internal("disk full")))
