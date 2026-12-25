@@ -435,15 +435,16 @@ export async function releaseDaemonLock(lockHandle: FileHandle): Promise<void> {
 
 // ─── Session persistence (survives daemon restarts) ───
 
-export type PersistedSession = {
-  encryptionKey: string;
-  encryptionVariant: 'legacy' | 'dataKey';
-  seq: number;
-  metadataVersion: number;
-  agentStateVersion: number;
-  metadata: Metadata;
+const persistedSessionSchema = z.object({
+  encryptionKey: z.string().min(1),
+  encryptionVariant: z.enum(['legacy', 'dataKey']),
+  seq: z.number(),
+  metadataVersion: z.number(),
+  agentStateVersion: z.number(),
+  // Older clients may have saved a different set of metadata fields.
+  metadata: z.custom<Metadata>(value => value !== null && typeof value === 'object' && !Array.isArray(value)),
   /** When this record was written. Used to reason about PID reuse across boots. */
-  savedAt: number;
+  savedAt: z.number(),
   /**
    * Last time the session's process was known to be running: stamped when it
    * reports in, and again when it exits. Absent on records written by older
@@ -453,12 +454,14 @@ export type PersistedSession = {
    * ever written once, when the session starts, so measuring age from it
    * expires a session on its 14th birthday no matter how heavily it is used.
    */
-  lastAliveAt?: number;
-};
+  lastAliveAt: z.number().optional(),
+});
 
-type SessionsFile = {
-  sessions: Record<string, PersistedSession>;
-};
+export type PersistedSession = z.infer<typeof persistedSessionSchema>;
+
+function isPersistedSession(value: unknown): value is PersistedSession {
+  return persistedSessionSchema.safeParse(value).success;
+}
 
 const SESSION_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 
@@ -489,26 +492,39 @@ function isSessionProcessRunning(session: PersistedSession): boolean {
   }
 }
 
+function readSessionRecords(): Record<string, unknown> {
+  let contents: string;
+  try {
+    contents = readFileSync(configuration.sessionsFile, 'utf-8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
+    throw error;
+  }
+
+  // Parser errors may quote a record containing an encryption key.
+  let data;
+  try {
+    data = JSON.parse(contents);
+  } catch {
+    throw new Error('Invalid JSON in sessions.json');
+  }
+  if (!data?.sessions || typeof data.sessions !== 'object' || Array.isArray(data.sessions)) {
+    throw new Error('Expected a sessions map in sessions.json');
+  }
+  return data.sessions;
+}
+
+function retainSession(session: PersistedSession, now: number): boolean {
+  // Even an old record can hold the only re-adoption key for a live session.
+  return isSessionProcessRunning(session) || now - lastAliveAt(session) < SESSION_MAX_AGE_MS;
+}
+
 export function readPersistedSessions(): Record<string, PersistedSession> {
   try {
-    if (!existsSync(configuration.sessionsFile)) return {};
-    const data = JSON.parse(readFileSync(configuration.sessionsFile, 'utf-8')) as SessionsFile;
-    if (!data?.sessions || typeof data.sessions !== 'object') return {};
-
     const now = Date.now();
-    const sessions: Record<string, PersistedSession> = {};
-    for (const [id, session] of Object.entries(data.sessions)) {
-      // Never drop a session that is still running: its record holds the only
-      // copy of the encryption key, so dropping it makes a live session
-      // permanently unreachable — the daemon can no longer re-adopt it after a
-      // restart, and resume cannot find it either.
-      if (isSessionProcessRunning(session)) {
-        sessions[id] = session;
-        continue;
-      }
-      if (now - lastAliveAt(session) < SESSION_MAX_AGE_MS) {
-        sessions[id] = session;
-      }
+    const sessions: Record<string, PersistedSession> = Object.create(null);
+    for (const [id, record] of Object.entries(readSessionRecords())) {
+      if (isPersistedSession(record) && retainSession(record, now)) sessions[id] = record;
     }
     return sessions;
   } catch {
@@ -524,17 +540,22 @@ export function markSessionStopped(sessionId: string): void {
   try {
     // The process has already exited, so expiry filtering could hide the very
     // record whose retention window needs to start now.
-    if (!existsSync(configuration.sessionsFile)) return;
-    const data: SessionsFile = JSON.parse(readFileSync(configuration.sessionsFile, 'utf-8'));
-    const session = data.sessions?.[sessionId];
-    if (!session) return;
-    persistSession(sessionId, { ...session, lastAliveAt: Date.now() });
+    const records = readSessionRecords();
+    const session = records[sessionId];
+    if (!isPersistedSession(session)) return;
+    writeSessionRecord(records, sessionId, { ...session, lastAliveAt: Date.now() });
   } catch (error) {
     logger.debug(`[PERSISTENCE] Failed to mark session ${sessionId} stopped:`, error);
   }
 }
 
-function writeSessionsFile(sessions: Record<string, PersistedSession>): void {
+function writeSessionRecord(records: Record<string, unknown>, sessionId: string, session: PersistedSession): void {
+  const now = Date.now();
+  // Leave unrecognized records on disk so a write cannot destroy recoverable keys.
+  for (const [id, record] of Object.entries(records)) {
+    if (isPersistedSession(record) && !retainSession(record, now)) delete records[id];
+  }
+  const sessions = { ...records, [sessionId]: session };
   const tmpFile = configuration.sessionsFile + '.tmp';
   writeFileSync(tmpFile, JSON.stringify({ sessions }, null, 2), { mode: 0o600 });
   renameSync(tmpFile, configuration.sessionsFile);
@@ -542,10 +563,8 @@ function writeSessionsFile(sessions: Record<string, PersistedSession>): void {
 
 export function persistSession(sessionId: string, session: PersistedSession): void {
   try {
-    const existing = readPersistedSessions();
-    existing[sessionId] = session;
-    writeSessionsFile(existing);
+    writeSessionRecord(readSessionRecords(), sessionId, session);
   } catch (error) {
-    logger.debug(`[PERSISTENCE] Failed to persist session ${sessionId}:`, error);
+    logger.warn(`[PERSISTENCE] Failed to persist session ${sessionId}:`, error);
   }
 }
