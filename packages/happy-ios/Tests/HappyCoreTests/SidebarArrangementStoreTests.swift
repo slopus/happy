@@ -296,12 +296,12 @@ final class SidebarArrangementStoreTests: XCTestCase {
         await store.start()
         await store.setOnline(true)
         await eventually { await store.current.loaded }
-        await store.visit("artifact:a1")
+        await store.visit("nav:nowhere")
         await eventually { await server.sent.count == 1 }
         await store.visit("bot:research")
         await eventually { await server.sent.count == 3 }
         let sent = await server.sent
-        XCTAssertEqual(sent.map(\.body), [["item": "artifact:a1"], ["item": "bot:research"], ["spaceId": "home", "item": "bot:research", "mutationId": "m1"]])
+        XCTAssertEqual(sent.map(\.body), [["item": "nav:nowhere"], ["item": "bot:research"], ["spaceId": "home", "item": "bot:research", "mutationId": "m1"]])
     }
 
     /// A visit made offline, or before the store runs (a notification at

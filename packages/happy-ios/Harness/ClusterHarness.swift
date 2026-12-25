@@ -1005,6 +1005,9 @@ actor ClusterServer: AgentTransport {
         if Self.placesItems, method == "GET", path == "/v0/agents/helper-venue" {
             return ok(#"{"agent":{"id":"helper-venue","title":"Find the venue","status":"idle","rootAgentId":"t1-agent","parentAgentId":"t1-agent"}}"#)
         }
+        if Self.placesItems, method == "GET", path == "/v0/surfaces/files" {
+            return ok(#"{"surface":{"id":"files","type":"vault","name":"Files","access":"write","defaultVault":true}}"#)
+        }
         if Self.placesItems, method == "GET", path == "/v0/artifacts/gone" { return ok(#"{"code":"not_found","error":"Not found"}"#, status: 404) }
         // A visit: every space, so no `spaceId`; answered with the sidebar after it.
         if servesSidebar, method == "POST", path == "/v0/sidebar/entries/open", sent?["spaceId"] == nil, let item = sent?["item"]?.stringValue {

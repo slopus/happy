@@ -20,7 +20,7 @@ final class SidebarPlacedItemsUITests: XCTestCase {
 
     func testPlacedItemsAreDrawnAndOpen() {
         let app = XCUIApplication()
-        app.launchArguments = ["-screen", "cluster", "-messaging", "-online", "-replies", "-sidebar", "-spaces", "-placeditems"]
+        app.launchArguments = ["-screen", "cluster", "-messaging", "-online", "-replies", "-sidebar", "-spaces", "-entries", "-placeditems"]
         app.launch()
         XCTAssertTrue(named(app, "Launch notes").firstMatch.waitForExistence(timeout: 30), "the placed artifact")
         for label in ["Find the venue", "Files", "Inbox", "Spaces"] {
