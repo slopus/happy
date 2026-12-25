@@ -414,6 +414,8 @@ fun AgentHomeScreen(
                 is AgentFeedRow.Shared -> null
                 // The new sidebar's alone: each half is found as its own row.
                 is AgentFeedRow.Split -> null
+                // Its items are found as their own rows.
+                is AgentFeedRow.TabFolder -> null
                 is AgentFeedRow.Section -> null
             }
         }

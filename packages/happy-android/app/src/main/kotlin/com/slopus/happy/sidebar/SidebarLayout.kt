@@ -243,7 +243,7 @@ data class SidebarLayout(
                 space.copy(widgets = space.widgets - widget, recents = widget.items + space.recents.filter { it !in widget.items })
             }
             // One in a folder standing here comes out of it, for everyone.
-            is SidebarOp.MoveItem -> (inSpace?.let { outOfFolders(it, op.item) } ?: this).changeOr(this, op.spaceId) { before ->
+            is SidebarOp.MoveItem -> (inSpace?.let { outOfFolders(it, op.item) } ?: this).changeOr(this, op.spaceId) change@{ before ->
                 if (SidebarItem.isSplit(op.item) && before.splits.none { it.key == op.item }) return@change null
                 if (SidebarItem.isFolder(op.item) && folders.none { it.key == op.item }) return@change null
                 // Half of a split comes out of it.
@@ -266,7 +266,7 @@ data class SidebarLayout(
             }
             // Taken out and kept out: an item the server lists on its own would otherwise be drawn again at once.
             // One in a folder standing here comes out of it too.
-            is SidebarOp.RemoveItem -> (inSpace?.let { outOfFolders(it, op.item) } ?: this).changeOr(this, op.spaceId) { space ->
+            is SidebarOp.RemoveItem -> (inSpace?.let { outOfFolders(it, op.item) } ?: this).changeOr(this, op.spaceId) change@{ space ->
                 val split = space.splits.firstOrNull { it.key == op.item }
                 when {
                     // A split goes with both its items.
