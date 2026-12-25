@@ -6752,4 +6752,5 @@ extension GermanText {
     public var native_sidebarArrangement_removeFromFolder: String { "Aus Ordner entfernen" }
     public var native_sidebarArrangementRows_emptyFolder: String { "Leerer Ordner" }
     public var native_sidebarArrangementStore_notAList: String { "Ordner und geteilte Tabs lassen sich nur in einer Liste anheften, nicht als Symbole." }
+    public var native_sidebarArrangement_shareFolder: String { "Teilen…" }
 }

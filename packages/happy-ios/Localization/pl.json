@@ -4795,5 +4795,6 @@
   "native.sidebarArrangement.ungroup": "Rozgrupuj",
   "native.sidebarArrangement.removeFromFolder": "Usuń z folderu",
   "native.sidebarArrangementRows.emptyFolder": "Pusty folder",
-  "native.sidebarArrangementStore.notAList": "Foldery i podzielone karty można przypiąć tylko na liście, nie jako ikony."
+  "native.sidebarArrangementStore.notAList": "Foldery i podzielone karty można przypiąć tylko na liście, nie jako ikony.",
+  "native.sidebarArrangement.shareFolder": "Udostępnij…"
 }

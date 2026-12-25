@@ -287,30 +287,42 @@ public enum SidebarArrangementRows {
         guard !shared.isEmpty else { return rows }
         var rows = rows
         let drawn = Set(rows.compactMap(item))
-        let byId = Dictionary(automata.values.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        func entry(_ key: String, _ mark: SidebarArrangement.Shared) -> Shares.Entry? {
-            guard let item = Shares.Item(key) else { return nil }
-            var agentId: String?
-            var canShare = false
-            if case .automaton(let id) = item {
-                agentId = byId[id]?.agentId
-                canShare = byId[id]?.canShare == true
-            }
-            let entry = Shares.Entry(item: item, title: mark.title ?? "", byUserId: mark.byUserId, at: mark.at, message: mark.message,
-                                     new: mark.new && !seen.contains(key), agentId: agentId, canShare: canShare)
-            return entry.opens ? entry : nil
-        }
-        let added = shared.keys.sorted().filter { !drawn.contains($0) }.compactMap { key in shared[key].flatMap { entry(key, $0) } }
+        let added = shared.keys.sorted().filter { !drawn.contains($0) }
+            .compactMap { key in shared[key].flatMap { entry(key, $0, automata: automata, seen: seen) }.flatMap { $0.opens ? $0 : nil } }
             .map { SidebarRows.sharedRow($0, users: users) }
         let at = rows.firstIndex { $0.id == "direct:projects" } ?? rows.count
         rows.insert(contentsOf: added, at: at)
+        return marking(rows, shared: shared, users: users, automata: automata, seen: seen)
+    }
+
+    /// Every top-level row of a shared item marked as `shared` says: new,
+    /// and by whom. A folder's row too, which only `make` draws, so it is
+    /// marked again after it.
+    public static func marking(_ rows: [Row], shared: [String: SidebarArrangement.Shared], users: [String: TeamUser] = [:], automata: [String: Automaton] = [:],
+                               seen: Set<String> = []) -> [Row] {
+        guard !shared.isEmpty else { return rows }
+        var rows = rows
         for index in rows.indices where rows[index].depth == 0 && rows[index].share == nil {
-            guard let key = item(rows[index]), let mark = shared[key], let share = entry(key, mark) else { continue }
+            guard let key = item(rows[index]), let mark = shared[key], let share = entry(key, mark, automata: automata, seen: seen),
+                  share.opens || SidebarArrangement.isFolder(key) else { continue }
             rows[index].share = share
             rows[index].isNew = share.new
             rows[index].sharedByName = users[share.byUserId]?.name
         }
         return rows
+    }
+
+    /// What `shared` says of `key`, as an entry home marks its row with.
+    private static func entry(_ key: String, _ mark: SidebarArrangement.Shared, automata: [String: Automaton], seen: Set<String>) -> Shares.Entry? {
+        guard let item = Shares.Item(key) else { return nil }
+        var agentId: String?
+        var canShare = false
+        if case .automaton(let id) = item, let automaton = automata.values.first(where: { $0.id == id }) {
+            agentId = automaton.agentId
+            canShare = automaton.canShare
+        }
+        return Shares.Entry(item: item, title: mark.title ?? "", byUserId: mark.byUserId, at: mark.at, message: mark.message,
+                            new: mark.new && !seen.contains(key), agentId: agentId, canShare: canShare)
     }
 
     /// `rows` without the places above the space's widgets: on the phone

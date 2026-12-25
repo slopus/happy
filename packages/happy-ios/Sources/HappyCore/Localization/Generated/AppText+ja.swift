@@ -6752,4 +6752,5 @@ extension JapaneseText {
     public var native_sidebarArrangement_removeFromFolder: String { "フォルダから外す" }
     public var native_sidebarArrangementRows_emptyFolder: String { "空のフォルダ" }
     public var native_sidebarArrangementStore_notAList: String { "フォルダと分割タブはアイコンではなく、リストにのみピン留めできます。" }
+    public var native_sidebarArrangement_shareFolder: String { "共有…" }
 }

@@ -4809,5 +4809,6 @@
   "native.sidebarArrangement.ungroup": "Разгруппировать",
   "native.sidebarArrangement.removeFromFolder": "Убрать из папки",
   "native.sidebarArrangementRows.emptyFolder": "Пустая папка",
-  "native.sidebarArrangementStore.notAList": "Папки и разделённые вкладки можно закрепить только в списке, не значками."
+  "native.sidebarArrangementStore.notAList": "Папки и разделённые вкладки можно закрепить только в списке, не значками.",
+  "native.sidebarArrangement.shareFolder": "Поделиться…"
 }

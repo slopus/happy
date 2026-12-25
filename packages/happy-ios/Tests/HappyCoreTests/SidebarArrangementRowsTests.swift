@@ -114,6 +114,20 @@ final class SidebarArrangementRowsTests: XCTestCase {
         XCTAssertTrue(elsewhere.contains { $0.id == "bot:research" && $0.depth == 0 })
     }
 
+    func testASharedFolderIsMarkedNewAndByWhomAndListedNowhereElse() {
+        let shared = ["folder:f": SidebarArrangement.Shared(byUserId: "anna", at: 1000, new: true, title: "Launch")]
+        let users = ["anna": TeamUser(id: "anna", name: "Anna")]
+        let placeable = SidebarArrangementRows.sharing(home, shared: shared, users: users)
+        XCTAssertEqual(placeable, home, "no row of its own outside the layout")
+        let rows = SidebarArrangementRows.marking(folderRows(), shared: shared, users: users)
+        let folder = rows.first { $0.id == "folder:f" }
+        XCTAssertEqual(folder?.share?.item, .folder("f"))
+        XCTAssertEqual(folder?.isNew, true)
+        XCTAssertEqual(folder?.sharedByName, "Anna")
+        let seen = SidebarArrangementRows.marking(folderRows(), shared: shared, users: users, seen: ["folder:f"])
+        XCTAssertEqual(seen.first { $0.id == "folder:f" }?.isNew, false, "opened here: new no longer")
+    }
+
     func testAFolderWearsItsFirstItemsOwnPictureAndAnEmptyOneHasAPlace() {
         var drawn = home
         drawn[drawn.firstIndex { $0.id == "task:crash" }!].mark = .image(path: "/p.png", thumbhash: nil)

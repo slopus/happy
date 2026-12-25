@@ -4568,5 +4568,6 @@
   "native.sidebarArrangement.ungroup": "グループ解除",
   "native.sidebarArrangement.removeFromFolder": "フォルダから外す",
   "native.sidebarArrangementRows.emptyFolder": "空のフォルダ",
-  "native.sidebarArrangementStore.notAList": "フォルダと分割タブはアイコンではなく、リストにのみピン留めできます。"
+  "native.sidebarArrangementStore.notAList": "フォルダと分割タブはアイコンではなく、リストにのみピン留めできます。",
+  "native.sidebarArrangement.shareFolder": "共有…"
 }

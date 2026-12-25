@@ -4721,5 +4721,6 @@
   "native.sidebarArrangement.ungroup": "Separa",
   "native.sidebarArrangement.removeFromFolder": "Rimuovi dalla cartella",
   "native.sidebarArrangementRows.emptyFolder": "Cartella vuota",
-  "native.sidebarArrangementStore.notAList": "Cartelle e schede divise si possono fissare solo in un elenco, non come icone."
+  "native.sidebarArrangementStore.notAList": "Cartelle e schede divise si possono fissare solo in un elenco, non come icone.",
+  "native.sidebarArrangement.shareFolder": "Condividi…"
 }

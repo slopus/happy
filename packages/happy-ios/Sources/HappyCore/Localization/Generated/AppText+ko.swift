@@ -6752,4 +6752,5 @@ extension KoreanText {
     public var native_sidebarArrangement_removeFromFolder: String { "폴더에서 제거" }
     public var native_sidebarArrangementRows_emptyFolder: String { "빈 폴더" }
     public var native_sidebarArrangementStore_notAList: String { "폴더와 분할 탭은 아이콘이 아닌 목록에만 고정할 수 있습니다." }
+    public var native_sidebarArrangement_shareFolder: String { "공유…" }
 }

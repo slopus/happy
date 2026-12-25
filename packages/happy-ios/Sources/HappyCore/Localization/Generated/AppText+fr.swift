@@ -6752,4 +6752,5 @@ extension FrenchText {
     public var native_sidebarArrangement_removeFromFolder: String { "Retirer du dossier" }
     public var native_sidebarArrangementRows_emptyFolder: String { "Dossier vide" }
     public var native_sidebarArrangementStore_notAList: String { "Les dossiers et les onglets scindés ne s’épinglent que dans une liste, pas en icônes." }
+    public var native_sidebarArrangement_shareFolder: String { "Partager…" }
 }

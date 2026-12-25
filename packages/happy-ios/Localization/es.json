@@ -4750,5 +4750,6 @@
   "native.sidebarArrangement.ungroup": "Desagrupar",
   "native.sidebarArrangement.removeFromFolder": "Quitar de la carpeta",
   "native.sidebarArrangementRows.emptyFolder": "Carpeta vacía",
-  "native.sidebarArrangementStore.notAList": "Las carpetas y las pestañas divididas solo se pueden fijar en una lista, no como iconos."
+  "native.sidebarArrangementStore.notAList": "Las carpetas y las pestañas divididas solo se pueden fijar en una lista, no como iconos.",
+  "native.sidebarArrangement.shareFolder": "Compartir…"
 }

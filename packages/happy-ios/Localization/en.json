@@ -10047,5 +10047,9 @@
   "native.sidebarArrangementStore.notAList": {
     "t": "Folders and split tabs can only be pinned in a list, not as icons.",
     "note": "Error said for a moment when the server refuses to pin a folder or split tabs among the sidebar's pinned icons."
+  },
+  "native.sidebarArrangement.shareFolder": {
+    "t": "Share…",
+    "note": "Menu item on a sidebar folder: opens a list of people on the server to share the folder with (with an optional message). It then stands in their sidebar too, marked new."
   }
 }

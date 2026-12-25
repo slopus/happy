@@ -898,10 +898,12 @@ final class HomeViewController: UIViewController {
 
     func open(_ row: Row, animated: Bool = true) {
         guard let session else { return }
-        // A folder's row folds and unfolds it, on this phone alone.
+        // A folder's row folds and unfolds it, on this phone alone; shared
+        // with the person, it is new no longer.
         if row.targetKind == SidebarArrangementRows.folderKind, let folderId = row.targetId {
             let store = session.engine.arrangement
             Task { await store.folderFold(folderId) }
+            if row.share != nil { Task { await session.engine.markShareSeen(.folder(folderId)) } }
             return
         }
         Task { await session.store.attentionInput() }
@@ -1074,15 +1076,23 @@ final class HomeViewController: UIViewController {
         return [place] + (messaging ?? [])
     }
 
-    /// A folder's menu: rename it, copy its link, pin or unpin it (only ever
-    /// among a list's rows, never as an icon), ungroup it for everyone, or
-    /// take it out of this space.
+    /// A folder's menu: rename it, copy its link, share it with people
+    /// where the server shares folders, pin or unpin it (only ever among a
+    /// list's rows, never as an icon), ungroup it for everyone, or take it
+    /// out of this space.
     private func folderMenu(_ row: Row, folderId: String, store: SidebarArrangementStore) -> [[MenuItem]] {
         typealias S = Strings.SidebarArrangement
         let item = SidebarArrangement.folderItem(folderId)
         var place = [MenuItem(title: S.renameFolder, icon: "pencil-outline") { [weak self] in self?.renameFolder(folderId, name: row.label) }]
         if let session, let link = CopyLinkItem.link(.reference(.init(kind: .folder, id: folderId)), in: session) {
             place.append(MenuItem(title: Strings.InstanceLinks.copyLink, icon: "link-outline") { CopyLinkItem.copy(link) })
+        }
+        // Anyone who has it standing may let people in: it stands on top of their recents, new.
+        if let session, session.home.serves(Shares.capability), agentHome.serves(SidebarArrangementStore.folderSharesCapability) {
+            place.append(MenuItem(title: S.shareFolder, icon: "person-add-outline") { [weak self, weak session] in
+                guard let self, let session, let host = parent ?? navigationController?.topViewController else { return }
+                ShareActions.present(.folder(folderId), title: row.label, session: session, from: host)
+            })
         }
         if row.arranged?.widgetId != nil {
             place.append(MenuItem(title: S.unpin, icon: "pin-off") { Task { await store.itemUnpin(item) } })

@@ -6752,4 +6752,5 @@ extension CatalanText {
     public var native_sidebarArrangement_removeFromFolder: String { "Treu de la carpeta" }
     public var native_sidebarArrangementRows_emptyFolder: String { "Carpeta buida" }
     public var native_sidebarArrangementStore_notAList: String { "Les carpetes i les pestanyes dividides només es poden fixar en una llista, no com a icones." }
+    public var native_sidebarArrangement_shareFolder: String { "Comparteix…" }
 }

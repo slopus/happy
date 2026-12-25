@@ -87,6 +87,9 @@ public actor SidebarArrangementStore {
     /// The health flag of a server whose sidebar groups items into shared
     /// folders (`SidebarArrangement.Folder`).
     public static let foldersCapability = "sidebarFolders"
+    /// The health flag of a server that shares a folder with people
+    /// (`POST /v0/shares` of `folder:<id>`).
+    public static let folderSharesCapability = "sidebarFolderShares"
     static let resource = "sidebar.arrangement"
     /// IDs given to a space or widget made here, until the server names it.
     static let localPrefix = "local-"

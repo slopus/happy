@@ -12253,6 +12253,9 @@ public protocol AppText: Sendable {
     /// native.sidebarArrangementStore.notAList: Folders and split tabs can only be pinned in a list, not as icons.
     /// - Note: Error said for a moment when the server refuses to pin a folder or split tabs among the sidebar's pinned icons.
     var native_sidebarArrangementStore_notAList: String { get }
+    /// native.sidebarArrangement.shareFolder: Share…
+    /// - Note: Menu item on a sidebar folder: opens a list of people on the server to share the folder with (with an optional message). It then stands in their sidebar too, ma
+    var native_sidebarArrangement_shareFolder: String { get }
 }
 
 extension AppText where Self == EnglishText {
@@ -12283,7 +12286,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5341)
+        index.reserveCapacity(5342)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -18403,5 +18406,6 @@ extension TranslationCatalog {
         index["native.sidebarArrangement.removeFromFolder"] = { text, _ in text.native_sidebarArrangement_removeFromFolder }
         index["native.sidebarArrangementRows.emptyFolder"] = { text, _ in text.native_sidebarArrangementRows_emptyFolder }
         index["native.sidebarArrangementStore.notAList"] = { text, _ in text.native_sidebarArrangementStore_notAList }
+        index["native.sidebarArrangement.shareFolder"] = { text, _ in text.native_sidebarArrangement_shareFolder }
     }
 }

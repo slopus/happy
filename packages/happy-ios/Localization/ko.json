@@ -4564,5 +4564,6 @@
   "native.sidebarArrangement.ungroup": "그룹 해제",
   "native.sidebarArrangement.removeFromFolder": "폴더에서 제거",
   "native.sidebarArrangementRows.emptyFolder": "빈 폴더",
-  "native.sidebarArrangementStore.notAList": "폴더와 분할 탭은 아이콘이 아닌 목록에만 고정할 수 있습니다."
+  "native.sidebarArrangementStore.notAList": "폴더와 분할 탭은 아이콘이 아닌 목록에만 고정할 수 있습니다.",
+  "native.sidebarArrangement.shareFolder": "공유…"
 }

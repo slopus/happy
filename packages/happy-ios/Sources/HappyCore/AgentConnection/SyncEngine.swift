@@ -1888,8 +1888,11 @@ public actor SyncEngine {
         // Shared items are marked from the layout's own entries (`shared`).
         let placeable = WidgetRows.inserting(widgetsState?.widgets ?? [], into: snapshot.allRows)
         let rows = SidebarArrangementRows.sharing(placeable, shared: state.shared, users: users, automata: automataHeld, seen: Set(sharesSeenHere.map(\.key)))
-        snapshot.arranged = Rows.visible(SidebarArrangementRows.make(rows, space: state.space, heading: state.spaces.count > 1 ? state.space.name : nil,
-                                                                       folders: state.folders, collapsed: state.collapsed))
+        let made = SidebarArrangementRows.make(rows, space: state.space, heading: state.spaces.count > 1 ? state.space.name : nil,
+                                               folders: state.folders, collapsed: state.collapsed)
+        // A folder's row is drawn by `make`: shared, it is marked as any is.
+        snapshot.arranged = Rows.visible(SidebarArrangementRows.marking(made, shared: state.shared, users: users, automata: automataHeld,
+                                                                        seen: Set(sharesSeenHere.map(\.key))))
     }
 
     // MARK: Widgets

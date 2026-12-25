@@ -6752,4 +6752,5 @@ extension EnglishText {
     public var native_sidebarArrangement_removeFromFolder: String { "Remove from folder" }
     public var native_sidebarArrangementRows_emptyFolder: String { "Empty folder" }
     public var native_sidebarArrangementStore_notAList: String { "Folders and split tabs can only be pinned in a list, not as icons." }
+    public var native_sidebarArrangement_shareFolder: String { "Share…" }
 }

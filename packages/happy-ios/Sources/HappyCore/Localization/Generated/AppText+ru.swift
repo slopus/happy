@@ -6752,4 +6752,5 @@ extension RussianText {
     public var native_sidebarArrangement_removeFromFolder: String { "Убрать из папки" }
     public var native_sidebarArrangementRows_emptyFolder: String { "Пустая папка" }
     public var native_sidebarArrangementStore_notAList: String { "Папки и разделённые вкладки можно закрепить только в списке, не значками." }
+    public var native_sidebarArrangement_shareFolder: String { "Поделиться…" }
 }

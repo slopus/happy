@@ -6752,4 +6752,5 @@ extension PolishText {
     public var native_sidebarArrangement_removeFromFolder: String { "Usuń z folderu" }
     public var native_sidebarArrangementRows_emptyFolder: String { "Pusty folder" }
     public var native_sidebarArrangementStore_notAList: String { "Foldery i podzielone karty można przypiąć tylko na liście, nie jako ikony." }
+    public var native_sidebarArrangement_shareFolder: String { "Udostępnij…" }
 }

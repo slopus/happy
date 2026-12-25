@@ -246,6 +246,11 @@ public enum SidebarRows {
         case .automaton(let automatonId):
             row = Row(id: id, nodeId: id, kind: .space, label: share.title.isEmpty ? L.native_sidebarRows_automaton : share.title, mark: .glyph(Rows.automatonGlyph), agentId: share.agentId, targetKind: "automaton")
             row.targetId = automatonId
+        case .folder(let folderId):
+            // Never listed here (`Shares.Entry.opens`): the new sidebar draws its own row.
+            row = Row(id: id, nodeId: id, kind: .space, label: share.title.isEmpty ? SidebarArrangement.folderName : share.title, mark: .glyph("folder-outline"),
+                      targetKind: SidebarArrangementRows.folderKind)
+            row.targetId = folderId
         }
         row.isNew = share.new
         row.share = share

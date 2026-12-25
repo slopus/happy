@@ -4741,5 +4741,6 @@
   "native.sidebarArrangement.ungroup": "Dégrouper",
   "native.sidebarArrangement.removeFromFolder": "Retirer du dossier",
   "native.sidebarArrangementRows.emptyFolder": "Dossier vide",
-  "native.sidebarArrangementStore.notAList": "Les dossiers et les onglets scindés ne s’épinglent que dans une liste, pas en icônes."
+  "native.sidebarArrangementStore.notAList": "Les dossiers et les onglets scindés ne s’épinglent que dans une liste, pas en icônes.",
+  "native.sidebarArrangement.shareFolder": "Partager…"
 }

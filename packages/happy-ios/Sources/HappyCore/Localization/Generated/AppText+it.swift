@@ -6752,4 +6752,5 @@ extension ItalianText {
     public var native_sidebarArrangement_removeFromFolder: String { "Rimuovi dalla cartella" }
     public var native_sidebarArrangementRows_emptyFolder: String { "Cartella vuota" }
     public var native_sidebarArrangementStore_notAList: String { "Cartelle e schede divise si possono fissare solo in un elenco, non come icone." }
+    public var native_sidebarArrangement_shareFolder: String { "Condividi…" }
 }

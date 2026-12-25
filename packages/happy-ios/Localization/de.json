@@ -4638,5 +4638,6 @@
   "native.sidebarArrangement.ungroup": "Gruppierung aufheben",
   "native.sidebarArrangement.removeFromFolder": "Aus Ordner entfernen",
   "native.sidebarArrangementRows.emptyFolder": "Leerer Ordner",
-  "native.sidebarArrangementStore.notAList": "Ordner und geteilte Tabs lassen sich nur in einer Liste anheften, nicht als Symbole."
+  "native.sidebarArrangementStore.notAList": "Ordner und geteilte Tabs lassen sich nur in einer Liste anheften, nicht als Symbole.",
+  "native.sidebarArrangement.shareFolder": "Teilen…"
 }

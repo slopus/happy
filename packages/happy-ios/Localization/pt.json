@@ -4730,5 +4730,6 @@
   "native.sidebarArrangement.ungroup": "Desagrupar",
   "native.sidebarArrangement.removeFromFolder": "Remover da pasta",
   "native.sidebarArrangementRows.emptyFolder": "Pasta vazia",
-  "native.sidebarArrangementStore.notAList": "Pastas e abas divididas só podem ser fixadas numa lista, não como ícones."
+  "native.sidebarArrangementStore.notAList": "Pastas e abas divididas só podem ser fixadas em uma lista, não como ícones.",
+  "native.sidebarArrangement.shareFolder": "Compartilhar…"
 }

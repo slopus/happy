@@ -4,8 +4,8 @@ import HappyLayout
 import HappyWire
 import UIKit
 
-/// Share…: the people on the server to share a Space or an automaton
-/// with, searchable, a switch each, and an optional message
+/// Share…: the people on the server to share a Space, an automaton or a
+/// sidebar folder with, searchable, a switch each, and an optional message
 /// (`POST /v0/shares`). Each recipient gets access where it was private
 /// and finds it in their Recent, marked new. The bar's Share sends; once
 /// the server took it the page says with how many and closes, and a
@@ -238,6 +238,8 @@ enum ShareActions {
         case .automaton:
             guard let agentId else { return nil }
             return CopyLinkItem.link(.reference(.init(kind: .agent, id: agentId)), as: .bot, in: session)
+        case .folder(let id):
+            return CopyLinkItem.link(.reference(.init(kind: .folder, id: id)), in: session)
         }
     }
 

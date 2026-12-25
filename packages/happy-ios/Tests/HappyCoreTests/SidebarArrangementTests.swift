@@ -139,7 +139,8 @@ final class SidebarArrangementTests: XCTestCase {
         XCTAssertEqual(made.spaces[0].recents, ["folder:f", "folder:n"], "where the first stood; each leaves its own place")
         XCTAssertEqual(made.folder("n"), .init(id: "n", name: "Folder", items: ["task:crash", "task:landing"]))
         let split = start.applying(.folderCreate(spaceId: "home", folderId: "n", name: "Mine", items: ["task:split"]))
-        XCTAssertEqual(split.spaces[0].widgets[0].items, ["nav:activity", "folder:n", "bot:research"], "half of a split: the split dissolves")
+        XCTAssertEqual(split.spaces[0].widgets[0].items, ["nav:activity", "bot:research", "folder:n"],
+                       "half of a split: the other half keeps its place, the folder right after it")
         XCTAssertEqual(split.spaces[0].splits, [])
         let icon = start.applying(.folderCreate(spaceId: "home", folderId: "n", name: nil, items: ["bot:happy"]))
         XCTAssertEqual(icon.spaces[0].recents.first, "folder:n", "never among icons: on top of the recents")

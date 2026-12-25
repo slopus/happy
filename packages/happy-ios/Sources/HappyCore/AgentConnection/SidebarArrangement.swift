@@ -647,14 +647,17 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
             var copy = items.reduce(self) { $0.unfolding($1) }
             let made = Folder(id: id, name: name ?? Self.folderName, items: items)
             var space = copy.spaces[index]
-            // Where the first one stands, itself or as half of a split, in a
-            // list or the recents; else on top of the recents.
-            let anchor = items.first.map { first in space.split(holding: first)?.item ?? first }
+            // Where the first one stands, in a list or the recents; right
+            // after the split it was half of, whose other half keeps its
+            // place; else on top of the recents.
+            let split = items.first.flatMap { space.split(holding: $0) }
+            let anchor = items.first.map { first in split?.item ?? first }
+            let after = split == nil ? 0 : 1
             if let anchor, let widget = space.widgets.firstIndex(where: { $0.kind == .list && $0.items.contains(anchor) }),
                let at = space.widgets[widget].items.firstIndex(of: anchor) {
-                space.widgets[widget].items.insert(made.item, at: at)
+                space.widgets[widget].items.insert(made.item, at: at + after)
             } else if let anchor, let at = space.recents.firstIndex(of: anchor) {
-                space.recents.insert(made.item, at: at)
+                space.recents.insert(made.item, at: at + after)
             } else {
                 space.recents.insert(made.item, at: 0)
             }

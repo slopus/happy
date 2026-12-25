@@ -4566,5 +4566,6 @@
   "native.sidebarArrangement.ungroup": "取消群組",
   "native.sidebarArrangement.removeFromFolder": "從資料夾移除",
   "native.sidebarArrangementRows.emptyFolder": "空資料夾",
-  "native.sidebarArrangementStore.notAList": "資料夾和分割分頁只能釘選在清單中，不能以圖示釘選。"
+  "native.sidebarArrangementStore.notAList": "資料夾和分割分頁只能釘選在清單中，不能以圖示釘選。",
+  "native.sidebarArrangement.shareFolder": "共享…"
 }

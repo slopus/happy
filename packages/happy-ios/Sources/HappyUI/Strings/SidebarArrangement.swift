@@ -30,5 +30,6 @@ extension Strings {
         static var ungroup: String { L.native_sidebarArrangement_ungroup }
         static var removeFromFolder: String { L.native_sidebarArrangement_removeFromFolder }
         static var create: String { L.common_create }
+        static var shareFolder: String { L.native_sidebarArrangement_shareFolder }
     }
 }

@@ -6751,5 +6751,6 @@ extension PortugueseText {
     public var native_sidebarArrangement_ungroup: String { "Desagrupar" }
     public var native_sidebarArrangement_removeFromFolder: String { "Remover da pasta" }
     public var native_sidebarArrangementRows_emptyFolder: String { "Pasta vazia" }
-    public var native_sidebarArrangementStore_notAList: String { "Pastas e abas divididas só podem ser fixadas numa lista, não como ícones." }
+    public var native_sidebarArrangementStore_notAList: String { "Pastas e abas divididas só podem ser fixadas em uma lista, não como ícones." }
+    public var native_sidebarArrangement_shareFolder: String { "Compartilhar…" }
 }

@@ -4720,5 +4720,6 @@
   "native.sidebarArrangement.ungroup": "Desagrupa",
   "native.sidebarArrangement.removeFromFolder": "Treu de la carpeta",
   "native.sidebarArrangementRows.emptyFolder": "Carpeta buida",
-  "native.sidebarArrangementStore.notAList": "Les carpetes i les pestanyes dividides només es poden fixar en una llista, no com a icones."
+  "native.sidebarArrangementStore.notAList": "Les carpetes i les pestanyes dividides només es poden fixar en una llista, no com a icones.",
+  "native.sidebarArrangement.shareFolder": "Comparteix…"
 }
