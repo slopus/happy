@@ -35,4 +35,7 @@
     <string name="link_status_waiting_for_network">等待网络…</string>
     <string name="link_status_restarting">Agent 重启中…</string>
     <string name="message_select">选择</string>
+    <plurals name="chat_tool_run_count">
+        <item quantity="other">%1$d 次工具调用</item>
+    </plurals>
 </resources>

@@ -35,4 +35,9 @@
     <string name="link_status_waiting_for_network">esperant la xarxa…</string>
     <string name="link_status_restarting">reiniciant l\'agent…</string>
     <string name="message_select">Selecciona</string>
+    <plurals name="chat_tool_run_count">
+        <item quantity="one">%1$d crida d\'eina</item>
+        <item quantity="many">%1$d crides d\'eines</item>
+        <item quantity="other">%1$d crides d\'eines</item>
+    </plurals>
 </resources>
