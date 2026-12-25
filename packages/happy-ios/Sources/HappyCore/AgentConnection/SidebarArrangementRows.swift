@@ -113,8 +113,8 @@ public enum SidebarArrangementRows {
     }
 
     /// The items the server keeps in the recents on its own: bots, tasks,
-    /// channels and direct messages; a server project's tab too, which
-    /// stands on top of them until the layout places it.
+    /// channels and direct messages; a server project's tab
+    /// (`project:<id>`) too, on top of them until the layout places it.
     public static func listed(_ item: String) -> Bool {
         item.hasPrefix("bot:") || item.hasPrefix("task:") || item.hasPrefix("channel:") || item.hasPrefix("project:")
     }

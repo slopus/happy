@@ -26,8 +26,8 @@ public enum SidebarRows {
     /// the server says. `shares`: what was shared with the person, newest
     /// first (`Shares`), merged into Tasks' Recent by when it was shared.
     /// `serverProjects`: a Happy Cloud server's projects (`ServerProject`),
-    /// each a tab among the tasks, merged into Recent by when it last
-    /// changed as shares are; nil where its flag is off.
+    /// each a tab: a row only the server's sidebar layout draws, as its
+    /// `project:<id>` item (`SidebarArrangementRows`); nil where its flag is off.
     public static func make(_ desktop: DesktopSnapshot, settings: [String: JSONValue], users: [String: TeamUser] = [:], feed: FeedRow? = nil, openedSpaces: [SpaceApp.Opened] = [], plugins: Bool = false, pipelines: Bool = false,
                             automations: Bool = false, widgets: Bool = false, handbook: Bool = false, memory: Bool = false, files: Bool = false, messaging: [Row] = [], brought: [String: Double] = [:], shares: [Shares.Entry] = [],
                             serverProjects: [ServerProject]? = nil) -> [Row] {
@@ -198,22 +198,12 @@ public enum SidebarRows {
                 rows.append(sharedRow(share, users: users))
             }
         }
-        // The server's projects are tabs as tasks are, apart from Happy
-        // Agent's projects below: newest first, among the tasks by time.
-        var pendingProjects = (serverProjects ?? []).sorted { ($0.at, $1.id) > ($1.at, $0.id) }
-        func flushProjects(after at: Double?) {
-            while let project = pendingProjects.first, at.map({ project.at > $0 }) ?? true {
-                pendingProjects.removeFirst()
-                rows.append(project.row)
-            }
-        }
         if desktop.tasks != nil {
             heading("direct:tasks", L.native_sidebarRows_tasks, add: .task)
             for task in tasks {
                 // Newer than this task: listed above it; with the person's
                 // own order, all of them first.
                 flushShares(after: ranked == nil ? nil : taskAt[task.id] ?? 0)
-                flushProjects(after: ranked == nil ? nil : taskAt[task.id] ?? 0)
                 guard let agent = task.agent else { continue }
                 let at = rows.count
                 agentRow(agent, depth: 0, label: task.name, owner: task, kind: "task")
@@ -224,12 +214,14 @@ public enum SidebarRows {
                 }
             }
             flushShares(after: nil)
-            flushProjects(after: nil)
-        } else if !pendingShares.isEmpty || !pendingProjects.isEmpty {
+        } else if !pendingShares.isEmpty {
             heading("direct:shared", L.native_sidebarRows_recent, add: nil)
             flushShares(after: nil)
-            flushProjects(after: nil)
         }
+        // The server's projects, each a tab (`project:<id>`) the sidebar
+        // layout places; apart from Happy Agent's projects below, and drawn
+        // nowhere else (`Drawer.home`).
+        rows += (serverProjects ?? []).sorted { ($0.at, $1.id) > ($1.at, $0.id) }.map(\.row)
         if !DesktopSettingKeys.projectsHidden(settings) {
             let projects = desktop.projects.filter { $0.status != "archived" && $0.status != "archiving" }.sorted { ($0.orderKey, $0.id) < ($1.orderKey, $1.id) }
             // The phone makes no projects: a title over them, no "+", and
