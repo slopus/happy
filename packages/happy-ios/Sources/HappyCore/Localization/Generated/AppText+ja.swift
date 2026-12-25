@@ -6744,4 +6744,12 @@ extension JapaneseText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name)（AI使用）"
     }
+    public var native_sidebarArrangement_addToFolder: String { "フォルダに追加" }
+    public var native_sidebarArrangement_moveToFolder: String { "フォルダへ移動" }
+    public var native_sidebarArrangement_newFolder: String { "新規フォルダ" }
+    public var native_sidebarArrangement_renameFolder: String { "フォルダ名を変更" }
+    public var native_sidebarArrangement_ungroup: String { "グループ解除" }
+    public var native_sidebarArrangement_removeFromFolder: String { "フォルダから外す" }
+    public var native_sidebarArrangementRows_emptyFolder: String { "空のフォルダ" }
+    public var native_sidebarArrangementStore_notAList: String { "フォルダと分割タブはアイコンではなく、リストにのみピン留めできます。" }
 }

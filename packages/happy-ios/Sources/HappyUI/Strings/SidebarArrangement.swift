@@ -23,5 +23,12 @@ extension Strings {
         static var save: String { L.native_sidebarArrangement_save }
         static func deleteConfirm(_ name: String) -> String { L.native_sidebarArrangement_deleteConfirm(name: name) }
         static var deleteBody: String { L.native_sidebarArrangement_deleteBody }
+        static var addToFolder: String { L.native_sidebarArrangement_addToFolder }
+        static var moveToFolder: String { L.native_sidebarArrangement_moveToFolder }
+        static var newFolder: String { L.native_sidebarArrangement_newFolder }
+        static var renameFolder: String { L.native_sidebarArrangement_renameFolder }
+        static var ungroup: String { L.native_sidebarArrangement_ungroup }
+        static var removeFromFolder: String { L.native_sidebarArrangement_removeFromFolder }
+        static var create: String { L.common_create }
     }
 }

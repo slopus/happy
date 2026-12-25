@@ -60,6 +60,55 @@ public enum SidebarArrangementRows {
         return row
     }
 
+    /// A folder's row's `targetKind`; its `targetId` is the folder's ID.
+    public static let folderKind = "folder"
+    /// An unfolded empty folder's place's `targetKind`.
+    public static let folderEmptyKind = "folderEmpty"
+
+    /// The row ID of an unfolded empty folder's place, which a carried row can land in.
+    public static func folderEmptyId(_ folderId: String) -> String { "arrangement:folderEmpty:\(folderId)" }
+
+    /// A folder, as its row and its items' under it, one level in, while it
+    /// is unfolded (`collapsed`; `Rows.visible` folds them). `children`:
+    /// each item it holds that home can draw, with what nests under it. It
+    /// wears its first item's own picture where that has one, else the
+    /// folder's glyph, open while unfolded.
+    static func folder(_ folder: SidebarArrangement.Folder, children: [(item: String, block: [Row])], collapsed: Bool) -> [Row] {
+        let first = children.first?.block.first
+        let mark: Row.Mark = first.map(\.mark).flatMap(ownPicture) ?? .glyph(collapsed ? "folder-outline" : "folder-open-outline")
+        var row = Row(id: folder.item, nodeId: folder.item, kind: .space, label: folder.name, mark: mark, collapsed: collapsed, targetKind: folderKind)
+        row.targetId = folder.id
+        row.titled = true
+        guard !children.isEmpty else {
+            // Unfolded and empty: a place a carried row can land in.
+            var empty = Row(id: folderEmptyId(folder.id), nodeId: folderEmptyId(folder.id), kind: .space, depth: 1, label: L.native_sidebarArrangementRows_emptyFolder,
+                            targetKind: folderEmptyKind)
+            empty.targetId = folder.id
+            empty.arranged = Row.Arranged(item: nil, widgetId: nil, placed: true, folderId: folder.id)
+            empty.muted = true
+            return [row, empty]
+        }
+        return [row] + children.flatMap { item, block in
+            var block = block.map { row in
+                var row = row
+                row.depth += 1
+                return row
+            }
+            block[0].arranged = Row.Arranged(item: item, widgetId: nil, placed: true, folderId: folder.id)
+            if block[0].widget != nil { block[0].kind = .card }
+            return block
+        }
+    }
+
+    /// A mark that is the item's own: a picture, an icon, art or an emoji
+    /// someone gave it; nil for a glyph or a placeholder anything would wear.
+    static func ownPicture(_ mark: Row.Mark) -> Row.Mark? {
+        switch mark {
+        case .image, .icon, .clay, .happy: mark
+        case .none, .seedling, .placeholder, .glyph: nil
+        }
+    }
+
     /// `row` as a tile, its mark alone. A split has no tile: one the server
     /// still sent among icons is its leading item's.
     private static func tile(_ row: Row) -> Row {
@@ -71,16 +120,19 @@ public enum SidebarArrangementRows {
     }
 
     /// Whether `item` may be set down in the place `row` draws: anywhere
-    /// but an avatars widget's that holds no bot, or is full without it, and
-    /// a split only in a list or the recents (`SidebarArrangement.Widget.admits`).
+    /// but an avatars widget's that holds no bot, or is full without it, a
+    /// split or a folder only in a list or the recents
+    /// (`SidebarArrangement.Widget.admits`), and never a split or a folder
+    /// in a folder.
     public static func admits(_ row: Row, item: String) -> Bool {
+        if row.arranged?.folderId != nil { return !SidebarArrangement.isSplit(item) && !SidebarArrangement.isFolder(item) }
         guard let widgetId = row.arranged?.widgetId else { return true }
         if row.kind == .tiles, row.avatars {
             let items = row.tiles.compactMap(\.arranged?.item)
             return SidebarArrangement.Widget(id: widgetId, kind: .avatars, items: items).admits(item)
         }
         let icons = row.kind == .tiles || row.targetKind == emptyKind && row.targetId == SidebarArrangement.WidgetKind.icons.rawValue
-        return !icons || !SidebarArrangement.isSplit(item)
+        return !icons || !SidebarArrangement.isSplit(item) && !SidebarArrangement.isFolder(item)
     }
 
     /// The item a top-level row stands for in the layout, if it has one.
@@ -93,6 +145,7 @@ public enum SidebarArrangementRows {
         case MessagingRows.channelKind: return row.targetId.map { "channel:\($0)" }
         // A Space or an automaton shared with the person (`SidebarRows.sharedRow`).
         case "space": return row.targetId.map { "space:\($0)" }
+        case folderKind: return row.targetId.map(SidebarArrangement.folderItem)
         case "automaton": return row.targetId.map { "automaton:\($0)" }
         case "feed": return "nav:activity"
         case "artifacts": return "nav:artifacts"
@@ -155,7 +208,9 @@ public enum SidebarArrangementRows {
     /// The rows the shown space draws, from every row home has (folded ones
     /// included; `Rows.visible` folds them after). `heading`: the space's
     /// name over its widgets, where there is more than one to tell apart.
-    public static func make(_ rows: [Row], space: SidebarArrangement.Space, heading: String? = nil) -> [Row] {
+    /// `folders`: the person's folders, `collapsed` those folded here.
+    public static func make(_ rows: [Row], space: SidebarArrangement.Space, heading: String? = nil, folders: [SidebarArrangement.Folder] = [],
+                            collapsed: Set<String> = []) -> [Row] {
         var entries = entries(rows)
         // A split draws its two items as one; with only one of them known
         // here, that one stands for it.
@@ -163,6 +218,15 @@ public enum SidebarArrangementRows {
             let blocks = split.items.compactMap { entries.blocks[$0] }
             entries.blocks[split.item] = blocks.count == 2 ? [Self.split(split.item, blocks.map { $0[0] })] : blocks.first
         }
+        // A folder standing here draws its items under it, and they stand
+        // nowhere else in the space.
+        let standing = SidebarArrangement(spaces: [space], revision: 0, folders: folders).folders(in: space)
+        let folded = Set(standing.flatMap(\.items))
+        for folder in standing {
+            let children = folder.items.compactMap { item in entries.blocks[item].map { (item: item, block: $0) } }
+            entries.blocks[folder.item] = Self.folder(folder, children: children, collapsed: collapsed.contains(folder.id))
+        }
+        for item in folded { entries.blocks[item] = nil }
         var out: [Row] = []
         func card(_ id: String, _ rows: [Row]) {
             guard !rows.isEmpty else { return }
@@ -197,7 +261,7 @@ public enum SidebarArrangementRows {
                 })])
             }
         }
-        let pinned = Set(space.widgets.flatMap(\.items) + space.splits.flatMap(\.items))
+        let pinned = Set(space.widgets.flatMap(\.items) + space.splits.flatMap(\.items)).union(folded)
         let hidden = Set(space.hidden)
         let placed = space.recents.filter { entries.blocks[$0] != nil }
         let known = Set(placed)
@@ -265,8 +329,9 @@ public enum SidebarArrangementRows {
 
     // MARK: Moving
 
-    /// Where a carried item lands: a widget, or the recents for nil, at a
-    /// place among the items drawn there (0: first), counted without it.
+    /// Where a carried item lands: a widget, a folder (its item,
+    /// `folder:<id>`), or the recents for nil, at a place among the items
+    /// drawn there (0: first), counted without it.
     public struct Target: Equatable, Sendable {
         public var widgetId: String?
         public var index: Int
@@ -277,20 +342,31 @@ public enum SidebarArrangementRows {
         }
     }
 
+    /// Whether `row` stands in a place of the shown space: a top-level
+    /// row, or one in an unfolded folder.
+    static func stands(_ row: Row) -> Bool {
+        row.depth == 0 || row.arranged?.folderId != nil
+    }
+
     /// The drawn items of each place, top first: each widget's, then the
-    /// recents'; an icons or avatars widget's from its tiles.
+    /// recents'; an icons or avatars widget's from its tiles; an unfolded
+    /// folder's (`widgetId` its item) where it stands.
     public static func places(_ rows: [Row]) -> [(widgetId: String?, items: [String])] {
         var places: [(widgetId: String?, items: [String])] = []
         var recents = false
-        func add(_ widgetId: String?, _ item: String?) {
-            if places.last.map({ $0.widgetId != widgetId }) ?? true { places.append((widgetId, [])) }
-            if let item { places[places.count - 1].items.append(item) }
+        func add(_ place: String?, _ item: String?) {
+            // A folder's items stand between the rows of the place it stands in.
+            let index = places.lastIndex { $0.widgetId == place } ?? {
+                places.append((place, []))
+                return places.count - 1
+            }()
+            if let item { places[index].items.append(item) }
         }
-        for row in rows where row.depth == 0 {
+        for row in rows where stands(row) {
             guard let arranged = row.arranged else { continue }
-            if arranged.widgetId == nil { recents = true }
-            add(arranged.widgetId, arranged.item)
-            for tile in row.tiles { add(arranged.widgetId, tile.arranged?.item) }
+            if arranged.place == nil { recents = true }
+            add(arranged.place, arranged.item)
+            for tile in row.tiles { add(arranged.place, tile.arranged?.item) }
         }
         if !recents { places.append((nil, [])) }
         return places
@@ -305,9 +381,23 @@ public enum SidebarArrangementRows {
     public static func moved(_ rows: [Row], item: String, to target: Target) -> [Row] {
         if let place = target.widgetId.flatMap({ id in rows.first { $0.depth == 0 && $0.arranged?.widgetId == id && ($0.kind == .tiles || $0.targetKind == emptyKind) } }),
            !admits(place, item: item) { return rows }
+        let folderId = target.widgetId.flatMap(SidebarArrangement.folderId)
+        if folderId != nil, !SidebarArrangement.folds(item) { return rows }
         guard let lifted = lift(rows, item: item) else { return rows }
         var rows = lifted.rows
-        var block = lifted.block
+        // One level in inside a folder, at the top level anywhere else,
+        // with what nests under it.
+        let shift = (folderId != nil ? 1 : 0) - lifted.block[0].depth
+        var block = lifted.block.map { row in
+            var row = row
+            row.depth += shift
+            return row
+        }
+        if let folderId {
+            block[0].arranged = Row.Arranged(item: item, widgetId: nil, placed: true, folderId: folderId)
+            if block[0].widget != nil { block[0].kind = .card }
+            return into(rows, folderId: folderId, block: block, index: target.index) ?? lifted.original
+        }
         block[0].arranged = Row.Arranged(item: item, widgetId: target.widgetId, placed: true)
         if block[0].widget != nil { block[0].kind = .card }
         // Into an icons or avatars widget: a tile among its tiles.
@@ -348,17 +438,50 @@ public enum SidebarArrangementRows {
         return rows
     }
 
+    /// `rows` with `block` set down among the rows drawn in the unfolded
+    /// folder `folderId`, at `index` among its items; nil where it isn't drawn.
+    private static func into(_ rows: [Row], folderId: String, block: [Row], index: Int) -> [Row]? {
+        var rows = rows
+        let drawn = rows.indices.filter { rows[$0].arranged?.folderId == folderId && rows[$0].arranged?.item != nil }
+        if drawn.isEmpty {
+            guard let empty = rows.firstIndex(where: { $0.id == folderEmptyId(folderId) }) else { return nil }
+            rows.replaceSubrange(empty...empty, with: block)
+            return rows
+        }
+        let place = min(max(index, 0), drawn.count)
+        var at: Int
+        if place < drawn.count {
+            at = drawn[place]
+        } else {
+            at = drawn[drawn.count - 1] + 1
+            while at < rows.count, rows[at].depth > 1 { at += 1 }
+        }
+        rows.insert(contentsOf: block, at: at)
+        return rows
+    }
+
     /// `rows` without `item`'s block (or tile), and the block; an emptied
-    /// widget leaves its empty place behind. Nil where `item` isn't drawn.
+    /// widget leaves its empty place behind, an emptied folder its own.
+    /// Nil where `item` isn't drawn.
     private static func lift(_ rows: [Row], item: String) -> (rows: [Row], block: [Row], original: [Row])? {
         var rows = rows
         let original = rows
-        if let index = rows.firstIndex(where: { $0.depth == 0 && $0.arranged?.item == item && $0.kind != .tiles }) {
+        if let index = rows.firstIndex(where: { stands($0) && $0.arranged?.item == item && $0.kind != .tiles }) {
+            let depth = rows[index].depth
             var end = index + 1
-            while end < rows.count, rows[end].depth > 0 { end += 1 }
+            while end < rows.count, rows[end].depth > depth { end += 1 }
             let block = Array(rows[index..<end])
             rows.removeSubrange(index..<end)
-            if let widgetId = block[0].arranged?.widgetId, !rows.contains(where: { $0.depth == 0 && $0.arranged?.widgetId == widgetId && $0.arranged?.item != nil }) {
+            if let folderId = block[0].arranged?.folderId {
+                if !rows.contains(where: { $0.arranged?.folderId == folderId && $0.arranged?.item != nil }) {
+                    var empty = Row(id: folderEmptyId(folderId), nodeId: folderEmptyId(folderId), kind: .space, depth: 1,
+                                    label: L.native_sidebarArrangementRows_emptyFolder, targetKind: folderEmptyKind)
+                    empty.targetId = folderId
+                    empty.arranged = Row.Arranged(item: nil, widgetId: nil, placed: true, folderId: folderId)
+                    empty.muted = true
+                    rows.insert(empty, at: index)
+                }
+            } else if let widgetId = block[0].arranged?.widgetId, !rows.contains(where: { $0.depth == 0 && $0.arranged?.widgetId == widgetId && $0.arranged?.item != nil }) {
                 rows.insert(empty(widgetId, kind: .list), at: index)
             }
             return (rows, block, original)
@@ -381,7 +504,8 @@ public enum SidebarArrangementRows {
     }
 
     /// The move that puts `item` where it is drawn in `rows` (after a carry
-    /// set it down there): its widget, or the recents, after the nearest
+    /// set it down there): its widget, folder (`folder:<id>`) or the
+    /// recents, after the nearest
     /// item above it there that the server has placed, else first. Naming
     /// an item the server has not placed would be refused. Nil where it
     /// isn't drawn.
@@ -398,7 +522,7 @@ public enum SidebarArrangementRows {
     /// The drawn items the server has placed.
     private static func placedItems(_ rows: [Row]) -> Set<String> {
         var placed = Set<String>()
-        for row in rows where row.depth == 0 {
+        for row in rows where stands(row) {
             if let item = row.arranged?.item, row.arranged?.placed == true { placed.insert(item) }
             for tile in row.tiles { if let item = tile.arranged?.item, tile.arranged?.placed == true { placed.insert(item) } }
         }

@@ -6744,4 +6744,12 @@ extension SpanishText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name) (con IA)"
     }
+    public var native_sidebarArrangement_addToFolder: String { "Añadir a carpeta" }
+    public var native_sidebarArrangement_moveToFolder: String { "Mover a carpeta" }
+    public var native_sidebarArrangement_newFolder: String { "Nueva carpeta" }
+    public var native_sidebarArrangement_renameFolder: String { "Cambiar nombre de la carpeta" }
+    public var native_sidebarArrangement_ungroup: String { "Desagrupar" }
+    public var native_sidebarArrangement_removeFromFolder: String { "Quitar de la carpeta" }
+    public var native_sidebarArrangementRows_emptyFolder: String { "Carpeta vacía" }
+    public var native_sidebarArrangementStore_notAList: String { "Las carpetas y las pestañas divididas solo se pueden fijar en una lista, no como iconos." }
 }

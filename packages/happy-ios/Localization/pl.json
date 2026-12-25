@@ -4787,5 +4787,13 @@
   "native.status.removeEmoji": "Usuń emoji",
   "native.status.couldNotSave": "Nie udało się zmienić statusu",
   "native.messaging.withAI": "z AI",
-  "native.messaging.nameWithAI": "${name} (z AI)"
+  "native.messaging.nameWithAI": "${name} (z AI)",
+  "native.sidebarArrangement.addToFolder": "Dodaj do folderu",
+  "native.sidebarArrangement.moveToFolder": "Przenieś do folderu",
+  "native.sidebarArrangement.newFolder": "Nowy folder",
+  "native.sidebarArrangement.renameFolder": "Zmień nazwę folderu",
+  "native.sidebarArrangement.ungroup": "Rozgrupuj",
+  "native.sidebarArrangement.removeFromFolder": "Usuń z folderu",
+  "native.sidebarArrangementRows.emptyFolder": "Pusty folder",
+  "native.sidebarArrangementStore.notAList": "Foldery i podzielone karty można przypiąć tylko na liście, nie jako ikony."
 }

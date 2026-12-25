@@ -4742,5 +4742,13 @@
   "native.status.removeEmoji": "Quitar emoji",
   "native.status.couldNotSave": "No se pudo cambiar tu estado",
   "native.messaging.withAI": "con IA",
-  "native.messaging.nameWithAI": "${name} (con IA)"
+  "native.messaging.nameWithAI": "${name} (con IA)",
+  "native.sidebarArrangement.addToFolder": "Añadir a carpeta",
+  "native.sidebarArrangement.moveToFolder": "Mover a carpeta",
+  "native.sidebarArrangement.newFolder": "Nueva carpeta",
+  "native.sidebarArrangement.renameFolder": "Cambiar nombre de la carpeta",
+  "native.sidebarArrangement.ungroup": "Desagrupar",
+  "native.sidebarArrangement.removeFromFolder": "Quitar de la carpeta",
+  "native.sidebarArrangementRows.emptyFolder": "Carpeta vacía",
+  "native.sidebarArrangementStore.notAList": "Las carpetas y las pestañas divididas solo se pueden fijar en una lista, no como iconos."
 }

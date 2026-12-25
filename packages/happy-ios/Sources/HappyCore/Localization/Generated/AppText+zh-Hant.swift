@@ -6744,4 +6744,12 @@ extension TraditionalChineseText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name)（使用 AI）"
     }
+    public var native_sidebarArrangement_addToFolder: String { "加入資料夾" }
+    public var native_sidebarArrangement_moveToFolder: String { "移到資料夾" }
+    public var native_sidebarArrangement_newFolder: String { "新增資料夾" }
+    public var native_sidebarArrangement_renameFolder: String { "重新命名資料夾" }
+    public var native_sidebarArrangement_ungroup: String { "取消群組" }
+    public var native_sidebarArrangement_removeFromFolder: String { "從資料夾移除" }
+    public var native_sidebarArrangementRows_emptyFolder: String { "空資料夾" }
+    public var native_sidebarArrangementStore_notAList: String { "資料夾和分割分頁只能釘選在清單中，不能以圖示釘選。" }
 }

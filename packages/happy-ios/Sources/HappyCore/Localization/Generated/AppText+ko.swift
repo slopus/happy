@@ -6744,4 +6744,12 @@ extension KoreanText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name)(AI 사용)"
     }
+    public var native_sidebarArrangement_addToFolder: String { "폴더에 추가" }
+    public var native_sidebarArrangement_moveToFolder: String { "폴더로 이동" }
+    public var native_sidebarArrangement_newFolder: String { "새 폴더" }
+    public var native_sidebarArrangement_renameFolder: String { "폴더 이름 변경" }
+    public var native_sidebarArrangement_ungroup: String { "그룹 해제" }
+    public var native_sidebarArrangement_removeFromFolder: String { "폴더에서 제거" }
+    public var native_sidebarArrangementRows_emptyFolder: String { "빈 폴더" }
+    public var native_sidebarArrangementStore_notAList: String { "폴더와 분할 탭은 아이콘이 아닌 목록에만 고정할 수 있습니다." }
 }

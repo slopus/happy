@@ -329,9 +329,14 @@ final class HomeViewController: UIViewController {
         // old list's bots and tasks move among their peers and leave the
         // person's list.
         if (agentHome.arranged != nil) != (sidebar.onArrange != nil) {
-            sidebar.onArrange = agentHome.arranged == nil ? nil : { [weak self] item, widgetId, after in
+            sidebar.onArrange = agentHome.arranged == nil ? nil : { [weak self] item, place, after in
                 guard let store = self?.session?.engine.arrangement else { return }
-                Task { await store.itemMove(item, widgetId: widgetId, after: after) }
+                // Into a folder or within it; anywhere else takes it out of one.
+                if let folderId = place.flatMap(SidebarArrangement.folderId) {
+                    Task { await store.folderItemMove(folderId, item: item, after: after) }
+                } else {
+                    Task { await store.itemMove(item, widgetId: place, after: after) }
+                }
             }
         }
         if previousShown != shownRows {
@@ -893,6 +898,12 @@ final class HomeViewController: UIViewController {
 
     func open(_ row: Row, animated: Bool = true) {
         guard let session else { return }
+        // A folder's row folds and unfolds it, on this phone alone.
+        if row.targetKind == SidebarArrangementRows.folderKind, let folderId = row.targetId {
+            let store = session.engine.arrangement
+            Task { await store.folderFold(folderId) }
+            return
+        }
         Task { await session.store.attentionInput() }
         // Opened, an item the new sidebar has taken out or not placed yet
         // comes back on top of its recents; one with a place stays there.
@@ -1033,6 +1044,7 @@ final class HomeViewController: UIViewController {
             }]]
         }
         guard let item = row.arranged?.item else { return messaging }
+        if SidebarArrangement.isFolder(item), let folderId = row.targetId { return folderMenu(row, folderId: folderId, store: store) }
         var place: [MenuItem]
         if row.arranged?.widgetId != nil {
             place = [MenuItem(title: S.unpin, icon: "pin-off") { Task { await store.itemUnpin(item) } }]
@@ -1053,12 +1065,71 @@ final class HomeViewController: UIViewController {
         if SidebarArrangement.isSplit(item), agentHome.serves(SidebarArrangementStore.splitsCapability) {
             place.insert(MenuItem(title: S.separate, icon: "browsers-outline") { Task { await store.splitSeparate(item) } }, at: 0)
         }
+        if let folders = folderItems(item, in: row.arranged?.folderId, store: store) { place += folders }
         place.append(MenuItem(title: S.remove, icon: "close-circle-outline", destructive: true) { Task { await store.itemRemove(item) } })
         // A widget's creator or a server owner deletes it from here too, as from its page.
         if let widget = deletableWidget(item) {
             place.append(MenuItem(title: Strings.Widgets.deleteWidget, icon: "trash-outline", destructive: true) { [weak self] in self?.deleteWidget(widget) })
         }
         return [place] + (messaging ?? [])
+    }
+
+    /// A folder's menu: rename it, copy its link, pin or unpin it (only ever
+    /// among a list's rows, never as an icon), ungroup it for everyone, or
+    /// take it out of this space.
+    private func folderMenu(_ row: Row, folderId: String, store: SidebarArrangementStore) -> [[MenuItem]] {
+        typealias S = Strings.SidebarArrangement
+        let item = SidebarArrangement.folderItem(folderId)
+        var place = [MenuItem(title: S.renameFolder, icon: "pencil-outline") { [weak self] in self?.renameFolder(folderId, name: row.label) }]
+        if let session, let link = CopyLinkItem.link(.reference(.init(kind: .folder, id: folderId)), in: session) {
+            place.append(MenuItem(title: Strings.InstanceLinks.copyLink, icon: "link-outline") { CopyLinkItem.copy(link) })
+        }
+        if row.arranged?.widgetId != nil {
+            place.append(MenuItem(title: S.unpin, icon: "pin-off") { Task { await store.itemUnpin(item) } })
+        } else {
+            place.append(MenuItem(title: S.pin, icon: "pin") { Task { await store.itemPin(item, kind: .list) } })
+        }
+        place.append(MenuItem(title: S.ungroup, icon: "albums-outline") { Task { await store.folderDelete(folderId) } })
+        place.append(MenuItem(title: S.remove, icon: "close-circle-outline", destructive: true) { Task { await store.itemRemove(item) } })
+        return [place]
+    }
+
+    /// An item's folder choices, where the server keeps folders: out of the
+    /// one it is in, and Add to folder (Move to folder from one): the
+    /// shown space's other folders, or a new one holding it. Nil for a
+    /// split or a folder, which never go in one.
+    private func folderItems(_ item: String, in folderId: String?, store: SidebarArrangementStore) -> [MenuItem]? {
+        guard agentHome.serves(SidebarArrangementStore.foldersCapability), let state = arrangement,
+              !SidebarArrangement.isSplit(item), !SidebarArrangement.isFolder(item) else { return nil }
+        typealias S = Strings.SidebarArrangement
+        let others = state.spaceFolders.filter { $0.id != folderId }.map { folder in
+            MenuItem(title: folder.name, icon: "folder-outline") { Task { await store.folderItemMove(folder.id, item: item) } }
+        }
+        let new = MenuItem(title: S.newFolder, icon: "add-outline") { [weak self] in self?.makeFolder(holding: [item]) }
+        var items = [MenuItem(title: folderId == nil ? S.addToFolder : S.moveToFolder, icon: "folder-outline", children: others + [new])]
+        if let folderId {
+            items.insert(MenuItem(title: S.removeFromFolder, icon: "exit-outline") { Task { await store.folderItemRemove(folderId, item: item) } }, at: 0)
+        }
+        return items
+    }
+
+    /// Asks for a name, then makes a folder holding `items` in the shown space.
+    private func makeFolder(holding items: [String]) {
+        guard let store = session?.engine.arrangement, let host = parent ?? navigationController?.topViewController else { return }
+        Task { @MainActor in
+            guard let name = await Alerts.prompt(Strings.SidebarArrangement.newFolder, placeholder: Strings.SidebarArrangement.name, text: "",
+                                                 keyboard: .default, capitalization: .sentences, confirmTitle: Strings.SidebarArrangement.create, on: host) else { return }
+            await store.folderCreate(items: items, name: name)
+        }
+    }
+
+    private func renameFolder(_ folderId: String, name: String) {
+        guard let store = session?.engine.arrangement, let host = parent ?? navigationController?.topViewController else { return }
+        Task { @MainActor in
+            guard let name = await Alerts.prompt(Strings.SidebarArrangement.renameFolder, placeholder: Strings.SidebarArrangement.name, text: name,
+                                                 keyboard: .default, capitalization: .sentences, confirmTitle: Strings.SidebarArrangement.save, on: host) else { return }
+            await store.folderRename(folderId, name: name)
+        }
     }
 
     /// The widget sidebar `item` names, where the person may delete it.
@@ -1102,12 +1173,14 @@ final class HomeViewController: UIViewController {
         let addList = UIAction(title: S.addList, image: image("list-outline")) { _ in Task { await store.widgetCreate(.list) } }
         let addIcons = UIAction(title: S.addIcons, image: image("apps-outline")) { _ in Task { await store.widgetCreate(.icons) } }
         let addAvatars = UIAction(title: S.addAvatars, image: image("person-circle-outline")) { _ in Task { await store.widgetCreate(.avatars) } }
+        let newFolder = agentHome.serves(SidebarArrangementStore.foldersCapability)
+            ? [UIAction(title: S.newFolder, image: image("folder-outline")) { [weak self] _ in self?.makeFolder(holding: []) }] : []
         let delete = UIAction(title: S.delete, image: image("trash-outline"), attributes: state.spaces.count > 1 ? .destructive : [.destructive, .disabled]) { [weak self] _ in
             self?.deleteSpace(shown)
         }
         return UIMenu(title: shown.name, children: [
             UIMenu(options: .displayInline, children: spaces + [create]),
-            UIMenu(options: .displayInline, children: [rename, addList, addIcons, addAvatars]),
+            UIMenu(options: .displayInline, children: [rename, addList, addIcons, addAvatars] + newFolder),
             UIMenu(options: .displayInline, children: [delete]),
         ])
     }

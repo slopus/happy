@@ -6744,4 +6744,12 @@ extension FrenchText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name) (avec IA)"
     }
+    public var native_sidebarArrangement_addToFolder: String { "Ajouter au dossier" }
+    public var native_sidebarArrangement_moveToFolder: String { "Déplacer vers un dossier" }
+    public var native_sidebarArrangement_newFolder: String { "Nouveau dossier" }
+    public var native_sidebarArrangement_renameFolder: String { "Renommer le dossier" }
+    public var native_sidebarArrangement_ungroup: String { "Dégrouper" }
+    public var native_sidebarArrangement_removeFromFolder: String { "Retirer du dossier" }
+    public var native_sidebarArrangementRows_emptyFolder: String { "Dossier vide" }
+    public var native_sidebarArrangementStore_notAList: String { "Les dossiers et les onglets scindés ne s’épinglent que dans une liste, pas en icônes." }
 }

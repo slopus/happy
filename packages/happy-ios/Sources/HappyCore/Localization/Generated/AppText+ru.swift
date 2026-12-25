@@ -6744,4 +6744,12 @@ extension RussianText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name) (с ИИ)"
     }
+    public var native_sidebarArrangement_addToFolder: String { "Добавить в папку" }
+    public var native_sidebarArrangement_moveToFolder: String { "Переместить в папку" }
+    public var native_sidebarArrangement_newFolder: String { "Новая папка" }
+    public var native_sidebarArrangement_renameFolder: String { "Переименовать папку" }
+    public var native_sidebarArrangement_ungroup: String { "Разгруппировать" }
+    public var native_sidebarArrangement_removeFromFolder: String { "Убрать из папки" }
+    public var native_sidebarArrangementRows_emptyFolder: String { "Пустая папка" }
+    public var native_sidebarArrangementStore_notAList: String { "Папки и разделённые вкладки можно закрепить только в списке, не значками." }
 }

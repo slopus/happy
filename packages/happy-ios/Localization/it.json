@@ -4713,5 +4713,13 @@
   "native.status.removeEmoji": "Rimuovi emoji",
   "native.status.couldNotSave": "Impossibile cambiare il tuo stato",
   "native.messaging.withAI": "con IA",
-  "native.messaging.nameWithAI": "${name} (con IA)"
+  "native.messaging.nameWithAI": "${name} (con IA)",
+  "native.sidebarArrangement.addToFolder": "Aggiungi a cartella",
+  "native.sidebarArrangement.moveToFolder": "Sposta in cartella",
+  "native.sidebarArrangement.newFolder": "Nuova cartella",
+  "native.sidebarArrangement.renameFolder": "Rinomina cartella",
+  "native.sidebarArrangement.ungroup": "Separa",
+  "native.sidebarArrangement.removeFromFolder": "Rimuovi dalla cartella",
+  "native.sidebarArrangementRows.emptyFolder": "Cartella vuota",
+  "native.sidebarArrangementStore.notAList": "Cartelle e schede divise si possono fissare solo in un elenco, non come icone."
 }

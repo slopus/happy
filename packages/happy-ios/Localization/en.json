@@ -10015,5 +10015,37 @@
   "native.messaging.nameWithAI": {
     "t": "${name} (with AI)",
     "note": "Who a forwarded message came from, when their agent wrote it as them."
+  },
+  "native.sidebarArrangement.addToFolder": {
+    "t": "Add to folder",
+    "note": "Menu item on a sidebar row: opens a list of the space's folders (and New folder) to put the item in."
+  },
+  "native.sidebarArrangement.moveToFolder": {
+    "t": "Move to folder",
+    "note": "Menu item on a sidebar row inside a folder: opens a list of the space's other folders (and New folder) to move it to."
+  },
+  "native.sidebarArrangement.newFolder": {
+    "t": "New folder",
+    "note": "Menu item and dialog title: make a folder in the sidebar that groups tabs (conversations, pages) under one name."
+  },
+  "native.sidebarArrangement.renameFolder": {
+    "t": "Rename folder",
+    "note": "Menu item and dialog title on a sidebar folder."
+  },
+  "native.sidebarArrangement.ungroup": {
+    "t": "Ungroup",
+    "note": "Menu item on a sidebar folder: the folder goes, for everyone who has it, and its tabs stand on their own where it stood. Nothing is deleted."
+  },
+  "native.sidebarArrangement.removeFromFolder": {
+    "t": "Remove from folder",
+    "note": "Menu item on a sidebar row inside a folder: it leaves the folder (for everyone who has the folder) and stands right after it."
+  },
+  "native.sidebarArrangementRows.emptyFolder": {
+    "t": "Empty folder",
+    "note": "Muted placeholder row under an open sidebar folder that holds nothing yet; a tab can be dragged onto it."
+  },
+  "native.sidebarArrangementStore.notAList": {
+    "t": "Folders and split tabs can only be pinned in a list, not as icons.",
+    "note": "Error said for a moment when the server refuses to pin a folder or split tabs among the sidebar's pinned icons."
   }
 }

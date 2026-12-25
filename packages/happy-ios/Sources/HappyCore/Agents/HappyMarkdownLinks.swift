@@ -212,6 +212,8 @@ public enum ChatLinks {
             return references.opens(file) ? .here(link, busy: false) : .words
         case .reference(let named):
             if named.kind == .space { return references.servesSpaces ? .here(link, busy: false) : .words }
+            // A folder's ID is all it takes: it opens in the sidebar, or the server says it isn't there.
+            if named.kind == .folder { return .here(link, busy: false) }
             let reference = HappyReferences.Reference(kind: named.kind.rawValue, id: named.id, version: named.version, workspaceId: named.workspaceId)
             switch references.view(reference) {
             case .link: return .here(link, busy: references.busy(reference))

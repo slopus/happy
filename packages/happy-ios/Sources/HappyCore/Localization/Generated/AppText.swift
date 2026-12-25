@@ -12229,6 +12229,30 @@ public protocol AppText: Sendable {
     /// native.messaging.nameWithAI: ${name} (with AI)
     /// - Note: Who a forwarded message came from, when their agent wrote it as them.
     func native_messaging_nameWithAI(name: String) -> String
+    /// native.sidebarArrangement.addToFolder: Add to folder
+    /// - Note: Menu item on a sidebar row: opens a list of the space's folders (and New folder) to put the item in.
+    var native_sidebarArrangement_addToFolder: String { get }
+    /// native.sidebarArrangement.moveToFolder: Move to folder
+    /// - Note: Menu item on a sidebar row inside a folder: opens a list of the space's other folders (and New folder) to move it to.
+    var native_sidebarArrangement_moveToFolder: String { get }
+    /// native.sidebarArrangement.newFolder: New folder
+    /// - Note: Menu item and dialog title: make a folder in the sidebar that groups tabs (conversations, pages) under one name.
+    var native_sidebarArrangement_newFolder: String { get }
+    /// native.sidebarArrangement.renameFolder: Rename folder
+    /// - Note: Menu item and dialog title on a sidebar folder.
+    var native_sidebarArrangement_renameFolder: String { get }
+    /// native.sidebarArrangement.ungroup: Ungroup
+    /// - Note: Menu item on a sidebar folder: the folder goes, for everyone who has it, and its tabs stand on their own where it stood. Nothing is deleted.
+    var native_sidebarArrangement_ungroup: String { get }
+    /// native.sidebarArrangement.removeFromFolder: Remove from folder
+    /// - Note: Menu item on a sidebar row inside a folder: it leaves the folder (for everyone who has the folder) and stands right after it.
+    var native_sidebarArrangement_removeFromFolder: String { get }
+    /// native.sidebarArrangementRows.emptyFolder: Empty folder
+    /// - Note: Muted placeholder row under an open sidebar folder that holds nothing yet; a tab can be dragged onto it.
+    var native_sidebarArrangementRows_emptyFolder: String { get }
+    /// native.sidebarArrangementStore.notAList: Folders and split tabs can only be pinned in a list, not as icons.
+    /// - Note: Error said for a moment when the server refuses to pin a folder or split tabs among the sidebar's pinned icons.
+    var native_sidebarArrangementStore_notAList: String { get }
 }
 
 extension AppText where Self == EnglishText {
@@ -12259,7 +12283,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5333)
+        index.reserveCapacity(5341)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -18371,5 +18395,13 @@ extension TranslationCatalog {
         index["native.status.couldNotSave"] = { text, _ in text.native_status_couldNotSave }
         index["native.messaging.withAI"] = { text, _ in text.native_messaging_withAI }
         index["native.messaging.nameWithAI"] = { text, values in text.native_messaging_nameWithAI(name: values.text("name")) }
+        index["native.sidebarArrangement.addToFolder"] = { text, _ in text.native_sidebarArrangement_addToFolder }
+        index["native.sidebarArrangement.moveToFolder"] = { text, _ in text.native_sidebarArrangement_moveToFolder }
+        index["native.sidebarArrangement.newFolder"] = { text, _ in text.native_sidebarArrangement_newFolder }
+        index["native.sidebarArrangement.renameFolder"] = { text, _ in text.native_sidebarArrangement_renameFolder }
+        index["native.sidebarArrangement.ungroup"] = { text, _ in text.native_sidebarArrangement_ungroup }
+        index["native.sidebarArrangement.removeFromFolder"] = { text, _ in text.native_sidebarArrangement_removeFromFolder }
+        index["native.sidebarArrangementRows.emptyFolder"] = { text, _ in text.native_sidebarArrangementRows_emptyFolder }
+        index["native.sidebarArrangementStore.notAList"] = { text, _ in text.native_sidebarArrangementStore_notAList }
     }
 }

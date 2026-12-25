@@ -4712,5 +4712,13 @@
   "native.status.removeEmoji": "Treu l’emoji",
   "native.status.couldNotSave": "No s’ha pogut canviar l’estat",
   "native.messaging.withAI": "amb IA",
-  "native.messaging.nameWithAI": "${name} (amb IA)"
+  "native.messaging.nameWithAI": "${name} (amb IA)",
+  "native.sidebarArrangement.addToFolder": "Afegeix a la carpeta",
+  "native.sidebarArrangement.moveToFolder": "Mou a la carpeta",
+  "native.sidebarArrangement.newFolder": "Carpeta nova",
+  "native.sidebarArrangement.renameFolder": "Canvia el nom de la carpeta",
+  "native.sidebarArrangement.ungroup": "Desagrupa",
+  "native.sidebarArrangement.removeFromFolder": "Treu de la carpeta",
+  "native.sidebarArrangementRows.emptyFolder": "Carpeta buida",
+  "native.sidebarArrangementStore.notAList": "Les carpetes i les pestanyes dividides només es poden fixar en una llista, no com a icones."
 }

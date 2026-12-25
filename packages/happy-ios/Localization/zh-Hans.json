@@ -4558,5 +4558,13 @@
   "native.status.removeEmoji": "移除表情",
   "native.status.couldNotSave": "无法更改状态",
   "native.messaging.withAI": "使用 AI",
-  "native.messaging.nameWithAI": "${name}（使用 AI）"
+  "native.messaging.nameWithAI": "${name}（使用 AI）",
+  "native.sidebarArrangement.addToFolder": "添加到文件夹",
+  "native.sidebarArrangement.moveToFolder": "移到文件夹",
+  "native.sidebarArrangement.newFolder": "新建文件夹",
+  "native.sidebarArrangement.renameFolder": "重命名文件夹",
+  "native.sidebarArrangement.ungroup": "取消分组",
+  "native.sidebarArrangement.removeFromFolder": "从文件夹移除",
+  "native.sidebarArrangementRows.emptyFolder": "空文件夹",
+  "native.sidebarArrangementStore.notAList": "文件夹和拆分标签页只能固定在列表中，不能以图标固定。"
 }

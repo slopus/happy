@@ -115,7 +115,7 @@ extension References {
                 }
                 guard let name = channels[named.id].map(Self.trimmed), !name.isEmpty else { return noAccess(kind) }
                 return card(kind, "# " + name)
-            case .workspace, .project, .service:
+            case .workspace, .project, .service, .folder:
                 return nil
             }
         }

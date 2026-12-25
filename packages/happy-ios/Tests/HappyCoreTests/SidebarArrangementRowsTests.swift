@@ -74,6 +74,102 @@ final class SidebarArrangementRowsTests: XCTestCase {
         XCTAssertEqual(one.prefix(2).map(\.id), ["task:crash", "session:crash-sub"])
     }
 
+    /// Home with a folder of a task and a bot among the recents.
+    private var folderSpace: SidebarArrangement.Space {
+        .init(id: "home", name: "Home", widgets: [.init(id: "pins", kind: .list, items: ["task:landing"]), .init(id: "tiles", kind: .icons, items: ["bot:happy"])],
+              recents: ["folder:f", "bot:research"], hidden: ["channel:general", "task:fresh"])
+    }
+
+    private func folderRows(items: [String] = ["task:crash", "bot:gone", "bot:research"], collapsed: Set<String> = [], space: SidebarArrangement.Space? = nil) -> [Row] {
+        SidebarArrangementRows.withoutAbove(SidebarArrangementRows.make(home, space: space ?? folderSpace, folders: [.init(id: "f", name: "Launch", items: items)],
+                                                                        collapsed: collapsed))
+    }
+
+    func testAFolderIsItsRowWithItsItemsUnderItOneLevelIn() {
+        let rows = folderRows()
+        XCTAssertEqual(rows.map(\.id), [
+            "task:landing", "arrangement:gap:tiles", "arrangement:tiles:tiles", "arrangement:gap:recents",
+            "folder:f", "task:crash", "session:crash-sub", "bot:research",
+            "direct:projects", "project:p1", "session:root",
+        ], "its items stand nowhere else in the space; one home can't draw is left out")
+        let folder = rows[4]
+        XCTAssertEqual(folder.label, "Launch")
+        XCTAssertEqual(folder.targetKind, SidebarArrangementRows.folderKind)
+        XCTAssertEqual(folder.targetId, "f")
+        XCTAssertEqual(folder.collapsed, false)
+        XCTAssertEqual(folder.mark, .glyph("folder-open-outline"), "its first item has no picture of its own")
+        XCTAssertEqual(folder.arranged, Row.Arranged(item: "folder:f", widgetId: nil, placed: true))
+        XCTAssertEqual(rows[5...7].map(\.depth), [1, 2, 1])
+        XCTAssertEqual(rows[5].arranged, Row.Arranged(item: "task:crash", widgetId: nil, placed: true, folderId: "f"))
+        XCTAssertEqual(rows[5].arranged?.place, "folder:f")
+        XCTAssertNil(rows[6].arranged, "what nests under an item stands in nothing")
+        XCTAssertEqual(SidebarArrangementRows.item(folder), "folder:f")
+
+        // Folded, its items fold away; a closed glyph.
+        let folded = folderRows(collapsed: ["f"])
+        XCTAssertEqual(folded[4].mark, .glyph("folder-outline"))
+        XCTAssertEqual(Rows.visible(folded).map(\.id).prefix(6), ["task:landing", "arrangement:gap:tiles", "arrangement:tiles:tiles", "arrangement:gap:recents", "folder:f", "direct:projects"])
+        // Not in this space: its items stand on their own.
+        let elsewhere = SidebarArrangementRows.make(home, space: .init(id: "home", name: "Home", recents: ["bot:research"]), folders: [.init(id: "f", name: "Launch", items: ["bot:research"])])
+        XCTAssertTrue(elsewhere.contains { $0.id == "bot:research" && $0.depth == 0 })
+    }
+
+    func testAFolderWearsItsFirstItemsOwnPictureAndAnEmptyOneHasAPlace() {
+        var drawn = home
+        drawn[drawn.firstIndex { $0.id == "task:crash" }!].mark = .image(path: "/p.png", thumbhash: nil)
+        let rows = SidebarArrangementRows.withoutAbove(SidebarArrangementRows.make(drawn, space: folderSpace, folders: [.init(id: "f", name: "Launch", items: ["task:crash"])]))
+        XCTAssertEqual(rows.first { $0.id == "folder:f" }?.mark, .image(path: "/p.png", thumbhash: nil))
+        XCTAssertNil(SidebarArrangementRows.ownPicture(.placeholder(seed: "x")))
+
+        let empty = folderRows(items: [])
+        let index = empty.firstIndex { $0.id == "folder:f" }!
+        XCTAssertEqual(empty[index + 1].id, SidebarArrangementRows.folderEmptyId("f"))
+        XCTAssertEqual(empty[index + 1].arranged, Row.Arranged(item: nil, widgetId: nil, placed: true, folderId: "f"))
+        let filled = SidebarArrangementRows.moved(empty, item: "task:landing", to: .init(widgetId: "folder:f", index: 0))
+        let at = filled.firstIndex { $0.id == "folder:f" }!
+        XCTAssertEqual(filled[at + 1].id, "task:landing", "set down in its place")
+        XCTAssertEqual(filled[at + 1].depth, 1)
+        XCTAssertFalse(filled.contains { $0.id == SidebarArrangementRows.folderEmptyId("f") })
+        XCTAssertEqual(SidebarArrangementRows.move(filled, item: "task:landing")?.widgetId, "folder:f")
+    }
+
+    func testAnItemIsCarriedIntoOutOfAndWithinAFolderAndTheFolderAsOneRow() {
+        let rows = folderRows()
+        let places = SidebarArrangementRows.places(rows)
+        XCTAssertEqual(places.map(\.widgetId), ["pins", "tiles", nil, "folder:f"])
+        XCTAssertEqual(places.first { $0.widgetId == "folder:f" }?.items, ["task:crash", "bot:research"])
+        XCTAssertEqual(places.first { $0.widgetId == nil }?.items, ["folder:f"], "the recents are one place, around the folder's")
+
+        // Within: after the other one.
+        let within = SidebarArrangementRows.moved(rows, item: "task:crash", to: .init(widgetId: "folder:f", index: 1))
+        XCTAssertEqual(within[4...7].map(\.id), ["folder:f", "bot:research", "task:crash", "session:crash-sub"])
+        XCTAssertEqual(within[6...7].map(\.depth), [1, 2])
+        XCTAssertEqual(SidebarArrangementRows.move(within, item: "task:crash")?.after, .after("bot:research"))
+
+        // Out: to the recents, at the top level with what nests under it.
+        let out = SidebarArrangementRows.moved(rows, item: "task:crash", to: .init(widgetId: nil, index: 1))
+        XCTAssertEqual(out[4...7].map(\.id), ["folder:f", "bot:research", "task:crash", "session:crash-sub"])
+        XCTAssertEqual(out[6...7].map(\.depth), [0, 1])
+        XCTAssertEqual(out[6].arranged, Row.Arranged(item: "task:crash", widgetId: nil, placed: true))
+        let move = SidebarArrangementRows.move(out, item: "task:crash")
+        XCTAssertNil(move?.widgetId)
+        XCTAssertEqual(move?.after, .after("folder:f"))
+
+        // In: from the pins.
+        let into = SidebarArrangementRows.moved(rows, item: "task:landing", to: .init(widgetId: "folder:f", index: 0))
+        XCTAssertEqual(into.first { $0.id == "task:landing" }?.depth, 1)
+        XCTAssertEqual(SidebarArrangementRows.move(into, item: "task:landing")?.widgetId, "folder:f")
+        XCTAssertEqual(SidebarArrangementRows.move(into, item: "task:landing")?.after, .first)
+
+        // The folder moves whole, and never among icons or into a folder.
+        let pinned = SidebarArrangementRows.moved(rows, item: "folder:f", to: .init(widgetId: "pins", index: 0))
+        XCTAssertEqual(pinned.prefix(5).map(\.id), ["folder:f", "task:crash", "session:crash-sub", "bot:research", "task:landing"])
+        XCTAssertEqual(SidebarArrangementRows.moved(rows, item: "folder:f", to: .init(widgetId: "tiles", index: 0)), rows)
+        XCTAssertEqual(SidebarArrangementRows.moved(rows, item: "folder:f", to: .init(widgetId: "folder:f", index: 0)), rows)
+        XCTAssertFalse(SidebarArrangementRows.admits(rows[5], item: "folder:x"))
+        XCTAssertTrue(SidebarArrangementRows.admits(rows[5], item: "bot:happy"))
+    }
+
     func testOneSpaceIsDrawnAsItsWidgetsThenItsRecents() {
         let rows = SidebarArrangementRows.make(home, space: space)
         XCTAssertEqual(rows.map(\.id), [

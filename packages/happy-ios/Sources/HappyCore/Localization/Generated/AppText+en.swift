@@ -6744,4 +6744,12 @@ extension EnglishText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name) (with AI)"
     }
+    public var native_sidebarArrangement_addToFolder: String { "Add to folder" }
+    public var native_sidebarArrangement_moveToFolder: String { "Move to folder" }
+    public var native_sidebarArrangement_newFolder: String { "New folder" }
+    public var native_sidebarArrangement_renameFolder: String { "Rename folder" }
+    public var native_sidebarArrangement_ungroup: String { "Ungroup" }
+    public var native_sidebarArrangement_removeFromFolder: String { "Remove from folder" }
+    public var native_sidebarArrangementRows_emptyFolder: String { "Empty folder" }
+    public var native_sidebarArrangementStore_notAList: String { "Folders and split tabs can only be pinned in a list, not as icons." }
 }

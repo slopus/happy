@@ -6744,4 +6744,12 @@ extension PolishText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name) (z AI)"
     }
+    public var native_sidebarArrangement_addToFolder: String { "Dodaj do folderu" }
+    public var native_sidebarArrangement_moveToFolder: String { "Przenieś do folderu" }
+    public var native_sidebarArrangement_newFolder: String { "Nowy folder" }
+    public var native_sidebarArrangement_renameFolder: String { "Zmień nazwę folderu" }
+    public var native_sidebarArrangement_ungroup: String { "Rozgrupuj" }
+    public var native_sidebarArrangement_removeFromFolder: String { "Usuń z folderu" }
+    public var native_sidebarArrangementRows_emptyFolder: String { "Pusty folder" }
+    public var native_sidebarArrangementStore_notAList: String { "Foldery i podzielone karty można przypiąć tylko na liście, nie jako ikony." }
 }

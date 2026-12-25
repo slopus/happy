@@ -33,10 +33,10 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
         }
 
         /// Whether `item` may stand here: anything in a list; in icons
-        /// anything but a split; in avatars a bot, while there is room or it
-        /// is there already. The server refuses the rest.
+        /// anything but a split or a folder; in avatars a bot, while there is
+        /// room or it is there already. The server refuses the rest.
         public func admits(_ item: String) -> Bool {
-            guard kind == .avatars else { return kind == .list || !SidebarArrangement.isSplit(item) }
+            guard kind == .avatars else { return kind == .list || !SidebarArrangement.isSplit(item) && !SidebarArrangement.isFolder(item) }
             return item.hasPrefix("bot:") && (items.contains(item) || items.count < Limits.avatars)
         }
     }
@@ -70,6 +70,56 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
 
     /// Whether `item` is a split of two.
     public static func isSplit(_ item: String) -> Bool { item.hasPrefix(splitPrefix) }
+
+    /// Items grouped under one name (`capabilities.sidebarFolders`): a
+    /// server-wide folder, not one member's, that anyone holding its
+    /// unguessable ID may read, join, rename, reorder and fill, every
+    /// change seen by all who have it. `folder:<id>` stands in a list
+    /// widget or the recents of a space like any item, never among icons
+    /// or avatars; while it stands there, each item in it stands nowhere
+    /// else in that space. Its order is the server's, shared by everyone.
+    public struct Folder: Equatable, Sendable, Codable {
+        public var id: String
+        public var name: String
+        /// In the folder's order; only those the reader sees.
+        public var items: [String]
+        public var createdBy: String
+        public var revision: Int
+        /// Another member has it standing in one of their spaces too.
+        public var shared: Bool
+
+        public init(id: String, name: String, items: [String] = [], createdBy: String = "", revision: Int = 0, shared: Bool = false) {
+            self.id = id
+            self.name = name
+            self.items = items
+            self.createdBy = createdBy
+            self.revision = revision
+            self.shared = shared
+        }
+
+        /// The item the folder stands as.
+        public var item: String { SidebarArrangement.folderItem(id) }
+
+        static func read(_ value: JSONValue) -> Folder? {
+            guard let id = value["id"]?.stringValue, let name = value["name"]?.stringValue else { return nil }
+            let items = (value["items"]?.arrayValue ?? []).compactMap(\.stringValue).filter { SidebarArrangement.isItem($0) && !SidebarArrangement.isSplit($0) && !SidebarArrangement.isFolder($0) }
+            return Folder(id: id, name: name, items: items, createdBy: value["createdBy"]?.stringValue ?? "",
+                          revision: Int(value["revision"]?.numberValue ?? 0), shared: value["shared"]?.boolValue ?? false)
+        }
+    }
+
+    private static let folderPrefix = "folder:"
+
+    /// Whether `item` is a folder.
+    public static func isFolder(_ item: String) -> Bool { item.hasPrefix(folderPrefix) }
+    /// The item a folder stands as.
+    public static func folderItem(_ id: String) -> String { folderPrefix + id }
+    /// The folder `item` names, if it names one.
+    public static func folderId(_ item: String) -> String? { isFolder(item) ? String(item.dropFirst(folderPrefix.count)) : nil }
+    /// What a folder is called until someone names it, as the server calls it.
+    public static let folderName = "Folder"
+    /// The items a folder holds at most.
+    public static let folderLimit = 96
 
     /// One sidebar of several, which the person swipes between: its own
     /// widgets of pinned items above its own recents. Spaces are independent.
@@ -155,11 +205,37 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
     /// What was shared with the person, by item; nil from a server (or a
     /// copy kept from one) that says nothing of it.
     public var shared: [String: Shared]?
+    /// Every folder standing in one of the person's spaces, by ID.
+    public var folders: [Folder]
 
-    public init(spaces: [Space], revision: Int, shared: [String: Shared]? = nil) {
+    public init(spaces: [Space], revision: Int, shared: [String: Shared]? = nil, folders: [Folder] = []) {
         self.spaces = spaces
         self.revision = revision
         self.shared = shared
+        self.folders = folders
+    }
+
+    /// A copy kept before there were folders has none.
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        spaces = try values.decode([Space].self, forKey: .spaces)
+        revision = try values.decode(Int.self, forKey: .revision)
+        shared = try values.decodeIfPresent([String: Shared].self, forKey: .shared)
+        folders = try values.decodeIfPresent([Folder].self, forKey: .folders) ?? []
+    }
+
+    /// The folder called `id`, if it is known.
+    public func folder(_ id: String) -> Folder? { folders.first { $0.id == id } }
+
+    /// The folders standing in `space`: in a widget or its recents.
+    public func folders(in space: Space) -> [Folder] {
+        folders.filter { space.recents.contains($0.item) || space.widget(pinning: $0.item) != nil }
+    }
+
+    /// The folder standing in `space` that holds `item`, if one does:
+    /// `item` stands there through it.
+    public func folder(holding item: String, in space: Space) -> Folder? {
+        folders(in: space).first { $0.items.contains(item) }
     }
 
     /// How many spaces, widgets and pins the server allows; past them a
@@ -191,7 +267,7 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
         let kind = value[..<colon], rest = value[value.index(after: colon)...]
         switch kind {
         case "nav": return navItems.contains(String(rest))
-        case "bot", "task", "channel", "automaton", "space", "widget", "split": return true
+        case "bot", "task", "channel", "automaton", "space", "widget", "split", "folder": return true
         default: return false
         }
     }
@@ -221,6 +297,11 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
             guard let spaceId = value["spaceId"]?.stringValue, let split = Split.read(value) else { continue }
             splits[spaceId, default: []].append(split)
         }
+        var folders: [Folder] = []
+        for value in value["folders"]?.arrayValue ?? [] {
+            guard let folder = Folder.read(value), !folders.contains(where: { $0.id == folder.id }) else { continue }
+            folders.append(folder)
+        }
         // Each place's items with their keys, by space and widget ("" the recents).
         var placed: [String: [Keyed<String>]] = [:]
         var shared: [String: Shared] = [:]
@@ -229,6 +310,8 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
                   let key = entry["orderKey"]?.stringValue else { continue }
             // A split whose two items this read does not name has nothing to draw.
             if isSplit(item), splits[spaceId]?.contains(where: { $0.item == item }) != true { continue }
+            // Nor has a folder this read does not hold.
+            if let id = folderId(item), !folders.contains(where: { $0.id == id }) { continue }
             if let mark = Shared.read(entry["shared"]) { shared[item] = mark }
             let widgetId: String?
             switch entry["widgetId"] {
@@ -255,7 +338,7 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
                 widget.items = items(space.id, widget.id)
                 return widget
             }, recents: items(space.id, nil), hidden: hidden[space.id] ?? [], splits: splits[space.id] ?? [])
-        }, revision: Int(revision), shared: shared.isEmpty ? nil : shared)
+        }, revision: Int(revision), shared: shared.isEmpty ? nil : shared, folders: folders)
     }
 
     // MARK: Changes
@@ -282,13 +365,39 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
         /// The split of two dissolves: the leading one in its place, the
         /// trailing one right after it.
         case splitRemove(spaceId: String, splitId: String)
+        /// A folder holding `items`, in that order, each out of its own
+        /// place in the space; it stands where the first one stood (on top
+        /// of the recents for none, or one among icons or avatars).
+        /// `folderId`: the ID it is shown under until the server names it.
+        case folderCreate(spaceId: String, folderId: String, name: String?, items: [String])
+        /// For everyone who has it.
+        case folderRename(spaceId: String, folderId: String, name: String)
+        /// Into the folder, or within it: `.stays` keeps one already in where
+        /// it is and puts a new one last. It leaves its own place in the
+        /// space, and any other folder.
+        case folderItemMove(spaceId: String, folderId: String, item: String, after: Place)
+        /// Out of the folder, for everyone; it stands right after the folder
+        /// in the space.
+        case folderItemRemove(spaceId: String, folderId: String, item: String)
+        /// Ungrouped for everyone: wherever it stood, its items stand in its place.
+        case folderDelete(spaceId: String, folderId: String)
 
-        /// Where an item goes in its widget or the recents.
+        /// Where an item goes in its widget, the recents or a folder.
         public enum Place: Equatable, Sendable, Codable {
-            /// Left out: where it stands there, else last in a widget and first in the recents.
+            /// Left out: where it stands there, else last in a widget or a
+            /// folder and first in the recents.
             case stays
             case first
             case after(String)
+
+            /// As a body's `afterItem`: null for first, left out for `stays`.
+            func write(into fields: inout [String: JSONValue]) {
+                switch self {
+                case .stays: break
+                case .first: fields["afterItem"] = .null
+                case .after(let key): fields["afterItem"] = .string(key)
+                }
+            }
         }
 
         /// The space it changes.
@@ -296,8 +405,20 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
             switch self {
             case .spaceCreate(let id, _), .spaceRename(let id, _), .spaceMove(let id, _), .spaceRemove(let id),
                  .widgetCreate(let id, _, _), .widgetMove(let id, _, _), .widgetRemove(let id, _),
-                 .itemMove(let id, _, _, _), .itemRemove(let id, _), .itemOpen(let id, _), .splitRemove(let id, _): id
+                 .itemMove(let id, _, _, _), .itemRemove(let id, _), .itemOpen(let id, _), .splitRemove(let id, _),
+                 .folderCreate(let id, _, _, _), .folderRename(let id, _, _), .folderItemMove(let id, _, _, _), .folderItemRemove(let id, _, _),
+                 .folderDelete(let id, _): id
             }
+        }
+
+        /// `item` with the folder it names read through `idOf`.
+        private static func renamed(item: String, _ idOf: (String) -> String) -> String {
+            SidebarArrangement.folderId(item).map { SidebarArrangement.folderItem(idOf($0)) } ?? item
+        }
+
+        /// The folder `item` names, which must be the server's before it is sent.
+        private static func names(item: String) -> [String] {
+            SidebarArrangement.folderId(item).map { [$0] } ?? []
         }
 
         /// The op with every ID it names read through `idOf`, so one queued
@@ -311,10 +432,16 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
             case .widgetCreate(let space, let widget, let kind): .widgetCreate(spaceId: idOf(space), widgetId: widget, kind: kind)
             case .widgetMove(let space, let widget, let after): .widgetMove(spaceId: idOf(space), widgetId: idOf(widget), afterWidgetId: after.map(idOf))
             case .widgetRemove(let space, let widget): .widgetRemove(spaceId: idOf(space), widgetId: idOf(widget))
-            case .itemMove(let space, let item, let widget, let after): .itemMove(spaceId: idOf(space), item: item, widgetId: widget.map(idOf), after: after)
-            case .itemRemove(let space, let item): .itemRemove(spaceId: idOf(space), item: item)
-            case .itemOpen(let space, let item): .itemOpen(spaceId: idOf(space), item: item)
+            case .itemMove(let space, let item, let widget, let after):
+                .itemMove(spaceId: idOf(space), item: Self.renamed(item: item, idOf), widgetId: widget.map(idOf), after: after)
+            case .itemRemove(let space, let item): .itemRemove(spaceId: idOf(space), item: Self.renamed(item: item, idOf))
+            case .itemOpen(let space, let item): .itemOpen(spaceId: idOf(space), item: Self.renamed(item: item, idOf))
             case .splitRemove(let space, let split): .splitRemove(spaceId: idOf(space), splitId: split)
+            case .folderCreate(let space, let folder, let name, let items): .folderCreate(spaceId: idOf(space), folderId: folder, name: name, items: items)
+            case .folderRename(let space, let folder, let name): .folderRename(spaceId: idOf(space), folderId: idOf(folder), name: name)
+            case .folderItemMove(let space, let folder, let item, let after): .folderItemMove(spaceId: idOf(space), folderId: idOf(folder), item: item, after: after)
+            case .folderItemRemove(let space, let folder, let item): .folderItemRemove(spaceId: idOf(space), folderId: idOf(folder), item: item)
+            case .folderDelete(let space, let folder): .folderDelete(spaceId: idOf(space), folderId: idOf(folder))
             }
         }
 
@@ -323,18 +450,22 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
         public var names: [String] {
             switch self {
             case .spaceCreate: []
-            case .spaceRename(let space, _), .spaceRemove(let space), .itemRemove(let space, _), .itemOpen(let space, _), .splitRemove(let space, _): [space]
+            case .spaceRename(let space, _), .spaceRemove(let space), .splitRemove(let space, _): [space]
+            case .itemRemove(let space, let item), .itemOpen(let space, let item): [space] + Self.names(item: item)
             case .spaceMove(let space, let after): [space] + (after.map { [$0] } ?? [])
-            case .widgetCreate(let space, _, _): [space]
+            case .widgetCreate(let space, _, _), .folderCreate(let space, _, _, _): [space]
             case .widgetMove(let space, let widget, let after): [space, widget] + (after.map { [$0] } ?? [])
             case .widgetRemove(let space, let widget): [space, widget]
-            case .itemMove(let space, _, let widget, _): [space] + (widget.map { [$0] } ?? [])
+            case .itemMove(let space, let item, let widget, _): [space] + (widget.map { [$0] } ?? []) + Self.names(item: item)
+            case .folderRename(let space, let folder, _), .folderItemMove(let space, let folder, _, _), .folderItemRemove(let space, let folder, _),
+                 .folderDelete(let space, let folder): [space, folder]
             }
         }
 
         /// The request it is sent as, under `mutationId` for every attempt.
         public func request(mutationId: String) -> Request {
             func space(_ id: String) -> String { "/v0/sidebar/spaces/\(AgentClient.escape(id))" }
+            func folder(_ id: String) -> String { "/v0/sidebar/folders/\(AgentClient.escape(id))" }
             func widget(_ id: String) -> String { "/v0/sidebar/widgets/\(AgentClient.escape(id))" }
             let mutation: [String: JSONValue] = ["mutationId": .string(mutationId)]
             func body(_ fields: [String: JSONValue]) -> JSONValue { .object(fields.merging(mutation) { first, _ in first }) }
@@ -356,11 +487,7 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
                 return Request(method: "DELETE", path: widget(id), body: body([:]))
             case .itemMove(let spaceId, let item, let widgetId, let after):
                 var fields: [String: JSONValue] = ["spaceId": .string(spaceId), "item": .string(item), "widgetId": optional(widgetId)]
-                switch after {
-                case .stays: break
-                case .first: fields["afterItem"] = .null
-                case .after(let key): fields["afterItem"] = .string(key)
-                }
+                after.write(into: &fields)
                 return Request(method: "POST", path: "/v0/sidebar/entries/move", body: body(fields))
             case .itemRemove(let spaceId, let item):
                 return Request(method: "POST", path: "/v0/sidebar/entries/remove", body: body(["spaceId": .string(spaceId), "item": .string(item)]))
@@ -368,6 +495,20 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
                 return Request(method: "POST", path: "/v0/sidebar/entries/open", body: body(["spaceId": .string(spaceId), "item": .string(item)]))
             case .splitRemove(_, let id):
                 return Request(method: "DELETE", path: "/v0/sidebar/splits/\(AgentClient.escape(id))", body: body([:]))
+            case .folderCreate(let spaceId, _, let name, let items):
+                var fields: [String: JSONValue] = ["spaceId": .string(spaceId), "items": .array(items.map(JSONValue.string))]
+                if let name { fields["name"] = .string(name) }
+                return Request(method: "POST", path: "/v0/sidebar/folders", body: body(fields))
+            case .folderRename(_, let id, let name):
+                return Request(method: "PATCH", path: folder(id), body: body(["name": .string(name)]))
+            case .folderItemMove(let spaceId, let id, let item, let after):
+                var fields: [String: JSONValue] = ["spaceId": .string(spaceId), "item": .string(item)]
+                after.write(into: &fields)
+                return Request(method: "POST", path: folder(id) + "/items/move", body: body(fields))
+            case .folderItemRemove(let spaceId, let id, let item):
+                return Request(method: "POST", path: folder(id) + "/items/remove", body: body(["spaceId": .string(spaceId), "item": .string(item)]))
+            case .folderDelete(_, let id):
+                return Request(method: "DELETE", path: folder(id), body: body([:]))
             }
         }
     }
@@ -437,7 +578,10 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
                 return space
             }
         case .itemMove(let spaceId, let item, let widgetId, let after):
-            return changing(spaceId) { held in
+            if let id = Self.folderId(item), folder(id) == nil { return self }
+            // One standing in a folder there comes out of it, for everyone.
+            let folded = spaces.first { $0.id == spaceId }.flatMap { folder(holding: item, in: $0) }
+            let moved = changing(spaceId) { held in
                 guard !Self.isSplit(item) || held.splits.contains(where: { $0.item == item }) else { return nil }
                 // Half of a split comes out of it.
                 var space = Self.releasing(item, from: held)
@@ -461,10 +605,13 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
                 if let target { space.widgets[target].items = placed } else { space.recents = placed }
                 return space
             }
+            return folded == nil || moved == self ? moved : moved.unfolding(item)
         case .itemRemove(let spaceId, let item):
             // Taken out and kept out: an item the server lists on its own
-            // would otherwise be drawn again at once.
-            return changing(spaceId) { space in
+            // would otherwise be drawn again at once. One in a folder
+            // standing there comes out of the folder, for everyone.
+            let folded = spaces.first { $0.id == spaceId }.flatMap { folder(holding: item, in: $0) }
+            let removed = changing(spaceId) { space in
                 if Self.isSplit(item) {
                     // A split goes with both its items.
                     guard let split = space.splits.first(where: { $0.item == item }) else { return nil }
@@ -478,9 +625,12 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
                 space.hidden.append(item)
                 return space
             }
+            return folded == nil ? removed : removed.unfolding(item)
         case .itemOpen(let spaceId, let item):
+            // A folder opened from its link joins the space as any item does.
+            let folded = spaces.first { $0.id == spaceId }.flatMap { folder(holding: item, in: $0) }
             return changing(spaceId) { space in
-                guard !space.places(item), !Self.isSplit(item) else { return nil }
+                guard !space.places(item), !Self.isSplit(item), folded == nil else { return nil }
                 var space = space
                 space.hidden.removeAll { $0 == item }
                 space.recents.insert(item, at: 0)
@@ -491,7 +641,97 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
                 guard let split = space.splits.first(where: { $0.id == splitId }) else { return nil }
                 return Self.dissolving(split, in: space, leaving: split.items)
             }
+        case .folderCreate(let spaceId, let id, let name, let items):
+            guard folder(id) == nil, items.count <= Self.folderLimit, Set(items).count == items.count, items.allSatisfy(Self.folds),
+                  let index = spaces.firstIndex(where: { $0.id == spaceId }) else { return self }
+            var copy = items.reduce(self) { $0.unfolding($1) }
+            let made = Folder(id: id, name: name ?? Self.folderName, items: items)
+            var space = copy.spaces[index]
+            // Where the first one stands, itself or as half of a split, in a
+            // list or the recents; else on top of the recents.
+            let anchor = items.first.map { first in space.split(holding: first)?.item ?? first }
+            if let anchor, let widget = space.widgets.firstIndex(where: { $0.kind == .list && $0.items.contains(anchor) }),
+               let at = space.widgets[widget].items.firstIndex(of: anchor) {
+                space.widgets[widget].items.insert(made.item, at: at)
+            } else if let anchor, let at = space.recents.firstIndex(of: anchor) {
+                space.recents.insert(made.item, at: at)
+            } else {
+                space.recents.insert(made.item, at: 0)
+            }
+            space = items.reduce(space) { Self.taking($1, outOf: Self.releasing($1, from: $0)) }
+            space.hidden.removeAll { items.contains($0) }
+            copy.spaces[index] = space
+            copy.folders.append(made)
+            return copy
+        case .folderRename(_, let id, let name):
+            guard let at = folders.firstIndex(where: { $0.id == id }), folders[at].name != name else { return self }
+            var copy = self
+            copy.folders[at].name = name
+            return copy
+        case .folderItemMove(let spaceId, let id, let item, let after):
+            guard let at = folders.firstIndex(where: { $0.id == id }), Self.folds(item) else { return self }
+            let list = folders[at].items
+            let there = list.contains(item)
+            if !there, list.count >= Self.folderLimit { return self }
+            let placed: [String]
+            switch after {
+            case .stays: placed = there ? list : list + [item]
+            case .first: placed = [item] + list.filter { $0 != item }
+            case .after(let key):
+                guard let moved = Self.placing(list, item, after: key, same: ==, key: { $0 }) else { return self }
+                placed = moved
+            }
+            // Out of any other folder, and out of its own place in the space.
+            var copy = unfolding(item)
+            copy.folders[at].items = placed
+            if let index = copy.spaces.firstIndex(where: { $0.id == spaceId }) {
+                copy.spaces[index] = Self.taking(item, outOf: Self.releasing(item, from: copy.spaces[index]))
+                copy.spaces[index].hidden.removeAll { $0 == item }
+            }
+            return copy
+        case .folderItemRemove(let spaceId, let id, let item):
+            guard let at = folders.firstIndex(where: { $0.id == id }), folders[at].items.contains(item) else { return self }
+            var copy = self
+            copy.folders[at].items.removeAll { $0 == item }
+            // It stands right after the folder where the folder stands for the person.
+            let folderItem = folders[at].item
+            if let index = copy.spaces.firstIndex(where: { $0.id == spaceId }), copy.spaces[index].places(folderItem) {
+                var space = Self.taking(item, outOf: Self.releasing(item, from: copy.spaces[index]))
+                space.hidden.removeAll { $0 == item }
+                if let widget = space.widgets.firstIndex(where: { $0.items.contains(folderItem) }), let place = space.widgets[widget].items.firstIndex(of: folderItem) {
+                    space.widgets[widget].items.insert(item, at: place + 1)
+                } else if let place = space.recents.firstIndex(of: folderItem) {
+                    space.recents.insert(item, at: place + 1)
+                }
+                copy.spaces[index] = space
+            }
+            return copy
+        case .folderDelete(_, let id):
+            guard let folder = folder(id) else { return self }
+            var copy = self
+            // Wherever it stood, its items stand in its place, in its order.
+            for index in copy.spaces.indices where copy.spaces[index].places(folder.item) {
+                var space = folder.items.reduce(copy.spaces[index]) { Self.taking($1, outOf: Self.releasing($1, from: $0)) }
+                func replaced(_ list: [String]) -> [String] { list.flatMap { $0 == folder.item ? folder.items : [$0] } }
+                for widget in space.widgets.indices { space.widgets[widget].items = replaced(space.widgets[widget].items) }
+                space.recents = replaced(space.recents)
+                space.hidden.removeAll { folder.items.contains($0) }
+                copy.spaces[index] = space
+            }
+            copy.folders.removeAll { $0.id == id }
+            return copy
         }
+    }
+
+    /// Whether `item` may go into a folder: anything but a split or another folder.
+    static func folds(_ item: String) -> Bool { isItem(item) && !isSplit(item) && !isFolder(item) }
+
+    /// The layout with `item` out of every folder.
+    private func unfolding(_ item: String) -> SidebarArrangement {
+        guard folders.contains(where: { $0.items.contains(item) }) else { return self }
+        var copy = self
+        for index in copy.folders.indices { copy.folders[index].items.removeAll { $0 == item } }
+        return copy
     }
 
     /// `list` with `value` taken out and put after the one keyed `after`,
