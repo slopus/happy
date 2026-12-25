@@ -6248,6 +6248,14 @@ extension GermanText {
     public func native_failure_usageLimitUntil(vendor: String, until: String) -> String {
         "Nutzungslimit von \(vendor) bis \(until) erreicht."
     }
+    public var native_failure_creditsSpent: String { "Das Happy-Guthaben des Teams ist aufgebraucht." }
+    public var native_credit_addToContinue: String { "Lade Guthaben auf, um weiterzumachen." }
+    public var native_credit_askOwner: String { "Bitte eine Person mit Inhaberrechten für den Server, Guthaben aufzuladen." }
+    public var native_credit_available: String { "Das Team hat wieder Guthaben. Du kannst weitermachen." }
+    public var native_credit_capped: String { "Das Team hat sein monatliches Ausgabenlimit erreicht. Eine Person mit Inhaberrechten kann es in Happy Desktop erhöhen." }
+    public var native_credit_add: String { "Guthaben aufladen" }
+    public var native_credit_confirming: String { "Deine Zahlung wird bei Stripe überprüft…" }
+    public var native_credit_unconfirmed: String { "Stripe hat die Zahlung noch nicht bestätigt. Sobald das geschieht, geht diese Seite von selbst weiter." }
     public func native_failure_poolOut(pool: String) -> String {
         "Bei allen Konten in „\(pool)“ ist das Nutzungskontingent aufgebraucht."
     }

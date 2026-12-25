@@ -6248,6 +6248,14 @@ extension PolishText {
     public func native_failure_usageLimitUntil(vendor: String, until: String) -> String {
         "Osiągnięto limit użycia \(vendor) do \(until)."
     }
+    public var native_failure_creditsSpent: String { "Zespół wykorzystał wszystkie środki Happy." }
+    public var native_credit_addToContinue: String { "Doładuj środki, aby kontynuować." }
+    public var native_credit_askOwner: String { "Poproś właściciela serwera o doładowanie środków." }
+    public var native_credit_available: String { "Zespół znów ma środki, więc możesz kontynuować." }
+    public var native_credit_capped: String { "Zespół osiągnął miesięczny limit wydatków. Właściciel może go zwiększyć w Happy Desktop." }
+    public var native_credit_add: String { "Doładuj środki" }
+    public var native_credit_confirming: String { "Potwierdzanie płatności w Stripe…" }
+    public var native_credit_unconfirmed: String { "Stripe jeszcze nie potwierdził płatności. Gdy to zrobi, ta strona przejdzie dalej sama." }
     public func native_failure_poolOut(pool: String) -> String {
         "Wszystkie konta w „\(pool)” wyczerpały limit użycia."
     }

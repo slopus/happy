@@ -6248,6 +6248,14 @@ extension SimplifiedChineseText {
     public func native_failure_usageLimitUntil(vendor: String, until: String) -> String {
         "\(vendor) 已达用量上限，将于 \(until) 恢复。"
     }
+    public var native_failure_creditsSpent: String { "团队的 Happy 额度已用完。" }
+    public var native_credit_addToContinue: String { "充值后即可继续。" }
+    public var native_credit_askOwner: String { "请联系服务器所有者充值。" }
+    public var native_credit_available: String { "团队已有可用额度，你可以继续了。" }
+    public var native_credit_capped: String { "团队已达到每月支出上限。所有者可以在 Happy Desktop 中提高上限。" }
+    public var native_credit_add: String { "充值" }
+    public var native_credit_confirming: String { "正在向 Stripe 确认付款…" }
+    public var native_credit_unconfirmed: String { "Stripe 尚未确认付款。确认后，此页面会自动继续。" }
     public func native_failure_poolOut(pool: String) -> String {
         "“\(pool)”中的所有账户用量均已用尽。"
     }

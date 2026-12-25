@@ -246,6 +246,13 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private var usageWatch: Watch?
     private var headerWatch: Watch?
     private var accessWatch: Watch?
+    /// Follows the team's payments for `creditFollowed`, the failure that waits on credit.
+    private var creditFollowing: Task<Void, Never>?
+    private var creditFollowed: String?
+    /// `Session.paymentsReads` as that failure was first seen: only a later read counts.
+    private var creditReadsBefore = 0
+    /// What the cards were last planned with.
+    private var shownCredit = TeamCredit.unknown
     private var homeGateWatch: Watch?
     /// In the composer's place where the person's role can't write here
     /// (`RoleGate`): a cloud viewer; or where its task takes nothing
@@ -659,7 +666,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         watch = session.watch { [weak self] snapshot in self?.follow(snapshot); self?.applyGate() }
         homeWatch = session.watchHome { [weak self] home in self?.follow(home) }
         if !previewing {
-            accessWatch = session.watchAccess { [weak self] in self?.applyGate() }
+            accessWatch = session.watchAccess { [weak self] in
+                self?.applyGate()
+                self?.creditChanged()
+            }
             homeGateWatch = session.watchHome { [weak self] _ in self?.applyGate(); self?.followTask() }
             applyGate()
             followTask()
@@ -845,6 +855,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             ultraKeyboard?.invalidate()
             ultraKeyboard = nil
             following?.cancel()
+            creditFollowing?.cancel()
+            creditFollowing = nil
+            creditFollowed = nil
             made?.cancel()
             skillsFollow?.cancel()
             #if DEBUG
@@ -2139,6 +2152,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         if chat.items.contains(where: { if case .failure = $0.role { true } else { false } }) {
             key.switchTarget = switchTarget
             key.actionable = mayWrite == true
+            if spentFailure != nil { key.credit = credit }
             key.modelNames = Dictionary((session.models.catalog?.models ?? []).map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         }
         // Likewise only a configuration change names the computer's models.
@@ -2212,6 +2226,60 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private var switchTarget: ChatPlanner.SwitchTarget? {
         guard let mode else { return nil }
         return ChatPlanner.SwitchTarget(mode: mode, label: session.models.catalog?.model(mode)?.name ?? mode.modelId)
+    }
+
+    // MARK: Spent credits
+
+    /// The newest failure of spent credits nobody acted on yet.
+    private var spentFailure: String? {
+        chat.items.last { if case .failure(let failure) = $0.role { failure.creditsSpent && failure.resolution == nil } else { false } }?.id
+    }
+
+    /// The account counts only once read after that failure: what it had
+    /// before says nothing about now.
+    private var credit: TeamCredit {
+        let read = creditFollowed != nil && creditFollowed == spentFailure && session.paymentsReads > creditReadsBefore
+        return TeamCredit(gate: session.gate, account: read ? session.payments : nil)
+    }
+
+    /// Permissions or the account changed: the card says so.
+    private func creditChanged() {
+        guard spentFailure != nil else { return }
+        followCredit()
+        if planned != nil, credit != shownCredit { replan() }
+    }
+
+    /// While a card for spent credits waits, whether the team has some
+    /// again: asked now and whenever its payments change, whoever paid.
+    private func followCredit() {
+        guard !previewing, let failure = spentFailure, session.gate != .open, session.gate.allows(.paymentsManage) else {
+            creditFollowing?.cancel()
+            creditFollowing = nil
+            creditFollowed = nil
+            return
+        }
+        guard creditFollowed != failure else { return }
+        creditFollowed = failure
+        creditReadsBefore = session.paymentsReads
+        creditFollowing?.cancel()
+        let session = session
+        creditFollowing = Task { [weak self] in
+            let events = await session.store.events(matching: Payments.refreshEvents, onResume: true)
+            _ = try? await session.readPayments()
+            guard !Task.isCancelled else { return }
+            self?.creditChanged()
+            for await _ in events {
+                guard !Task.isCancelled, self != nil else { return }
+                _ = try? await session.readPayments()
+            }
+        }
+    }
+
+    /// A card's Add credit: the top-up over the conversation, which comes
+    /// back to it once the server says it was paid.
+    private func addCredit() {
+        guard presentedViewController == nil, navigationController?.presentedViewController == nil else { return }
+        CreditTopUpNavigationController.open(session: session, from: self)
     }
 
     /// A failure card's action: the turn again, or continued on the
@@ -2502,7 +2570,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     /// Plans the rows off the main thread, then shows them in one frame.
     private func replan() {
+        followCredit()
         var key = planKey
+        shownCredit = key.credit
         // Nothing is planned from history not yet read.
         guard key.width > 0, !reading(chat) else { return }
         agentFace = key.agentFace
@@ -3773,6 +3843,16 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         case .openArtifact(let artifact): Strings.open(artifact.title.isEmpty ? Strings.untitledArtifact : artifact.title)
         case .linkButton(_, let label): label
         case .openMedia(let key): media.media(key).flatMap { $0.isVisual ? nil : Strings.open($0.item.name) }
+        case .addCredit: Strings.Credit.add
+        // Beside Add credit, each is a button of its own.
+        case .retry(let id):
+            if case .failure(let failure)? = chat.items.first(where: { $0.id == id })?.role, ChatPlanner.offersCredit(failure, credit: credit) {
+                switch ChatPlanner.action(failure, target: switchTarget) {
+                case .switchTo(let target)?: Strings.switchAndContinue(target.label)
+                case .retry?: Strings.retry
+                case nil: nil
+                }
+            } else { nil }
         default: nil
         }
     }
@@ -3968,6 +4048,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             }
             let conversation = conversation
             Task { await conversation.retry(localId) }
+        case .addCredit:
+            addCredit()
         case .cancelUpload(let messageId, let piece):
             // Telegram's cross: that one is taken out, the rest still goes.
             UIImpactFeedbackGenerator(style: .light).impactOccurred()

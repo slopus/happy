@@ -449,7 +449,7 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
         StripePageWatch.watch(page, check: { [weak self, client] in
             try? await client.paymentsSync()
             await self?.read()
-        }, back: { [weak self, weak page] in
+        }, back: { [weak self, weak page] _ in
             guard let self, let page else { return }
             page.dismiss(animated: true)
             closed(page)

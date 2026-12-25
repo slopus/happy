@@ -191,7 +191,7 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
         browser = page
         present(page, animated: true)
         // Closes once it is done: the gate turned done (`showDone` puts it away), or Stripe sent the person back.
-        StripePageWatch.watch(page, check: { [weak self] in await self?.checkBack() }, back: { [weak self, weak page] in
+        StripePageWatch.watch(page, check: { [weak self] in await self?.checkBack() }, back: { [weak self, weak page] _ in
             page?.dismiss(animated: true) { MainActor.assumeIsolated { self?.browserClosed() } }
         })
     }
@@ -251,18 +251,19 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
 
 /// Foreground, store events and browser dismissal can arrive together.
 /// All callers wait for the same result. Even after a sync failure the
-/// onboarding read can confirm payment through a webhook.
+/// onboarding read can confirm payment through a webhook. In a top-up the
+/// team's account is read in onboarding's place: no gate need be open.
 @MainActor
 final class PaymentVerification {
     private var running: Task<Error?, Never>?
 
-    func check(_ session: Session) async -> Error? {
+    func check(_ session: Session, topUp: CreditTopUpNavigationController? = nil) async -> Error? {
         if let running { return await running.value }
         let task = Task<Error?, Never> {
             var syncError: Error?
             do { try await session.client.paymentsSync() }
             catch { syncError = error }
-            do { try await session.onboarding.read() }
+            do { if let topUp { try await topUp.read() } else { try await session.onboarding.read() } }
             catch { return error }
             return syncError
         }

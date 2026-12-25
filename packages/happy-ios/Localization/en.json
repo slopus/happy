@@ -8939,6 +8939,29 @@
   "native.failure.authFailed": "${label} couldn't authenticate. Check its sign-in settings, then retry.",
   "native.failure.usageLimit": "${vendor} usage limit reached.",
   "native.failure.usageLimitUntil": "${vendor} usage limit reached until ${until}.",
+  "native.failure.creditsSpent": {
+    "t": "The team’s Happy credits have run out.",
+    "note": "A failed turn’s card: the team’s prepaid Happy credits are gone (creditsSpent). native.credit.* follows it on the next line."
+  },
+  "native.credit.addToContinue": "Add credit to keep going.",
+  "native.credit.askOwner": "Ask a server owner to add credit.",
+  "native.credit.available": {
+    "t": "The team has credit again, so you can keep going.",
+    "note": "In place of native.credit.addToContinue once the server says the team has credit."
+  },
+  "native.credit.capped": {
+    "t": "The team has reached its monthly spending cap. An owner can raise it in Happy Desktop.",
+    "note": "The team has credit but its monthly spending cap (native.billing.cap) stops it."
+  },
+  "native.credit.add": {
+    "t": "Add credit",
+    "note": "The card’s button, which opens the top-up."
+  },
+  "native.credit.confirming": {
+    "t": "Confirming your payment with Stripe…",
+    "note": "Back from Stripe’s page, until the server says the top-up is paid."
+  },
+  "native.credit.unconfirmed": "Stripe hasn’t confirmed the payment yet. This page moves on by itself once it does.",
   "native.failure.poolOut": "Every account in “${pool}” is out of usage.",
   "native.failure.poolOutUntil": "Every account in “${pool}” is out of usage until ${until}.",
   "native.failure.rateLimited": "${vendor} is rate-limited. Try again in a minute.",

@@ -13,6 +13,11 @@ import UIKit
 ///   puts the page away once its gate is done.
 @MainActor
 public enum StripePageWatch {
+    /// How Stripe's page sent the person back: finished
+    /// (`happy://payments/done`), which only the server can confirm, or
+    /// canceled (`happy://payments/canceled`).
+    enum Return: Sendable { case done, canceled }
+
     static let returnedNote = Notification.Name("HappyStripePageReturned")
     /// How often the server is asked while the page shows.
     static var every: Duration = .seconds(3)
@@ -21,16 +26,17 @@ public enum StripePageWatch {
     @discardableResult
     public static func returned(_ url: URL) -> Bool {
         guard url.scheme?.lowercased() == "happy", url.host?.lowercased() == "payments" else { return false }
-        NotificationCenter.default.post(name: returnedNote, object: nil)
+        NotificationCenter.default.post(name: returnedNote, object: url.path == "/canceled" ? Return.canceled : Return.done)
         return true
     }
 
     /// Follows `page` while it shows: `check` every `every`, and
     /// `back` once Stripe sent the person back to the app. The watch ends
     /// with the page.
-    static func watch(_ page: SFSafariViewController, check: @escaping @MainActor () async -> Void, back: @escaping @MainActor () -> Void) {
-        let observer = NotificationCenter.default.addObserver(forName: returnedNote, object: nil, queue: .main) { [weak page] _ in
-            MainActor.assumeIsolated { if page?.presentingViewController != nil { back() } }
+    static func watch(_ page: SFSafariViewController, check: @escaping @MainActor () async -> Void, back: @escaping @MainActor (Return) -> Void) {
+        let observer = NotificationCenter.default.addObserver(forName: returnedNote, object: nil, queue: .main) { [weak page] note in
+            let how = note.object as? Return ?? .done
+            MainActor.assumeIsolated { if page?.presentingViewController != nil { back(how) } }
         }
         Task { [weak page] in
             defer { NotificationCenter.default.removeObserver(observer) }

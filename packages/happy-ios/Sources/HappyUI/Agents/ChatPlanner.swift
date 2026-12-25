@@ -52,6 +52,8 @@ actor ChatPlanner {
         var subagentTitles: [String: String] = [:]
         /// The composer's model, which a failure card offers to continue on.
         var switchTarget: SwitchTarget?
+        /// What a card for spent Happy credits says and offers.
+        var credit = TeamCredit.unknown
         /// Models' names by ID, for what a failure was switched to.
         var modelNames: [String: String] = [:]
         /// The computer's models, which a configuration change's line names.
@@ -177,6 +179,7 @@ actor ChatPlanner {
         // plans no other row again.
         var others = key
         others.switchTarget = nil
+        others.credit = .unknown
         others.modelNames = [:]
         others.catalog = nil
         let othersNumber = number(others)
@@ -1061,6 +1064,19 @@ actor ChatPlanner {
         return .retry
     }
 
+    /// Whether a failure's card offers Add credit, over its own action:
+    /// the credits ran out, and the person can pay for more.
+    static func offersCredit(_ failure: Failure, credit: TeamCredit) -> Bool {
+        failure.creditsSpent && credit == .spent && failure.resolution == nil
+    }
+
+    /// What a failure's card says went wrong, then what to do about it.
+    static func words(_ failure: Failure, credit: TeamCredit) -> (reason: String, steps: [String]) {
+        guard failure.creditsSpent, failure.resolution == nil, let guidance = Strings.Credit.guidance(credit) else { return (failure.reason, failure.steps) }
+        // Not the credits but the cap, which the server fails alike.
+        return credit == .capped ? (guidance, []) : (failure.reason, [guidance])
+    }
+
     /// A failure card's Copy details.
     static func detailsCopy(_ id: String) -> String { "\(id)#details" }
 
@@ -1084,8 +1100,9 @@ actor ChatPlanner {
         func piece(_ text: String, _ color: ColorToken, selectable: Bool = false) -> MarkdownPiece {
             MarkdownPiece(text, color: color, selectable: selectable, diagrams: ChatMermaidHeights(row: id), syntax: syntax, in: environment, body: ChatTextStyles.text, header: ChatTextStyles.header)
         }
-        var pieces: [MarkdownPiece] = [piece("**\(Strings.failure)**", Palette.statusError), piece(failure.reason, Palette.text, selectable: true)]
-        pieces += failure.steps.map { piece($0, Palette.textSecondary) }
+        let words = words(failure, credit: key.credit)
+        var pieces: [MarkdownPiece] = [piece("**\(Strings.failure)**", Palette.statusError), piece(words.reason, Palette.text, selectable: true)]
+        pieces += words.steps.map { piece($0, Palette.textSecondary) }
         let details = failure.request.map(Self.details) ?? []
         let copyIndex: Int?
         if !details.isEmpty {
@@ -1112,6 +1129,10 @@ actor ChatPlanner {
             case nil: nil
             }
         }
+        // Add credit first; Retry, or the switch, stays under it.
+        let addsCredit = key.actionable && Self.offersCredit(failure, credit: key.credit)
+        let creditIndex = addsCredit ? pieces.count : nil
+        if addsCredit { pieces.append(piece("**\(Strings.Credit.add)**", Palette.textLink)) }
         if let actionText { pieces.append(piece(actionText, action == nil ? Palette.textSecondary : Palette.textLink)) }
         let layout = MessageLayout.agent(width: key.width, maxContentWidth: key.maxContentWidth, parts: pieces.map { .markdown($0.blocks) })
         var items: [ChatDrawItem] = []
@@ -1126,12 +1147,15 @@ actor ChatPlanner {
         if action != nil, case .markdown(let markdown, let origin)? = layout.parts.last {
             hits.insert(ChatHit(frame: CGRect(origin: origin, size: markdown.size).insetBy(dx: 0, dy: -8), action: .retry(localId: failure.messageId)), at: 0)
         }
+        if let creditIndex, case .markdown(let markdown, let origin) = layout.parts[creditIndex] {
+            hits.insert(ChatHit(frame: CGRect(origin: origin, size: markdown.size).insetBy(dx: 0, dy: -8), action: .addCredit(messageId: failure.messageId)), at: 0)
+        }
         if let copyIndex, layout.parts.indices.contains(copyIndex), case .markdown(let markdown, let origin) = layout.parts[copyIndex] {
             hits.insert(ChatHit(frame: CGRect(origin: origin, size: markdown.size).insetBy(dx: 0, dy: -8),
                                 action: .copyMessage(id: Self.detailsCopy(id), text: details.joined(separator: "\n"))), at: 0)
         }
-        let spoken = [Strings.failure, failure.reason] + failure.steps + (details.isEmpty ? [] : [Strings.failureDetails] + details + [Strings.copyDetails])
-            + (actionText.map { [$0] } ?? [])
+        let spoken = [Strings.failure, words.reason] + words.steps + (details.isEmpty ? [] : [Strings.failureDetails] + details + [Strings.copyDetails])
+            + (addsCredit ? [Strings.Credit.add] : []) + (actionText.map { [$0] } ?? [])
         return ChatRowPlan(id: id, size: layout.size, items: items, hits: hits, accessibilityLabel: spoken.joined(separator: "\n\n"))
     }
 

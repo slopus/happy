@@ -1058,6 +1058,7 @@ final class ChatUltraQAProbe: NSObject {
         case .linkButton(let url, _): "link:\(url.suffix(60))"
         case .option(let title): "option:\(title.prefix(60))"
         case .retry(let localId): "retry:\(localId)"
+        case .addCredit(let messageId): "addCredit:\(messageId)"
         case .permission(let tap): "permission:\(tap.permissionId):\(tap.kind)"
         case .questionOption(let toolId, let questionId, let option): "question:\(toolId):\(questionId):\(option)"
         case .questionSubmit(let toolId): "submit:\(toolId)"

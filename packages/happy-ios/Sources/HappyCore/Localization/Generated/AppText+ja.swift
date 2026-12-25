@@ -6248,6 +6248,14 @@ extension JapaneseText {
     public func native_failure_usageLimitUntil(vendor: String, until: String) -> String {
         "\(vendor) の使用上限に達しました（\(until) まで）。"
     }
+    public var native_failure_creditsSpent: String { "チームの Happy クレジットがなくなりました。" }
+    public var native_credit_addToContinue: String { "続けるにはクレジットを追加してください。" }
+    public var native_credit_askOwner: String { "サーバーの所有者にクレジットの追加を依頼してください。" }
+    public var native_credit_available: String { "チームのクレジットが利用できるようになりました。続行できます。" }
+    public var native_credit_capped: String { "チームが月間利用上限に達しました。所有者は Happy Desktop で上限を引き上げられます。" }
+    public var native_credit_add: String { "クレジットを追加" }
+    public var native_credit_confirming: String { "Stripe で支払いを確認しています…" }
+    public var native_credit_unconfirmed: String { "Stripe による支払いの確認がまだ完了していません。確認されると、このページは自動で次に進みます。" }
     public func native_failure_poolOut(pool: String) -> String {
         "「\(pool)」のすべてのアカウントが使用上限に達しています。"
     }

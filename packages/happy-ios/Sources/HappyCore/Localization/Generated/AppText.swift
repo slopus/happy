@@ -11389,6 +11389,27 @@ public protocol AppText: Sendable {
     func native_failure_usageLimit(vendor: String) -> String
     /// native.failure.usageLimitUntil: ${vendor} usage limit reached until ${until}.
     func native_failure_usageLimitUntil(vendor: String, until: String) -> String
+    /// native.failure.creditsSpent: The team’s Happy credits have run out.
+    /// - Note: A failed turn’s card: the team’s prepaid Happy credits are gone (creditsSpent). native.credit.* follows it on the next line.
+    var native_failure_creditsSpent: String { get }
+    /// native.credit.addToContinue: Add credit to keep going.
+    var native_credit_addToContinue: String { get }
+    /// native.credit.askOwner: Ask a server owner to add credit.
+    var native_credit_askOwner: String { get }
+    /// native.credit.available: The team has credit again, so you can keep going.
+    /// - Note: In place of native.credit.addToContinue once the server says the team has credit.
+    var native_credit_available: String { get }
+    /// native.credit.capped: The team has reached its monthly spending cap. An owner can raise it in Happy Desktop.
+    /// - Note: The team has credit but its monthly spending cap (native.billing.cap) stops it.
+    var native_credit_capped: String { get }
+    /// native.credit.add: Add credit
+    /// - Note: The card’s button, which opens the top-up.
+    var native_credit_add: String { get }
+    /// native.credit.confirming: Confirming your payment with Stripe…
+    /// - Note: Back from Stripe’s page, until the server says the top-up is paid.
+    var native_credit_confirming: String { get }
+    /// native.credit.unconfirmed: Stripe hasn’t confirmed the payment yet. This page moves on by itself once it does.
+    var native_credit_unconfirmed: String { get }
     /// native.failure.poolOut: Every account in “${pool}” is out of usage.
     func native_failure_poolOut(pool: String) -> String
     /// native.failure.poolOutUntil: Every account in “${pool}” is out of usage until ${until}.
@@ -12268,7 +12289,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5337)
+        index.reserveCapacity(5345)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -17992,6 +18013,14 @@ extension TranslationCatalog {
         index["native.failure.authFailed"] = { text, values in text.native_failure_authFailed(label: values.text("label")) }
         index["native.failure.usageLimit"] = { text, values in text.native_failure_usageLimit(vendor: values.text("vendor")) }
         index["native.failure.usageLimitUntil"] = { text, values in text.native_failure_usageLimitUntil(vendor: values.text("vendor"), until: values.text("until")) }
+        index["native.failure.creditsSpent"] = { text, _ in text.native_failure_creditsSpent }
+        index["native.credit.addToContinue"] = { text, _ in text.native_credit_addToContinue }
+        index["native.credit.askOwner"] = { text, _ in text.native_credit_askOwner }
+        index["native.credit.available"] = { text, _ in text.native_credit_available }
+        index["native.credit.capped"] = { text, _ in text.native_credit_capped }
+        index["native.credit.add"] = { text, _ in text.native_credit_add }
+        index["native.credit.confirming"] = { text, _ in text.native_credit_confirming }
+        index["native.credit.unconfirmed"] = { text, _ in text.native_credit_unconfirmed }
         index["native.failure.poolOut"] = { text, values in text.native_failure_poolOut(pool: values.text("pool")) }
         index["native.failure.poolOutUntil"] = { text, values in text.native_failure_poolOutUntil(pool: values.text("pool"), until: values.text("until")) }
         index["native.failure.rateLimited"] = { text, values in text.native_failure_rateLimited(vendor: values.text("vendor")) }
@@ -18221,6 +18250,9 @@ extension TranslationCatalog {
         index["native.handbook.alwaysInContext"] = { text, _ in text.native_handbook_alwaysInContext }
         index["native.handbook.security"] = { text, _ in text.native_handbook_security }
         index["native.handbook.unapplied"] = { text, _ in text.native_handbook_unapplied }
+    }
+
+    private static func fill26(_ index: inout [String: Lookup]) {
         index["native.handbook.loading"] = { text, _ in text.native_handbook_loading }
         index["native.handbook.empty"] = { text, _ in text.native_handbook_empty }
         index["native.handbook.emptyDetail"] = { text, _ in text.native_handbook_emptyDetail }
@@ -18229,9 +18261,6 @@ extension TranslationCatalog {
         index["native.handbook.unavailable"] = { text, _ in text.native_handbook_unavailable }
         index["native.handbook.draft"] = { text, _ in text.native_handbook_draft }
         index["native.handbook.pending"] = { text, _ in text.native_handbook_pending }
-    }
-
-    private static func fill26(_ index: inout [String: Lookup]) {
         index["native.handbook.pageEmpty"] = { text, _ in text.native_handbook_pageEmpty }
         index["native.handbook.pageFailed"] = { text, _ in text.native_handbook_pageFailed }
         index["native.memory.title"] = { text, _ in text.native_memory_title }

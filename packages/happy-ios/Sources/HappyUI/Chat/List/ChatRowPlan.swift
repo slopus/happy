@@ -414,6 +414,8 @@ enum ChatRowAction: Equatable, Sendable {
     case linkButton(url: String, label: String)
     case option(String)
     case retry(localId: String)
+    /// A failure card's Add credit, by its service message.
+    case addCredit(messageId: String)
     /// A sending picture's cross: takes it out of message `messageId`. A
     /// legacy chat's picture is its own outbox item, so both are its `localId`.
     case cancelUpload(messageId: String, piece: String)

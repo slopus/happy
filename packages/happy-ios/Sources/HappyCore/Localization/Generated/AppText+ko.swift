@@ -6248,6 +6248,14 @@ extension KoreanText {
     public func native_failure_usageLimitUntil(vendor: String, until: String) -> String {
         "\(vendor) 사용 한도에 도달했습니다. \(until)까지 사용할 수 없습니다."
     }
+    public var native_failure_creditsSpent: String { "팀의 Happy 크레딧이 모두 소진되었습니다." }
+    public var native_credit_addToContinue: String { "계속하려면 크레딧을 추가하십시오." }
+    public var native_credit_askOwner: String { "서버 소유자에게 크레딧 추가를 요청하십시오." }
+    public var native_credit_available: String { "팀에 다시 크레딧이 있으므로 계속할 수 있습니다." }
+    public var native_credit_capped: String { "팀이 월 지출 한도에 도달했습니다. 소유자가 Happy Desktop에서 한도를 올릴 수 있습니다." }
+    public var native_credit_add: String { "크레딧 추가" }
+    public var native_credit_confirming: String { "Stripe에서 결제를 확인하는 중…" }
+    public var native_credit_unconfirmed: String { "Stripe에서 아직 결제를 확인하지 않았습니다. 확인되면 이 페이지는 자동으로 넘어갑니다." }
     public func native_failure_poolOut(pool: String) -> String {
         "“\(pool)”의 모든 계정이 사용량을 모두 소진했습니다."
     }

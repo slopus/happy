@@ -6248,6 +6248,14 @@ extension EnglishText {
     public func native_failure_usageLimitUntil(vendor: String, until: String) -> String {
         "\(vendor) usage limit reached until \(until)."
     }
+    public var native_failure_creditsSpent: String { "The team’s Happy credits have run out." }
+    public var native_credit_addToContinue: String { "Add credit to keep going." }
+    public var native_credit_askOwner: String { "Ask a server owner to add credit." }
+    public var native_credit_available: String { "The team has credit again, so you can keep going." }
+    public var native_credit_capped: String { "The team has reached its monthly spending cap. An owner can raise it in Happy Desktop." }
+    public var native_credit_add: String { "Add credit" }
+    public var native_credit_confirming: String { "Confirming your payment with Stripe…" }
+    public var native_credit_unconfirmed: String { "Stripe hasn’t confirmed the payment yet. This page moves on by itself once it does." }
     public func native_failure_poolOut(pool: String) -> String {
         "Every account in “\(pool)” is out of usage."
     }

@@ -6248,6 +6248,14 @@ extension SpanishText {
     public func native_failure_usageLimitUntil(vendor: String, until: String) -> String {
         "Se alcanzó el límite de uso de \(vendor) hasta \(until)."
     }
+    public var native_failure_creditsSpent: String { "El equipo se ha quedado sin créditos de Happy." }
+    public var native_credit_addToContinue: String { "Añade crédito para continuar." }
+    public var native_credit_askOwner: String { "Pide a un propietario del servidor que añada crédito." }
+    public var native_credit_available: String { "El equipo vuelve a tener crédito, así que puedes continuar." }
+    public var native_credit_capped: String { "El equipo ha alcanzado su límite de gasto mensual. Un propietario puede aumentarlo en Happy Desktop." }
+    public var native_credit_add: String { "Añadir crédito" }
+    public var native_credit_confirming: String { "Confirmando tu pago con Stripe…" }
+    public var native_credit_unconfirmed: String { "Stripe aún no ha confirmado el pago. Esta página avanzará sola cuando lo haga." }
     public func native_failure_poolOut(pool: String) -> String {
         "Todas las cuentas de «\(pool)» han agotado su uso."
     }

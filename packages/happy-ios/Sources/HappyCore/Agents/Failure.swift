@@ -51,6 +51,9 @@ public struct Failure: Equatable, Sendable {
     public var providerErrorCode: String?
     /// The request a team's own endpoint refused; nil for any other failure.
     public var request: Request?
+    /// A `usage_limit` that is the team's prepaid Happy credits run out,
+    /// which adding credit lifts (`TeamCredit`).
+    public var creditsSpent = false
 
     public init(messageId: String, reason: String, steps: [String] = [], providerId: String? = nil, modelId: String? = nil, resolution: Resolution? = nil, retryable: Bool = true) {
         self.messageId = messageId
@@ -94,12 +97,19 @@ public struct Failure: Equatable, Sendable {
         result.providerType = failure?["provider"]?["type"]?.stringValue
         result.pool = failure?["poolName"] != nil
         result.createdAt = message.createdAt
+        result.creditsSpent = failure.map(Self.creditsSpent) ?? false
+        // They send the person to Billing, which is read-only here.
+        if result.creditsSpent { result.steps = [] }
         if result.kind == "provider_error" { result.providerErrorCode = failure?["code"]?.stringValue }
         if failure?["kind"]?.stringValue == "provider_error", let request = failure?["request"], request.objectValue != nil {
             result.request = Request(url: request["url"]?.stringValue, model: request["model"]?.stringValue,
                                      status: failure?["status"]?.numberValue.map { Int($0) } ?? failure?["status"]?.stringValue.flatMap { Int($0) }, code: failure?["code"]?.stringValue)
         }
         return result
+    }
+
+    private static func creditsSpent(_ failure: JSONValue) -> Bool {
+        failure["kind"]?.stringValue == "usage_limit" && failure["creditsSpent"]?.boolValue == true
     }
 
     /// Desktop's `conversationFailureMessage`; nil for a kind it would
@@ -120,6 +130,7 @@ public struct Failure: Equatable, Sendable {
             }
             return L.native_failure_authFailed(label: label)
         case "usage_limit":
+            if creditsSpent(failure) { return L.native_failure_creditsSpent }
             return vendor.map { vendor in until(failure["resetsAt"]).map { L.native_failure_usageLimitUntil(vendor: vendor, until: $0) } ?? L.native_failure_usageLimit(vendor: vendor) }
         case "no_account_available":
             guard let pool = failure["poolName"]?.stringValue else { return nil }

@@ -22,16 +22,23 @@ import UIKit
 final class OnboardingCreditViewController: CloudStageViewController, OnboardingStepScreen {
     private let session: Session
     private let skippable: Bool
+    /// The top-up it is, outside onboarding (`CreditTopUpNavigationController`); nil in it.
+    private weak var topUp: CreditTopUpNavigationController?
+    private var place: AnalyticsEvent.Place { topUp == nil ? .gate(.payment) : .screen(.creditPurchase) }
+    /// How long a payment Stripe says is done is asked about before the step says it isn't confirmed.
+    static var confirmsFor: Duration = .seconds(30)
     let payment: OnboardingGate.Payment
     /// The amount Add opens Stripe's page for, in minor units.
     private(set) var chosen: Int64
     private let amounts: OnboardingAmountsView
     private let perks = OnboardingPerksView()
     /// One per visit, so a repeated tap for the same amount answers the
-    /// same top-up and page (`paymentsTopUp`).
-    private let visit = UUID().uuidString.lowercased()
+    /// same top-up and page (`paymentsTopUp`); another once that one ended unpaid.
+    private var visit = UUID().uuidString.lowercased()
     private var browser: SFSafariViewController?
     private var closed: CheckedContinuation<Void, Never>?
+    /// How Stripe's page sent the person back; nil: closed by hand.
+    private var returned: StripePageWatch.Return?
     /// Stripe's page was opened from this step and the gate isn't done yet.
     private(set) var waiting = false
     private let verification = PaymentVerification()
@@ -39,8 +46,10 @@ final class OnboardingCreditViewController: CloudStageViewController, Onboarding
     private var events: Task<Void, Never>?
     nonisolated(unsafe) private var activeObserver: NSObjectProtocol?
 
-    init(context: AppContext, session: Session, payment: OnboardingGate.Payment, optional: Bool, skippable: Bool) {
+    init(context: AppContext, session: Session, payment: OnboardingGate.Payment, optional: Bool, skippable: Bool,
+         topUp: CreditTopUpNavigationController? = nil) {
         self.session = session
+        self.topUp = topUp
         self.skippable = skippable
         self.payment = payment
         chosen = payment.initial
@@ -72,9 +81,13 @@ final class OnboardingCreditViewController: CloudStageViewController, Onboarding
         amounts.select(chosen)
         amounts.picked = { [weak self] amount in self?.choose(amount) }
         content.addSubview(amounts)
-        perks.accessibilityIdentifier = "onboarding-credit-perks"
-        perks.show(OnboardingCardViewController.perks(OnboardingCardViewController.knownPromotion(session)))
-        content.addSubview(perks)
+        // A top-up shows the amounts alone: whoever ran out has had the
+        // welcome credit, and nothing of a promotion is read or said (Kirill, 2026-12-25).
+        if topUp == nil {
+            perks.accessibilityIdentifier = "onboarding-credit-perks"
+            perks.show(OnboardingCardViewController.perks(OnboardingCardViewController.knownPromotion(session)))
+            content.addSubview(perks)
+        }
         activeObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.waiting else { return }
@@ -106,29 +119,39 @@ final class OnboardingCreditViewController: CloudStageViewController, Onboarding
     /// closes. A top-up already paid has no page: it is only synced.
     func addCredit() async {
         warn(nil)
-        Analytics.shared.controlUsed(.gatePaymentBuy, on: .gate(.payment))
-        let attempt = Analytics.shared.configStarted(.creditPurchase, on: .gate(.payment))
+        Analytics.shared.controlUsed(topUp == nil ? .gatePaymentBuy : .billingBuyCredit, on: place)
+        let attempt = Analytics.shared.configStarted(.creditPurchase, on: place, surface: topUp == nil ? nil : .other)
         // Ended with the team holding credit, or the step left; else once Stripe's page is closed and the server asked.
         let end = { @MainActor [self] in if leaving { attempt.succeeded() } else { attempt.cancelled() } }
-        let url: URL?
-        do { url = try await session.client.paymentsTopUp(Money(minor: chosen, currency: payment.currency), idempotencyKey: "\(visit)-\(chosen)") }
+        let amount = Money(minor: chosen, currency: payment.currency)
+        let key = "\(visit)-\(chosen)"
+        let page: TopUpPage
+        do { page = try await session.client.topUp(amount, idempotencyKey: key) }
         catch {
             if Payments.unavailable(error) { attempt.failed(.unsupported); showUnavailable() } else { attempt.ended(error); warn(Strings.CloudOnboarding.creditFailed) }
             return
         }
-        guard let url else {
+        topUp?.opened(page, amount: amount, key: key)
+        guard let url = page.url else {
+            // Over unpaid: the next tap opens a new one.
+            if page.state == .ended { visit = UUID().uuidString.lowercased() }
             await checkBack(attempt)
-            if !leaving { attempt.failed(.timeout) }
+            if !leaving {
+                attempt.failed(.timeout)
+                if topUp != nil { warn(page.state == .ended ? Strings.CloudOnboarding.creditFailed : Strings.Credit.unconfirmed) }
+            }
             return end()
         }
         guard !leaving, view.window != nil else { return end() }
         waiting = true
+        returned = nil
         amounts.isUserInteractionEnabled = false
         warn(Strings.CloudOnboarding.creditWaiting)
         await withCheckedContinuation { continuation in
             closed = continuation
             open(url)
         }
+        if topUp != nil, returned == .done, !leaving { return await confirm(attempt) }
         // Asked behind the step, not before it: Stripe's page can be opened again, or the step skipped, at once.
         Task {
             await checkBack(attempt)
@@ -140,6 +163,24 @@ final class OnboardingCreditViewController: CloudStageViewController, Onboarding
         if toast.message == Strings.CloudOnboarding.creditWaiting { warn(nil) }
     }
 
+    /// Stripe says it is done: the button stays busy, so nothing is paid
+    /// twice, until the server says so too (`showDone`), or it takes too
+    /// long. Then the step says that, and still moves on when it hears.
+    private func confirm(_ attempt: ConfigAttempt) async {
+        warn(Strings.Credit.confirming)
+        let deadline = ContinuousClock.now + Self.confirmsFor
+        repeat {
+            await checkBack()
+            if leaving || view.window == nil { break }
+            try? await Task.sleep(for: StripePageWatch.every)
+        } while !leaving && view.window != nil && ContinuousClock.now < deadline
+        if leaving { return attempt.succeeded() }
+        attempt.failed(.timeout)
+        // Still waiting: back in the app, it is asked again.
+        amounts.isUserInteractionEnabled = true
+        warn(Strings.Credit.unconfirmed)
+    }
+
     private func open(_ url: URL) {
         let page = SFSafariViewController(url: url)
         page.dismissButtonStyle = .close
@@ -147,7 +188,8 @@ final class OnboardingCreditViewController: CloudStageViewController, Onboarding
         browser = page
         present(page, animated: true)
         // Closes once it is done: the gate turned done (`showDone` puts it away), or Stripe sent the person back.
-        StripePageWatch.watch(page, check: { [weak self] in await self?.checkBack() }, back: { [weak self, weak page] in
+        StripePageWatch.watch(page, check: { [weak self] in await self?.checkBack() }, back: { [weak self, weak page] how in
+            self?.returned = how
             page?.dismiss(animated: true) { MainActor.assumeIsolated { self?.browserClosed() } }
         })
     }
@@ -162,7 +204,7 @@ final class OnboardingCreditViewController: CloudStageViewController, Onboarding
     /// a gate done now moves the step on (`showDone`). One at a time.
     func checkBack(_ attempt: ConfigAttempt? = nil) async {
         guard !leaving else { return }
-        let error = await verification.check(session)
+        let error = await verification.check(session, topUp: topUp)
         if !leaving, let error { attempt?.ended(error) }
     }
 
@@ -199,12 +241,15 @@ final class OnboardingCreditViewController: CloudStageViewController, Onboarding
     /// Between the amounts and what credit buys.
     private static let perksGap: CGFloat = 16
 
-    override func contentHeight(width: CGFloat) -> CGFloat { amounts.height(width: width) + Self.perksGap + perks.height(width: width) }
+    override func contentHeight(width: CGFloat) -> CGFloat {
+        amounts.height(width: width) + (perks.superview == nil ? 0 : Self.perksGap + perks.height(width: width))
+    }
 
     override func layoutContent() {
         let width = content.bounds.width
         let top = amounts.height(width: width)
         amounts.setLayoutFrame(CGRect(x: 0, y: 0, width: width, height: top))
+        guard perks.superview != nil else { return }
         perks.setLayoutFrame(CGRect(x: 0, y: top + Self.perksGap, width: width, height: perks.height(width: width)))
     }
 }

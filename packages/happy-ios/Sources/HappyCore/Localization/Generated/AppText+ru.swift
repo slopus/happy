@@ -6248,6 +6248,14 @@ extension RussianText {
     public func native_failure_usageLimitUntil(vendor: String, until: String) -> String {
         "Достигнут лимит использования \(vendor) до \(until)."
     }
+    public var native_failure_creditsSpent: String { "У команды закончились средства Happy." }
+    public var native_credit_addToContinue: String { "Пополните баланс, чтобы продолжить." }
+    public var native_credit_askOwner: String { "Попросите владельца сервера пополнить баланс." }
+    public var native_credit_available: String { "На балансе команды снова есть средства, можно продолжать." }
+    public var native_credit_capped: String { "Команда достигла ежемесячного лимита расходов. Владелец может увеличить его в Happy Desktop." }
+    public var native_credit_add: String { "Пополнить баланс" }
+    public var native_credit_confirming: String { "Проверяем оплату в Stripe…" }
+    public var native_credit_unconfirmed: String { "Stripe пока не подтвердил оплату. Как только это произойдёт, эта страница перейдёт дальше сама." }
     public func native_failure_poolOut(pool: String) -> String {
         "Во всех аккаунтах в «\(pool)» исчерпан лимит использования."
     }

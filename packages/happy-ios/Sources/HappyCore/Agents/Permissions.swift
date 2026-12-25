@@ -68,6 +68,8 @@ public struct Permissions: Decodable, Equatable, Sendable {
         case messagingChannelsCreate = "messaging.channels.create"
         /// The server's secrets: adding one, and moving one to or from it.
         case secretsManage = "secrets.manage"
+        /// The team's payments account: its credit, and paying for more.
+        case paymentsManage = "payments.manage"
         /// Secrets of one's own.
         case secretsOwn = "secrets.own"
     }

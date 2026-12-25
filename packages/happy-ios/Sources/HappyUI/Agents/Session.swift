@@ -504,6 +504,24 @@ final class Session {
         for watcher in accessWatchers.values { watcher() }
     }
 
+    /// The team's payments account as last read: only a conversation whose
+    /// credits ran out, and its top-up, read it (`readPayments`).
+    private(set) var payments: PaymentsAccount?
+    /// How many times it was read, to tell a read since something from one before it.
+    private(set) var paymentsReads = 0
+
+    /// Reads it again, for the watchers too. Refused without `payments.manage`.
+    @discardableResult
+    func readPayments() async throws -> PaymentsAccount {
+        let read = try await client.payments()
+        paymentsReads += 1
+        if read != payments {
+            payments = read
+            for watcher in accessWatchers.values { watcher() }
+        }
+        return read
+    }
+
     private func adopt(vaults surfaces: [AgentWire.Surface]) {
         let next = Dictionary(surfaces.filter { $0.type == "vault" }.map { ($0.id, $0.vaultAccess) }, uniquingKeysWith: { first, _ in first })
         guard next != vaultAccesses else { return }

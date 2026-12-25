@@ -870,6 +870,8 @@ actor ClusterServer: AgentTransport {
     private var chiefFails = ProcessInfo.processInfo.arguments.contains("-chieffail")
     /// A top-up was opened (`/v0/payments/top-ups`): the sync on return finds it paid.
     private var toppedUp = false
+    /// The team's account in a conversation its credits ran out in (`-creditsspent`).
+    private var credits = ClusterCredits()
 
     /// One gate: `id[:required|optional][:open|done|unavailable|theirs]`,
     /// `theirs` being one the person's role can't complete.
@@ -1172,6 +1174,8 @@ actor ClusterServer: AgentTransport {
             if arguments.contains("-nopromotion") { return refuse(404, "promotion_not_found", "No such promotion.") }
             let status = arguments.contains("-claimedpromotion") ? "claimed" : "available"
             return ok(#"{"id":"card-bonus","title":"Card bonus","description":"Credit for adding a card.","howTo":"Add a card.","headline":"$10 to try everything","perks":[\#(Self.perks)],"reward":{"credit":{"minor":1000,"currency":"usd"},"expiresInDays":30},"status":"\#(status)","claimedAt":null,"reason":null,"endsAt":null}"#)
+        case ("GET", "/v0/payments") where ClusterCredits.served:
+            return ok(credits.account)
         case ("POST", "/v0/payments/setup"):
             if ProcessInfo.processInfo.arguments.contains("-paymentsdown") { return refuse(503, "payments_unavailable", "Payments are unavailable.") }
             return ok(#"{"url":"https://checkout.stripe.com/c/pay/cs_test_harness"}"#)
@@ -1182,8 +1186,10 @@ actor ClusterServer: AgentTransport {
             if ProcessInfo.processInfo.arguments.contains("-paymentsdown") { return refuse(503, "payments_unavailable", "Payments are unavailable.") }
             toppedUp = true
             let minor = sent?["amount"]?["minor"]?.numberValue.map { Int($0) } ?? 0
+            if ClusterCredits.served { return ok(credits.topUp(minor, key: sent?["idempotencyKey"]?.stringValue ?? ""), status: 201) }
             return ok(#"{"topUp":{"id":"t1","amount":{"minor":\#(minor),"currency":"usd"},"state":"open","mode":"test","createdAt":0},"url":"https://checkout.stripe.com/c/pay/cs_test_topup"}"#, status: 201)
         case ("POST", "/v0/payments/sync"):
+            if ClusterCredits.served { credits.sync() }
             mark("paymentMethod")
             if toppedUp { mark("payment") }
             return ok(#"{"synced":true}"#)
@@ -1208,6 +1214,7 @@ actor ClusterServer: AgentTransport {
                 .map { #"{"id":"\#($0)","description":""}"# }.joined(separator: ",")
             var granted = manager ? #""content.write","bots.manage","mcp.manage","config.manage","providers.manage","providers.own"\#(production ? "" : #","policy.edit""#)"# : #""content.write","providers.own""#
             if servesMessaging { granted += #","messaging.channels.create""# }
+            if manager { granted += #","payments.manage""# }
             return ok(#"{"role":"\#(manager ? "owner" : "member")","granted":[\#(granted)],"permissions":[\#(catalog)]}"#)
         case ("GET", "/v0/surfaces"):
             // A Files vault; beside it the flagged Policy vault while it is
@@ -1373,7 +1380,8 @@ actor ClusterServer: AgentTransport {
 /// a version of it `pipeline:deploy:v7`, a node of its head
 /// `pipeline:deploy:migrate`; `-scroll <row>`, `-bottom`, `-select <row>`);
 /// Chief of Staff's chat with what it was told by no person (`-open chat`,
-/// `ClusterChat`; `-earlier` its first turns alone, `-toggle <message>` opens one, `-tap <run>` a result's run);
+/// `ClusterChat`; `-earlier` its first turns alone, `-toggle <message>` opens one, `-tap <run>` a result's run;
+/// `-creditsspent` one the team's Happy credits ran out in, `ClusterCredits`, `-usagelimit` an ordinary usage limit);
 /// an existing tenant
 /// whose Policy vault is still flagged (`-policyvault`), or as deployed
 /// before the documents moved to settings (`-production`);

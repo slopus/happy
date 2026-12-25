@@ -6248,6 +6248,14 @@ extension CatalanText {
     public func native_failure_usageLimitUntil(vendor: String, until: String) -> String {
         "S’ha assolit el límit d’ús de \(vendor) fins \(until)."
     }
+    public var native_failure_creditsSpent: String { "L’equip s’ha quedat sense crèdits de Happy." }
+    public var native_credit_addToContinue: String { "Afegeix crèdit per continuar." }
+    public var native_credit_askOwner: String { "Demana a una persona propietària del servidor que afegeixi crèdit." }
+    public var native_credit_available: String { "L’equip torna a tenir crèdit, així que pots continuar." }
+    public var native_credit_capped: String { "L’equip ha arribat al límit de despesa mensual. Una persona propietària el pot augmentar a Happy Desktop." }
+    public var native_credit_add: String { "Afegeix crèdit" }
+    public var native_credit_confirming: String { "S’està confirmant el pagament amb Stripe…" }
+    public var native_credit_unconfirmed: String { "Stripe encara no ha confirmat el pagament. Aquesta pàgina avançarà sola quan ho faci." }
     public func native_failure_poolOut(pool: String) -> String {
         "S’ha esgotat l’ús de tots els comptes de «\(pool)»."
     }

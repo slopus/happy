@@ -10,6 +10,7 @@ import HappyWire
 // Add a card (`paymentMethod`): Stripe's page to put a card on file
 // (`paymentsSetup`), and its Add credit (`payment`): Stripe's page paying a
 // top-up (`paymentsTopUp`); then `paymentsSync` once the person is back.
+// A conversation the credits ran out in opens the same two (`TopUp`).
 
 /// An amount in a currency's smallest unit, as the server counts it.
 public struct Money: Equatable, Sendable {
@@ -251,14 +252,23 @@ extension AgentClient {
     /// same `idempotencyKey` answers the same top-up and page; nil once it
     /// was paid or ended, when there is nothing left to open.
     public func paymentsTopUp(_ amount: Money, idempotencyKey: String) async throws -> URL? {
+        try await topUp(amount, idempotencyKey: idempotencyKey).url
+    }
+
+    /// `paymentsTopUp` with how the top-up stands: asked again with its key,
+    /// the server says whether that one was paid.
+    public func topUp(_ amount: Money, idempotencyKey: String) async throws -> TopUpPage {
         let answer = try await decode(JSONValue.self, "POST", "/v0/payments/top-ups", json: .object([
             "amount": .object(["minor": .number(Double(amount.minor)), "currency": .string(amount.currency)]),
             "idempotencyKey": .string(idempotencyKey),
             "returnTo": .string("mobile"),
         ]))
-        guard let text = Payments.text(answer["url"]) else { return nil }
+        var page = TopUpPage(id: Payments.text(answer["topUp"]?["id"]),
+                             state: answer["topUp"]?["state"]?.stringValue.flatMap(TopUpPage.State.init(rawValue:)) ?? .unknown)
+        guard let text = Payments.text(answer["url"]) else { return page }
         guard text.hasPrefix("https://"), let url = URL(string: text) else { throw AgentClientError.invalidResponse }
-        return url
+        page.url = url
+        return page
     }
 
     /// `POST /v0/payments/sync`: the server asks Stripe what changed, for
