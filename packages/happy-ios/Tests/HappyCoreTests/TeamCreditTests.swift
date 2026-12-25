@@ -74,6 +74,16 @@ final class TeamCreditTests: XCTestCase {
         XCTAssertEqual(TeamCredit(gate: owner, account: try Self.account(card: true, available: 1000, capLeft: 0)), .capped)
     }
 
+    /// Paying would leave the team stopped by the cap.
+    func testTheCapComesFirstWithTheCreditGoneToo() throws {
+        let owner = try gate("payments.manage")
+        XCTAssertEqual(TeamCredit(gate: owner, account: try Self.account(card: true, available: 0, capLeft: 0)), .capped)
+        XCTAssertEqual(TeamCredit(gate: owner, account: try Self.account(available: 0, capLeft: 0)), .capped)
+        XCTAssertEqual(TeamCredit(gate: owner, account: try Self.account(available: 0, capLeft: 1)), .spent, "some of the cap is left")
+        XCTAssertEqual(TeamCredit(gate: owner, account: nil), .spent, "unread since the failure")
+        XCTAssertEqual(TeamCredit(gate: try gate("content.write"), account: nil), .askOwner)
+    }
+
     // MARK: Paying
 
     func testTheAmountsAreOnboardingsWithoutAGateOpen() throws {

@@ -111,6 +111,14 @@ final class CreditsSpentUITests: XCTestCase {
         shoot("card-capped")
     }
 
+    func testTheSpendingCapComesFirstWithTheCreditGoneToo() {
+        let app = launch(["-cardonfile", "-cappedspent"])
+        card(app, says: "monthly spending cap")
+        XCTAssertFalse(app.buttons["Add credit"].exists)
+        sleep(1)
+        shoot("card-capped-no-credit")
+    }
+
     func testAnOrdinaryUsageLimitIsAsBefore() {
         let app = launch(fixture: "-usagelimit")
         card(app, says: "usage limit reached")

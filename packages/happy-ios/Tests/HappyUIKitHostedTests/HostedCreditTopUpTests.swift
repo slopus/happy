@@ -25,6 +25,7 @@ private actor CreditServer: AgentTransport {
     private var state = "open"
     private var refusal: (status: Int, code: String)?
     private var broken = false
+    private var capped = false
     private var topped = false
 
     func count(_ request: String) -> Int { asked.filter { $0 == request }.count }
@@ -36,11 +37,13 @@ private actor CreditServer: AgentTransport {
     }
     func refuse(_ status: Int, code: String) { refusal = (status, code) }
     func breakDown() { broken = true }
+    func reachCap() { capped = true }
 
     private var account: String {
         let method = card ? #"{"type":"card","brand":"visa","last4":"4242","expMonth":4,"expYear":2030}"# : "null"
+        let cap = capped ? #"{"limit":{"minor":20000,"currency":"usd"},"period":"month","remaining":{"minor":0,"currency":"usd"},"resetsAt":1798761600000}"# : "null"
         let pending = topped && state == "open" ? #"{"id":"t1","amount":{"minor":1000,"currency":"usd"},"createdAt":1}"# : ""
-        return #"{"enabled":true,"mode":"test","currency":"usd","paymentMethod":\#(method),"balance":{"minor":\#(available),"currency":"usd"},"available":{"minor":\#(available),"currency":"usd"},"cap":null,"standing":{"hasPaymentMethod":\#(card),"paidUp":true,"hasCredit":\#(available > 0)},"pendingTopUps":[\#(pending)]}"#
+        return #"{"enabled":true,"mode":"test","currency":"usd","paymentMethod":\#(method),"balance":{"minor":\#(available),"currency":"usd"},"available":{"minor":\#(available),"currency":"usd"},"cap":\#(cap),"standing":{"hasPaymentMethod":\#(card),"paidUp":true,"hasCredit":\#(available > 0)},"pendingTopUps":[\#(pending)]}"#
     }
 
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
@@ -242,6 +245,18 @@ final class HostedCreditTopUpTests: XCTestCase {
         try await until("the account read") { self.session.payments?.hasCredit == true }
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertNil(screen.presentedViewController)
+    }
+
+    /// Out of credit and at the cap, read only as Add credit is tapped.
+    func testATeamAtItsCapIsNotAskedToPay() async throws {
+        await server.reachCap()
+        var needless = 0
+        CreditTopUpNavigationController.open(session: session, from: screen) { needless += 1 }
+        try await until("the card told") { needless == 1 }
+        XCTAssertEqual(session.payments?.hasCredit, false)
+        XCTAssertNil(screen.presentedViewController)
+        let topUps = await server.count("POST /v0/payments/top-ups")
+        XCTAssertEqual(topUps, 0)
     }
 
     func testAnErrorWithNoWordsOfItsOwnIsStillSaid() async throws {

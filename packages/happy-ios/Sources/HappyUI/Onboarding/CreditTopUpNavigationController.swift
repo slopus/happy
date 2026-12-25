@@ -52,9 +52,9 @@ final class CreditTopUpNavigationController: UINavigationController {
 
     /// Over `controller`, once the account is read. A server that can't take
     /// payments, or won't from this person, says so in an alert instead;
-    /// a team that has credit by now is asked for nothing: the card, which
-    /// the same read brings up to date, says so.
-    static func open(session: Session, from controller: UIViewController) {
+    /// a team that has credit by now, or whose monthly cap is reached, is
+    /// asked for nothing: `needless` has the card say so.
+    static func open(session: Session, from controller: UIViewController, needless: @escaping @MainActor () -> Void = {}) {
         guard !opening, let context = session.context else { return }
         opening = true
         Task { @MainActor [weak controller] in
@@ -68,7 +68,7 @@ final class CreditTopUpNavigationController: UINavigationController {
             case .success(let account) where !account.enabled:
                 Alerts.show(Strings.Credit.add, Strings.CloudOnboarding.creditUnavailable(skippable: false), on: controller)
             case .success(let account):
-                guard !account.hasCredit else { return }
+                guard !account.hasCredit, !account.capReached else { return needless() }
                 controller.present(CreditTopUpNavigationController(session: session, context: context, account: account), animated: true)
             }
         }

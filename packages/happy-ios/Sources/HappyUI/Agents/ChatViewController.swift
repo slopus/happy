@@ -2279,7 +2279,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// back to it once the server says it was paid.
     private func addCredit() {
         guard presentedViewController == nil, navigationController?.presentedViewController == nil else { return }
-        CreditTopUpNavigationController.open(session: session, from: self)
+        CreditTopUpNavigationController.open(session: session, from: self) { [weak self] in self?.creditChanged() }
     }
 
     /// A failure card's action: the turn again, or continued on the

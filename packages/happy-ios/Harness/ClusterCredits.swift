@@ -5,7 +5,7 @@ import HappyUI
 /// A conversation the team's prepaid Happy credits ran out in, and the
 /// team's payments, on `ClusterServer`: `-open chat -creditsspent`.
 /// `-cardonfile`: a card already there. `-capped`: credit left, the monthly
-/// cap reached. `-stripe <how>`: Stripe's page sends the person back after
+/// cap reached; `-cappedspent`: no credit left either. `-stripe <how>`: Stripe's page sends the person back after
 /// four seconds, `done` (paid), `pending` (done, and never confirmed),
 /// `late` (done, confirmed eight seconds later) or `canceled`; without it
 /// the page stays until it is closed, unpaid. No money and no Stripe
@@ -50,7 +50,7 @@ struct ClusterCredits {
 
     var account: String {
         let method = card ? #"{"type":"card","brand":"visa","last4":"4242","expMonth":4,"expYear":2030}"# : "null"
-        let cap = Self.arguments.contains("-capped") ? #"{"limit":{"minor":20000,"currency":"usd"},"period":"month","remaining":{"minor":0,"currency":"usd"},"resetsAt":1798761600000}"# : "null"
+        let cap = Self.arguments.contains("-capped") || Self.arguments.contains("-cappedspent") ? #"{"limit":{"minor":20000,"currency":"usd"},"period":"month","remaining":{"minor":0,"currency":"usd"},"resetsAt":1798761600000}"# : "null"
         let pending = topUps.filter { !$0.paid }.map { #"{"id":"\#($0.id)","amount":{"minor":\#($0.minor),"currency":"usd"},"createdAt":1765000000000}"# }.joined(separator: ",")
         let money = #"{"minor":\#(available),"currency":"usd"}"#
         return #"{"enabled":true,"mode":"test","currency":"usd","paymentMethod":\#(method),"balance":\#(money),"held":{"minor":0,"currency":"usd"},"available":\#(money),"spentThisPeriod":{"minor":0,"currency":"usd"},"cap":\#(cap),"standing":{"hasPaymentMethod":\#(card),"paidUp":true,"hasCredit":\#(available > 0)},"pendingTopUps":[\#(pending)],"updatedAt":1765000000000}"#

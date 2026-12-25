@@ -10,8 +10,9 @@ public enum TeamCredit: Equatable, Sendable {
     case askOwner
     /// The person can add credit; the account is unread or has none.
     case spent
-    /// The team has credit, and its monthly spending cap stops it: more
-    /// credit wouldn't help. The server sends the same failure for both.
+    /// The team's monthly spending cap is reached, with credit left or
+    /// without: more credit wouldn't help until it is raised. The server
+    /// sends the same failure for both.
     case capped
     /// The server says the team has credit to spend again.
     case available
@@ -20,9 +21,14 @@ public enum TeamCredit: Equatable, Sendable {
     public init(gate: RoleGate, account: PaymentsAccount?) {
         guard case .cloud(let permissions?) = gate else { self = .unknown; return }
         guard permissions.allows(.paymentsManage) else { self = .askOwner; return }
-        guard let account, account.hasCredit else { self = .spent; return }
-        self = account.cap.map { $0.remaining.minor <= 0 } == true ? .capped : .available
+        guard let account else { self = .spent; return }
+        self = account.capReached ? .capped : account.hasCredit ? .available : .spent
     }
+}
+
+extension PaymentsAccount {
+    /// Nothing is left of the monthly spending cap; false without one.
+    public var capReached: Bool { cap.map { $0.remaining.minor <= 0 } ?? false }
 }
 
 /// A top-up of Happy credits from a conversation, outside onboarding.
