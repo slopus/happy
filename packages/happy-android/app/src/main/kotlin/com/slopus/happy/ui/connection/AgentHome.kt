@@ -420,7 +420,8 @@ fun AgentHomeScreen(
         }
         // Only the answer to what is typed now joins in; an earlier query's would bring in what no longer answers.
         val answer = remote?.takeIf { it.query == query.trim().take(SearchClient.MAX_QUERY) }?.let { found ->
-            if (feed.spaces) found else found.copy(hits = found.hits.filterNot { it is SearchHit.Space })
+            // A server's projects are found only while its `projects` flag is on.
+            found.copy(hits = found.hits.filterNot { (it is SearchHit.Space && !feed.spaces) || (it is SearchHit.ServerProject && !feed.serverProjects) })
         }
         agentSearchResults(feed, query, label, words, searchEntries.first, searchEntries.second, sources, answer, people = actions.onOpenPerson != null, cloud = actions.cloudSettingsAvailable)
     }
@@ -721,6 +722,7 @@ private fun openHit(hit: SearchHit, actions: AgentHomeActions): (() -> Unit)? = 
     is SearchHit.VaultFile -> { { actions.onOpenVaultItem(hit.surfaceId, hit.fileId, false, hit.name) } }
     is SearchHit.VaultFolder -> { { actions.onOpenVaultItem(hit.surfaceId, hit.folderId, true, hit.name) } }
     is SearchHit.User -> actions.onOpenPerson?.let { open -> { open(hit.userId) } }
+    is SearchHit.ServerProject -> { { actions.onOpenTeamPage(AgentFeedRow.ServerProject(hit.projectId, hit.name, hit.icon)) } }
     is SearchHit.Project, is SearchHit.Workspace -> null
 }
 
@@ -751,6 +753,7 @@ private fun rememberAgentSearchWords(): AgentSearchWords {
             directMessage = resources.getString(R.string.messaging_direct_message),
             archived = resources.getString(R.string.pipelines_archived),
             draft = resources.getString(R.string.pins_draft),
+            project = resources.getString(R.string.share_kind_project),
         )
     }
 }

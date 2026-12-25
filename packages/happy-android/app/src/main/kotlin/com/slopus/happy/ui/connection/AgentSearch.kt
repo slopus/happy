@@ -392,6 +392,8 @@ class AgentSearchWords(
     val directMessage: String = "Direct message",
     val archived: String = "Archived",
     val draft: String = "Draft",
+    /** A Happy Cloud server's project. */
+    val project: String = "Project",
 )
 
 /** "Nov 8", or "Nov 8, 2:00 PM", in the person's language. */
@@ -499,6 +501,13 @@ private fun localSearch(feed: AgentFeed, query: String, label: (AgentFeedRow) ->
     for (task in sources.tasks) {
         val row = AgentFeedRow.Conversation(task.agentId, task.name, ConversationKind.Task, 0, seed = task.id, activityAt = task.updatedAt)
         candidates += Local("agent:${task.agentId}", task.name, emptyList(), 1, words.taskNotJoined, task.updatedAt) { place ->
+            AgentSearchResult.Home(AgentHomeItem.Row(row, place.first, place.last))
+        }
+    }
+    // A Happy Cloud server's projects, by name, as its Projects section lists them (each also a sidebar tab); keyed as the server finds them.
+    for (row in feed.rows) {
+        if (row !is AgentFeedRow.ServerProject || row.tab) continue
+        candidates += Local("project:${row.id}", label(row) ?: row.name, listOf(words.project), 0, words.project) { place ->
             AgentSearchResult.Home(AgentHomeItem.Row(row, place.first, place.last))
         }
     }
@@ -699,6 +708,7 @@ private class SearchNames(feed: AgentFeed, label: (AgentFeedRow) -> String?, sou
                     else -> null
                 },
             )
+            is SearchHit.ServerProject -> words.project
             is SearchHit.Project, is SearchHit.Workspace, is SearchHit.User -> null
         }
     }
@@ -865,12 +875,22 @@ fun AgentSearchResults(
                                     val (glyph, tile) = RowTile.surface(row.type).let { if (row.locked) Ionicon.LockClosedOutline to it.second else it }
                                     AgentSearchEntryRow(result.title, glyph, result.place, tag, result.detail, onClick = { onOpenSurface(row) }, mark = { TileMark(glyph, tile) })
                                 }
+                                is AgentFeedRow.ServerProject -> {
+                                    val open = LocalTeamPageOpener.current
+                                    AgentSearchEntryRow(
+                                        result.title.ifBlank { stringResource(R.string.server_project_untitled) }, Ionicon.FolderOutline, result.place, tag, result.detail,
+                                        onClick = { open?.invoke(row) }, mark = { PlaceMark(row) },
+                                    )
+                                }
                                 else -> Unit
                             }
                             is AgentSearchResult.Artifact -> AgentSearchEntryRow(result.title.ifBlank { untitled }, artifactGlyph(local.artifact.type), result.place, tag, result.detail) {
                                 onOpenArtifact(local.artifact)
                             }
-                            else -> if (hit != null) AgentSearchEntryRow(result.title.ifBlank { untitled }, searchHitGlyph(hit), result.place, tag, result.detail, onClick = onOpenHit(hit))
+                            else -> if (hit is SearchHit.ServerProject) AgentSearchEntryRow(
+                                result.title.ifBlank { stringResource(R.string.server_project_untitled) }, Ionicon.FolderOutline, result.place, tag, result.detail,
+                                onClick = onOpenHit(hit), mark = { ServerProjectMark(hit.projectId, hit.icon, AgentHomeSpec.mark) },
+                            ) else if (hit != null) AgentSearchEntryRow(result.title.ifBlank { untitled }, searchHitGlyph(hit), result.place, tag, result.detail, onClick = onOpenHit(hit))
                         }
                     }
                 }
@@ -950,6 +970,7 @@ internal fun searchHitTitle(hit: SearchHit): String = when (hit) {
     is SearchHit.Surface -> hit.name
     is SearchHit.Agent -> hit.title
     is SearchHit.Project -> hit.name
+    is SearchHit.ServerProject -> hit.name
     is SearchHit.Workspace -> hit.name
     is SearchHit.User -> hit.name
     is SearchHit.Task -> hit.title
@@ -987,7 +1008,7 @@ private fun searchHitGlyph(hit: SearchHit): Ionicon = when (hit) {
     is SearchHit.Space -> Ionicon.LayersOutline
     is SearchHit.Surface -> RowTile.surface(hit.surfaceType).first
     is SearchHit.Agent -> if (hit.kind == "bot") Ionicon.PersonCircleOutline else Ionicon.ChatbubbleEllipsesOutline
-    is SearchHit.Project, is SearchHit.Workspace -> Ionicon.FolderOutline
+    is SearchHit.Project, is SearchHit.Workspace, is SearchHit.ServerProject -> Ionicon.FolderOutline
     is SearchHit.User -> Ionicon.PersonCircleOutline
     is SearchHit.Task -> Ionicon.ChatbubbleEllipsesOutline
     is SearchHit.Bot -> Ionicon.PersonCircleOutline

@@ -4718,6 +4718,13 @@ reuses those names.
   team directory) centred; an empty body. One the list lacks is read by
   `GET /v0/projects/:id`; a 404 is "Project not available". Words are
   `strings_server_projects.xml`.
+- **Search.** On Happy Cloud a `POST /v0/search` `project` result is the
+  server's project (`SearchHit.ServerProject`: `id`, `name`, `avatar`,
+  `ownerUserId`, keyed `project:<id>`), never Happy Agent's `Project`; it is
+  dropped while the flag is off (`AgentFeed.serverProjects`). The phone's own
+  search finds the Projects section's rows by name under the same key, so
+  the two fuse. Either draws the project's avatar and name, "Project" under
+  it, and opens its page.
 - **Links.** `happy://projects/<id>` on such a server reads as the project's
   name (`References.projects`) and opens its page (`ReferenceOpener`,
   `HappyLinks.go`); elsewhere it stays what it was.
