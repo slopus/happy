@@ -1195,6 +1195,16 @@ private fun SignedInAgentHome(
     // A widget's creator or a server owner deletes it from its sidebar menu, asked first.
     val me = session.catalog.collectAsStateWithLifecycle().value.userId
     var deleting by remember { mutableStateOf<com.slopus.happy.widgets.Widget?>(null) }
+    // A Happy Cloud server's projects: moved in their section, and renamed or given an icon by their owner (the picker's own flow).
+    val projectEdits = com.slopus.happy.ui.connection.rememberEntityAvatarEdits(session)
+    val editProjectWords = stringResource(R.string.entity_icon_edit)
+    val projectActions = session.serverProjects?.let { store ->
+        remember(store, projectEdits) {
+            ServerProjectActions(store::move, store::editable) { id ->
+                store.projects.value?.firstOrNull { it.id == id }?.let { project -> com.slopus.happy.ui.serverprojects.editServerProject(projectEdits, store, project) }
+            }
+        }
+    }
     var deleteFailure by remember { mutableStateOf<String?>(null) }
     val deleteScope = rememberCoroutineScope()
     if (layout != null) {
@@ -1202,6 +1212,13 @@ private fun SignedInAgentHome(
         val currentPermissions by rememberUpdatedState(permissions)
         layout.widgetDeletable = { key -> currentWidgets?.deletable(key, me, currentPermissions.owner, currentPermissions.gated) != null }
         layout.deleteWidget = { key -> deleting = currentWidgets?.deletable(key, me, currentPermissions.owner, currentPermissions.gated) }
+        // A project's tab: its owner's Edit name and icon…
+        layout.entryActions = entryActions@{ key ->
+            val actions = projectActions ?: return@entryActions emptyList()
+            val projectId = key.removePrefix(com.slopus.happy.sidebar.SidebarItem.project(""))
+            if (key == projectId || !actions.editable(projectId)) emptyList()
+            else listOf(HoldAction(editProjectWords, Ionicon.CreateOutline) { actions.edit(projectId) })
+        }
     }
     deleting?.let { widget ->
         com.slopus.happy.ui.components.HappyAlert(
@@ -1322,7 +1339,7 @@ private fun SignedInAgentHome(
     val searchExtras by rememberUpdatedState(searchExtras(feed, shareState, sharesAvailable))
     // A widget's card on home: its own buttons open their links; a tap elsewhere opens it on the Widgets page.
     val widgetHost = widgetHostOf(session)
-    CompositionLocalProvider(LocalAgentPictures provides session.pictures, LocalSharedRowActions provides sharedRows, com.slopus.happy.ui.widgets.LocalWidgetHost provides widgetHost, LocalTeamPageOpener provides actions.onOpenTeamPage, LocalServerProjectMover provides session.serverProjects?.let { store -> store::move }) {
+    CompositionLocalProvider(LocalAgentPictures provides session.pictures, LocalSharedRowActions provides sharedRows, com.slopus.happy.ui.widgets.LocalWidgetHost provides widgetHost, LocalTeamPageOpener provides actions.onOpenTeamPage, LocalServerProjectActions provides projectActions) {
         AgentHomeScreen(
             name = agents.firstOrNull { it.id == id }?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.account_kind_agent),
             feed = feed,

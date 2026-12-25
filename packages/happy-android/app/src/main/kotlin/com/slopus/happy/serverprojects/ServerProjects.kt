@@ -104,6 +104,19 @@ class ServerProjectsClient(private val client: AgentClient) {
     /** Every project, newest first. */
     suspend fun list(): List<ServerProject> = ServerProject.list(client.decode<JsonObject>("GET", "/v0/projects")["projects"])
 
+    /** Renames the project (`PATCH /v0/projects/:id`, its owner's): the project as it now stands. */
+    suspend fun rename(id: String, name: String): ServerProject? =
+        ServerProject.of(client.decode<JsonObject>("PATCH", "/v0/projects/${AgentClient.escape(id)}", buildJsonObject { put("name", name) })["project"])
+
+    /**
+     * Puts [change] (a photo, or a built-in icon, art or emoji) on the project, or takes its avatar away with
+     * null (`PUT`/`DELETE /v0/projects/:id/avatar`, its owner's): the project as it now stands, where the answer says it.
+     */
+    suspend fun setAvatar(id: String, change: com.slopus.happy.agent.EntityAvatarChange?): ServerProject? {
+        val answer = com.slopus.happy.agent.EntityAvatarChange.send(client, ServerProject.path(id), change)
+        return runCatching { ServerProject.of((AgentClient.json.parseToJsonElement(answer.text) as? JsonObject)?.get("project")) }.getOrNull()
+    }
+
     /** One project; null where the server has none by [id] (`404`). */
     suspend fun project(id: String): ServerProject? = try {
         ServerProject.of(client.decode<JsonObject>("GET", "/v0/projects/${AgentClient.escape(id)}")["project"])
@@ -126,6 +139,11 @@ class ServerProjectsClient(private val client: AgentClient) {
 class ServerProjectsStore(
     private val read: suspend () -> List<ServerProject>,
     private val readOne: suspend (String) -> ServerProject?,
+    /** `PATCH /v0/projects/:id` and `PUT|DELETE …/avatar` ([ServerProjectsClient]); each answers the project as it stands, where it says. */
+    private val renameOne: suspend (String, String) -> ServerProject?,
+    private val avatarOne: suspend (String, com.slopus.happy.agent.EntityAvatarChange?) -> ServerProject?,
+    /** The person reading: only a project's owner renames it or changes its icon. */
+    private val me: () -> String?,
     events: SharedFlow<AgentEvent>,
     config: Flow<JsonObject?>,
     private val scope: CoroutineScope,
@@ -209,6 +227,27 @@ class ServerProjectsStore(
                 orderState.value = ids
                 keepAll()
             }
+        }
+    }
+
+    /** Whether the person reading owns [id], and so may rename it and change its icon (the server refuses anyone else). */
+    fun editable(id: String): Boolean {
+        val owner = projectsState.value?.firstOrNull { it.id == id }?.ownerUserId ?: return false
+        return owner == me()
+    }
+
+    /** Renames [id]; the list takes the answer at once, and `projects.changed` reads it again. A refusal throws. */
+    suspend fun rename(id: String, name: String) = took(renameOne(id, name.trim()))
+
+    /** Changes [id]'s avatar, or takes it away with null; as [rename]. */
+    suspend fun setAvatar(id: String, change: com.slopus.happy.agent.EntityAvatarChange?) = took(avatarOne(id, change))
+
+    private suspend fun took(project: ServerProject?) {
+        if (project == null) return refresh()
+        lock.withLock {
+            val list = projectsState.value ?: return@withLock
+            projectsState.value = list.map { if (it.id == project.id) project else it }
+            keepAll()
         }
     }
 

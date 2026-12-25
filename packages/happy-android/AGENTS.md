@@ -4718,6 +4718,16 @@ reuses those names.
   team directory) centred; an empty body. One the list lacks is read by
   `GET /v0/projects/:id`; a 404 is "Project not available". Words are
   `strings_server_projects.xml`.
+- **Rename and icon** (Steve: "implement in all clients renaming and changing
+  icons"): the project's owner alone (`ServerProjectsStore.editable`:
+  `ownerUserId` is the reader) gets Edit name and icon… (`entity_icon_edit`)
+  in the project page bar's menu, a Projects row's hold (after Move up / Move
+  down, `ServerProjectActions`) and its tab's hold (`HomeLayout.entryActions`).
+  It opens the picker tasks, Spaces and channels use (`rememberEntityAvatarEdits`,
+  `editServerProject`): photo, built-in icon and colour, art, emoji, remove,
+  and the name; a name is `PATCH /v0/projects/:id` `{name}`, an icon
+  `PUT|DELETE /v0/projects/:id/avatar`. Nothing changes until the server
+  answers; its `{ project }` goes to the list at once, a refusal says why.
 - **Search.** On Happy Cloud a `POST /v0/search` `project` result is the
   server's project (`SearchHit.ServerProject`: `id`, `name`, `avatar`,
   `ownerUserId`, keyed `project:<id>`), never Happy Agent's `Project`; it is

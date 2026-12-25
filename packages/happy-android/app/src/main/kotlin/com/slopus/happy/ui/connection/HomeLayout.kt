@@ -163,8 +163,12 @@ class HomeLayout internal constructor(
             add(HoldAction(words.remove, Ionicon.RemoveCircleOutline) { this@HomeLayout.remove(key) })
             // Its creator or a server owner deletes a widget from here too, asked first ([deleteWidget]).
             if (widgetDeletable(key)) add(HoldAction(words.deleteWidget, Ionicon.TrashOutline, destructive = true) { deleteWidget(key) })
+            addAll(entryActions(key))
         }
     }
+
+    /** What else an entry's hold offers, by its item key (a project's Edit name and icon…, to its owner); set by home. */
+    internal var entryActions: (String) -> List<HoldAction> = { emptyList() }
 
     /** The server separates a split's two tabs (`capabilities.sidebarSplits`). */
     internal var separates = false
