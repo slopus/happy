@@ -185,6 +185,20 @@ class TabFoldersLayoutTest {
         assertEquals("DELETE" to "/v0/sidebar/folders/launch", server.asked.last().let { it.first to it.second })
     }
 
+    @Test fun recentsPlusMakesAnEmptyFolderOnTopOfTheRecents() {
+        rule.setHappyContent { Home() }
+        rule.waitForIdle()
+        rule.node(HomeSectionTags.add("tasks")).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("New folder").performClick()
+        rule.waitForIdle()
+        rule.node(PromptTags.CONFIRM).performClick()
+        rule.waitForIdle()
+        val made = server.held.folders.first { it.name == "Folder" }
+        assertTrue(made.items.isEmpty())
+        assertEquals(made.key, server.held.spaces[0].recents.first())
+    }
+
     @Test fun anEntrysHoldPutsItInAFolderOrANewOne() {
         rule.setHappyContent { Home() }
         rule.waitForIdle()

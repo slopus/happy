@@ -4626,6 +4626,34 @@ above. With it, home and the phone's drawer draw the server's layout.
   both. It is carried as one. With only one of the two in the feed, that
   row stands alone. A split can't be made here; Undo of a removed one is
   the only `POST splits` (the halves come back equal).
+- **Tab folders** (Steve, 2026-12-25; happy-cluster docs/sidebar-layout.md,
+  "Folders"; `/v0/sidebar/folders`), only where health says
+  `capabilities.sidebarFolders` (`AgentSession.sidebarFoldersAvailable`,
+  `HomeLayout.folders`): an entry `folder:<id>` with its items in the read's
+  `folders` (`SidebarFolder`), the server's and not one member's: its
+  unguessable ID is its link, and everyone who has it sees the same items in
+  the same order (`sidebar.updated` refetches). It stands in list widgets and
+  the recents alone, as a split does (`SidebarItem.isGroup`), and holds no
+  split or folder. `AgentFeedRow.TabFolder` is one row (`TabFolderRow`): its
+  mark the first item's own picture (`ownPicture`: a bot's avatar, a task's,
+  channel's or Space's own icon), else `folder-outline`/`folder-open-outline`;
+  its name, the count while closed, and a chevron. A tap opens or closes it
+  (the phone's own, kept with the layout as `expanded`); open, its items are
+  drawn under it a level in (`HomeLayoutSection.nested`), and they stand
+  nowhere else in the space. Its hold: Rename folder, Copy link (its share
+  link), Pin or Unpin, Ungroup (`DELETE`), Remove from sidebar. Any other
+  entry's hold adds Add to folder (the space's folders, then New folder, a
+  prompt) and, in a folder, Remove from folder; Recent's + offers New task
+  and New folder. Carrying: a folder travels closed and lands only where a
+  split may; an entry held over the middle of a folder's row lights it and
+  goes in last (`items/move`), dropped among an open folder's items it goes
+  there (`homeLayoutFolderDrop`, `afterItem`), and dropped anywhere else an
+  item leaves its folder (`entries/move`). `happy://folders/<id>` and
+  `link.happy.page/#1/<instance>/folders/<id>` (`HappyLink.Folder`) open home
+  with the folder open, joining it (`entries/open`) where the space shown
+  hasn't it. Every change is laid over the server's last answer
+  (`SidebarOp.CreateFolder`…`DeleteFolder`). The chat picker reads a folder
+  as its items. Tests: `TabFoldersTest`, `TabFoldersLayoutTest`.
 - **Fixture:** debug `ui.connection.SidebarFixturesActivity` runs the
   real store over `SidebarFixtureServer` (in memory, the server's
   refusals included), with extras `sidebar.space`, `sidebar.empty`,
@@ -4633,7 +4661,8 @@ above. With it, home and the phone's drawer draw the server's layout.
   `sidebar.latency`. It logs the server's layout after each write under the
   tag `sidebar-fixture`. Words are `strings_sidebar_layout.xml`, and the
   tests are `SidebarLayoutTest` and `SplitTabsLayoutTest`. `sidebar.split`
-  shows split tabs in the pinned list and the recents.
+  shows split tabs in the pinned list and the recents, `sidebar.folders` a
+  tab folder pinned (open) and one in the recents.
 
 ### Handbook, Memory and Files
 
