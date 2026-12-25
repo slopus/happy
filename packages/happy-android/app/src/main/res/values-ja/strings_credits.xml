@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_credits.xml in ja: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="credits_spent">チームの Happy クレジットがなくなりました。続けるにはクレジットを追加してください。</string>
+    <string name="credits_spent_member">チームの Happy クレジットがなくなりました。サーバーのオーナーにクレジットの追加を依頼してください。</string>
+    <string name="credits_added">クレジットが追加されました。続けるには再試行してください。</string>
+    <string name="credits_pending">Stripe での支払いがまだ確認されていないため、クレジットは追加されていません。確認されると、このページは自動で次に進みます。</string>
+    <string name="credits_payment_ended">支払いが完了しなかったため、クレジットは追加されていません。もう一度お試しいただけます。</string>
+    <string name="credits_bonus">カード追加の特典 %1$s が付与されました。チャットに戻って再試行するか、クレジットをさらに追加してください。</string>
+</resources>

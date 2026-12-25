@@ -20,6 +20,7 @@ import com.slopus.happy.ui.chat.rememberShownLinkState
 import com.slopus.happy.ui.page
 import com.slopus.happy.ui.plugins.openPlugin
 import com.slopus.happy.ui.connection.openBilling
+import com.slopus.happy.ui.gates.TopUpRoute
 import com.slopus.happy.ui.pipelines.PipelineRunRoute
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -644,6 +645,11 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
     // A team's role writes content; the Chief of Staff too, each member's own conversation with it.
     val permissions by session.permissions.collectAsStateWithLifecycle()
     val roleCanSend = permissions.allows(Permission.CONTENT_WRITE)
+    // Who can pay when a turn fails because the team's Happy credits ran out, and what was paid since.
+    val creditAddedAt by session.creditAddedAt.collectAsStateWithLifecycle()
+    val credits = remember(permissions, creditAddedAt, nav) {
+        SpentCredits(SpentCredits.Access.of(permissions), creditAddedAt) { nav.navigate(TopUpRoute(route.connectionId)) { launchSingleTop = true } }
+    }
     // Whom "@" can mention: the bootstrap's teammates (Happy Agent in team mode, Happy Cloud), kept offline.
     val people by remember(session) { session.team.users.map { it.values.toList() } }.collectAsStateWithLifecycle(session.team.users.value.values.toList())
     val self by remember(session) { session.catalog.map { it.userId }.distinctUntilChanged() }.collectAsStateWithLifecycle(session.catalog.value.userId)
@@ -824,7 +830,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             bubbleColor = settings.userMessageBubbleColor,
             bubbles = bubbles,
             face = face,
-            actions = remember(conversation, nav, kept, pipelinesOff, spacesAvailable, features.reactions, features.typing, features.agentForwards, features.agentReplies, messaging, you, someone) {
+            actions = remember(conversation, nav, kept, credits, pipelinesOff, spacesAvailable, features.reactions, features.typing, features.agentForwards, features.agentReplies, messaging, you, someone) {
                 // What waited over the composer went with the send.
                 val went = { forward: com.slopus.happy.messaging.PendingForward?, reply: com.slopus.happy.conversation.RepliedMessage?, sent: Boolean ->
                     if (sent && forward != null) messaging?.drafts?.forward(attachedKey, null)
@@ -870,6 +876,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                     uploads = conversation.uploads,
                     onRemovePicture = conversation::removePicture,
                     onRetryFailure = conversation::retryFailure,
+                    credits = credits,
                     onFailureShown = { row -> failureShown(row, ChatAddress.of(session.catalog.value, conversation.agentId)) },
                     onAnswer = conversation::answer,
                     onLoadOlder = { retry -> conversation.loadOlder(retry) },

@@ -182,6 +182,8 @@ class ConversationScreenActions(
     /** Takes a picture out of a message still on its way. */
     val onRemovePicture: (messageId: String, index: Int) -> Unit = { _, _ -> },
     val onRetryFailure: (String) -> Unit = {},
+    /** What a card whose Happy credits ran out offers; null where nothing does but Retry. */
+    val credits: SpentCredits? = null,
     /** A failure card is on the screen, the conversation in front. */
     val onFailureShown: (ConversationRow.Failure) -> Unit = {},
     val onAnswer: suspend (questionId: String, answers: Map<String, List<String>>) -> Unit = { _, _ -> },
@@ -422,6 +424,7 @@ fun ConversationScreen(
         ConversationRowActions(
             legacy = legacy,
             onRetryFailure = actions.onRetryFailure,
+            credits = actions.credits,
             onFailureShown = actions.onFailureShown,
             // A sticker is words, not a download to wait for a tap: read whatever the automatic rules say.
             loadMedia = if (!drawsStickers) store::bytes else { ref -> if (ref.item.sticker != null) store.file(ref) else store.bytes(ref) },

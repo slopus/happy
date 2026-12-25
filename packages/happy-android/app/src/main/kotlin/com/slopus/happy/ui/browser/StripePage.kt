@@ -12,7 +12,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Stripe's page in a Custom Tab over the app (adding a card, paying a top-up), as iOS shows it in its own browser
- * over the screen: from the onboarding chat's cards and the gate screens. It closes by itself once it is done
+ * over the screen: from the onboarding chat's cards, the gate screens and Add credit. It closes by itself once it is done
  * (Steve, 2026-12-21), whichever says so first:
  * - Stripe sends the person back to the app (`happy://payments/…`, where `returnTo: mobile` ends): [returned], from
  *   [MainActivity]'s intents; the activity coming up closes the tab above it (singleTask).
@@ -22,6 +22,13 @@ import kotlinx.coroutines.launch
 object StripePage {
     private val shown = MutableStateFlow(false)
     private var watching: Job? = null
+
+    /** How Stripe said the page ended, on its way back to the app. */
+    enum class Ended { Done, Canceled }
+
+    /** How the last page ended; null while it shows, and where it was closed by hand or by [close]. */
+    @Volatile var ended: Ended? = null
+        private set
 
     /** The page is over the app now. */
     val showing: StateFlow<Boolean> get() = shown
@@ -33,6 +40,7 @@ object StripePage {
     fun open(context: Context, url: String, dark: Boolean, scope: CoroutineScope, done: suspend () -> Boolean): Boolean {
         if (!tryOpenCustomTab(context, url, dark)) return false
         shown.value = true
+        ended = null
         watching?.cancel()
         watching = scope.launch {
             while (shown.value) {
@@ -55,6 +63,7 @@ object StripePage {
     fun returned(uri: String?): Boolean {
         if (uri == null || !uri.startsWith(RETURN, ignoreCase = true)) return false
         shown.value = false
+        ended = if (uri.startsWith("$RETURN/canceled", ignoreCase = true)) Ended.Canceled else Ended.Done
         return true
     }
 

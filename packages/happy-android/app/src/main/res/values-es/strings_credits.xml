@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_credits.xml in es: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="credits_spent">Se agotaron los créditos de Happy de tu equipo. Añade crédito para continuar.</string>
+    <string name="credits_spent_member">Se agotaron los créditos de Happy de tu equipo. Pide a alguien con el rol de titular del servidor que añada crédito.</string>
+    <string name="credits_added">Se añadió crédito. Reintenta para continuar.</string>
+    <string name="credits_pending">Stripe aún no ha confirmado tu pago, así que todavía no se ha añadido crédito. Esta página avanzará sola cuando lo confirme.</string>
+    <string name="credits_payment_ended">El pago no se completó, así que no se añadió crédito. Puedes intentarlo de nuevo.</string>
+    <string name="credits_bonus">Se añadió tu bono de %1$s por la tarjeta. Vuelve al chat y reintenta, o añade más crédito.</string>
+</resources>

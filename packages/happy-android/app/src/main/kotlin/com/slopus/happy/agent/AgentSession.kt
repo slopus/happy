@@ -536,6 +536,16 @@ class AgentSession internal constructor(
     )
     val billingAvailable: StateFlow<Boolean> get() = billingAvailability.available
 
+    private val creditAdded = MutableStateFlow(0L)
+
+    /**
+     * When the server last added credit bought or earned from this phone's Add credit ([CreditTopUp]), by its own
+     * clock; 0 for never. A turn that failed for want of credit before then can be retried.
+     */
+    val creditAddedAt: StateFlow<Long> = creditAdded.asStateFlow()
+
+    fun creditAdded(at: Long) = creditAdded.update { maxOf(it, at) }
+
     /** Asks `GET /v0/payments` again: no health flag advertises it, so the probe always runs. */
     fun checkBilling() = billingAvailability.noteHealth(false)
 

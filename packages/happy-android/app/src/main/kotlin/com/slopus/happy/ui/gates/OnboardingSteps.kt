@@ -1020,6 +1020,8 @@ class CardHost(
     val open: (url: String) -> Unit,
     /** Has the server read the card from Stripe, then reads onboarding again. */
     val sync: suspend () -> Unit,
+    /** Add card, as `control_used` names it. */
+    val control: com.slopus.happy.analytics.Control = com.slopus.happy.analytics.Control.GatePaymentMethodAdd,
 )
 
 /**
@@ -1082,7 +1084,7 @@ internal fun CardStep(actions: OnboardingActions, gateId: String = "paymentMetho
     val primary = when {
         actions.done -> continueAction(actions)
         unavailable -> CloudAction(stringResource(R.string.cloud_onboarding_try_again), add, enabled = runner.running == null, loading = runner.running == 0, control = com.slopus.happy.analytics.Control.Retry)
-        else -> CloudAction(stringResource(R.string.cloud_onboarding_add_card), add, enabled = runner.running == null, loading = runner.running == 0, control = com.slopus.happy.analytics.Control.GatePaymentMethodAdd)
+        else -> CloudAction(stringResource(R.string.cloud_onboarding_add_card), add, enabled = runner.running == null, loading = runner.running == 0, control = host?.control)
     }
     val offer = host?.promotion?.takeIf { it.status == Promotion.Status.Available }
     val closeNotice = { runner.problem = null; status = null }
@@ -1188,6 +1190,12 @@ class CreditHost(
     val open: (url: String) -> Unit,
     /** Has the server read the top-up from Stripe, then reads onboarding again. */
     val sync: suspend () -> Unit,
+    /** Add $10, as `control_used` names it. */
+    val control: com.slopus.happy.analytics.Control = com.slopus.happy.analytics.Control.GatePaymentBuy,
+    /** In place of the step's own words under its title: what came of a payment ([TopUpPage]). */
+    val body: String? = null,
+    /** Paid on Stripe's page and not confirmed yet: no second payment is offered, only Check again. */
+    val pending: Boolean = false,
 )
 
 /**
@@ -1199,7 +1207,8 @@ class CreditHost(
  * opening Stripe's page that pays it in a Custom Tab. Coming back has the
  * server read Stripe ([CreditHost.sync]), and once the team holds credit
  * the walk moves on by itself. If the server cannot take a required
- * top-up, the person can retry, not skip.
+ * top-up, the person can retry, not skip. A conversation out of credit
+ * shows it too ([TopUpPage]).
  */
 @Composable
 internal fun CreditStep(payment: OnboardingGate.Kind.Payment, actions: OnboardingActions, gateId: String) {
@@ -1247,10 +1256,15 @@ internal fun CreditStep(payment: OnboardingGate.Kind.Payment, actions: Onboardin
         }
     }
     val amount = Money(chosen, payment.currency).short()
+    val pending = host?.pending == true
     val primary = when {
         actions.done -> continueAction(actions)
+        pending -> CloudAction(
+            stringResource(R.string.cloud_onboarding_check_again), { runner.run(0, checkFailed) { host.sync() } },
+            enabled = runner.running == null, loading = runner.running == 0, control = com.slopus.happy.analytics.Control.Refresh,
+        )
         unavailable -> CloudAction(stringResource(R.string.cloud_onboarding_try_again), add, enabled = runner.running == null, loading = runner.running == 0, control = com.slopus.happy.analytics.Control.Retry)
-        else -> CloudAction(stringResource(R.string.cloud_onboarding_add_credit, amount), add, enabled = runner.running == null, loading = runner.running == 0, control = com.slopus.happy.analytics.Control.GatePaymentBuy)
+        else -> CloudAction(stringResource(R.string.cloud_onboarding_add_credit, amount), add, enabled = runner.running == null, loading = runner.running == 0, control = host?.control)
     }
     val closeNotice = { runner.problem = null; status = null }
     CloudFrame(
@@ -1258,7 +1272,7 @@ internal fun CreditStep(payment: OnboardingGate.Kind.Payment, actions: Onboardin
         raised = true,
         title = stringResource(R.string.cloud_onboarding_credit_title),
         onBack = null,
-        body = stringResource(if (payment.requiredForInference) R.string.cloud_onboarding_credit_body_required else R.string.cloud_onboarding_credit_body),
+        body = host?.body ?: stringResource(if (payment.requiredForInference) R.string.cloud_onboarding_credit_body_required else R.string.cloud_onboarding_credit_body),
         art = StateArt.MirrorBall.raw,
         skyRate = CloudSpec.LIST_SKY_RATE,
         primary = primary,
@@ -1271,7 +1285,7 @@ internal fun CreditStep(payment: OnboardingGate.Kind.Payment, actions: Onboardin
         AmountChoice(
             amounts = payment.amounts.map { Money(it, payment.currency) },
             chosen = chosen,
-            enabled = runner.running == null && !away && !actions.done,
+            enabled = runner.running == null && !away && !pending && !actions.done,
             onChoose = { chosen = it },
         )
         // What the credit buys, as the card step lists it.

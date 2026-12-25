@@ -9,6 +9,7 @@ import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.ui.messaging.messagingRoutes
 import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.ui.gates.chatGateRoutes
+import com.slopus.happy.ui.gates.topUpRoutes
 import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.ui.gates.cloudOnboardingRoutes
 import com.slopus.happy.ui.knowledge.knowledgeRoutes
@@ -148,6 +149,7 @@ fun NavGraphBuilder.agentConnectionRoutes(graph: AppGraph, nav: NavHostControlle
     messagingRoutes(graph, nav)
     cloudOnboardingRoutes(graph, nav)
     chatGateRoutes(graph, nav)
+    topUpRoutes(graph, nav)
     feedRoutes(graph, nav)
     inboxRoutes(graph, nav)
     surfaceRoutes(graph, nav)

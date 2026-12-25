@@ -1,6 +1,7 @@
 package com.slopus.happy.conversation
 
 import androidx.compose.runtime.Immutable
+import com.slopus.happy.agent.flag
 import com.slopus.happy.genui.GenUiActionResult
 import com.slopus.happy.chat.markdown.MarkdownBlock
 import com.slopus.happy.chat.markdown.inkMentions
@@ -986,7 +987,9 @@ class ConversationRowBuilder(
                     if (command != null && product != null) FailureReason.SignInMissing(product, command)
                     else FailureReason.CannotAuthenticate(it)
                 }
-                "usage_limit" -> vendor?.let(FailureReason::UsageLimit)
+                "usage_limit" ->
+                    if (failure.flag("creditsSpent") == true) FailureReason.CreditsSpent
+                    else vendor?.let(FailureReason::UsageLimit)
                 "no_account_available" -> failure["poolName"].str?.let(FailureReason::NoAccountAvailable)
                 "rate_limited" -> vendor?.let(FailureReason::RateLimited)
                 "provider_unavailable" -> vendor?.let(FailureReason::ProviderUnavailable)

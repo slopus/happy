@@ -96,7 +96,7 @@ class PaymentsUnavailable : Exception("payments_unavailable")
 /**
  * Adding a card from Cloud onboarding (happy-cluster API.md, "Payments"),
  * behind `payments.manage`: Stripe's hosted setup page, and asking the
- * server to read Stripe again once the person is back. Billing has no card controls.
+ * server to read Stripe again once the person is back. Billing has no card controls; a conversation out of credit has ([CreditTopUp]).
  */
 object CardSetup {
     /** Stripe's setup page, to open outside the app; [PaymentsUnavailable] where the server takes no payments now. */
@@ -110,20 +110,27 @@ object CardSetup {
         return answer.text("url")?.takeIf { it.startsWith("https://") } ?: throw IllegalStateException("no Stripe address")
     }
 
-    /** Has the server read the card from Stripe now, rather than waiting for its webhook. */
-    suspend fun sync(client: AgentClient) {
-        client.decode<JsonObject>("POST", "/v0/payments/sync", JsonObject(emptyMap()))
-    }
+    /** Has the server read the card and open top-ups from Stripe now, rather than waiting for its webhook; what Payments are then. */
+    suspend fun sync(client: AgentClient): PaymentsAccount =
+        PaymentsAccount.parse(client.decode<JsonObject>("POST", "/v0/payments/sync", JsonObject(emptyMap())))
 }
 
 /**
- * Onboarding's Add credit (the `payment` gate): `POST /v0/payments/top-ups` opens Stripe's page paying an
+ * Add credit, onboarding's (the `payment` gate) and a conversation's ([CreditTopUp]): `POST /v0/payments/top-ups` opens Stripe's page paying an
  * amount, which sends the person back to the app (`returnTo: mobile`, `happy://payments/…`); then [CardSetup.sync] once
  * they are back. The same [key] answers the same top-up and page.
  */
 object TopUp {
+    enum class State { Open, Paid, Ended }
+
+    /** A top-up as the server has it: [url] is Stripe's page paying it, null once it was paid or ended; [createdAt] the server's clock, 0 where it sent none. */
+    data class Opened(val id: String, val state: State, val createdAt: Long, val url: String?)
+
     /** Stripe's page for [amount]; null once that top-up was paid or ended. [PaymentsUnavailable] where the server takes no payments now. */
-    suspend fun start(client: AgentClient, amount: Money, key: String): String? {
+    suspend fun start(client: AgentClient, amount: Money, key: String): String? = open(client, amount, key).url
+
+    /** The top-up of [amount] under [key], opened by the first ask and answered as it is by the next. */
+    suspend fun open(client: AgentClient, amount: Money, key: String): Opened {
         val answer = try {
             client.decode<JsonObject>("POST", "/v0/payments/top-ups", buildJsonObject {
                 put("amount", buildJsonObject { put("minor", amount.minor); put("currency", amount.currency) })
@@ -134,8 +141,19 @@ object TopUp {
             if (e.status == 503 && e.code == "payments_unavailable") throw PaymentsUnavailable()
             throw e
         }
-        val url = answer.text("url") ?: return null
-        return url.takeIf { it.startsWith("https://") } ?: throw IllegalStateException("no Stripe address")
+        val url = answer.text("url")
+        if (url != null && !url.startsWith("https://")) throw IllegalStateException("no Stripe address")
+        val top = answer["topUp"] as? JsonObject
+        return Opened(
+            id = top?.text("id").orEmpty(),
+            state = when (top?.text("state")) {
+                "paid" -> State.Paid
+                "ended" -> State.Ended
+                else -> State.Open
+            },
+            createdAt = top?.long("createdAt") ?: 0,
+            url = url,
+        )
     }
 }
 

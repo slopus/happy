@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_credits.xml in ca: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="credits_spent">S’han esgotat els crèdits de Happy del teu equip. Afegeix crèdit per continuar.</string>
+    <string name="credits_spent_member">S’han esgotat els crèdits de Happy del teu equip. Demana a una persona titular del servidor que afegeixi crèdit.</string>
+    <string name="credits_added">S’ha afegit crèdit. Torna-ho a provar per continuar.</string>
+    <string name="credits_pending">Stripe encara no ha confirmat el pagament, així que encara no s’ha afegit crèdit. Aquesta pàgina avançarà sola quan ho confirmi.</string>
+    <string name="credits_payment_ended">El pagament no s’ha completat, així que no s’ha afegit crèdit. Pots tornar-ho a provar.</string>
+    <string name="credits_bonus">S’ha afegit la bonificació de %1$s per la targeta. Torna al xat i torna-ho a provar, o afegeix més crèdit.</string>
+</resources>

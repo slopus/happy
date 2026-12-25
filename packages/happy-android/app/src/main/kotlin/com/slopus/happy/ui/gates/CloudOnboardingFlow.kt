@@ -75,6 +75,7 @@ import com.slopus.happy.connection.HappyCloud
 import com.slopus.happy.onboarding.CloudOnboarding
 import com.slopus.happy.onboarding.OnboardingApi
 import com.slopus.happy.onboarding.NotificationConsent
+import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.onboarding.Event
 import com.slopus.happy.onboarding.OnboardingFlow
@@ -540,38 +541,60 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
 /** Add a card's Stripe page for [gateId] ([CardStep]), the walk's and the onboarding chat's ([ChatGatePage]). */
 @Composable
 internal fun rememberCardHost(session: AgentSession, driver: OnboardingDriver, gateId: String, bonus: Pair<Boolean, Promotion?>): CardHost {
+    val client = session.client
+    return rememberCardHost(client, rememberCheckout(driver, gateId, ConfigAction.PaymentMethodAdd) { CardSetup.sync(client) }, bonus)
+}
+
+/** Add a card's Stripe page, [checkout] saying when the card is there. */
+@Composable
+internal fun rememberCardHost(client: AgentClient, checkout: Checkout, bonus: Pair<Boolean, Promotion?>, control: com.slopus.happy.analytics.Control = com.slopus.happy.analytics.Control.GatePaymentMethodAdd): CardHost {
     val context = LocalContext.current
     val dark = HappyTheme.colors.dark
-    val client = session.client
-    val checkout = rememberCheckout(driver, gateId, ConfigAction.PaymentMethodAdd)
     val scope = rememberCoroutineScope()
     return CardHost(
         promotion = bonus.second,
         promotionRead = bonus.first,
         start = { checkout.start { CardSetup.start(client) } },
-        // Closes by itself once the gate is done ([StripePage]).
-        open = { url -> checkout.open { StripePage.open(context, url, dark, scope) { checkout.done { CardSetup.sync(client) } } } },
-        sync = { checkout.refresh { CardSetup.sync(client) } },
+        // Closes by itself once the card is there ([StripePage]).
+        open = { url -> checkout.open { StripePage.open(context, url, dark, scope, checkout::done) } },
+        sync = checkout::refresh,
+        control = control,
     )
 }
 
 /** Add credit's Stripe page for [gateId] ([CreditStep]), the walk's and the onboarding chat's. */
 @Composable
 internal fun rememberCreditHost(session: AgentSession, driver: OnboardingDriver, gateId: String, bonus: Pair<Boolean, Promotion?>): CreditHost {
-    val context = LocalContext.current
-    val dark = HappyTheme.colors.dark
     val client = session.client
-    val checkout = rememberCheckout(driver, gateId, ConfigAction.CreditPurchase)
-    val scope = rememberCoroutineScope()
+    val checkout = rememberCheckout(driver, gateId, ConfigAction.CreditPurchase) { CardSetup.sync(client) }
     // One per visit, so a repeated Add for the same amount answers the same top-up and page.
     val visit = rememberSaveable { java.util.UUID.randomUUID().toString() }
+    return rememberCreditHost(checkout, bonus, start = { amount -> TopUp.start(client, amount, "$visit-${amount.minor}") })
+}
+
+/** Add credit's Stripe page, which [start] answers for an amount; [checkout] says when it was paid. The rest as [CreditHost] has it. */
+@Composable
+internal fun rememberCreditHost(
+    checkout: Checkout,
+    bonus: Pair<Boolean, Promotion?>,
+    start: suspend (com.slopus.happy.agent.Money) -> String?,
+    control: com.slopus.happy.analytics.Control = com.slopus.happy.analytics.Control.GatePaymentBuy,
+    body: String? = null,
+    pending: Boolean = false,
+): CreditHost {
+    val context = LocalContext.current
+    val dark = HappyTheme.colors.dark
+    val scope = rememberCoroutineScope()
     return CreditHost(
         promotion = bonus.second,
         promotionRead = bonus.first,
-        start = { amount -> checkout.start { TopUp.start(client, amount, "$visit-${amount.minor}") } },
-        // Closes by itself once the gate is done ([StripePage]).
-        open = { url -> checkout.open { StripePage.open(context, url, dark, scope) { checkout.done { CardSetup.sync(client) } } } },
-        sync = { checkout.refresh { CardSetup.sync(client) } },
+        start = { amount -> checkout.start { start(amount) } },
+        // Closes by itself once it was paid ([StripePage]).
+        open = { url -> checkout.open { StripePage.open(context, url, dark, scope, checkout::done) } },
+        sync = checkout::refresh,
+        control = control,
+        body = body,
+        pending = pending,
     )
 }
 
@@ -1017,16 +1040,41 @@ internal fun shareLink(context: android.content.Context, link: String) {
 
 /** A payment event can finish the gate while the browser is still on top. */
 @Composable
-private fun rememberCheckout(driver: OnboardingDriver, id: String, action: ConfigAction): GateCheckout {
-    val checkout = remember(driver, id) { GateCheckout(driver, id, action) }
+private fun rememberCheckout(driver: OnboardingDriver, id: String, action: ConfigAction, sync: suspend () -> Unit): Checkout =
+    rememberCheckout(driver to id) {
+        Checkout(action, sync, check = driver::check) {
+            when (driver.flow.value.onboarding?.gate(id)?.status) {
+                OnboardingGate.Status.Done -> Checkout.Status.Done
+                OnboardingGate.Status.Open -> Checkout.Status.Open
+                else -> null
+            }
+        }
+    }
+
+/** [make]'s checkout for as long as [key] holds, its attempt ended as the step leaves. */
+@Composable
+internal fun rememberCheckout(key: Any, make: () -> Checkout): Checkout {
+    val checkout = remember(key) { make() }
     DisposableEffect(checkout) { onDispose { checkout.leave() } }
     return checkout
 }
 
-private class GateCheckout(private val driver: OnboardingDriver, private val id: String, private val action: ConfigAction) {
+/**
+ * One of Stripe's pages opened from a step, and how it ended for analytics.
+ * [sync] has the server ask Stripe, [check] reads what the step waits for,
+ * and [status] is that as last read; null where it can't be told.
+ */
+internal class Checkout(
+    private val action: ConfigAction,
+    private val sync: suspend () -> Unit,
+    private val check: suspend () -> Unit,
+    private val status: () -> Status?,
+) {
+    /** [Pending]: paid on Stripe's page, and the server hasn't heard. */
+    enum class Status { Done, Open, Pending }
+
     private var attempt: ConfigAttempt? = null
     private var opened = false
-    private val status get() = driver.flow.value.onboarding?.gate(id)?.status
 
     suspend fun <T> start(request: suspend () -> T): T {
         opened = false
@@ -1049,34 +1097,35 @@ private class GateCheckout(private val driver: OnboardingDriver, private val id:
         }
     }
 
-    suspend fun refresh(sync: suspend () -> Unit) {
+    suspend fun refresh() {
         // The page come back from: another may be opened before this ends.
         val attempt = attempt
         val opened = opened
         // A failed sync still allows the gate to confirm a webhook. It cannot confirm dismissal.
         val failure = runCatching { sync() }.exceptionOrNull()
         try {
-            driver.check()
+            check()
         } catch (error: Exception) {
             attempt?.failed(configError(error))
             throw error
         }
         when {
-            status == OnboardingGate.Status.Done -> attempt?.ok()
+            status() == Status.Done -> attempt?.ok()
+            status() == Status.Pending -> Unit
             failure != null -> attempt?.failed(configError(failure))
-            opened && status == OnboardingGate.Status.Open -> attempt?.cancelled()
+            opened && status() == Status.Open -> attempt?.cancelled()
             else -> attempt?.failed(ConfigError.InvalidResponse)
         }
     }
 
-    /** While Stripe's page shows: Stripe asked again and the gate read; true once it is done. */
-    suspend fun done(sync: suspend () -> Unit): Boolean {
+    /** While Stripe's page shows: Stripe asked again and the step read; true once it is done. */
+    suspend fun done(): Boolean {
         runCatching { sync() }
-        runCatching { driver.check() }
-        return status == OnboardingGate.Status.Done
+        runCatching { check() }
+        return status() == Status.Done
     }
 
     fun leave() {
-        if (status == OnboardingGate.Status.Done) attempt?.ok() else attempt?.cancelled()
+        if (status() == Status.Done) attempt?.ok() else attempt?.cancelled()
     }
 }

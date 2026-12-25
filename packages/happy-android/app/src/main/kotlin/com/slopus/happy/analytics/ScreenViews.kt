@@ -66,6 +66,7 @@ import com.slopus.happy.ui.conversation.ChiefOfStaffRoute
 import com.slopus.happy.ui.conversation.ConversationRoute
 import com.slopus.happy.ui.feed.AgentFeedRoute
 import com.slopus.happy.ui.gates.ChatGateRoute
+import com.slopus.happy.ui.gates.TopUpRoute
 import com.slopus.happy.ui.gates.CloudOnboardingRoute
 import com.slopus.happy.ui.machine.MachineRoute
 import com.slopus.happy.ui.messaging.ChannelSettingsRoute
@@ -273,6 +274,7 @@ internal object ScreenViews {
                 ChatStep.Profile -> Screen.SettingsProfile
                 else -> null
             }
+            destination.hasRoute<TopUpRoute>() -> Screen.CreditPurchase
             destination.hasRoute<UnlockAccountRoute>() -> Screen.UnlockAccount
             destination.hasRoute<DesktopMigrationRoute>() -> Screen.DesktopMigration
             else -> null

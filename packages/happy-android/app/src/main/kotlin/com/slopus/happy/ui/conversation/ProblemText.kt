@@ -42,6 +42,7 @@ fun Resources.failureText(reason: FailureReason): String = when (reason) {
     is FailureReason.SignInMissing -> getString(R.string.conversation_failure_signin_missing, reason.product, reason.command)
     is FailureReason.CannotAuthenticate -> getString(R.string.conversation_failure_cannot_authenticate, reason.provider)
     is FailureReason.UsageLimit -> getString(R.string.conversation_failure_usage_limit, reason.vendor)
+    FailureReason.CreditsSpent -> getString(R.string.credits_spent)
     is FailureReason.NoAccountAvailable -> getString(R.string.conversation_failure_no_account, reason.pool)
     is FailureReason.RateLimited -> getString(R.string.conversation_failure_rate_limited, reason.vendor)
     is FailureReason.ProviderUnavailable -> getString(R.string.conversation_failure_provider_unavailable, reason.vendor)

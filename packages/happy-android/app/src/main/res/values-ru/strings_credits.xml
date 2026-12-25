@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_credits.xml in ru: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="credits_spent">На балансе Happy вашей команды закончились средства. Пополните баланс, чтобы продолжить.</string>
+    <string name="credits_spent_member">На балансе Happy вашей команды закончились средства. Попросите владельца сервера пополнить баланс.</string>
+    <string name="credits_added">Баланс пополнен. Повторите попытку, чтобы продолжить.</string>
+    <string name="credits_pending">Stripe ещё не подтвердил платёж, поэтому баланс пока не пополнен. Страница продолжит сама, когда подтверждение придёт.</string>
+    <string name="credits_payment_ended">Платёж не прошёл, баланс не пополнен. Можно попробовать ещё раз.</string>
+    <string name="credits_bonus">Бонус %1$s за добавление карты зачислен. Вернитесь в чат и повторите попытку или пополните баланс ещё.</string>
+</resources>

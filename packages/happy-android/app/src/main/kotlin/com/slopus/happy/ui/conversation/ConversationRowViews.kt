@@ -24,6 +24,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
@@ -32,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -58,6 +61,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
+import com.slopus.happy.agent.Permission
+import com.slopus.happy.agent.ServerPermissions
 import com.slopus.happy.pipelines.PipelineRunNotice
 import com.slopus.happy.chat.ChatMessage
 import com.slopus.happy.chat.ChatRow
@@ -78,6 +83,7 @@ import com.slopus.happy.media.NotKept
 import com.slopus.happy.conversation.ConversationRow
 import com.slopus.happy.conversation.ConversationViewing
 import com.slopus.happy.conversation.Delivery
+import com.slopus.happy.conversation.FailureReason
 import com.slopus.happy.conversation.LiveText
 import com.slopus.happy.ui.chat.rememberTextReveal
 import com.slopus.happy.ui.components.RecomposeProbe
@@ -107,6 +113,8 @@ import com.slopus.happy.ui.chat.UserMessage
 import com.slopus.happy.ui.chat.peerBubblePalette
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
+import com.slopus.happy.ui.components.RoundButton
+import com.slopus.happy.ui.components.RoundButtonSize
 import com.slopus.happy.ui.components.onSeen
 import com.slopus.happy.ui.components.rememberThumbHash
 import com.slopus.happy.ui.layout.LocalWindowLayout
@@ -140,6 +148,7 @@ object ConversationRowTags {
     const val COLLABORATOR = "conversation.collaborator"
     const val FAILURE = "conversation.failure"
     const val FAILURE_RETRY = "conversation.failure.retry"
+    const val FAILURE_ADD_CREDIT = "conversation.failure.addCredit"
     const val FAILURE_DETAILS = "conversation.failure.details"
     const val FAILURE_COPY = "conversation.failure.copy"
     const val NOTICE = "conversation.notice"
@@ -176,10 +185,34 @@ object ConversationRowSpec {
     val icon = 16.dp
 }
 
+/** What a failure card offers where the team's Happy credits ran out ([FailureReason.CreditsSpent]). */
+class SpentCredits(
+    val access: Access,
+    /** When the server last added credit from this phone, by its own clock: a turn that failed before then only needs Retry. */
+    val addedAt: Long = 0,
+    /** Opens Add credit ([com.slopus.happy.ui.gates.TopUpRoute]). */
+    val onAdd: () -> Unit,
+) {
+    /** Whether the reader may pay for the team; [Unknown] until the server has said, and nobody is told they can't. */
+    enum class Access {
+        Allowed, Denied, Unknown;
+
+        companion object {
+            fun of(permissions: ServerPermissions): Access = when {
+                permissions.allows(Permission.PAYMENTS_MANAGE) -> Allowed
+                permissions == ServerPermissions.Unknown -> Unknown
+                else -> Denied
+            }
+        }
+    }
+}
+
 /** What the rows ask of the screen. */
 class ConversationRowActions(
     val legacy: MessageCallbacks,
     val onRetryFailure: (String) -> Unit,
+    /** What a card whose Happy credits ran out offers; null where nothing does but Retry. */
+    val credits: SpentCredits? = null,
     /** A failure card is on the screen, the conversation in front (`chat_failure_shown`). */
     val onFailureShown: (ConversationRow.Failure) -> Unit = {},
     /** A presented item's bytes. */
@@ -1350,9 +1383,22 @@ private fun FailureDetails(request: com.slopus.happy.conversation.FailureRequest
     }
 }
 
+/**
+ * A failed turn: what went wrong, and Retry while it can help. Where the
+ * team's Happy credits ran out, Add credit is its button (a 32 pill in a 48
+ * target) with Retry beside it for a reader who may pay; anyone else is told
+ * whom to ask. Once credit was added since, the card says so and Retry is
+ * its button.
+ */
 @Composable
 private fun FailureRow(row: ConversationRow.Failure, actions: ConversationRowActions, modifier: Modifier) {
     val colors = HappyTheme.colors
+    val credits = actions.credits?.takeIf { row.reason == FailureReason.CreditsSpent && !row.resolved }
+    val added = credits != null && row.createdAt < credits.addedAt
+    val retry = {
+        Analytics.record(AnalyticsEvent.ChatFailureActionClicked(FailureKind.of(row.kind), FailureAction.Retry))
+        actions.onRetryFailure(row.messageId)
+    }
     // Shown: at least half of the card in the window, its page resumed, no dialog over it. A card the list only laid out ahead isn't.
     Column(
         modifier
@@ -1366,26 +1412,44 @@ private fun FailureRow(row: ConversationRow.Failure, actions: ConversationRowAct
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(Ionicon.AlertCircleOutline, 18.dp, colors.textDestructive)
-            Text(failureText(row.reason), style = ConversationRowSpec.body, color = colors.textDestructive, modifier = Modifier.weight(1f))
+            Icon(if (added) Ionicon.CheckmarkCircleOutline else Ionicon.AlertCircleOutline, 18.dp, if (added) colors.text else colors.textDestructive)
+            val words = when {
+                added -> stringResource(R.string.credits_added)
+                credits?.access == SpentCredits.Access.Denied -> stringResource(R.string.credits_spent_member)
+                else -> failureText(row.reason)
+            }
+            Text(words, style = ConversationRowSpec.body, color = if (added) colors.text else colors.textDestructive, modifier = Modifier.weight(1f))
         }
         row.request?.let { FailureDetails(it) }
         when {
             row.resolved -> Text(stringResource(R.string.conversation_failure_resolved), style = ConversationRowSpec.label, color = colors.textSecondary)
-            row.retryable -> Text(
-                stringResource(R.string.common_retry),
-                style = ConversationRowSpec.label,
-                color = colors.textLink,
-                modifier = Modifier
-                    .testTag(ConversationRowTags.FAILURE_RETRY)
-                    .clickable(role = Role.Button) {
-                        Analytics.record(AnalyticsEvent.ChatFailureActionClicked(FailureKind.of(row.kind), FailureAction.Retry))
-                        actions.onRetryFailure(row.messageId)
-                    }
-                    .padding(vertical = 4.dp),
-            )
+            added -> CardButton(stringResource(R.string.common_retry), ConversationRowTags.FAILURE_RETRY, retry)
+            credits?.access == SpentCredits.Access.Allowed -> FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                CardButton(stringResource(R.string.cloud_chat_step_credit_primary), ConversationRowTags.FAILURE_ADD_CREDIT, credits.onAdd)
+                RetryLink(retry, Modifier.minimumInteractiveComponentSize())
+            }
+            row.retryable -> RetryLink(retry)
         }
     }
+}
+
+/** A failure card's main action: a small filled pill as wide as its words. */
+@Composable
+private fun CardButton(title: String, tag: String, onClick: () -> Unit) {
+    RoundButton(title, onClick, Modifier.minimumInteractiveComponentSize().width(IntrinsicSize.Max).testTag(tag), size = RoundButtonSize.Small)
+}
+
+@Composable
+private fun RetryLink(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Text(
+        stringResource(R.string.common_retry),
+        style = ConversationRowSpec.label,
+        color = HappyTheme.colors.textLink,
+        modifier = modifier
+            .testTag(ConversationRowTags.FAILURE_RETRY)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 4.dp),
+    )
 }
 
 /**

@@ -82,6 +82,8 @@ sealed interface FailureReason {
     /** "[provider] couldn't authenticate. Check its sign-in settings, then retry." */
     data class CannotAuthenticate(val provider: String) : FailureReason
     data class UsageLimit(val vendor: String) : FailureReason
+    /** The team's prepaid Happy credits ran out (a `usage_limit` with `creditsSpent`): adding credit lifts it. */
+    data object CreditsSpent : FailureReason
     data class NoAccountAvailable(val pool: String) : FailureReason
     data class RateLimited(val vendor: String) : FailureReason
     data class ProviderUnavailable(val vendor: String) : FailureReason
