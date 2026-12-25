@@ -18,8 +18,9 @@ import com.slopus.happy.sidebar.SidebarWidgetKind
  * its own (bots, tasks, channels and direct messages), in home's order; one it
  * has not placed yet is drawn on top of the recents until it has. [places] are
  * home's own pages the layout has no item for (Plugins), drawn above it where
- * home lists places; [projects] (Happy Agent's, and a Happy Cloud server's)
- * stay their own sections under the recents.
+ * home lists places; [projects] (Happy Agent's) stay their own section
+ * under the recents. A Happy Cloud server's project is a tab (`project:<id>`),
+ * listed as tasks are.
  */
 @Immutable
 data class HomeLayoutBlocks(
@@ -70,10 +71,10 @@ data class HomeLayoutBlocks(
                 if (row is AgentFeedRow.Section) {
                     section = row.section
                     open = null
-                    if (section == AgentFeedSection.Projects || section == AgentFeedSection.ServerProjects) projects += row
+                    if (section == AgentFeedSection.Projects) projects += row
                     continue
                 }
-                if (section == AgentFeedSection.Projects || section == AgentFeedSection.ServerProjects) {
+                if (section == AgentFeedSection.Projects) {
                     projects += row
                     continue
                 }
@@ -90,6 +91,7 @@ data class HomeLayoutBlocks(
                     is AgentFeedRow.OpenSpace -> start(SidebarItem.space(row.id), row, false)
                     is AgentFeedRow.Channel -> start(SidebarItem.channel(row.channelId), row, true)
                     is AgentFeedRow.DirectMessage -> start(SidebarItem.channel(row.channelId), row, true)
+                    is AgentFeedRow.ServerProject -> start(SidebarItem.project(row.id), row, true)
                     // A shared Space or automaton is its own entry (`space:`, `automaton:`), as iOS's.
                     is AgentFeedRow.Shared -> start(row.item.wire, row, true)
                     is AgentFeedRow.Conversation -> when {
