@@ -9,7 +9,7 @@ import Foundation
 ///
 /// What the layout has no item for stays where it was: the places above
 /// (the inbox, Plugins, the chats and vaults the person is in), the
-/// projects below, the server's (`ServerProject`) and Happy Agent's.
+/// projects below.
 public enum SidebarArrangementRows {
     /// The heading-less gap between two cards.
     static func gap(_ id: String) -> Row { Row(id: "arrangement:gap:\(id)", nodeId: "arrangement:gap:\(id)", kind: .separator, label: "") }
@@ -94,6 +94,8 @@ public enum SidebarArrangementRows {
         // A Space or an automaton shared with the person (`SidebarRows.sharedRow`).
         case "space": return row.targetId.map { "space:\($0)" }
         case "automaton": return row.targetId.map { "automaton:\($0)" }
+        // A server project's tab (`ServerProject`), not Happy Agent's.
+        case ServerProject.rowKind: return row.targetId.map { "project:\($0)" }
         case "feed": return "nav:activity"
         case "artifacts": return "nav:artifacts"
         case "automations": return "nav:automations"
@@ -111,9 +113,10 @@ public enum SidebarArrangementRows {
     }
 
     /// The items the server keeps in the recents on its own: bots, tasks,
-    /// channels and direct messages.
+    /// channels and direct messages; a server project's tab too, which
+    /// stands on top of them until the layout places it.
     public static func listed(_ item: String) -> Bool {
-        item.hasPrefix("bot:") || item.hasPrefix("task:") || item.hasPrefix("channel:")
+        item.hasPrefix("bot:") || item.hasPrefix("task:") || item.hasPrefix("channel:") || item.hasPrefix("project:")
     }
 
     /// Every row the layout can draw, by item: the row and what nests under
@@ -137,7 +140,7 @@ public enum SidebarArrangementRows {
             while end < rows.count, rows[end].depth > 0 { end += 1 }
             let block = Array(rows[index..<end])
             index = end
-            if row.id == "direct:projects" || row.id == ServerProject.headingId { reachedProjects = true }
+            if row.id == "direct:projects" { reachedProjects = true }
             if reachedProjects { entries.below += block; continue }
             if let item = item(row) {
                 guard entries.blocks[item] == nil else { continue }
@@ -240,7 +243,7 @@ public enum SidebarArrangementRows {
         }
         let added = shared.keys.sorted().filter { !drawn.contains($0) }.compactMap { key in shared[key].flatMap { entry(key, $0) } }
             .map { SidebarRows.sharedRow($0, users: users) }
-        let at = rows.firstIndex { $0.id == "direct:projects" || $0.id == ServerProject.headingId } ?? rows.count
+        let at = rows.firstIndex { $0.id == "direct:projects" } ?? rows.count
         rows.insert(contentsOf: added, at: at)
         for index in rows.indices where rows[index].depth == 0 && rows[index].share == nil {
             guard let key = item(rows[index]), let mark = shared[key], let share = entry(key, mark) else { continue }
@@ -254,7 +257,7 @@ public enum SidebarArrangementRows {
     /// `rows` without the places above the space's widgets: on the phone
     /// they are the drawer's.
     public static func withoutAbove(_ rows: [Row]) -> [Row] {
-        guard let start = rows.firstIndex(where: { $0.id == headingId || $0.arranged != nil || $0.id == "direct:projects" || $0.id == ServerProject.headingId }) else { return [] }
+        guard let start = rows.firstIndex(where: { $0.id == headingId || $0.arranged != nil || $0.id == "direct:projects" }) else { return [] }
         return Array(rows[start...])
     }
 
