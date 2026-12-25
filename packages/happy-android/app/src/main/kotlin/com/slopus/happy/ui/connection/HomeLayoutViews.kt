@@ -64,6 +64,13 @@ import androidx.compose.ui.zIndex
 import com.slopus.happy.R
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.sidebar.SidebarWidgetKind
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
+import com.slopus.happy.ui.components.Alert
+import com.slopus.happy.ui.components.AlertButton
+import com.slopus.happy.ui.components.HappyAlert
+import com.slopus.happy.ui.components.Prompt
+import com.slopus.happy.ui.components.PromptModal
 import com.slopus.happy.ui.components.HappyDropdownMenu
 import com.slopus.happy.ui.components.HappyMenuItem
 import com.slopus.happy.ui.components.HomeCardSpec
@@ -91,6 +98,7 @@ object HomeLayoutTags {
     fun dot(spaceId: String) = "homeLayout.dot.$spaceId"
     fun tile(key: String) = "homeLayout.tile.$key"
     fun half(key: String) = "homeLayout.half.$key"
+    fun folder(id: String) = "homeLayout.folder.$id"
     fun empty(widgetId: String) = "homeLayout.empty.$widgetId"
 }
 
@@ -272,6 +280,7 @@ private fun SpaceMenu(layout: HomeLayout, expanded: Boolean, onDismiss: () -> Un
         HappyMenuItem(stringResource(R.string.sidebar_layout_add_list), { onDismiss(); layout.store.addWidget(SidebarWidgetKind.List) }, leading = { Icon(Ionicon.ListOutline, 20.dp, colors.text) })
         HappyMenuItem(stringResource(R.string.sidebar_layout_add_icons), { onDismiss(); layout.store.addWidget(SidebarWidgetKind.Icons) }, leading = { Icon(Ionicon.AppsOutline, 20.dp, colors.text) })
         HappyMenuItem(stringResource(R.string.sidebar_layout_add_avatars), { onDismiss(); layout.store.addWidget(SidebarWidgetKind.Avatars) }, leading = { Icon(Ionicon.PersonCircleOutline, 20.dp, colors.text) })
+        if (layout.folders) HappyMenuItem(stringResource(R.string.sidebar_layout_new_folder), { onDismiss(); layout.naming = emptyList() }, leading = { Icon(Ionicon.FolderOutline, 20.dp, colors.text) })
         HappyMenuItem(
             stringResource(R.string.sidebar_layout_delete_space),
             { onDismiss(); layout.store.removeSpace(state.space.id) },
@@ -529,8 +538,108 @@ private fun EntryMark(row: AgentFeedRow) {
                 else PersonMark(first.id, first.photo, AgentHomeSpec.mark)
             }
             is AgentFeedRow.Shared -> SharedMark(row.item)
+            is AgentFeedRow.TabFolder -> FolderMark(row)
             else -> PlaceMark(row)
         }
+    }
+}
+
+/** A tab folder's mark: its first item's own picture where it has one, else the folder glyph, open or closed. */
+@Composable
+private fun FolderMark(row: AgentFeedRow.TabFolder) {
+    val mark = row.mark
+    if (mark != null && mark !is AgentFeedRow.TabFolder) EntryMark(mark)
+    else TileMark(if (row.expanded) Ionicon.FolderOpenOutline else Ionicon.FolderOutline, RowTile.Gray)
+}
+
+/**
+ * A tab folder in one of home's cards: its mark and name, how many items it
+ * holds while it is closed, and a chevron that turns down while it is open,
+ * its items under it a level in. A tap opens or closes it; a hold offers its
+ * menu ([HomeLayout.holdActions]). Lit while a carried entry would go in.
+ */
+@Composable
+internal fun TabFolderRow(row: AgentFeedRow.TabFolder, onToggle: () -> Unit, onHold: (() -> Unit)?, dropTarget: Boolean) {
+    val colors = HappyTheme.colors
+    val rtl = layoutRtl()
+    Row(
+        Modifier
+            .fillMaxSize()
+            .then(if (dropTarget) Modifier.background(colors.surfaceSelected) else Modifier)
+            .combinedClickable(role = Role.Button, onLongClick = onHold, onClick = onToggle)
+            .semantics {
+                if (row.expanded) collapse { onToggle(); true } else expand { onToggle(); true }
+            }
+            .testTag(HomeLayoutTags.folder(row.id))
+            .padding(start = AgentHomeSpec.markInset, end = AgentHomeSpec.paddingEnd),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(AgentHomeSpec.mark).testTag(AgentHomeTags.ROW_MARK)) { FolderMark(row) }
+        Text(
+            row.name,
+            style = AgentHomeSpec.title,
+            color = colors.text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = AgentHomeSpec.markGap).weight(1f).testTag(AgentHomeTags.ROW_TITLE),
+        )
+        if (!row.expanded && row.count > 0) {
+            Text(row.count.toString(), style = AgentHomeSpec.title, color = colors.textSecondary, maxLines = 1, modifier = Modifier.padding(start = AgentHomeSpec.markGap))
+        }
+        Icon(
+            Ionicon.ChevronForward, 16.dp, colors.textSecondary,
+            modifier = Modifier
+                .padding(start = 8.dp)
+                .graphicsLayer {
+                    rotationZ = if (row.expanded) 90f else 0f
+                    scaleX = if (rtl && !row.expanded) -1f else 1f
+                },
+        )
+    }
+}
+
+/**
+ * The asks a folder needs on home: which folder an entry goes into (each
+ * folder standing in the space, in the order drawn, then New folder), a new
+ * folder's name, and a folder's new name.
+ */
+@Composable
+internal fun FolderDialogs(layout: HomeLayout) {
+    val defaultName = stringResource(R.string.sidebar_layout_folder_default)
+    layout.picking?.let { key ->
+        val byKey = layout.state.shownFolders.associateBy { it.key }
+        val folders = layout.base.flatMap { it.keys }.mapNotNull { byKey[it] }.filter { key !in it.items }
+        HappyAlert(
+            Alert(
+                title = stringResource(R.string.sidebar_layout_add_to_folder),
+                buttons = folders.map { folder ->
+                    AlertButton(folder.name) { if (layout.store.moveIntoFolder(folder.id, key)) layout.store.setExpanded(folder.id, true) }
+                } + AlertButton(stringResource(R.string.sidebar_layout_new_folder)) { layout.naming = listOf(key) } +
+                    AlertButton(stringResource(R.string.common_cancel)),
+            ),
+        ) { layout.picking = null }
+    }
+    layout.naming?.let { items ->
+        PromptModal(
+            Prompt(
+                title = stringResource(R.string.sidebar_layout_new_folder),
+                placeholder = stringResource(R.string.sidebar_layout_folder_name),
+                defaultValue = defaultName,
+                allowBlank = false,
+                onResult = { name -> if (name != null) layout.store.createFolder(name.ifBlank { defaultName }, items) },
+            ),
+        ) { layout.naming = null }
+    }
+    layout.renaming?.let { folder ->
+        PromptModal(
+            Prompt(
+                title = stringResource(R.string.sidebar_layout_rename_folder),
+                placeholder = stringResource(R.string.sidebar_layout_folder_name),
+                defaultValue = folder.name,
+                allowBlank = false,
+                onResult = { name -> if (name != null) layout.store.renameFolder(folder.id, name) },
+            ),
+        ) { layout.renaming = null }
     }
 }
 
@@ -633,6 +742,7 @@ private fun tileLabel(row: AgentFeedRow): String = when (row) {
     AgentFeedRow.Plugins -> stringResource(R.string.plugins_title)
     is AgentFeedRow.Feed -> stringResource(R.string.feed_title)
     is AgentFeedRow.Inbox -> stringResource(R.string.tabs_inbox)
+    is AgentFeedRow.TabFolder -> row.name
     else -> ""
 }
 

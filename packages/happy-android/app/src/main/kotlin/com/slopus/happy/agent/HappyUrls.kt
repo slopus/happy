@@ -12,7 +12,8 @@ import java.nio.charset.CodingErrorAction
  * on what a link names: `happy://artifacts/<id>?version=2`,
  * `happy://workspaces/<w>/services/<s>`, `happy://agents/<a>/files/<path>#L3-L9`,
  * `happy://settings/providers`, `happy://channels/<c>`, `happy://agents/<a>/messages/<m>`, a vault's
- * file `happy://surfaces/<s>/files/<path>` and the API's `happy-file://agents/<a>/<path>`.
+ * file `happy://surfaces/<s>/files/<path>`, a sidebar's tab folder `happy://folders/<f>` and the API's
+ * `happy-file://agents/<a>/<path>`.
  *
  * External links (edge SSO contract §7) are locked to one installation:
  * `happy://<instanceId>/<remainder>`, the remainder exactly an internal
@@ -56,6 +57,13 @@ sealed interface HappyLink {
 
     /** A Space opens its published version unless the link explicitly asks for the draft. */
     data class Space(val id: String, val preview: Boolean = false) : HappyLink
+
+    /**
+     * A tab folder of the new sidebar (happy-cluster docs/sidebar-layout.md,
+     * "Folders"): its unguessable ID is all it takes to add it to one's own
+     * sidebar. Opening one puts it in the space shown, open.
+     */
+    data class Folder(val id: String) : HappyLink
 
     /**
      * A Happy Messaging channel or DM a push or a share names. A URL never
@@ -115,11 +123,14 @@ object HappyUrls {
     private const val LINES = "#L($VERSION)(?:-L($VERSION))?"
     private const val ENCODED_PATH = "[A-Za-z0-9\\-._~!$&'*+,;=:@%/]+"
     private val ID_PATTERN = Regex(ID)
+    /** A tab folder's ID, as the server makes one: a lowercase letter, then lowercase letters and digits. */
+    private const val FOLDER_ID = "[a-z][a-z0-9]{1,95}"
     private val INSTANCE_ID = Regex("[a-z][a-z0-9]{23}")
 
     // matchEntire throughout: Java's `$` would also match before a final line break, JavaScript's doesn't.
     private val ENTITY = Regex("happy://(artifacts|agents|workspaces|projects|surfaces|users|channels)/($ID)(?:\\?version=($VERSION))?")
     private val SPACE = Regex("""happy://spaces/([a-z][a-z0-9]{23})(\?preview=true)?""")
+    private val FOLDER = Regex("happy://folders/($FOLDER_ID)")
     private val SERVICE = Regex("happy://workspaces/($ID)/services/($ID)")
     private val FILE = Regex("happy://(agents|workspaces)/($ID)/files/($ENCODED_PATH)(?:$LINES)?")
     private val HAPPY_FILE = Regex("happy-file://(agents|workspaces)/($ID)/($ENCODED_PATH)(?:$LINES)?")
@@ -129,7 +140,7 @@ object HappyUrls {
     private val EXTERNAL = Regex("happy://([a-z][a-z0-9]{23})/(.+)")
 
     /** A host that is this grammar's, well-formed or not: the entity hosts, or anything shaped like an instance id. */
-    private val OWNED = Regex("happy://(artifacts|spaces|agents|channels|workspaces|projects|services|surfaces|users|settings|[a-z][a-z0-9]{23})(?:[/?#].*)?", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val OWNED = Regex("happy://(artifacts|spaces|folders|agents|channels|workspaces|projects|services|surfaces|users|settings|[a-z][a-z0-9]{23})(?:[/?#].*)?", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
 
     /** Whether [instanceId] is an installation's id as health reports it. */
     fun isInstanceId(instanceId: String): Boolean = INSTANCE_ID.matches(instanceId)
@@ -153,6 +164,7 @@ object HappyUrls {
 
     private fun parseInternal(url: String): HappyLink? {
         SPACE.matchEntire(url)?.let { return HappyLink.Space(it.groupValues[1], it.groups[2] != null) }
+        FOLDER.matchEntire(url)?.let { return HappyLink.Folder(it.groupValues[1]) }
         SETTINGS.matchEntire(url)?.let { settings ->
             val (page, query) = settings.groupValues[1].split('?', limit = 2).let { it[0] to it.getOrNull(1) }
             if (page !in SETTINGS_PAGES) return null
@@ -205,6 +217,10 @@ object HappyUrls {
             is HappyLink.Space -> {
                 require(com.slopus.happy.spaces.Space.validId(link.id))
                 "happy://spaces/${link.id}" + if (link.preview) "?preview=true" else ""
+            }
+            is HappyLink.Folder -> {
+                require(FOLDER.matches("happy://folders/${link.id}")) { "The folder link is invalid." }
+                "happy://folders/${link.id}"
             }
             is HappyLink.File -> file(link, fileScheme = false)
             is HappyLink.SurfaceFile -> {

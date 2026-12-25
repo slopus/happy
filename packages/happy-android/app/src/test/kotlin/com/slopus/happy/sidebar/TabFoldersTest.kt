@@ -1,0 +1,281 @@
+package com.slopus.happy.sidebar
+
+import com.slopus.happy.agent.AgentFeed
+import com.slopus.happy.agent.AgentFeedRow
+import com.slopus.happy.agent.AgentFeedSection
+import com.slopus.happy.agent.ConversationKind
+import com.slopus.happy.agent.HappyLink
+import com.slopus.happy.agent.HappyShareLinks
+import com.slopus.happy.agent.HappyUrls
+import com.slopus.happy.ui.connection.AgentHomeItem
+import com.slopus.happy.ui.connection.HomeLayoutBlocks
+import com.slopus.happy.ui.connection.homeLayoutFolderDrop
+import com.slopus.happy.ui.connection.homeLayoutItems
+import com.slopus.happy.ui.connection.homeLayoutSections
+import com.slopus.happy.ui.connection.inFolder
+import com.slopus.happy.ui.connection.moved
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Tab folders (happy-cluster docs/sidebar-layout.md, "Folders"): read, laid over, sent, drawn and linked. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class TabFoldersTest {
+    private val launch = SidebarFolder("f1", "Launch", listOf("task:2", "channel:c"))
+
+    private fun layout(
+        widgets: List<SidebarWidget> = listOf(
+            SidebarWidget("w1", SidebarWidgetKind.List, listOf("nav:activity", "folder:f1")),
+            SidebarWidget("w2", SidebarWidgetKind.Icons, listOf("bot:b")),
+        ),
+        recents: List<String> = listOf("task:1", "bot:a", "task:3"),
+        folders: List<SidebarFolder> = listOf(launch),
+        splits: List<SidebarSplit> = emptyList(),
+    ) = SidebarLayout(listOf(SidebarSpace("s1", "Home", widgets, recents, splits = splits)), 5, folders)
+
+    private val SidebarLayout.home get() = spaces[0]
+    private fun SidebarLayout.folder(id: String) = folders.first { it.id == id }
+
+    @Test fun readsFoldersAndLeavesOutAnEntryWhoseFolderIsNotListed() {
+        val wire = Json.parseToJsonElement(
+            """
+            {"spaces":[{"id":"s1","name":"Home","orderKey":"a","widgets":[{"id":"w1","kind":"list","orderKey":"a"}]}],
+             "entries":[
+               {"spaceId":"s1","item":"folder:f1","widgetId":"w1","orderKey":"a"},
+               {"spaceId":"s1","item":"folder:gone","widgetId":null,"orderKey":"a"},
+               {"spaceId":"s1","item":"task:1","widgetId":null,"orderKey":"b"}],
+             "folders":[{"id":"f1","name":"Launch","items":["task:2","nav:settings","split:x","channel:c"],"createdBy":"u1","revision":3,"shared":true}],
+             "revision":9}
+            """,
+        )
+        val read = SidebarLayout.parse(wire)!!
+        assertEquals(listOf("folder:f1"), read.home.widgets[0].items)
+        assertEquals(listOf("task:1"), read.home.recents)
+        // What the app can't name, and a split, are left out of it.
+        assertEquals(listOf(SidebarFolder("f1", "Launch", listOf("task:2", "channel:c"), "u1", 3, shared = true)), read.folders)
+        assertEquals(launch.copy(createdBy = "u1", revision = 3, shared = true), read.folderOf(read.home, "channel:c"))
+    }
+
+    @Test fun aFolderStandsInAListOrTheRecentsNeverAmongIconsOrAvatars() {
+        assertFalse(SidebarWidget("w", SidebarWidgetKind.Icons, emptyList()).admits("folder:f1"))
+        assertFalse(SidebarWidget("w", SidebarWidgetKind.Avatars, emptyList()).admits("folder:f1"))
+        assertTrue(SidebarWidget("w", SidebarWidgetKind.List, emptyList()).admits("folder:f1"))
+        val start = layout()
+        assertSame(start, start.apply(SidebarOp.MoveItem("s1", "folder:f1", "w2", null, placed = true)))
+        val unpinned = start.apply(SidebarOp.MoveItem("s1", "folder:f1", null, null, placed = true))
+        assertEquals(listOf("folder:f1", "task:1", "bot:a", "task:3"), unpinned.home.recents)
+        assertEquals(listOf("nav:activity"), unpinned.home.widgets[0].items)
+    }
+
+    @Test fun aNewFolderStandsWhereItsFirstItemStoodAndItsItemsLeaveTheirPlaces() {
+        val made = layout().apply(SidebarOp.CreateFolder("s1", "f2", "Ideas", listOf("bot:a", "task:3", "channel:c")))
+        assertEquals(listOf("task:1", "folder:f2"), made.home.recents)
+        assertEquals(listOf("bot:a", "task:3", "channel:c"), made.folder("f2").items)
+        // An item in another folder here leaves it.
+        assertEquals(listOf("task:2"), made.folder("f1").items)
+        // The first among icons: on top of the recents; none at all, too.
+        assertEquals("folder:f3", layout().apply(SidebarOp.CreateFolder("s1", "f3", "Bots", listOf("bot:b"))).home.recents.first())
+        assertEquals("folder:f4", layout().apply(SidebarOp.CreateFolder("s1", "f4", "Empty")).home.recents.first())
+        // A split's half: the folder takes the split's place, the other half right after it.
+        val split = layout(recents = listOf("task:1", "split:x"), splits = listOf(SidebarSplit("x", "bot:a", "task:3")))
+            .apply(SidebarOp.CreateFolder("s1", "f5", "F", listOf("bot:a")))
+        assertEquals(listOf("task:1", "folder:f5", "task:3"), split.home.recents)
+        assertTrue(split.home.splits.isEmpty())
+        // No folder or split goes in.
+        val start = layout()
+        assertSame(start, start.apply(SidebarOp.CreateFolder("s1", "f6", "F", listOf("folder:f1"))))
+    }
+
+    @Test fun itemsMoveInReorderAndLeaveForEveryone() {
+        val start = layout()
+        // From the recents, last; reordered within; out by a move in the space, which places it.
+        val moved = start.apply(SidebarOp.MoveFolderItem("s1", "f1", "bot:a"))
+        assertEquals(listOf("task:2", "channel:c", "bot:a"), moved.folder("f1").items)
+        assertEquals(listOf("task:1", "task:3"), moved.home.recents)
+        assertSame(moved, moved.apply(SidebarOp.MoveFolderItem("s1", "f1", "bot:a")))
+        val reordered = moved.apply(SidebarOp.MoveFolderItem("s1", "f1", "bot:a", null, placed = true))
+        assertEquals(listOf("bot:a", "task:2", "channel:c"), reordered.folder("f1").items)
+        assertSame(reordered, reordered.apply(SidebarOp.MoveFolderItem("s1", "f1", "bot:a", "nope", placed = true)))
+        val out = reordered.apply(SidebarOp.MoveItem("s1", "channel:c", null, "task:1", placed = true))
+        assertEquals(listOf("bot:a", "task:2"), out.folder("f1").items)
+        assertEquals(listOf("task:1", "channel:c", "task:3"), out.home.recents)
+        // Taken out with items/remove it stands right after the folder; removed from the sidebar, it is hidden.
+        val removed = start.apply(SidebarOp.RemoveFolderItem("s1", "f1", "task:2"))
+        assertEquals(listOf("nav:activity", "folder:f1", "task:2"), removed.home.widgets[0].items)
+        val hidden = start.apply(SidebarOp.RemoveItem("s1", "task:2"))
+        assertEquals(listOf("channel:c"), hidden.folder("f1").items)
+        assertEquals(listOf("task:2"), hidden.home.hidden)
+        // Opening an item in a folder standing here places it nowhere else.
+        assertSame(start, start.apply(SidebarOp.OpenItem("s1", "task:2")))
+    }
+
+    @Test fun ungroupingPutsItsItemsInItsPlaceAndRenamingRenames() {
+        val start = layout()
+        val ungrouped = start.apply(SidebarOp.DeleteFolder("s1", "f1"))
+        assertEquals(listOf("nav:activity", "task:2", "channel:c"), ungrouped.home.widgets[0].items)
+        assertTrue(ungrouped.folders.isEmpty())
+        assertEquals("Ship", start.apply(SidebarOp.RenameFolder("s1", "f1", "Ship")).folder("f1").name)
+        // Removed from the sidebar, it is hidden here and kept; opened from its link, it is back on top.
+        val gone = start.apply(SidebarOp.RemoveItem("s1", "folder:f1"))
+        assertEquals(listOf("folder:f1"), gone.home.hidden)
+        assertEquals("folder:f1", gone.apply(SidebarOp.OpenItem("s1", "folder:f1")).home.recents.first())
+    }
+
+    @Test fun requestsSayWhatChangesAndNameWhatTheServerNamed() {
+        val named = mapOf("local-f" to "f9")
+        fun request(op: SidebarOp) = op.request("m1") { named[it] ?: it }
+        val create = request(SidebarOp.CreateFolder("s1", "local-f", "Ideas", listOf("bot:a")))
+        assertEquals("POST" to "/v0/sidebar/folders", create.method to create.path)
+        assertEquals(JsonArray(listOf(JsonPrimitive("bot:a"))), create.body["items"])
+        assertEquals("PATCH" to "/v0/sidebar/folders/f9", request(SidebarOp.RenameFolder("s1", "local-f", "X")).let { it.method to it.path })
+        val move = request(SidebarOp.MoveFolderItem("s1", "local-f", "bot:a", null, placed = true))
+        assertEquals("/v0/sidebar/folders/f9/items/move", move.path)
+        assertEquals(JsonNull, move.body["afterItem"])
+        assertEquals(JsonPrimitive("s1"), move.body["spaceId"])
+        assertFalse(request(SidebarOp.MoveFolderItem("s1", "f1", "bot:a")).body.containsKey("afterItem"))
+        assertEquals("/v0/sidebar/folders/f1/items/remove", request(SidebarOp.RemoveFolderItem("s1", "f1", "bot:a")).path)
+        assertEquals("DELETE" to "/v0/sidebar/folders/f9", request(SidebarOp.DeleteFolder("s1", "local-f")).let { it.method to it.path })
+        assertEquals(JsonPrimitive("folder:f9"), request(SidebarOp.MoveItem("s1", "folder:local-f", null)).body["item"])
+        assertTrue(SidebarOp.MoveItem("s1", "folder:local-f", null).unnamed)
+        assertTrue(SidebarOp.DeleteFolder("s1", "local-f").unnamed)
+        assertEquals(SidebarOp.DeleteFolder("s1", "f9"), SidebarOp.DeleteFolder("s1", "local-f").renamed { named[it] ?: it })
+    }
+
+    private val feed = AgentFeed(
+        loaded = true,
+        rows = listOf(
+            AgentFeedRow.Section(AgentFeedSection.Places),
+            AgentFeedRow.Inbox(0),
+            AgentFeedRow.Section(AgentFeedSection.Channels),
+            AgentFeedRow.Channel("c", "general"),
+            AgentFeedRow.Section(AgentFeedSection.Bots),
+            AgentFeedRow.Conversation("a-a", "Ada", ConversationKind.Bot, 0, botId = "a", picture = "/v0/bots/a/avatar"),
+            AgentFeedRow.Conversation("a-b", "Bea", ConversationKind.Bot, 0, botId = "b"),
+            AgentFeedRow.Section(AgentFeedSection.Tasks),
+            AgentFeedRow.Conversation("a-1", "One", ConversationKind.Task, 0, taskId = "1"),
+            AgentFeedRow.Conversation("a-2", "Two", ConversationKind.Task, 0, taskId = "2"),
+            AgentFeedRow.Conversation("a-3", "Three", ConversationKind.Task, 0, taskId = "3"),
+        ),
+    )
+
+    @Test fun anOpenFolderDrawsItsItemsUnderItALevelInAndTheyStandNowhereElse() {
+        val start = layout()
+        val folders = start.foldersIn(start.home)
+        val closed = homeLayoutSections(start.home, HomeLayoutBlocks.of(feed).withFolders(folders, emptySet()), folders)
+        assertEquals(listOf("nav:activity", "folder:f1"), closed[0].keys)
+        // Listed on its own, an item in the folder is not drawn in the recents.
+        assertEquals(listOf("task:1", "bot:a", "task:3"), closed[2].keys)
+        val blocks = HomeLayoutBlocks.of(feed).withFolders(folders, setOf("f1"))
+        val open = homeLayoutSections(start.home, blocks, folders, setOf("f1"))
+        assertEquals(listOf("nav:activity", "folder:f1", "task:2", "channel:c"), open[0].keys)
+        assertEquals(mapOf("task:2" to "folder:f1", "channel:c" to "folder:f1"), open[0].nested)
+        val rows = homeLayoutItems(open, blocks, places = false).filterIsInstance<AgentHomeItem.Row>()
+        assertEquals(listOf(false, false, true, true), rows.take(4).map { it.nested })
+        val row = blocks.blocks.getValue("folder:f1").single() as AgentFeedRow.TabFolder
+        assertEquals(AgentFeedRow.TabFolder("f1", "Launch", null, expanded = true, count = 2), row)
+        // Its mark is its first item's own picture: a bot's avatar, not a task's placeholder.
+        val pictured = HomeLayoutBlocks.of(feed).withFolders(listOf(launch.copy(items = listOf("bot:a", "task:2"))), emptySet())
+        assertEquals("a-a", ((pictured.blocks.getValue("folder:f1").single() as AgentFeedRow.TabFolder).mark as AgentFeedRow.Conversation).agentId)
+    }
+
+    @Test fun aCarriedEntryLandsInAFolderWhereItIsDroppedAmongItsItems() {
+        val start = layout()
+        val folders = start.foldersIn(start.home)
+        val blocks = HomeLayoutBlocks.of(feed).withFolders(folders, setOf("f1"))
+        val open = homeLayoutSections(start.home, blocks, folders, setOf("f1"))
+        // Between its items: in, after the one above.
+        val between = open.moved("bot:a", "w1", 3)
+        assertEquals("f1" to "task:2", homeLayoutFolderDrop(between, "bot:a"))
+        // Right under the folder's row: first.
+        assertEquals("f1" to null, homeLayoutFolderDrop(open.moved("bot:a", "w1", 2), "bot:a"))
+        // After its last item: outside, unless it came from inside.
+        assertNull(homeLayoutFolderDrop(open.moved("bot:a", "w1", 4), "bot:a"))
+        assertEquals("f1" to "channel:c", homeLayoutFolderDrop(open.moved("task:2", "w1", 3, wasIn = "folder:f1"), "task:2"))
+        // Dropped on the row: into it.
+        assertEquals("folder:f1", open.moved("bot:a", "w1", 4, into = "folder:f1")[0].nested["bot:a"])
+        // A split or a folder goes into none.
+        assertTrue(open.moved("folder:zz", "w1", 3).inFolder("folder:zz"))
+        assertNull(homeLayoutFolderDrop(open.moved("folder:zz", "w1", 3), "folder:zz"))
+    }
+
+    @Test fun folderLinksParseAndShareAsTheirInstanceLink() {
+        val id = "fabcdefghijklmnopqrstuvwxyz01234"
+        assertEquals(HappyLink.Folder(id), HappyUrls.parse("happy://folders/$id")?.link)
+        assertEquals("happy://folders/$id", HappyUrls.format(HappyLink.Folder(id)))
+        assertNull(HappyUrls.parse("happy://folders/Not_A_Folder"))
+        assertTrue(HappyUrls.owns("happy://folders/"))
+        val instance = "a23456789012345678901234"
+        val share = HappyShareLinks.format(HappyLink.Folder(id), instance)
+        assertEquals("https://link.happy.page/#1/$instance/folders/$id", share)
+        val target = HappyShareLinks.parse(share!!)!!
+        assertEquals("happy://$instance/folders/$id", target.url)
+        assertEquals(HappyLink.Folder(id), HappyUrls.parse(target.url)?.link)
+    }
+
+    // The store over the server in memory.
+
+    private fun TestScope.settle() {
+        advanceTimeBy(10_000)
+        runCurrent()
+    }
+
+    private class Rig(scope: TestScope) {
+        val server = SidebarFixtureServer(listOf("bot:a", "task:1", "task:2", "task:3"))
+        var ids = 0
+        val store = SidebarLayoutStore(server::call, server.events, scope.backgroundScope, newId = { "id${++ids}" }, retryAfter = 100)
+        val following = scope.backgroundScope.launch { store.follow() }
+    }
+
+    @Test fun aFolderMadeHereShowsAtOnceOpenAndFollowsWhatTheServerNamedIt() = runTest {
+        val rig = Rig(this)
+        runCurrent()
+        rig.server.latency = 500
+        val local = rig.store.createFolder("Ideas", listOf("task:1", "task:2"))!!
+        assertTrue(local.startsWith(SidebarOp.LOCAL))
+        assertTrue(rig.store.moveIntoFolder(local, "bot:a", "task:1", placed = true))
+        val shown = rig.store.state.value
+        assertEquals(listOf("task:1", "bot:a", "task:2"), shown.shownFolders.single().items)
+        assertEquals(setOf(local), shown.expanded)
+        settle()
+        val held = rig.server.held
+        val folder = held.folders.single()
+        assertEquals(listOf("task:1", "bot:a", "task:2"), folder.items)
+        assertEquals(listOf(folder.key, "task:3"), held.spaces[0].recents)
+        assertEquals("/v0/sidebar/folders/${folder.id}/items/move", rig.server.asked.last().second)
+        assertEquals(setOf(folder.id), rig.store.state.value.expanded)
+        // Ungrouped, its items take its place for everyone.
+        rig.store.ungroup(folder.id)
+        settle()
+        assertEquals(listOf("task:1", "bot:a", "task:2", "task:3"), rig.server.held.spaces[0].recents)
+        assertTrue(rig.store.state.value.folders.isEmpty())
+    }
+
+    @Test fun aFolderLinkJoinsTheSpaceShownOnTopOfItsRecents() = runTest {
+        val rig = Rig(this)
+        rig.server.seed(
+            listOf(SidebarSpace("home", "Home", listOf(SidebarWidget("w", SidebarWidgetKind.List, emptyList())), listOf("task:3"), hidden = listOf("folder:f1"))),
+            listOf(SidebarFolder("f1", "Shared", listOf("task:1", "task:2"))),
+        )
+        // Opened before anything was read, it waits for the read.
+        rig.store.openFolder("f1")
+        settle()
+        val state = rig.store.state.value
+        assertEquals(listOf("folder:f1", "task:3", "bot:a"), state.space.recents)
+        assertEquals(listOf("task:1", "task:2"), state.shownFolders.single().items)
+        assertTrue("f1" in state.expanded)
+        assertEquals("/v0/sidebar/entries/open", rig.server.asked.last().second)
+    }
+}

@@ -28,4 +28,12 @@
     <string name="sidebar_layout_remove_avatars">Remove large bot avatars</string>
     <string name="sidebar_layout_empty_avatars">Drag a bot here to pin it as a large avatar</string>
     <string name="sidebar_layout_separate_tabs">Separate tabs</string>
+    <string name="sidebar_layout_add_to_folder">Add to folder</string>
+    <string name="sidebar_layout_remove_from_folder">Remove from folder</string>
+    <string name="sidebar_layout_rename_folder">Rename folder</string>
+    <string name="sidebar_layout_copy_link">Copy link</string>
+    <string name="sidebar_layout_ungroup">Ungroup</string>
+    <string name="sidebar_layout_new_folder">New folder</string>
+    <string name="sidebar_layout_folder_default">Folder</string>
+    <string name="sidebar_layout_folder_name">Folder name</string>
 </resources>

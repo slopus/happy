@@ -35,4 +35,5 @@
     </plurals>
     <string name="share_sheet_share_file">Condividi file</string>
     <string name="share_sheet_title">Condividi %1$s</string>
+    <string name="share_kind_folder">Cartella</string>
 </resources>

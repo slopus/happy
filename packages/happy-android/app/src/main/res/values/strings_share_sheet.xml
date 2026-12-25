@@ -34,4 +34,5 @@
     </plurals>
     <string name="share_sheet_share_file">Share file</string>
     <string name="share_sheet_title">Share %1$s</string>
+    <string name="share_kind_folder">Folder</string>
 </resources>

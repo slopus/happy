@@ -36,4 +36,5 @@
     </plurals>
     <string name="share_sheet_share_file">Udostępnij plik</string>
     <string name="share_sheet_title">Udostępnij %1$s</string>
+    <string name="share_kind_folder">Folder</string>
 </resources>

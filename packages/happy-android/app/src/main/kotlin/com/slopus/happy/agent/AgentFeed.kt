@@ -72,6 +72,17 @@ sealed interface AgentFeedRow {
         val halves: List<AgentFeedRow> get() = listOf(leading, trailing)
     }
 
+    /**
+     * A tab folder in the new sidebar (`folder:<id>`): one row of its own,
+     * its name beside [mark] (its first item's row, where that has a picture
+     * of its own; else the folder glyph), [expanded] showing its items under
+     * it, a level in. [count] is how many of its items the person sees. Home
+     * lists none on its own.
+     */
+    data class TabFolder(val id: String, val name: String, val mark: AgentFeedRow? = null, val expanded: Boolean = false, val count: Int = 0) : AgentFeedRow {
+        override val key get() = "tabfolder-$id"
+    }
+
     /** The person's inbox (§12), first among home's places: how many of its entries are unread. */
     data class Inbox(val unread: Int) : AgentFeedRow {
         override val key get() = "inbox"

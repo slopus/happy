@@ -103,6 +103,9 @@ class HappyLinks internal constructor(
         if (parsed.link is HappyLink.Space && !parsed.locked) {
             return graph.agentSessions.session(connectionId)?.spacesAvailable?.value == true
         }
+        if (parsed.link is HappyLink.Folder && !parsed.locked) {
+            return graph.agentSessions.session(connectionId)?.sidebarFoldersAvailable?.value == true
+        }
         val settings = parsed.link as? HappyLink.Settings ?: return true
         val accounts = graph.agentConnections.accounts.value
         val id = when {
@@ -139,6 +142,12 @@ class HappyLinks internal constructor(
     private fun go(connectionId: String, link: HappyLink) {
         if (link is HappyLink.Space && graph.agentSessions.session(connectionId)?.spacesAvailable?.value != true) return
         if (link is HappyLink.Settings) return nav.openSettingsLink(graph, connectionId, link.page, openWeb, link.query)
+        // A folder joins the space shown on home, open there.
+        if (link is HappyLink.Folder) {
+            val session = graph.agentSessions.session(connectionId) ?: return
+            if (!session.sidebarFoldersAvailable.value) return
+            session.sidebarLayout.openFolder(link.id)
+        }
         // A channel or DM is shared by its Surface link: one the person is in opens as the channel, any other Surface as ever.
         if (link is HappyLink.Reference && link.kind == HappyReferenceKind.Surface) {
             val session = graph.agentSessions.session(connectionId)
@@ -224,6 +233,8 @@ fun NavHostController.openHappyLink(connectionId: String, link: HappyLink) {
         // Settings need the app's graph: HappyLinks opens them (openSettingsLink).
         is HappyLink.Settings -> Unit
         is HappyLink.Space -> openSpace(com.slopus.happy.ui.spaces.SpaceRoute(connectionId, link.id, link.preview))
+        // HappyLinks puts it in the sidebar; home shows it.
+        is HappyLink.Folder -> popBackStack(HomeRoute, inclusive = false)
         is HappyLink.Channel -> openChannel(connectionId, link.channelId)
         is HappyLink.Message -> openMessage(connectionId, link)
         is HappyLink.SurfaceFile -> navigate(com.slopus.happy.ui.vaults.VaultPathRoute(connectionId, link.surfaceId, link.path))

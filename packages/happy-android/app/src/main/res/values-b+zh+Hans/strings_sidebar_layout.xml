@@ -24,4 +24,12 @@
     <string name="sidebar_layout_remove_avatars">移除机器人大头像</string>
     <string name="sidebar_layout_empty_avatars">将机器人拖到这里即可固定为大头像</string>
     <string name="sidebar_layout_separate_tabs">分开标签页</string>
+    <string name="sidebar_layout_add_to_folder">添加到文件夹</string>
+    <string name="sidebar_layout_remove_from_folder">从文件夹中移除</string>
+    <string name="sidebar_layout_rename_folder">重命名文件夹</string>
+    <string name="sidebar_layout_copy_link">复制链接</string>
+    <string name="sidebar_layout_ungroup">取消分组</string>
+    <string name="sidebar_layout_new_folder">新建文件夹</string>
+    <string name="sidebar_layout_folder_default">文件夹</string>
+    <string name="sidebar_layout_folder_name">文件夹名称</string>
 </resources>

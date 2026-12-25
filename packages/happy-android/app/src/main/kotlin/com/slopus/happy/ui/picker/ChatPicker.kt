@@ -131,6 +131,14 @@ internal fun SidebarSpace.unsplit(): SidebarSpace {
     return copy(widgets = widgets.map { it.copy(items = it.items.apart()) }, recents = recents.apart(), splits = emptyList())
 }
 
+/** The space's entries with each of [folders] standing here as its items, where it stands. */
+internal fun SidebarSpace.unfolded(folders: List<com.slopus.happy.sidebar.SidebarFolder>): SidebarSpace {
+    val byKey = folders.filter { stands(it.key) }.associateBy { it.key }
+    if (byKey.isEmpty()) return this
+    fun List<String>.apart() = flatMap { byKey[it]?.items ?: listOf(it) }.distinct()
+    return copy(widgets = widgets.map { it.copy(items = it.items.apart()) }, recents = recents.apart())
+}
+
 /**
  * What a picker of [kinds] offers. [feed] is home's rows and [space] the
  * sidebar space shown, null where the server lays none out: then the latest
@@ -151,6 +159,8 @@ internal fun chatPickerContent(
     automata: List<com.slopus.happy.shares.AutomatonInfo> = emptyList(),
     /** The subtasks under them too (the share sheet's Send to…), where what another app shares has only the sidebar's own. */
     subtasks: Boolean = false,
+    /** The sidebar's tab folders: one standing in [space] is its items, where it stands. */
+    folders: List<com.slopus.happy.sidebar.SidebarFolder> = emptyList(),
 ): ChatPickerContent {
     val chats = LinkedHashMap<ChatDestination, ChatPickerChat>()
     val joined = messaging.channels.filter { it.channel.archivedAt == null }
@@ -195,7 +205,7 @@ internal fun chatPickerContent(
                 else -> null
             }?.takeIf { it in chats }
         }
-        val sections = homeLayoutSections(space.unsplit(), blocks)
+        val sections = homeLayoutSections(space.unsplit().unfolded(folders), blocks)
         val pinned = destinations(sections.filter { it.widget != null }.flatMap { it.keys }).distinct()
         ChatPickerOrder(pinned, destinations(sections.filter { it.widget == null }.flatMap { it.keys }).distinct() - pinned.toSet())
     }

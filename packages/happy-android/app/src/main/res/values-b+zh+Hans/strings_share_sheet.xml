@@ -33,4 +33,5 @@
     </plurals>
     <string name="share_sheet_share_file">共享文件</string>
     <string name="share_sheet_title">分享“%1$s”</string>
+    <string name="share_kind_folder">文件夹</string>
 </resources>

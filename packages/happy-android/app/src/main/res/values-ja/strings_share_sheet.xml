@@ -33,4 +33,5 @@
     </plurals>
     <string name="share_sheet_share_file">ファイルを共有</string>
     <string name="share_sheet_title">%1$s を共有</string>
+    <string name="share_kind_folder">フォルダ</string>
 </resources>

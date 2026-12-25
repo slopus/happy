@@ -24,4 +24,12 @@
     <string name="sidebar_layout_remove_avatars">Rimuovi avatar grandi dei bot</string>
     <string name="sidebar_layout_empty_avatars">Trascina qui un bot per fissarlo come avatar grande</string>
     <string name="sidebar_layout_separate_tabs">Separa schede</string>
+    <string name="sidebar_layout_add_to_folder">Aggiungi a cartella</string>
+    <string name="sidebar_layout_remove_from_folder">Rimuovi dalla cartella</string>
+    <string name="sidebar_layout_rename_folder">Rinomina cartella</string>
+    <string name="sidebar_layout_copy_link">Copia link</string>
+    <string name="sidebar_layout_ungroup">Separa</string>
+    <string name="sidebar_layout_new_folder">Nuova cartella</string>
+    <string name="sidebar_layout_folder_default">Cartella</string>
+    <string name="sidebar_layout_folder_name">Nome della cartella</string>
 </resources>

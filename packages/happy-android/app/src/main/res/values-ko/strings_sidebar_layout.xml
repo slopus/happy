@@ -24,4 +24,12 @@
     <string name="sidebar_layout_remove_avatars">큰 봇 아바타 삭제</string>
     <string name="sidebar_layout_empty_avatars">봇을 여기로 끌어 큰 아바타로 고정하세요</string>
     <string name="sidebar_layout_separate_tabs">탭 분리</string>
+    <string name="sidebar_layout_add_to_folder">폴더에 추가</string>
+    <string name="sidebar_layout_remove_from_folder">폴더에서 제거</string>
+    <string name="sidebar_layout_rename_folder">폴더 이름 변경</string>
+    <string name="sidebar_layout_copy_link">링크 복사</string>
+    <string name="sidebar_layout_ungroup">그룹 해제</string>
+    <string name="sidebar_layout_new_folder">새 폴더</string>
+    <string name="sidebar_layout_folder_default">폴더</string>
+    <string name="sidebar_layout_folder_name">폴더 이름</string>
 </resources>

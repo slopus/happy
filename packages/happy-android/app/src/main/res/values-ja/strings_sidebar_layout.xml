@@ -24,4 +24,12 @@
     <string name="sidebar_layout_remove_avatars">ボットの大きいアバターを削除</string>
     <string name="sidebar_layout_empty_avatars">ここにボットをドラッグすると大きいアバターとして固定されます</string>
     <string name="sidebar_layout_separate_tabs">タブの分割を解除</string>
+    <string name="sidebar_layout_add_to_folder">フォルダに追加</string>
+    <string name="sidebar_layout_remove_from_folder">フォルダから削除</string>
+    <string name="sidebar_layout_rename_folder">フォルダ名を変更</string>
+    <string name="sidebar_layout_copy_link">リンクをコピー</string>
+    <string name="sidebar_layout_ungroup">グループ解除</string>
+    <string name="sidebar_layout_new_folder">新規フォルダ</string>
+    <string name="sidebar_layout_folder_default">フォルダ</string>
+    <string name="sidebar_layout_folder_name">フォルダ名</string>
 </resources>

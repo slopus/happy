@@ -60,7 +60,7 @@ import kotlinx.coroutines.CancellationException
 import java.util.concurrent.ConcurrentHashMap
 
 /** What a Happy link names, as its preview card says it. */
-enum class LinkKind { Task, Bot, Subtask, Subagent, Conversation, Artifact, Space, Channel, Dm, Person, Vault, Surface, File, Message, Settings, Workspace, Project }
+enum class LinkKind { Task, Bot, Subtask, Subagent, Conversation, Artifact, Space, Folder, Channel, Dm, Person, Vault, Surface, File, Message, Settings, Workspace, Project }
 
 /**
  * A Happy link's preview: its [kind], [title] (null where nothing names it yet, the kind then
@@ -145,6 +145,7 @@ object LinkPreviews {
                 else -> LinkPreview(kind)
             }
             is HappyLink.Space -> LinkPreview(kind, held.spaces[link.id]?.ifBlank { null })
+            is HappyLink.Folder -> LinkPreview(kind)
             is HappyLink.Message -> when (val place = link.conversation) {
                 is HappyLink.MessagePlace.Agent -> LinkPreview(kind, refs.agents[place.agentId]?.label?.ifBlank { null } ?: (refs.agentTitles[place.agentId] as? References.AgentTitle.Ready)?.title)
                 is HappyLink.MessagePlace.Channel -> LinkPreview(kind, channelName(held.channels[place.channelId], held) ?: refs.surfaces[place.channelId]?.ifBlank { null })
@@ -197,6 +198,7 @@ object LinkPreviews {
             HappyReferenceKind.Project -> LinkKind.Project
         }
         is HappyLink.Space -> LinkKind.Space
+        is HappyLink.Folder -> LinkKind.Folder
         is HappyLink.Message -> LinkKind.Message
         is HappyLink.SurfaceFile, is HappyLink.File -> LinkKind.File
         is HappyLink.Settings -> LinkKind.Settings
@@ -210,6 +212,7 @@ object LinkPreviews {
         LinkKind.Subtask, LinkKind.Subagent, LinkKind.Conversation -> Ionicon.ChatbubblesOutline to RowTile.Blue
         LinkKind.Artifact -> Ionicon.DocumentTextOutline to RowTile.Purple
         LinkKind.Space -> Ionicon.LayersOutline to RowTile.Blue
+        LinkKind.Folder -> Ionicon.FolderOutline to RowTile.Gray
         LinkKind.Channel -> Ionicon.ChatbubbleEllipsesOutline to RowTile.Teal
         LinkKind.Dm, LinkKind.Person -> Ionicon.PersonOutline to RowTile.Gray
         LinkKind.Vault -> Ionicon.FolderOutline to RowTile.Orange
@@ -236,6 +239,7 @@ object LinkPreviews {
             "user" -> LinkKind.Person
             "artifact" -> LinkKind.Artifact
             "space" -> LinkKind.Space
+            "folder" -> LinkKind.Folder
             "workspace" -> LinkKind.Workspace
             "project" -> LinkKind.Project
             "settings" -> LinkKind.Settings
@@ -273,6 +277,7 @@ private fun kindWord(kind: LinkKind): String = stringResource(
         LinkKind.Conversation -> R.string.share_kind_session
         LinkKind.Artifact -> R.string.share_kind_artifact
         LinkKind.Space -> R.string.share_kind_space
+        LinkKind.Folder -> R.string.share_kind_folder
         LinkKind.Channel -> R.string.share_kind_channel
         LinkKind.Dm -> R.string.share_kind_dm
         LinkKind.Person -> R.string.share_kind_person

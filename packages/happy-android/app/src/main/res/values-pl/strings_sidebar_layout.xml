@@ -24,4 +24,12 @@
     <string name="sidebar_layout_remove_avatars">Usuń duże awatary botów</string>
     <string name="sidebar_layout_empty_avatars">Przeciągnij tutaj bota, aby przypiąć go jako duży awatar</string>
     <string name="sidebar_layout_separate_tabs">Rozdziel karty</string>
+    <string name="sidebar_layout_add_to_folder">Dodaj do folderu</string>
+    <string name="sidebar_layout_remove_from_folder">Usuń z folderu</string>
+    <string name="sidebar_layout_rename_folder">Zmień nazwę folderu</string>
+    <string name="sidebar_layout_copy_link">Kopiuj link</string>
+    <string name="sidebar_layout_ungroup">Rozgrupuj</string>
+    <string name="sidebar_layout_new_folder">Nowy folder</string>
+    <string name="sidebar_layout_folder_default">Folder</string>
+    <string name="sidebar_layout_folder_name">Nazwa folderu</string>
 </resources>

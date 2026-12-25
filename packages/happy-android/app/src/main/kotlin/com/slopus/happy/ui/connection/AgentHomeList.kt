@@ -505,6 +505,8 @@ sealed interface AgentHomeItem {
         /** It opens its card, and closes it; above the last, a hairline under each. */
         val first: Boolean,
         val last: Boolean,
+        /** It is one of an open tab folder's items, drawn a level in under it. */
+        val nested: Boolean = false,
     ) : AgentHomeItem {
         override val key get() = row.key
 
@@ -670,7 +672,7 @@ internal fun AgentHomeCardRow(
     HomeCardRow(
         place = HomeCardPlace(item.first, item.last),
         height = if ((item.row as? AgentFeedRow.Shared)?.new == true || (item.row as? AgentFeedRow.Conversation)?.forms != null) AgentHomeSpec.detailRowHeight() else AgentHomeSpec.rowHeight(),
-        dividerStart = titleStart(item.row),
+        dividerStart = titleStart(item.row) + if (item.nested) AgentHomeSpec.indent else 0.dp,
         modifier = modifier,
         tag = tag,
         selected = selected,
@@ -686,7 +688,8 @@ internal fun AgentHomeCardRow(
             LaunchedEffect(layout, layout.carried) { held = false }
             ActionMenu(held, remember(held) { if (held) layout.holdActions(item.row.key) else emptyList() }) { held = false }
         }
-        when (val row = item.row) {
+        // An open folder's item stands a level in under it.
+        Box(if (item.nested) Modifier.fillMaxSize().padding(start = AgentHomeSpec.indent) else Modifier.fillMaxSize()) { when (val row = item.row) {
             is AgentFeedRow.Conversation -> ConversationRow(row, onOpen, onHold)
             is AgentFeedRow.Folder -> FolderRow(row)
             // In the layout a Space's entry leaves as any other does, from its hold.
@@ -718,8 +721,14 @@ internal fun AgentHomeCardRow(
                     onHold = layout?.let { { haptics.performHapticFeedback(HapticFeedbackType.LongPress); held = true } },
                 )
             }
+            is AgentFeedRow.TabFolder -> TabFolderRow(
+                row,
+                onToggle = { layout?.toggle(row.id) },
+                onHold = layout?.let { { haptics.performHapticFeedback(HapticFeedbackType.LongPress); held = true } },
+                dropTarget = layout?.dropInto == row.key,
+            )
             is AgentFeedRow.Section -> Unit
-        }
+        } }
     }
 }
 
@@ -920,7 +929,7 @@ private fun titleStart(row: AgentFeedRow): Dp {
         is AgentFeedRow.Conversation -> row.depth to AgentHomeSpec.hasMark(row.kind)
         is AgentFeedRow.Folder -> row.depth to (row.mark != null)
         AgentFeedRow.Artifacts, is AgentFeedRow.OpenSpace, AgentFeedRow.Plugins, AgentFeedRow.Pipelines, AgentFeedRow.Automations, AgentFeedRow.Widgets, AgentFeedRow.Handbook, AgentFeedRow.Memory, AgentFeedRow.Files, is AgentFeedRow.Widget, is AgentFeedRow.Feed, is AgentFeedRow.Inbox, is AgentFeedRow.Surface,
-        is AgentFeedRow.Channel, is AgentFeedRow.DirectMessage, is AgentFeedRow.Shared, is AgentFeedRow.Split -> 0 to true
+        is AgentFeedRow.Channel, is AgentFeedRow.DirectMessage, is AgentFeedRow.Shared, is AgentFeedRow.Split, is AgentFeedRow.TabFolder -> 0 to true
         is AgentFeedRow.Section -> return 0.dp
     }
     return AgentHomeSpec.markInset + AgentHomeSpec.indent * depth + if (marked) AgentHomeSpec.mark + AgentHomeSpec.markGap else 0.dp

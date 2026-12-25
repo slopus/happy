@@ -1,0 +1,217 @@
+package com.slopus.happy.ui.connection
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.slopus.happy.agent.AgentFeed
+import com.slopus.happy.agent.AgentFeedRow
+import com.slopus.happy.agent.AgentFeedSection
+import com.slopus.happy.agent.AgentLinkStatus
+import com.slopus.happy.agent.ConversationKind
+import com.slopus.happy.agent.TeamUser
+import com.slopus.happy.sidebar.SidebarFixtureServer
+import com.slopus.happy.sidebar.SidebarFolder
+import com.slopus.happy.sidebar.SidebarLayoutStore
+import com.slopus.happy.sidebar.SidebarSpace
+import com.slopus.happy.sidebar.SidebarWidget
+import com.slopus.happy.sidebar.SidebarWidgetKind
+import com.slopus.happy.ui.PHONE
+import com.slopus.happy.ui.bounds
+import com.slopus.happy.ui.components.PromptTags
+import com.slopus.happy.ui.home.AccountMenu
+import com.slopus.happy.ui.home.AccountMenuEntry
+import com.slopus.happy.ui.messaging.MessagingRowActions
+import com.slopus.happy.ui.node
+import com.slopus.happy.ui.setHappyContent
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/**
+ * Tab folders on home ([TabFolderRow]): one row, a tap opening its items under it a level in; a hold
+ * offering Rename, Copy link, Pin or Unpin, Ungroup and Remove, never Pin as icon; an entry's hold
+ * offering Add to folder. Written as pictures too when HAPPY_SHOTS_DIR is set.
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(qualifiers = PHONE)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class TabFoldersLayoutTest {
+    @get:Rule val rule = createComposeRule()
+
+    private val opened = ArrayList<String>()
+    private val copied = ArrayList<String>()
+    private val server by lazy {
+        SidebarFixtureServer(emptyList()).apply {
+            seed(
+                listOf(
+                    SidebarSpace(
+                        "home", "Home",
+                        listOf(
+                            SidebarWidget("w-home", SidebarWidgetKind.List, listOf("nav:activity", "folder:launch", "nav:artifacts")),
+                            SidebarWidget("w-icons", SidebarWidgetKind.Icons, listOf("channel:dm1")),
+                        ),
+                        listOf("channel:general", "folder:research", "task:t4"),
+                    ),
+                ),
+                listOf(
+                    SidebarFolder("launch", "Launch", listOf("task:t2", "nav:pipelines")),
+                    SidebarFolder("research", "Research", listOf("bot:notes", "task:t3")),
+                ),
+            )
+        }
+    }
+
+    private val feed = AgentFeed(
+        loaded = true,
+        rows = listOf(
+            AgentFeedRow.Section(AgentFeedSection.Places),
+            AgentFeedRow.Inbox(3),
+            AgentFeedRow.Artifacts,
+            AgentFeedRow.Pipelines,
+            AgentFeedRow.Section(AgentFeedSection.Channels),
+            AgentFeedRow.Channel("general", "general", unread = 4),
+            AgentFeedRow.Section(AgentFeedSection.DirectMessages),
+            AgentFeedRow.DirectMessage("dm1", listOf(TeamUser("u-ada", "Ada Lovelace"))),
+            AgentFeedRow.Section(AgentFeedSection.Bots),
+            AgentFeedRow.Conversation("a-notes", "Release Notes", ConversationKind.Bot, 0, botId = "notes", seed = "notes"),
+            AgentFeedRow.Section(AgentFeedSection.Tasks),
+            AgentFeedRow.Conversation("a-t2", "Ship the Android sidebar", ConversationKind.Task, 0, blocked = true, taskId = "t2", seed = "t2"),
+            AgentFeedRow.Conversation("a-t3", "Write the release notes", ConversationKind.Task, 0, taskId = "t3", seed = "t3"),
+            AgentFeedRow.Conversation("a-t4", "Onboarding copy", ConversationKind.Task, 0, taskId = "t4", seed = "t4"),
+        ),
+    )
+
+    @Composable
+    private fun Home() {
+        val scope = rememberCoroutineScope()
+        val store = remember { SidebarLayoutStore(server::call, server.events, scope) }
+        LaunchedEffect(store) { store.follow() }
+        val list = rememberLazyListState()
+        AgentHomeScreen(
+            "Acme", feed, AgentLinkStatus.Connected,
+            AccountMenu(listOf(AccountMenuEntry("cloud", "Acme", agent = true, active = true))),
+            AgentHomeActions(
+                { opened += it }, {}, {}, {}, {}, {},
+                onOpenPipelines = { opened += "pipelines" },
+                messaging = MessagingRowActions({ opened += it }, {}, {}, {}, {}, {}, {}, { _, _ -> }),
+            ),
+            listState = list,
+            layout = rememberHomeLayout(store, true, list, remember { HomeLayoutBlocks.of(feed) }, folders = true, folderLink = { copied += it }),
+        )
+    }
+
+    private fun shot(name: String) {
+        val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File) ?: return
+        dir.mkdirs()
+        rule.waitForIdle()
+        val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
+        File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun folder(id: String) = rule.node(HomeLayoutTags.folder(id))
+    private fun row(key: String) = rule.node(AgentHomeTags.row(key))
+    private fun hold(key: String) {
+        row(key).performTouchInput { longClick() }
+        rule.waitForIdle()
+    }
+    private fun inDialog(text: String) = rule.onNode(hasText(text) and hasAnyAncestor(isDialog()))
+
+    @Test fun aFolderIsOneRowAndATapOpensItsItemsUnderItALevelIn() {
+        rule.setHappyContent { Home() }
+        rule.waitForIdle()
+        row("agent-a-t3").assertDoesNotExist()
+        shot("android-folders-closed")
+        folder("research").performClick()
+        rule.waitForIdle()
+        val parent = folder("research").bounds
+        val child = row("agent-a-t3").bounds
+        assertTrue("under it", child.top >= parent.bottom)
+        shot("android-folders-open")
+        row("agent-a-t3").performClick()
+        assertEquals(listOf("a-t3"), opened)
+        folder("research").performClick()
+        rule.waitForIdle()
+        row("agent-a-t3").assertDoesNotExist()
+    }
+
+    @Test fun darkLooks() {
+        rule.setHappyContent(dark = true) { Home() }
+        rule.waitForIdle()
+        folder("launch").performClick()
+        shot("android-folders-dark")
+    }
+
+    @Test fun aHoldOnAFolderOffersItsMenuAndNeverAnIcon() {
+        rule.setHappyContent { Home() }
+        rule.waitForIdle()
+        folder("launch").performTouchInput { longClick() }
+        rule.waitForIdle()
+        for (word in listOf("Rename folder", "Copy link", "Unpin", "Ungroup", "Remove from sidebar")) rule.onNodeWithText(word).assertExists()
+        rule.onNodeWithText("Pin as icon").assertDoesNotExist()
+        rule.onNodeWithText("Add to folder").assertDoesNotExist()
+        shot("android-folders-menu")
+        rule.onNodeWithText("Copy link").performClick()
+        assertEquals(listOf("launch"), copied)
+    }
+
+    @Test fun ungroupingPutsItsItemsInItsPlaceForEveryone() {
+        rule.setHappyContent { Home() }
+        rule.waitForIdle()
+        folder("launch").performTouchInput { longClick() }
+        rule.waitForIdle()
+        rule.onNodeWithText("Ungroup").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("nav:activity", "task:t2", "nav:pipelines", "nav:artifacts"), server.held.spaces[0].widgets[0].items)
+        assertEquals("DELETE" to "/v0/sidebar/folders/launch", server.asked.last().let { it.first to it.second })
+    }
+
+    @Test fun anEntrysHoldPutsItInAFolderOrANewOne() {
+        rule.setHappyContent { Home() }
+        rule.waitForIdle()
+        hold("channel-general")
+        rule.onNodeWithText("Add to folder").performClick()
+        rule.waitForIdle()
+        inDialog("Launch").assertExists()
+        inDialog("Research").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("bot:notes", "task:t3", "channel:general"), server.held.folders.first { it.id == "research" }.items)
+        assertEquals("/v0/sidebar/folders/research/items/move", server.asked.last().second)
+        // It opened on what went in, which stands in the folder alone.
+        row("channel-general").assertExists()
+        assertEquals(listOf("folder:research", "task:t4"), server.held.spaces[0].recents)
+
+        // From among icons, a new folder stands on top of the recents.
+        rule.node(HomeLayoutTags.tile("dm-dm1")).performTouchInput { longClick() }
+        rule.waitForIdle()
+        rule.onNodeWithText("Add to folder").performClick()
+        rule.waitForIdle()
+        inDialog("New folder").performClick()
+        rule.waitForIdle()
+        rule.node(PromptTags.CONFIRM).performClick()
+        rule.waitForIdle()
+        val made = server.held.folders.first { it.name == "Folder" }
+        assertEquals(listOf("channel:dm1"), made.items)
+        assertEquals(listOf(made.key, "folder:research", "task:t4"), server.held.spaces[0].recents)
+        assertTrue(server.held.spaces[0].widgets[1].items.isEmpty())
+    }
+}

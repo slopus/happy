@@ -163,8 +163,8 @@ object HappyReferences {
                 is HappyLink.Settings -> if (match.button) null else link(SETTINGS)
                 is HappyLink.File -> if (match.button) null else link(label(target.path))
                 is HappyLink.SurfaceFile -> if (match.button) null else link(label(target.path.substringAfterLast('/')))
-                // No URL names a channel; parsing never makes one.
-                is HappyLink.Channel, is HappyLink.Message -> null
+                // No URL names a channel; parsing never makes one. A folder's link keeps its words.
+                is HappyLink.Channel, is HappyLink.Message, is HappyLink.Folder -> null
                 // A Space the reader joined reads as its title now, a chip; any other keeps its words.
                 is HappyLink.Space -> references.spaces[target.id]?.let(::label)?.takeIf { it.isNotEmpty() && !(url.locked && here?.invoke(url) != true) }?.let(::chip)
                 is HappyLink.Reference -> {

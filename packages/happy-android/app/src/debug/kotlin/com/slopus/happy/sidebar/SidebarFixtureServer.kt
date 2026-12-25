@@ -19,7 +19,9 @@ import kotlinx.serialization.json.put
  * (docs/sidebar-layout.md) over memory, for the fixture activity and the
  * store's tests. One member; [implicit] are the bots, tasks and channels
  * they are in, placed at the foot of a space's recents on a read; [raise]
- * is activity in one of them. Every change answers the whole sidebar and
+ * is activity in one of them. Tab folders are the server's, by ID: [seed]
+ * puts them in place, and a folder stands in the read while it stands in
+ * one of the spaces. Every change answers the whole sidebar and
  * announces `sidebar.updated` on [events]. [offline] refuses every call as
  * a dropped connection would; [latency] holds every answer back.
  */
@@ -39,9 +41,9 @@ class SidebarFixtureServer(
     /** How many times the sidebar was read. */
     var reads = 0
 
-    /** Seeds the first space with [widgets] and [recents] in place of the defaults. */
-    fun seed(spaces: List<SidebarSpace>) {
-        layout = SidebarLayout(spaces, 1)
+    /** Seeds the first space with [widgets] and [recents] in place of the defaults, and the server's [folders]. */
+    fun seed(spaces: List<SidebarSpace>, folders: List<SidebarFolder> = emptyList()) {
+        layout = SidebarLayout(spaces, 1, folders)
     }
 
     suspend fun call(method: String, path: String, body: JsonElement?): JsonObject {
@@ -124,6 +126,7 @@ class SidebarFixtureServer(
                         if (after != null && (after == item || after !in list)) refuse(409, "conflict")
                         val target = widgetId?.let { id -> space.widgets.first { it.id == id } }
                         if (target != null && item !in target.items && target.items.size >= SidebarLayout.LIMIT_PINNED) refuse(409, "too_many_pinned")
+                        if (target != null && target.kind != SidebarWidgetKind.List && SidebarItem.isGroup(item)) refuse(400, "not_a_list")
                         if (target?.kind == SidebarWidgetKind.Avatars && !SidebarItem.isBot(item)) refuse(400, "not_a_bot")
                         if (target != null && !target.admits(item)) refuse(400, "too_many_avatars")
                         layout = layout.apply(SidebarOp.MoveItem(spaceId, item, widgetId, after, placed))
@@ -145,6 +148,55 @@ class SidebarFixtureServer(
                 }
                 extra = "splitId" to id
             }
+            method == "POST" && parts == listOf("folders") -> {
+                val spaceId = space(o?.get("spaceId")?.str ?: refuse(400, "invalid_request"))
+                val items = o["items"]?.let { it as? JsonArray ?: refuse(400, "invalid_request") }?.map { SidebarItem.read(it.str) ?: refuse(400, "invalid_request") }.orEmpty()
+                val name = o["name"]?.str?.trim()?.takeIf { it.isNotEmpty() } ?: "Folder"
+                val id = mutationId?.let(made::get) ?: "f${(++next).toString().padStart(31, '0')}".also { id ->
+                    if (items.any(SidebarItem::isGroup) || items.distinct().size != items.size) refuse(409, "conflict")
+                    if (items.size > SidebarLayout.LIMIT_PINNED) refuse(409, "too_many_pinned")
+                    layout = layout.apply(SidebarOp.CreateFolder(spaceId, id, name.take(SidebarLayoutStore.NAME_MAX), items))
+                    mutationId?.let { made[it] = id }
+                }
+                extra = "folderId" to id
+            }
+            method == "GET" && parts.size == 2 && parts[0] == "folders" -> {
+                val folder = folder(parts[1])
+                return buildJsonObject {
+                    put("folder", buildJsonObject {
+                        put("id", folder.id); put("name", folder.name); put("items", JsonArray(folder.items.map(::JsonPrimitive)))
+                        put("createdBy", folder.createdBy ?: "me"); put("revision", folder.revision)
+                    })
+                    put("placed", JsonArray(layout.spaces.filter { it.stands(folder.key) }.map { space ->
+                        buildJsonObject { put("spaceId", space.id); put("widgetId", space.widgetOf(folder.key)?.id?.let(::JsonPrimitive) ?: JsonNull) }
+                    }))
+                }
+            }
+            method == "PATCH" && parts.size == 2 && parts[0] == "folders" -> {
+                val folder = folder(parts[1])
+                val name = o?.get("name")?.str?.trim()?.takeIf { it.isNotEmpty() } ?: refuse(400, "invalid_request")
+                layout = layout.apply(SidebarOp.RenameFolder(anySpace(), folder.id, name.take(SidebarLayoutStore.NAME_MAX)))
+            }
+            method == "POST" && parts.size == 4 && parts[0] == "folders" && parts[2] == "items" -> {
+                val folder = folder(parts[1])
+                val item = SidebarItem.read(o?.get("item")?.str) ?: refuse(400, "invalid_request")
+                val spaceId = o?.get("spaceId")?.str?.let(::space) ?: anySpace()
+                if (SidebarItem.isGroup(item)) refuse(409, "conflict")
+                when (parts[3]) {
+                    "move" -> {
+                        val placed = o?.containsKey("afterItem") == true
+                        val after = o?.get("afterItem")?.str
+                        if (after != null && (after == item || after !in folder.items)) refuse(409, "conflict")
+                        if (item !in folder.items && folder.items.size >= SidebarLayout.LIMIT_PINNED) refuse(409, "too_many_pinned")
+                        layout = layout.apply(SidebarOp.MoveFolderItem(spaceId, folder.id, item, after, placed))
+                    }
+                    "remove" -> layout = layout.apply(SidebarOp.RemoveFolderItem(spaceId, folder.id, item))
+                    else -> refuse(404, "not_found")
+                }
+            }
+            method == "DELETE" && parts.size == 2 && parts[0] == "folders" -> {
+                layout = layout.apply(SidebarOp.DeleteFolder(anySpace(), folder(parts[1]).id))
+            }
             method == "DELETE" && parts.size == 2 && parts[0] == "splits" -> {
                 layout.spaces.firstOrNull { space -> space.splits.any { it.id == parts[1] } }
                     ?.let { layout = layout.apply(SidebarOp.SeparateSplit(it.id, parts[1])) }
@@ -152,7 +204,11 @@ class SidebarFixtureServer(
             else -> refuse(404, "not_found")
         }
         if (layout != before) {
-            layout = layout.copy(revision = layout.revision + 1)
+            // A folder changed moves its own revision on.
+            layout = layout.copy(
+                revision = layout.revision + 1,
+                folders = layout.folders.map { folder -> if (before.folders.none { it == folder }) folder.copy(revision = folder.revision + 1) else folder },
+            )
             events.tryEmit(AgentEvent(null, SidebarLayoutStore.UPDATED, buildJsonObject { put("revision", layout.revision); mutationId?.let { put("mutationId", it) } }))
         }
         return wire(extra)
@@ -163,8 +219,8 @@ class SidebarFixtureServer(
         if (item !in implicit) implicit = implicit + item
         val before = layout
         layout = layout.copy(spaces = layout.spaces.map { space ->
-            // Half of a split raises the split.
-            val item = space.splitOf(item)?.key ?: item
+            // Half of a split raises the split, an item in a folder the folder.
+            val item = space.splitOf(item)?.key ?: layout.folderOf(space, item)?.key ?: item
             if (space.widgetOf(item) != null || space.recents.firstOrNull() == item) space
             else space.copy(recents = listOf(item) + (space.recents - item), hidden = space.hidden - item)
         })
@@ -183,13 +239,18 @@ class SidebarFixtureServer(
         }
         val before = layout
         layout = layout.copy(spaces = layout.spaces.map { space ->
-            val missing = implicit.filter { !space.places(it) && it !in space.hidden }
+            val missing = implicit.filter { !space.places(it) && it !in space.hidden && layout.folderOf(space, it) == null }
             if (missing.isEmpty()) space else space.copy(recents = space.recents + missing)
         })
         if (layout != before) layout = layout.copy(revision = layout.revision + 1)
     }
 
     private fun space(id: String): String = if (layout.spaces.any { it.id == id }) id else refuse(404, "not_found")
+
+    private fun folder(id: String): SidebarFolder = layout.folders.firstOrNull { it.id == id } ?: refuse(404, "not_found")
+
+    /** A space to say a change to a folder against where the request names none: the folder needs no place in it. */
+    private fun anySpace(): String = layout.spaces.first().id
 
     private fun refuse(status: Int, code: String): Nothing = throw AgentApiException(status, code, code)
 
@@ -206,12 +267,14 @@ class SidebarFixtureServer(
                 }))
             }
         }))
+        // An item's own entry is passed over while a folder it is in stands in the space.
         put("entries", JsonArray(layout.spaces.flatMap { space ->
+            fun List<String>.shown() = filter { layout.folderOf(space, it) == null }
             space.widgets.flatMap { widget ->
-                widget.items.mapIndexed { at, item ->
+                widget.items.shown().mapIndexed { at, item ->
                     buildJsonObject { put("spaceId", space.id); put("item", item); put("widgetId", widget.id); put("orderKey", key(at)) }
                 }
-            } + space.recents.mapIndexed { at, item ->
+            } + space.recents.shown().mapIndexed { at, item ->
                 buildJsonObject { put("spaceId", space.id); put("item", item); put("widgetId", JsonNull); put("orderKey", key(at)) }
             }
         }))
@@ -221,6 +284,12 @@ class SidebarFixtureServer(
                 buildJsonObject {
                     put("id", split.id); put("spaceId", space.id); put("items", JsonArray(split.items.map(::JsonPrimitive))); put("ratio", split.ratio)
                 }
+            }
+        }))
+        put("folders", JsonArray(layout.folders.filter { folder -> layout.spaces.any { it.stands(folder.key) } }.map { folder ->
+            buildJsonObject {
+                put("id", folder.id); put("name", folder.name); put("items", JsonArray(folder.items.map(::JsonPrimitive)))
+                put("createdBy", folder.createdBy ?: "me"); put("revision", folder.revision); put("shared", folder.shared)
             }
         }))
         put("revision", layout.revision)

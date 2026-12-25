@@ -24,4 +24,12 @@
     <string name="sidebar_layout_remove_avatars">Treu els avatars grans de bots</string>
     <string name="sidebar_layout_empty_avatars">Arrossega aquí un bot per fixar-lo com a avatar gran</string>
     <string name="sidebar_layout_separate_tabs">Separa les pestanyes</string>
+    <string name="sidebar_layout_add_to_folder">Afegeix a una carpeta</string>
+    <string name="sidebar_layout_remove_from_folder">Treu de la carpeta</string>
+    <string name="sidebar_layout_rename_folder">Canvia el nom de la carpeta</string>
+    <string name="sidebar_layout_copy_link">Copia l’enllaç</string>
+    <string name="sidebar_layout_ungroup">Desagrupa</string>
+    <string name="sidebar_layout_new_folder">Carpeta nova</string>
+    <string name="sidebar_layout_folder_default">Carpeta</string>
+    <string name="sidebar_layout_folder_name">Nom de la carpeta</string>
 </resources>

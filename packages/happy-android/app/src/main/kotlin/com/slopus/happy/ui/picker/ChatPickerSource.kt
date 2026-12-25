@@ -59,6 +59,6 @@ fun rememberChatPickerContent(session: AgentSession, kinds: ChatPickerKinds, sub
     val me = catalog.userId
     val words = remember(resources, me, people, references) { ChatPickerWords(resources, me, people, references) }
     return remember(kinds, feed, messaging, laysOut, layout, words, shares.listed, subtasks) {
-        chatPickerContent(kinds, feed, messaging, layout.space.takeIf { laysOut }, people, me, words, laidOut = !laysOut || layout.loaded, automata = shares.listed.orEmpty(), subtasks = subtasks)
+        chatPickerContent(kinds, feed, messaging, layout.space.takeIf { laysOut }, people, me, words, laidOut = !laysOut || layout.loaded, automata = shares.listed.orEmpty(), subtasks = subtasks, folders = layout.folders)
     }
 }

@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.slopus.happy.R
 import com.slopus.happy.agent.AgentFeedRow
+import com.slopus.happy.sidebar.SidebarFolder
 import com.slopus.happy.sidebar.SidebarItem
 import com.slopus.happy.sidebar.SidebarLayoutStore
 import com.slopus.happy.sidebar.SidebarSplit
@@ -64,6 +65,11 @@ class HomeLayoutWords(
     val pinAvatar: String,
     val deleteWidget: String = "",
     val separate: String = "",
+    val addToFolder: String = "",
+    val removeFromFolder: String = "",
+    val rename: String = "",
+    val copyLink: String = "",
+    val ungroup: String = "",
 )
 
 /**
@@ -97,15 +103,18 @@ class HomeLayout internal constructor(
     /** The rows of an entry being carried or set down are left out of it: it travels alone. */
     val folded: String? get() = carry?.key
 
-    /** The cards as the store draws them. */
-    val base: List<HomeLayoutSection> get() = homeLayoutSections(state.space, blocks)
+    /** The cards as the store draws them, each open folder's items under it. */
+    val base: List<HomeLayoutSection> get() = homeLayoutSections(state.space, blocks, state.shownFolders, state.expanded)
 
     /** The order shown while an entry is carried, and after its drop until the store draws the same. */
     private var order by mutableStateOf<List<HomeLayoutSection>?>(null)
     val sections: List<HomeLayoutSection> get() = order ?: base
 
-    /** An entry carried: a row's or a tile's ([large] a bot's large avatar), [size] as it was picked up, [grab] where the finger holds it. */
-    class Carry(val key: String, val row: AgentFeedRow, val tile: Boolean, val size: IntSize, val grab: Offset, val large: Boolean = false)
+    /**
+     * An entry carried: a row's or a tile's ([large] a bot's large avatar), [size] as it was picked up, [grab] where the finger holds it;
+     * [folder] the key of the folder it was picked up in.
+     */
+    class Carry(val key: String, val row: AgentFeedRow, val tile: Boolean, val size: IntSize, val grab: Offset, val large: Boolean = false, val folder: String? = null)
 
     var carry by mutableStateOf<Carry?>(null)
         private set
@@ -130,8 +139,8 @@ class HomeLayout internal constructor(
         private set
     private var swipeJob: Job? = null
 
-    /** An entry taken out of the sidebar, and the move that puts it back, for a few seconds. */
-    class Removed(val key: String, val widgetId: String?, val after: String?, val pinned: Boolean, val split: SidebarSplit? = null)
+    /** An entry taken out of the sidebar, and the move that puts it back, for a few seconds: into [folderId] for one taken out of a folder. */
+    class Removed(val key: String, val widgetId: String?, val after: String?, val pinned: Boolean, val split: SidebarSplit? = null, val folderId: String? = null)
 
     var removed by mutableStateOf<Removed?>(null)
         private set
@@ -144,11 +153,23 @@ class HomeLayout internal constructor(
         return key.takeIf { sections.any { key in it.keys } }
     }
 
-    /** What a hold on [rowKey]'s entry offers about where it stands: pinning or unpinning, and taking it out. */
+    /** What a hold on [rowKey]'s entry offers about where it stands: pinning or unpinning, folders, and taking it out. */
     fun holdActions(rowKey: String): List<HoldAction> {
         val key = keyOf(rowKey) ?: return emptyList()
         val space = state.space
         val widget = space.widgetOf(key)
+        state.shownFolders.firstOrNull { it.key == key }?.let { folder ->
+            // A folder is pinned in a list alone, never as an icon or an avatar.
+            return buildList {
+                add(HoldAction(words.rename, Ionicon.CreateOutline) { renaming = folder })
+                folderLink?.let { copy -> add(HoldAction(words.copyLink, Ionicon.LinkOutline) { copy(folder.id) }) }
+                if (widget != null) add(HoldAction(words.unpin, Ionicon.PinOutline) { store.unpin(key) })
+                else add(HoldAction(words.pin, Ionicon.PinOutline) { store.pin(key, SidebarWidgetKind.List) })
+                add(HoldAction(words.ungroup, Ionicon.FolderOpenOutline) { store.ungroup(folder.id) })
+                add(HoldAction(words.remove, Ionicon.RemoveCircleOutline) { this@HomeLayout.remove(key) })
+            }
+        }
+        val inFolder = state.shownFolders.firstOrNull { key in it.items }
         // A bot goes large where the space's avatars have room (desktop's "Pin as large avatar").
         val avatar = widget?.kind != SidebarWidgetKind.Avatars && space.pinsAsAvatar(key)
         val split = (blocks.blocks[key]?.firstOrNull() as? AgentFeedRow.Split)?.takeIf { separates }
@@ -160,6 +181,9 @@ class HomeLayout internal constructor(
                 if (!SidebarItem.isSplit(key)) add(HoldAction(words.pinIcon, Ionicon.AppsOutline) { store.pin(key, SidebarWidgetKind.Icons) })
             }
             if (avatar) add(HoldAction(words.pinAvatar, Ionicon.PersonCircleOutline) { store.pin(key, SidebarWidgetKind.Avatars) })
+            // Add to folder… lists the space's folders and New folder; a split goes into none.
+            if (folders && !SidebarItem.isGroup(key)) add(HoldAction(words.addToFolder, Ionicon.FolderOutline) { picking = key })
+            if (inFolder != null) add(HoldAction(words.removeFromFolder, Ionicon.ExitOutline) { store.removeFromFolder(inFolder.id, key) })
             add(HoldAction(words.remove, Ionicon.RemoveCircleOutline) { this@HomeLayout.remove(key) })
             // Its creator or a server owner deletes a widget from here too, asked first ([deleteWidget]).
             if (widgetDeletable(key)) add(HoldAction(words.deleteWidget, Ionicon.TrashOutline, destructive = true) { deleteWidget(key) })
@@ -168,6 +192,26 @@ class HomeLayout internal constructor(
 
     /** The server separates a split's two tabs (`capabilities.sidebarSplits`). */
     internal var separates = false
+
+    /** The server keeps tab folders (`capabilities.sidebarFolders`): items go into them from here. */
+    internal var folders = false
+
+    /** Copies a folder's link, by its ID; set by home, null where it has none. */
+    internal var folderLink: ((String) -> Unit)? = null
+
+    /** The folder being renamed, the entry being put in a folder ([FolderDialogs]), and the items a new folder is being named for. */
+    var renaming by mutableStateOf<SidebarFolder?>(null)
+    var picking by mutableStateOf<String?>(null)
+    var naming by mutableStateOf<List<String>?>(null)
+
+    /** The folder a carried entry would go into, its row lit, while the finger is over it. */
+    var dropInto by mutableStateOf<String?>(null)
+        private set
+
+    /** Opens or closes a folder: a tap on its row. */
+    fun toggle(folderId: String) {
+        store.setExpanded(folderId, folderId !in state.expanded)
+    }
 
     /** The widget card whose own hold fired: a card lifts only then, so a hold on one of its buttons never does. */
     internal var cardHeld: String? = null
@@ -180,11 +224,17 @@ class HomeLayout internal constructor(
     /** Takes [key] out of the space shown, offering for a few seconds to put it back where it stood. */
     fun remove(key: String) {
         val space = state.space
-        val section = homeLayoutSections(space, blocks).firstOrNull { key in it.keys }
+        val section = base.firstOrNull { key in it.keys }
         val widget = space.widgetOf(key)
         val after = section?.let { homeLayoutAfter(space, it, key) }
+        // One in a folder comes back into it, after the item that was above it there.
+        val folder = state.shownFolders.firstOrNull { key in it.items }
+        val folderAfter = folder?.items?.let { items -> items.getOrNull(items.indexOf(key) - 1) }
         store.remove(key)
-        removed = Removed(key, widget?.id, after, widget != null, space.splits.firstOrNull { it.key == key })
+        removed = Removed(
+            key, widget?.id, if (folder != null) folderAfter else after, widget != null,
+            space.splits.firstOrNull { it.key == key }, folder?.id,
+        )
         removedJob?.cancel()
         removedJob = scope.launch {
             delay(REMOVED_MS)
@@ -199,6 +249,7 @@ class HomeLayout internal constructor(
         removedJob?.cancel()
         // A split went with both its tabs: they come back, and joined again.
         if (taken.split != null) return store.restore(taken.split, taken.widgetId, taken.after)
+        if (taken.folderId != null && (store.moveIntoFolder(taken.folderId, taken.key, taken.after, placed = true) || store.moveIntoFolder(taken.folderId, taken.key))) return
         if (!store.move(taken.key, taken.widgetId, taken.after)) store.opened(taken.key)
     }
 
@@ -235,14 +286,20 @@ class HomeLayout internal constructor(
         val top = item.offset - info.viewportStartOffset
         // A widget's card, however tall, is carried as its compact row, under the finger.
         if (row is AgentFeedRow.Widget && rowHeight > 0) return Carry(key, row, tile = false, IntSize(boxSize.width, rowHeight), Offset(point.x, rowHeight / 2f))
-        return Carry(key, row, tile = false, IntSize(boxSize.width, item.size), Offset(point.x, point.y - top))
+        val folder = sections.firstNotNullOfOrNull { it.nested[key] }
+        return Carry(key, row, tile = false, IntSize(boxSize.width, item.size), Offset(point.x, point.y - top), folder = folder)
     }
 
     /** Starts carrying [pickup] from [point]. */
     internal fun start(pickup: Carry, point: Offset) {
         orderJob?.cancel()
         settling = false
-        order = sections
+        // A folder travels closed, its items with it.
+        order = sections.map { section ->
+            if (pickup.key !in section.open) section
+            else section.copy(keys = section.keys.filter { section.nested[it] != pickup.key }, nested = section.nested.filterValues { it != pickup.key }, open = section.open - pickup.key)
+        }
+        dropInto = null
         carry = pickup
         pointer = point
         carried++
@@ -258,18 +315,26 @@ class HomeLayout internal constructor(
     private fun place() {
         val carry = carry ?: return
         val current = order ?: return
-        val (section, index) = target(carry, current) ?: return
+        val (section, index, folder) = target(carry, current) ?: return
         val (now, at) = current.placeOf(carry.key) ?: return
-        if (now.id == section && at == index) return
+        if (now.id == section && at == index && folder == dropInto) return
         // Large avatars take bots alone, three at most: anything else isn't shown going in.
         val into = current.firstOrNull { it.id == section }
         if (into?.widget?.copy(items = into.keys)?.admits(carry.key) == false) return
-        order = current.moved(carry.key, section, index)
+        val next = current.moved(carry.key, section, index, folder, carry.folder)
+        // A split or a folder goes into no folder.
+        if (SidebarItem.isGroup(carry.key) && next.inFolder(carry.key)) return
+        dropInto = folder
+        order = next
         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
     }
 
-    /** The card and place the finger points at: a grid of tiles it is over, else the nearest row, empty card or title. */
-    private fun target(carry: Carry, current: List<HomeLayoutSection>): Pair<String, Int>? {
+    /**
+     * The card and place the finger points at: a grid of tiles it is over,
+     * else the nearest row, empty card or title; over the middle of a
+     * folder's row, the end of that folder (its key third).
+     */
+    private fun target(carry: Carry, current: List<HomeLayoutSection>): Triple<String, Int, String?>? {
         val window = pointer + boxOrigin
         for ((widgetId, rect) in grids) {
             if (!rect.contains(window)) continue
@@ -281,28 +346,36 @@ class HomeLayout internal constructor(
                 val center = tile.center
                 center.y < window.y - half || (abs(center.y - window.y) <= half && center.x < window.x)
             }
-            return widgetId to index
+            return Triple(widgetId, index, null)
         }
         val info = list.layoutInfo
         // A row is placed by its middle, anything drawn as the other form by the finger.
         val middle = if (ghostTile() != carry.tile || carry.tile) pointer.y else pointer.y - carry.grab.y + carry.size.height / 2f
-        var best: Pair<String, Int>? = null
+        var best: Triple<String, Int, String?>? = null
         var distance = Float.MAX_VALUE
         for (item in info.visibleItemsInfo) {
             val itemKey = item.key as? String ?: continue
             val center = item.offset - info.viewportStartOffset + item.size / 2f
-            val candidate: Pair<String, Int> = when {
-                itemKey == "section-tasks" -> HomeLayoutSection.RECENTS to 0
-                itemKey.startsWith("layout-empty-") -> itemKey.removePrefix("layout-empty-") to 0
+            val candidate: Triple<String, Int, String?> = when {
+                itemKey == "section-tasks" -> Triple(HomeLayoutSection.RECENTS, 0, null)
+                itemKey.startsWith("layout-empty-") -> Triple(itemKey.removePrefix("layout-empty-"), 0, null)
                 itemKey.startsWith("layout-tiles-") -> continue
-                itemKey.startsWith("layout-") -> itemKey.removePrefix("layout-").takeIf { id -> current.any { it.id == id } }?.let { it to 0 } ?: continue
+                itemKey.startsWith("layout-") -> itemKey.removePrefix("layout-").takeIf { id -> current.any { it.id == id } }?.let { Triple(it, 0, null) } ?: continue
                 else -> {
                     val key = keyOf(itemKey) ?: continue
                     if (key == carry.key) continue
                     val section = current.placeOf(key)?.first ?: continue
                     val others = section.keys.filter { it != carry.key }
                     val index = others.indexOf(key)
-                    section.id to if (middle < center) index else index + 1
+                    // Over a folder's row, nearer its middle than its edges (held while still over it): into it, last.
+                    val band = item.size / if (dropInto == key) 2f else 4f
+                    if (SidebarItem.isFolder(key) && !SidebarItem.isGroup(carry.key) && carry.folder != key && abs(center - middle) < band) {
+                        val end = others.indexOfLast { it == key || section.nested[it] == key } + 1
+                        best = Triple(section.id, end, key)
+                        distance = 0f
+                        break
+                    }
+                    Triple(section.id, if (middle < center) index else index + 1, null)
                 }
             }
             val d = abs(center - middle)
@@ -318,8 +391,18 @@ class HomeLayout internal constructor(
     internal fun drop(cancelled: Boolean) {
         val carry = carry ?: return
         val current = order
-        val drop = if (cancelled || current == null) null else homeLayoutDrop(state.space, current, carry.key)
-        val moved = drop != null && store.move(carry.key, drop.first, drop.second)
+        val into = dropInto?.let(SidebarItem::folderId)
+        dropInto = null
+        // Among a folder's items it is said against the folder's order, anywhere else against the space's.
+        val inFolder = if (cancelled || current == null || into != null) null else homeLayoutFolderDrop(current, carry.key)
+        val drop = if (cancelled || current == null || into != null || inFolder != null) null else homeLayoutDrop(state.space, current, carry.key)
+        val moved = when {
+            cancelled || current == null -> false
+            // Dropped on a folder's row, it goes in last and the folder opens on it.
+            into != null -> store.moveIntoFolder(into, carry.key).also { if (it) store.setExpanded(into, true) }
+            inFolder != null -> store.moveIntoFolder(inFolder.first, carry.key, inFolder.second, placed = true)
+            else -> drop != null && store.move(carry.key, drop.first, drop.second)
+        }
         if (cancelled || !moved) order = null
         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         val from = pointer - carry.grab + boxOrigin
@@ -511,7 +594,15 @@ val LocalHomeLayout = staticCompositionLocalOf<HomeLayout?> { null }
  * null where the server keeps no layout ([available]).
  */
 @Composable
-fun rememberHomeLayout(store: SidebarLayoutStore?, available: Boolean, list: LazyListState, blocks: HomeLayoutBlocks, separates: Boolean = false): HomeLayout? {
+fun rememberHomeLayout(
+    store: SidebarLayoutStore?,
+    available: Boolean,
+    list: LazyListState,
+    blocks: HomeLayoutBlocks,
+    separates: Boolean = false,
+    folders: Boolean = false,
+    folderLink: ((String) -> Unit)? = null,
+): HomeLayout? {
     if (store == null || !available) return null
     val scope = rememberCoroutineScope()
     val view = LocalView.current
@@ -520,8 +611,12 @@ fun rememberHomeLayout(store: SidebarLayoutStore?, available: Boolean, list: Laz
     val state by store.state.collectAsStateWithLifecycle()
     layout.state = state
     layout.separates = separates
+    layout.folders = folders
+    layout.folderLink = folderLink
     val splits = state.space.splits
-    layout.blocks = remember(blocks, splits) { blocks.withSplits(splits) }
+    val standing = state.shownFolders
+    val expanded = state.expanded
+    layout.blocks = remember(blocks, splits, standing, expanded) { blocks.withSplits(splits).withFolders(standing, expanded) }
     layout.reduced = rememberReduceMotion()
     layout.words = HomeLayoutWords(
         stringResource(R.string.pins_pin),
@@ -531,6 +626,11 @@ fun rememberHomeLayout(store: SidebarLayoutStore?, available: Boolean, list: Laz
         stringResource(R.string.sidebar_layout_pin_avatar),
         stringResource(R.string.widgets_delete_widget),
         stringResource(R.string.sidebar_layout_separate_tabs),
+        stringResource(R.string.sidebar_layout_add_to_folder),
+        stringResource(R.string.sidebar_layout_remove_from_folder),
+        stringResource(R.string.sidebar_layout_rename_folder),
+        stringResource(R.string.sidebar_layout_copy_link),
+        stringResource(R.string.sidebar_layout_ungroup),
     )
     LaunchedEffect(layout, state, blocks) { layout.acknowledge() }
     LaunchedEffect(layout, layout.carry != null) { layout.autoscroll() }

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.agent.AgentEvent
+import com.slopus.happy.chat.arr
 import com.slopus.happy.chat.long
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -59,7 +61,14 @@ class SidebarLayoutStore(
         val space: SidebarSpace = spaces.first(),
         /** The last change the server refused, until dismissed or the next change. */
         val failed: Boolean = false,
-    )
+        /** Every folder standing in one of the spaces, the changes not yet answered laid over the server's. */
+        val folders: List<SidebarFolder> = emptyList(),
+        /** The folders shown open: the phone's own choice, kept with the layout. */
+        val expanded: Set<String> = emptySet(),
+    ) {
+        /** The folders standing in the space shown. */
+        val shownFolders: List<SidebarFolder> get() = folders.filter { space.stands(it.key) }
+    }
 
     private class Queued(val op: SidebarOp, val mutationId: String)
 
@@ -70,6 +79,9 @@ class SidebarLayoutStore(
     private var announced = -1L
     private var queue: List<Queued> = emptyList()
     private var chosen: String? = null
+    private var expanded: Set<String> = emptySet()
+    /** Folders whose link was opened before the layout was read. */
+    private var opening: List<String> = emptyList()
     private var failed = false
     /** What the server named the spaces, widgets and splits made here, by the ID they were shown under. */
     private val named = HashMap<String, String>()
@@ -98,6 +110,7 @@ class SidebarLayoutStore(
                 confirmed = layout
                 confirmedJson = stored["sidebar"].obj
                 if (chosen == null) chosen = stored["space"].str
+                stored["expanded"].arr?.mapNotNullTo(HashSet()) { it.str }?.let { expanded = expanded + it }
             }
             publish()
         }
@@ -139,6 +152,8 @@ class SidebarLayoutStore(
             }
             read?.let(::adopt)
             publish()
+            val opened = synchronized(lock) { opening.also { if (confirmed != null) opening = emptyList() }.takeIf { confirmed != null } }
+            opened?.forEach { enqueue(SidebarOp.OpenItem(shownSpace().id, SidebarItem.folder(it))) }
             val (held, wanted) = synchronized(lock) { (confirmed?.revision ?: -1) to announced }
             if (read != null && held >= wanted) return
             if (read != null && held > before) continue
@@ -164,6 +179,7 @@ class SidebarLayoutStore(
     private fun keptNow(): JsonObject = JsonObject(buildMap {
         confirmedJson?.let { put("sidebar", JsonObject(it.filterKeys { key -> key != "cursor" })) }
         chosen?.let { put("space", JsonPrimitive(it)) }
+        if (expanded.isNotEmpty()) put("expanded", JsonArray(expanded.sorted().map(::JsonPrimitive)))
     })
 
     private fun shown(): SidebarLayout = queue.fold(confirmed ?: SidebarLayout.Starting) { layout, queued -> layout.apply(queued.op) }
@@ -171,9 +187,17 @@ class SidebarLayoutStore(
     private fun publish() {
         synchronized(lock) {
             val before = stateFlow.value
-            val spaces = shown().spaces.map { space -> before.spaces.firstOrNull { it.id == space.id }?.takeIf { it == space } ?: space }
+            val layout = shown()
+            val spaces = layout.spaces.map { space -> before.spaces.firstOrNull { it.id == space.id }?.takeIf { it == space } ?: space }
             val space = spaces.firstOrNull { it.id == chosen } ?: spaces.first()
-            stateFlow.value = State(loaded = confirmed != null, spaces = if (spaces == before.spaces) before.spaces else spaces, space = space, failed = failed)
+            stateFlow.value = State(
+                loaded = confirmed != null,
+                spaces = if (spaces == before.spaces) before.spaces else spaces,
+                space = space,
+                failed = failed,
+                folders = if (layout.folders == before.folders) before.folders else layout.folders,
+                expanded = expanded,
+            )
         }
     }
 
@@ -233,6 +257,10 @@ class SidebarLayoutStore(
                 }
                 if (op is SidebarOp.CreateWidget) answer?.get("widgetId")?.str?.let { named[op.widgetId] = it }
                 if (op is SidebarOp.CreateSplit) answer?.get("splitId")?.str?.let { named[op.splitId] = it }
+                if (op is SidebarOp.CreateFolder) answer?.get("folderId")?.str?.let { id ->
+                    named[op.folderId] = id
+                    if (op.folderId in expanded) expanded = expanded - op.folderId + id
+                }
                 queue = queue.drop(1).map { Queued(it.op.renamed { id -> named[id] ?: id }, it.mutationId) }
                 if (refused) failed = true
             }
@@ -314,7 +342,7 @@ class SidebarLayoutStore(
     fun pin(item: String, kind: SidebarWidgetKind) {
         val space = shownSpace()
         if (kind == SidebarWidgetKind.Avatars && !space.pinsAsAvatar(item)) return
-        if (kind == SidebarWidgetKind.Icons && SidebarItem.isSplit(item)) return
+        if (kind == SidebarWidgetKind.Icons && SidebarItem.isGroup(item)) return
         val widgetId = space.widgets.firstOrNull { it.kind == kind }?.id
             ?: (SidebarOp.LOCAL + newId()).takeIf { enqueue(SidebarOp.CreateWidget(space.id, it, kind)) }
             ?: return
@@ -342,6 +370,54 @@ class SidebarLayoutStore(
         // Its place may have gone meanwhile: then to the recents.
         if (!enqueue(SidebarOp.MoveItem(spaceId, split.leading, widgetId, afterItem, placed = true))) opened(split.leading)
         enqueue(SidebarOp.CreateSplit(spaceId, SidebarOp.LOCAL + newId(), item = split.trailing, onto = split.leading))
+    }
+
+    /**
+     * A new folder holding [items], standing where the first stood, shown
+     * open; [name] when none is given. Its ID, until the server names it.
+     */
+    fun createFolder(name: String, items: List<String> = emptyList()): String? {
+        val folderId = SidebarOp.LOCAL + newId()
+        if (!enqueue(SidebarOp.CreateFolder(shownSpace().id, folderId, name.trim().take(NAME_MAX), items))) return null
+        setExpanded(folderId, true)
+        return folderId
+    }
+
+    fun renameFolder(folderId: String, name: String) {
+        val trimmed = name.trim().take(NAME_MAX)
+        if (trimmed.isNotEmpty()) enqueue(SidebarOp.RenameFolder(shownSpace().id, folderId, trimmed))
+    }
+
+    /** [item] into the folder, out of its place in the shown space: after [afterItem] or first where [placed]; else last, or where it is. Whether anything moved. */
+    fun moveIntoFolder(folderId: String, item: String, afterItem: String? = null, placed: Boolean = false): Boolean =
+        enqueue(SidebarOp.MoveFolderItem(shownSpace().id, folderId, item, afterItem, placed))
+
+    /** [item] out of the folder for everyone, right after the folder in the shown space. */
+    fun removeFromFolder(folderId: String, item: String) {
+        enqueue(SidebarOp.RemoveFolderItem(shownSpace().id, folderId, item))
+    }
+
+    /** Ungroups the folder for everyone who has it: its items take its place. */
+    fun ungroup(folderId: String) {
+        enqueue(SidebarOp.DeleteFolder(shownSpace().id, folderId))
+    }
+
+    /** A folder's link was opened: it joins the shown space where it stands nowhere there (on top of its recents), and shows open. */
+    fun openFolder(folderId: String) {
+        setExpanded(folderId, true)
+        // Before the layout is known it is opened once it is read.
+        val waits = synchronized(lock) { (confirmed == null).also { if (it) opening = opening + folderId } }
+        if (!waits) enqueue(SidebarOp.OpenItem(shownSpace().id, SidebarItem.folder(folderId)))
+    }
+
+    /** Shows the folder open or closed; the phone's own choice. */
+    fun setExpanded(folderId: String, open: Boolean) {
+        synchronized(lock) {
+            if ((folderId in expanded) == open) return
+            expanded = if (open) expanded + folderId else expanded - folderId
+        }
+        publish()
+        keepChoice()
     }
 
     /** Into [widgetId], or the recents for null, after [afterItem] or first for null. Whether anything moved. */
