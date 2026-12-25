@@ -33,13 +33,15 @@ object SidebarItem {
     const val WIDGETS = com.slopus.happy.widgets.Widget.NAV_ITEM
 
     private val NAV = setOf(ACTIVITY, ARTIFACTS, AUTOMATIONS, PIPELINES, WIDGETS, HANDBOOK, MEMORY, FILES)
-    private val KINDS = setOf("nav", "bot", "task", "channel", "automaton", "space", "widget", "split")
+    private val KINDS = setOf("nav", "bot", "task", "channel", "automaton", "space", "widget", "split", "project")
     private const val SPLIT = "split:"
 
     fun bot(id: String) = "bot:$id"
     fun task(id: String) = "task:$id"
     fun channel(id: String) = "channel:$id"
     fun space(id: String) = "space:$id"
+    /** A Happy Cloud server's project's tab (prototype), not Happy Agent's projects. */
+    fun project(id: String) = "project:$id"
     fun widget(id: String) = com.slopus.happy.widgets.Widget.item(id)
     fun split(id: String) = SPLIT + id
 
