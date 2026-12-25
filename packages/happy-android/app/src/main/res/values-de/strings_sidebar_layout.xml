@@ -36,4 +36,5 @@
     <string name="sidebar_layout_new_folder">Neuer Ordner</string>
     <string name="sidebar_layout_folder_default">Ordner</string>
     <string name="sidebar_layout_folder_name">Ordnername</string>
+    <string name="sidebar_layout_share_folder">Teilen…</string>
 </resources>

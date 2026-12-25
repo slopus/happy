@@ -575,14 +575,28 @@ internal fun TabFolderRow(row: AgentFeedRow.TabFolder, onToggle: () -> Unit, onH
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(AgentHomeSpec.mark).testTag(AgentHomeTags.ROW_MARK)) { FolderMark(row) }
-        Text(
-            row.name,
-            style = AgentHomeSpec.title,
-            color = colors.text,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = AgentHomeSpec.markGap).weight(1f).testTag(AgentHomeTags.ROW_TITLE),
-        )
+        // Shared with the person and not yet opened: semibold over who shared it, and New, as a shared Space's row.
+        Column(Modifier.padding(start = AgentHomeSpec.markGap).weight(1f)) {
+            Text(
+                row.name,
+                style = if (row.new) AgentHomeSpec.title.copy(fontWeight = FontWeight.SemiBold) else AgentHomeSpec.title,
+                color = colors.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag(AgentHomeTags.ROW_TITLE),
+            )
+            if (row.new) {
+                Text(
+                    row.sharedBy?.let { stringResource(R.string.shares_shared_by, it) } ?: stringResource(R.string.shares_done),
+                    style = AgentHomeSpec.detail,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag(AgentHomeTags.ROW_SHARED_BY),
+                )
+            }
+        }
+        if (row.new) NewPill(Modifier.padding(start = AgentHomeSpec.markGap).testTag(AgentHomeTags.ROW_NEW))
         if (!row.expanded && row.count > 0) {
             Text(row.count.toString(), style = AgentHomeSpec.title, color = colors.textSecondary, maxLines = 1, modifier = Modifier.padding(start = AgentHomeSpec.markGap))
         }
@@ -738,7 +752,7 @@ private fun tileLabel(row: AgentFeedRow): String = when (row) {
     AgentFeedRow.Widgets -> stringResource(R.string.widgets_title)
     AgentFeedRow.Handbook, AgentFeedRow.Memory, AgentFeedRow.Files -> teamPageTitle(row)
     is AgentFeedRow.Widget -> row.widget.name
-    is AgentFeedRow.Shared -> row.title.ifBlank { stringResource(if (row.item is com.slopus.happy.shares.ShareItem.Space) R.string.spaces_space else R.string.search_kind_automaton) }
+    is AgentFeedRow.Shared -> row.title.ifBlank { stringResource(sharedKindWord(row.item)) }
     AgentFeedRow.Plugins -> stringResource(R.string.plugins_title)
     is AgentFeedRow.Feed -> stringResource(R.string.feed_title)
     is AgentFeedRow.Inbox -> stringResource(R.string.tabs_inbox)

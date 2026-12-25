@@ -32,4 +32,5 @@
     <string name="sidebar_layout_new_folder">Nuova cartella</string>
     <string name="sidebar_layout_folder_default">Cartella</string>
     <string name="sidebar_layout_folder_name">Nome della cartella</string>
+    <string name="sidebar_layout_share_folder">Condividi…</string>
 </resources>

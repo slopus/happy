@@ -70,6 +70,7 @@ class HomeLayoutWords(
     val rename: String = "",
     val copyLink: String = "",
     val ungroup: String = "",
+    val share: String = "",
 )
 
 /**
@@ -162,6 +163,8 @@ class HomeLayout internal constructor(
             // A folder is pinned in a list alone, never as an icon or an avatar.
             return buildList {
                 add(HoldAction(words.rename, Ionicon.CreateOutline) { renaming = folder })
+                // Share… picks people to share it with (`capabilities.sidebarFolderShares`).
+                folderShare?.let { share -> add(HoldAction(words.share, Ionicon.Share) { share(folder) }) }
                 folderLink?.let { copy -> add(HoldAction(words.copyLink, Ionicon.LinkOutline) { copy(folder.id) }) }
                 if (widget != null) add(HoldAction(words.unpin, Ionicon.PinOutline) { store.unpin(key) })
                 else add(HoldAction(words.pin, Ionicon.PinOutline) { store.pin(key, SidebarWidgetKind.List) })
@@ -199,6 +202,12 @@ class HomeLayout internal constructor(
     /** Copies a folder's link, by its ID; set by home, null where it has none. */
     internal var folderLink: ((String) -> Unit)? = null
 
+    /** Shares a folder with people; set by home where the server shares folders, else null. */
+    internal var folderShare: ((SidebarFolder) -> Unit)? = null
+
+    /** A folder was opened: one shared with the person is no longer new; set by home. */
+    internal var folderSeen: (String) -> Unit = {}
+
     /** The folder being renamed, the entry being put in a folder ([FolderDialogs]), and the items a new folder is being named for. */
     var renaming by mutableStateOf<SidebarFolder?>(null)
     var picking by mutableStateOf<String?>(null)
@@ -210,7 +219,9 @@ class HomeLayout internal constructor(
 
     /** Opens or closes a folder: a tap on its row. */
     fun toggle(folderId: String) {
-        store.setExpanded(folderId, folderId !in state.expanded)
+        val open = folderId !in state.expanded
+        store.setExpanded(folderId, open)
+        if (open) folderSeen(folderId)
     }
 
     /** The widget card whose own hold fired: a card lifts only then, so a hold on one of its buttons never does. */
@@ -602,6 +613,8 @@ fun rememberHomeLayout(
     separates: Boolean = false,
     folders: Boolean = false,
     folderLink: ((String) -> Unit)? = null,
+    folderShare: ((SidebarFolder) -> Unit)? = null,
+    folderSeen: (String) -> Unit = {},
 ): HomeLayout? {
     if (store == null || !available) return null
     val scope = rememberCoroutineScope()
@@ -613,6 +626,8 @@ fun rememberHomeLayout(
     layout.separates = separates
     layout.folders = folders
     layout.folderLink = folderLink
+    layout.folderShare = folderShare
+    layout.folderSeen = folderSeen
     val splits = state.space.splits
     val standing = state.shownFolders
     val expanded = state.expanded
@@ -631,6 +646,7 @@ fun rememberHomeLayout(
         stringResource(R.string.sidebar_layout_rename_folder),
         stringResource(R.string.sidebar_layout_copy_link),
         stringResource(R.string.sidebar_layout_ungroup),
+        stringResource(R.string.sidebar_layout_share_folder),
     )
     LaunchedEffect(layout, state, blocks) { layout.acknowledge() }
     LaunchedEffect(layout, layout.carry != null) { layout.autoscroll() }

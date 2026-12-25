@@ -32,4 +32,5 @@
     <string name="sidebar_layout_new_folder">Nova pasta</string>
     <string name="sidebar_layout_folder_default">Pasta</string>
     <string name="sidebar_layout_folder_name">Nome da pasta</string>
+    <string name="sidebar_layout_share_folder">Compartilhar…</string>
 </resources>

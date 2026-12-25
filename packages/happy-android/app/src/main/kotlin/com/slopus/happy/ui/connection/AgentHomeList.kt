@@ -671,7 +671,7 @@ internal fun AgentHomeCardRow(
 ) {
     HomeCardRow(
         place = HomeCardPlace(item.first, item.last),
-        height = if ((item.row as? AgentFeedRow.Shared)?.new == true || (item.row as? AgentFeedRow.Conversation)?.forms != null) AgentHomeSpec.detailRowHeight() else AgentHomeSpec.rowHeight(),
+        height = if ((item.row as? AgentFeedRow.Shared)?.new == true || (item.row as? AgentFeedRow.TabFolder)?.new == true || (item.row as? AgentFeedRow.Conversation)?.forms != null) AgentHomeSpec.detailRowHeight() else AgentHomeSpec.rowHeight(),
         dividerStart = titleStart(item.row) + if (item.nested) AgentHomeSpec.indent else 0.dp,
         modifier = modifier,
         tag = tag,
@@ -746,11 +746,19 @@ class SharedRowActions(
 /** The shared rows' actions, given by home; none where it gives none (tests, fixtures). */
 val LocalSharedRowActions = staticCompositionLocalOf<SharedRowActions?> { null }
 
+/** What a shared thing is called where it has no title of its own. */
+internal fun sharedKindWord(item: com.slopus.happy.shares.ShareItem): Int = when (item) {
+    is com.slopus.happy.shares.ShareItem.Space -> R.string.spaces_space
+    is com.slopus.happy.shares.ShareItem.Automaton -> R.string.search_kind_automaton
+    is com.slopus.happy.shares.ShareItem.Folder -> R.string.share_kind_folder
+}
+
 /** A shared thing's mark: a Space's layers on blue, an automaton's sparkles on purple. */
 @Composable
 internal fun SharedMark(item: com.slopus.happy.shares.ShareItem, size: Dp = AgentHomeSpec.mark) = when (item) {
     is com.slopus.happy.shares.ShareItem.Space -> TileMark(Ionicon.LayersOutline, RowTile.Blue, size)
     is com.slopus.happy.shares.ShareItem.Automaton -> TileMark(Ionicon.SparklesOutline, RowTile.Purple, size)
+    is com.slopus.happy.shares.ShareItem.Folder -> TileMark(Ionicon.FolderOutline, RowTile.Gray, size)
 }
 
 /**
@@ -769,7 +777,7 @@ private fun SharedHomeRow(row: AgentFeedRow.Shared, actions: SharedRowActions?) 
     if (layout != null) LaunchedEffect(layout, layout.carried) { menu = false }
     val layoutActions = remember(menu, layout) { if (menu) layout?.holdActions(row.key).orEmpty() else emptyList() }
     val holdable = share != null || link != null || layout?.keyOf(row.key) != null
-    val title = row.title.ifBlank { stringResource(if (row.item is com.slopus.happy.shares.ShareItem.Space) R.string.spaces_space else R.string.search_kind_automaton) }
+    val title = row.title.ifBlank { stringResource(sharedKindWord(row.item)) }
     Box {
         Row(
             modifier = Modifier
@@ -919,6 +927,7 @@ internal fun AgentFeedRow.panelKey(): String? = when (val row = this) {
     is AgentFeedRow.Shared -> when (row.item) {
         is com.slopus.happy.shares.ShareItem.Space -> MainPanelKey.space(row.item.id)
         is com.slopus.happy.shares.ShareItem.Automaton -> row.agentId?.let(MainPanelKey::conversation)
+        is com.slopus.happy.shares.ShareItem.Folder -> null
     }
     else -> null
 }

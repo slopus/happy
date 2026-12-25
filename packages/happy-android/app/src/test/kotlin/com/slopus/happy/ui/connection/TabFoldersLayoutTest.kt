@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -16,6 +18,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.AgentFeed
@@ -169,6 +172,8 @@ class TabFoldersLayoutTest {
         for (word in listOf("Rename folder", "Copy link", "Unpin", "Ungroup", "Remove from sidebar")) rule.onNodeWithText(word).assertExists()
         rule.onNodeWithText("Pin as icon").assertDoesNotExist()
         rule.onNodeWithText("Add to folder").assertDoesNotExist()
+        // No Share… where the server shares no folders.
+        rule.onNodeWithText("Share…").assertDoesNotExist()
         shot("android-folders-menu")
         rule.onNodeWithText("Copy link").performClick()
         assertEquals(listOf("launch"), copied)
@@ -209,6 +214,47 @@ class TabFoldersLayoutTest {
         assertTrue(row("agent-a-t3").bounds.top >= folder("research").bounds.bottom)
         assertTrue(opened.isEmpty())
         assertEquals(null, store.state.value.revealing)
+    }
+
+    @Test fun shareWithPeoplePicksThemAndPostsTheShare() {
+        server.members = setOf("u-ada", "u-grace")
+        val people = listOf(TeamUser("me", "Me"), TeamUser("u-ada", "Ada Lovelace"), TeamUser("u-grace", "Grace Hopper"))
+        val sharedFeed = feed.copy(rows = feed.rows + AgentFeedRow.Shared(com.slopus.happy.shares.ShareItem.Folder("research"), "Research", "u-ada", "Ada Lovelace", at = 1, new = true))
+        rule.setHappyContent {
+            val scope = rememberCoroutineScope()
+            val store = remember { SidebarLayoutStore(server::call, server.events, scope) }
+            LaunchedEffect(store) { store.follow() }
+            val list = rememberLazyListState()
+            var sharing by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<SidebarFolder?>(null) }
+            AgentHomeScreen(
+                "Acme", sharedFeed, AgentLinkStatus.Connected,
+                AccountMenu(listOf(AccountMenuEntry("cloud", "Acme", agent = true, active = true))),
+                AgentHomeActions({ opened += it }, {}, {}, {}, {}, {}),
+                listState = list,
+                layout = rememberHomeLayout(store, true, list, remember { HomeLayoutBlocks.of(sharedFeed) }, folders = true, folderShare = { sharing = it }),
+            )
+            sharing?.let { folder ->
+                com.slopus.happy.ui.shares.SharePeopleDialog(folder.name, people, me = "me", onShare = { userIds, message ->
+                    com.slopus.happy.shares.SharesClient(server::call).share(com.slopus.happy.shares.ShareItem.Folder(folder.id), userIds, message, "m1")
+                }) { sharing = null }
+            }
+        }
+        rule.waitForIdle()
+        // Shared with the person and not yet opened: New, and who shared it.
+        rule.onNodeWithText("Shared by Ada Lovelace").assertExists()
+        shot("android-folders-shared")
+        folder("launch").performTouchInput { longClick() }
+        rule.waitForIdle()
+        rule.onNodeWithText("Share…").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Me").assertDoesNotExist()
+        rule.node(com.slopus.happy.ui.messaging.ChannelPagesTags.person("u-grace")).performClick()
+        rule.node(com.slopus.happy.ui.shares.SharePeopleTags.MESSAGE).performTextInput("For the launch")
+        shot("android-folders-share")
+        rule.node(com.slopus.happy.ui.messaging.ChannelPagesTags.DONE).performClick()
+        rule.waitForIdle()
+        assertEquals(Triple("folder:launch", listOf("u-grace"), "For the launch"), server.sharedOut.single())
+        rule.node(com.slopus.happy.ui.shares.SharePeopleTags.MESSAGE).assertDoesNotExist()
     }
 
     @Test fun recentsPlusMakesAnEmptyFolderOnTopOfTheRecents() {

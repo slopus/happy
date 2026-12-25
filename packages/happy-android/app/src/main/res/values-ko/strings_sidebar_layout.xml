@@ -32,4 +32,5 @@
     <string name="sidebar_layout_new_folder">새 폴더</string>
     <string name="sidebar_layout_folder_default">폴더</string>
     <string name="sidebar_layout_folder_name">폴더 이름</string>
+    <string name="sidebar_layout_share_folder">공유…</string>
 </resources>

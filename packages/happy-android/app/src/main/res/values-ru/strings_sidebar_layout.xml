@@ -32,4 +32,5 @@
     <string name="sidebar_layout_new_folder">Новая папка</string>
     <string name="sidebar_layout_folder_default">Папка</string>
     <string name="sidebar_layout_folder_name">Название папки</string>
+    <string name="sidebar_layout_share_folder">Поделиться…</string>
 </resources>

@@ -36,4 +36,5 @@
     <string name="sidebar_layout_new_folder">Nouveau dossier</string>
     <string name="sidebar_layout_folder_default">Dossier</string>
     <string name="sidebar_layout_folder_name">Nom du dossier</string>
+    <string name="sidebar_layout_share_folder">Partager…</string>
 </resources>

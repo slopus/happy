@@ -92,8 +92,10 @@ class TabFoldersTest {
         // A split's half: the folder takes the split's place, the other half right after it.
         val split = layout(recents = listOf("task:1", "split:x"), splits = listOf(SidebarSplit("x", "bot:a", "task:3")))
             .apply(SidebarOp.CreateFolder("s1", "f5", "F", listOf("bot:a")))
-        assertEquals(listOf("task:1", "folder:f5", "task:3"), split.home.recents)
+        assertEquals(listOf("task:1", "task:3", "folder:f5"), split.home.recents)
         assertTrue(split.home.splits.isEmpty())
+        // A first item in another folder here: on top of the recents.
+        assertEquals(listOf("folder:f7", "task:1", "bot:a", "task:3"), layout().apply(SidebarOp.CreateFolder("s1", "f7", "F", listOf("task:2"))).home.recents)
         // No folder or split goes in.
         val start = layout()
         assertSame(start, start.apply(SidebarOp.CreateFolder("s1", "f6", "F", listOf("folder:f1"))))
@@ -223,6 +225,43 @@ class TabFoldersTest {
         val target = HappyShareLinks.parse(share!!)!!
         assertEquals("happy://$instance/folders/$id", target.url)
         assertEquals(HappyLink.Folder(id), HappyUrls.parse(target.url)?.link)
+    }
+
+    @Test fun aFolderIsSharedWithPeopleAsAShareItem() = runTest {
+        assertEquals(com.slopus.happy.shares.ShareItem.Folder("f1x"), com.slopus.happy.shares.ShareItem.parse("folder:f1x"))
+        assertNull(com.slopus.happy.shares.ShareItem.parse("folder:Not_One"))
+        val body = com.slopus.happy.shares.SharesClient.body(com.slopus.happy.shares.ShareItem.Folder("f1"), listOf("u1", "u1", "u2"), "  look  ", "m1")
+        assertEquals(JsonPrimitive("folder:f1"), body["item"])
+        assertEquals(JsonArray(listOf(JsonPrimitive("u1"), JsonPrimitive("u2"))), body["userIds"])
+        assertEquals(JsonPrimitive("look"), body["message"])
+        // The fixture server takes it from someone who has it standing, and refuses what the server would.
+        val server = SidebarFixtureServer(emptyList()).apply {
+            seed(listOf(SidebarSpace("s1", "Home", emptyList(), listOf("folder:f1"))), listOf(launch, SidebarFolder("f2", "Gone", emptyList())))
+            members = setOf("u1", "u2")
+        }
+        val client = com.slopus.happy.shares.SharesClient(server::call)
+        val shared = client.share(com.slopus.happy.shares.ShareItem.Folder("f1"), listOf("u1"), "hi", "m1")
+        assertEquals(com.slopus.happy.shares.ShareOutcome.Shared(listOf("u1"), emptyList()), shared)
+        assertEquals(Triple("folder:f1", listOf("u1"), "hi"), server.sharedOut.single())
+        assertTrue(server.held.folders.first { it.id == "f1" }.shared)
+        assertEquals(com.slopus.happy.shares.ShareOutcome.Refused(com.slopus.happy.shares.ShareRefusal.NotVisible), client.share(com.slopus.happy.shares.ShareItem.Folder("f2"), listOf("u1"), null, "m2"))
+        assertEquals(com.slopus.happy.shares.ShareOutcome.Refused(com.slopus.happy.shares.ShareRefusal.BadUsers), client.share(com.slopus.happy.shares.ShareItem.Folder("f1"), listOf("nobody"), null, "m3"))
+        // Shared with this member: on top of the recents, and listed as new.
+        server.shareIn(SidebarFolder("f9", "Plans", listOf("task:1")), by = "u2")
+        assertEquals("folder:f9", server.held.spaces[0].recents.first())
+        val entry = client.list().single()
+        assertEquals(com.slopus.happy.shares.ShareItem.Folder("f9"), entry.item)
+        assertTrue(entry.new)
+        client.seen(entry.item, "m4")
+        assertFalse(client.list().single().new)
+    }
+
+    @Test fun aFolderSharedWithThePersonIsNewWithWhoSharedIt() {
+        val start = layout()
+        val shared = AgentFeed(loaded = true, rows = feed.rows + AgentFeedRow.Shared(com.slopus.happy.shares.ShareItem.Folder("f1"), "Launch", "u2", "Ada", at = 1, new = true))
+        val row = HomeLayoutBlocks.of(shared).withFolders(start.foldersIn(start.home), emptySet()).blocks.getValue("folder:f1").single() as AgentFeedRow.TabFolder
+        assertTrue(row.new)
+        assertEquals("Ada", row.sharedBy)
     }
 
     // The store over the server in memory.

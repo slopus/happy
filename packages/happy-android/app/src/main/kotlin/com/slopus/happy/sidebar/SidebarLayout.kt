@@ -296,12 +296,18 @@ data class SidebarLayout(
                 val space = inSpace ?: return this
                 val items = op.items
                 if (folders.any { it.id == op.folderId } || items.any(SidebarItem::isGroup) || items.distinct().size != items.size || items.size > LIMIT_PINNED) return this
-                // It stands where its first item stood (where that item's split stood), in a list or the recents; else on top of the recents.
-                val first = items.firstOrNull()
-                val anchor = first?.let { space.splitOf(it)?.key ?: it }
+                // It stands where its first item stood, in a list or the recents: right after the other half where
+                // that item was half of a split. Else (among icons, hidden, in another folder here) on top of the recents.
+                val first = items.firstOrNull()?.takeIf { it !in space.hidden && folderOf(space, it) == null }
+                val split = first?.let(space::splitOf)
+                val anchor = split?.key ?: first
                 val widget = anchor?.let(space::widgetOf)
-                var next = if (anchor != null && (widget?.kind == SidebarWidgetKind.List || (widget == null && anchor in space.recents))) space.replaced(anchor, listOf(op.key, anchor))
-                else space.copy(recents = listOf(op.key) + space.recents)
+                val stands = anchor != null && (widget?.kind == SidebarWidgetKind.List || (widget == null && anchor in space.recents))
+                var next = when {
+                    !stands -> space.copy(recents = listOf(op.key) + space.recents)
+                    split != null -> space.replaced(split.key, listOf(split.key, op.key))
+                    else -> space.replaced(anchor!!, listOf(op.key, anchor))
+                }
                 for (item in items) next = next.released(item).without(item).let { it.copy(hidden = it.hidden - item) }
                 val out = items.fold(this) { layout, item -> layout.outOfFolders(space, item) }
                 out.copy(

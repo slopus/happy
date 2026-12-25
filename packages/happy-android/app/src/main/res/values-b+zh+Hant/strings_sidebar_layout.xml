@@ -32,4 +32,5 @@
     <string name="sidebar_layout_new_folder">新增資料夾</string>
     <string name="sidebar_layout_folder_default">資料夾</string>
     <string name="sidebar_layout_folder_name">資料夾名稱</string>
+    <string name="sidebar_layout_share_folder">分享…</string>
 </resources>

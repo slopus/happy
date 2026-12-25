@@ -205,7 +205,7 @@ fun CreateChannelScreen(
 /**
  * People to pick, by name: a search field, then everyone who matches with
  * a check on those picked. [max] stops picking past it (a DM's eight
- * others) and says why.
+ * others) and says why. [extra] goes under the search (a share's message).
  */
 @Composable
 fun PeoplePickerScreen(
@@ -220,6 +220,7 @@ fun PeoplePickerScreen(
     onNoticeClosed: () -> Unit = {},
     onDone: (List<String>) -> Unit,
     onBack: () -> Unit,
+    extra: (@Composable () -> Unit)? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var picked by rememberSaveable { mutableStateOf(initial) }
@@ -239,6 +240,7 @@ fun PeoplePickerScreen(
             Spacer(Modifier.height(8.dp))
             FormField(query, { query = it }, stringResource(R.string.messaging_search_people), ChannelPagesTags.SEARCH, words = true)
             if (max != null) FieldFooter(stringResource(R.string.messaging_dm_limit))
+            extra?.invoke()
             ItemGroup {
                 if (shown.isEmpty()) {
                     Item(title = stringResource(R.string.messaging_no_people), titleColor = HappyTheme.colors.textSecondary, showChevron = false)

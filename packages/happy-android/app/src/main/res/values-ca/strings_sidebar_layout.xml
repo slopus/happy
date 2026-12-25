@@ -32,4 +32,5 @@
     <string name="sidebar_layout_new_folder">Carpeta nova</string>
     <string name="sidebar_layout_folder_default">Carpeta</string>
     <string name="sidebar_layout_folder_name">Nom de la carpeta</string>
+    <string name="sidebar_layout_share_folder">Comparteix…</string>
 </resources>

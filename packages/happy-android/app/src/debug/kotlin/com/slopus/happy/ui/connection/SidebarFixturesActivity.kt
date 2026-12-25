@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -50,7 +52,8 @@ import kotlinx.coroutines.launch
  * `--es sidebar.space work` opens on Work, `--ez sidebar.empty true` with
  * nothing pinned on Home, `--ez sidebar.split true` with split tabs in the
  * pinned list and in the recents, `--ez sidebar.folders true` with a tab folder
- * pinned (open) and one in the recents (closed). Sent again (`-f 0x20000000`), `--es sidebar.raise task:t3`
+ * pinned (open) and one in the recents (closed), shared with the person by Ada and
+ * new; its Share… picks people and posts `POST /v0/shares` to the fixture server. Sent again (`-f 0x20000000`), `--es sidebar.raise task:t3`
  * is new activity in an entry, `--ez sidebar.offline true|false` drops or
  * restores the connection (a change waits, shown, and goes once it is back),
  * `--ei sidebar.latency 1500` holds every answer back.
@@ -94,12 +97,23 @@ class SidebarFixturesActivity : ComponentActivity() {
         setContent {
             HappyTheme {
                 val list = rememberLazyListState()
-                val blocks = remember { HomeLayoutBlocks.of(FEED) }
-                val layout = rememberHomeLayout(store, true, list, blocks, separates = true, folders = true, folderLink = { Log.i(TAG, "copy link happy://folders/$it") })
+                val feed = remember { if (folders) FOLDERS_FEED else FEED }
+                val blocks = remember { HomeLayoutBlocks.of(feed) }
+                var sharing by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<SidebarFolder?>(null) }
+                val layout = rememberHomeLayout(
+                    store, true, list, blocks, separates = true, folders = true, folderLink = { Log.i(TAG, "copy link happy://folders/$it") },
+                    folderShare = { sharing = it }, folderSeen = { Log.i(TAG, "seen folder:$it") },
+                )
+                sharing?.let { folder ->
+                    com.slopus.happy.ui.shares.SharePeopleDialog(folder.name, PEOPLE, me = null, onShare = { userIds, message ->
+                        com.slopus.happy.shares.SharesClient(server::call).share(com.slopus.happy.shares.ShareItem.Folder(folder.id), userIds, message, "share-${System.nanoTime()}")
+                            .also { Log.i(TAG, "share folder:${folder.id} -> $it") }
+                    }) { sharing = null }
+                }
                 LaunchedEffect(Unit) { Log.i(TAG, "ready") }
                 AgentHomeScreen(
                     "Acme",
-                    FEED,
+                    feed,
                     AgentLinkStatus.Connected,
                     ACCOUNTS,
                     AgentHomeActions(
@@ -165,8 +179,13 @@ class SidebarFixturesActivity : ComponentActivity() {
             ),
             listOf("task:t1", "folder:${FOLDERS[1].id}", "channel:design"),
         )
+        val PEOPLE = listOf(TeamUser("u-ada", "Ada Lovelace"), TeamUser("u-grace", "Grace Hopper"), TeamUser("u-linus", "Linus Pauling"))
         val IMPLICIT = listOf("bot:chief", "bot:research", "bot:notes", "task:t1", "task:t2", "task:t3", "task:t4", "channel:general", "channel:design", "channel:dm1")
 
+        /** [FEED] with Research shared with the person by Ada, not yet opened. */
+        val FOLDERS_FEED by lazy {
+            FEED.copy(rows = FEED.rows + AgentFeedRow.Shared(com.slopus.happy.shares.ShareItem.Folder(FOLDERS[1].id), "Research", "u-ada", "Ada Lovelace", at = 1, new = true))
+        }
         val FEED = AgentFeed(
             loaded = true,
             rows = listOf(

@@ -31,7 +31,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** What can be shared with people on the server (`capabilities.shares`): a Space or an automaton, `<type>:<id>` on the wire. */
+/**
+ * What can be shared with people on the server (`capabilities.shares`): a Space or an automaton, `<type>:<id>` on the
+ * wire; a sidebar's tab folder too where health says `capabilities.sidebarFolderShares`.
+ */
 @Immutable
 sealed interface ShareItem {
     val id: String
@@ -45,14 +48,23 @@ sealed interface ShareItem {
         override val wire get() = "automaton:$id"
     }
 
+    /** A tab folder of the new sidebar ([com.slopus.happy.sidebar.SidebarFolder]): shared, it stands on top of each one's recents. */
+    data class Folder(override val id: String) : ShareItem {
+        override val wire get() = com.slopus.happy.sidebar.SidebarItem.folder(id)
+    }
+
     companion object {
-        /** `space:<id>` or `automaton:<id>`; null for anything else. */
+        /** A tab folder's ID, as the server makes one. */
+        private val FOLDER_ID = Regex("[a-z][a-z0-9]{1,95}")
+
+        /** `space:<id>`, `automaton:<id>` or `folder:<id>`; null for anything else. */
         fun parse(wire: String?): ShareItem? {
             val type = wire?.substringBefore(':', "") ?: return null
             val id = wire.substringAfter(':').takeIf { it.isNotEmpty() && ':' !in it } ?: return null
             return when (type) {
                 "space" -> Space(id).takeIf { com.slopus.happy.spaces.Space.validId(id) }
                 "automaton" -> Automaton(id)
+                "folder" -> Folder(id).takeIf { FOLDER_ID.matches(id) }
                 else -> null
             }
         }
@@ -334,6 +346,10 @@ class SharesStore(
     fun refresh() {
         rereads.trySend(Unit)
     }
+
+    /** Shares [item] with [userIds], with [message] where there is one; what was shared is read again. */
+    suspend fun share(item: ShareItem, userIds: List<String>, message: String?): ShareOutcome =
+        client.share(item, userIds, message, newId()).also { if (it is ShareOutcome.Shared) refresh() }
 
     /** [item] opened: no longer new here at once, and told to the server where it was new. */
     fun seen(item: ShareItem) {

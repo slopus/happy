@@ -77,9 +77,18 @@ sealed interface AgentFeedRow {
      * its name beside [mark] (its first item's row, where that has a picture
      * of its own; else the folder glyph), [expanded] showing its items under
      * it, a level in. [count] is how many of its items the person sees. Home
-     * lists none on its own.
+     * lists none on its own. Shared with the person and not yet opened, it is [new], with who shared it
+     * ([sharedBy], null for the person themselves).
      */
-    data class TabFolder(val id: String, val name: String, val mark: AgentFeedRow? = null, val expanded: Boolean = false, val count: Int = 0) : AgentFeedRow {
+    data class TabFolder(
+        val id: String,
+        val name: String,
+        val mark: AgentFeedRow? = null,
+        val expanded: Boolean = false,
+        val count: Int = 0,
+        val new: Boolean = false,
+        val sharedBy: String? = null,
+    ) : AgentFeedRow {
         override val key get() = "tabfolder-$id"
     }
 

@@ -21,7 +21,10 @@ import kotlinx.serialization.json.put
  * they are in, placed at the foot of a space's recents on a read; [raise]
  * is activity in one of them. Tab folders are the server's, by ID: [seed]
  * puts them in place, and a folder stands in the read while it stands in
- * one of the spaces. Every change answers the whole sidebar and
+ * one of the spaces. A folder is shared with people as the shares routes
+ * do it (`/v0/shares`): [members] are who may receive one, [sharedOut]
+ * every share made, and [shareIn] someone sharing a folder with this member.
+ * Every change answers the whole sidebar and
  * announces `sidebar.updated` on [events]. [offline] refuses every call as
  * a dropped connection would; [latency] holds every answer back.
  */
@@ -40,6 +43,12 @@ class SidebarFixtureServer(
     val asked = ArrayList<Triple<String, String, JsonObject?>>()
     /** How many times the sidebar was read. */
     var reads = 0
+    /** Who a share may go to; empty: anyone. */
+    var members: Set<String> = emptySet()
+    /** Every share made here: the item, the people and the message. */
+    val sharedOut = ArrayList<Triple<String, List<String>, String?>>()
+    /** What was shared with this member, as `GET /v0/shares` answers it. */
+    private val sharedIn = ArrayList<JsonObject>()
 
     /** Seeds the first space with [widgets] and [recents] in place of the defaults, and the server's [folders]. */
     fun seed(spaces: List<SidebarSpace>, folders: List<SidebarFolder> = emptyList()) {
@@ -53,6 +62,7 @@ class SidebarFixtureServer(
         if (method != "GET") asked += Triple(method, path, o)
         if (method != "GET") refuseNext?.let { code -> refuseNext = null; refuse(409, code) }
         val mutationId = o?.get("mutationId")?.str
+        if (path.startsWith(SHARES)) return shares(method, path, o)
         val parts = path.removePrefix(SidebarOp.PATH).trim('/').split('/')
         val before = layout
         var extra: Pair<String, String>? = null
@@ -230,6 +240,54 @@ class SidebarFixtureServer(
         }
     }
 
+    /** The shares routes, for a folder: sharing it with people, what was shared with this member, and seeing it. */
+    private fun shares(method: String, path: String, o: JsonObject?): JsonObject = when {
+        method == "GET" && path == SHARES -> buildJsonObject { put("shares", JsonArray(sharedIn.toList())) }
+        method == "POST" && path == SHARES -> {
+            val item = o?.get("item")?.str ?: refuse(400, "invalid_request")
+            val folder = SidebarItem.folderId(item)?.let { id -> layout.folders.firstOrNull { it.id == id } } ?: refuse(404, "not_found")
+            // Only someone who has it standing in a space shares it.
+            if (layout.spaces.none { it.stands(folder.key) }) refuse(404, "not_found")
+            val users = (o["userIds"] as? JsonArray)?.mapNotNull { it.str }?.distinct().orEmpty()
+            if (users.isEmpty() || (members.isNotEmpty() && users.any { it !in members })) refuse(400, "invalid_request")
+            if (users.size > com.slopus.happy.shares.SharesClient.MAX_PEOPLE) refuse(409, "conflict")
+            sharedOut += Triple(item, users, o["message"]?.str)
+            layout = layout.copy(folders = layout.folders.map { if (it.id == folder.id) it.copy(shared = true) else it }, revision = layout.revision + 1)
+            events.tryEmit(AgentEvent(null, SidebarLayoutStore.UPDATED, buildJsonObject { put("revision", layout.revision) }))
+            buildJsonObject {
+                put("shared", JsonArray(users.map { buildJsonObject { put("userId", it) } }))
+                put("granted", JsonArray(emptyList()))
+            }
+        }
+        method == "POST" && path == "$SHARES/seen" -> {
+            val item = o?.get("item")?.str
+            sharedIn.replaceAll { if (it["item"]?.str == item) JsonObject(it + ("new" to JsonPrimitive(false))) else it }
+            buildJsonObject { }
+        }
+        else -> refuse(404, "not_found")
+    }
+
+    /** [by] shares [folder] with this member: it stands on top of the first space's recents, new, and is listed as shared. */
+    fun shareIn(folder: SidebarFolder, by: String, message: String? = null) {
+        val folders = layout.folders.filter { it.id != folder.id } + folder.copy(shared = true)
+        layout = layout.copy(
+            folders = folders,
+            spaces = layout.spaces.mapIndexed { index, space ->
+                if (index != 0 || space.widgetOf(folder.key) != null) space
+                else space.copy(recents = listOf(folder.key) + (space.recents - folder.key), hidden = space.hidden - folder.key)
+            },
+            revision = layout.revision + 1,
+        )
+        sharedIn.removeAll { it["item"]?.str == folder.key }
+        sharedIn.add(0, buildJsonObject {
+            put("item", folder.key); put("title", folder.name); put("byUserId", by); put("at", System.currentTimeMillis())
+            message?.let { put("message", it) }
+            put("new", true); put("canShare", true)
+        })
+        events.tryEmit(AgentEvent(null, SidebarLayoutStore.UPDATED, buildJsonObject { put("revision", layout.revision) }))
+        events.tryEmit(AgentEvent(null, "shares.updated", buildJsonObject { }))
+    }
+
     /** The layout as the server holds it now. */
     val held: SidebarLayout get() = layout
 
@@ -243,6 +301,10 @@ class SidebarFixtureServer(
             if (missing.isEmpty()) space else space.copy(recents = space.recents + missing)
         })
         if (layout != before) layout = layout.copy(revision = layout.revision + 1)
+    }
+
+    private companion object {
+        const val SHARES = "/v0/shares"
     }
 
     private fun space(id: String): String = if (layout.spaces.any { it.id == id }) id else refuse(404, "not_found")

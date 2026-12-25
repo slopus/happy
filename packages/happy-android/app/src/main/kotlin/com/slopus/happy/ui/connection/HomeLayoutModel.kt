@@ -59,7 +59,14 @@ data class HomeLayoutBlocks(
         val joined = LinkedHashMap(blocks)
         for (folder in folders) {
             val shown = folder.items.mapNotNull { blocks[it]?.firstOrNull() }
-            joined[folder.key] = listOf(AgentFeedRow.TabFolder(folder.id, folder.name, shown.firstOrNull()?.takeIf { it.ownPicture }, folder.id in expanded, shown.size))
+            // Shared with the person, home has its share's row under the same key: its New and who shared it go on the folder's.
+            val shared = blocks[folder.key]?.firstOrNull() as? AgentFeedRow.Shared
+            joined[folder.key] = listOf(
+                AgentFeedRow.TabFolder(
+                    folder.id, folder.name, shown.firstOrNull()?.takeIf { it.ownPicture }, folder.id in expanded, shown.size,
+                    new = shared?.new == true, sharedBy = shared?.byName,
+                ),
+            )
         }
         return copy(blocks = joined)
     }
