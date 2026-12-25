@@ -4693,15 +4693,17 @@ reuses those names.
   Cloud) reads `GET /v0/projects` when the flag turns on, on HELLO and on
   `projects.changed` (a hint), keeps the list as the `server-projects` resource,
   and drops it when the flag goes off.
-- **Home.** A project is a tab like any other (Steve: "project is tab and no
-  separate concept"; no section of its own): one `AgentFeedRow.ServerProject`
-  in Recent, among the tasks and shared things by its last change
-  (`updatedAt`), its avatar (`ServerProjectMark`: `EntityIconMark`, else its
-  ID's placeholder) and name. In the new sidebar it is the item
-  `project:<id>` (`SidebarItem.project`), listed as tasks are, so one the
-  layout hasn't placed stands at the top of the recents; it has no hold menu
-  yet. A row opens through `LocalTeamPageOpener` / `agentPlaceRoute` and is
-  selected as its `MainPanelKey.serverProject` on a tablet.
+- **Sidebar.** A project is a tab like any other (Steve: "project is tab and
+  no separate concept"), and only in the new sidebar (Steve: the old home's
+  list is no longer used): the item `project:<id>` (`SidebarItem.project`),
+  which the server places in its owner's sidebar. `HomeLayoutBlocks.of` makes
+  each project's block from the store's list (`AgentFeedRow.ServerProject`,
+  never in `AgentFeed`), not listed on its own, so it is drawn only where the
+  layout puts it: a row or a tile, its avatar (`ServerProjectMark`:
+  `EntityIconMark`, else its ID's placeholder) and name. Its hold is the
+  sidebar's (pin, pin as icon, remove from sidebar); a tap opens it through
+  `LocalTeamPageOpener` / `agentPlaceRoute`, sends `entries/open`, and the
+  open page selects it (`MainPanelKey.serverProject`).
 - **Page** (`ServerProjectRoute`, `ServerProjectScreen`): the bar's back and
   name; its 72 avatar, name (22 semibold) and owner ("Owned by …", from the
   team directory) centred; an empty body. One the list lacks is read by

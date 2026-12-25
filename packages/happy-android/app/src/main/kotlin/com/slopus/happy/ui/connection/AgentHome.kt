@@ -1177,7 +1177,9 @@ private fun SignedInAgentHome(
     // The new sidebar where the server keeps one: home's rows as its entries, and its layout over them.
     val layoutAvailable by session.sidebarLayoutAvailable.collectAsStateWithLifecycle()
     val widgets by session.widgets.state.collectAsStateWithLifecycle()
-    val blocks = remember(feed, widgets) { HomeLayoutBlocks.of(feed, widgets?.widgets.orEmpty()) }
+    // A Happy Cloud server's projects are its tabs too, where its config turns them on.
+    val serverProjects = (session.serverProjects?.projects ?: remember { kotlinx.coroutines.flow.MutableStateFlow(null) }).collectAsStateWithLifecycle().value
+    val blocks = remember(feed, widgets, serverProjects) { HomeLayoutBlocks.of(feed, widgets?.widgets.orEmpty(), serverProjects.orEmpty()) }
     val splitsAvailable by session.sidebarSplitsAvailable.collectAsStateWithLifecycle()
     val layout = rememberHomeLayout(session.sidebarLayout, layoutAvailable, listState, blocks, separates = splitsAvailable)
     // A widget's creator or a server owner deletes it from its sidebar menu, asked first.
@@ -1245,7 +1247,7 @@ private fun SignedInAgentHome(
             onOpenPipelines = { opening(com.slopus.happy.sidebar.SidebarItem.PIPELINES); onOpenPipelines() },
             onOpenAutomations = { opening(com.slopus.happy.sidebar.SidebarItem.AUTOMATIONS); onOpenAutomations() },
             onOpenWidgets = { widgetId -> opening(widgetId?.let(com.slopus.happy.widgets.Widget::item) ?: com.slopus.happy.sidebar.SidebarItem.WIDGETS); onOpenWidgets(widgetId) },
-            onOpenTeamPage = { row -> opening(row.teamItem()); onOpenTeamPage(row) },
+            onOpenTeamPage = { row -> opening(row.teamItem() ?: (row as? AgentFeedRow.ServerProject)?.let { com.slopus.happy.sidebar.SidebarItem.project(it.id) }); onOpenTeamPage(row) },
             onOpenSurface = onOpenSurface,
             onOpenArtifact = onOpenArtifact,
             // Activity is the inbox where the server keeps one, else the Feed ([HomeLayoutBlocks]).

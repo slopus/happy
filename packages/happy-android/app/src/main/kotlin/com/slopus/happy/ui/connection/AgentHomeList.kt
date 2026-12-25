@@ -691,7 +691,7 @@ internal fun AgentHomeCardRow(
         val layout = LocalHomeLayout.current
         var held by remember { mutableStateOf(false) }
         val haptics = LocalHapticFeedback.current
-        val hold = layout?.takeIf { item.row.homePage && it.keyOf(item.row.key) != null }?.let {
+        val hold = layout?.takeIf { (item.row.homePage || item.row is AgentFeedRow.ServerProject) && it.keyOf(item.row.key) != null }?.let {
             { haptics.performHapticFeedback(HapticFeedbackType.LongPress); held = true }
         }
         if (layout != null) {
@@ -721,7 +721,7 @@ internal fun AgentHomeCardRow(
             is AgentFeedRow.Surface -> SurfaceRow(row) { onOpenSurface(row) }
             is AgentFeedRow.ServerProject -> {
                 val open = LocalTeamPageOpener.current
-                PlaceRow(row.name.ifBlank { stringResource(R.string.server_project_untitled) }, { PlaceMark(row) }, { open?.invoke(row) })
+                PlaceRow(row.name.ifBlank { stringResource(R.string.server_project_untitled) }, { PlaceMark(row) }, { open?.invoke(row) }, onLongClick = hold)
             }
             is AgentFeedRow.Channel -> ChannelHomeRow(row, messaging)
             is AgentFeedRow.DirectMessage -> DirectMessageHomeRow(row, messaging)

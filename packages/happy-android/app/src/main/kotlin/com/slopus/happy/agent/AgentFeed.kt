@@ -92,9 +92,11 @@ sealed interface AgentFeedRow {
 
     /**
      * A Happy Cloud server's project (prototype, `/v0/projects`): a tab like
-     * any other (Steve: "project is tab and no separate concept"), in Recent
-     * among the tasks, its avatar ([icon], else the placeholder its ID picks)
-     * and [name]. It opens its own page. Not Happy Agent's project, which is a [Folder].
+     * any other (Steve: "project is tab and no separate concept"), standing
+     * only where the new sidebar places its `project:<id>` item, never on the
+     * old home ([com.slopus.happy.ui.connection.HomeLayoutBlocks.of]): its
+     * avatar ([icon], else the placeholder its ID picks) and [name]. It opens
+     * its own page. Not Happy Agent's project, which is a [Folder].
      */
     data class ServerProject(val id: String, val name: String, val icon: EntityIcon? = null) : AgentFeedRow {
         override val key get() = "server-project-$id"
@@ -392,8 +394,6 @@ data class AgentFeed(
             inboxUnread: Int? = null,
             /** What was shared with the person (`GET /v0/shares`), newest first: in Recent by when it was shared. */
             shared: List<com.slopus.happy.shares.SharedEntry> = emptyList(),
-            /** A Happy Cloud server's projects: tabs in Recent by their last change; null where the server shows none. */
-            serverProjects: List<com.slopus.happy.serverprojects.ServerProject>? = null,
         ): AgentFeed {
             if (!catalog.loaded) return Empty
             val removed = intents.removed
@@ -571,17 +571,14 @@ data class AgentFeed(
                 )
             }
             section(AgentFeedSection.Tasks) {
-                // Shared things by when they were shared, and a Happy Cloud server's projects (tabs like any other,
-                // Steve) by their last change, among the tasks by their activity; first where Recent keeps the person's order.
-                val pending = (shared.map { entry -> entry.at to { sharedRow(entry) } } +
-                    serverProjects.orEmpty().map { project -> maxOf(project.updatedAt, project.createdAt) to { rows += AgentFeedRow.ServerProject(project.id, project.name, project.icon) } })
-                    .sortedByDescending { it.first }.toMutableList()
+                // Shared things by when they were shared, among the tasks by their activity; first where Recent keeps the person's order.
+                val pending = shared.sortedByDescending { it.at }.toMutableList()
                 for ((task, at) in tasks) {
-                    if (recent) while (pending.isNotEmpty() && pending.first().first > at) pending.removeAt(0).second()
-                    else while (pending.isNotEmpty()) pending.removeAt(0).second()
+                    if (recent) while (pending.isNotEmpty() && pending.first().at > at) sharedRow(pending.removeAt(0))
+                    else while (pending.isNotEmpty()) sharedRow(pending.removeAt(0))
                     taskRows(task)
                 }
-                pending.forEach { it.second() }
+                pending.forEach(::sharedRow)
             }
             if (!catalog.projectsHidden) section(AgentFeedSection.Projects) {
                 catalog.projects.values.filter(::active).sortedWith(byOrderKey).forEach { project ->
