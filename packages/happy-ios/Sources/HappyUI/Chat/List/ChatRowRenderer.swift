@@ -609,7 +609,7 @@ struct MarkdownPiece {
                                 texts.append(.init(layout: layout, frame: cell.offsetBy(dx: scroll.minX, dy: scroll.minY), joiner: joiner, clip: scroll))
                             }
                         }
-                        let content = ChatRowPlan(id: "table", size: table.contentSize, items: grid, hits: hits)
+                        let content = ChatRowPlan(id: ChatRowPlan.tableId, size: table.contentSize, items: grid, hits: hits)
                         if table.card != nil { return Drawn(items: [.scroller(content, frame: scroll)], hits: [], texts: texts) }
                         return Drawn(items: [
                             .box(ChatBox(frame: frame, border: Palette.legacyDivider, borderWidth: MarkdownLayout.Metrics.tableBorder, radius: MarkdownLayout.Metrics.tableRadius)),

@@ -542,8 +542,8 @@ extension ChatDrawItem {
 }
 
 /// HorizontalScrollView inside a row: a plan of its own, wider than the
-/// strip that shows it, scrolled sideways. Like React Native's horizontal
-/// ScrollView it shows its indicator and always bounces sideways.
+/// strip that shows it, scrolled sideways. It always bounces sideways, and
+/// shows its indicator but for a table, whose cut-off cards say it scrolls.
 /// `vertical` makes it PermissionFooter's ScrollView instead: taller than
 /// its frame, scrolled up and down, with no indicator.
 final class ChatScrollerView: UIScrollView {
@@ -553,7 +553,6 @@ final class ChatScrollerView: UIScrollView {
     var vertical = false {
         didSet {
             guard vertical != oldValue else { return }
-            showsHorizontalScrollIndicator = !vertical
             alwaysBounceHorizontal = !vertical
         }
     }
@@ -598,6 +597,7 @@ final class ChatScrollerView: UIScrollView {
             contentInset = insets
             horizontalScrollIndicatorInsets = insets
         }
+        showsHorizontalScrollIndicator = !vertical && plan.id != ChatRowPlan.tableId
         contentSize = plan.size
         content.frame = CGRect(origin: .zero, size: plan.size)
         content.apply(plan)

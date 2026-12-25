@@ -46,6 +46,9 @@ final class ChatRowPlan: @unchecked Sendable {
     /// (`ScreenStrip`).
     let crossesScreen: Bool
 
+    /// A table's strip, inside its row's `.scroller`.
+    static let tableId = "table"
+
     init(id: String, size: CGSize, items: [ChatDrawItem], hits: [ChatHit] = [], alpha: CGFloat = 1, accessibilityLabel: String? = nil, proposals: [(artifactId: String, layout: SidebarProposalLayout, frame: CGRect)] = [], toggles: String? = nil, flight: ChatRowFlight? = nil, mine: Bool = false, fromAnotherPerson: Bool = false, revealable: Bool = false, selection: ChatSelectable? = nil) {
         self.id = id
         self.size = size
