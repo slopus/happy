@@ -399,6 +399,7 @@ fun AgentHomeScreen(
                 is AgentFeedRow.Conversation -> row.title ?: untitled
                 is AgentFeedRow.Folder -> row.name
                 is AgentFeedRow.Surface -> row.name
+                is AgentFeedRow.ServerProject -> row.name
                 AgentFeedRow.Artifacts -> artifacts
                 is AgentFeedRow.OpenSpace -> null
                 AgentFeedRow.Plugins -> plugins

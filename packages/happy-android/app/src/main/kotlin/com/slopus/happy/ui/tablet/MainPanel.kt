@@ -275,6 +275,8 @@ object MainPanelKey {
     fun conversation(agentId: String) = "conversation:$agentId"
     fun space(id: String) = "space:$id"
     fun surface(id: String) = "surface:$id"
+    /** A Happy Cloud server's project's page (not Happy Agent's projects, which have none). */
+    fun serverProject(id: String) = "server-project:$id"
     fun channel(id: String) = "channel:$id"
     fun machine(id: String) = "machine:$id"
     fun info(id: String) = "info:$id"
@@ -291,6 +293,7 @@ object MainPanelKey {
                 ?.let(::session)
             destination.hasRoute<ConversationRoute>() -> entry.toRoute<ConversationRoute>().agentId?.let(::conversation)
             destination.hasRoute<SurfaceRoute>() -> surface(entry.toRoute<SurfaceRoute>().surfaceId)
+            destination.hasRoute<com.slopus.happy.ui.serverprojects.ServerProjectRoute>() -> serverProject(entry.toRoute<com.slopus.happy.ui.serverprojects.ServerProjectRoute>().id)
             destination.hasRoute<AgentArtifactsRoute>() -> ARTIFACTS
             destination.hasRoute<com.slopus.happy.ui.spaces.SpaceRoute>() -> space(entry.toRoute<com.slopus.happy.ui.spaces.SpaceRoute>().id)
             destination.hasRoute<com.slopus.happy.ui.plugins.PluginsRoute>() -> PLUGINS

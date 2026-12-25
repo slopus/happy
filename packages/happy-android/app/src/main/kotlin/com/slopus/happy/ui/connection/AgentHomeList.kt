@@ -279,8 +279,20 @@ internal fun PlaceMark(row: AgentFeedRow) {
         AgentFeedRow.Memory -> TileMark(Ionicon.ShareSocialOutline, RowTile.Indigo)
         AgentFeedRow.Files -> TileMark(Ionicon.FolderOpenOutline, RowTile.Blue)
         is AgentFeedRow.Surface -> RowTile.surface(row.type).let { (glyph, tile) -> TileMark(if (row.locked) Ionicon.LockClosedOutline else glyph, tile) }
+        is AgentFeedRow.ServerProject -> ServerProjectMark(row.id, row.icon, AgentHomeSpec.mark)
         else -> Unit
     }
+}
+
+/**
+ * A Happy Cloud server's project's avatar at [size], as a task's, Space's or
+ * channel's is drawn: its photo, icon, art or emoji ([EntityIconMark]), else
+ * the placeholder its ID picks.
+ */
+@Composable
+fun ServerProjectMark(id: String, icon: com.slopus.happy.agent.EntityIcon?, size: Dp, radius: Dp = AgentHomeSpec.tileRadius * (size / AgentHomeSpec.mark)) {
+    if (icon != null) EntityIconMark(icon, size, radius)
+    else PlaceholderAvatar(id, size, shape = RoundedCornerShape(radius))
 }
 
 /** [glyph] on its softly tinted tile, the mark's square at [size]. */
@@ -307,7 +319,7 @@ private fun TileBox(tile: RowTile, size: Dp, glyph: @Composable (Dp, Color) -> U
 /** Reads bots' and repos' pictures for the rows; null where nothing serves them (tests, fixtures). */
 val LocalAgentPictures = staticCompositionLocalOf<AgentPictures?> { null }
 
-/** Opens Handbook, Memory or Files by its place row, wherever home draws one; null opens nothing (tests, fixtures). */
+/** Opens Handbook, Memory, Files or a server's project by its row, wherever home draws one; null opens nothing (tests, fixtures). */
 val LocalTeamPageOpener = staticCompositionLocalOf<((AgentFeedRow) -> Unit)?> { null }
 
 /** The sidebar item of one of the team's pages ([AgentFeedRow.teamPage]); null for any other row. */
@@ -707,6 +719,10 @@ internal fun AgentHomeCardRow(
             is AgentFeedRow.Feed -> FeedPlaceRow(row.unread, onOpenFeed, hold)
             is AgentFeedRow.Inbox -> InboxPlaceRow(row.unread, onOpenInbox, hold)
             is AgentFeedRow.Surface -> SurfaceRow(row) { onOpenSurface(row) }
+            is AgentFeedRow.ServerProject -> {
+                val open = LocalTeamPageOpener.current
+                PlaceRow(row.name.ifBlank { stringResource(R.string.server_project_untitled) }, { PlaceMark(row) }, { open?.invoke(row) })
+            }
             is AgentFeedRow.Channel -> ChannelHomeRow(row, messaging)
             is AgentFeedRow.DirectMessage -> DirectMessageHomeRow(row, messaging)
             is AgentFeedRow.Shared -> SharedHomeRow(row, LocalSharedRowActions.current)
@@ -894,6 +910,7 @@ private fun RowTime(time: String, modifier: Modifier = Modifier) = Text(
 internal fun AgentFeedRow.panelKey(): String? = when (val row = this) {
     is AgentFeedRow.Conversation -> MainPanelKey.conversation(row.agentId)
     is AgentFeedRow.Surface -> MainPanelKey.surface(row.id)
+    is AgentFeedRow.ServerProject -> MainPanelKey.serverProject(row.id)
     AgentFeedRow.Artifacts -> MainPanelKey.ARTIFACTS
     is AgentFeedRow.OpenSpace -> MainPanelKey.space(row.id)
     AgentFeedRow.Plugins -> MainPanelKey.PLUGINS
@@ -920,7 +937,7 @@ private fun titleStart(row: AgentFeedRow): Dp {
         is AgentFeedRow.Conversation -> row.depth to AgentHomeSpec.hasMark(row.kind)
         is AgentFeedRow.Folder -> row.depth to (row.mark != null)
         AgentFeedRow.Artifacts, is AgentFeedRow.OpenSpace, AgentFeedRow.Plugins, AgentFeedRow.Pipelines, AgentFeedRow.Automations, AgentFeedRow.Widgets, AgentFeedRow.Handbook, AgentFeedRow.Memory, AgentFeedRow.Files, is AgentFeedRow.Widget, is AgentFeedRow.Feed, is AgentFeedRow.Inbox, is AgentFeedRow.Surface,
-        is AgentFeedRow.Channel, is AgentFeedRow.DirectMessage, is AgentFeedRow.Shared, is AgentFeedRow.Split -> 0 to true
+        is AgentFeedRow.ServerProject, is AgentFeedRow.Channel, is AgentFeedRow.DirectMessage, is AgentFeedRow.Shared, is AgentFeedRow.Split -> 0 to true
         is AgentFeedRow.Section -> return 0.dp
     }
     return AgentHomeSpec.markInset + AgentHomeSpec.indent * depth + if (marked) AgentHomeSpec.mark + AgentHomeSpec.markGap else 0.dp

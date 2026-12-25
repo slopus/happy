@@ -91,6 +91,16 @@ sealed interface AgentFeedRow {
     }
 
     /**
+     * A Happy Cloud server's project (prototype, `/v0/projects`), under its
+     * own Projects section: its avatar ([icon], else the placeholder its ID
+     * picks) and [name]. It opens its own page. Not Happy Agent's project,
+     * which is a [Folder].
+     */
+    data class ServerProject(val id: String, val name: String, val icon: EntityIcon? = null) : AgentFeedRow {
+        override val key get() = "server-project-$id"
+    }
+
+    /**
      * A project, or one of its worktrees at [depth] 1: its conversations
      * follow, a level in. It opens nothing. A project wears a [mark]; a
      * worktree none. [running]: work runs in one of the conversations under
@@ -266,6 +276,8 @@ sealed interface FolderMark {
 /** Home's sections; [Tasks] is Recent. */
 enum class AgentFeedSection(val key: String) {
     Spaces("spaces"), Places("places"), Bots("bots"), Tasks("tasks"), Projects("projects"),
+    /** A Happy Cloud server's projects ([AgentFeedRow.ServerProject]), where its config turns them on; not Happy Agent's [Projects]. */
+    ServerProjects("server-projects"),
     /** Happy Messaging's, each under its title: the person's channels, then their DMs. */
     Channels("channels"), DirectMessages("dms");
 
@@ -382,6 +394,8 @@ data class AgentFeed(
             inboxUnread: Int? = null,
             /** What was shared with the person (`GET /v0/shares`), newest first: in Recent by when it was shared. */
             shared: List<com.slopus.happy.shares.SharedEntry> = emptyList(),
+            /** A Happy Cloud server's projects, newest first: their section after Recent; null where the server shows none. */
+            serverProjects: List<com.slopus.happy.serverprojects.ServerProject>? = null,
         ): AgentFeed {
             if (!catalog.loaded) return Empty
             val removed = intents.removed
@@ -567,6 +581,9 @@ data class AgentFeed(
                     taskRows(task)
                 }
                 pending.forEach(::sharedRow)
+            }
+            if (!serverProjects.isNullOrEmpty()) section(AgentFeedSection.ServerProjects) {
+                serverProjects.forEach { rows += AgentFeedRow.ServerProject(it.id, it.name, it.icon) }
             }
             if (!catalog.projectsHidden) section(AgentFeedSection.Projects) {
                 catalog.projects.values.filter(::active).sortedWith(byOrderKey).forEach { project ->
