@@ -70,4 +70,4 @@ targets:
           PRODUCT_BUNDLE_IDENTIFIER: com.ex3ndr.happy.Share
           HAPPY_SHARE_GROUP: group.com.ex3ndr.happy.share
           HAPPY_SHARE_NAME: Happy
-          CURRENT_PROJECT_VERSION: "220"
+          CURRENT_PROJECT_VERSION: "221"
