@@ -65,6 +65,8 @@ class SidebarLayoutStore(
         val folders: List<SidebarFolder> = emptyList(),
         /** The folders shown open: the phone's own choice, kept with the layout. */
         val expanded: Set<String> = emptySet(),
+        /** A folder whose link was opened, for home to bring its row on screen, until [revealed]. */
+        val revealing: String? = null,
     ) {
         /** The folders standing in the space shown. */
         val shownFolders: List<SidebarFolder> get() = folders.filter { space.stands(it.key) }
@@ -80,6 +82,7 @@ class SidebarLayoutStore(
     private var queue: List<Queued> = emptyList()
     private var chosen: String? = null
     private var expanded: Set<String> = emptySet()
+    private var revealing: String? = null
     /** Folders whose link was opened before the layout was read. */
     private var opening: List<String> = emptyList()
     private var failed = false
@@ -197,6 +200,7 @@ class SidebarLayoutStore(
                 failed = failed,
                 folders = if (layout.folders == before.folders) before.folders else layout.folders,
                 expanded = expanded,
+                revealing = revealing,
             )
         }
     }
@@ -404,10 +408,21 @@ class SidebarLayoutStore(
 
     /** A folder's link was opened: it joins the shown space where it stands nowhere there (on top of its recents), and shows open. */
     fun openFolder(folderId: String) {
+        synchronized(lock) { revealing = folderId }
         setExpanded(folderId, true)
+        publish()
         // Before the layout is known it is opened once it is read.
         val waits = synchronized(lock) { (confirmed == null).also { if (it) opening = opening + folderId } }
         if (!waits) enqueue(SidebarOp.OpenItem(shownSpace().id, SidebarItem.folder(folderId)))
+    }
+
+    /** Home brought the folder a link opened on screen. */
+    fun revealed() {
+        synchronized(lock) {
+            if (revealing == null) return
+            revealing = null
+        }
+        publish()
     }
 
     /** Shows the folder open or closed; the phone's own choice. */

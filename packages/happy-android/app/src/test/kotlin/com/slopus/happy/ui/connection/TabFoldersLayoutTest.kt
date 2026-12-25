@@ -185,6 +185,32 @@ class TabFoldersLayoutTest {
         assertEquals("DELETE" to "/v0/sidebar/folders/launch", server.asked.last().let { it.first to it.second })
     }
 
+    @Test fun aFolderLinkOpensItInPlaceInTheList() {
+        lateinit var store: SidebarLayoutStore
+        rule.setHappyContent {
+            val scope = rememberCoroutineScope()
+            store = remember { SidebarLayoutStore(server::call, server.events, scope) }
+            LaunchedEffect(store) { store.follow() }
+            val list = rememberLazyListState()
+            AgentHomeScreen(
+                "Acme", feed, AgentLinkStatus.Connected,
+                AccountMenu(listOf(AccountMenuEntry("cloud", "Acme", agent = true, active = true))),
+                AgentHomeActions({ opened += it }, {}, {}, {}, {}, {}),
+                listState = list,
+                layout = rememberHomeLayout(store, true, list, remember { HomeLayoutBlocks.of(feed) }, folders = true),
+            )
+        }
+        rule.waitForIdle()
+        row("agent-a-t3").assertDoesNotExist()
+        rule.runOnIdle { store.openFolder("research") }
+        rule.waitForIdle()
+        // Its items under it, in the same list; nothing was opened.
+        row("agent-a-t3").assertExists()
+        assertTrue(row("agent-a-t3").bounds.top >= folder("research").bounds.bottom)
+        assertTrue(opened.isEmpty())
+        assertEquals(null, store.state.value.revealing)
+    }
+
     @Test fun recentsPlusMakesAnEmptyFolderOnTopOfTheRecents() {
         rule.setHappyContent { Home() }
         rule.waitForIdle()

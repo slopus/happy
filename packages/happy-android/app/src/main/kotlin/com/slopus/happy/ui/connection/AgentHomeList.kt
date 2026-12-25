@@ -1227,6 +1227,13 @@ fun AgentHomeList(
         VoiceTouch.rows = reveal
         onDispose { if (VoiceTouch.rows === reveal) VoiceTouch.rows = null }
     }
+    // A folder a link opened is shown where it stands, open, in this list: nothing is navigated to.
+    val revealing = layout?.state?.revealing
+    androidx.compose.runtime.LaunchedEffect(layout, revealing, items) {
+        val folderId = revealing ?: return@LaunchedEffect
+        val key = AgentFeedRow.TabFolder(folderId, "").key
+        if (revealItem(state, items, glides = !reduceMotion) { it.key == key }) layout?.store?.revealed()
+    }
     val list = @Composable { listModifier: Modifier ->
         LazyColumn(
             state = state,

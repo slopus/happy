@@ -277,5 +277,9 @@ class TabFoldersTest {
         assertEquals(listOf("task:1", "task:2"), state.shownFolders.single().items)
         assertTrue("f1" in state.expanded)
         assertEquals("/v0/sidebar/entries/open", rig.server.asked.last().second)
+        // Home brings it on screen where it stands; nothing else is opened.
+        assertEquals("f1", state.revealing)
+        rig.store.revealed()
+        assertNull(rig.store.state.value.revealing)
     }
 }
