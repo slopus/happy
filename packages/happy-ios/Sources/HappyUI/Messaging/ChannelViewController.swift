@@ -830,6 +830,12 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         pinned.start()
     }
 
+    /// The system's controls came to a side, or left it: the pinned bar's column follows.
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        view.setNeedsLayout()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let maxWidth = ContentWidth.maxWidth
@@ -870,7 +876,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             listTop += strip.size.height
         }
         if let pinned {
-            pinned.layout(width: view.bounds.width, barFoot: listTop, maxWidth: maxWidth)
+            pinned.layout(width: view.bounds.width, barFoot: listTop, maxWidth: maxWidth, sides: LayoutInsets(view.safeAreaInsets))
             listTop += pinned.room
         }
         contentTop = listTop

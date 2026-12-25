@@ -12,8 +12,9 @@ import CoreGraphics
 ///     ( | Pinned message 2 of 5          ≡ )
 ///     ( | Ship the beta on Friday…         )
 ///
-/// It keeps the content column's width, `inset` in from the screen's
-/// sides, `gap` under the bar; the transcript's top moves down by `room`.
+/// It keeps the content column's width, `inset` in from what the safe
+/// area's `sides` leave of the screen, `gap` under the bar; the
+/// transcript's top moves down by `room`.
 public struct PinnedBarLayout: Equatable, Sendable {
     public enum Metrics {
         public static let height: CGFloat = 48
@@ -37,10 +38,11 @@ public struct PinnedBarLayout: Equatable, Sendable {
     public var preview: CGRect
     public var list: CGRect?
 
-    public init(width: CGFloat, barFoot: CGFloat, maxWidth: CGFloat, lists: Bool) {
+    public init(width: CGFloat, barFoot: CGFloat, maxWidth: CGFloat, sides: LayoutInsets = LayoutInsets(), lists: Bool) {
         typealias M = Metrics
-        let barWidth = min(width - 2 * M.inset, maxWidth)
-        bar = CGRect(x: ((width - barWidth) / 2).rounded(), y: barFoot + M.gap, width: barWidth, height: M.height)
+        let column = ChatColumn(rowWidth: width, maxContentWidth: maxWidth + 2 * M.inset, sides: sides)
+        let barWidth = max(0, column.width - 2 * M.inset)
+        bar = CGRect(x: (column.x + M.inset).rounded(), y: barFoot + M.gap, width: barWidth, height: M.height)
         accent = CGRect(x: M.padding, y: (M.height - M.accentHeight) / 2, width: M.accentWidth, height: M.accentHeight)
         list = lists ? CGRect(x: barWidth - M.button - 4, y: (M.height - M.button) / 2, width: M.button, height: M.button) : nil
         let textX = accent.maxX + M.accentGap

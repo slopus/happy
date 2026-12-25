@@ -8,8 +8,8 @@ import UIKit
 /// room to type in. A tap sends, as in the panel.
 final class StickerSearchViewController: UIViewController, UISearchResultsUpdating, UISearchBarDelegate {
     private let shelf: StickerShelf
-    private let grid = StickerGridView(style: .stickers)
-    private let none = UILabel()
+    let grid = StickerGridView(style: .stickers)
+    let none = UILabel()
     private let searchController = UISearchController(searchResultsController: nil)
     private let images: Images
     private let pick: (Sticker) -> Void
@@ -65,9 +65,16 @@ final class StickerSearchViewController: UIViewController, UISearchResultsUpdati
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        grid.frame = view.bounds
-        none.frame = view.bounds.inset(by: UIEdgeInsets(top: view.safeAreaInsets.top, left: 32, bottom: view.bounds.midY, right: 32))
+        let column = ChatColumn(rowWidth: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets))
+        grid.frame = CGRect(x: column.x, y: 0, width: column.width, height: view.bounds.height)
+        none.frame = grid.frame.inset(by: UIEdgeInsets(top: view.safeAreaInsets.top, left: 32, bottom: view.bounds.midY, right: 32))
         preview?.frame = view.bounds
+    }
+
+    /// The system's controls came to a side, or left it: the grid's column follows.
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        view.setNeedsLayout()
     }
 
     func updateSearchResults(for searchController: UISearchController) { find(searchController.searchBar.text ?? "") }
@@ -111,8 +118,8 @@ final class StickerSearchViewController: UIViewController, UISearchResultsUpdati
 final class StickerPackViewController: UIViewController {
     private let session: Session
     private let packId: String
-    private let grid = StickerGridView(style: .pack)
-    private let author = UILabel()
+    let grid = StickerGridView(style: .pack)
+    let author = UILabel()
     private let note = UILabel()
     private let spinner = UIActivityIndicatorView(style: .medium)
     private var reading: Task<Void, Never>?
@@ -196,11 +203,18 @@ final class StickerPackViewController: UIViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        grid.frame = view.bounds
+        let column = ChatColumn(rowWidth: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets))
+        grid.frame = CGRect(x: column.x, y: 0, width: column.width, height: view.bounds.height)
         let shown = view.bounds.inset(by: view.safeAreaInsets)
         note.frame = shown.insetBy(dx: 32, dy: 0)
         spinner.center = CGPoint(x: shown.midX, y: shown.midY)
-        author.frame = CGRect(x: StickerMetrics.packInset, y: 0, width: max(0, view.bounds.width - 2 * StickerMetrics.packInset), height: StickerMetrics.packAuthor)
+        author.frame = CGRect(x: StickerMetrics.packInset, y: 0, width: max(0, column.width - 2 * StickerMetrics.packInset), height: StickerMetrics.packAuthor)
+    }
+
+    /// The system's controls came to a side, or left it: the grid's column follows.
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        view.setNeedsLayout()
     }
 }
 #endif

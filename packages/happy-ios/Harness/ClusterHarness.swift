@@ -967,6 +967,7 @@ actor ClusterServer: AgentTransport {
         if ClusterShares.served, let answer = ClusterShares.answer(method, path) { return answer }
         if servesCalls, let answer = callsPreview(method, path) { return answer }
         if let answer = ClusterPresence.answer(method, path, sent: sent) { return answer }
+        if let answer = ClusterPins.answer(method, path) { return answer }
         if let answer = ClusterStickers.answer(method, path, sent: sent, off: stickersOff) { return answer }
         if let answer = ClusterEntityIcons.answer(method, path, sent: sent) { return answer }
         if servesMessaging, method == "GET", let preview = messagingPreview(path) {
@@ -1107,6 +1108,7 @@ actor ClusterServer: AgentTransport {
             }
             bootstrap = ClusterStickers.capable(bootstrap)
             bootstrap = ClusterPresence.capable(bootstrap)
+            bootstrap = ClusterPins.capable(bootstrap)
             bootstrap = ClusterEntityIcons.capable(bootstrap)
             guard servesHomeCards else { return ok(bootstrap) }
             // Health says the server offers home cards, as one with them does.
@@ -1132,6 +1134,7 @@ actor ClusterServer: AgentTransport {
                 + (servesSidebar ? ["\"sidebarLayout\":true"] : []) + (servesAgentForwards ? ["\"agentForwards\":true", "\"agentMessageForwards\":true", "\"agentReplies\":true"] : [])
                 + (ClusterStickers.offered ? ["\"stickers\":true"] : [])
                 + (ClusterPresence.served ? [ClusterPresence.capabilities] : [])
+                + (ClusterPins.served ? ["\"messagePins\":true"] : [])
                 + (ClusterEntityIcons.served ? ["\"entityAvatars\":true", "\"entityIcons\":true", "\"entityArt\":true", "\"entityEmoji\":true"] : [])
             return ok(#"{"ready":true,"capabilities":{\#(served.joined(separator: ","))}}"#)
         case ("GET", "/v0/onboarding") where nameless:
@@ -2082,6 +2085,8 @@ final class ClusterHarness {
             return
         }
         let id = String(open.dropFirst("channel:".count))
+        // A channel asks for its pins as it loads, so health's word comes first.
+        for _ in 0..<50 where ClusterPins.served && !session.home.serves("messagePins") { try? await Task.sleep(for: .milliseconds(200)) }
         let channel = ChannelViewController(session: session, channelId: id)
         show(arguments.contains("-settings") ? [channel, ChannelSettingsViewController(session: session, channelId: id)] : [channel])
         if arguments.contains("-jump") {
