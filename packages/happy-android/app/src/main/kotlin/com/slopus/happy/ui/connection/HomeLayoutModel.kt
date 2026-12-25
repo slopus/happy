@@ -19,9 +19,9 @@ import com.slopus.happy.sidebar.SidebarWidgetKind
  * has not placed yet is drawn on top of the recents until it has. [places] are
  * home's own pages the layout has no item for (Plugins), drawn above it where
  * home lists places; [projects] (Happy Agent's) stay their own section
- * under the recents. A Happy Cloud server's [serverProjects] are tabs of the
- * layout alone (`project:<id>`), drawn where the server placed them: none is
- * listed on its own, and the old home has no row for one.
+ * under the recents, as does a Happy Cloud server's Projects section. Its
+ * [serverProjects] are also tabs (`project:<id>`), drawn where the server
+ * placed them: none is listed on its own.
  */
 @Immutable
 data class HomeLayoutBlocks(
@@ -76,10 +76,10 @@ data class HomeLayoutBlocks(
                 if (row is AgentFeedRow.Section) {
                     section = row.section
                     open = null
-                    if (section == AgentFeedSection.Projects) projects += row
+                    if (section == AgentFeedSection.Projects || section == AgentFeedSection.ServerProjects) projects += row
                     continue
                 }
-                if (section == AgentFeedSection.Projects) {
+                if (section == AgentFeedSection.Projects || section == AgentFeedSection.ServerProjects) {
                     projects += row
                     continue
                 }
@@ -113,7 +113,7 @@ data class HomeLayoutBlocks(
             // Every live widget can stand in the layout (`widget:<id>`); none is listed on its own.
             for (widget in widgets) blocks.getOrPut(SidebarItem.widget(widget.id)) { mutableListOf(AgentFeedRow.Widget(widget)) }
             for (project in serverProjects) {
-                blocks.getOrPut(SidebarItem.project(project.id)) { mutableListOf(AgentFeedRow.ServerProject(project.id, project.name, project.icon)) }
+                blocks.getOrPut(SidebarItem.project(project.id)) { mutableListOf(AgentFeedRow.ServerProject(project.id, project.name, project.icon, tab = true)) }
             }
             return HomeLayoutBlocks(blocks, listed, places, projects)
         }

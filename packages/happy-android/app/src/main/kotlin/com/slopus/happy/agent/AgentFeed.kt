@@ -91,15 +91,15 @@ sealed interface AgentFeedRow {
     }
 
     /**
-     * A Happy Cloud server's project (prototype, `/v0/projects`): a tab like
-     * any other (Steve: "project is tab and no separate concept"), standing
-     * only where the new sidebar places its `project:<id>` item, never on the
-     * old home ([com.slopus.happy.ui.connection.HomeLayoutBlocks.of]): its
-     * avatar ([icon], else the placeholder its ID picks) and [name]. It opens
-     * its own page. Not Happy Agent's project, which is a [Folder].
+     * A Happy Cloud server's project (prototype, `/v0/projects`), in two
+     * places (Steve): a [tab] where the new sidebar places its
+     * `project:<id>` item ([com.slopus.happy.ui.connection.HomeLayoutBlocks.of]),
+     * and a row of the Projects section, in the person's own order. Its avatar
+     * ([icon], else the placeholder its ID picks) and [name]; it opens its own
+     * page. Not Happy Agent's project, which is a [Folder].
      */
-    data class ServerProject(val id: String, val name: String, val icon: EntityIcon? = null) : AgentFeedRow {
-        override val key get() = "server-project-$id"
+    data class ServerProject(val id: String, val name: String, val icon: EntityIcon? = null, val tab: Boolean = false) : AgentFeedRow {
+        override val key get() = if (tab) "server-project-tab-$id" else "server-project-$id"
     }
 
     /**
@@ -278,6 +278,8 @@ sealed interface FolderMark {
 /** Home's sections; [Tasks] is Recent. */
 enum class AgentFeedSection(val key: String) {
     Spaces("spaces"), Places("places"), Bots("bots"), Tasks("tasks"), Projects("projects"),
+    /** A Happy Cloud server's projects ([AgentFeedRow.ServerProject]) in the person's order, where its config turns them on; not Happy Agent's [Projects]. */
+    ServerProjects("server-projects"),
     /** Happy Messaging's, each under its title: the person's channels, then their DMs. */
     Channels("channels"), DirectMessages("dms");
 
@@ -394,6 +396,8 @@ data class AgentFeed(
             inboxUnread: Int? = null,
             /** What was shared with the person (`GET /v0/shares`), newest first: in Recent by when it was shared. */
             shared: List<com.slopus.happy.shares.SharedEntry> = emptyList(),
+            /** A Happy Cloud server's projects in the person's order: their section after Recent; null where the server shows none. */
+            serverProjects: List<com.slopus.happy.serverprojects.ServerProject>? = null,
         ): AgentFeed {
             if (!catalog.loaded) return Empty
             val removed = intents.removed
@@ -579,6 +583,9 @@ data class AgentFeed(
                     taskRows(task)
                 }
                 pending.forEach(::sharedRow)
+            }
+            if (!serverProjects.isNullOrEmpty()) section(AgentFeedSection.ServerProjects) {
+                serverProjects.forEach { rows += AgentFeedRow.ServerProject(it.id, it.name, it.icon) }
             }
             if (!catalog.projectsHidden) section(AgentFeedSection.Projects) {
                 catalog.projects.values.filter(::active).sortedWith(byOrderKey).forEach { project ->
