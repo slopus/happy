@@ -28,7 +28,51 @@ function parseThinkingPayload(payload: unknown): { text: string; streaming: bool
   return { text, streaming };
 }
 
+/**
+ * True when text ends where a message may be cut: after a line or a sentence,
+ * with inline code, code fences and bold markers all closed.
+ */
+export function isAtTextBoundary(text: string): boolean {
+  if (!text.trim()) {
+    return true;
+  }
+  if (!/(\n|[.!?:;)\]`*_>|])\s*$/.test(text)) {
+    return false;
+  }
+  const fences = (text.match(/^\s*```/gm) ?? []).length;
+  if (fences % 2 !== 0) {
+    return false;
+  }
+  const withoutFences = text.replace(/```[\s\S]*?```/g, '');
+  if ((withoutFences.match(/`/g) ?? []).length % 2 !== 0) {
+    return false;
+  }
+  if ((withoutFences.match(/\*\*/g) ?? []).length % 2 !== 0) {
+    return false;
+  }
+  return true;
+}
+
+export type AcpSessionManagerOptions = {
+  /**
+   * Hidden tool calls: a tool call or result never flushes pending text; the
+   * runner calls flushIdle() and the text goes out once the stream is quiet.
+   * Shown tool calls always split the text, so each tool appears after the
+   * line that announced it.
+   */
+  toolCallsHidden?: boolean;
+  /** Quiet time before flushIdle() sends text that ends at a boundary (ms). */
+  idleFlushMs?: number;
+  /** Quiet time after which flushIdle() sends text wherever it ends (ms). */
+  idleFlushMaxMs?: number;
+};
+
+export const DEFAULT_IDLE_FLUSH_MS = 2_000;
+export const DEFAULT_IDLE_FLUSH_MAX_MS = 10_000;
+
 export class AcpSessionManager {
+  constructor(private readonly options: AcpSessionManagerOptions = {}) {}
+
   private currentTurnId: string | null = null;
   private readonly acpCallToSessionCall = new Map<string, string>();
 
@@ -38,6 +82,8 @@ export class AcpSessionManager {
   /** Pending text waiting to be flushed when the stream type changes */
   private pendingText = '';
   private pendingType: 'thinking' | 'output' | null = null;
+  /** When text was last appended to the pending buffer (Date.now()). */
+  private lastTextAt = 0;
 
   private nextTime(): number {
     this.lastTime = Math.max(this.lastTime + 1, Date.now());
@@ -53,6 +99,34 @@ export class AcpSessionManager {
     const created = createId();
     this.acpCallToSessionCall.set(acpCallId, created);
     return created;
+  }
+
+  /**
+   * A tool call or result. Subagents' tool calls arrive while the main agent is
+   * still streaming, and a flush there cut messages into separate chat bubbles,
+   * mid-sentence or between sentences of one paragraph. With tool calls hidden
+   * the text keeps accumulating until flushIdle() finds the stream quiet.
+   */
+  private softFlush(): SessionEnvelope[] {
+    return this.options.toolCallsHidden ? [] : this.flush();
+  }
+
+  /**
+   * Send pending text once the agent has stopped writing: no new text for
+   * idleFlushMs and the text ends at a boundary, or no new text for
+   * idleFlushMaxMs. The runner calls this on a timer when tool calls are hidden.
+   */
+  flushIdle(now: number = Date.now()): SessionEnvelope[] {
+    if (!this.pendingText || !this.pendingType) {
+      return [];
+    }
+    const quiet = now - this.lastTextAt;
+    const minQuiet = this.options.idleFlushMs ?? DEFAULT_IDLE_FLUSH_MS;
+    const maxQuiet = this.options.idleFlushMaxMs ?? DEFAULT_IDLE_FLUSH_MAX_MS;
+    if (quiet >= maxQuiet || (quiet >= minQuiet && isAtTextBoundary(this.pendingText))) {
+      return this.flush();
+    }
+    return [];
   }
 
   private flush(): SessionEnvelope[] {
@@ -112,6 +186,7 @@ export class AcpSessionManager {
         const flushed = this.pendingType !== 'thinking' ? this.flush() : [];
         this.pendingType = 'thinking';
         this.pendingText += text;
+        this.lastTextAt = Date.now();
         return flushed;
       }
 
@@ -150,11 +225,12 @@ export class AcpSessionManager {
       const flushed = this.pendingType !== 'output' ? this.flush() : [];
       this.pendingType = 'output';
       this.pendingText += text;
+      this.lastTextAt = Date.now();
       return flushed;
     }
 
     if (msg.type === 'tool-call') {
-      const flushed = this.flush();
+      const flushed = this.softFlush();
       const call = this.ensureSessionCallId(msg.callId);
       return [
         ...flushed,
@@ -170,7 +246,7 @@ export class AcpSessionManager {
     }
 
     if (msg.type === 'tool-result') {
-      const flushed = this.flush();
+      const flushed = this.softFlush();
       const call = this.ensureSessionCallId(msg.callId);
       return [
         ...flushed,
