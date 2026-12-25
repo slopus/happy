@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  A Happy Cloud server's projects (prototype, `/v0/projects`): their page's
+  Android-only words. Not in happy-app's catalogs. Translated in values-*/
+  (AndroidStringsTranslatedTest); keep every language in step.
+-->
+<resources>
+    <string name="server_project_untitled">Untitled project</string>
+    <string name="server_project_owner">Owned by %1$s</string>
+    <string name="server_project_empty_title">Nothing here yet</string>
+    <string name="server_project_empty_body">This project is empty for now.</string>
+    <string name="server_project_missing_title">Project not available</string>
+    <string name="server_project_missing_body">This project doesn\'t exist or isn\'t available on this server.</string>
+</resources>

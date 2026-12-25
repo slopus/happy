@@ -90,6 +90,11 @@ class ReferenceOpener(
             if (reference.id in references.channels) nav.openChannel(connectionId, reference.id)
             return
         }
+        if (reference.kind == "project") {
+            val name = references.projects[reference.id] ?: return
+            nav.navigate(com.slopus.happy.ui.serverprojects.ServerProjectRoute(connectionId, reference.id, name))
+            return
+        }
         if (reference.kind == "surface") {
             val name = references.surfaces[reference.id] ?: return
             nav.navigate(com.slopus.happy.ui.surfaces.SurfaceRoute(connectionId, reference.id, name))

@@ -1105,28 +1105,54 @@ class AgentSession internal constructor(
             channel(channelId)?.takeIf { it.isDm }?.others(catalogState.value.userId)?.filter { it != userId }.orEmpty()
     }
 
-    init {
-        calls?.let { store ->
-            val config = MutableStateFlow<JsonObject?>(null)
-            scope.launch {
-                events.collect { event ->
-                    if (event.type != AgentEvent.HELLO && event.type != "config.updated") return@collect
-                    try {
-                        config.value = (AgentClient.json.parseToJsonElement(configuration().text) as? JsonObject)?.get("config") as? JsonObject ?: config.value
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (_: Exception) {
-                        // A failed read keeps what was known.
-                    }
+    /**
+     * A Happy Cloud server's `GET /v0/config` `config`, read again on every
+     * connect and `config.updated`, for its `featureFlags` (calls, projects);
+     * null until read, and on any other server. A failed read keeps what was known.
+     */
+    private val cloudConfig: StateFlow<JsonObject?> = MutableStateFlow<JsonObject?>(null).also { config ->
+        if (client.cloud) scope.launch {
+            events.collect { event ->
+                if (event.type != AgentEvent.HELLO && event.type != "config.updated") return@collect
+                try {
+                    config.value = (AgentClient.json.parseToJsonElement(configuration().text) as? JsonObject)?.get("config") as? JsonObject ?: config.value
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    // A failed read keeps what was known.
                 }
             }
+        }
+    }
+
+    init {
+        calls?.let { store ->
             scope.launch {
-                combine(callsAvailability.available, config) { served, flags -> com.slopus.happy.calls.callsOffered(served, flags) }
+                combine(callsAvailability.available, cloudConfig) { served, flags -> com.slopus.happy.calls.callsOffered(served, flags) }
                     .distinctUntilChanged()
                     .collect { store.availableUpdate(it) }
             }
         }
     }
+
+    /**
+     * A Happy Cloud server's projects (prototype, `/v0/projects`): null on any
+     * other server. Its list is null while the config's `featureFlags` lack
+     * `projects`; Happy Agent's own projects are [AgentCatalog.projects], unrelated.
+     */
+    val serverProjects: com.slopus.happy.serverprojects.ServerProjectsStore? =
+        if (client.cloud) {
+            val api = com.slopus.happy.serverprojects.ServerProjectsClient(client)
+            com.slopus.happy.serverprojects.ServerProjectsStore(
+                read = { checkSessionAllowed(); api.list() },
+                readOne = { id -> checkSessionAllowed(); api.project(id) },
+                events = events, config = cloudConfig, scope = scope,
+                kept = { withContext(Dispatchers.IO) { cachedResource(com.slopus.happy.serverprojects.ServerProjectsStore.RESOURCE) } },
+                keep = { value -> withContext(Dispatchers.IO) { keepResource(com.slopus.happy.serverprojects.ServerProjectsStore.RESOURCE, value) } },
+            )
+        } else {
+            null
+        }
 
     /**
      * The catalog with the intents on their way, as one: a delivered intent
@@ -1146,9 +1172,10 @@ class AgentSession internal constructor(
         feedLibrary.state.map { if (it.available == true) it.unread else null }.distinctUntilChanged(),
         combine(
             combine(people, widgets.state.map { it != null }.distinctUntilChanged(), combine(handbookAvailable, memoryAvailable, vaultsAvailability.available, ::Triple), ::Triple),
-            combine(pluginsAvailable, pipelinesAvailable, automataAvailable, ::Triple), combine(messaging?.list ?: MutableStateFlow(null), spacesAvailable, inboxUnread, ::Triple), sharedEntries,
-        ) { (users, widgets, team), (plugins, pipelines, automations), (channels, spaces, inbox), shared ->
-            FeedExtras(users, plugins, pipelines, automations, channels, spaces, inbox, shared, widgets, team.first, team.second, team.third)
+            combine(pluginsAvailable, pipelinesAvailable, automataAvailable, ::Triple), combine(messaging?.list ?: MutableStateFlow(null), spacesAvailable, inboxUnread, ::Triple),
+            combine(sharedEntries, serverProjects?.projects ?: MutableStateFlow(null), ::Pair),
+        ) { (users, widgets, team), (plugins, pipelines, automations), (channels, spaces, inbox), (shared, projects) ->
+            FeedExtras(users, plugins, pipelines, automations, channels, spaces, inbox, shared, widgets, team.first, team.second, team.third, projects)
         },
     ) { (current, subtasksHidden), (git, tasks), feedUnread, extras ->
         val (catalog, pending) = current
@@ -1159,6 +1186,7 @@ class AgentSession internal constructor(
             reads = catalog.reads(), hideSubtasks = subtasksHidden,
             inboxUnread = extras.inbox,
             shared = extras.shared,
+            serverProjects = extras.serverProjects,
         )
     }
         // The forms waiting in each conversation, beside its title; none while the server raises none.
@@ -1383,6 +1411,7 @@ class AgentSession internal constructor(
             readChannels = { messaging?.askPublic() },
             spaces = mentionSpaces.map { spaces -> spaces.associate { it.id to it.title } },
             readSpaces = ::readMentionSpaces,
+            projects = serverProjects?.let { com.slopus.happy.serverprojects.ServerProjectsStore.names(it.projects) } ?: kotlinx.coroutines.flow.flowOf(emptyMap()),
             // Channels and DMs by Surface ID, as a share link (`surfaces/<id>`) names them.
             chats = messaging?.let { source ->
                 combine(source.list, team.users) { list, people ->
@@ -2773,6 +2802,7 @@ private data class FeedExtras(
     val handbook: Boolean = false,
     val memory: Boolean = false,
     val files: Boolean = false,
+    val serverProjects: List<com.slopus.happy.serverprojects.ServerProject>? = null,
 )
 
 /** `completed` of a computer's onboarding answer when it is a JSON boolean; null when it isn't there or is anything else. */

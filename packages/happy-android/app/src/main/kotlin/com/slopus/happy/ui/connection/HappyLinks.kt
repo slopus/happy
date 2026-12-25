@@ -145,6 +145,13 @@ class HappyLinks internal constructor(
             if (session?.messaging?.list?.value?.channels?.any { it.channel.id == link.id } == true) return nav.openChannel(connectionId, link.id)
             if (session != null) return nav.openSurface(graph, connectionId, link.id)
         }
+        // A project on a Happy Cloud server that shows them is its page (not Happy Agent's projects, which the phone has none of).
+        if (link is HappyLink.Reference && link.kind == HappyReferenceKind.Project) {
+            val projects = graph.agentSessions.session(connectionId)?.serverProjects?.projects?.value
+            if (projects != null) {
+                return nav.navigate(com.slopus.happy.ui.serverprojects.ServerProjectRoute(connectionId, link.id, projects.firstOrNull { it.id == link.id }?.name.orEmpty()))
+            }
+        }
         nav.openHappyLink(connectionId, link)
     }
 

@@ -48,6 +48,8 @@ data class References(
     val channels: Map<String, String> = emptyMap(),
     /** The Spaces the reader joined, by ID, as titled: a link to one reads as its title now. */
     val spaces: Map<String, String> = emptyMap(),
+    /** A Happy Cloud server's projects, by ID, as named: a project link (`happy://projects/<id>`) reads as one and opens its page. */
+    val projects: Map<String, String> = emptyMap(),
 ) {
     /** Something a reference can open: a conversation. */
     data class Entity(val label: String, val agentId: String)
@@ -123,7 +125,8 @@ data class References(
             "surface" -> surfaces[reference.id]?.let { name -> View.Link(name.trim().ifEmpty { words.untitledSurface }) } ?: inert
             // A channel is "#" and its live name, a chip that opens it.
             "channel" -> channels[reference.id]?.trim()?.removePrefix("#")?.takeIf { it.isNotEmpty() }?.let { View.Link("#$it") } ?: inert
-            // Projects aren't on this phone; services open nowhere yet.
+            // A Happy Cloud server's project, where it shows them; Happy Agent's projects aren't on this phone. Services open nowhere yet.
+            "project" -> projects[reference.id]?.let { name -> View.Link(name.trim().ifEmpty { words.untitledSurface }) } ?: inert
             else -> inert
         }
     }

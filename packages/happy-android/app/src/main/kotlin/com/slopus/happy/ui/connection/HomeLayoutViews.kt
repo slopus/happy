@@ -156,13 +156,13 @@ class HomeRowOpeners(
     val onOpenAutomations: () -> Unit = {},
     /** The Widgets page, on the widget given (a `widget:` entry's own) or at its top. */
     val onOpenWidgets: (String?) -> Unit = {},
-    /** Handbook, Memory or Files. */
+    /** Handbook, Memory, Files or a server's project. */
     val onOpenTeamPage: (AgentFeedRow) -> Unit = {},
 ) {
     /** [shared] opens a Space or automaton shared with the person ([LocalSharedRowActions]). */
     fun open(row: AgentFeedRow, shared: SharedRowActions? = null) {
         when (row) {
-            AgentFeedRow.Handbook, AgentFeedRow.Memory, AgentFeedRow.Files -> onOpenTeamPage(row)
+            AgentFeedRow.Handbook, AgentFeedRow.Memory, AgentFeedRow.Files, is AgentFeedRow.ServerProject -> onOpenTeamPage(row)
             is AgentFeedRow.Conversation -> onOpen(row.agentId)
             AgentFeedRow.Artifacts -> onOpenArtifacts()
             is AgentFeedRow.OpenSpace -> onOpenSpace(row.id, row.preview)
@@ -623,6 +623,7 @@ private fun tileLabel(row: AgentFeedRow): String = when (row) {
     is AgentFeedRow.Channel -> "#${row.name}"
     is AgentFeedRow.DirectMessage -> com.slopus.happy.ui.messaging.dmTitle(row.people)
     is AgentFeedRow.OpenSpace -> row.title
+    is AgentFeedRow.ServerProject -> row.name
     AgentFeedRow.Artifacts -> stringResource(R.string.artifacts_title)
     AgentFeedRow.Pipelines -> stringResource(R.string.pipelines_title)
     AgentFeedRow.Automations -> stringResource(R.string.automations_title)

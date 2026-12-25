@@ -143,6 +143,7 @@ fun NavGraphBuilder.agentConnectionRoutes(graph: AppGraph, nav: NavHostControlle
     automationRoutes(graph, nav)
     widgetRoutes(graph, nav)
     knowledgeRoutes(graph, nav)
+    com.slopus.happy.ui.serverprojects.serverProjectRoutes(graph, nav)
     messagingRoutes(graph, nav)
     cloudOnboardingRoutes(graph, nav)
     chatGateRoutes(graph, nav)
