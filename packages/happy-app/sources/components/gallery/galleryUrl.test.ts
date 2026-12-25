@@ -1,5 +1,21 @@
 import { describe, expect, it, vi } from 'vitest';
-import { probeGalleryHealth, validateGalleryUrl } from './galleryUrl';
+import { isTailscaleHostname, probeGalleryHealth, validateGalleryUrl } from './galleryUrl';
+
+describe('isTailscaleHostname', () => {
+    it('matches valid *.ts.net hostnames case-insensitively and rejects spoofed or bare forms', () => {
+        expect(isTailscaleHostname('sample-host.tail1234.ts.net')).toBe(true);
+        expect(isTailscaleHostname('SAMPLE-HOST.TAIL1234.TS.NET.')).toBe(true);
+        expect(isTailscaleHostname('node.ts.net')).toBe(true);
+
+        expect(isTailscaleHostname('ts.net')).toBe(false);
+        expect(isTailscaleHostname('.ts.net')).toBe(false);
+        expect(isTailscaleHostname('evilts.net')).toBe(false);
+        expect(isTailscaleHostname('sample..ts.net')).toBe(false);
+        expect(isTailscaleHostname('sample.ts.net.evil.com')).toBe(false);
+        expect(isTailscaleHostname('127.0.0.1')).toBe(false);
+        expect(isTailscaleHostname('')).toBe(false);
+    });
+});
 
 describe('validateGalleryUrl', () => {
     it('accepts Tailscale HTTPS URLs, subpath proxies, and normalizes trailing slash', () => {
@@ -9,6 +25,7 @@ describe('validateGalleryUrl', () => {
             origin: 'https://sample-host.tail1234.ts.net:8453',
             healthBaseUrl: 'https://sample-host.tail1234.ts.net:8453',
             displayHost: 'sample-host.tail1234.ts.net:8453',
+            isTailscaleHost: true,
         });
         expect(validateGalleryUrl('https://sample-host.tail1234.ts.net/gallery/')).toEqual({
             ok: true,
@@ -16,6 +33,15 @@ describe('validateGalleryUrl', () => {
             origin: 'https://sample-host.tail1234.ts.net',
             healthBaseUrl: 'https://sample-host.tail1234.ts.net/gallery',
             displayHost: 'sample-host.tail1234.ts.net',
+            isTailscaleHost: true,
+        });
+        expect(validateGalleryUrl('https://gallery.example.com:8453/')).toEqual({
+            ok: true,
+            url: 'https://gallery.example.com:8453',
+            origin: 'https://gallery.example.com:8453',
+            healthBaseUrl: 'https://gallery.example.com:8453',
+            displayHost: 'gallery.example.com:8453',
+            isTailscaleHost: false,
         });
     });
 
@@ -26,6 +52,7 @@ describe('validateGalleryUrl', () => {
             origin: 'https://sample-host.tail1234.ts.net:8453',
             healthBaseUrl: 'https://sample-host.tail1234.ts.net:8453',
             displayHost: 'sample-host.tail1234.ts.net:8453',
+            isTailscaleHost: true,
         });
         expect(validateGalleryUrl('127.0.0.1:43127?tab=1')).toEqual({
             ok: true,
@@ -33,6 +60,7 @@ describe('validateGalleryUrl', () => {
             origin: 'http://127.0.0.1:43127',
             healthBaseUrl: 'http://127.0.0.1:43127',
             displayHost: '127.0.0.1:43127',
+            isTailscaleHost: false,
         });
         expect(validateGalleryUrl('localhost:43127?view=packs')).toEqual({
             ok: true,
@@ -40,6 +68,7 @@ describe('validateGalleryUrl', () => {
             origin: 'http://localhost:43127',
             healthBaseUrl: 'http://localhost:43127',
             displayHost: 'localhost:43127',
+            isTailscaleHost: false,
         });
     });
 

@@ -25,13 +25,22 @@ const mocks = vi.hoisted(() => ({
     isTablet: true,
     windowWidth: 1280,
     galleryUrl: null as string | null,
+    galleryUrlListeners: new Set<() => void>(),
     setGalleryUrl: vi.fn((next: string | null) => {
         mocks.galleryUrl = next;
+        mocks.galleryUrlListeners.forEach((l) => l());
     }),
     probeHealth: vi.fn(),
     popoverDismissOpts: null as null | { enabled: boolean; isInside: (target: Node) => boolean; onDismiss: () => void },
     openExternalUrl: vi.fn(async (_url: string) => undefined),
+    linkingOpenURL: vi.fn(async (_url: string) => undefined),
     backHandlers: [] as Array<() => boolean>,
+    appStateCurrent: 'active' as 'active' | 'background' | 'inactive',
+    appStateListeners: [] as Array<(state: 'active' | 'background' | 'inactive') => void>,
+    emitAppState(next: 'active' | 'background' | 'inactive') {
+        mocks.appStateCurrent = next;
+        for (const cb of [...mocks.appStateListeners]) cb(next);
+    },
 }));
 
 vi.mock('react-native', () => ({
@@ -51,6 +60,21 @@ vi.mock('react-native', () => ({
         select: (obj: Record<string, any>) => obj[mocks.platformOS] ?? obj.default,
     },
     useWindowDimensions: () => ({ width: mocks.windowWidth, height: 800 }),
+    Linking: {
+        openURL: (url: string) => mocks.linkingOpenURL(url),
+    },
+    AppState: {
+        get currentState() { return mocks.appStateCurrent; },
+        addEventListener: (_event: string, cb: (state: 'active' | 'background' | 'inactive') => void) => {
+            mocks.appStateListeners.push(cb);
+            return {
+                remove: () => {
+                    const idx = mocks.appStateListeners.indexOf(cb);
+                    if (idx !== -1) mocks.appStateListeners.splice(idx, 1);
+                },
+            };
+        },
+    },
     BackHandler: {
         addEventListener: (_event: string, cb: () => boolean) => {
             mocks.backHandlers.push(cb);
@@ -120,10 +144,22 @@ vi.mock('@/utils/openExternalUrl', () => ({
 vi.mock('@/hooks/useReducedTransparency', () => ({
     useReducedTransparency: () => mocks.reducedTransparency,
 }));
-vi.mock('@/sync/storage', () => ({
-    useSettingMutable: () => [mocks.galleryUrl, mocks.setGalleryUrl],
-    useLocalSetting: (key: string) => (key === 'desktopSkinId' ? mocks.desktopSkinId : undefined),
-}));
+vi.mock('@/sync/storage', async () => {
+    const ReactModule = await import('react');
+    return {
+        useSettingMutable: () => [
+            ReactModule.useSyncExternalStore(
+                (listener) => {
+                    mocks.galleryUrlListeners.add(listener);
+                    return () => { mocks.galleryUrlListeners.delete(listener); };
+                },
+                () => mocks.galleryUrl,
+            ),
+            mocks.setGalleryUrl,
+        ],
+        useLocalSetting: (key: string) => (key === 'desktopSkinId' ? mocks.desktopSkinId : undefined),
+    };
+});
 vi.mock('@/hooks/useWebPopoverDismiss', () => ({
     useWebPopoverDismiss: (opts: any) => {
         mocks.popoverDismissOpts = opts;
@@ -154,6 +190,66 @@ function findPressable(renderer: any, testID: string) {
     return renderer.root.find((node: any) => node.type === 'Pressable' && node.props.testID === testID);
 }
 
+function findView(renderer: any, testID: string) {
+    return renderer.root.find((node: any) => node.type === 'View' && node.props.testID === testID);
+}
+
+function collectText(node: any): string[] {
+    if (!node) return [];
+    if (typeof node === 'string' || typeof node === 'number') return [String(node)];
+    if (Array.isArray(node)) return node.flatMap(collectText);
+    if (node.children) return node.children.flatMap(collectText);
+    return [];
+}
+
+function createFakeDomEvents() {
+    const winListeners = new Map<string, Set<(event: any) => void>>();
+    const docListeners = new Map<string, Set<(event: any) => void>>();
+    let visibilityState: 'visible' | 'hidden' = 'visible';
+    let docHasFocus = true;
+    let hasModal = false;
+    let activeTag = 'BODY';
+
+    const fakeWindow = {
+        addEventListener: (type: string, fn: (event: any) => void) => {
+            if (!winListeners.has(type)) winListeners.set(type, new Set());
+            winListeners.get(type)!.add(fn);
+        },
+        removeEventListener: (type: string, fn: (event: any) => void) => {
+            winListeners.get(type)?.delete(fn);
+        },
+        dispatch: (type: string, event: any = {}) => {
+            for (const fn of [...(winListeners.get(type) ?? [])]) fn(event);
+        },
+    };
+
+    const fakeDocument = {
+        addEventListener: (type: string, fn: (event: any) => void) => {
+            if (!docListeners.has(type)) docListeners.set(type, new Set());
+            docListeners.get(type)!.add(fn);
+        },
+        removeEventListener: (type: string, fn: (event: any) => void) => {
+            docListeners.get(type)?.delete(fn);
+        },
+        dispatch: (type: string, event: any = {}) => {
+            for (const fn of [...(docListeners.get(type) ?? [])]) fn(event);
+        },
+        querySelectorAll: () => (hasModal ? [{ getAttribute: () => 'true' }] : []),
+        hasFocus: () => docHasFocus,
+        get activeElement() { return { tagName: activeTag }; },
+        get visibilityState() { return visibilityState; },
+        setVisibility(next: 'visible' | 'hidden') {
+            visibilityState = next;
+            fakeDocument.dispatch('visibilitychange');
+        },
+        setHasFocus(next: boolean) { docHasFocus = next; },
+        setHasModal(next: boolean) { hasModal = next; },
+        setActiveTag(next: string) { activeTag = next; },
+    };
+
+    return { fakeWindow, fakeDocument, winListeners, docListeners };
+}
+
 describe('GalleryWorkspace', () => {
     beforeEach(() => {
         mocks.theme = appThemes.ginghamDark;
@@ -166,11 +262,17 @@ describe('GalleryWorkspace', () => {
         mocks.galleryUrl = null;
         mocks.popoverDismissOpts = null;
         mocks.backHandlers = [];
+        mocks.appStateCurrent = 'active';
+        mocks.appStateListeners = [];
         vi.clearAllMocks();
         mocks.probeHealth.mockResolvedValue({ ok: true, assetCount: 353, title: 'Paws Gallery' });
+        mocks.linkingOpenURL.mockResolvedValue(undefined);
     });
 
     afterEach(() => {
+        mocks.themeListeners.clear();
+        mocks.focusListeners.clear();
+        mocks.galleryUrlListeners.clear();
         vi.restoreAllMocks();
         vi.unstubAllGlobals();
     });
@@ -215,19 +317,161 @@ describe('GalleryWorkspace', () => {
         act(() => renderer.unmount());
     });
 
-    it('validates setup URL input and saves normalized URL to synced account settings', () => {
+    it('probes setup URL before saving: connects with zero double-probe on success, stays inline with warning + save-anyway on failure', async () => {
         let renderer: any;
         act(() => { renderer = TestRenderer.create(<GalleryWorkspace />); });
 
-        const input = renderer.root.findByProps({ testID: 'gallery-setup-url-input' });
-        act(() => input.props.onChangeText('http://sample-host.tail1234.ts.net:8453'));
-        act(() => findPressable(renderer, 'gallery-setup-save').props.onPress());
+        const input = () => renderer.root.findByProps({ testID: 'gallery-setup-url-input' });
+
+        // Synchronous format validation blocks insecure HTTP without probing
+        act(() => input().props.onChangeText('http://sample-host.tail1234.ts.net:8453'));
+        await act(async () => {
+            findPressable(renderer, 'gallery-setup-save').props.onPress();
+            await Promise.resolve();
+        });
+        expect(mocks.probeHealth).not.toHaveBeenCalled();
         expect(mocks.setGalleryUrl).not.toHaveBeenCalled();
         expect(renderer.root.findByProps({ testID: 'gallery-setup-url-error' }).props.children).toBe('gallery.errorInsecure');
 
-        act(() => input.props.onChangeText('sample-host.tail1234.ts.net:8453/'));
-        act(() => findPressable(renderer, 'gallery-setup-save').props.onPress());
+        // Unreachable *.ts.net keeps user on setup form without saving, shows Tailscale semantic warning + Save anyway
+        mocks.probeHealth.mockResolvedValueOnce({ ok: false, reason: 'unreachable' });
+        act(() => input().props.onChangeText('sample-host.tail1234.ts.net:8453/'));
+        await act(async () => {
+            findPressable(renderer, 'gallery-setup-save').props.onPress();
+            await Promise.resolve();
+        });
+
+        expect(mocks.probeHealth).toHaveBeenCalledTimes(1);
+        expect(mocks.setGalleryUrl).not.toHaveBeenCalled();
+        const warningBox = findView(renderer, 'gallery-setup-probe-warning');
+        expect(flattenStyle(warningBox.props.style).backgroundColor)
+            .toBe(appThemes.ginghamDark.colors.box.warning.background);
+        const warningTitleNode = warningBox.find((n: any) => n.type === 'Text' && n.props.children === 'gallery.probeFailTailscaleTitle');
+        expect(flattenStyle(warningTitleNode.props.style).color)
+            .toBe(appThemes.ginghamDark.colors.markdown.alerts.warning.title);
+        expect(findPressable(renderer, 'gallery-setup-save-anyway')).toBeTruthy();
+
+        // Live theme switch updates warning box semantic tokens & AA title contrast in caramelLight
+        act(() => { mocks.setTheme(appThemes.caramelLight); });
+        const lightWarningBox = findView(renderer, 'gallery-setup-probe-warning');
+        expect(flattenStyle(lightWarningBox.props.style).backgroundColor)
+            .toBe(appThemes.caramelLight.colors.box.warning.background);
+        const lightTitleNode = lightWarningBox.find((n: any) => n.type === 'Text' && n.props.children === 'gallery.probeFailTailscaleTitle');
+        expect(flattenStyle(lightTitleNode.props.style).color)
+            .toBe(appThemes.caramelLight.colors.markdown.alerts.warning.title);
+        act(() => { mocks.setTheme(appThemes.ginghamDark); });
+
+        // Editing input clears warning box
+        act(() => input().props.onChangeText('sample-host.tail1234.ts.net:8453'));
+        expect(renderer.root.findAllByProps({ testID: 'gallery-setup-probe-warning' })).toHaveLength(0);
+
+        // Same-tick double submit only fires one probe AND loading primary button keeps ginghamDark accent (no caramel disabled leak)
+        let resolveRetry: ((v: any) => void) | null = null;
+        mocks.probeHealth.mockImplementationOnce(() => new Promise((resolve) => { resolveRetry = resolve; }));
+        act(() => {
+            findPressable(renderer, 'gallery-setup-save').props.onPress();
+            findPressable(renderer, 'gallery-setup-save').props.onPress();
+        });
+        expect(mocks.probeHealth).toHaveBeenCalledTimes(2);
+        expect(flattenStyle(findPressable(renderer, 'gallery-setup-save').props.style).backgroundColor)
+            .toBe(appThemes.ginghamDark.colors.button.primary.background);
+
+        await act(async () => {
+            resolveRetry?.({ ok: true, assetCount: 353, title: 'Paws Gallery' });
+            await Promise.resolve();
+        });
+        expect(mocks.probeHealth).toHaveBeenCalledTimes(2);
         expect(mocks.setGalleryUrl).toHaveBeenCalledExactlyOnceWith('https://sample-host.tail1234.ts.net:8453');
+        expect(renderer.root.findByType('GalleryFrame').props.url).toBe('https://sample-host.tail1234.ts.net:8453');
+        expect(renderer.root.findByProps({ testID: 'gallery-status-text' }).props.children)
+            .toBe('gallery.statusConnectedCount:353');
+
+        act(() => renderer.unmount());
+    });
+
+    it('allows Save URL anyway after failed pre-save probe and lands immediately on Tailscale offline card without re-probing', async () => {
+        mocks.probeHealth.mockResolvedValueOnce({ ok: false, reason: 'unreachable' });
+        let renderer: any;
+        act(() => { renderer = TestRenderer.create(<GalleryWorkspace />); });
+
+        act(() => renderer.root.findByProps({ testID: 'gallery-setup-url-input' }).props.onChangeText('https://sample-host.tail1234.ts.net:8453'));
+        await act(async () => {
+            findPressable(renderer, 'gallery-setup-save').props.onPress();
+            await Promise.resolve();
+        });
+        expect(mocks.probeHealth).toHaveBeenCalledTimes(1);
+        expect(mocks.setGalleryUrl).not.toHaveBeenCalled();
+
+        await act(async () => {
+            findPressable(renderer, 'gallery-setup-save-anyway').props.onPress();
+            await Promise.resolve();
+        });
+
+        expect(mocks.setGalleryUrl).toHaveBeenCalledWith('https://sample-host.tail1234.ts.net:8453');
+        expect(mocks.probeHealth).toHaveBeenCalledTimes(1);
+        expect(renderer.root.findByProps({ testID: 'gallery-offline-card' })).toBeTruthy();
+        expect(renderer.root.findByProps({ testID: 'gallery-tailscale-checklist' })).toBeTruthy();
+
+        act(() => renderer.unmount());
+    });
+
+    it('probes health in popover before overwriting saved URL, cancels in-flight probe on close, and supports Save anyway', async () => {
+        mocks.galleryUrl = 'https://sample-host.tail1234.ts.net:8453';
+        let renderer: any;
+        await act(async () => {
+            renderer = TestRenderer.create(<GalleryWorkspace />);
+            await Promise.resolve();
+        });
+        expect(mocks.probeHealth).toHaveBeenCalledTimes(1);
+
+        // Open popover and test an unreachable URL
+        act(() => findPressable(renderer, 'gallery-config-button').props.onPress());
+        act(() => renderer.root.findByProps({ testID: 'gallery-popover-url-input' }).props.onChangeText('https://other-host.tail1234.ts.net:8453'));
+
+        mocks.probeHealth.mockResolvedValueOnce({ ok: false, reason: 'http-error' });
+        await act(async () => {
+            findPressable(renderer, 'gallery-popover-save').props.onPress();
+            await Promise.resolve();
+        });
+
+        expect(mocks.setGalleryUrl).not.toHaveBeenCalled();
+        expect(renderer.root.findByProps({ testID: 'gallery-url-popover' })).toBeTruthy();
+        const popWarn = renderer.root.findByProps({ testID: 'gallery-popover-probe-warning' });
+        expect(collectText(popWarn)).toContain('gallery.probeFailHttpTitle');
+        expect(findPressable(renderer, 'gallery-popover-cancel')).toBeTruthy();
+
+        // Start a slow probe, then close popover -> probe signal aborts and stale resolution does NOT save
+        let resolveSlow: ((v: any) => void) | null = null;
+        let capturedSignal: AbortSignal | undefined;
+        mocks.probeHealth.mockImplementationOnce((_url: string, opts?: { signal?: AbortSignal }) => {
+            capturedSignal = opts?.signal;
+            return new Promise((resolve) => { resolveSlow = resolve; });
+        });
+        act(() => { findPressable(renderer, 'gallery-popover-save').props.onPress(); });
+        expect(capturedSignal?.aborted).toBe(false);
+
+        act(() => findPressable(renderer, 'gallery-popover-cancel').props.onPress());
+        expect(capturedSignal?.aborted).toBe(true);
+        await act(async () => {
+            resolveSlow?.({ ok: true, assetCount: 99 });
+            await Promise.resolve();
+        });
+        expect(mocks.setGalleryUrl).not.toHaveBeenCalled();
+
+        // Reopen, fail probe once, and click Save anyway
+        act(() => findPressable(renderer, 'gallery-config-button').props.onPress());
+        act(() => renderer.root.findByProps({ testID: 'gallery-popover-url-input' }).props.onChangeText('https://other-host.tail1234.ts.net:8453'));
+        mocks.probeHealth.mockResolvedValueOnce({ ok: false, reason: 'unreachable' });
+        await act(async () => {
+            findPressable(renderer, 'gallery-popover-save').props.onPress();
+            await Promise.resolve();
+        });
+        await act(async () => {
+            findPressable(renderer, 'gallery-popover-save-anyway').props.onPress();
+            await Promise.resolve();
+        });
+        expect(mocks.setGalleryUrl).toHaveBeenCalledWith('https://other-host.tail1234.ts.net:8453');
+        expect(renderer.root.findAllByProps({ testID: 'gallery-url-popover' })).toHaveLength(0);
 
         act(() => renderer.unmount());
     });
@@ -253,7 +497,10 @@ describe('GalleryWorkspace', () => {
         act(() => renderer.unmount());
     });
 
-    it('shows offline recovery card when health probe fails and allows force-embed fallback', async () => {
+    it('shows Tailscale offline guidance on Native with Open Tailscale launcher + graceful unavailable fallback, and neutral copy for non-Tailscale hosts', async () => {
+        mocks.platformOS = 'android';
+        mocks.isTablet = false;
+        mocks.windowWidth = 390;
         mocks.galleryUrl = 'https://sample-host.tail1234.ts.net:8453';
         mocks.probeHealth.mockResolvedValueOnce({ ok: false, reason: 'unreachable' });
 
@@ -264,11 +511,166 @@ describe('GalleryWorkspace', () => {
         });
 
         expect(renderer.root.findByProps({ testID: 'gallery-offline-card' })).toBeTruthy();
-        expect(renderer.root.findAllByType('GalleryFrame')).toHaveLength(0);
+        expect(renderer.root.findByProps({ testID: 'gallery-tailscale-checklist' })).toBeTruthy();
+        expect(renderer.root.findByProps({ testID: 'gallery-auto-resume-hint' }).props.children)
+            .toBe('gallery.autoResumeHintMobile');
+        expect(renderer.root.findByProps({ testID: 'gallery-offline-secondary-links' })).toBeTruthy();
 
+        // Click Open Tailscale on Android -> tries tailscale://navigate first
+        await act(async () => {
+            findPressable(renderer, 'gallery-open-tailscale').props.onPress();
+            await Promise.resolve();
+        });
+        expect(mocks.linkingOpenURL).toHaveBeenCalledWith('tailscale://navigate');
+        expect(renderer.root.findAllByProps({ testID: 'gallery-tailscale-launch-notice' })).toHaveLength(0);
+
+        // If tailscale://navigate fails on Android, falls back to tailscale://
+        mocks.linkingOpenURL.mockClear();
+        mocks.linkingOpenURL.mockRejectedValueOnce(new Error('No Activity')).mockResolvedValueOnce(undefined);
+        await act(async () => {
+            findPressable(renderer, 'gallery-open-tailscale').props.onPress();
+            await Promise.resolve();
+        });
+        expect(mocks.linkingOpenURL).toHaveBeenNthCalledWith(1, 'tailscale://navigate');
+        expect(mocks.linkingOpenURL).toHaveBeenNthCalledWith(2, 'tailscale://');
+        expect(renderer.root.findAllByProps({ testID: 'gallery-tailscale-launch-notice' })).toHaveLength(0);
+
+        // When both schemes reject (Tailscale app not installed) -> shows graceful inline warning instead of throwing
+        mocks.linkingOpenURL.mockRejectedValueOnce(new Error('No Activity')).mockRejectedValueOnce(new Error('No Activity'));
+        await act(async () => {
+            findPressable(renderer, 'gallery-open-tailscale').props.onPress();
+            await Promise.resolve();
+        });
+        expect(collectText(renderer.root.findByProps({ testID: 'gallery-tailscale-launch-notice' })))
+            .toContain('gallery.openTailscaleUnavailable');
+
+        // Force-embed fallback still works from secondary links
         act(() => findPressable(renderer, 'gallery-offline-force-embed').props.onPress());
         expect(renderer.root.findByType('GalleryFrame').props.url).toBe('https://sample-host.tail1234.ts.net:8453');
         expect(renderer.root.findByProps({ testID: 'gallery-status-text' }).props.children).toBe('gallery.statusForced');
+        act(() => renderer.unmount());
+
+        // Non-Tailscale host must NOT show Tailscale checklist or Open Tailscale button
+        mocks.galleryUrl = 'https://gallery.example.com:8453';
+        mocks.probeHealth.mockResolvedValueOnce({ ok: false, reason: 'unreachable' });
+        await act(async () => {
+            renderer = TestRenderer.create(<GalleryWorkspace />);
+            await Promise.resolve();
+        });
+        expect(renderer.root.findAllByProps({ testID: 'gallery-tailscale-checklist' })).toHaveLength(0);
+        expect(renderer.root.findAllByProps({ testID: 'gallery-open-tailscale' })).toHaveLength(0);
+        expect(collectText(renderer.root.findByProps({ testID: 'gallery-offline-card' })))
+            .toContain('gallery.offlineTitle');
+
+        act(() => renderer.unmount());
+    });
+
+    it('auto-reconnects on Native AppState foreground resume ONLY when offline, focused, popover closed, and outside cooldown', async () => {
+        mocks.platformOS = 'android';
+        mocks.isTablet = false;
+        mocks.windowWidth = 390;
+        mocks.galleryUrl = 'https://sample-host.tail1234.ts.net:8453';
+        mocks.probeHealth.mockResolvedValueOnce({ ok: false, reason: 'unreachable' });
+
+        let now = 10_000;
+        vi.spyOn(Date, 'now').mockImplementation(() => now);
+
+        let renderer: any;
+        await act(async () => {
+            renderer = TestRenderer.create(<GalleryWorkspace />);
+            await Promise.resolve();
+        });
+        expect(mocks.probeHealth).toHaveBeenCalledTimes(1);
+        expect(mocks.appStateListeners).toHaveLength(1);
+
+        // Open popover -> AppState listener detaches so editing URL is never interrupted
+        act(() => findPressable(renderer, 'gallery-config-button').props.onPress());
+        expect(mocks.appStateListeners).toHaveLength(0);
+        act(() => findPressable(renderer, 'gallery-popover-cancel').props.onPress());
+        expect(mocks.appStateListeners).toHaveLength(1);
+
+        // Switch to background then back to active -> auto-probes once and fails
+        mocks.probeHealth.mockResolvedValueOnce({ ok: false, reason: 'unreachable' });
+        await act(async () => {
+            mocks.emitAppState('background');
+            mocks.emitAppState('active');
+            await Promise.resolve();
+        });
+        expect(mocks.probeHealth).toHaveBeenCalledTimes(2);
+
+        // Immediate bounce within 2s cooldown is ignored
+        now += 500;
+        await act(async () => {
+            mocks.emitAppState('background');
+            mocks.emitAppState('active');
+            await Promise.resolve();
+        });
+        expect(mocks.probeHealth).toHaveBeenCalledTimes(2);
+
+        // After cooldown expires -> returning from Tailscale auto-reconnects to GalleryFrame!
+        now += 3_000;
+        mocks.probeHealth.mockResolvedValueOnce({ ok: true, assetCount: 353, title: 'Paws Gallery' });
+        await act(async () => {
+            mocks.emitAppState('background');
+            mocks.emitAppState('active');
+            await Promise.resolve();
+        });
+        expect(mocks.probeHealth).toHaveBeenCalledTimes(3);
+        expect(renderer.root.findByType('GalleryFrame')).toBeTruthy();
+        // Once connected, AppState listener unsubscribes completely
+        expect(mocks.appStateListeners).toHaveLength(0);
+
+        act(() => renderer.unmount());
+    });
+
+    it('auto-reconnects on Web tab return, macOS menu-bar window focus return, and online event while offline', async () => {
+        const { fakeWindow, fakeDocument, winListeners, docListeners } = createFakeDomEvents();
+        vi.stubGlobal('window', fakeWindow);
+        vi.stubGlobal('document', fakeDocument);
+
+        let now = 20_000;
+        vi.spyOn(Date, 'now').mockImplementation(() => now);
+
+        mocks.galleryUrl = 'https://sample-host.tail1234.ts.net:8453';
+        mocks.probeHealth.mockResolvedValueOnce({ ok: false, reason: 'unreachable' });
+
+        let renderer: any;
+        await act(async () => {
+            renderer = TestRenderer.create(<GalleryWorkspace />);
+            await Promise.resolve();
+        });
+        expect(mocks.probeHealth).toHaveBeenCalledTimes(1);
+
+        // 1) Tab hidden -> visible auto-probes
+        mocks.probeHealth.mockResolvedValueOnce({ ok: false, reason: 'unreachable' });
+        await act(async () => {
+            fakeDocument.setVisibility('hidden');
+            fakeDocument.setVisibility('visible');
+            await Promise.resolve();
+        });
+        expect(mocks.probeHealth).toHaveBeenCalledTimes(2);
+
+        // 2) macOS menu bar Tailscale toggle (window blur -> focus) auto-probes after cooldown
+        now += 3_000;
+        mocks.probeHealth.mockResolvedValueOnce({ ok: false, reason: 'unreachable' });
+        await act(async () => {
+            fakeWindow.dispatch('blur');
+            fakeWindow.dispatch('focus');
+            await Promise.resolve();
+        });
+        expect(mocks.probeHealth).toHaveBeenCalledTimes(3);
+
+        // 3) Network online event auto-reconnects to GalleryFrame and cleans up listeners
+        now += 3_000;
+        mocks.probeHealth.mockResolvedValueOnce({ ok: true, assetCount: 353, title: 'Paws Gallery' });
+        await act(async () => {
+            fakeWindow.dispatch('online');
+            await Promise.resolve();
+        });
+        expect(mocks.probeHealth).toHaveBeenCalledTimes(4);
+        expect(renderer.root.findByType('GalleryFrame')).toBeTruthy();
+        expect(docListeners.get('visibilitychange')?.size ?? 0).toBe(0);
+        expect(winListeners.get('online')?.size ?? 0).toBe(0);
 
         act(() => renderer.unmount());
     });
@@ -350,22 +752,7 @@ describe('GalleryWorkspace', () => {
     });
 
     it('closes URL popover on Escape on Web, ignores IME/higher modal Escape, and dismisses when focus enters iframe', async () => {
-        const listeners = new Map<string, Set<(event: any) => void>>();
-        const fakeWindow = {
-            addEventListener: (type: string, fn: (event: any) => void) => {
-                if (!listeners.has(type)) listeners.set(type, new Set());
-                listeners.get(type)!.add(fn);
-            },
-            removeEventListener: (type: string, fn: (event: any) => void) => {
-                listeners.get(type)?.delete(fn);
-            },
-        };
-        let hasModal = false;
-        let activeTag = 'BODY';
-        const fakeDocument = {
-            querySelectorAll: () => (hasModal ? [{ getAttribute: () => 'true' }] : []),
-            get activeElement() { return { tagName: activeTag }; },
-        };
+        const { fakeWindow, fakeDocument } = createFakeDomEvents();
         vi.stubGlobal('window', fakeWindow);
         vi.stubGlobal('document', fakeDocument);
 
@@ -379,34 +766,30 @@ describe('GalleryWorkspace', () => {
         act(() => findPressable(renderer, 'gallery-config-button').props.onPress());
         expect(renderer.root.findByProps({ testID: 'gallery-url-popover' })).toBeTruthy();
 
-        // IME composing Escape must NOT close popover
+        // IME composing, repeat, or already defaultPrevented Escape must NOT close popover
         act(() => {
-            for (const fn of listeners.get('keydown') ?? []) {
-                fn({ key: 'Escape', isComposing: true, keyCode: 229, preventDefault: vi.fn(), stopPropagation: vi.fn() });
-            }
+            fakeWindow.dispatch('keydown', { key: 'Escape', isComposing: true, keyCode: 229, preventDefault: vi.fn(), stopPropagation: vi.fn() });
+            fakeWindow.dispatch('keydown', { key: 'Escape', isComposing: false, repeat: true, preventDefault: vi.fn(), stopPropagation: vi.fn() });
+            fakeWindow.dispatch('keydown', { key: 'Escape', isComposing: false, defaultPrevented: true, preventDefault: vi.fn(), stopPropagation: vi.fn() });
         });
         expect(renderer.root.findByProps({ testID: 'gallery-url-popover' })).toBeTruthy();
 
         // Higher modal open above /gallery -> Escape must NOT be hijacked by background popover
-        hasModal = true;
+        fakeDocument.setHasModal(true);
         const modalPrevent = vi.fn();
         act(() => {
-            for (const fn of listeners.get('keydown') ?? []) {
-                fn({ key: 'Escape', isComposing: false, preventDefault: modalPrevent, stopPropagation: vi.fn() });
-            }
+            fakeWindow.dispatch('keydown', { key: 'Escape', isComposing: false, preventDefault: modalPrevent, stopPropagation: vi.fn() });
         });
         expect(modalPrevent).not.toHaveBeenCalled();
         expect(renderer.root.findByProps({ testID: 'gallery-url-popover' })).toBeTruthy();
 
         // Modal closes -> Escape closes popover cleanly
-        hasModal = false;
+        fakeDocument.setHasModal(false);
         const preventDefault = vi.fn();
         const stopPropagation = vi.fn();
         const stopImmediatePropagation = vi.fn();
         act(() => {
-            for (const fn of listeners.get('keydown') ?? []) {
-                fn({ key: 'Escape', isComposing: false, preventDefault, stopPropagation, stopImmediatePropagation });
-            }
+            fakeWindow.dispatch('keydown', { key: 'Escape', isComposing: false, preventDefault, stopPropagation, stopImmediatePropagation });
         });
         expect(preventDefault).toHaveBeenCalledTimes(1);
         expect(stopPropagation).toHaveBeenCalledTimes(1);
@@ -416,12 +799,109 @@ describe('GalleryWorkspace', () => {
         // Window blur with activeElement=IFRAME dismisses popover
         act(() => findPressable(renderer, 'gallery-config-button').props.onPress());
         expect(renderer.root.findByProps({ testID: 'gallery-url-popover' })).toBeTruthy();
-        activeTag = 'IFRAME';
-        act(() => {
-            for (const fn of listeners.get('blur') ?? []) fn({});
-        });
+        fakeDocument.setActiveTag('IFRAME');
+        act(() => { fakeWindow.dispatch('blur'); });
         expect(renderer.root.findAllByProps({ testID: 'gallery-url-popover' })).toHaveLength(0);
 
+        act(() => renderer.unmount());
+    });
+
+    it('cancels stale setup probe when popover saves another URL, and cancels in-flight main probe on same-URL popover verify', async () => {
+        // 1) Stale setup probe must be aborted when popover saves URL B
+        let resolveSetupProbe: ((v: any) => void) | null = null;
+        let setupSignal: AbortSignal | undefined;
+        mocks.probeHealth.mockImplementationOnce((_url: string, opts?: { signal?: AbortSignal }) => {
+            setupSignal = opts?.signal;
+            return new Promise((resolve) => { resolveSetupProbe = resolve; });
+        });
+
+        let renderer: any;
+        act(() => { renderer = TestRenderer.create(<GalleryWorkspace />); });
+        act(() => renderer.root.findByProps({ testID: 'gallery-setup-url-input' }).props.onChangeText('https://stale-a.tail1234.ts.net:8453'));
+        act(() => { findPressable(renderer, 'gallery-setup-save').props.onPress(); });
+        expect(setupSignal?.aborted).toBe(false);
+
+        // User opens popover and saves URL B instead
+        act(() => findPressable(renderer, 'gallery-config-button').props.onPress());
+        act(() => renderer.root.findByProps({ testID: 'gallery-popover-url-input' }).props.onChangeText('https://fresh-b.tail1234.ts.net:8453'));
+        mocks.probeHealth.mockResolvedValueOnce({ ok: true, assetCount: 12, title: 'Fresh' });
+        await act(async () => {
+            findPressable(renderer, 'gallery-popover-save').props.onPress();
+            await Promise.resolve();
+        });
+        expect(setupSignal?.aborted).toBe(true);
+        expect(mocks.galleryUrl).toBe('https://fresh-b.tail1234.ts.net:8453');
+
+        // Stale setup probe resolves later -> must NOT overwrite fresh-b
+        await act(async () => {
+            resolveSetupProbe?.({ ok: true, assetCount: 999, title: 'Stale' });
+            await Promise.resolve();
+        });
+        expect(mocks.galleryUrl).toBe('https://fresh-b.tail1234.ts.net:8453');
+        act(() => renderer.unmount());
+
+        // 2) Same-URL popover verify aborts in-flight main probe so late timeout cannot kick user back offline
+        mocks.galleryUrl = 'https://same-host.tail1234.ts.net:8453';
+        let resolveMainProbe: ((v: any) => void) | null = null;
+        let mainSignal: AbortSignal | undefined;
+        mocks.probeHealth.mockImplementationOnce((_url: string, opts?: { signal?: AbortSignal }) => {
+            mainSignal = opts?.signal;
+            return new Promise((resolve) => { resolveMainProbe = resolve; });
+        });
+
+        act(() => { renderer = TestRenderer.create(<GalleryWorkspace />); });
+        expect(mainSignal?.aborted).toBe(false);
+
+        act(() => findPressable(renderer, 'gallery-config-button').props.onPress());
+        mocks.probeHealth.mockResolvedValueOnce({ ok: true, assetCount: 353, title: 'Paws Gallery' });
+        await act(async () => {
+            findPressable(renderer, 'gallery-popover-save').props.onPress();
+            await Promise.resolve();
+        });
+        expect(mainSignal?.aborted).toBe(true);
+        expect(renderer.root.findByType('GalleryFrame')).toBeTruthy();
+
+        // Delayed failure from aborted main probe must NOT flip phase back to offline
+        await act(async () => {
+            resolveMainProbe?.({ ok: false, reason: 'unreachable' });
+            await Promise.resolve();
+        });
+        expect(renderer.root.findByType('GalleryFrame')).toBeTruthy();
+        act(() => renderer.unmount());
+    });
+
+    it('triggers Web auto-reconnect when browser lost focus during probing before entering offline state', async () => {
+        const { fakeWindow, fakeDocument } = createFakeDomEvents();
+        vi.stubGlobal('window', fakeWindow);
+        vi.stubGlobal('document', fakeDocument);
+
+        let now = 30_000;
+        vi.spyOn(Date, 'now').mockImplementation(() => now);
+
+        mocks.galleryUrl = 'https://sample-host.tail1234.ts.net:8453';
+        let resolveInitial: ((v: any) => void) | null = null;
+        mocks.probeHealth.mockImplementationOnce(() => new Promise((resolve) => { resolveInitial = resolve; }));
+
+        let renderer: any;
+        act(() => { renderer = TestRenderer.create(<GalleryWorkspace />); });
+
+        // User already clicked macOS menu bar while initial probe is still running
+        fakeDocument.setHasFocus(false);
+        await act(async () => {
+            resolveInitial?.({ ok: false, reason: 'unreachable' });
+            await Promise.resolve();
+        });
+        expect(renderer.root.findByProps({ testID: 'gallery-offline-card' })).toBeTruthy();
+
+        // User returns focus to Chrome after turning on Tailscale -> auto-reconnects immediately!
+        fakeDocument.setHasFocus(true);
+        mocks.probeHealth.mockResolvedValueOnce({ ok: true, assetCount: 353, title: 'Paws Gallery' });
+        await act(async () => {
+            fakeWindow.dispatch('focus');
+            await Promise.resolve();
+        });
+        expect(mocks.probeHealth).toHaveBeenCalledTimes(2);
+        expect(renderer.root.findByType('GalleryFrame')).toBeTruthy();
         act(() => renderer.unmount());
     });
 });

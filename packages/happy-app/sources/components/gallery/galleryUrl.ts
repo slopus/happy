@@ -5,6 +5,7 @@ export type GalleryUrlValidationResult =
         origin: string;
         healthBaseUrl: string;
         displayHost: string;
+        isTailscaleHost: boolean;
     }
     | {
         ok: false;
@@ -32,6 +33,16 @@ const DOMAIN_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
 
 function isLoopbackHost(hostname: string): boolean {
     return LOOPBACK_HOSTS.has(hostname.trim().toLowerCase());
+}
+
+export function isTailscaleHostname(hostname: string): boolean {
+    const lower = hostname.trim().toLowerCase().replace(/\.$/, '');
+    if (!lower.endsWith('.ts.net') || lower.length <= '.ts.net'.length) {
+        return false;
+    }
+    const prefix = lower.slice(0, -'.ts.net'.length);
+    const labels = prefix.split('.');
+    return labels.length > 0 && labels.every((label) => DOMAIN_LABEL_RE.test(label));
 }
 
 function isValidGalleryHostname(hostname: string): boolean {
@@ -121,6 +132,7 @@ export function validateGalleryUrl(raw: string | null | undefined): GalleryUrlVa
         origin: parsed.origin,
         healthBaseUrl,
         displayHost: parsed.host,
+        isTailscaleHost: isTailscaleHostname(parsed.hostname),
     };
 }
 
