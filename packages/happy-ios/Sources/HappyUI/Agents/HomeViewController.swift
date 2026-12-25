@@ -649,8 +649,10 @@ final class HomeViewController: UIViewController {
         return (rows, runs, best)
     }
 
-    /// What search finds among the person's own: the sidebar's rows.
-    private var searchRows: [Row] { snapshot.allRows }
+    /// What search finds among the person's own: the sidebar's rows, and
+    /// the Spaces catalog where the computer serves it, which no sidebar
+    /// lists but a New Tab's Go to opens.
+    private var searchRows: [Row] { snapshot.allRows + (servesSpacesNow ? [PlaceRows.spaces()] : []) }
 
     /// What the phone holds to name what the computer found.
     private func searchNames() -> HappyCore.Search.Names {
@@ -928,6 +930,10 @@ final class HomeViewController: UIViewController {
             // A Space shared with the person: its published version.
             guard let id = row.targetId, session.snapshot.references.servesSpaces else { return }
             present(SpaceViewController(session: session, id: id, preview: false, title: row.label), animated: animated)
+        case .space where row.targetKind == PlaceRows.spacesKind:
+            // The Spaces catalog search found, as a New Tab's Go to opens it.
+            guard session.snapshot.references.servesSpaces else { return }
+            show(ArtifactsViewController(session: session, opensOnSpaces: true), for: row, animated: animated)
         case .space where Drawer.placeKinds.contains(row.targetKind ?? ""):
             guard let controller = place(row) else { return }
             sidebar.selectedRowId = row.id

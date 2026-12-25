@@ -16,6 +16,16 @@ public enum PlaceRows {
     public static func files(label: String = AppLocalization.text.native_files_title) -> Row {
         Row(id: "direct:files", nodeId: "direct:files", kind: .space, label: label, mark: .glyph("files"), targetKind: "files")
     }
+
+    /// The Spaces catalog's target kind: a place a New Tab's Go to opens
+    /// that no sidebar lists.
+    public static let spacesKind = "spaces"
+
+    /// The Spaces catalog as search finds it, so every place a New Tab's
+    /// Go to opens is found by name.
+    public static func spaces(label: String = AppLocalization.text.native_newTab_spaces) -> Row {
+        Row(id: "direct:spaces", nodeId: "direct:spaces", kind: .space, label: label, mark: .glyph("layers"), targetKind: spacesKind)
+    }
 }
 
 /// The Files page: every vault Surface the reader can see, each opening as

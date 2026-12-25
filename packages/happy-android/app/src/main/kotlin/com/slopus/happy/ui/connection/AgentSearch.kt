@@ -434,7 +434,7 @@ private class Local(
  * a project's conversation or a Surface not joined), then the latest
  * changed.
  */
-private fun localSearch(feed: AgentFeed, query: String, label: (AgentFeedRow) -> String?, words: AgentSearchWords, sources: AgentSearchSources): List<Local> {
+private fun localSearch(feed: AgentFeed, query: String, label: (AgentFeedRow) -> String?, words: AgentSearchWords, sources: AgentSearchSources, places: List<AgentSearchEntry>): List<Local> {
     val candidates = ArrayList<Local>()
     for (surface in sources.surfaces) {
         val row = surface.row
@@ -506,6 +506,9 @@ private fun localSearch(feed: AgentFeed, query: String, label: (AgentFeedRow) ->
         if (!row.homePage) continue
         val title = label(row) ?: continue
         candidates += Local("home:${row.key}", title, emptyList(), 0) { place -> AgentSearchResult.Home(AgentHomeItem.Row(row, place.first, place.last)) }
+    }
+    for (entry in places) {
+        candidates += Local("place:${entry.id}", entry.title, emptyList(), 0) { place -> AgentSearchResult.Entry(entry, place) }
     }
     return candidates.withIndex()
         .mapNotNull { (index, local) -> AgentSearch.rank(local.title, query, local.secondary)?.let { rank -> local.rank = rank; index to local } }
@@ -580,6 +583,8 @@ fun agentSearchResults(
     people: Boolean = false,
     /** A Happy Cloud server: its conversations are in no workspace ([searchHitOpens]). */
     cloud: Boolean = false,
+    /** A New Tab's Go to places home has no row of (the Spaces catalog), found by name with home's own pages. */
+    places: List<AgentSearchEntry> = emptyList(),
 ): List<AgentSearchResult> {
     val out = ArrayList<AgentSearchResult>()
     if (query.isBlank()) {
@@ -587,7 +592,7 @@ fun agentSearchResults(
         recent.forEachIndexed { index, row -> out += AgentSearchResult.Home(AgentHomeItem.Row(row, first = index == 0, last = index == recent.lastIndex)) }
         return out
     }
-    val local = localSearch(feed, query, label, words, sources).take(AgentSearch.FOUND_LIMIT)
+    val local = localSearch(feed, query, label, words, sources, places).take(AgentSearch.FOUND_LIMIT)
     val hits = remote?.hits.orEmpty().filter { searchHitOpens(it, cloud) }
     val fused = SearchFusion.fuse(hits, local, SearchHit::fusionKey, { it.rank }, { it.key }).take(AgentSearch.FOUND_LIMIT)
     val names = SearchNames(feed, label, sources, words)
@@ -870,6 +875,7 @@ fun AgentSearchResults(
                             is AgentSearchResult.Artifact -> AgentSearchEntryRow(result.title.ifBlank { untitled }, artifactGlyph(local.artifact.type), result.place, tag, result.detail) {
                                 onOpenArtifact(local.artifact)
                             }
+                            is AgentSearchResult.Entry -> AgentSearchEntryRow(result.title, local.entry.icon, result.place, tag, result.detail, onClick = local.entry.run)
                             else -> if (hit != null) AgentSearchEntryRow(result.title.ifBlank { untitled }, searchHitGlyph(hit), result.place, tag, result.detail, onClick = onOpenHit(hit))
                         }
                     }
