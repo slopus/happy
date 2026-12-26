@@ -36,6 +36,23 @@ import com.slopus.happy.ui.theme.HappyTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+/** Whether [vault]'s name is the person's to change, as far as the phone can tell: they write in it, and it isn't the Policy vault. Its `manage` policy may still refuse, which says why. */
+internal fun vaultEditable(vault: com.slopus.happy.agent.Surface, writes: Boolean): Boolean =
+    writes && vault.access == com.slopus.happy.agent.VaultAccess.Write && !vault.policyVault
+
+/** A vault's Edit: its name, all of it a person can change (`PATCH /v0/surfaces/:id`). */
+internal fun editVault(session: AgentSession, edits: com.slopus.happy.ui.connection.EntityAvatarEdits, vault: com.slopus.happy.agent.Surface) {
+    edits.edit(
+        com.slopus.happy.ui.connection.EntityIconTarget(vault.id, vault.name, null, nameMax = 256) { size, radius ->
+            com.slopus.happy.ui.connection.RowTile.surface(vault.type).let { (glyph, tile) ->
+                com.slopus.happy.ui.connection.ScaledMark(size, com.slopus.happy.ui.connection.AgentHomeSpec.mark) { com.slopus.happy.ui.connection.TileMark(glyph, tile) }
+            }
+        },
+        change = null,
+        rename = { session.renameSurface(vault.id, it) },
+    )
+}
+
 /** A Surface's 48 dp More target, using the same confirmation and durable leave as home's menu. */
 @Composable
 fun SurfaceMenu(
@@ -53,7 +70,9 @@ fun SurfaceMenu(
     var chatRefused by remember { mutableStateOf<String?>(null) }
     val resources = LocalResources.current
     // Opening the chat made already only reads it; making it is a write.
-    val chats = surface.chatAgentId != null || session.permissions.collectAsStateWithLifecycle().value.canWrite
+    val writes = session.permissions.collectAsStateWithLifecycle().value.canWrite
+    val chats = surface.chatAgentId != null || writes
+    val edits = com.slopus.happy.ui.connection.rememberEntityAvatarEdits(session)
     val items: @Composable ColumnScope.(close: () -> Unit) -> Unit = { close ->
         if (open != null && chats) {
             // Desktop b3204bde: the one chat everyone in the Surface shares, made the first time anyone opens it.
@@ -80,6 +99,15 @@ fun SurfaceMenu(
             )
         }
         extraItems(close)
+        if (surface.type == SurfaceType.VAULT) {
+            HappyMenuItem(
+                stringResource(R.string.entity_icon_edit),
+                onClick = { close(); editVault(session, edits, surface) },
+                enabled = vaultEditable(surface, writes),
+                modifier = Modifier.testTag("surface.edit"),
+                leading = { Icon(Ionicon.CreateOutline, 20.dp, HappyTheme.colors.text) },
+            )
+        }
     }
     chatRefused?.let { reason ->
         HappyAlert(

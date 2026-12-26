@@ -715,7 +715,7 @@ internal fun AgentHomeCardRow(
         }
         if (layout != null) {
             LaunchedEffect(layout, layout.carried) { held = false }
-            ActionMenu(held, remember(held) { if (held) layout.holdActions(item.row.key) else emptyList() }) { held = false }
+            ActionMenu(held, layout.menuOf(item.row.key, held)) { held = false }
         }
         when (val row = item.row) {
             is AgentFeedRow.Conversation -> ConversationRow(row, onOpen, onHold)
@@ -796,14 +796,20 @@ class SharedRowActions(
     /** Its link to the Android sharesheet; null where it has none. */
     val link: (AgentFeedRow.Shared) -> String? = { null },
     val onShareLink: (String) -> Unit = {},
+    /** Its own icon, where the phone knows one. */
+    val icon: (AgentFeedRow.Shared) -> EntityIcon? = { null },
+    /** Its hold went up: what Edit needs is read. */
+    val onHeld: (AgentFeedRow.Shared) -> Unit = {},
+    /** Its Edit, where home isn't the new sidebar, whose own menu has it ([HomeLayout.entryActions]). */
+    val edit: (AgentFeedRow.Shared) -> List<HoldAction> = { emptyList() },
 )
 
 /** The shared rows' actions, given by home; none where it gives none (tests, fixtures). */
 val LocalSharedRowActions = staticCompositionLocalOf<SharedRowActions?> { null }
 
-/** A shared thing's mark: a Space's layers on blue, an automaton's sparkles on purple. */
+/** A shared thing's mark: its own [icon], else a Space's layers on blue, an automaton's sparkles on purple. */
 @Composable
-internal fun SharedMark(item: com.slopus.happy.shares.ShareItem, size: Dp = AgentHomeSpec.mark) = when (item) {
+internal fun SharedMark(item: com.slopus.happy.shares.ShareItem, size: Dp = AgentHomeSpec.mark, icon: EntityIcon? = null) = if (icon != null) EntityIconMark(icon, size) else when (item) {
     is com.slopus.happy.shares.ShareItem.Space -> TileMark(Ionicon.LayersOutline, RowTile.Blue, size)
     is com.slopus.happy.shares.ShareItem.Automaton -> TileMark(Ionicon.SparklesOutline, RowTile.Purple, size)
 }
@@ -822,8 +828,9 @@ private fun SharedHomeRow(row: AgentFeedRow.Shared, actions: SharedRowActions?) 
     // In the new sidebar its hold also offers where it stands ([HomeLayout.holdActions]).
     val layout = LocalHomeLayout.current
     if (layout != null) LaunchedEffect(layout, layout.carried) { menu = false }
-    val layoutActions = remember(menu, layout) { if (menu) layout?.holdActions(row.key).orEmpty() else emptyList() }
-    val holdable = share != null || link != null || layout?.keyOf(row.key) != null
+    if (layout == null) LaunchedEffect(menu, row.key) { if (menu) actions?.onHeld?.invoke(row) }
+    val layoutActions = if (layout != null) layout.menuOf(row.key, menu) else actions?.edit?.invoke(row).orEmpty()
+    val holdable = share != null || link != null || layout?.keyOf(row.key) != null || layoutActions.isNotEmpty()
     val title = row.title.ifBlank { stringResource(if (row.item is com.slopus.happy.shares.ShareItem.Space) R.string.spaces_space else R.string.search_kind_automaton) }
     Box {
         Row(
@@ -833,7 +840,7 @@ private fun SharedHomeRow(row: AgentFeedRow.Shared, actions: SharedRowActions?) 
                 .padding(start = AgentHomeSpec.markInset, end = AgentHomeSpec.paddingEnd),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(modifier = Modifier.size(AgentHomeSpec.mark).testTag(AgentHomeTags.ROW_MARK)) { SharedMark(row.item) }
+            Box(modifier = Modifier.size(AgentHomeSpec.mark).testTag(AgentHomeTags.ROW_MARK)) { SharedMark(row.item, icon = actions?.icon?.invoke(row)) }
             Column(Modifier.padding(start = AgentHomeSpec.markGap).weight(1f)) {
                 Text(
                     title,

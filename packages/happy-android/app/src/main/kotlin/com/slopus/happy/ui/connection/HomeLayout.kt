@@ -167,8 +167,19 @@ class HomeLayout internal constructor(
         }
     }
 
-    /** What else an entry's hold offers, by its item key (a project's Edit name and icon…, to its owner); set by home. */
+    /** What else an entry's hold offers, by its item key (a project's, Space's, automaton's, artifact's or vault's Edit); set by home. */
     internal var entryActions: (String) -> List<HoldAction> = { emptyList() }
+    /** An entry is held, by its item key: what its [entryActions] need is read. */
+    internal var onHeld: (String) -> Unit = {}
+    /** What a tile's hold offers after [holdActions]: what a conversation's or channel's own row adds to its menu itself (Edit). */
+    internal var tileActions: (AgentFeedRow) -> List<HoldAction> = { emptyList() }
+
+    /** [holdActions] of the row [rowKey] while its menu is up ([held]), as they change: Edit is greyed until it is known to be the person's. */
+    @Composable
+    fun menuOf(rowKey: String, held: Boolean): List<HoldAction> {
+        LaunchedEffect(rowKey, held) { if (held) keyOf(rowKey)?.let(onHeld) }
+        return if (held) holdActions(rowKey) else emptyList()
+    }
 
     /** The server separates a split's two tabs (`capabilities.sidebarSplits`). */
     internal var separates = false

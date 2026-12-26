@@ -22,21 +22,26 @@ import com.slopus.happy.ui.components.Alert
 import com.slopus.happy.ui.components.AlertButton
 import com.slopus.happy.ui.components.HappyAlert
 import com.slopus.happy.ui.components.Ionicon
+import com.slopus.happy.ui.conversation.refusalText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/** An icon change the server refused: what it was for ([name], blank for something unnamed) and its own words, if it gave any. */
-internal data class EntityIconFailure(val name: String, val reason: String?)
+/** A change the server refused: what it was for ([name], blank for something unnamed), its own words, if it gave any, and whether it was a new name ([rename]) rather than an icon. */
+internal data class EntityIconFailure(val name: String, val reason: String?, val rename: Boolean = false)
 
-/** [error]'s refusal of an icon change for [name]: the server's own sentence where it said one. */
-internal fun entityIconFailure(name: String, error: Exception) =
-    EntityIconFailure(name, (error as? AgentApiException)?.message?.takeIf { it.isNotBlank() })
+/** A change refused with words of our own, already in the person's language ([message]), where the server's are a code. */
+internal class EntityEditRefused(message: String) : Exception(message)
 
-/** Says an icon change was refused, as desktop's sidebar notice does: what for, then the server's reason. */
+/** [error]'s refusal of an icon change (or a [rename]) for [name]: the server's own sentence where it said one. */
+internal fun entityIconFailure(name: String, error: Exception, rename: Boolean = false) =
+    EntityIconFailure(name, (error as? AgentApiException ?: error as? EntityEditRefused)?.message?.takeIf { it.isNotBlank() }, rename)
+
+/** Says a change was refused, as desktop's sidebar notice does: what for, then the server's reason. */
 @Composable
 internal fun EntityIconFailureAlert(failure: EntityIconFailure, onDismiss: () -> Unit) {
-    val title = if (failure.name.isBlank()) stringResource(R.string.entity_icon_failed_unnamed) else stringResource(R.string.entity_icon_failed, failure.name)
+    val title = if (failure.rename) stringResource(R.string.artifact_rename_failed)
+        else if (failure.name.isBlank()) stringResource(R.string.entity_icon_failed_unnamed) else stringResource(R.string.entity_icon_failed, failure.name)
     HappyAlert(Alert(title, failure.reason, listOf(AlertButton(stringResource(R.string.common_ok)))), onDismiss = onDismiss)
 }
 
@@ -64,19 +69,29 @@ class TaskIconActions internal constructor(
     internal var picking by mutableStateOf<EntityIconTarget?>(null)
     internal var failure by mutableStateOf<EntityIconFailure?>(null)
     private val names = HashMap<String, String>()
+    /** Says a refused rename here, in these words for its reason; null where home's own notice does. */
+    internal var refusal: ((String) -> String)? = null
 
     fun actions(row: AgentFeedRow.Conversation): List<HoldAction> {
         val taskId = row.taskId?.takeIf { offered && row.kind == ConversationKind.Task && row.depth == 0 && !row.draft } ?: return emptyList()
-        names[taskId] = row.title.orEmpty()
-        // The task's `canEdit` (`capabilities.entityCanEdit`): greyed, never hidden, where it says no; an older server's offers it to everyone in it.
-        val editable = (session.catalog.value.tasks[taskId]?.get("canEdit") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBooleanStrictOrNull() ?: true
         return listOf(
-            HoldAction(words.edit, Ionicon.CreateOutline, enabled = editable) {
-                picking = EntityIconTarget(taskId, row.title.orEmpty(), session.catalog.value.tasks[taskId]?.let(EntityIcon::task)) { size, radius ->
-                    ConversationMark(row.copy(icon = null), size, radius)
-                }
+            HoldAction(words.edit, Ionicon.CreateOutline, enabled = editable(taskId)) {
+                edit(taskId, row.title.orEmpty()) { size, radius -> ConversationMark(row.copy(icon = null), size, radius) }
             },
         )
+    }
+
+    /**
+     * Whether [taskId]'s Edit is the person's, its `canEdit` (`capabilities.entityCanEdit`): greyed, never hidden, where it
+     * says no. Unsaid (an older server, a task just made by someone else), anyone who may write; the server refuses the rest.
+     */
+    fun editable(taskId: String): Boolean =
+        (session.catalog.value.tasks[taskId]?.get("canEdit") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBooleanStrictOrNull() ?: session.permissions.value.canWrite
+
+    /** Opens the picker on [taskId], as its row's Edit does: its details page's too. */
+    fun edit(taskId: String, title: String, wears: @Composable (androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp) -> Unit) {
+        names[taskId] = title
+        picking = EntityIconTarget(taskId, title, session.catalog.value.tasks[taskId]?.let(EntityIcon::task), wears = wears)
     }
 
     internal fun set(taskId: String, change: EntityAvatarChange?) {
@@ -92,17 +107,23 @@ class TaskIconActions internal constructor(
     }
 
     internal fun rename(taskId: String, title: String) {
-        scope.launch { session.rename("task", taskId, title) }
+        val refusal = refusal
+        scope.launch {
+            if (refusal == null) session.rename("task", taskId, title)
+            else session.renameNow("task", taskId, title)?.let { failure = EntityIconFailure(names[taskId].orEmpty(), refusal(it).ifBlank { null }, rename = true) }
+        }
     }
 }
 
-/** [TaskIconActions] for [session]'s home, with the photo picker and the refusal it opens. */
+/** [TaskIconActions] for [session]'s home, with the photo picker and the refusal it opens; [away] from home, which has no notice there, a refused rename's too. */
 @Composable
-fun rememberTaskIconActions(session: AgentSession, offered: Boolean, icons: Boolean): TaskIconActions {
+fun rememberTaskIconActions(session: AgentSession, offered: Boolean, icons: Boolean, away: Boolean = false): TaskIconActions {
     val scope = rememberCoroutineScope()
     val words = TaskIconActions.Words(stringResource(R.string.entity_icon_edit))
     val actions = remember(session) { TaskIconActions(session, scope, words) }
+    val resources = androidx.compose.ui.platform.LocalResources.current
     SideEffect {
+        actions.refusal = if (away) ({ reason -> with(resources) { refusalText(reason) } }) else null
         actions.offered = offered
         actions.icons = icons
     }
@@ -128,9 +149,10 @@ fun rememberTaskIconActions(session: AgentSession, offered: Boolean, icons: Bool
 }
 
 /**
- * Edit for an automaton, an artifact or the server itself (`capabilities.entityAvatarsEverywhere`):
- * the picker on its [EntityAvatarEdit.target], each change put through its own route
- * ([EntityAvatarEdit.change]), its name changed where it has one that can be ([EntityAvatarEdit.rename]).
+ * Edit for anything whose name or picture goes through a route of its own: an automaton, an artifact,
+ * a Space, a vault, a computer, a team, a server's project or the server itself.
+ * The picker on its [EntityAvatarEdit.target], each change put through that route
+ * ([EntityAvatarEdit.change]; null where only its name can change), its name changed where it has one that can be ([EntityAvatarEdit.rename]).
  * Nothing changes on screen until the server answers.
  */
 @Stable
@@ -140,26 +162,26 @@ class EntityAvatarEdits internal constructor(private val scope: CoroutineScope) 
     internal var photoFor by mutableStateOf<EntityAvatarEdit?>(null)
     internal var failure by mutableStateOf<EntityIconFailure?>(null)
 
-    /** Opens the picker on [target]. */
-    fun edit(target: EntityIconTarget, change: suspend (EntityAvatarChange?) -> Unit, rename: (suspend (String) -> Unit)? = null, icons: Boolean = true) {
+    /** Opens the picker on [target]; [change] null where its picture isn't the person's, or it has none. */
+    fun edit(target: EntityIconTarget, change: (suspend (EntityAvatarChange?) -> Unit)?, rename: (suspend (String) -> Unit)? = null, icons: Boolean = true) {
         open = EntityAvatarEdit(target, change, rename, icons)
     }
 
-    internal fun run(edit: EntityAvatarEdit, call: suspend () -> Unit) {
+    internal fun run(edit: EntityAvatarEdit, rename: Boolean = false, call: suspend () -> Unit) {
         scope.launch {
             try {
                 call()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                failure = entityIconFailure(edit.target.name, e)
+                failure = entityIconFailure(edit.target.name, e, rename)
             }
         }
     }
 }
 
 /** What [EntityAvatarEdits] has the picker open on. */
-internal class EntityAvatarEdit(val target: EntityIconTarget, val change: suspend (EntityAvatarChange?) -> Unit, val rename: (suspend (String) -> Unit)?, val icons: Boolean = true)
+internal class EntityAvatarEdit(val target: EntityIconTarget, val change: (suspend (EntityAvatarChange?) -> Unit)?, val rename: (suspend (String) -> Unit)?, val icons: Boolean = true)
 
 /** [EntityAvatarEdits] for [session], with the picker, the photo picker and the refusal it opens. */
 @Composable
@@ -168,17 +190,18 @@ fun rememberEntityAvatarEdits(session: AgentSession): EntityAvatarEdits {
     val edits = remember(session) { EntityAvatarEdits(scope) }
     val icons by session.entityIconsAvailable.collectAsStateWithLifecycle()
     val choose = rememberSquarePhotoPicker(
-        onPicked = { id, jpeg -> edits.photoFor?.takeIf { it.target.id == id }?.let { edit -> edits.photoFor = null; edits.run(edit) { edit.change(EntityAvatarChange.Image(jpeg)) } } },
+        onPicked = { id, jpeg -> edits.photoFor?.takeIf { it.target.id == id }?.let { edit -> edits.photoFor = null; edits.run(edit) { edit.change?.invoke(EntityAvatarChange.Image(jpeg)) } } },
         onFailed = { edits.failure = EntityIconFailure(edits.photoFor?.target?.name.orEmpty(), null) },
     )
     edits.open?.let { edit ->
+        val change = edit.change
         EntityIconPicker(
             session,
             edit.target,
-            onRename = edit.rename?.let { rename -> { name: String -> edits.run(edit) { rename(name) } } },
-            onIcon = if (icons && edit.icons) ({ look -> edits.run(edit) { edit.change(EntityAvatarChange.Icon(look)) } }) else null,
-            onUpload = { edits.photoFor = edit; choose(edit.target.id) },
-            onRemove = { edits.run(edit) { edit.change(null) } },
+            onRename = edit.rename?.let { rename -> { name: String -> edits.run(edit, rename = true) { rename(name) } } },
+            onIcon = if (icons && edit.icons && change != null) ({ look -> edits.run(edit) { change(EntityAvatarChange.Icon(look)) } }) else null,
+            onUpload = if (change != null) ({ edits.photoFor = edit; choose(edit.target.id) }) else null,
+            onRemove = { if (change != null) edits.run(edit) { change(null) } },
             onDismiss = { edits.open = null },
         )
     }

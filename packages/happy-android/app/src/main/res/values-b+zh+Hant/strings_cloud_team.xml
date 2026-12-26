@@ -15,7 +15,6 @@
     <string name="cloud_teams_create">建立團隊</string>
     <string name="cloud_teams_read_only">只有所屬團隊可管理團隊的人才能變更團隊。</string>
     <string name="cloud_team_more">更多選項</string>
-    <string name="cloud_team_rename_title">重新命名團隊</string>
     <string name="cloud_team_delete">刪除團隊</string>
     <string name="cloud_team_delete_title">刪除 %1$s？</string>
     <string name="cloud_team_delete_message">其成員將失去它所授予的權限。它會從列出它的每個團隊、保管庫和密鑰中移除。</string>

@@ -100,6 +100,10 @@ object ServerTeams {
             put("mutationId", AgentClient.newId())
         }, match(team)).team
 
+    /** Gives [team] the picture [change] is, or takes its picture away with null (`PUT`/`DELETE /v0/teams/:id/image`, `teams.manage`). */
+    suspend fun setImage(client: AgentClient, team: ServerTeam, change: EntityAvatarChange?): ServerTeam =
+        AgentClient.json.decodeFromString(Made.serializer(), EntityAvatarChange.send(client, "${path(team.id)}/image", change).text).team
+
     /** Deletes [team], as it was read; its people stay on the server. */
     suspend fun delete(client: AgentClient, team: ServerTeam) {
         client.send("DELETE", path(team.id), headers = match(team))

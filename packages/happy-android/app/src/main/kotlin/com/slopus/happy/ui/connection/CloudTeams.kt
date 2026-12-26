@@ -106,6 +106,20 @@ internal fun teamRefusalText(refusal: TeamRefusal): String = when (refusal) {
 }
 
 /**
+ * A team's Edit: its picture (`PUT`/`DELETE /v0/teams/:id/image`; the server draws a team no built-in icon) and its
+ * name, which Owners and Members keep. [setImage] and [rename] each say a refusal in a team's words.
+ */
+internal fun editTeam(edits: EntityAvatarEdits, team: ServerTeam, setImage: suspend (com.slopus.happy.agent.EntityAvatarChange?) -> Unit, rename: suspend (String) -> Unit) {
+    val own = team.image?.let { com.slopus.happy.agent.EntityIcon("${it.url}?v=${it.digest}", null) }
+    edits.edit(
+        EntityIconTarget(team.id, team.name, own, nameMax = TEAM_NAME_MAX) { size, _ -> ScaledMark(size, TeamsSpec.mark) { TeamMark(team.copy(image = null), TeamsSpec.mark) } },
+        change = setImage,
+        rename = if (team.builtIn) null else rename,
+        icons = false,
+    )
+}
+
+/**
  * The server's teams (`/v0/teams`): Owners, Members, then the custom ones
  * by name, each opening its page. Someone whose teams may manage teams
  * (`teams.manage`) has New team, which asks for a name and opens the team
@@ -286,8 +300,9 @@ private fun RefusalAlert(refusal: TeamRefusal, onDismiss: () -> Unit) {
 /**
  * A team's page (`GET /v0/teams/:id`): who is in it, each with how
  * ("Directly", or through a team inside it), opening their profile. On a
- * custom team someone with `teams.manage` has ⋮ Rename and Delete team
- * (confirmed; both `If-Match` the version shown when they were asked, and
+ * custom team someone with `teams.manage` has ⋮ Edit (its picture and name; Owners and Members
+ * their picture alone, and anyone else finds it greyed) and Delete team
+ * (confirmed; a rename and it `If-Match` the version shown when they were asked, and
  * a stale one reads the team again and says so), Add people (a sheet of everyone not in it
  * directly) and, on each direct member, Remove (confirmed). Owners and
  * Members say they follow the server's people. A team deleted elsewhere
@@ -305,8 +320,8 @@ internal fun CloudTeam(graph: AppGraph, nav: NavHostController, connectionId: St
     val team = read.withPhotos(photos)
     val permissions by session.permissions.collectAsStateWithLifecycle()
     val server = (team as? TeamSource.State.Loaded)?.team
-    // The team as it was when Rename or Delete was asked: its version goes in If-Match, so a change meanwhile is refused, not overwritten.
-    var renaming by remember { mutableStateOf<ServerTeam?>(null) }
+    // The team as it was when Edit or Delete was asked: its version goes in If-Match, so a change meanwhile is refused, not overwritten.
+    val edits = rememberEntityAvatarEdits(session)
     var deleting by remember { mutableStateOf<ServerTeam?>(null) }
     var adding by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<TeamPageMember?>(null) }
@@ -341,30 +356,24 @@ internal fun CloudTeam(graph: AppGraph, nav: NavHostController, connectionId: St
             onRetry = source::retry,
             onBack = { nav.popBackStack() },
             onOpenMember = { nav.navigate(MemberProfileRoute(connectionId, it)) },
-            onRename = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.TeamRename); renaming = loaded?.team },
+            onEdit = {
+                com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.TeamRename)
+                loaded?.team?.let { asked ->
+                    editTeam(
+                        edits, asked,
+                        setImage = { picture -> change(RENAME) { ServerTeams.setImage(session.client, asked, picture); source.retry() } },
+                        rename = { name ->
+                            change(RENAME) {
+                                com.slopus.happy.analytics.configuring(com.slopus.happy.analytics.ConfigAction.TeamRename) { ServerTeams.rename(session.client, asked, name.take(TEAM_NAME_MAX)) }
+                                source.retry()
+                            }
+                        },
+                    )
+                }
+            },
             onDelete = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.TeamDelete); deleting = loaded?.team },
             onAdd = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Open, com.slopus.happy.analytics.Place.of(com.slopus.happy.analytics.Screen.TeamAddMember)); adding = true },
             onRemove = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.TeamRemoveMember); removing = it },
-        )
-    }
-    renaming?.let { asked ->
-        com.slopus.happy.analytics.OverlayShown(com.slopus.happy.analytics.Screen.TeamRename)
-        PromptModal(
-            Prompt(
-                title = stringResource(R.string.cloud_team_rename_title),
-                placeholder = stringResource(R.string.cloud_teams_name),
-                defaultValue = asked.name,
-                confirmText = stringResource(R.string.common_save),
-                allowBlank = false,
-            ) { name ->
-                val trimmed = name?.trim().orEmpty()
-                if (trimmed.isEmpty() || trimmed == asked.name) return@Prompt
-                change(RENAME) {
-                    com.slopus.happy.analytics.configuring(com.slopus.happy.analytics.ConfigAction.TeamRename) { ServerTeams.rename(session.client, asked, trimmed.take(TEAM_NAME_MAX)) }
-                    source.retry()
-                }
-            },
-            onDismiss = { renaming = null },
         )
     }
     deleting?.let { asked ->
@@ -447,7 +456,8 @@ internal fun CloudTeamScreen(
     onRetry: () -> Unit,
     onBack: () -> Unit,
     onOpenMember: (userId: String) -> Unit,
-    onRename: () -> Unit,
+    /** Edit, its picture and name: greyed without `teams.manage`. */
+    onEdit: () -> Unit,
     onDelete: () -> Unit,
     onAdd: () -> Unit,
     onRemove: (TeamPageMember) -> Unit,
@@ -458,7 +468,7 @@ internal fun CloudTeamScreen(
     Screen(
         header = {
             StackHeader(team?.name.orEmpty(), onBack) {
-                if (editable) TeamMenu(busy == null, onRename, onDelete)
+                if (loaded != null) TeamMenu(busy == null, manages, onEdit, onDelete.takeIf { editable })
             }
         },
     ) {
@@ -546,15 +556,15 @@ private fun TeamPageBody(
 }
 
 @Composable
-private fun TeamMenu(enabled: Boolean, onRename: () -> Unit, onDelete: () -> Unit) {
+private fun TeamMenu(enabled: Boolean, manages: Boolean, onEdit: () -> Unit, onDelete: (() -> Unit)?) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }, enabled = enabled, modifier = Modifier.testTag(CloudTags.TEAM_MORE)) {
             Icon(Ionicon.EllipsisVertical, 24.dp, HappyTheme.colors.text, contentDescription = stringResource(R.string.cloud_team_more))
         }
         HappyDropdownMenu(expanded, onDismissRequest = { expanded = false }) {
-            HappyMenuItem(stringResource(R.string.common_rename), onClick = { expanded = false; onRename() })
-            HappyMenuItem(stringResource(R.string.cloud_team_delete), onClick = { expanded = false; onDelete() }, destructive = true)
+            HappyMenuItem(stringResource(R.string.entity_icon_edit), onClick = { expanded = false; onEdit() }, enabled = manages, modifier = Modifier.testTag(CloudTags.TEAM_EDIT))
+            if (onDelete != null) HappyMenuItem(stringResource(R.string.cloud_team_delete), onClick = { expanded = false; onDelete() }, destructive = true)
         }
     }
 }

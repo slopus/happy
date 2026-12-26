@@ -55,7 +55,7 @@ fun NavGraphBuilder.spaceRoutes(graph: AppGraph, nav: NavHostController) {
         val route = entry.toRoute<SpaceRoute>()
         val happyLinks = LocalHappyLinks.current
         SpaceWindow(back = { if (nav.currentBackStackEntry == entry) nav.popBackStack() }) { insets ->
-            SpaceHost(graph, route.connectionId) { session, client, revision, _ ->
+            SpaceHost(graph, route.connectionId) { session, client, revision, refresh ->
                 val context = androidx.compose.ui.platform.LocalContext.current
                 val link = remember(route.id, route.connectionId) {
                     com.slopus.happy.ui.connection.shareLink(graph, route.connectionId, com.slopus.happy.agent.HappyLink.Space(route.id))
@@ -68,6 +68,7 @@ fun NavGraphBuilder.spaceRoutes(graph: AppGraph, nav: NavHostController) {
                         }
                     },
                     link = link?.let { { com.slopus.happy.ui.shares.shareLinkSheet(context, it) } },
+                    refresh = refresh,
                 )
             }
         }
@@ -235,6 +236,8 @@ private fun SpaceEntry(
     onOpenElsewhere: (String) -> Unit,
     /** The Space's link to the Android sharesheet; null where it has none. */
     link: (() -> Unit)? = null,
+    /** Reads the Space again: it was edited here. */
+    refresh: () -> Unit = {},
 ) {
     val status by session.status.collectAsStateWithLifecycle()
     var state by remember(route) { mutableStateOf(SpaceReadState()) }
@@ -284,7 +287,14 @@ private fun SpaceEntry(
                 BrowserPage.artifact({ authority -> BrowserProxy.Scope.Space(session.client, authority, shown) }, shown.space.id, "index.html")
             },
         )
-        SpacePresence(session, shown.space, shown.preview, onShareLink = if (shown.preview) null else link)
+        // Its name and picture, from the app itself, in this window's own picker.
+        val edits = com.slopus.happy.ui.connection.rememberEntityAvatarEdits(session)
+        val pictures by session.entityAvatarsAvailable.collectAsStateWithLifecycle()
+        val renames by session.entityPicturesAvailable.collectAsStateWithLifecycle()
+        CompositionLocalProvider(com.slopus.happy.ui.connection.LocalAgentPictures provides session.pictures) {
+            SpacePresence(session, shown.space, shown.preview, onShareLink = if (shown.preview) null else link,
+                edit = if (pictures) ({ editSpace(edits, client, shown.space, renames) { refresh() } }) else null)
+        }
     }
 }
 

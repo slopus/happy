@@ -59,6 +59,7 @@ class SplitTabsLayoutTest {
     @get:Rule val rule = createComposeRule()
 
     private val opened = ArrayList<String>()
+    private var wire: (HomeLayout) -> Unit = {}
     private var icons = listOf("nav:pipelines", "channel:dm1", "bot:notes")
     private val server by lazy { SidebarFixtureServer(emptyList()).apply { seed() } }
 
@@ -115,7 +116,7 @@ class SplitTabsLayoutTest {
                 messaging = MessagingRowActions({ opened += it }, {}, {}, {}, {}, {}, {}, { _, _ -> }),
             ),
             listState = list,
-            layout = rememberHomeLayout(store, true, list, remember { HomeLayoutBlocks.of(feed) }, separates = true),
+            layout = rememberHomeLayout(store, true, list, remember { HomeLayoutBlocks.of(feed) }, separates = true).also { layout -> layout?.let(wire) },
         )
     }
 
@@ -178,5 +179,29 @@ class SplitTabsLayoutTest {
         assertEquals(listOf("task:t3", "task:t1", "channel:general", "task:t4"), server.held.spaces[0].recents)
         assertEquals("DELETE" to "/v0/sidebar/splits/recents", server.asked.last().let { it.first to it.second })
         assertTrue(opened.isEmpty())
+    }
+
+    /** A tile has no row to add its Edit: its hold has it, as an entry's own (a Space's, a vault's) is in any hold, read as it goes up. */
+    @Test fun aHeldTileAndEntryOfferTheirEdit() {
+        val held = ArrayList<String>()
+        val edited = ArrayList<String>()
+        fun edit(what: String) = HoldAction("Edit", com.slopus.happy.ui.components.Ionicon.CreateOutline) { edited += what }
+        icons = listOf("bot:notes", "nav:pipelines")
+        wire = { layout ->
+            layout.onHeld = { held += it }
+            layout.tileActions = { row -> if (row.key == rowKey("bot:notes")) listOf(edit("tile")) else emptyList() }
+            layout.entryActions = { key -> if (key == "nav:pipelines") listOf(edit(key)) else emptyList() }
+        }
+        rule.setHappyContent { Home() }
+        rule.waitForIdle()
+        rule.node(HomeLayoutTags.tile(rowKey("bot:notes"))).performTouchInput { longClick() }
+        rule.waitForIdle()
+        rule.onNodeWithText("Edit").performClick()
+        rule.waitForIdle()
+        rule.node(HomeLayoutTags.tile(rowKey("nav:pipelines"))).performTouchInput { longClick() }
+        rule.waitForIdle()
+        rule.onNodeWithText("Edit").performClick()
+        assertEquals(listOf("tile", "nav:pipelines"), edited)
+        assertEquals(listOf("bot:notes", "nav:pipelines"), held)
     }
 }

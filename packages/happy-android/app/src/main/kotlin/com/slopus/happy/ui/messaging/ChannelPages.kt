@@ -56,6 +56,7 @@ import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
 
 object ChannelPagesTags {
+    const val EDIT = "channelPages.edit"
     const val NAME = "channelPages.name"
     const val TOPIC = "channelPages.topic"
     const val PRIVATE = "channelPages.private"
@@ -350,6 +351,8 @@ fun ChannelSettingsScreen(
     notice: String?,
     actions: ChannelSettingsActions,
     serverOwner: Boolean = false,
+    /** Edit in the bar, its name and picture: greyed for whoever may not; null for a DM and on a server without channel icons. */
+    onEdit: (() -> Unit)? = null,
     /** Its read receipts as they apply to the reader (§5.4); the switch shows where they may change it. */
     receipts: com.slopus.happy.conversation.ReceiptPolicy? = null,
 ) {
@@ -379,6 +382,12 @@ fun ChannelSettingsScreen(
     Screen(
         header = {
             StackHeader(stringResource(if (channel.isDm) R.string.messaging_details else R.string.messaging_settings_title), actions.onBack) {
+                if (onEdit != null && !channel.isDm) {
+                    com.slopus.happy.ui.connection.BarIconButton(
+                        Ionicon.CreateOutline, stringResource(R.string.entity_icon_edit), onEdit, Modifier.testTag(ChannelPagesTags.EDIT),
+                        enabled = channel.canEdit ?: (serverOwner || admin),
+                    )
+                }
                 // A channel or DM is shared by its Surface link (`surfaces/<id>`), as on every client.
                 com.slopus.happy.ui.shares.ShareButton(
                     com.slopus.happy.ui.shares.Shareable(
@@ -430,7 +439,9 @@ fun ChannelSettingsScreen(
                 } else {
                     ItemGroup {
                         Item(title = "#${channel.name}", subtitle = channel.topic.ifBlank { null }, subtitleLines = 4, icon = {
-                            MarkTile { if (channel.isPrivate) Icon(Ionicon.LockClosedOutline, 18.dp, it) else Text("#", style = MessagingHomeSpec.markGlyph, color = it) }
+                            val own = channel.icon
+                            if (own != null) com.slopus.happy.ui.connection.EntityIconMark(own, com.slopus.happy.ui.connection.AgentHomeSpec.mark)
+                            else MarkTile { if (channel.isPrivate) Icon(Ionicon.LockClosedOutline, 18.dp, it) else Text("#", style = MessagingHomeSpec.markGlyph, color = it) }
                         }, showChevron = false)
                     }
                 }

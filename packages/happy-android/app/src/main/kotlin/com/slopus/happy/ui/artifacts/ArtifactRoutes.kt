@@ -246,7 +246,11 @@ private fun ArtifactViewerEntry(graph: AppGraph, nav: NavHostController, route: 
         return
     }
     val ui by loader.state.collectAsStateWithLifecycle()
-    val title by loader.title.collectAsStateWithLifecycle()
+    val read by loader.title.collectAsStateWithLifecycle()
+    // The artifact as it is called now, whichever way it was renamed: a version read keeps the name it was made with.
+    // One file of it a link opened, and an older version, keep theirs.
+    val named = session?.artifacts?.state?.collectAsStateWithLifecycle()?.value?.items?.firstOrNull { it.id == route.artifactId }?.title
+    val title = named?.takeIf { route.path == null && !route.pinned && it.isNotBlank() } ?: read
     val plugins = session?.pluginsAvailable?.collectAsStateWithLifecycle()?.value == true
     val scope = rememberCoroutineScope()
     // What a Happy link names opens in the app, as one in a message does, and shimmers while it works.

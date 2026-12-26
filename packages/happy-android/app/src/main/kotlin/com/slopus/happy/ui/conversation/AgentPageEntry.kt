@@ -18,6 +18,7 @@ import com.slopus.happy.AppGraph
 import com.slopus.happy.R
 import com.slopus.happy.agent.AgentFamily
 import com.slopus.happy.agent.AgentSession
+import com.slopus.happy.agent.EntityIcon
 import com.slopus.happy.agent.HappyLink
 import com.slopus.happy.agent.HappyReferenceKind
 import com.slopus.happy.agent.botCanRename
@@ -183,10 +184,30 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
     // A private task: only its owner ever reads it, so its card is theirs.
     val task = remember(catalog, route.agentId) { catalog.taskOf(route.agentId) }
     val privateTaskId = task?.takeIf { catalog.isPrivate(it) }?.string("id")
+    // An automation's conversation, which home lists no row for: named and pictured by the automation itself.
+    val shares by session.shares.state.collectAsStateWithLifecycle()
+    val automaton = shares.automatonOf(route.agentId)
+    val botId = bot?.string("id")
+    val taskId = task?.takeUnless { catalog.isDraft(route.agentId) }?.string("id")
+    val avatars by session.entityAvatarsAvailable.collectAsStateWithLifecycle()
+    val pictures by session.entityPicturesAvailable.collectAsStateWithLifecycle()
+    val builtIn by session.entityIconsAvailable.collectAsStateWithLifecycle()
+    val everywhere by session.entityAvatarsEverywhereAvailable.collectAsStateWithLifecycle()
+    val permissions by session.permissions.collectAsStateWithLifecycle()
+    val botEdits = com.slopus.happy.ui.bots.rememberBotRowActions(session, pictures && builtIn)
+    val taskEdits = com.slopus.happy.ui.connection.rememberTaskIconActions(session, avatars, builtIn, away = true)
+    val edits = com.slopus.happy.ui.connection.rememberEntityAvatarEdits(session)
     val state = AgentPageState(
         agentId = route.agentId,
-        name = row?.title ?: agent?.title?.takeIf { it.isNotBlank() } ?: warm?.title,
-        kind = agentKind(row, agent?.subtask, agent?.parentAgentId),
+        name = row?.title ?: automaton?.name?.ifBlank { null } ?: (bot ?: task)?.string("name")?.ifBlank { null } ?: agent?.title?.takeIf { it.isNotBlank() } ?: warm?.title,
+        kind = if (row == null && task != null) AgentKind.Task else agentKind(row, agent?.subtask, agent?.parentAgentId),
+        icon = automaton?.icon ?: bot?.let(EntityIcon::bot) ?: task?.let(EntityIcon::task),
+        editable = when {
+            bot != null -> com.slopus.happy.agent.botCanEdit(bot)
+            taskId != null -> if (avatars) taskEdits.editable(taskId) else null
+            automaton != null -> if (everywhere) com.slopus.happy.ui.automations.automatonEditable(automaton, permissions.canWrite) else null
+            else -> null
+        },
         working = agent?.isWorking == true,
         awaitingAnswer = agent?.pendingQuestionId != null,
         row = row,
@@ -221,6 +242,18 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
     val failedChange = stringResource(R.string.private_task_change_failed)
     val failedDelete = stringResource(R.string.private_task_delete_failed)
     val context0 = LocalContext.current
+    val edit by androidx.compose.runtime.rememberUpdatedState(newValue = fun() {
+        val name = state.name.orEmpty()
+        val wears: @Composable (androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp) -> Unit = { size, radius ->
+            if (row != null) com.slopus.happy.ui.connection.ConversationMark(row.copy(icon = null), size, radius)
+            else com.slopus.happy.ui.components.avatar.PlaceholderAvatar(route.agentId, size, shape = androidx.compose.foundation.shape.RoundedCornerShape(radius))
+        }
+        when {
+            botId != null -> botEdits.edit(botId, name, state.icon, wears)
+            taskId != null -> taskEdits.edit(taskId, name, wears)
+            automaton != null -> com.slopus.happy.ui.automations.editAutomaton(session, edits, automaton)
+        }
+    })
     val actions = remember(nav, model, session, route, kept, held, connection, kind, editableBot, privateTaskId) {
         AgentPageActions(
             onBack = { nav.popBackStack() },
@@ -241,6 +274,7 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
             onModeChange = { mode -> held?.setMode(mode) },
             link = com.slopus.happy.ui.connection.shareLink(connection, HappyLink.Reference(HappyReferenceKind.Agent, route.agentId), kind?.shareRole()),
             share = com.slopus.happy.ui.shares.Shareable(HappyLink.Reference(HappyReferenceKind.Agent, route.agentId), "", kind?.shareRole()),
+            onEdit = { edit() },
             onOpenBotSettings = { editableBot?.let { nav.navigate(com.slopus.happy.ui.bots.BotSettingsRoute(route.connectionId, it)) } },
             // Put back where the server refuses: the switch shows what holds.
             onSelfDestruct = { timer ->

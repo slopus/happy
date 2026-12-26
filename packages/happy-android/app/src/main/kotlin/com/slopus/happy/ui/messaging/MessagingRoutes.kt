@@ -619,9 +619,33 @@ private fun ChannelSettingsPage(session: AgentSession, source: MessagingSource, 
         )
     }
     val permissions by session.permissions.collectAsStateWithLifecycle()
-    ChannelSettingsScreen(
-        view, me(session), people(session), work.busy, work.notice, actions, serverOwner = permissions.owner,
-        receipts = receiptPolicy.takeIf { features.readReceipts },
+    val icons by session.entityAvatarsAvailable.collectAsStateWithLifecycle()
+    val edits = com.slopus.happy.ui.connection.rememberEntityAvatarEdits(session)
+    CompositionLocalProvider(com.slopus.happy.ui.connection.LocalAgentPictures provides session.pictures) {
+        ChannelSettingsScreen(
+            view, me(session), people(session), work.busy, work.notice, actions, serverOwner = permissions.owner,
+            onEdit = if (icons) ({ view.channel?.let { editChannel(edits, source, it, context) } }) else null,
+            receipts = receiptPolicy.takeIf { features.readReceipts },
+        )
+    }
+}
+
+/** A channel's Edit from its details: the name and icon its row's Edit changes, a refusal in Messaging's words. */
+private fun editChannel(edits: com.slopus.happy.ui.connection.EntityAvatarEdits, source: MessagingSource, channel: com.slopus.happy.messaging.Channel, context: Context) {
+    suspend fun said(call: suspend () -> Unit) = try {
+        call()
+    } catch (e: MessagingException) {
+        throw com.slopus.happy.ui.connection.EntityEditRefused(context.messagingRefusalText(e.refusal))
+    }
+    val name = channel.name.orEmpty()
+    edits.edit(
+        com.slopus.happy.ui.connection.EntityIconTarget(channel.id, name, channel.icon) { size, _ ->
+            com.slopus.happy.ui.connection.ScaledMark(size, com.slopus.happy.ui.connection.AgentHomeSpec.mark) {
+                ChannelMark(com.slopus.happy.agent.AgentFeedRow.Channel(channel.id, name, private = channel.isPrivate))
+            }
+        },
+        change = { said { source.setIcon(channel.id, it) } },
+        rename = { said { source.update(channel, ChannelChange(name = it)) } },
     )
 }
 

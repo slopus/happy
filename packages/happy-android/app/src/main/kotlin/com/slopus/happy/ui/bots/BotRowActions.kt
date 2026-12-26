@@ -54,7 +54,7 @@ class BotRowActions internal constructor(
 
     /** Opens the picker on [botId], as its row's Edit does: its page's picture opens it too. */
     fun edit(botId: String, name: String, icon: com.slopus.happy.agent.EntityIcon?, wears: (@androidx.compose.runtime.Composable (androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp) -> Unit)? = null) {
-        picking = EntityIconTarget(botId, name, icon, wears)
+        picking = EntityIconTarget(botId, name, icon, wears = wears)
     }
 
     fun actions(row: AgentFeedRow.Conversation): List<HoldAction> {

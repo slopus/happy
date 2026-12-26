@@ -115,13 +115,15 @@ data class EntityIconTarget(
     val id: String,
     val name: String,
     val icon: EntityIcon?,
+    /** The longest name the server takes for this kind of thing. */
+    val nameMax: Int = 200,
     val wears: (@Composable (size: androidx.compose.ui.unit.Dp, radius: androidx.compose.ui.unit.Dp) -> Unit)? = null,
 )
 
 /**
  * Edit name and icon…, one sheet for tasks, Spaces, channels and bots, as desktop's picker: the
  * current icon beside the name (editable where [onRename] is given), an Upload image button (the
- * photo picker, [onUpload]), then, where the server draws built-in icons for this kind of thing
+ * photo picker, [onUpload]; left out, with Remove, where only the name can change), then, where the server draws built-in icons for this kind of thing
  * ([onIcon]), its tabs: Icons (its full-colour art in its sections, `capabilities.entityArt`),
  * Minimal (its colours in one row over its tinted icons) and Emoji (searched, by category,
  * `capabilities.entityEmoji`); and
@@ -138,8 +140,9 @@ fun EntityIconPicker(
     onRename: ((String) -> Unit)?,
     /** A built-in icon or a re-tint; null where the server takes only pictures for this kind of thing. */
     onIcon: ((EntityIconLook) -> Unit)?,
-    onUpload: () -> Unit,
-    /** Remove icon, offered where [target] has one. */
+    /** The photo picker; null where only the name can be changed (a vault, a computer, a picture that isn't the person's). */
+    onUpload: (() -> Unit)?,
+    /** Remove icon, offered where [target] has one and its picture can be changed. */
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -178,7 +181,7 @@ internal fun EntityIconPickerForm(
     catalog: suspend () -> EntityIconCatalog,
     onRename: ((String) -> Unit)?,
     onIcon: ((EntityIconLook) -> Unit)?,
-    onUpload: () -> Unit,
+    onUpload: (() -> Unit)?,
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
     /** Icons, the server's full-colour art, before Minimal (`capabilities.entityArt`). */
@@ -287,7 +290,7 @@ internal fun EntityIconPickerForm(
                 }
                 HappyTextField(
                     value = title,
-                    onValueChange = { title = it.take(200) },
+                    onValueChange = { title = it.take(target.nameMax) },
                     placeholder = stringResource(R.string.entity_icon_name),
                     textStyle = EntityIconPickerSpec.name,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
@@ -309,7 +312,7 @@ internal fun EntityIconPickerForm(
             } }
 
             // A picture of the person's own, apart from the built-in icons: the photo picker.
-            line("upload") { Row(
+            if (onUpload != null) line("upload") { Row(
                 section.fillMaxWidth().heightIn(min = EntityIconPickerSpec.button).clip(RoundedCornerShape(EntityIconPickerSpec.buttonRadius))
                     .background(colors.surfaceHigh)
                     .clickable(role = Role.Button) { onDismiss(); onUpload() }
@@ -384,7 +387,7 @@ internal fun EntityIconPickerForm(
                 }
             }
 
-            if (target.icon != null) line("remove") { Text(
+            if (target.icon != null && onUpload != null) line("remove") { Text(
                 stringResource(R.string.entity_icon_remove),
                 style = EntityIconPickerSpec.action,
                 color = colors.textDestructive,
