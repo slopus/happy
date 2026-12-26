@@ -9,11 +9,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
@@ -162,7 +165,8 @@ class HomeSearchTest {
             assertEquals(results ?: at, at)
             results = at
             val close = rule.node(AgentSearchTags.CLOSE).bounds
-            assertDp("the close's end", rest.right, close.right)
+            // Scaled to nothing it has no bounds of its own.
+            if (gone > 1.dp) assertDp("the close's end", rest.right, close.right)
             if (gone > 20.dp && gone < 50.dp) {
                 middle = true
                 assertTrue("the close part grown: $close", close.width > 8.dp && close.width < 44.dp)
@@ -179,6 +183,35 @@ class HomeSearchTest {
 
     private fun wordsGroup() = 28.dp + rule.onNode(androidx.compose.ui.test.hasText("Search") and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag(AgentHomeTags.SEARCH)), useUnmergedTree = true).bounds.width
 
+    /** The list's pill and the travelling one change places in one frame: there is always one to see. */
+    @Test
+    fun itIsOnScreenInEveryFrame() {
+        show()
+        val rest = rule.node(AgentHomeTags.SEARCH).bounds
+        fun seen(what: String, top: androidx.compose.ui.unit.Dp) {
+            val image = rule.onRoot().captureToImage()
+            val density = image.width / 411f
+            val at = image.toPixelMap()[(40 * density).toInt(), ((top.value + 6) * density).toInt()]
+            assertEquals(what, com.slopus.happy.ui.theme.LightColors.surfaceHigh, at)
+        }
+        seen("at rest", rest.top)
+        rule.mainClock.autoAdvance = false
+        rule.node(AgentHomeTags.SEARCH).performTouchInput { down(center); up() }
+        val shown = { rule.onAllNodesWithTag(AgentSearchTags.PILL, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        repeat(8) { i ->
+            seen("opening, frame $i", if (shown()) pill.top else rest.top)
+            frames(1)
+        }
+        rule.mainClock.advanceTimeBy(1_000)
+        back()
+        repeat(50) { i ->
+            seen("closing, frame $i", if (shown()) pill.top else rest.top)
+            frames(1)
+        }
+        assertTrue("back in the list", !shown())
+        settle()
+    }
+
     @Test
     fun turnedRoundEitherWayItGoesOnFromWhereItIs() {
         show()
@@ -193,7 +226,7 @@ class HomeSearchTest {
         frames(8)
         val returning = pill
         assertTrue("on its way back: $returning", returning.top > bar56())
-        rule.node(AgentHomeTags.SEARCH).performClick()
+        rule.node(AgentSearchTags.PILL).performClick()
         frames(1)
         assertTrue("no jump: $returning to $pill", kotlin.math.abs((pill.top - returning.top).value) < 20)
         settle()

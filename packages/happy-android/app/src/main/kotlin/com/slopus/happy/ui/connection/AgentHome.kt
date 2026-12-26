@@ -549,7 +549,7 @@ fun AgentHomeScreen(
                 }
             },
             over = if (phone && searchAway) {
-                { foot -> HomeSearchOverlay(travel, foot, searching, query, { query = it }, closeSearch) }
+                { foot -> HomeSearchOverlay(travel, foot, searching, query, { query = it }, { searching = true }, closeSearch) }
             } else {
                 null
             },
@@ -563,7 +563,7 @@ fun AgentHomeScreen(
                 val listFaded = sidebar != null && searching
                 val listAlpha by animateFloatAsState(if (listFaded) 0f else 1f, tween(AgentSearchSpec.FADE_MS, easing = EaseOut), label = "sidebarSearch")
                 // Where there is no list to head, the phone's search stands where the list's would, over the state's own room.
-                val pinnedSearch = @Composable { if (phone) HomeSearchRest(travel, { searchAway }, { searching = true }, Modifier.padding(top = top)) }
+                val pinnedSearch = @Composable { if (phone) HomeSearchRest(travel, searchAway, { searching = true }, Modifier.padding(top = top)) }
                 val stateTop = if (phone) top + HomeSearchSpec.height() - HomeSearchSpec.stateOverlap else barFoot
                 // The loader fades into what comes, and every state into the next.
                 Crossfade(phase, label = "agentHome") { shown ->
@@ -640,7 +640,7 @@ fun AgentHomeScreen(
                                     }
                                     // The phone's: the same first row, a pill that travels into the header when tapped.
                                     if (phone) item(key = "search", contentType = "search") {
-                                        HomeSearchRest(travel, { searchAway }, { searching = true }, Modifier.padding(bottom = HomeSearchSpec.below))
+                                        HomeSearchRest(travel, searchAway, { searching = true }, Modifier.padding(bottom = HomeSearchSpec.below))
                                     }
                                     if (banner != null) item(key = "banner", contentType = "banner") {
                                         Banner(banner, action, if (reduceMotion) Modifier else Modifier.animateItem(BANNER_FADE_IN, BANNER_PLACEMENT, BANNER_FADE_OUT))

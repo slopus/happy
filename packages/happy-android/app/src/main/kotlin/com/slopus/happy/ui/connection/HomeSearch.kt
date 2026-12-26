@@ -261,11 +261,12 @@ internal fun Modifier.searchResultsFade(travel: HomeSearchTravel): Modifier =
  * [HomeSearchSpec.height] tall, its magnifier and "Search" centred
  * together, a button that opens search. It is the list's first item, and
  * scrolls under the header's glass with it. From the tap until search has
- * come back it is [HomeSearchOverlay]'s to draw ([away]), from this very
- * place.
+ * come back it is [HomeSearchOverlay]'s to draw, from this very place.
+ * [away] is composed, never read while drawing: a draw between the tap and
+ * the composition that brings the overlay would show neither.
  */
 @Composable
-internal fun HomeSearchRest(travel: HomeSearchTravel, away: () -> Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+internal fun HomeSearchRest(travel: HomeSearchTravel, away: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val owner = remember { Any() }
     DisposableEffect(travel) { onDispose { travel.restGone(owner) } }
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
@@ -275,7 +276,7 @@ internal fun HomeSearchRest(travel: HomeSearchTravel, away: () -> Boolean, onOpe
                 .contentMaxWidth(LocalWindowLayout.current)
                 .padding(horizontal = HomeSearchSpec.side)
                 .onGloballyPositioned { travel.restPlaced(owner, it) }
-                .graphicsLayer { alpha = if (away() && !travel.still) 0f else 1f }
+                .graphicsLayer { alpha = if (away && !travel.still) 0f else 1f }
                 .clip(CircleShape)
                 .clickable(role = Role.Button, onClick = onOpen)
                 .testTag(AgentHomeTags.SEARCH),
@@ -296,6 +297,7 @@ internal fun HomeSearchOverlay(
     open: Boolean,
     query: String,
     onQueryChange: (String) -> Unit,
+    onOpen: () -> Unit,
     onClose: () -> Unit,
 ) {
     Box(
@@ -310,13 +312,13 @@ internal fun HomeSearchOverlay(
         SearchPill(
             query = query,
             modifier = Modifier.contentMaxWidth(LocalWindowLayout.current).padding(horizontal = HomeSearchSpec.side),
-            travel = Travelling(travel, foot, onClose),
+            travel = Travelling(travel, foot, onOpen, onClose),
             field = if (open) onQueryChange else null,
         )
     }
 }
 
-private class Travelling(val travel: HomeSearchTravel, val foot: Dp, val onClose: () -> Unit)
+private class Travelling(val travel: HomeSearchTravel, val foot: Dp, val onOpen: () -> Unit, val onClose: () -> Unit)
 
 /** Resting under the header, the pill is as hidden by it as the list's rows are, and comes out from there as it goes. */
 private fun Modifier.passesUnder(travel: HomeSearchTravel, foot: Dp): Modifier = drawWithContent {
@@ -354,7 +356,9 @@ private fun SearchPill(
         content = {
             Box(
                 Modifier.layoutId(Part.Ground).then(if (travel != null) Modifier.testTag(AgentSearchTags.PILL) else Modifier)
-                    .background(colors.surfaceHigh, CircleShape),
+                    .background(colors.surfaceHigh, CircleShape)
+                    // On its way back a tap turns it round.
+                    .then(if (travel != null && field == null) Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = words, onClick = travel.onOpen) else Modifier),
             )
             Icon(Ionicon.SearchOutline, HomeSearchSpec.glyph, colors.textSecondary, Modifier.layoutId(Part.Glyph).then(if (travel != null) Modifier.testTag(AgentSearchTags.GLYPH) else Modifier))
             if (query.isEmpty()) Text(
