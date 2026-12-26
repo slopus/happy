@@ -26,7 +26,7 @@ import { t } from '@/text';
 import { multiplyColorOpacity } from '@/utils/colorOpacity';
 import { openExternalUrl } from '@/utils/openExternalUrl';
 import { useIsTablet } from '@/utils/responsive';
-import { GalleryFrame } from './GalleryFrame';
+import { GalleryFrame, type GalleryHostTheme } from './GalleryFrame';
 import { GallerySkeleton } from './GallerySkeleton';
 import {
     probeGalleryHealth,
@@ -403,7 +403,43 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
     const desktopSkinId = useLocalSetting('desktopSkinId');
     const reducedTransparency = useReducedTransparency();
     const photoSkinActive = isDesktopWeb && desktopSkinId !== 'default';
+    const photoGlass = photoSkinActive && !reducedTransparency;
     const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+
+    const hostTheme = React.useMemo<GalleryHostTheme>(() => ({
+        mode: theme.dark ? 'dark' : 'light',
+        photoSkin: photoGlass,
+        bg: photoSkinActive ? theme.colors.desktopSkin.readingSolid : theme.colors.groupped.background,
+        railBg: photoGlass
+            ? theme.colors.desktopSkin.sidebar
+            : photoSkinActive
+                ? theme.colors.desktopSkin.reducedSidebar
+                : theme.colors.header.background,
+        headerBg: photoGlass
+            ? theme.colors.desktopSkin.sidebar
+            : photoSkinActive
+                ? theme.colors.desktopSkin.reducedSidebar
+                : theme.colors.header.background,
+        surface: photoGlass ? theme.colors.desktopSkin.readingCompact : theme.colors.surface,
+        surface2: photoGlass
+            ? multiplyColorOpacity(theme.colors.surfaceHigh, theme.dark ? 0.72 : 0.88)
+            : theme.colors.surfaceHigh,
+        border: photoGlass ? theme.colors.desktopSkin.border : theme.colors.divider,
+        text: theme.colors.text,
+        textMuted: theme.colors.textSecondary,
+        textLow: multiplyColorOpacity(theme.colors.textSecondary, 0.9),
+        accent: theme.colors.accent,
+        accentContrast: theme.colors.button.primary.tint,
+        accentSoft: multiplyColorOpacity(theme.colors.accent, theme.dark ? 0.18 : 0.13),
+        coreAccent: theme.colors.markdown.alerts.warning.title,
+        coreSoft: multiplyColorOpacity(theme.colors.markdown.alerts.warning.title, theme.dark ? 0.16 : 0.12),
+        danger: theme.colors.textDestructive,
+        checkerA: theme.colors.surfaceHigh,
+        checkerB: theme.colors.surfaceHighest,
+    }), [photoGlass, photoSkinActive, theme]);
+    const hostThemeRef = React.useRef<GalleryHostTheme>(hostTheme);
+    hostThemeRef.current = hostTheme;
+    const lastSentThemeRef = React.useRef<{ frameWin: unknown; theme: GalleryHostTheme } | null>(null);
     const compactActions = windowWidth < 560;
     const showUrlInTopbar = windowWidth >= 760;
 
@@ -532,6 +568,26 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
         }
     }, [activeTarget]);
 
+    const sendGalleryTheme = React.useCallback((payload: GalleryHostTheme, options: { force?: boolean } = {}) => {
+        if (Platform.OS !== 'web' || !activeTarget) return;
+        const win = iframeRef.current?.contentWindow;
+        if (!win || typeof win.postMessage !== 'function') return;
+        if (
+            !options.force
+            && lastSentThemeRef.current
+            && lastSentThemeRef.current.frameWin === win
+            && lastSentThemeRef.current.theme === payload
+        ) {
+            return;
+        }
+        try {
+            win.postMessage({ type: 'paws-gallery:theme', theme: payload }, activeTarget.origin);
+            lastSentThemeRef.current = { frameWin: win, theme: payload };
+        } catch {
+            // Ignore cross-origin frame timing errors.
+        }
+    }, [activeTarget]);
+
     const runNetworkDiagnostics = React.useCallback((target: ValidGalleryTarget | null) => {
         if (!target) return;
         const nonce = ++diagNonceRef.current;
@@ -616,14 +672,16 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
             liveStatusRef.current = nextStatus;
             setLiveStatus(nextStatus);
             setFrameReady(true);
+            sendGalleryTheme(hostThemeRef.current);
         };
         window.addEventListener('message', onMessage);
         return () => window.removeEventListener('message', onMessage);
-    }, [activeTarget, cancelMainProbe, clearOfflineCacheGrace]);
+    }, [activeTarget, cancelMainProbe, clearOfflineCacheGrace, sendGalleryTheme]);
 
     // Reset live telemetry & diagnostics when target URL changes
     React.useEffect(() => {
         liveStatusRef.current = null;
+        lastSentThemeRef.current = null;
         setLiveStatus(null);
         setFrameReady(false);
         setNetworkStatus(null);
@@ -634,6 +692,7 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
 
     // Reset frameReady whenever reloadKey forces an iframe/WebView remount
     React.useEffect(() => {
+        lastSentThemeRef.current = null;
         setFrameReady(false);
     }, [reloadKey]);
 
@@ -1485,9 +1544,16 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
     // Reset frameReady whenever leaving embedded view so offline -> auto-reconnect shows skeleton cleanly
     React.useEffect(() => {
         if (!isEmbeddedPhase) {
+            lastSentThemeRef.current = null;
             setFrameReady(false);
         }
     }, [isEmbeddedPhase]);
+
+    // Push live Paws theme / desktop skin updates into the embedded Web iframe without reloading
+    React.useEffect(() => {
+        if (Platform.OS !== 'web' || !isEmbeddedPhase || !frameReady) return;
+        sendGalleryTheme(hostTheme);
+    }, [frameReady, hostTheme, isEmbeddedPhase, sendGalleryTheme]);
 
     // Failsafe: never keep skeleton stuck if an external iframe omits onLoad/postMessage
     React.useEffect(() => {
@@ -1806,8 +1872,12 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
                     styles.topbar,
                     nativeHorizontalInsets,
                     {
-                        backgroundColor: theme.colors.header.background,
-                        borderBottomColor: theme.colors.divider,
+                        backgroundColor: photoGlass
+                            ? theme.colors.desktopSkin.sidebar
+                            : photoSkinActive
+                                ? theme.colors.desktopSkin.reducedSidebar
+                                : theme.colors.header.background,
+                        borderBottomColor: photoGlass ? theme.colors.desktopSkin.border : theme.colors.divider,
                     },
                 ]}
                 testID="gallery-topbar"
@@ -2122,6 +2192,7 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
                         <GalleryFrame
                             dismissOverlayVisible={anyPopoverOpen}
                             dismissScrimRef={iframeScrimRef}
+                            hostTheme={hostTheme}
                             iframeRef={iframeRef}
                             onDismissOverlay={() => {
                                 if (popoverOpen) closePopover({ restoreFocus: false });
@@ -2131,12 +2202,14 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
                             onLoadEnd={() => {
                                 setFrameReady(true);
                                 if (Platform.OS === 'web') {
+                                    sendGalleryTheme(hostThemeRef.current, { force: true });
                                     sendGalleryCommand('get-status');
                                 }
                             }}
                             origin={activeTarget.origin}
                             reloadKey={reloadKey}
                             title={healthInfo?.title ?? t('gallery.title')}
+                            transparentBackground={photoGlass}
                             url={activeTarget.url}
                         />
                         <GallerySkeleton

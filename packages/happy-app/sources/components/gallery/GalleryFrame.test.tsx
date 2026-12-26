@@ -7,6 +7,7 @@ import { appThemes } from '@/themePacks';
 
 const mocks = vi.hoisted(() => ({
     openExternalUrl: vi.fn(async (_url: string) => undefined),
+    injectJavaScript: vi.fn((_script: string) => undefined),
 }));
 
 vi.mock('react-native', () => ({
@@ -17,9 +18,18 @@ vi.mock('react-native', () => ({
         select: (obj: Record<string, any>) => obj.web ?? obj.default,
     },
 }));
-vi.mock('react-native-webview', () => ({
-    WebView: 'WebView',
-}));
+vi.mock('react-native-webview', async () => {
+    const ReactModule = await import('react');
+    const MockWebView = ReactModule.forwardRef((props: any, ref: any) => {
+        ReactModule.useImperativeHandle(ref, () => ({
+            injectJavaScript: (script: string) => mocks.injectJavaScript(script),
+        }));
+        return ReactModule.createElement('WebView', props);
+    });
+    return {
+        WebView: MockWebView,
+    };
+});
 vi.mock('react-native-unistyles', () => ({
     useUnistyles: () => ({ theme: appThemes.ginghamDark }),
 }));
@@ -111,5 +121,100 @@ describe('GalleryFrame (Web & Native)', () => {
         expect(onError).toHaveBeenLastCalledWith(401);
 
         act(() => renderer.unmount());
+    });
+
+    it('supports transparent photo-skin iframe background on Web and race-free live theme injection on Native WebView', () => {
+        mocks.injectJavaScript.mockClear();
+        const darkTheme = {
+            mode: 'dark' as const,
+            photoSkin: true,
+            bg: appThemes.dreamskinDark.colors.desktopSkin.readingSolid,
+            railBg: appThemes.dreamskinDark.colors.desktopSkin.sidebar,
+            headerBg: appThemes.dreamskinDark.colors.desktopSkin.sidebar,
+            surface: appThemes.dreamskinDark.colors.desktopSkin.readingCompact,
+            surface2: appThemes.dreamskinDark.colors.surfaceHigh,
+            border: appThemes.dreamskinDark.colors.desktopSkin.border,
+            text: appThemes.dreamskinDark.colors.text,
+            textMuted: appThemes.dreamskinDark.colors.textSecondary,
+            textLow: appThemes.dreamskinDark.colors.textSecondary,
+            accent: appThemes.dreamskinDark.colors.accent,
+            accentContrast: appThemes.dreamskinDark.colors.button.primary.tint,
+            accentSoft: appThemes.dreamskinDark.colors.accent,
+            coreAccent: appThemes.dreamskinDark.colors.markdown.alerts.warning.title,
+            coreSoft: appThemes.dreamskinDark.colors.markdown.alerts.warning.title,
+            danger: appThemes.dreamskinDark.colors.textDestructive,
+            checkerA: appThemes.dreamskinDark.colors.surfaceHigh,
+            checkerB: appThemes.dreamskinDark.colors.surfaceHighest,
+        };
+
+        let webRenderer: any;
+        act(() => {
+            webRenderer = TestRenderer.create(
+                <WebGalleryFrame
+                    hostTheme={darkTheme}
+                    origin="https://sample-host.tail1234.ts.net:8453"
+                    reloadKey={0}
+                    title="Paws Gallery"
+                    transparentBackground
+                    url="https://sample-host.tail1234.ts.net:8453"
+                />,
+            );
+        });
+        const container = webRenderer.root.findByProps({ testID: 'gallery-frame-container' });
+        const iframe = webRenderer.root.findByProps({ 'data-testid': 'gallery-iframe' });
+        expect(container.props.style.backgroundColor).toBe('transparent');
+        expect(iframe.props.style.backgroundColor).toBe('transparent');
+        expect(iframe.props.allowTransparency).toBe(true);
+        act(() => webRenderer.unmount());
+
+        const onLoadEnd = vi.fn();
+        let nativeRenderer: any;
+        act(() => {
+            nativeRenderer = TestRenderer.create(
+                <NativeGalleryFrame
+                    hostTheme={{ ...darkTheme, bg: '</script>' }}
+                    onLoadEnd={onLoadEnd}
+                    origin="https://sample-host.tail1234.ts.net:8453"
+                    reloadKey={0}
+                    title="Paws Gallery"
+                    url="https://sample-host.tail1234.ts.net:8453"
+                />,
+            );
+        });
+
+        const webview = nativeRenderer.root.findByProps({ testID: 'gallery-webview' });
+        expect(webview.props.injectedJavaScriptBeforeContentLoaded).toContain('window.__pawsGalleryPendingTheme=t');
+        expect(webview.props.injectedJavaScriptBeforeContentLoaded).toContain('window.__pawsGalleryApplyTheme(t)');
+        expect(webview.props.injectedJavaScriptBeforeContentLoaded).not.toContain('</script>');
+        expect(webview.props.injectedJavaScriptBeforeContentLoaded).toContain('\\u003c/script\\u003e');
+        expect(mocks.injectJavaScript).not.toHaveBeenCalled();
+
+        // onLoadEnd re-injects active theme and forwards callback
+        act(() => webview.props.onLoadEnd());
+        expect(mocks.injectJavaScript).toHaveBeenCalledTimes(1);
+        expect(onLoadEnd).toHaveBeenCalledTimes(1);
+
+        // Live theme update injects updated theme immediately
+        const lightTheme = {
+            ...darkTheme,
+            mode: 'light' as const,
+            photoSkin: false,
+            accent: appThemes.caramelLight.colors.accent,
+        };
+        act(() => {
+            nativeRenderer.update(
+                <NativeGalleryFrame
+                    hostTheme={lightTheme}
+                    onLoadEnd={onLoadEnd}
+                    origin="https://sample-host.tail1234.ts.net:8453"
+                    reloadKey={0}
+                    title="Paws Gallery"
+                    url="https://sample-host.tail1234.ts.net:8453"
+                />,
+            );
+        });
+        expect(mocks.injectJavaScript).toHaveBeenCalledTimes(2);
+        expect(mocks.injectJavaScript.mock.calls[1][0]).toContain(appThemes.caramelLight.colors.accent);
+        act(() => nativeRenderer.unmount());
     });
 });

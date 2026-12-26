@@ -3,22 +3,45 @@ import { Pressable, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { useUnistyles } from 'react-native-unistyles';
 import { openExternalUrl } from '@/utils/openExternalUrl';
-import type { GalleryFrameProps } from './GalleryFrame.web';
+import type { GalleryFrameProps, GalleryHostTheme } from './GalleryFrame.web';
+export type { GalleryFrameProps, GalleryHostTheme } from './GalleryFrame.web';
 
 function stripTrailingSlashes(value: string): string {
     return value.replace(/\/+$/, '');
+}
+
+function buildNativeThemeInjection(hostTheme?: GalleryHostTheme): string | undefined {
+    if (!hostTheme) return undefined;
+    const serialized = JSON.stringify(hostTheme)
+        .replace(/</g, '\\u003c')
+        .replace(/>/g, '\\u003e')
+        .replace(/\u2028/g, '\\u2028')
+        .replace(/\u2029/g, '\\u2029');
+    return `(function(){try{var t=${serialized};window.__pawsGalleryPendingTheme=t;if(typeof window.__pawsGalleryApplyTheme==='function'){window.__pawsGalleryApplyTheme(t);}}catch(_){}})();true;`;
 }
 
 export const GalleryFrame = React.memo(function GalleryFrame({
     url,
     origin,
     reloadKey,
+    hostTheme,
     dismissOverlayVisible = false,
     onDismissOverlay,
     onLoadEnd,
     onError,
 }: GalleryFrameProps) {
     const { theme } = useUnistyles();
+    const webViewRef = React.useRef<any>(null);
+    const themeScript = React.useMemo(() => buildNativeThemeInjection(hostTheme), [hostTheme]);
+    const prevThemeScriptRef = React.useRef<string | undefined>(themeScript);
+
+    React.useEffect(() => {
+        if (prevThemeScriptRef.current === themeScript) return;
+        prevThemeScriptRef.current = themeScript;
+        if (themeScript) {
+            webViewRef.current?.injectJavaScript?.(themeScript);
+        }
+    }, [themeScript]);
 
     return (
         <View
@@ -31,6 +54,7 @@ export const GalleryFrame = React.memo(function GalleryFrame({
             testID="gallery-frame-container"
         >
             <WebView
+                ref={webViewRef}
                 key={`${url}#${reloadKey}`}
                 source={{ uri: url }}
                 // Route all schemes through onShouldStartLoadWithRequest; a narrow originWhitelist
@@ -39,8 +63,14 @@ export const GalleryFrame = React.memo(function GalleryFrame({
                 setSupportMultipleWindows={false}
                 javaScriptEnabled
                 domStorageEnabled
+                injectedJavaScriptBeforeContentLoaded={themeScript}
                 style={{ flex: 1, backgroundColor: theme.colors.surface }}
-                onLoadEnd={onLoadEnd}
+                onLoadEnd={() => {
+                    if (themeScript) {
+                        webViewRef.current?.injectJavaScript?.(themeScript);
+                    }
+                    onLoadEnd?.();
+                }}
                 onError={() => onError?.()}
                 onHttpError={(event) => {
                     const failingUrl = event?.nativeEvent?.url;

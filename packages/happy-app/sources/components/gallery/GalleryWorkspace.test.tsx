@@ -1348,4 +1348,149 @@ describe('GalleryWorkspace', () => {
             vi.useRealTimers();
         }
     });
+
+    it('syncs live Paws semantic theme & photo-skin glass tokens to GalleryFrame strictly by origin without redundant churn', async () => {
+        const { fakeWindow, fakeDocument } = createFakeDomEvents();
+        vi.stubGlobal('window', fakeWindow);
+        vi.stubGlobal('document', fakeDocument);
+
+        mocks.galleryUrl = 'https://gallery.example.com/k/secret-token';
+        let renderer: any;
+        await act(async () => {
+            renderer = TestRenderer.create(<GalleryWorkspace />);
+            await Promise.resolve();
+        });
+
+        const frame = () => renderer.root.findByType('GalleryFrame');
+        const postMessageMock = vi.fn();
+        const frameWin = { postMessage: postMessageMock };
+        frame().props.iframeRef.current = { contentWindow: frameWin };
+
+        // Before frameReady (about:blank), theme changes must NOT poison lastSentThemeRef or post prematurely
+        act(() => { mocks.setTheme({ ...appThemes.ginghamDark }); });
+        expect(postMessageMock).not.toHaveBeenCalled();
+
+        // First paws-gallery:status arriving BEFORE onLoadEnd immediately sends paws-gallery:theme strictly to origin
+        act(() => {
+            fakeWindow.dispatch('message', {
+                origin: 'https://gallery.example.com',
+                source: frameWin,
+                data: { type: 'paws-gallery:status', renderMs: 3, source: 'cache', assetCount: 353, warming: false },
+            });
+        });
+        expect(postMessageMock).toHaveBeenCalledTimes(1);
+        expect(postMessageMock).toHaveBeenLastCalledWith(
+            { type: 'paws-gallery:theme', theme: frame().props.hostTheme },
+            'https://gallery.example.com',
+        );
+        postMessageMock.mockClear();
+
+        // Initial non-photo ginghamDark theme keeps solid background and exact semantic tokens
+        expect(frame().props.transparentBackground).toBe(false);
+        expect(frame().props.hostTheme).toMatchObject({
+            mode: 'dark',
+            photoSkin: false,
+            bg: appThemes.ginghamDark.colors.groupped.background,
+            railBg: appThemes.ginghamDark.colors.header.background,
+            surface: appThemes.ginghamDark.colors.surface,
+            border: appThemes.ginghamDark.colors.divider,
+            accent: appThemes.ginghamDark.colors.accent,
+            accentContrast: appThemes.ginghamDark.colors.button.primary.tint,
+        });
+
+        // onLoadEnd force-posts paws-gallery:theme strictly to activeTarget.origin BEFORE get-status
+        act(() => frame().props.onLoadEnd());
+        expect(postMessageMock).toHaveBeenNthCalledWith(
+            1,
+            { type: 'paws-gallery:theme', theme: frame().props.hostTheme },
+            'https://gallery.example.com',
+        );
+        expect(postMessageMock).toHaveBeenNthCalledWith(
+            2,
+            { type: 'paws-gallery:command', command: 'get-status' },
+            'https://gallery.example.com',
+        );
+
+        // Repeated paws-gallery:status events with unchanged theme must NOT spam redundant theme messages
+        postMessageMock.mockClear();
+        for (let i = 0; i < 3; i++) {
+            act(() => {
+                fakeWindow.dispatch('message', {
+                    origin: 'https://gallery.example.com',
+                    source: frameWin,
+                    data: { type: 'paws-gallery:status', renderMs: 5, source: 'cache', assetCount: 353, warming: i < 2 },
+                });
+            });
+        }
+        expect(postMessageMock).not.toHaveBeenCalled();
+
+        // Live switch to caramelLight immediately posts updated light semantic theme
+        act(() => { mocks.setTheme(appThemes.caramelLight); });
+        expect(postMessageMock).toHaveBeenCalledTimes(1);
+        expect(postMessageMock).toHaveBeenLastCalledWith(
+            {
+                type: 'paws-gallery:theme',
+                theme: expect.objectContaining({
+                    mode: 'light',
+                    photoSkin: false,
+                    bg: appThemes.caramelLight.colors.groupped.background,
+                    accent: appThemes.caramelLight.colors.accent,
+                    accentContrast: appThemes.caramelLight.colors.button.primary.tint,
+                }),
+            },
+            'https://gallery.example.com',
+        );
+
+        // Live switch to dreamskinDark Photo Skin enables transparent iframe + glass topbar while keeping solid --bg for toasts/inputs
+        postMessageMock.mockClear();
+        mocks.desktopSkinId = 'dreamskin';
+        mocks.reducedTransparency = false;
+        act(() => { mocks.setTheme(appThemes.dreamskinDark); });
+        const photoTopbarStyle = flattenStyle(renderer.root.findByProps({ testID: 'gallery-topbar' }).props.style);
+        expect(photoTopbarStyle.backgroundColor).toBe(appThemes.dreamskinDark.colors.desktopSkin.sidebar);
+        expect(photoTopbarStyle.borderBottomColor).toBe(appThemes.dreamskinDark.colors.desktopSkin.border);
+        expect(frame().props.transparentBackground).toBe(true);
+        expect(postMessageMock).toHaveBeenCalledTimes(1);
+        expect(postMessageMock).toHaveBeenLastCalledWith(
+            {
+                type: 'paws-gallery:theme',
+                theme: expect.objectContaining({
+                    mode: 'dark',
+                    photoSkin: true,
+                    bg: appThemes.dreamskinDark.colors.desktopSkin.readingSolid,
+                    railBg: appThemes.dreamskinDark.colors.desktopSkin.sidebar,
+                    headerBg: appThemes.dreamskinDark.colors.desktopSkin.sidebar,
+                    surface: appThemes.dreamskinDark.colors.desktopSkin.readingCompact,
+                    border: appThemes.dreamskinDark.colors.desktopSkin.border,
+                    accent: appThemes.dreamskinDark.colors.accent,
+                }),
+            },
+            'https://gallery.example.com',
+        );
+
+        // Reduced transparency under Photo Skin disables transparent iframe & uses reducedSidebar
+        postMessageMock.mockClear();
+        mocks.reducedTransparency = true;
+        act(() => { mocks.setTheme({ ...appThemes.dreamskinDark }); });
+        const reducedTopbarStyle = flattenStyle(renderer.root.findByProps({ testID: 'gallery-topbar' }).props.style);
+        expect(reducedTopbarStyle.backgroundColor).toBe(appThemes.dreamskinDark.colors.desktopSkin.reducedSidebar);
+        expect(reducedTopbarStyle.borderBottomColor).toBe(appThemes.dreamskinDark.colors.divider);
+        expect(frame().props.transparentBackground).toBe(false);
+        expect(postMessageMock).toHaveBeenCalledTimes(1);
+        expect(postMessageMock).toHaveBeenLastCalledWith(
+            {
+                type: 'paws-gallery:theme',
+                theme: expect.objectContaining({
+                    photoSkin: false,
+                    bg: appThemes.dreamskinDark.colors.desktopSkin.readingSolid,
+                    railBg: appThemes.dreamskinDark.colors.desktopSkin.reducedSidebar,
+                    surface: appThemes.dreamskinDark.colors.surface,
+                    border: appThemes.dreamskinDark.colors.divider,
+                }),
+            },
+            'https://gallery.example.com',
+        );
+
+        act(() => renderer.unmount());
+    });
 });
