@@ -164,7 +164,7 @@ class HomeLayout internal constructor(
         state.shownFolders.firstOrNull { it.key == key }?.let { folder ->
             // A folder is pinned in a list alone, never as an icon or an avatar.
             return buildList {
-                // Edit name and icon… where a folder wears a picture (`capabilities.sidebarFolderAvatars`), once the server has the folder; else its name alone.
+                // Edit, its name and picture, where a folder wears a picture (`capabilities.sidebarFolderAvatars`), once the server has the folder; else its name alone.
                 val edit = folderEdit
                 if (edit != null) add(HoldAction(words.edit, Ionicon.CreateOutline, enabled = !folder.id.startsWith(SidebarOp.LOCAL)) { edit(folder, blocks.blocks[key]?.firstOrNull() as? AgentFeedRow.TabFolder) })
                 else add(HoldAction(words.rename, Ionicon.CreateOutline) { renaming = folder })
@@ -225,7 +225,7 @@ class HomeLayout internal constructor(
     /** Shares a folder with people; set by home where the server shares folders, else null. */
     internal var folderShare: ((SidebarFolder) -> Unit)? = null
 
-    /** Opens Edit name and icon… on a folder, given its row; set by home where a folder wears a picture, else null and it is only renamed. */
+    /** Opens Edit, name and picture, on a folder, given its row; set by home where a folder wears a picture, else null and it is only renamed. */
     internal var folderEdit: ((SidebarFolder, AgentFeedRow.TabFolder?) -> Unit)? = null
 
     /** A folder was opened: one shared with the person is no longer new; set by home. */
