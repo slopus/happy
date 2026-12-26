@@ -1,5 +1,11 @@
 package com.slopus.happy.ui.vaults
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -7,8 +13,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.slopus.happy.AppGraph
@@ -17,8 +26,11 @@ import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.agent.HappyLink
 import com.slopus.happy.agent.HappyReferenceKind
+import com.slopus.happy.agent.VaultAccess
 import com.slopus.happy.agent.VaultLookup
+import com.slopus.happy.agent.renamesVault
 import com.slopus.happy.artifacts.ArtifactClient
+import com.slopus.happy.conversation.Problem
 import com.slopus.happy.feed.FeedSubject
 import com.slopus.happy.ui.artifacts.ArtifactRoute
 import com.slopus.happy.ui.artifacts.PlaceScaffold
@@ -28,7 +40,11 @@ import com.slopus.happy.ui.shares.Shareable
 import com.slopus.happy.ui.surfaces.SeedlingEmpty
 import com.slopus.happy.ui.surfaces.SurfaceElsewhere
 import com.slopus.happy.ui.surfaces.openSurface
+import com.slopus.happy.vaults.VaultUploads
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 object VaultPageTags {
     const val LOADING = "vault.loading"
@@ -115,17 +131,65 @@ fun VaultPage(
         VaultPlace.Reading -> PlaceScaffold(route.name, onBack, VaultPageTags.LOADING) { LoadingIndicator() }
         VaultPlace.Channel -> LaunchedEffect(route.vaultId) { channel(route.vaultId) }
         VaultPlace.Artifact -> artifact(ArtifactRoute(route.connectionId, route.vaultId, title = route.name))
-        VaultPlace.None -> VaultNotAvailable(onBack)
+        VaultPlace.None -> VaultNotAvailable(onBack, session, route.vaultId)
         VaultPlace.Failed -> PlaceScaffold(route.name, onBack, VaultPageTags.RETRY) {
             SeedlingEmpty(stringResource(R.string.share_preview_unavailable), button = stringResource(R.string.common_retry) to { attempt++ })
         }
     }
 }
 
-/** A vault, or one's file, that is gone or not the person's to see: the same words for both. */
+/**
+ * [content], a page inside [vaultId], while the person may read that vault: lost while the page is
+ * open, it is "Not available", and the page is back with it. One the list doesn't hold yet is looked
+ * up first. A local daemon's pages are drawn as they are.
+ */
 @Composable
-internal fun VaultNotAvailable(onBack: () -> Unit) {
+internal fun VaultHeld(session: AgentSession, vaultId: String, onBack: () -> Unit, content: @Composable () -> Unit) {
+    if (!session.client.cloud) return content()
+    val vaults by session.vaultList.collectAsStateWithLifecycle()
+    val vault = vaults[vaultId]
+    when {
+        vault?.access == VaultAccess.None -> VaultLocked(vault.name, onBack)
+        vault != null || !vaults.loaded -> content()
+        else -> {
+            var attempt by remember { mutableIntStateOf(0) }
+            val found by produceState<VaultLookup?>(null, session, vaultId, attempt) {
+                value = null
+                value = session.findVault(vaultId)
+            }
+            when (found) {
+                VaultLookup.None -> VaultNotAvailable(onBack, session, vaultId)
+                VaultLookup.Failed -> PlaceScaffold("", onBack, VaultPageTags.RETRY) {
+                    SeedlingEmpty(stringResource(R.string.share_preview_unavailable), button = stringResource(R.string.common_retry) to { attempt++ })
+                }
+                else -> PlaceScaffold("", onBack, VaultPageTags.LOADING) { LoadingIndicator() }
+            }
+        }
+    }
+}
+
+/**
+ * A vault, or one's file, that is gone or not the person's to see: the same words for both. What they
+ * did there that the server never took is under it, failed, each theirs to drop.
+ */
+@Composable
+internal fun VaultNotAvailable(onBack: () -> Unit, session: AgentSession, vaultId: String) {
+    val tasks by session.vaults.uploads.tasks.collectAsStateWithLifecycle()
+    val pending by session.intents.pending.collectAsStateWithLifecycle()
+    val uploads = tasks.filter { it.vaultId == vaultId }
+    val names = pending.filter { it.renamesVault && it.target == vaultId && it.held != null }
+    val scope = rememberCoroutineScope()
     PlaceScaffold(stringResource(R.string.surface_not_available_title), onBack, VaultPageTags.NOT_AVAILABLE) {
-        SeedlingEmpty(stringResource(R.string.surface_not_available))
+        Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+            SeedlingEmpty(stringResource(R.string.surface_not_available), Modifier.weight(1f))
+            if (uploads.isNotEmpty() || names.isNotEmpty()) Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
+                for (intent in names) {
+                    val name = (intent.value["title"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                    val row = VaultUploads.Task(intent.id, vaultId, null, name, 0, status = VaultUploads.Status.Failed, problem = Problem.Forbidden, refused = true)
+                    VaultUploadRow(row, onCancel = { scope.launch { session.intents.discard(intent.id) } }, onRetry = {})
+                }
+                for (task in uploads) VaultUploadRow(task, onCancel = { session.vaults.uploads.cancel(task.id) }, onRetry = { session.vaults.uploads.retry(task.id) })
+            }
+        }
     }
 }

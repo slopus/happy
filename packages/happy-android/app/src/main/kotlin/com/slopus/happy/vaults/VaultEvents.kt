@@ -45,6 +45,9 @@ sealed interface VaultEvent {
         override val vaultId: String get() = item.vaultId
     }
 
+    /** The person may no longer read it (Happy Cloud, [com.slopus.happy.agent.AgentSession.refreshVaults]); back, it is a [Resync]. */
+    data class AccessLost(override val vaultId: String) : VaultEvent
+
     companion object {
         /** The vault an event is about: `vaultId`, which only Happy Cloud says, else `surfaceId`. */
         private fun vaultOf(data: JsonObject): String? = data["vaultId"].str ?: data["surfaceId"].str

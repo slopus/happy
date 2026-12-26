@@ -48,6 +48,8 @@ data class Intent(
     val attempts: Int = 0,
     /** Not sent again before this (ms). */
     val nextAttemptAt: Long = 0,
+    /** Why it failed ([IntentHeld]), while it is kept and not sent. */
+    val held: String? = null,
 ) {
     val slot: String get() = "${slotOf(kind)}|$target"
 
@@ -78,6 +80,12 @@ class IntentRefusal(val reason: String) : Exception(reason) {
         const val FORBIDDEN = "\u0000forbidden"
     }
 }
+
+/**
+ * What a delivery throws when the computer said no for now, to something the person must not lose: the
+ * intent is kept as failed ([Intent.held]) and goes again once [IntentOutbox.resume]d.
+ */
+class IntentHeld(val reason: String) : Exception(reason)
 
 /** Where a connection keeps its intents. Each call is the whole list; it is short. */
 interface IntentStorage {
@@ -123,7 +131,8 @@ class FileIntentStorage(private val file: File) : IntentStorage {
  * is up ([setOnline]), each by the deliverer [handle]d for its kind. A
  * transient failure waits 1, 2, 4 … 30 s ([backoff]) and lets the rest go
  * meanwhile; an [IntentRefusal] drops the intent and says so on
- * [rejections]. An intent whose kind nothing handles yet waits.
+ * [rejections]; an [IntentHeld] says so too, and keeps it. An intent whose
+ * kind nothing handles yet waits.
  */
 class IntentOutbox(
     scope: CoroutineScope,
@@ -221,6 +230,21 @@ class IntentOutbox(
         return intent
     }
 
+    /** Sends the failed intents ([Intent.held]) that [which] picks again. */
+    suspend fun resume(which: (Intent) -> Boolean) {
+        lock.withLock {
+            val list = loaded()
+            val back = list.filter { it.held != null && which(it) }.map { it.id }.toSet()
+            if (back.isEmpty()) return
+            write(list.map { if (it.id in back) it.copy(held = null, nextAttemptAt = 0) else it })
+            back.forEach(completed::remove)
+        }
+        kicks.trySend(Unit)
+    }
+
+    /** Drops a failed intent ([Intent.held]) the person gave up on. */
+    suspend fun discard(id: String) = lock.withLock { write(loaded().filter { it.id != id || it.held == null }) }
+
     /** What became of [id]: taken (or replaced), refused and why, or after [withinMillis] still waiting. */
     suspend fun verdict(id: String, withinMillis: Long? = null): Verdict {
         val waiter = CompletableDeferred<Verdict>()
@@ -281,7 +305,7 @@ class IntentOutbox(
                 // Going offline must stop new claims before that callback runs.
                 if (!online.value) return@withLock null
                 val handled = deliverers.value
-                val due = loaded().filter { it.kind in handled && synchronized(inFlight) { it.id !in inFlight } }
+                val due = loaded().filter { it.held == null && it.kind in handled && synchronized(inFlight) { it.id !in inFlight } }
                 val intent = due.firstOrNull { it.nextAttemptAt <= now() }
                 if (intent == null) {
                     at = due.minOfOrNull { it.nextAttemptAt }
@@ -320,6 +344,13 @@ class IntentOutbox(
             } || told
             rejected.emit(Rejection(intent, refusal.reason, heard))
             return Verdict.Refused(refusal.reason)
+        } catch (hold: IntentHeld) {
+            val heard = lock.withLock {
+                write(loaded().map { if (it.id == intent.id) it.copy(held = hold.reason) else it })
+                finish(intent.id, Verdict.Refused(hold.reason))
+            } || told
+            rejected.emit(Rejection(intent, hold.reason, heard))
+            return Verdict.Refused(hold.reason)
         } catch (_: Exception) {
             val retry = intent.copy(attempts = intent.attempts + 1, nextAttemptAt = now() + backoff(intent.attempts + 1))
             lock.withLock { write(loaded().map { if (it.id == intent.id) retry else it }) }

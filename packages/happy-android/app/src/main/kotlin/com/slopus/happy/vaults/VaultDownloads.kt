@@ -7,6 +7,12 @@ import java.io.OutputStream
 
 /** What a download writes: the file as it is, or a folder or an artifact as a zip, and its name. */
 object VaultDownloads {
+    /** The start of every directory a vault's files are staged in on the phone, by which they go when the person loses it. */
+    fun staged(vaultId: String): String = "vault-$vaultId-"
+
+    /** The directory one version of a file is staged in. */
+    fun staged(vaultId: String, itemId: String, version: Int?): String = "${staged(vaultId)}$itemId-${version ?: 0}"
+
     /** The name it is saved or shared under: a file's own, a folder's or an artifact's with `.zip`. */
     /** A file's own name; an artifact's, which ends in ".artifact" (a zip with its manifest); a folder's zip. */
     fun name(entry: VaultItem): String = if (entry.isFolder) "${entry.name}.zip" else entry.name

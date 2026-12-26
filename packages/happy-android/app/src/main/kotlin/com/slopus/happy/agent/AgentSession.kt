@@ -152,6 +152,8 @@ class AgentSession internal constructor(
      * phone or another device (`push.notification.cleared`).
      */
     internal val clearPushes: (agentId: String, notificationIds: List<String>) -> Unit = { _, _ -> },
+    /** Files staged for a viewer or another app ([com.slopus.happy.conversation.MediaFiles.DIRECTORY]): a vault's go when the person loses it. */
+    private val stagedFiles: File? = null,
     /** The phone's microphone, encoder and speaker for Happy Calls; without it the session has no [calls]. */
     private val callAudio: (() -> com.slopus.happy.calls.CallAudio)? = null,
 ) {
@@ -1477,7 +1479,7 @@ class AgentSession internal constructor(
         com.slopus.happy.vaults.Vaults(
             client, events, scope,
             kept = { key -> kotlinx.coroutines.withContext(Dispatchers.IO) { cachedResource(key) } },
-            keep = { key, value -> kotlinx.coroutines.withContext(Dispatchers.IO) { keepResource(key, value) } },
+            keep = { key, value -> kotlinx.coroutines.withContext(Dispatchers.IO) { keepVaultFolder(key, value) } },
         )
     }
 
@@ -1713,6 +1715,11 @@ class AgentSession internal constructor(
                 else -> throw IntentRefusal("")
             }
         } catch (e: AgentApiException) {
+            // A vault the person has lost: the name given it isn't, and goes when it is back ([vaultAccess]).
+            if (client.cloud && intent.renamesVault && (e.status == 403 || e.status == 404)) {
+                refreshVaults()
+                if (intent.target !in catalogState.value.readableVaults) throw IntentHeld(IntentRefusal.FORBIDDEN)
+            }
             if (Permission.refused(e.status, e.code, e.message)) throw IntentRefusal(IntentRefusal.FORBIDDEN)
             if (e.status in 400..499 && (e.status != 404 || intent.kind == SURFACE_JOIN) && e.status != 408 && e.status != 429) throw IntentRefusal(e.message.orEmpty())
             if (e.status != 404) throw e
@@ -1811,13 +1818,67 @@ class AgentSession internal constructor(
             refreshSurfaces()
             return
         }
+        // Not heard from yet: what the phone holds stands.
+        if (!client.healthRead.value) return
         vaultReads.withLock {
-            val vaults = if (!client.conversationFeatures.value.vaults) emptyList() else {
-                val rows = client.decode<JsonObject>("GET", "/v0/vaults")["vaults"] as? JsonArray
-                    ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
-                rows.filterIsInstance<JsonObject>()
+            if (!client.conversationFeatures.value.vaults) {
+                catalogLock.withLock { catalogState.update { it.withVaults(emptyList()) } }
+                return
             }
-            catalogLock.withLock { catalogState.update { it.withVaults(vaults) } }
+            val rows = client.decode<JsonObject>("GET", "/v0/vaults")["vaults"] as? JsonArray
+                ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
+            vaultAccess { it.withVaults(rows.filterIsInstance<JsonObject>()) }
+        }
+    }
+
+    private val vaultAccessLock = Mutex()
+    /** The vaults lost since this session began; under [vaultAccessLock]. */
+    private val lostVaults = HashSet<String>()
+
+    /**
+     * Takes Happy Cloud's word of which vaults the person may read ([change]).
+     * One lost loses what the phone kept of it, and its open folders empty;
+     * what the person did there and hadn't gone stays, as failed. One that is
+     * back is read again, and those go. The sidebar's layout is left alone:
+     * its place waits for it.
+     */
+    private suspend fun vaultAccess(change: (AgentCatalog) -> AgentCatalog) = vaultAccessLock.withLock {
+        val (before, after) = catalogLock.withLock { catalogState.value.let { it to change(it).also { next -> catalogState.value = next } } }
+        val readable = after.readableVaults
+        val lost = before.readableVaults - readable
+        withContext(Dispatchers.IO) { forgetVaults(readable, before.vaults.keys + after.vaults.keys, lost) }
+        lostVaults += lost
+        val back = lostVaults.filter { it in readable }.toSet()
+        lostVaults -= back
+        vaults.access(lost, back)
+        happyPreviews.forgetVaults(lost + back)
+        if (vaults.uploads.access(readable)) notice(IntentRefusal.FORBIDDEN)
+        intents.resume { it.renamesVault && it.target in readable }
+    }
+
+    /** Deletes what is kept of vaults not [readable]: every folder's copy but theirs, and the files read of the [lost]. [known] tells IDs apart. */
+    private fun forgetVaults(readable: Set<String>, known: Set<String>, lost: Set<String>) {
+        for (id in lost) stagedFiles?.listFiles { file -> file.name.startsWith(com.slopus.happy.vaults.VaultDownloads.staged(id)) }?.forEach { it.deleteRecursively() }
+        val file = cacheFile ?: return
+        val prefix = file.nameWithoutExtension + ".vault"
+        val others = setOf(VAULTS_AVAILABLE, CLOUD_VAULTS_AVAILABLE).mapNotNull { resourceFile(it)?.name }
+        val ids = known.associateBy { it.filter(Char::isLetterOrDigit) }
+        file.parentFile?.listFiles { kept -> kept.name.startsWith(prefix) && kept.name !in others }?.forEach { kept ->
+            val rest = kept.name.removePrefix(prefix)
+            val owner = ids.keys.filter(rest::startsWith).maxByOrNull { it.length }
+            if (owner == null || ids[owner] !in readable) kept.delete()
+        }
+    }
+
+    /** Keeps a vault folder's copy (`vault:<id>:<folder>`), but never one of a Happy Cloud vault lost while it was read. */
+    private suspend fun keepVaultFolder(key: String, value: JsonObject) {
+        if (!client.cloud) {
+            keepResource(key, value)
+            return
+        }
+        vaultAccessLock.withLock {
+            val catalog = catalogState.value
+            if (!catalog.vaultsRead || key.split(':').getOrNull(1) in catalog.readableVaults) keepResource(key, value)
         }
     }
 
@@ -1832,7 +1893,8 @@ class AgentSession internal constructor(
         return try {
             val vault = client.decode<JsonObject>("GET", "/v0/vaults/${AgentClient.escape(vaultId)}")["vault"] as? JsonObject
                 ?: return VaultLookup.Failed
-            catalogLock.withLock { catalogState.update { it.withVault(vault) } }
+            if (vault.isArchived()) return VaultLookup.None
+            vaultAccess { it.withVault(vault) }
             VaultLookup.Found
         } catch (e: CancellationException) {
             throw e
@@ -2371,7 +2433,8 @@ class AgentSession internal constructor(
         }
     }
 
-    private suspend fun readSnapshot() {
+    /** [vaults] false where their own read is already on its way ([AgentCatalog.Stale.VAULTS]). */
+    private suspend fun readSnapshot(vaults: Boolean = true) {
         reads.update { it + 1 }
         val failed = cloudMetrics?.home?.attempt()
         val span = Timing.begin("link.snapshot")
@@ -2401,7 +2464,7 @@ class AgentSession internal constructor(
                 catalogState.update { it.withBootstrap(bootstrap, window, client.cloud) }
             }
             scope.launch { completeSnapshot(bootstrap) }
-            if (client.cloud) scope.launch { rereadVaults() }
+            if (client.cloud && vaults) scope.launch { rereadVaults() }
             feedLibrary.bootstrap(bootstrap.feedUnread, bootstrap.cursor, bootstrap.health?.let(com.slopus.happy.feed.FeedCapabilities::of))
             inbox?.bootstrap(bootstrap.inboxUnread)
             span.end("send=${response.sent - span.startedAt} ${response.describe()} decode=${decoded - response.lastByte} apply=${Timing.now() - decoded}")
@@ -2489,6 +2552,8 @@ class AgentSession internal constructor(
                         clientTools?.opened(event.data.string("streamId"))
                         snapshot.await()
                         if (replace) readSnapshot()
+                        // Losing a vault sends no event, so what was missed can't say it.
+                        else if (client.cloud && (resumed || wasVerified)) scope.launch { reread(AgentCatalog.Stale(AgentCatalog.Stale.VAULTS, "")) }
                         // A background or path change can revoke the delivery gate during a read.
                         currentCoroutineContext().ensureActive()
                         noteChatHello(event)
@@ -2736,7 +2801,7 @@ class AgentSession internal constructor(
                 snapshotQueued.set(false)
             }
             try {
-                readSnapshot()
+                readSnapshot(vaults = false)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

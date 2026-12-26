@@ -34,6 +34,12 @@ class Vaults(
         local.tryEmit(VaultEvent.Known(entry))
     }
 
+    /** The person lost [lost]; with some [back], whatever is open is read again. */
+    internal suspend fun access(lost: Set<String>, back: Set<String>) {
+        lost.forEach { local.emit(VaultEvent.AccessLost(it)) }
+        if (back.isNotEmpty()) local.emit(VaultEvent.Resync)
+    }
+
     /** Settings this phone just saved: the settings page shows them at once. */
     fun settingsChanged(vaultId: String) {
         local.tryEmit(VaultEvent.SettingsUpdated(vaultId))
