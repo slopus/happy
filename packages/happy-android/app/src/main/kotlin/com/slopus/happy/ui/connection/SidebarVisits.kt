@@ -42,6 +42,20 @@ object SidebarVisits {
             destination.hasRoute<com.slopus.happy.ui.vaults.VaultFolderRoute>() -> SidebarItem.surface(entry.toRoute<com.slopus.happy.ui.vaults.VaultFolderRoute>().surfaceId)
             destination.hasRoute<com.slopus.happy.ui.vaults.VaultFileRoute>() -> SidebarItem.surface(entry.toRoute<com.slopus.happy.ui.vaults.VaultFileRoute>().surfaceId)
             destination.hasRoute<com.slopus.happy.ui.vaults.VaultPathRoute>() -> SidebarItem.surface(entry.toRoute<com.slopus.happy.ui.vaults.VaultPathRoute>().surfaceId)
+            destination.hasRoute<com.slopus.happy.ui.vaults.VaultHistoryRoute>() -> SidebarItem.surface(entry.toRoute<com.slopus.happy.ui.vaults.VaultHistoryRoute>().surfaceId)
+            destination.hasRoute<com.slopus.happy.ui.vaults.VaultTrashRoute>() -> SidebarItem.surface(entry.toRoute<com.slopus.happy.ui.vaults.VaultTrashRoute>().surfaceId)
+            destination.hasRoute<com.slopus.happy.ui.surfaces.DocumentHistoryRoute>() -> SidebarItem.surface(entry.toRoute<com.slopus.happy.ui.surfaces.DocumentHistoryRoute>().surfaceId)
+            destination.hasRoute<com.slopus.happy.ui.surfaces.DocumentVersionRoute>() -> SidebarItem.surface(entry.toRoute<com.slopus.happy.ui.surfaces.DocumentVersionRoute>().surfaceId)
+            destination.hasRoute<com.slopus.happy.ui.todos.TodoDeletedRoute>() -> SidebarItem.surface(entry.toRoute<com.slopus.happy.ui.todos.TodoDeletedRoute>().surfaceId)
+            destination.hasRoute<com.slopus.happy.ui.todos.TodoHistoryRoute>() -> SidebarItem.surface(entry.toRoute<com.slopus.happy.ui.todos.TodoHistoryRoute>().surfaceId)
+            // A page within one of the app's pages (a pipeline, a plugin, a handbook page, a memory entity) is that page.
+            destination.hasRoute<com.slopus.happy.ui.pipelines.PipelineRoute>() || destination.hasRoute<com.slopus.happy.ui.pipelines.PipelineRunRoute>() ||
+                destination.hasRoute<com.slopus.happy.ui.pipelines.PipelineNodeRoute>() || destination.hasRoute<com.slopus.happy.ui.pipelines.PipelineVersionRoute>() ||
+                destination.hasRoute<com.slopus.happy.ui.pipelines.PipelineVersionNodeRoute>() -> SidebarItem.PIPELINES
+            destination.hasRoute<com.slopus.happy.ui.plugins.PluginRoute>() || destination.hasRoute<com.slopus.happy.ui.plugins.PluginInstallationRoute>() ||
+                destination.hasRoute<com.slopus.happy.ui.plugins.PluginSetupRoute>() -> SidebarItem.PLUGINS
+            destination.hasRoute<com.slopus.happy.ui.knowledge.HandbookPageRoute>() -> SidebarItem.HANDBOOK
+            destination.hasRoute<com.slopus.happy.ui.knowledge.MemoryEntityRoute>() -> SidebarItem.MEMORY
             // The Widgets page opened on one widget is that widget.
             destination.hasRoute<com.slopus.happy.ui.widgets.WidgetsRoute>() ->
                 entry.toRoute<com.slopus.happy.ui.widgets.WidgetsRoute>().focus?.let(SidebarItem::widget) ?: SidebarItem.WIDGETS

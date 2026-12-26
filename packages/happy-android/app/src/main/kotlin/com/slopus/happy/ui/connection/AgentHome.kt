@@ -349,7 +349,7 @@ fun AgentHomeScreen(
 
     val ownItems = remember(shownFeed) { agentHomeItems(shownFeed) }
     // With the layout, the shown space's cards: home's own places (but those the drawer holds), its widgets, its recents.
-    val items = if (layout != null) homeLayoutItems(layout.sections, layout.blocks, places = !drawer, folded = layout.folded) else ownItems
+    val items = if (layout != null) homeLayoutItems(layout.sections, layout.blocks, folded = layout.folded) else ownItems
     // New work takes the screen, so the search gives it back first (iOS); everything else leaves it for coming back.
     val compose = {
         closeSearch()
