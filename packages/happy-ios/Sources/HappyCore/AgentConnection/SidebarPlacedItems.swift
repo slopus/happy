@@ -83,7 +83,7 @@ public enum SidebarPlacedItems {
         }
         guard !added.isEmpty else { return rows }
         var rows = rows
-        let at = rows.firstIndex { $0.id == "direct:projects" || $0.id == ServerProject.headingId } ?? rows.count
+        let at = rows.firstIndex { $0.id == "direct:projects" } ?? rows.count
         rows.insert(contentsOf: added, at: at)
         return rows
     }

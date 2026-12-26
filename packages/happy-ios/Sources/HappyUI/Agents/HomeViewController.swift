@@ -1119,14 +1119,16 @@ final class HomeViewController: UIViewController {
         return items.isEmpty ? nil : items
     }
 
-    /// A folder's menu: rename it, copy its link, share it with people
+    /// A folder's menu: Edit (its name and picture, where the server keeps
+    /// folders' pictures, else its name alone), copy its link, share it with people
     /// where the server shares folders, pin or unpin it (only ever among a
     /// list's rows, never as an icon), ungroup it for everyone, or take it
     /// out of this space.
     private func folderMenu(_ row: Row, folderId: String, store: SidebarArrangementStore) -> [[MenuItem]] {
         typealias S = Strings.SidebarArrangement
         let item = SidebarArrangement.folderItem(folderId)
-        var place = [MenuItem(title: S.renameFolder, icon: "pencil-outline") { [weak self] in self?.renameFolder(folderId, name: row.label) }]
+        var place = iconMenu(row).first
+            ?? [MenuItem(title: S.renameFolder, icon: "pencil-outline") { [weak self] in self?.renameFolder(folderId, name: row.label) }]
         if let session, let link = CopyLinkItem.link(.reference(.init(kind: .folder, id: folderId)), in: session) {
             place.append(MenuItem(title: Strings.InstanceLinks.copyLink, icon: "link-outline") { CopyLinkItem.copy(link) })
         }
@@ -1155,8 +1157,11 @@ final class HomeViewController: UIViewController {
         guard agentHome.serves(SidebarArrangementStore.foldersCapability), let state = arrangement,
               !SidebarArrangement.isSplit(item), !SidebarArrangement.isFolder(item) else { return nil }
         typealias S = Strings.SidebarArrangement
+        let images = session?.images
         let others = state.spaceFolders.filter { $0.id != folderId }.map { folder in
-            MenuItem(title: folder.name, icon: "folder-outline") { Task { await store.folderItemMove(folder.id, item: item) } }
+            // What its row wears, the plain glyph drawn as the menu's others.
+            let worn = agentHome.arranged?.first { $0.id == folder.item }.flatMap { SidebarArrangementRows.ownPicture($0.mark) }
+            return MenuItem(title: folder.name, icon: "folder-outline", picture: worn.map { (mark: $0, images: images) }) { Task { await store.folderItemMove(folder.id, item: item) } }
         }
         let new = MenuItem(title: S.newFolder, icon: "add-outline") { [weak self] in self?.makeFolder(holding: [item]) }
         var items = [MenuItem(title: folderId == nil ? S.addToFolder : S.moveToFolder, icon: "folder-outline", children: others + [new])]
@@ -1429,7 +1434,7 @@ final class HomeViewController: UIViewController {
     /// The harness's hold: the row titled `label` (or `row`), its menu up.
     func holdMenu(label: String, row given: Row? = nil) {
         guard let window = view.window, let session,
-              let row = given ?? (session.snapshot.allRows + session.home.allRows).first(where: { $0.label == label }) else { return }
+              let row = given ?? (session.snapshot.allRows + session.home.allRows + (session.home.arranged ?? [])).first(where: { $0.label == label }) else { return }
         let source = CGRect(x: 16, y: 180, width: window.bounds.width - 32, height: 52)
         let overlay = HoldOverlay(window: window, items: menu(row) ?? [], preview: nil, source: source, snapshot: nil)
         harnessHold = overlay

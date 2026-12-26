@@ -117,6 +117,30 @@ final class SidebarArrangementTests: XCTestCase {
         XCTAssertNil(read.folder(holding: "bot:research", in: read.spaces[1]), "it stands only in Home")
     }
 
+    /// A folder's picture is the avatar union every entity has, kept with
+    /// the layout, and a changed one is another mark.
+    func testAFoldersPicture() throws {
+        func folder(_ avatar: JSONValue?) throws -> SidebarArrangement.Folder {
+            guard case .object(var fields) = Self.sidebar() else { throw CancellationError() }
+            var made: [String: JSONValue] = ["id": "x", "name": "Launch", "items": .array([]), "revision": 4]
+            made["avatar"] = avatar
+            fields["folders"] = .array([.object(made)])
+            let read = try XCTUnwrap(SidebarArrangement.read(.object(fields)))
+            XCTAssertEqual(try JSONDecoder().decode(SidebarArrangement.self, from: JSONEncoder().encode(read)), read, "kept whole")
+            return read.folders[0]
+        }
+        let path = "/v0/sidebar/folders/x/avatar"
+        XCTAssertEqual(EntityIconTarget.sidebarFolder("x").path, path)
+        for none in [nil, .null, "odd", .object(["kind": "hologram"])] as [JSONValue?] { XCTAssertNil(try folder(none).mark) }
+        XCTAssertEqual(try folder(.object(["kind": "image", "thumbhash": "a+b", "source": "user"])).mark, .image(path: path + "?v=a%2Bb", thumbhash: "a+b"))
+        XCTAssertEqual(try folder(.object(["kind": "emoji", "emoji": "🚀"])).mark, .icon(path: path, face: EntityFace(emoji: "🚀")))
+        let icon = try folder(.object(["kind": "icon", "source": "catalog", "name": "rocket", "color": "#1a73e8", "darkColor": "#8ab4f8"]))
+        XCTAssertEqual(icon.mark, .icon(path: path + "?v=rocket%20%231a73e8", face: EntityFace(color: "#1a73e8", darkColor: "#8ab4f8")))
+        XCTAssertEqual(icon.avatar?.pick, .icon(EntityIcon(name: "rocket", color: "#1a73e8")))
+        XCTAssertNotEqual(try folder(.object(["kind": "art", "name": "ocean"])).mark, try folder(.object(["kind": "art", "name": "sunrise"])).mark)
+        XCTAssertEqual(try folder(.object(["kind": "emoji", "emoji": "🚀"])).name, "Launch")
+    }
+
     func testALayoutKeptBeforeFoldersHasNone() throws {
         let kept = Data(#"{"spaces":[{"id":"home","name":"Home","widgets":[],"recents":[],"hidden":[]}],"revision":2}"#.utf8)
         XCTAssertEqual(try JSONDecoder().decode(SidebarArrangement.self, from: kept).folders, [])

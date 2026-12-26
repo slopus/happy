@@ -54,12 +54,13 @@ final class ServerProjectSidebarTests: XCTestCase {
             + projects.map { $0.row() } + ServerProject.section(projects, title: "Projects")
         let drawn = SidebarArrangementRows.withoutAbove(SidebarArrangementRows.make(rows, space: try read().spaces[0]))
         let arranged = drawn.filter { $0.arranged?.item != nil }
-        XCTAssertEqual(arranged.map(\.arranged?.item), ["nav:activity", "project:prjpinned", "nav:projects", "channel:general", "project:sfw1t110ywu78prxzs8ekrj9", "task:t1"])
+        XCTAssertEqual(arranged.map(\.arranged?.item), ["nav:activity", "project:prjpinned", "channel:general", "project:sfw1t110ywu78prxzs8ekrj9", "task:t1"])
         let tab = try XCTUnwrap(drawn.first { $0.arranged?.item == "project:sfw1t110ywu78prxzs8ekrj9" })
         XCTAssertEqual(tab.label, "Plugins")
         XCTAssertEqual(ServerProject.opened(tab), "sfw1t110ywu78prxzs8ekrj9")
         XCTAssertFalse(drawn.contains { $0.id == "serverProject:prjgone" }, "a hidden one's tab stays out")
-        XCTAssertTrue(drawn.contains { $0.id == "serverProjectSection:prjgone" }, "the Projects section, where the layout places it, lists every one")
+        XCTAssertFalse(drawn.contains { $0.id == ServerProject.headingId || $0.targetKind == ServerProject.sectionKind }, "the Projects section is never drawn")
+        XCTAssertEqual(Search.local(rows: rows, query: "gone").map(\.key), [ServerProject.searchKey("prjgone")], "search finds every one")
     }
 
     func testOpeningOneRaisesItAsTheServerWill() throws {

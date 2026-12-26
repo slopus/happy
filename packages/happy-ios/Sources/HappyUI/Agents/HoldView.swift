@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyCore
 import HappyLayout
 import UIKit
 
@@ -6,6 +7,8 @@ import UIKit
 struct MenuItem {
     var title: String
     var icon: String
+    /// The picture it wears in place of `icon`: a folder's.
+    var picture: (mark: Row.Mark, images: Images?)? = nil
     var destructive = false
     /// Shown greyed and not picked: the person may not do it here.
     var disabled = false
@@ -484,9 +487,16 @@ private final class HoldMenuItemView: UIControl {
         highlight.isUserInteractionEnabled = false
         addSubview(highlight)
         let origin = frame.frame.origin
-        let icon = UIImageView(image: Glyphs.image(item.icon, size: HoldLayout.Metrics.iconSize).withRenderingMode(.alwaysTemplate))
-        icon.tintColor = ink
-        icon.contentMode = .center
+        let icon: UIView
+        if let picture = item.picture {
+            icon = FeedFaceView(face: .mark(picture.mark, round: false), radius: HoldLayout.Metrics.pictureRadius, ringed: false,
+                                side: HoldLayout.Metrics.iconSize, images: picture.images)
+        } else {
+            let glyph = UIImageView(image: Glyphs.image(item.icon, size: HoldLayout.Metrics.iconSize).withRenderingMode(.alwaysTemplate))
+            glyph.tintColor = ink
+            glyph.contentMode = .center
+            icon = glyph
+        }
         icon.frame = frame.icon.offsetBy(dx: -origin.x, dy: -origin.y)
         addSubview(icon)
         let title = UILabel(frame: frame.title.offsetBy(dx: -origin.x, dy: -origin.y))

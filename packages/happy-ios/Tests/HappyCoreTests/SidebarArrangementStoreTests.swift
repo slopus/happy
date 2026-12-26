@@ -268,6 +268,33 @@ final class SidebarArrangementStoreTests: XCTestCase {
         XCTAssertEqual(kept.collapsed, ["f9"])
     }
 
+    /// A folder's new picture shows from the change's own answer, from
+    /// `sidebar.updated` for everyone else, and never from an older answer.
+    func testAFoldersPictureArrivesWithTheAnswerAndLive() async {
+        func sidebar(_ revision: Int, _ emoji: String?) -> JSONValue {
+            guard case .object(var fields) = SidebarArrangementTests.sidebar(revision: revision) else { return .null }
+            fields["folders"] = .array([.object(["id": "x", "name": "Launch", "items": .array([]), "revision": .number(Double(revision)),
+                                                 "avatar": emoji.map { .object(["kind": "emoji", "emoji": .string($0)]) } ?? .null])])
+            return .object(fields)
+        }
+        let server = Server(layout: sidebar(3, nil))
+        let store = store(server)
+        await store.start()
+        await eventually { await store.current.loaded }
+        var shown = await store.current.folders.first?.avatar
+        XCTAssertNil(shown)
+        await store.answered(sidebar(5, "🚀"))
+        shown = await store.current.folders.first?.avatar
+        XCTAssertEqual(shown?.emoji, "🚀")
+        await store.answered(sidebar(4, "🐢"))
+        shown = await store.current.folders.first?.avatar
+        XCTAssertEqual(shown?.emoji, "🚀", "an older answer changes nothing")
+        await server.set(layout: sidebar(6, "🎨"))
+        await store.receive(.object(["type": "sidebar.updated", "payload": .object(["revision": 6])]))
+        await eventually { await store.current.folders.first?.avatar?.emoji == "🎨" }
+        await store.finish()
+    }
+
     func testAFoldersLinkJoinsItOrShowsItWhereItStands() async {
         let server = Server(layout: sidebar)
         let store = store(server)

@@ -87,24 +87,40 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
         public var revision: Int
         /// Another member has it standing in one of their spaces too.
         public var shared: Bool
+        /// Its own picture, icon, art or emoji, the shared entity avatar
+        /// (`capabilities.sidebarFolderAvatars`); nil for none.
+        public var avatar: AgentWire.Avatar?
 
-        public init(id: String, name: String, items: [String] = [], createdBy: String = "", revision: Int = 0, shared: Bool = false) {
+        public init(id: String, name: String, items: [String] = [], createdBy: String = "", revision: Int = 0, shared: Bool = false,
+                    avatar: AgentWire.Avatar? = nil) {
             self.id = id
             self.name = name
             self.items = items
             self.createdBy = createdBy
             self.revision = revision
             self.shared = shared
+            self.avatar = avatar
         }
 
         /// The item the folder stands as.
         public var item: String { SidebarArrangement.folderItem(id) }
 
+        /// Its own picture as its row draws it, nil for none. The path says
+        /// which one it is, so another one in its place is a new mark, read
+        /// anew: an icon or art has nothing else to tell it by.
+        public var mark: Row.Mark? {
+            guard let avatar else { return nil }
+            let which = [avatar.name, avatar.color, avatar.thumbhash].compactMap { $0 }.joined(separator: " ")
+            return AgentWire.Avatar.icon(avatar, path: EntityIconTarget.sidebarFolder(id).path + (which.isEmpty ? "" : "?v=" + AgentClient.escape(which)))
+        }
+
         static func read(_ value: JSONValue) -> Folder? {
             guard let id = value["id"]?.stringValue, let name = value["name"]?.stringValue else { return nil }
             let items = (value["items"]?.arrayValue ?? []).compactMap(\.stringValue).filter { SidebarArrangement.isItem($0) && !SidebarArrangement.isSplit($0) && !SidebarArrangement.isFolder($0) }
+            // One this build can't read is none, never a lost folder.
+            let avatar = value["avatar"].flatMap { try? JSONDecoder().decode(AgentWire.Avatar.self, from: JSONEncoder().encode($0)) }
             return Folder(id: id, name: name, items: items, createdBy: value["createdBy"]?.stringValue ?? "",
-                          revision: Int(value["revision"]?.numberValue ?? 0), shared: value["shared"]?.boolValue ?? false)
+                          revision: Int(value["revision"]?.numberValue ?? 0), shared: value["shared"]?.boolValue ?? false, avatar: avatar)
         }
     }
 
