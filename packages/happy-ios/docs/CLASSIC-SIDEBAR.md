@@ -21,7 +21,7 @@ own card, parted from the one before by a separator row. Nothing folds:
 every nested row is shown, and no row has a chevron.
 
 1. **Activity** and **Artifacts**, then a Happy Cloud server's Plugins
-   and Pipelines, then the person's **joined chats and vaults** in their
+   and Pipelines, then, on a Happy Agent, the person's **joined vaults** in their
    member `orderKey` order while `SurfaceKinds.vaultsEnabled` is
    on. Documents, todo lists and calendars are artifacts, under Artifacts.
 2. **Bots**, in catalog order. Hidden bots (`happy-desktop.bot.<id>`) are
@@ -114,7 +114,8 @@ the row's custom action.
 
 The engine's one event stream (`/v0/events`): every `project.`,
 `workspace.`, `bot.`, `task.`, `agent.`, `surface.` and `user_settings.`
-event schedules a coalesced re-read of `/v0/bootstrap/desktop`. Status
+event (a cluster's `surface.` events aside, which are for older apps)
+schedules a coalesced re-read of `/v0/bootstrap/desktop`. Status
 lines, activity, renames, new or archived work, and other devices'
 reorders all arrive this way.
 
