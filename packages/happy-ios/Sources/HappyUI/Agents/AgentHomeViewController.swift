@@ -145,6 +145,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     /// Search's place is the header's row: set as it starts on its way
     /// there, and cleared as it starts back.
     private var searchIsUp = false
+    private var headerWaits = false
     /// What the title says of the link (`Session.watchHeader`). Not
     /// private, so a test can flip it.
     var headerState: Strings.HeaderStatus.State = .online {
@@ -289,17 +290,19 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         if !open { searchHeader.willReturn() }
         if navigationController?.topViewController === self { HomeToolbar.show(for: self, animated: animated) }
         // Less motion: the pill as it was fades out as the one where it
-        // goes fades in.
+        // goes fades in, over the header fading where it is.
         let ghost = animated && !travels ? search.snapshotView(afterScreenUpdates: false) : nil
         if let ghost {
             ghost.frame = search.frame
-            ghost.alpha = search.alpha
+            ghost.alpha = CGFloat(search.layer.presentation()?.opacity ?? search.layer.opacity)
             view.insertSubview(ghost, aboveSubview: search)
+            // Laying out tells of a scroll, which places the header too.
+            headerWaits = true
             UIView.performWithoutAnimation {
                 placeSearch()
                 v2.view.layoutIfNeeded()
-                search.alpha = 0
             }
+            headerWaits = false
         }
         HomeSearchMotion.animate(animated, travels: travels) { [self] in
             placeSearch()
@@ -310,6 +313,14 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
             guard let self, open, search.isActive else { return }
             searchHeader.didLeave()
         }
+        guard ghost != nil else { return }
+        // From nothing, whatever it showed a moment ago: over the animation
+        // above, which would take it from that.
+        let appear = CABasicAnimation(keyPath: "opacity")
+        appear.fromValue = 0
+        appear.duration = HomeSearchMotion.fade
+        appear.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        search.layer.add(appear, forKey: "appear")
     }
 
     /// Search's form, and where settings and compose are: the phone's
@@ -711,6 +722,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         let lift = UIAccessibility.isReduceMotionEnabled ? 0 : layout.lift
         search.apply(layout, in: view.bounds)
         v2.listLift = lift
+        guard !headerWaits else { return }
         searchHeader.place(lift: lift, alpha: layout.homeAlpha)
         placeAnnouncement()
     }

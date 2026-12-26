@@ -122,6 +122,8 @@ final class HomeSearchField: UIView, UITextFieldDelegate {
         fill.frame = layout.field
         fill.alpha = layout.homeAlpha
         glass.effect = isActive ? Self.openGlass : nil
+        // At the leading edge, whatever the keyboard's language.
+        field.textAlignment = effectiveUserInterfaceLayoutDirection == .rightToLeft ? .right : .left
         field.frame = layout.field
         field.layoutIfNeeded()
         glyph.frame = layout.glyph.offsetBy(dx: layout.field.minX, dy: layout.field.minY)
