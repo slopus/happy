@@ -262,7 +262,7 @@ final class Session {
         self.offline = offline
         Task.detached(priority: .utility) { OfflineFile.removeLegacy(accountID) }
         store = engine.spaces
-        images = Images(client: client, offline: offline)
+        images = Images(client: client, offline: offline, cloud: isCloud)
         warm = WarmChats(client: client, store: store, syntax: syntax, persistence: engine)
         warm.groupsToolCalls = { [localSettings] in localSettings.groupsToolCalls }
         warm.showsThinking = { [localSettings] in localSettings.showsThinking }

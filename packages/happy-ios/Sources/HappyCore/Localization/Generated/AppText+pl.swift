@@ -4563,6 +4563,42 @@ extension PolishText {
     public var native_plugins_status_failed: String { "Nie udało się zainstalować" }
     public var native_plugins_status_notConfigured: String { "Wymaga konfiguracji" }
     public var native_plugins_status_methodUnavailable: String { "Wymaga ponownej konfiguracji" }
+    public var native_policies_title: String { "Zasady" }
+    public var native_policies_loading: String { "Wczytywanie zasad…" }
+    public var native_policies_empty: String { "Nie ma jeszcze zasad" }
+    public var native_policies_failed: String { "Nie udało się wczytać zasad" }
+    public var native_policies_forbidden: String { "Nie masz uprawnień do wyświetlania zasad" }
+    public var native_policies_unavailable: String { "Ten serwer nie ma zasad" }
+    public var native_policies_hidden: String { "To nie jest dla Ciebie dostępne" }
+    public var native_policies_gone: String { "Ta zasada została usunięta" }
+    public var native_policies_policy: String { "Zasada" }
+    public var native_policies_allow: String { "Zezwala" }
+    public var native_policies_deny: String { "Zabrania" }
+    public var native_policies_onUse: String { "Decyzja przy użyciu" }
+    public var native_policies_allowed: String { "Dozwolone" }
+    public var native_policies_denied: String { "Zabronione" }
+    public var native_policies_off: String { "Wyłączona" }
+    public var native_policies_on: String { "Włączona" }
+    public var native_policies_notYou: String { "Nie dla Twoich agentów" }
+    public var native_policies_ignored: String { "Pomijane przez serwer" }
+    public var native_policies_ignoredWhy: String { "Dlaczego jest pomijana" }
+    public var native_policies_category: String { "Kategoria" }
+    public var native_policies_state: String { "Stan" }
+    public var native_policies_changed: String { "Ostatnia zmiana" }
+    public func native_policies_agentFor(name: String) -> String {
+        "Agent w imieniu: \(name)"
+    }
+    public var native_policies_anAgent: String { "Agent" }
+    public var native_policies_showJSON: String { "Pokaż JSON" }
+    public var native_policies_hideJSON: String { "Ukryj JSON" }
+    public var native_policies_copyJSON: String { "Kopiuj JSON" }
+    public var native_policies_applying: String { "Obowiązujące zasady" }
+    public var native_policies_noneApply: String { "Żadne zasady nie obowiązują" }
+    public var native_policies_outcomes: String { "Według zasad" }
+    public var native_policies_toolsUnavailable: String { "Nie można teraz wyświetlić listy narzędzi tej wtyczki" }
+    public var native_policies_tools: String { "Narzędzia" }
+    public var native_policies_searchTools: String { "Szukaj narzędzi" }
+    public var native_policies_noTools: String { "Brak pasujących narzędzi" }
     public var native_policyDocuments_title: String { "Instrukcje" }
     public var native_policyDocuments_title_2: String { "Polityka bezpieczeństwa" }
     public var native_policyDocuments_about: String { "Każdy agent na tym serwerze stosuje te instrukcje (AGENTS.md)." }

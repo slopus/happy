@@ -4563,6 +4563,42 @@ extension TraditionalChineseText {
     public var native_plugins_status_failed: String { "無法安裝" }
     public var native_plugins_status_notConfigured: String { "需要設定" }
     public var native_plugins_status_methodUnavailable: String { "需要重新設定" }
+    public var native_policies_title: String { "原則" }
+    public var native_policies_loading: String { "正在載入原則…" }
+    public var native_policies_empty: String { "還沒有原則" }
+    public var native_policies_failed: String { "無法載入原則" }
+    public var native_policies_forbidden: String { "你沒有檢視原則的權限" }
+    public var native_policies_unavailable: String { "此伺服器沒有原則" }
+    public var native_policies_hidden: String { "你無法檢視此內容" }
+    public var native_policies_gone: String { "此原則已刪除" }
+    public var native_policies_policy: String { "原則" }
+    public var native_policies_allow: String { "允許" }
+    public var native_policies_deny: String { "拒絕" }
+    public var native_policies_onUse: String { "使用時決定" }
+    public var native_policies_allowed: String { "允許" }
+    public var native_policies_denied: String { "拒絕" }
+    public var native_policies_off: String { "已關閉" }
+    public var native_policies_on: String { "已開啟" }
+    public var native_policies_notYou: String { "不適用於你的代理" }
+    public var native_policies_ignored: String { "伺服器已忽略" }
+    public var native_policies_ignoredWhy: String { "忽略原因" }
+    public var native_policies_category: String { "類別" }
+    public var native_policies_state: String { "狀態" }
+    public var native_policies_changed: String { "上次變更" }
+    public func native_policies_agentFor(name: String) -> String {
+        "\(name) 的代理"
+    }
+    public var native_policies_anAgent: String { "代理" }
+    public var native_policies_showJSON: String { "顯示 JSON" }
+    public var native_policies_hideJSON: String { "隱藏 JSON" }
+    public var native_policies_copyJSON: String { "拷貝 JSON" }
+    public var native_policies_applying: String { "適用的原則" }
+    public var native_policies_noneApply: String { "沒有適用的原則" }
+    public var native_policies_outcomes: String { "根據原則" }
+    public var native_policies_toolsUnavailable: String { "目前無法列出此外掛程式的工具" }
+    public var native_policies_tools: String { "工具" }
+    public var native_policies_searchTools: String { "搜尋工具" }
+    public var native_policies_noTools: String { "沒有符合的工具" }
     public var native_policyDocuments_title: String { "指示" }
     public var native_policyDocuments_title_2: String { "安全政策" }
     public var native_policyDocuments_about: String { "此伺服器上的每個代理都會遵循這些指示（AGENTS.md）。" }

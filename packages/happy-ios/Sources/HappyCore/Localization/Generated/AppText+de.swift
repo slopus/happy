@@ -4563,6 +4563,42 @@ extension GermanText {
     public var native_plugins_status_failed: String { "Installation fehlgeschlagen" }
     public var native_plugins_status_notConfigured: String { "Muss eingerichtet werden" }
     public var native_plugins_status_methodUnavailable: String { "Muss erneut eingerichtet werden" }
+    public var native_policies_title: String { "Richtlinien" }
+    public var native_policies_loading: String { "Richtlinien werden geladen…" }
+    public var native_policies_empty: String { "Noch keine Richtlinien" }
+    public var native_policies_failed: String { "Richtlinien konnten nicht geladen werden" }
+    public var native_policies_forbidden: String { "Du darfst die Richtlinien nicht sehen" }
+    public var native_policies_unavailable: String { "Dieser Server hat keine Richtlinien" }
+    public var native_policies_hidden: String { "Das ist für dich nicht verfügbar" }
+    public var native_policies_gone: String { "Diese Richtlinie wurde gelöscht" }
+    public var native_policies_policy: String { "Richtlinie" }
+    public var native_policies_allow: String { "Erlaubt" }
+    public var native_policies_deny: String { "Verbietet" }
+    public var native_policies_onUse: String { "Bei Nutzung entschieden" }
+    public var native_policies_allowed: String { "Erlaubt" }
+    public var native_policies_denied: String { "Verboten" }
+    public var native_policies_off: String { "Aus" }
+    public var native_policies_on: String { "An" }
+    public var native_policies_notYou: String { "Nicht für deine Agents" }
+    public var native_policies_ignored: String { "Vom Server ignoriert" }
+    public var native_policies_ignoredWhy: String { "Warum sie ignoriert wird" }
+    public var native_policies_category: String { "Kategorie" }
+    public var native_policies_state: String { "Status" }
+    public var native_policies_changed: String { "Zuletzt geändert" }
+    public func native_policies_agentFor(name: String) -> String {
+        "Ein Agent für \(name)"
+    }
+    public var native_policies_anAgent: String { "Ein Agent" }
+    public var native_policies_showJSON: String { "JSON anzeigen" }
+    public var native_policies_hideJSON: String { "JSON ausblenden" }
+    public var native_policies_copyJSON: String { "JSON kopieren" }
+    public var native_policies_applying: String { "Geltende Richtlinien" }
+    public var native_policies_noneApply: String { "Keine Richtlinien gelten" }
+    public var native_policies_outcomes: String { "Laut den Richtlinien" }
+    public var native_policies_toolsUnavailable: String { "Die Tools dieses Plugins lassen sich gerade nicht auflisten" }
+    public var native_policies_tools: String { "Tools" }
+    public var native_policies_searchTools: String { "Tools durchsuchen" }
+    public var native_policies_noTools: String { "Keine passenden Tools" }
     public var native_policyDocuments_title: String { "Anweisungen" }
     public var native_policyDocuments_title_2: String { "Sicherheitsrichtlinie" }
     public var native_policyDocuments_about: String { "Jeder Agent auf diesem Server befolgt diese Anweisungen (AGENTS.md)." }

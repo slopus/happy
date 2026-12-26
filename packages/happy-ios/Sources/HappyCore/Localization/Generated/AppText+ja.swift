@@ -4563,6 +4563,42 @@ extension JapaneseText {
     public var native_plugins_status_failed: String { "インストールできませんでした" }
     public var native_plugins_status_notConfigured: String { "設定が必要" }
     public var native_plugins_status_methodUnavailable: String { "再設定が必要" }
+    public var native_policies_title: String { "ポリシー" }
+    public var native_policies_loading: String { "ポリシーを読み込み中…" }
+    public var native_policies_empty: String { "ポリシーはまだありません" }
+    public var native_policies_failed: String { "ポリシーを読み込めませんでした" }
+    public var native_policies_forbidden: String { "ポリシーを表示する権限がありません" }
+    public var native_policies_unavailable: String { "このサーバーにはポリシーがありません" }
+    public var native_policies_hidden: String { "これは利用できません" }
+    public var native_policies_gone: String { "このポリシーは削除されました" }
+    public var native_policies_policy: String { "ポリシー" }
+    public var native_policies_allow: String { "許可" }
+    public var native_policies_deny: String { "拒否" }
+    public var native_policies_onUse: String { "使用時に判定" }
+    public var native_policies_allowed: String { "許可" }
+    public var native_policies_denied: String { "拒否" }
+    public var native_policies_off: String { "オフ" }
+    public var native_policies_on: String { "オン" }
+    public var native_policies_notYou: String { "あなたのエージェントは対象外" }
+    public var native_policies_ignored: String { "サーバーが無視しているもの" }
+    public var native_policies_ignoredWhy: String { "無視される理由" }
+    public var native_policies_category: String { "カテゴリ" }
+    public var native_policies_state: String { "状態" }
+    public var native_policies_changed: String { "最終変更" }
+    public func native_policies_agentFor(name: String) -> String {
+        "\(name)のエージェント"
+    }
+    public var native_policies_anAgent: String { "エージェント" }
+    public var native_policies_showJSON: String { "JSONを表示" }
+    public var native_policies_hideJSON: String { "JSONを隠す" }
+    public var native_policies_copyJSON: String { "JSONをコピー" }
+    public var native_policies_applying: String { "適用されるポリシー" }
+    public var native_policies_noneApply: String { "適用されるポリシーはありません" }
+    public var native_policies_outcomes: String { "ポリシーによる判定" }
+    public var native_policies_toolsUnavailable: String { "現在、このプラグインのツールを一覧表示できません" }
+    public var native_policies_tools: String { "ツール" }
+    public var native_policies_searchTools: String { "ツールを検索" }
+    public var native_policies_noTools: String { "一致するツールはありません" }
     public var native_policyDocuments_title: String { "指示" }
     public var native_policyDocuments_title_2: String { "セキュリティポリシー" }
     public var native_policyDocuments_about: String { "このサーバーのすべてのエージェントは、この指示（AGENTS.md）に従います。" }

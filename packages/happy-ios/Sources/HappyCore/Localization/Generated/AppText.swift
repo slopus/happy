@@ -8164,6 +8164,108 @@ public protocol AppText: Sendable {
     var native_plugins_status_notConfigured: String { get }
     /// native.plugins.status.methodUnavailable: Needs setup again
     var native_plugins_status_methodUnavailable: String { get }
+    /// native.policies.title: Policies
+    /// - Note: Page and Settings row name: the server’s access policies, which say what people and agents may do. Not the security policy document.
+    var native_policies_title: String { get }
+    /// native.policies.loading: Loading policies…
+    /// - Note: Placeholder while the policies load.
+    var native_policies_loading: String { get }
+    /// native.policies.empty: No policies yet
+    /// - Note: When the server has no policies.
+    var native_policies_empty: String { get }
+    /// native.policies.failed: Couldn’t load policies
+    /// - Note: When the policies could not be read.
+    var native_policies_failed: String { get }
+    /// native.policies.forbidden: You don’t have permission to see policies
+    /// - Note: When the person may not see the policies.
+    var native_policies_forbidden: String { get }
+    /// native.policies.unavailable: This server has no policies
+    /// - Note: When the server is too old to have policies.
+    var native_policies_unavailable: String { get }
+    /// native.policies.hidden: This isn’t available to you
+    /// - Note: When a plugin or its tool can’t be looked at: it is hidden from the person, or gone.
+    var native_policies_hidden: String { get }
+    /// native.policies.gone: This policy was deleted
+    /// - Note: On a policy’s page, when the policy was deleted while it was open.
+    var native_policies_gone: String { get }
+    /// native.policies.policy: Policy
+    /// - Note: Title of one policy’s page.
+    var native_policies_policy: String { get }
+    /// native.policies.allow: Allow
+    /// - Note: Effect of a policy that allows something.
+    var native_policies_allow: String { get }
+    /// native.policies.deny: Deny
+    /// - Note: Small mark on a policy that forbids something.
+    var native_policies_deny: String { get }
+    /// native.policies.onUse: Decided when used
+    /// - Note: When a policy or an outcome isn’t known in advance: the server decides each time the tool is used.
+    var native_policies_onUse: String { get }
+    /// native.policies.allowed: Allowed
+    /// - Note: What happens when an agent uses a tool: it may.
+    var native_policies_allowed: String { get }
+    /// native.policies.denied: Denied
+    /// - Note: What happens when an agent uses a tool: it may not.
+    var native_policies_denied: String { get }
+    /// native.policies.off: Off
+    /// - Note: Small mark on a policy that is switched off.
+    var native_policies_off: String { get }
+    /// native.policies.on: On
+    /// - Note: State of a policy that is switched on.
+    var native_policies_on: String { get }
+    /// native.policies.notYou: Not for your agents
+    /// - Note: Small mark on a policy none of whose rules is for the reader’s own agents.
+    var native_policies_notYou: String { get }
+    /// native.policies.ignored: Ignored by the server
+    /// - Note: Section of policies the server can’t read, which decide nothing.
+    var native_policies_ignored: String { get }
+    /// native.policies.ignoredWhy: Why it’s ignored
+    /// - Note: Label on a policy’s page over why the server ignores it.
+    var native_policies_ignoredWhy: String { get }
+    /// native.policies.category: Category
+    /// - Note: Label on a policy’s page over what kind of thing it is about.
+    var native_policies_category: String { get }
+    /// native.policies.state: State
+    /// - Note: Label on a policy’s page over whether it allows or denies and is on or off.
+    var native_policies_state: String { get }
+    /// native.policies.changed: Last changed
+    /// - Note: Label on a policy’s page over who changed it last and when.
+    var native_policies_changed: String { get }
+    /// native.policies.agentFor: An agent for ${name}
+    /// - Note: Who changed a policy: an agent, working for the person named.
+    func native_policies_agentFor(name: String) -> String
+    /// native.policies.anAgent: An agent
+    /// - Note: Who changed a policy: an agent, for no one known.
+    var native_policies_anAgent: String { get }
+    /// native.policies.showJSON: Show JSON
+    /// - Note: Opens a policy’s technical contents, folded by default.
+    var native_policies_showJSON: String { get }
+    /// native.policies.hideJSON: Hide JSON
+    /// - Note: Folds a policy’s technical contents again.
+    var native_policies_hideJSON: String { get }
+    /// native.policies.copyJSON: Copy JSON
+    /// - Note: Copies a policy’s technical contents.
+    var native_policies_copyJSON: String { get }
+    /// native.policies.applying: Policies that apply
+    /// - Note: Heading over the policies that apply to a plugin or a tool.
+    var native_policies_applying: String { get }
+    /// native.policies.noneApply: No policies apply
+    /// - Note: In place of the policies that apply, when there are none.
+    var native_policies_noneApply: String { get }
+    /// native.policies.outcomes: According to policies
+    /// - Note: Heading over whether the policies let the reader’s agents use a tool. Not whether the tool works.
+    var native_policies_outcomes: String { get }
+    /// native.policies.toolsUnavailable: This plugin’s tools can’t be listed right now
+    /// - Note: When a plugin can’t say its tools for the moment, so one of them can’t be checked. It is tried again by itself.
+    var native_policies_toolsUnavailable: String { get }
+    /// native.policies.tools: Tools
+    /// - Note: Heading over a plugin’s tools, each opening what applies to it.
+    var native_policies_tools: String { get }
+    /// native.policies.searchTools: Search tools
+    /// - Note: Placeholder of the search field over a plugin’s tools.
+    var native_policies_searchTools: String { get }
+    /// native.policies.noTools: No tools match
+    /// - Note: When a search of a plugin’s tools finds none.
+    var native_policies_noTools: String { get }
     /// native.policyDocuments.title: Instructions
     var native_policyDocuments_title: String { get }
     /// native.policyDocuments.title_2: Security Policy
@@ -12292,7 +12394,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5345)
+        index.reserveCapacity(5379)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -16419,6 +16521,43 @@ extension TranslationCatalog {
         index["native.plugins.status.failed"] = { text, _ in text.native_plugins_status_failed }
         index["native.plugins.status.notConfigured"] = { text, _ in text.native_plugins_status_notConfigured }
         index["native.plugins.status.methodUnavailable"] = { text, _ in text.native_plugins_status_methodUnavailable }
+        index["native.policies.title"] = { text, _ in text.native_policies_title }
+        index["native.policies.loading"] = { text, _ in text.native_policies_loading }
+        index["native.policies.empty"] = { text, _ in text.native_policies_empty }
+        index["native.policies.failed"] = { text, _ in text.native_policies_failed }
+        index["native.policies.forbidden"] = { text, _ in text.native_policies_forbidden }
+        index["native.policies.unavailable"] = { text, _ in text.native_policies_unavailable }
+        index["native.policies.hidden"] = { text, _ in text.native_policies_hidden }
+        index["native.policies.gone"] = { text, _ in text.native_policies_gone }
+        index["native.policies.policy"] = { text, _ in text.native_policies_policy }
+        index["native.policies.allow"] = { text, _ in text.native_policies_allow }
+        index["native.policies.deny"] = { text, _ in text.native_policies_deny }
+        index["native.policies.onUse"] = { text, _ in text.native_policies_onUse }
+    }
+
+    private static func fill18(_ index: inout [String: Lookup]) {
+        index["native.policies.allowed"] = { text, _ in text.native_policies_allowed }
+        index["native.policies.denied"] = { text, _ in text.native_policies_denied }
+        index["native.policies.off"] = { text, _ in text.native_policies_off }
+        index["native.policies.on"] = { text, _ in text.native_policies_on }
+        index["native.policies.notYou"] = { text, _ in text.native_policies_notYou }
+        index["native.policies.ignored"] = { text, _ in text.native_policies_ignored }
+        index["native.policies.ignoredWhy"] = { text, _ in text.native_policies_ignoredWhy }
+        index["native.policies.category"] = { text, _ in text.native_policies_category }
+        index["native.policies.state"] = { text, _ in text.native_policies_state }
+        index["native.policies.changed"] = { text, _ in text.native_policies_changed }
+        index["native.policies.agentFor"] = { text, values in text.native_policies_agentFor(name: values.text("name")) }
+        index["native.policies.anAgent"] = { text, _ in text.native_policies_anAgent }
+        index["native.policies.showJSON"] = { text, _ in text.native_policies_showJSON }
+        index["native.policies.hideJSON"] = { text, _ in text.native_policies_hideJSON }
+        index["native.policies.copyJSON"] = { text, _ in text.native_policies_copyJSON }
+        index["native.policies.applying"] = { text, _ in text.native_policies_applying }
+        index["native.policies.noneApply"] = { text, _ in text.native_policies_noneApply }
+        index["native.policies.outcomes"] = { text, _ in text.native_policies_outcomes }
+        index["native.policies.toolsUnavailable"] = { text, _ in text.native_policies_toolsUnavailable }
+        index["native.policies.tools"] = { text, _ in text.native_policies_tools }
+        index["native.policies.searchTools"] = { text, _ in text.native_policies_searchTools }
+        index["native.policies.noTools"] = { text, _ in text.native_policies_noTools }
         index["native.policyDocuments.title"] = { text, _ in text.native_policyDocuments_title }
         index["native.policyDocuments.title_2"] = { text, _ in text.native_policyDocuments_title_2 }
         index["native.policyDocuments.about"] = { text, _ in text.native_policyDocuments_about }
@@ -16431,9 +16570,6 @@ extension TranslationCatalog {
         index["native.policyDocuments.tryAgain"] = { text, _ in text.native_policyDocuments_tryAgain }
         index["native.policyDocuments.saveFailed"] = { text, _ in text.native_policyDocuments_saveFailed }
         index["native.policyDocuments.notAllowed"] = { text, _ in text.native_policyDocuments_notAllowed }
-    }
-
-    private static func fill18(_ index: inout [String: Lookup]) {
         index["native.policyDocuments.tooLong"] = { text, values in
             guard let limit = values.number("limit") else { return nil }
             return text.native_policyDocuments_tooLong(limit: limit)
@@ -16618,6 +16754,9 @@ extension TranslationCatalog {
         index["native.providers.chatGPTConnected"] = { text, _ in text.native_providers_chatGPTConnected }
         index["native.providers.claudeConnected"] = { text, _ in text.native_providers_claudeConnected }
         index["native.providers.keyAdded"] = { text, _ in text.native_providers_keyAdded }
+    }
+
+    private static func fill19(_ index: inout [String: Lookup]) {
         index["native.providers.signInFailed"] = { text, _ in text.native_providers_signInFailed }
         index["native.providers.couldNotAddKey"] = { text, _ in text.native_providers_couldNotAddKey }
         index["native.providers.tryAgain"] = { text, _ in text.native_providers_tryAgain }
@@ -16655,9 +16794,6 @@ extension TranslationCatalog {
         index["native.record.multilingualFooter"] = { text, _ in text.native_record_multilingualFooter }
         index["native.record.lock"] = { text, _ in text.native_record_lock }
         index["native.record.microphoneTitle"] = { text, _ in text.native_record_microphoneTitle }
-    }
-
-    private static func fill19(_ index: inout [String: Lookup]) {
         index["native.record.microphoneMessage"] = { text, _ in text.native_record_microphoneMessage }
         index["native.record.speechTitle"] = { text, _ in text.native_record_speechTitle }
         index["native.record.speechMessage"] = { text, _ in text.native_record_speechMessage }
@@ -16830,6 +16966,9 @@ extension TranslationCatalog {
         index["native.setupSteps.found.apiKey"] = { text, values in text.native_setupSteps_found_apiKey(service: values.text("service")) }
         index["native.setupSteps.plan"] = { text, values in text.native_setupSteps_plan(service: values.text("service")) }
         index["native.setupSteps.foundOn"] = { text, _ in text.native_setupSteps_foundOn }
+    }
+
+    private static func fill20(_ index: inout [String: Lookup]) {
         index["native.setupSteps.foundOn_2"] = { text, _ in text.native_setupSteps_foundOn_2 }
         index["native.setupSteps.use"] = { text, _ in text.native_setupSteps_use }
         index["native.setupSteps.imported"] = { text, _ in text.native_setupSteps_imported }
@@ -16864,9 +17003,6 @@ extension TranslationCatalog {
         index["native.setupSteps.words_10"] = { text, _ in text.native_setupSteps_words_10 }
         index["native.setupSteps.words_11"] = { text, _ in text.native_setupSteps_words_11 }
         index["native.setupSteps.words_12"] = { text, _ in text.native_setupSteps_words_12 }
-    }
-
-    private static func fill20(_ index: inout [String: Lookup]) {
         index["native.setupSteps.words_13"] = { text, _ in text.native_setupSteps_words_13 }
         index["native.setupSteps.words_14"] = { text, _ in text.native_setupSteps_words_14 }
         index["native.setupSteps.words_15"] = { text, _ in text.native_setupSteps_words_15 }
@@ -17042,6 +17178,9 @@ extension TranslationCatalog {
         index["native.subtasksHidden.description"] = { text, _ in text.native_subtasksHidden_description }
         index["native.supportUs.unavailable"] = { text, _ in text.native_supportUs_unavailable }
         index["native.supportUs.subscriptions"] = { text, _ in text.native_supportUs_subscriptions }
+    }
+
+    private static func fill21(_ index: inout [String: Lookup]) {
         index["native.supportUs.subscribe"] = { text, _ in text.native_supportUs_subscribe }
         index["native.supportUs.restore"] = { text, _ in text.native_supportUs_restore }
         index["native.supportUs.notAvailable"] = { text, _ in text.native_supportUs_notAvailable }
@@ -17076,9 +17215,6 @@ extension TranslationCatalog {
         index["native.teamActivity.today"] = { text, _ in text.native_teamActivity_today }
         index["native.teamActivity.thisWeek"] = { text, _ in text.native_teamActivity_thisWeek }
         index["native.teamActivity.activeDays"] = { text, _ in text.native_teamActivity_activeDays }
-    }
-
-    private static func fill21(_ index: inout [String: Lookup]) {
         index["native.teamActivity.activeThisWeek"] = { text, _ in text.native_teamActivity_activeThisWeek }
         index["native.teamActivity.lastActive"] = { text, _ in text.native_teamActivity_lastActive }
         index["native.teamActivity.share"] = { text, values in
@@ -17263,6 +17399,9 @@ extension TranslationCatalog {
         index["native.vaults.namePlaceholder"] = { text, _ in text.native_vaults_namePlaceholder }
         index["native.vaults.renameTitle"] = { text, _ in text.native_vaults_renameTitle }
         index["native.vaults.newFolderTitle"] = { text, _ in text.native_vaults_newFolderTitle }
+    }
+
+    private static func fill22(_ index: inout [String: Lookup]) {
         index["native.vaults.untitledFolder"] = { text, _ in text.native_vaults_untitledFolder }
         index["native.vaults.failedTitle"] = { text, _ in text.native_vaults_failedTitle }
         index["native.vaults.nameTaken"] = { text, values in text.native_vaults_nameTaken(name: values.text("name")) }
@@ -17306,9 +17445,6 @@ extension TranslationCatalog {
         index["native.vaults.deletedFrom"] = { text, values in text.native_vaults_deletedFrom(when: values.text("when"), path: values.text("path")) }
         index["native.vaults.historyTitle"] = { text, _ in text.native_vaults_historyTitle }
         index["native.vaults.historyLoading"] = { text, _ in text.native_vaults_historyLoading }
-    }
-
-    private static func fill22(_ index: inout [String: Lookup]) {
         index["native.vaults.historyUnavailable"] = { text, _ in text.native_vaults_historyUnavailable }
         index["native.vaults.versions"] = { text, _ in text.native_vaults_versions }
         index["native.vaults.activity"] = { text, _ in text.native_vaults_activity }
@@ -17562,6 +17698,9 @@ extension TranslationCatalog {
         index["native.modelLook.original"] = { text, _ in text.native_modelLook_original }
         index["native.modelLook.clay"] = { text, _ in text.native_modelLook_clay }
         index["native.modelLook.wireframe"] = { text, _ in text.native_modelLook_wireframe }
+    }
+
+    private static func fill23(_ index: inout [String: Lookup]) {
         index["native.modelLook.normals"] = { text, _ in text.native_modelLook_normals }
         index["native.modelLook.studio"] = { text, _ in text.native_modelLook_studio }
         index["native.modelLook.soft"] = { text, _ in text.native_modelLook_soft }
@@ -17596,9 +17735,6 @@ extension TranslationCatalog {
         index["native.searchShown.video"] = { text, _ in text.native_searchShown_video }
         index["native.searchShown.file"] = { text, _ in text.native_searchShown_file }
         index["native.searchShown.genUi"] = { text, _ in text.native_searchShown_genUi }
-    }
-
-    private static func fill23(_ index: inout [String: Lookup]) {
         index["native.searchShown.subtask"] = { text, _ in text.native_searchShown_subtask }
         index["native.searchShown.automaton"] = { text, _ in text.native_searchShown_automaton }
         index["native.searchShown.done"] = { text, _ in text.native_searchShown_done }
@@ -17765,6 +17901,9 @@ extension TranslationCatalog {
         index["native.settingsPages.allowed"] = { text, _ in text.native_settingsPages_allowed }
         index["native.settingsPages.denied"] = { text, _ in text.native_settingsPages_denied }
         index["native.settingsPages.notRequested"] = { text, _ in text.native_settingsPages_notRequested }
+    }
+
+    private static func fill24(_ index: inout [String: Lookup]) {
         index["native.settingsPages.checkingPushNotificationPermissions"] = { text, _ in text.native_settingsPages_checkingPushNotificationPermissions }
         index["native.settingsPages.pushNotificationPermissionsAre"] = { text, _ in text.native_settingsPages_pushNotificationPermissionsAre }
         index["native.settingsPages.thisDeviceCanReceive"] = { text, _ in text.native_settingsPages_thisDeviceCanReceive }
@@ -17799,9 +17938,6 @@ extension TranslationCatalog {
         index["native.agentConnectionStorage.connected"] = { text, _ in text.native_agentConnectionStorage_connected }
         index["native.agentConnectionStorage.reconnecting"] = { text, _ in text.native_agentConnectionStorage_reconnecting }
         index["native.agentConnectionStorage.paused"] = { text, _ in text.native_agentConnectionStorage_paused }
-    }
-
-    private static func fill24(_ index: inout [String: Lookup]) {
         index["native.agentConnectionStorage.pairAgain"] = { text, _ in text.native_agentConnectionStorage_pairAgain }
         index["native.modelModeOptions.default"] = { text, _ in text.native_modelModeOptions_default }
         index["native.modelModeOptions.claudesDefault"] = { text, _ in text.native_modelModeOptions_claudesDefault }
@@ -17968,6 +18104,9 @@ extension TranslationCatalog {
         index["native.toolTitle.wait"] = { text, _ in text.native_toolTitle_wait }
         index["native.toolTitle.waitUntil"] = { text, _ in text.native_toolTitle_waitUntil }
         index["native.toolTitle.scheduleMessage"] = { text, _ in text.native_toolTitle_scheduleMessage }
+    }
+
+    private static func fill25(_ index: inout [String: Lookup]) {
         index["native.toolTitle.listScheduledMessages"] = { text, _ in text.native_toolTitle_listScheduledMessages }
         index["native.toolTitle.cancelScheduledMessage"] = { text, _ in text.native_toolTitle_cancelScheduledMessage }
         index["native.toolTitle.readAnswer"] = { text, _ in text.native_toolTitle_readAnswer }
@@ -18002,9 +18141,6 @@ extension TranslationCatalog {
         index["native.toolTitle.setBotAvatar"] = { text, _ in text.native_toolTitle_setBotAvatar }
         index["native.toolTitle.generateImage"] = { text, _ in text.native_toolTitle_generateImage }
         index["native.toolTitle.generateMusic"] = { text, _ in text.native_toolTitle_generateMusic }
-    }
-
-    private static func fill25(_ index: inout [String: Lookup]) {
         index["native.toolTitle.analyzeMedia"] = { text, _ in text.native_toolTitle_analyzeMedia }
         index["native.toolTitle.runJavascript"] = { text, _ in text.native_toolTitle_runJavascript }
         index["native.toolTitle.runPython"] = { text, _ in text.native_toolTitle_runPython }
@@ -18219,6 +18355,9 @@ extension TranslationCatalog {
         index["native.entityIcons.restore"] = { text, _ in text.native_entityIcons_restore }
         index["native.entityIcons.edit"] = { text, _ in text.native_entityIcons_edit }
         index["native.entityIcons.failed"] = { text, values in text.native_entityIcons_failed(name: values.text("name")) }
+    }
+
+    private static func fill26(_ index: inout [String: Lookup]) {
         index["native.entityIcons.failedUnnamed"] = { text, _ in text.native_entityIcons_failedUnnamed }
         index["native.entityIcons.title"] = { text, _ in text.native_entityIcons_title }
         index["native.entityIcons.name"] = { text, _ in text.native_entityIcons_name }
@@ -18253,9 +18392,6 @@ extension TranslationCatalog {
         index["native.handbook.draft"] = { text, _ in text.native_handbook_draft }
         index["native.handbook.pending"] = { text, _ in text.native_handbook_pending }
         index["native.handbook.pageEmpty"] = { text, _ in text.native_handbook_pageEmpty }
-    }
-
-    private static func fill26(_ index: inout [String: Lookup]) {
         index["native.handbook.pageFailed"] = { text, _ in text.native_handbook_pageFailed }
         index["native.memory.title"] = { text, _ in text.native_memory_title }
         index["native.memory.graph"] = { text, _ in text.native_memory_graph }

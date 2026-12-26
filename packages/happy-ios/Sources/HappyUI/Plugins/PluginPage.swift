@@ -56,7 +56,7 @@ final class PluginHeaderView: UIView {
 /// one main button (Install, Open, Configure) and a note; "One step left"
 /// while it needs setting up; every installation, the team's then
 /// people's own (`PluginInstallationsView`); its facts; its phone previews; what agents
-/// can do with it; about; information. Setting it up is a sheet
+/// can do with it; the policies of its installations; about; information. Setting it up is a sheet
 /// (`PluginConfigureViewController`). Removing an installation, signing it
 /// out, installing again or uninstalling a feature sit under "…".
 final class PluginViewController: UIViewController, AnalyticsPlaced {
@@ -96,10 +96,11 @@ final class PluginViewController: UIViewController, AnalyticsPlaced {
     private let facts = PluginFactsView()
     private let previews = PluginPreviewStripView()
     private let groups = PluginToolGroupsView()
+    private let policies = PluginLinksView()
     private let about = UILabel.store(StoreFonts.body, Palette.text, lines: 0)
     private let info = PluginInfoView()
     private let message = UILabel.store(StoreFonts.rowTagline, Palette.settingsSecondary, lines: 0)
-    private lazy var titles: [Section: UILabel] = ([.installed: Strings.Plugins.installed, .previews: Strings.Plugins.preview, .groups: Strings.Plugins.whatAgentsCanDo,
+    private lazy var titles: [Section: UILabel] = ([.installed: Strings.Plugins.installed, .previews: Strings.Plugins.preview, .groups: Strings.Plugins.whatAgentsCanDo, .policies: Strings.Policies.title,
                                                      .about: Strings.Plugins.about, .info: Strings.Plugins.information] as [Section: String]).mapValues { text in
         let label = UILabel.store(StoreFonts.sectionTitle, Palette.text)
         label.text = text
@@ -107,7 +108,7 @@ final class PluginViewController: UIViewController, AnalyticsPlaced {
         return label
     }
 
-    enum Section: Hashable { case header, banner, installed, facts, previews, groups, about, info, message }
+    enum Section: Hashable { case header, banner, installed, facts, previews, groups, policies, about, info, message }
     /// The sections shown, in order.
     private(set) var sections: [Section] = []
 
@@ -115,6 +116,8 @@ final class PluginViewController: UIViewController, AnalyticsPlaced {
     var shownAction: PluginStoreAction? { sections.contains(.header) ? header.button.action : nil }
     /// The installations as shown, each group's heading with its names: for the tests.
     var shownInstallations: [(heading: String, names: [String], details: [String])] { sections.contains(.installed) ? installed.shown : [] }
+    /// The policies' rows as shown, one an installation: for the tests.
+    var shownPolicyLinks: [PluginLinksView.Item] { sections.contains(.policies) ? policies.items : [] }
     /// The "…" menu's items as shown: for the tests.
     var shownMoreItems: [String] { header.more.menu?.children.compactMap { ($0 as? UIAction)?.title ?? ($0 as? UIMenu)?.title } ?? [] }
 
@@ -137,7 +140,7 @@ final class PluginViewController: UIViewController, AnalyticsPlaced {
         message.textAlignment = .center
         message.isUserInteractionEnabled = true
         message.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(retry)))
-        for view in ([header, banner, installed, facts, previews, groups, about, info, message] as [UIView]) + Array(titles.values) { scroll.addSubview(view) }
+        for view in ([header, banner, installed, facts, previews, groups, policies, about, info, message] as [UIView]) + Array(titles.values) { scroll.addSubview(view) }
         header.button.tapped = { [weak self] in self?.mainAction() }
         groups.resized = { [weak self] in
             UIView.animate(withDuration: 0.25) {
@@ -249,6 +252,11 @@ final class PluginViewController: UIViewController, AnalyticsPlaced {
             groups.show(toolGroups)
             shown.append(.groups)
         }
+        let links = policyLinks(plugin, installations)
+        if !links.isEmpty {
+            policies.show(links)
+            shown.append(.policies)
+        }
         let aboutText = plugin.store?.about ?? plugin.description
         if !aboutText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             about.attributedText = PluginMarkdown.attributed(aboutText)
@@ -265,6 +273,19 @@ final class PluginViewController: UIViewController, AnalyticsPlaced {
         info.show(items)
         shown.append(.info)
         show(shown)
+    }
+
+    /// What opens the policies that apply to an installation: one row, or
+    /// one for each installation by its name.
+    private func policyLinks(_ plugin: Plugin, _ installations: [PluginInstallation]) -> [PluginLinksView.Item] {
+        guard plugin.kind == .integration else { return [] }
+        return installations.map { installation in
+            PluginLinksView.Item(id: installation.id, title: installations.count == 1 ? Strings.Policies.applying : installation.title) { [weak self] in
+                guard let self else { return }
+                let page = PluginPoliciesViewController(session: session, installationId: installation.id, name: installation.title)
+                navigationController?.pushViewController(page, animated: true)
+            }
+        }
     }
 
     /// Every installation the person knows of: the team's, then a group for
@@ -326,7 +347,7 @@ final class PluginViewController: UIViewController, AnalyticsPlaced {
 
     private func show(_ shown: [Section]) {
         sections = shown
-        for (section, view) in [(Section.header, header), (.banner, banner), (.installed, installed), (.facts, facts), (.previews, previews), (.groups, groups),
+        for (section, view) in [(Section.header, header), (.banner, banner), (.installed, installed), (.facts, facts), (.previews, previews), (.groups, groups), (.policies, policies),
                                 (.about, about), (.info, info), (.message, message)] as [(Section, UIView)] {
             view.isHidden = !shown.contains(section)
         }
@@ -347,6 +368,7 @@ final class PluginViewController: UIViewController, AnalyticsPlaced {
             case .facts: facts.layout(width: width).height
             case .previews: previews.layout(width: width).height
             case .groups: groups.layout(width: width).card.height
+            case .policies: policies.layout(width: width).height
             case .about: Measurable.label(about).height(fitting: inner)
             case .info: info.layout(width: width).size.height
             case .message: Measurable.label(message).height(fitting: inner)
@@ -365,6 +387,7 @@ final class PluginViewController: UIViewController, AnalyticsPlaced {
             case .facts: facts
             case .previews: previews
             case .groups: groups
+            case .policies: policies
             case .about: about
             case .info: info
             case .message: message

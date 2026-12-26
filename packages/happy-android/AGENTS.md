@@ -1097,7 +1097,7 @@ messages, then `/v0/bootstrap/desktop`; the conversation adopts that chat read
 once. Saved navigation supplies the chat ID before foreground startup. A
 late navigation starts the chat immediately without cancelling the home read.
 Only `Verified` starts outbox replay, Feed, the session-owned artifact catalog,
-git watches, and open document work. Pictures use file clients. Bootstrap
+git watches, and open document work. Pictures use file clients (Happy Cloud: its shared connection). Bootstrap
 `health` is shared by capability readers; missing health disables capabilities.
 Bootstrap `config.node` updates identity when present. Neither needs a separate
 startup health/config request. People come only from bootstrap teammates (or
@@ -2700,7 +2700,7 @@ change its wire behaviour on Android alone.
   stacked in order. A malformed or blank-labelled settings link, and a
   malformed button, are their label as inert text. Pages open as iOS maps them:
   general → Settings, account → Profile, sharing, voice, servers → Happy Cloud's
-  servers (Settings elsewhere), members → Members and teams → Teams on Happy Cloud; every other
+  servers (Settings elsewhere), members → Members, teams → Teams and policy → Policies on Happy Cloud; every other
   page opens `https://<name>.HAPPY_CLOUD_WEB/settings/<page>` (a plain path, never `#/`) in a Custom Tab
   on a Happy Cloud server and is inert anywhere else. A conversation's rows
   are parsed for their connection (`AgentSession.settingsPages`, through
@@ -3503,6 +3503,21 @@ row and column. The picture dissolves in over it in 0.2 s
 (`HappyImageLoader.FADE_MS`, iOS `ImageFade`). One from the memory cache,
 or any under Reduce Motion, replaces it at once.
 
+**The order pictures are read in** (`media/PictureQueue`, iOS's): a
+connection's avatars, icons, stickers, document and chat pictures wait in one
+queue, `AgentSession.pictureQueue`. Six are read at once, at most two of them
+for pictures not on screen, and on Happy Cloud, whose reads share one HTTP/2
+connection, 16 and six (`PictureQueue.reading`, as iOS measured); the visible go first, then in the order asked, by
+where each is when a place frees. One read is shared per picture, a waiting one
+nobody wants is dropped, and one under way that nobody wants gives its place
+only to a visible one. What is kept in memory or on disk never waits. A
+composable that reads one makes a `rememberPicturePlace()`, reads inside
+`withContext(place)` and wears `Modifier.picturePlace(place)` until the bytes
+are here; a read with no place counts as visible. A chat's kept picture waits
+there a piece at a time (`KeptMedia`), its automatic download last. Recordings
+stay out of it, a plugin guide's too (`AgentPictures.file`), as do Feed and
+artifact covers, which have `FeedCovers`' own three at a time.
+
 ### Avatars
 
 Anything without a picture wears happy-ios's shader placeholder
@@ -3869,19 +3884,19 @@ is `packages/happy-ios`. The wire keeps its own names
   this pool; HTTPS still closes every answer. Each request says its `RequestCategory`, which
   picks its client in the connection's `TailcatClients` (iOS's, same names):
   one shared main client for `Realtime` (the event stream) and `Query`
-  (the default), and up to three for `File` (pictures and avatars, attachments, messages with
-  images, tool-call media, artifact files, and the in-app browser's
-  sockets). Each client is made on first use with a node key of its own,
+  (the default), and up to three for `File` (uploads, messages with
+  images, recordings, artifact files, and the in-app browser's
+  sockets) and `Picture` (avatars, icons, chats' pictures, previews). Each client is made on first use with a node key of its own,
   fresh on every connect: the agent and the DERP relay tell clients apart by
   node key, and a relay keeps one connection per key. A file goes to the
   file client with the fewest requests in flight; another is made only while
   every one is busy. A query has 35 s, a file 15 min (any one read or write
-  still 35 s). A failure resets only the client it happened on, so a broken
+  still 35 s), a picture 5 min and given up on after 30 s with nothing. A failure resets only the client it happened on, so a broken
   file client never drops the event stream; a stack out of connections
   (`RESOURCE_LIMIT`) is busy, not gone, and is kept. A new call site that
-  moves bytes passes `RequestCategory.File` (`TailcatClientsTest` pins the
+  moves bytes passes `RequestCategory.File`, or `Picture` where it reads one to draw (`TailcatClientsTest` pins the
   existing ones). `HttpsTransport` gives each Happy Cloud team account its own
-  `CloudHttp` pool. The event stream, ordinary `/v0/` query GETs and text
+  `CloudHttp` pool. The event stream, ordinary `/v0/` query GETs, picture GETs and text
   sends with stable IDs share HTTP/2 with HTTP/1.1 fallback. Redirects,
   cookies, caches and automatic send retries are disabled. The outbox owns
   retries. A fresh probe retires the old pool without killing active calls.
@@ -4937,7 +4952,7 @@ Surface's bar (vault, chat, todo list, document, calendar: `LocalPageShare` read
 `PlaceScaffold` and `StackHeader`), a vault entry's menu (`surfaces/<vault>/files/<path>`),
 a workspace file's bar, every message's hold in conversations and channels (a picture's,
 video's or file's link is its message's), Spaces and automata as before, and the settings pages
-with a link (general, account, sharing, voice, members, instructions, computes, secrets,
+with a link (general, account, sharing, voice, members, instructions, computes, secrets, policy,
 providers; `SettingsPageShare`). Screens the link grammar has no URL for (home's tabs: inbox,
 feed, automations, widgets, pipelines, plugins, handbook, memory) have no Share.
 
@@ -5196,6 +5211,15 @@ words are `strings_plugins.xml` in every locale.
   Open goes to setup for a manager, else to the installation's page
   (`PluginInstallationScreen`: sign-ins, disconnect, remove).
   Store words are `strings_plugins.xml`, every locale.
+- **Policies:** each installation the reader may see has a Policies row
+  after what agents can do (`PoliciesItem`), and on its own page after the
+  sign-ins, on a Happy Cloud server only: policies never come before the
+  tools (Steve). See "Policies" below. A feature plugin has none.
+- **Plugins made on the server** (`customPlugins`, `CustomPlugin`) are listed
+  under Made by your team, after the catalog's. There is nothing to install:
+  the page says what one is, whose, and opens the policies on its
+  `installationId`. Its ID may be a catalog plugin's, so its page key is
+  `custom:<installationId>`.
 - **Feature plugins** (happy-cluster API.md, "Feature plugins"): a catalog
   entry of `kind: "feature"` (`Plugin.feature`) is one of the app's own
   features, the person's own in every team. Anyone may install it (no
@@ -5210,6 +5234,43 @@ words are `strings_plugins.xml` in every locale.
   mockups' plugins, every picture drawn) (`--ez plugins.member true` for a
   member). `StoreShots` writes the store's screenshots when
   `HAPPY_SHOTS_DIR` is set.
+
+### Policies
+
+A Happy Cloud server's policies (happy-cluster API.md, "Policies"), to read
+and look into, never to change here. `policies/Policies.kt` is the wire,
+`ui/policies/` the pages, `strings_policies.xml` the words. (`PolicyDocuments`
+is something else: the instructions and the security policy's text.)
+
+- **A policy is a category, a description and an opaque `document`.** Only
+  the server knows what the JSON means. Never model, filter, evaluate or
+  reorder it here: a server gets new kinds of policy without a new app.
+  `PoliciesTest` holds an unknown document to the character. The Deny and Off
+  marks are the `mode` and `enabled` beside it. Category names and order come
+  from `/v0/policies/schema`; one it doesn't name shows by its ID, last.
+- **Descriptions first, JSON when asked:** a policy's page has Show JSON,
+  closed each time it opens; no list ever shows it.
+- **Pages:** Settings › Policies (the Server group, after Teams;
+  `happy://settings/policy`), one policy's, a plugin installation's (its
+  tools, searched, then what applies; what applies alone where there are no
+  tools to list) and a tool's (the server's `outcomes`,
+  then the policies). What applies and what happens is only ever the answer
+  of `GET /v0/policies/applicable`, and isn't kept on the phone.
+- **Reading** is `rememberLive` over `KnowledgeSource`: again on
+  `policies.changed` and each connect, so there is no refresh button.
+  A plugin that can't list its tools (`502 provider_unavailable`) isn't a
+  missing tool: the page says so and asks again every 15 seconds
+  (`rememberLive`'s `passing`).
+- **The server's words as sent:** outcome labels and messages, a denied one
+  with no `policyIds` included, and why a policy is ignored (two lines in the
+  list, whole on its page; open one from the list, as the server answers 404
+  for its ID). "Allowed" is about policies only, never that a plugin works.
+- **Older servers:** no `example` in the schema's kinds means no documents and
+  no `applicable`. There is then no Show JSON and no tool check, and an
+  installation's policies are the server's `?kind=plugin&id=` listing.
+- `PolicyScreensTest` pins the pages over `PolicyServer` and a real server's
+  answers (`SampleServer`, `test/resources/policies`), and writes their
+  pictures with `HAPPY_SHOTS_DIR`.
 
 ### Bots on Happy Cloud
 

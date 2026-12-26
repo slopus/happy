@@ -228,6 +228,10 @@ targets:
       - path: Tests/HappyCoreTests/Fixtures/GenUI
         type: folder
         buildPhase: resources
+      # Policies as a real server answers them.
+      - path: Tests/HappyCoreTests/Fixtures/Policies
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: HappyUIKitTestHost
       - package: HappyIOS

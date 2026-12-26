@@ -30,6 +30,8 @@ enum SettingsLinks {
             controller.navigationController?.pushViewController(MembersViewController(session: session), animated: true)
         case .teams:
             controller.navigationController?.pushViewController(TeamsViewController(session: session), animated: true)
+        case .policies:
+            controller.navigationController?.pushViewController(PoliciesViewController(session: session), animated: true)
         case .web(let url):
             // In Safari over the app, never the system's open: the app claims
             // its servers' addresses, so that would come straight back here.

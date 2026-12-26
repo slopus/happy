@@ -4563,6 +4563,42 @@ extension SimplifiedChineseText {
     public var native_plugins_status_failed: String { "无法安装" }
     public var native_plugins_status_notConfigured: String { "需要设置" }
     public var native_plugins_status_methodUnavailable: String { "需要重新设置" }
+    public var native_policies_title: String { "策略" }
+    public var native_policies_loading: String { "正在加载策略…" }
+    public var native_policies_empty: String { "还没有策略" }
+    public var native_policies_failed: String { "无法加载策略" }
+    public var native_policies_forbidden: String { "你没有查看策略的权限" }
+    public var native_policies_unavailable: String { "此服务器没有策略" }
+    public var native_policies_hidden: String { "你无法查看此内容" }
+    public var native_policies_gone: String { "此策略已删除" }
+    public var native_policies_policy: String { "策略" }
+    public var native_policies_allow: String { "允许" }
+    public var native_policies_deny: String { "拒绝" }
+    public var native_policies_onUse: String { "使用时决定" }
+    public var native_policies_allowed: String { "允许" }
+    public var native_policies_denied: String { "拒绝" }
+    public var native_policies_off: String { "已关闭" }
+    public var native_policies_on: String { "已开启" }
+    public var native_policies_notYou: String { "不适用于你的智能体" }
+    public var native_policies_ignored: String { "服务器已忽略" }
+    public var native_policies_ignoredWhy: String { "忽略原因" }
+    public var native_policies_category: String { "类别" }
+    public var native_policies_state: String { "状态" }
+    public var native_policies_changed: String { "上次更改" }
+    public func native_policies_agentFor(name: String) -> String {
+        "\(name) 的智能体"
+    }
+    public var native_policies_anAgent: String { "智能体" }
+    public var native_policies_showJSON: String { "显示 JSON" }
+    public var native_policies_hideJSON: String { "隐藏 JSON" }
+    public var native_policies_copyJSON: String { "拷贝 JSON" }
+    public var native_policies_applying: String { "适用的策略" }
+    public var native_policies_noneApply: String { "没有适用的策略" }
+    public var native_policies_outcomes: String { "根据策略" }
+    public var native_policies_toolsUnavailable: String { "目前无法列出此插件的工具" }
+    public var native_policies_tools: String { "工具" }
+    public var native_policies_searchTools: String { "搜索工具" }
+    public var native_policies_noTools: String { "没有匹配的工具" }
     public var native_policyDocuments_title: String { "说明" }
     public var native_policyDocuments_title_2: String { "安全政策" }
     public var native_policyDocuments_about: String { "此服务器上的每个智能体都会遵循这些说明 (AGENTS.md)。" }

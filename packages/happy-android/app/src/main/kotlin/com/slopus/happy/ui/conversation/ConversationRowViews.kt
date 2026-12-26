@@ -90,6 +90,7 @@ import com.slopus.happy.conversation.ServiceSaid
 import com.slopus.happy.conversation.ConfigurationChange
 import com.slopus.happy.conversation.HappyAgentPermission
 import com.slopus.happy.conversation.ToolUse
+import com.slopus.happy.media.PicturePlace
 import com.slopus.happy.ui.chat.BubblePalette
 import com.slopus.happy.ui.chat.LocalLinkGround
 import com.slopus.happy.ui.chat.MessageCallbacks
@@ -108,6 +109,7 @@ import com.slopus.happy.ui.chat.peerBubblePalette
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.onSeen
+import com.slopus.happy.ui.components.picturePlace
 import com.slopus.happy.ui.components.rememberThumbHash
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
@@ -926,9 +928,10 @@ private fun MediaTiles(row: ConversationRow.Media, actions: ConversationRowActio
     ) {
         if (visual.isNotEmpty()) {
             // A kept picture read again once its download completes.
+            val places = remember(visual.map { it.key }) { visual.associate { it.key to PicturePlace() } }
             val loads = visual.map { ref ->
                 key(ref.key) {
-                    if (ref.item.kind == "video") null else rememberMediaBytes(ref, actions.loadMedia, here = actions.kept?.phase(ref)?.isComplete == true)
+                    if (ref.item.kind == "video") null else rememberMediaBytes(ref, actions.loadMedia, places.getValue(ref.key), here = actions.kept?.phase(ref)?.isComplete == true)
                 }
             }
             val posters = visual.map { ref -> key(ref.key) { if (ref.item.kind == "video") rememberVideoPoster(ref, actions.loadVideo) else null } }
@@ -944,7 +947,7 @@ private fun MediaTiles(row: ConversationRow.Media, actions: ConversationRowActio
                 columns = row.columns,
                 limits = MediaFlow.tool,
                 modifier = Modifier.padding(horizontal = ConversationRowSpec.marginHorizontal),
-            ) { index -> PresentedTile(visual[index], loads[index], posters[index], actions) }
+            ) { index -> PresentedTile(visual[index], loads[index], posters[index], actions, place = places.getValue(visual[index].key)) }
         }
         other.forEach { ref -> PresentedFile(ref, actions) }
     }
@@ -964,9 +967,10 @@ private fun AttachedFiles(files: List<MediaRef>, actions: ConversationRowActions
         if (visual.isNotEmpty()) {
             val shown = visual.take(MediaFlow.messageShown(visual.size))
             val more = MediaFlow.messageMore(visual.size)
+            val places = remember(shown.map { it.key }) { shown.associate { it.key to PicturePlace() } }
             val loads = shown.map { ref ->
                 key(ref.key) {
-                    if (ref.item.kind == "video") null else rememberMediaBytes(ref, actions.loadMedia, here = actions.kept?.phase(ref)?.isComplete == true)
+                    if (ref.item.kind == "video") null else rememberMediaBytes(ref, actions.loadMedia, places.getValue(ref.key), here = actions.kept?.phase(ref)?.isComplete == true)
                 }
             }
             val posters = shown.map { ref -> key(ref.key) { if (ref.item.kind == "video") rememberVideoPoster(ref, actions.loadVideo) else null } }
@@ -976,7 +980,7 @@ private fun AttachedFiles(files: List<MediaRef>, actions: ConversationRowActions
                 alignEnd = alignEnd,
                 measure = MediaFlow::messageMeasure,
                 modifier = Modifier.testTag(ConversationRowTags.PICTURE),
-            ) { index -> PresentedTile(shown[index], loads[index], posters[index], actions, more = if (index == shown.lastIndex) more else 0) }
+            ) { index -> PresentedTile(shown[index], loads[index], posters[index], actions, place = places.getValue(shown[index].key), more = if (index == shown.lastIndex) more else 0) }
         }
         other.forEach { ref -> PresentedFile(ref, actions, bare = bareFiles) }
     }
@@ -1044,6 +1048,8 @@ internal fun PresentedTile(
     label: String? = null,
     /** Pictures past this one that its row doesn't show ("+N"). */
     more: Int = 0,
+    /** Kept while its bytes are read: where it is says how soon. */
+    place: PicturePlace? = null,
 ) {
     val key = ConversationViewing.presentedKey(ref)
     val thumbhash = rememberThumbHash(ref.item.thumbhash)
@@ -1090,7 +1096,7 @@ internal fun PresentedTile(
                 placeholder = thumbhash,
                 crop = crop,
                 more = more,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().then(if (place != null && load == null) Modifier.picturePlace(place) else Modifier),
                 onLongClick = actions.exports?.let { { menu.open = true } },
             )
             TileExportMenu(menu, actions.exports, key, com.slopus.happy.conversation.MediaExportAction.offered(ref.item.mimeType))
@@ -1119,12 +1125,12 @@ internal class MediaBytes(val bytes: ByteArray, val size: MediaFlow.Image)
 
 /** A presented picture's bytes, read once per item while it is shown; null until they come. */
 @Composable
-internal fun rememberMediaBytes(ref: MediaRef, load: suspend (MediaRef) -> ByteArray, here: Boolean = false): Result<MediaBytes>? {
+internal fun rememberMediaBytes(ref: MediaRef, load: suspend (MediaRef) -> ByteArray, place: PicturePlace, here: Boolean = false): Result<MediaBytes>? {
     val bytes by produceState<Result<MediaBytes>?>(null, ref.key, here) {
         // What was read stays while it is read again.
         if (here && value?.isSuccess == true) return@produceState
         value = try {
-            val bytes = load(ref)
+            val bytes = withContext(place) { load(ref) }
             Result.success(MediaBytes(bytes, withContext(Dispatchers.Default) { pictureSize(bytes) }))
         } catch (e: CancellationException) {
             throw e

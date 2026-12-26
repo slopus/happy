@@ -4563,6 +4563,42 @@ extension ItalianText {
     public var native_plugins_status_failed: String { "Installazione non riuscita" }
     public var native_plugins_status_notConfigured: String { "Da configurare" }
     public var native_plugins_status_methodUnavailable: String { "Da configurare di nuovo" }
+    public var native_policies_title: String { "Criteri" }
+    public var native_policies_loading: String { "Caricamento dei criteri…" }
+    public var native_policies_empty: String { "Ancora nessun criterio" }
+    public var native_policies_failed: String { "Impossibile caricare i criteri" }
+    public var native_policies_forbidden: String { "Non hai il permesso di vedere i criteri" }
+    public var native_policies_unavailable: String { "Questo server non ha criteri" }
+    public var native_policies_hidden: String { "Non è disponibile per te" }
+    public var native_policies_gone: String { "Questo criterio è stato eliminato" }
+    public var native_policies_policy: String { "Criterio" }
+    public var native_policies_allow: String { "Consente" }
+    public var native_policies_deny: String { "Nega" }
+    public var native_policies_onUse: String { "Deciso all’uso" }
+    public var native_policies_allowed: String { "Consentito" }
+    public var native_policies_denied: String { "Negato" }
+    public var native_policies_off: String { "Disattivato" }
+    public var native_policies_on: String { "Attivo" }
+    public var native_policies_notYou: String { "Non per i tuoi agenti" }
+    public var native_policies_ignored: String { "Ignorati dal server" }
+    public var native_policies_ignoredWhy: String { "Perché è ignorato" }
+    public var native_policies_category: String { "Categoria" }
+    public var native_policies_state: String { "Stato" }
+    public var native_policies_changed: String { "Ultima modifica" }
+    public func native_policies_agentFor(name: String) -> String {
+        "Un agente per conto di \(name)"
+    }
+    public var native_policies_anAgent: String { "Un agente" }
+    public var native_policies_showJSON: String { "Mostra JSON" }
+    public var native_policies_hideJSON: String { "Nascondi JSON" }
+    public var native_policies_copyJSON: String { "Copia JSON" }
+    public var native_policies_applying: String { "Criteri applicati" }
+    public var native_policies_noneApply: String { "Nessun criterio applicato" }
+    public var native_policies_outcomes: String { "In base ai criteri" }
+    public var native_policies_toolsUnavailable: String { "Al momento non è possibile elencare gli strumenti di questo plugin" }
+    public var native_policies_tools: String { "Strumenti" }
+    public var native_policies_searchTools: String { "Cerca strumenti" }
+    public var native_policies_noTools: String { "Nessuno strumento corrisponde" }
     public var native_policyDocuments_title: String { "Istruzioni" }
     public var native_policyDocuments_title_2: String { "Policy di sicurezza" }
     public var native_policyDocuments_about: String { "Ogni agente su questo server segue queste istruzioni (AGENTS.md)." }

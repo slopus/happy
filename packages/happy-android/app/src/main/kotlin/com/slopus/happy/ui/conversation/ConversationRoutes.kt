@@ -58,7 +58,6 @@ import com.slopus.happy.agent.TaskAccess
 import com.slopus.happy.agent.string
 import com.slopus.happy.agent.botName
 import com.slopus.happy.chat.obj
-import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.conversation.AgentRequest
 import com.slopus.happy.conversation.Conversation
 import com.slopus.happy.conversation.ConversationApi
@@ -918,7 +917,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                             "GET",
                             ConversationApi.mediaPath(conversation.agentId, ref),
                             headers = mapOf("Range" to "bytes=${range.first}-${range.last}"),
-                            category = RequestCategory.File,
+                            category = ref.category,
                         )
                     },
                     kept = kept,
@@ -1004,7 +1003,7 @@ private fun rememberForwarding(session: AgentSession, messaging: com.slopus.happ
     val picture = com.slopus.happy.ui.messaging.barFile(forward.message)
     val media = remember(session, forward.source) {
         messaging.files?.let { files ->
-            com.slopus.happy.ui.messaging.MessagingMediaAccess(forward.message.channelId, session.connectionId) { digest, variant, range -> session.forwardedFile(files, forward.source, digest, variant, range) }
+            com.slopus.happy.ui.messaging.MessagingMediaAccess(forward.message.channelId, session.connectionId, session.pictureQueue) { digest, variant, range -> session.forwardedFile(files, forward.source, digest, variant, range) }
         }
     }
     return AttachedShown(
@@ -1081,11 +1080,12 @@ internal fun rememberKeptMedia(graph: AppGraph, session: AgentSession, agentId: 
                         "GET",
                         ConversationApi.mediaPath(agentId, ref),
                         headers = if (ref.imageBlob != null) emptyMap() else mapOf("Range" to MediaPiece.header(span)),
-                        category = RequestCategory.File,
+                        category = ref.category,
                     )
                 },
                 rules = graph.mediaAutoDownload.rules,
                 scope = scope,
+                queue = session.pictureQueue,
             )
         }
     }

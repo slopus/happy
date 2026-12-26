@@ -9,6 +9,7 @@ import com.slopus.happy.chat.markdown.parseMessageMarkdown
 import com.slopus.happy.chat.num
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
+import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.pipelines.PipelineRunNotice
 import com.slopus.happy.references.HappyReferences
 import com.slopus.happy.references.References
@@ -45,6 +46,9 @@ data class MediaRef(
     val agentId: String? = null,
 ) {
     @Immutable data class ChannelFile(val channelId: String, val digest: String)
+
+    /** What reading it is: a picture goes with the others ([com.slopus.happy.media.PictureQueue]); a recording or another file is a file. */
+    val category: RequestCategory get() = if (imageBlob != null || item.kind == "image") RequestCategory.Picture else RequestCategory.File
 
     val key: String get() {
         val key = if (imageBlob != null) "image/$toolCallId/$index/$imageBlob" else "$toolCallId/$index"

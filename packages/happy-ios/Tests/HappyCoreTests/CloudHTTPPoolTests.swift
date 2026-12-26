@@ -92,6 +92,27 @@ final class CloudHTTPPoolTests: XCTestCase {
         }
     }
 
+    /// Avatars, icons and chat pictures share the account's connection;
+    /// uploads and other files keep their own.
+    func testPicturesArePooledAndFilesAreNot() async throws {
+        let path = "/v0/bots/one/avatar?size=128"
+        XCTAssertTrue(CloudHTTPPool.eligible(method: "GET", path: path, category: .picture, body: nil, progress: false))
+        XCTAssertFalse(CloudHTTPPool.eligible(method: "GET", path: path, category: .file, body: nil, progress: false))
+        XCTAssertFalse(CloudHTTPPool.eligible(method: "POST", path: "/v0/agents/one/send", category: .picture, body: Data(), progress: false))
+        let transport = try makeTransport()
+        let timings = Timings()
+        let client = AgentClient(transport: transport, token: "fake")
+        try await HTTPTransportTiming.$observe.withValue({ timings.append($0) }) {
+            let data = try await client.image(path)
+            XCTAssertFalse(data.isEmpty)
+            let ranged = try await transport.request("/v0/agents/a/attachments/b", credential: "fake", headers: ["Range": "bytes=0-9"], category: .picture)
+            XCTAssertEqual(ranged.status, 200)
+        }
+        // Only the pool reports timings.
+        XCTAssertEqual(timings.all.map(\.status), [200, 200])
+        await transport.close()
+    }
+
     #if !canImport(FoundationNetworking)
     func testHTTP3HintIsScopedToCloudOrigins() throws {
         func hinted(_ text: String) throws -> Bool {

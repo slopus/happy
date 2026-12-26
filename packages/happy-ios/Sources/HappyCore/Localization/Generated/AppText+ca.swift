@@ -4563,6 +4563,42 @@ extension CatalanText {
     public var native_plugins_status_failed: String { "No s’ha pogut instal·lar" }
     public var native_plugins_status_notConfigured: String { "Cal configurar-lo" }
     public var native_plugins_status_methodUnavailable: String { "Cal tornar-lo a configurar" }
+    public var native_policies_title: String { "Polítiques" }
+    public var native_policies_loading: String { "S’estan carregant les polítiques…" }
+    public var native_policies_empty: String { "Encara no hi ha polítiques" }
+    public var native_policies_failed: String { "No s’han pogut carregar les polítiques" }
+    public var native_policies_forbidden: String { "No tens permís per veure les polítiques" }
+    public var native_policies_unavailable: String { "Aquest servidor no té polítiques" }
+    public var native_policies_hidden: String { "Això no està disponible per a tu" }
+    public var native_policies_gone: String { "Aquesta política s’ha suprimit" }
+    public var native_policies_policy: String { "Política" }
+    public var native_policies_allow: String { "Permet" }
+    public var native_policies_deny: String { "Denega" }
+    public var native_policies_onUse: String { "Es decideix en usar-se" }
+    public var native_policies_allowed: String { "Permès" }
+    public var native_policies_denied: String { "Denegat" }
+    public var native_policies_off: String { "Desactivada" }
+    public var native_policies_on: String { "Activada" }
+    public var native_policies_notYou: String { "No és per als teus agents" }
+    public var native_policies_ignored: String { "Ignorades pel servidor" }
+    public var native_policies_ignoredWhy: String { "Per què s’ignora" }
+    public var native_policies_category: String { "Categoria" }
+    public var native_policies_state: String { "Estat" }
+    public var native_policies_changed: String { "Darrer canvi" }
+    public func native_policies_agentFor(name: String) -> String {
+        "Un agent en nom de \(name)"
+    }
+    public var native_policies_anAgent: String { "Un agent" }
+    public var native_policies_showJSON: String { "Mostra el JSON" }
+    public var native_policies_hideJSON: String { "Amaga el JSON" }
+    public var native_policies_copyJSON: String { "Copia el JSON" }
+    public var native_policies_applying: String { "Polítiques que s’apliquen" }
+    public var native_policies_noneApply: String { "No s’aplica cap política" }
+    public var native_policies_outcomes: String { "Segons les polítiques" }
+    public var native_policies_toolsUnavailable: String { "Ara mateix no es poden llistar les eines d’aquest connector" }
+    public var native_policies_tools: String { "Eines" }
+    public var native_policies_searchTools: String { "Cerca eines" }
+    public var native_policies_noTools: String { "Cap eina coincideix" }
     public var native_policyDocuments_title: String { "Instruccions" }
     public var native_policyDocuments_title_2: String { "Política de seguretat" }
     public var native_policyDocuments_about: String { "Tots els agents d’aquest servidor segueixen aquestes instruccions (AGENTS.md)." }

@@ -6128,6 +6128,142 @@
   "native.plugins.status.failed": "Couldn’t install",
   "native.plugins.status.notConfigured": "Needs setup",
   "native.plugins.status.methodUnavailable": "Needs setup again",
+  "native.policies.title": {
+    "t": "Policies",
+    "note": "Page and Settings row name: the server’s access policies, which say what people and agents may do. Not the security policy document."
+  },
+  "native.policies.loading": {
+    "t": "Loading policies…",
+    "note": "Placeholder while the policies load."
+  },
+  "native.policies.empty": {
+    "t": "No policies yet",
+    "note": "When the server has no policies."
+  },
+  "native.policies.failed": {
+    "t": "Couldn’t load policies",
+    "note": "When the policies could not be read."
+  },
+  "native.policies.forbidden": {
+    "t": "You don’t have permission to see policies",
+    "note": "When the person may not see the policies."
+  },
+  "native.policies.unavailable": {
+    "t": "This server has no policies",
+    "note": "When the server is too old to have policies."
+  },
+  "native.policies.hidden": {
+    "t": "This isn’t available to you",
+    "note": "When a plugin or its tool can’t be looked at: it is hidden from the person, or gone."
+  },
+  "native.policies.gone": {
+    "t": "This policy was deleted",
+    "note": "On a policy’s page, when the policy was deleted while it was open."
+  },
+  "native.policies.policy": {
+    "t": "Policy",
+    "note": "Title of one policy’s page."
+  },
+  "native.policies.allow": {
+    "t": "Allow",
+    "note": "Effect of a policy that allows something."
+  },
+  "native.policies.deny": {
+    "t": "Deny",
+    "note": "Small mark on a policy that forbids something."
+  },
+  "native.policies.onUse": {
+    "t": "Decided when used",
+    "note": "When a policy or an outcome isn’t known in advance: the server decides each time the tool is used."
+  },
+  "native.policies.allowed": {
+    "t": "Allowed",
+    "note": "What happens when an agent uses a tool: it may."
+  },
+  "native.policies.denied": {
+    "t": "Denied",
+    "note": "What happens when an agent uses a tool: it may not."
+  },
+  "native.policies.off": {
+    "t": "Off",
+    "note": "Small mark on a policy that is switched off."
+  },
+  "native.policies.on": {
+    "t": "On",
+    "note": "State of a policy that is switched on."
+  },
+  "native.policies.notYou": {
+    "t": "Not for your agents",
+    "note": "Small mark on a policy none of whose rules is for the reader’s own agents."
+  },
+  "native.policies.ignored": {
+    "t": "Ignored by the server",
+    "note": "Section of policies the server can’t read, which decide nothing."
+  },
+  "native.policies.ignoredWhy": {
+    "t": "Why it’s ignored",
+    "note": "Label on a policy’s page over why the server ignores it."
+  },
+  "native.policies.category": {
+    "t": "Category",
+    "note": "Label on a policy’s page over what kind of thing it is about."
+  },
+  "native.policies.state": {
+    "t": "State",
+    "note": "Label on a policy’s page over whether it allows or denies and is on or off."
+  },
+  "native.policies.changed": {
+    "t": "Last changed",
+    "note": "Label on a policy’s page over who changed it last and when."
+  },
+  "native.policies.agentFor": {
+    "t": "An agent for ${name}",
+    "note": "Who changed a policy: an agent, working for the person named."
+  },
+  "native.policies.anAgent": {
+    "t": "An agent",
+    "note": "Who changed a policy: an agent, for no one known."
+  },
+  "native.policies.showJSON": {
+    "t": "Show JSON",
+    "note": "Opens a policy’s technical contents, folded by default."
+  },
+  "native.policies.hideJSON": {
+    "t": "Hide JSON",
+    "note": "Folds a policy’s technical contents again."
+  },
+  "native.policies.copyJSON": {
+    "t": "Copy JSON",
+    "note": "Copies a policy’s technical contents."
+  },
+  "native.policies.applying": {
+    "t": "Policies that apply",
+    "note": "Heading over the policies that apply to a plugin or a tool."
+  },
+  "native.policies.noneApply": {
+    "t": "No policies apply",
+    "note": "In place of the policies that apply, when there are none."
+  },
+  "native.policies.outcomes": {
+    "t": "According to policies",
+    "note": "Heading over whether the policies let the reader’s agents use a tool. Not whether the tool works."
+  },
+  "native.policies.toolsUnavailable": {
+    "t": "This plugin’s tools can’t be listed right now",
+    "note": "When a plugin can’t say its tools for the moment, so one of them can’t be checked. It is tried again by itself."
+  },
+  "native.policies.tools": {
+    "t": "Tools",
+    "note": "Heading over a plugin’s tools, each opening what applies to it."
+  },
+  "native.policies.searchTools": {
+    "t": "Search tools",
+    "note": "Placeholder of the search field over a plugin’s tools."
+  },
+  "native.policies.noTools": {
+    "t": "No tools match",
+    "note": "When a search of a plugin’s tools finds none."
+  },
   "native.policyDocuments.title": "Instructions",
   "native.policyDocuments.title_2": "Security Policy",
   "native.policyDocuments.about": "Every agent on this server follows these instructions (AGENTS.md).",

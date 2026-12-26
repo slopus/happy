@@ -4563,6 +4563,42 @@ extension RussianText {
     public var native_plugins_status_failed: String { "Не удалось установить" }
     public var native_plugins_status_notConfigured: String { "Нужна настройка" }
     public var native_plugins_status_methodUnavailable: String { "Нужна повторная настройка" }
+    public var native_policies_title: String { "Политики" }
+    public var native_policies_loading: String { "Загрузка политик…" }
+    public var native_policies_empty: String { "Политик пока нет" }
+    public var native_policies_failed: String { "Не удалось загрузить политики" }
+    public var native_policies_forbidden: String { "У вас нет разрешения просматривать политики" }
+    public var native_policies_unavailable: String { "На этом сервере нет политик" }
+    public var native_policies_hidden: String { "Вам это недоступно" }
+    public var native_policies_gone: String { "Эта политика удалена" }
+    public var native_policies_policy: String { "Политика" }
+    public var native_policies_allow: String { "Разрешает" }
+    public var native_policies_deny: String { "Запрещает" }
+    public var native_policies_onUse: String { "Решается при использовании" }
+    public var native_policies_allowed: String { "Разрешено" }
+    public var native_policies_denied: String { "Запрещено" }
+    public var native_policies_off: String { "Выключена" }
+    public var native_policies_on: String { "Включена" }
+    public var native_policies_notYou: String { "Не для ваших агентов" }
+    public var native_policies_ignored: String { "Сервер их не учитывает" }
+    public var native_policies_ignoredWhy: String { "Почему не учитывается" }
+    public var native_policies_category: String { "Категория" }
+    public var native_policies_state: String { "Состояние" }
+    public var native_policies_changed: String { "Последнее изменение" }
+    public func native_policies_agentFor(name: String) -> String {
+        "Агент по поручению: \(name)"
+    }
+    public var native_policies_anAgent: String { "Агент" }
+    public var native_policies_showJSON: String { "Показать JSON" }
+    public var native_policies_hideJSON: String { "Скрыть JSON" }
+    public var native_policies_copyJSON: String { "Скопировать JSON" }
+    public var native_policies_applying: String { "Применяемые политики" }
+    public var native_policies_noneApply: String { "Никакие политики не применяются" }
+    public var native_policies_outcomes: String { "Согласно политикам" }
+    public var native_policies_toolsUnavailable: String { "Сейчас не удаётся получить список инструментов этого плагина" }
+    public var native_policies_tools: String { "Инструменты" }
+    public var native_policies_searchTools: String { "Поиск инструментов" }
+    public var native_policies_noTools: String { "Нет подходящих инструментов" }
     public var native_policyDocuments_title: String { "Инструкции" }
     public var native_policyDocuments_title_2: String { "Политика безопасности" }
     public var native_policyDocuments_about: String { "Все агенты на этом сервере следуют этим инструкциям (AGENTS.md)." }

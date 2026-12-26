@@ -110,6 +110,8 @@ import com.slopus.happy.ui.components.profileStartedText
 import com.slopus.happy.ui.components.avatar.PlaceholderAvatar
 import com.slopus.happy.ui.components.barInsetTop
 import com.slopus.happy.ui.components.hairline
+import com.slopus.happy.ui.components.picturePlace
+import com.slopus.happy.ui.components.rememberPicturePlace
 import com.slopus.happy.ui.components.rememberReduceMotion
 import com.slopus.happy.ui.components.rememberThumbHash
 import com.slopus.happy.ui.connection.shownTitle
@@ -125,6 +127,7 @@ import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
+import kotlinx.coroutines.withContext
 
 object AgentPageTags {
     const val SCREEN = "agentPage.screen"
@@ -729,10 +732,11 @@ private fun BoxScope.PresentedCell(ref: MediaRef, key: String, store: Conversati
             // Read again once it is here, where it waited for a tap.
             val kept = store.kept
             val here = kept?.phase(ref)?.isComplete == true
+            val place = rememberPicturePlace()
             val bytes by produceState<ByteArray?>(null, ref.key, here) {
                 if (value != null) return@produceState
                 value = try {
-                    store.bytes(ref)
+                    withContext(place) { store.bytes(ref) }
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -744,7 +748,7 @@ private fun BoxScope.PresentedCell(ref: MediaRef, key: String, store: Conversati
                 contentDescription = null,
                 cacheKey = key,
                 placeholder = rememberThumbHash(item.thumbhash),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().then(if (bytes == null) Modifier.picturePlace(place) else Modifier),
             )
             if (kept != null) DownloadStatus(ref, kept, video = false)
         }

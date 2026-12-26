@@ -153,7 +153,7 @@ object AgentIdentity {
      */
     internal suspend fun avatar(requester: Requester, etag: String?, oauth: Boolean): NodeAvatar {
         val image = try {
-            requester.request("GET", "/v0/node/avatar", etag?.let { mapOf("If-None-Match" to it) } ?: emptyMap(), RequestCategory.File)
+            requester.request("GET", "/v0/node/avatar", etag?.let { mapOf("If-None-Match" to it) } ?: emptyMap(), RequestCategory.Picture)
         } catch (e: CancellationException) {
             throw e
         } catch (e: AgentConnectionException) {

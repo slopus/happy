@@ -200,6 +200,24 @@ data class InstallationGroups(val team: List<PluginInstallation>, val mine: List
 @Immutable
 data class PluginConnection(val id: String, val name: String, val description: String)
 
+/**
+ * A plugin made on the server itself (happy-cluster API.md, "Custom
+ * plugins"), the team's or the reader's [own]: nothing to install or set
+ * up. Its [id] may be a catalog plugin's too, so pages know it by [key].
+ */
+@Immutable
+data class CustomPlugin(
+    val id: String,
+    /** What the policies know it by. */
+    val installationId: String,
+    val name: String,
+    val description: String,
+    val image: PluginImage?,
+    val own: Boolean,
+) {
+    val key: String get() = "custom:$installationId"
+}
+
 /** What the connection offers and has installed, and whether the person may change it. */
 @Immutable
 data class PluginsSnapshot(
@@ -210,7 +228,11 @@ data class PluginsSnapshot(
     val canManage: Boolean,
     /** Who else installed one of their own; empty for a person who doesn't manage plugins. */
     val memberInstallations: List<MemberInstallation> = emptyList(),
+    /** Those made on the server that the person sees, by name. */
+    val custom: List<CustomPlugin> = emptyList(),
 ) {
+    fun custom(key: String): CustomPlugin? = custom.firstOrNull { it.key == key }
+
     fun plugin(key: String): Plugin? = plugins.firstOrNull { it.key == key }
 
     fun installationsOf(key: String): List<PluginInstallation> = installations.filter { it.pluginKey == key }
