@@ -952,7 +952,6 @@
     "other": "${count} ausgewählt"
   },
   "native.attachMenu.preview": "Vorschau",
-  "native.attachMenu.send": "Senden",
   "native.attachMenu.confirmHint": "Fügt sie der Nachricht hinzu",
   "native.attachMenu.cancelSelection": "Auswahl abbrechen?",
   "native.attachMenu.cancelSelectionYes": "Ja",

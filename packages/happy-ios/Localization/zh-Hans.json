@@ -936,7 +936,6 @@
     "other": "已选择 ${count} 项"
   },
   "native.attachMenu.preview": "预览",
-  "native.attachMenu.send": "发送",
   "native.attachMenu.confirmHint": "将它们添加到消息中",
   "native.attachMenu.cancelSelection": "取消选择？",
   "native.attachMenu.cancelSelectionYes": "是",

@@ -2,24 +2,20 @@
 import HappyCore
 import HappyLayout
 import ImageIO
-import PhotosUI
 import UIKit
-import UniformTypeIdentifiers
 
-/// The system's photo picker for an avatar, wherever one is set (a
-/// profile, a bot, a task, Space, channel or artifact, a new server): one
-/// image, decoded off the main thread, then the crop held square
+/// The app's photo picker (`LibraryPicker`) for an avatar, wherever one is
+/// set (a profile, a bot, a task, Space, channel or artifact, a new
+/// server): one photo, decoded off the main thread, then the crop held square
 /// (`PhotoCropViewController`) for the person to choose its square; what
 /// they chose, at most `maxSide` pixels, is handed to `picked`. A picture
 /// already square skips the crop. Cancelling the crop sets nothing.
-final class ProfilePhotoPicker: NSObject, PHPickerViewControllerDelegate {
+@MainActor
+final class ProfilePhotoPicker {
     private let picked: (UIImage) -> Void
     private let maxSide: CGFloat
     /// What the picker was opened from, where the crop opens after it.
     private weak var controller: UIViewController?
-    /// The picker is still going away: a picture read by then waits for it.
-    private var closing = false
-    private var pending: UIImage?
 
     /// A task's, Space's, channel's or artifact's picture goes up at up to
     /// 1024 pixels; a person's or a bot's at `ProfilePhotoCrop.maxSide`.
@@ -33,39 +29,21 @@ final class ProfilePhotoPicker: NSObject, PHPickerViewControllerDelegate {
     func present(from controller: UIViewController) {
         guard controller.presentedViewController == nil else { return }
         self.controller = controller
-        pending = nil
-        var configuration = PHPickerConfiguration()
-        configuration.filter = .images
-        configuration.selectionLimit = 1
-        configuration.preferredAssetRepresentationMode = .current
-        let picker = PHPickerViewController(configuration: configuration)
-        picker.delegate = self
-        controller.present(picker, animated: true)
-    }
-
-    nonisolated func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
-        let item = results.first.map { PickedPhoto(provider: $0.itemProvider) }
-        MainActor.assumeIsolated {
-            closing = true
-            picker.dismiss(animated: true) { [weak self] in self?.closed() }
-            guard let item else { return }
+        LibraryPicker.present(from: controller, options: .init(limit: 1, videos: false)) { [weak self] choices in
+            guard let choice = choices.first else { return }
             Task { [weak self] in
-                guard let image = await Self.load(item) else { return }
-                self?.loaded(image)
+                guard let pick = await choice(), case .image(let data, _) = pick.media, let image = await Self.decode(data) else {
+                    self?.unreadable()
+                    return
+                }
+                self?.crop(image)
             }
         }
     }
 
-    private func closed() {
-        closing = false
-        if let pending {
-            self.pending = nil
-            crop(pending)
-        }
-    }
-
-    private func loaded(_ image: UIImage) {
-        if closing { pending = image } else { crop(image) }
+    private func unreadable() {
+        guard let controller, controller.presentedViewController == nil else { return }
+        Alerts.show(Strings.Common.error, Strings.Library.couldntRead, on: controller)
     }
 
     /// The crop, held square, over what the picker opened from; its square,
@@ -98,21 +76,17 @@ final class ProfilePhotoPicker: NSObject, PHPickerViewControllerDelegate {
         }
     }
 
-    /// The picker's file only lives inside its callback, so it is decoded
-    /// there, upright and at most 2048 pixels, off the main thread.
-    private nonisolated static func load(_ item: PickedPhoto) async -> UIImage? {
-        await withCheckedContinuation { continuation in
-            _ = item.provider.loadFileRepresentation(forTypeIdentifier: UTType.image.identifier) { @Sendable url, _ in
-                guard let url, let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return continuation.resume(returning: nil) }
-                let options: [CFString: Any] = [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true,
-                    kCGImageSourceCreateThumbnailWithTransform: true,
-                    kCGImageSourceThumbnailMaxPixelSize: 2048,
-                ]
-                guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return continuation.resume(returning: nil) }
-                continuation.resume(returning: UIImage(cgImage: image))
-            }
-        }
+    /// The photo upright and at most 2048 pixels, off the main thread.
+    private static func decode(_ data: Data) async -> UIImage? {
+        await Task.detached(priority: .userInitiated) {
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 2048,
+            ]
+            return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map { UIImage(cgImage: $0) }
+        }.value
     }
 
     /// A picture as it is sent: JPEG, made off the main thread. The crop
@@ -124,12 +98,5 @@ final class ProfilePhotoPicker: NSObject, PHPickerViewControllerDelegate {
             return square.jpegData(compressionQuality: 0.85)
         }.value
     }
-}
-
-/// The picker's item. NSItemProvider is safe to hand across threads (its
-/// loads call back on their own queues), but this SDK doesn't mark it
-/// Sendable.
-private struct PickedPhoto: @unchecked Sendable {
-    let provider: NSItemProvider
 }
 #endif

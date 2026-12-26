@@ -131,46 +131,21 @@ final class AttachPreviewLayoutTests: XCTestCase {
     }
 }
 
-/// The preview's foot: Telegram's toolbar and caption panel, and what the
-/// keyboard does to them.
+/// The preview's foot: Back, the tools and the check that attaches.
 final class AttachPreviewFootLayoutTests: XCTestCase {
-    private let phone = CGSize(width: 402, height: 874)
-    private let safe = LayoutInsets(top: 62, bottom: 34)
-
-    func testBackAndToolsShareTheBottomRowAndThePicturesRestWhereTheyAre() {
-        let foot = AttachPreviewFootLayout(size: phone, safeArea: safe, keyboard: 0, inset: 8, cardHeight: 50, tools: 2)
+    func testBackToolsAndTheCheckShareTheBottomRow() {
+        let foot = AttachPreviewFootLayout(size: CGSize(width: 402, height: 874), safeArea: LayoutInsets(top: 62, bottom: 34), tools: 2)
         XCTAssertEqual(foot.bar, CGRect(x: 0, y: 791, width: 402, height: 83))
         XCTAssertEqual(foot.tools, [CGRect(x: 152, y: 793.5, width: 44, height: 44), CGRect(x: 206, y: 793.5, width: 44, height: 44)])
-        XCTAssertEqual(foot.card, CGRect(x: 8, y: 731, width: 386, height: 50))
-        XCTAssertEqual(foot.back, CGRect(x: 26, y: 793.5, width: 44, height: 44))
         XCTAssertEqual(foot.group, CGRect(x: 152, y: 793.5, width: 98, height: 44))
-        XCTAssertEqual(foot.lift, 0)
-        XCTAssertFalse(foot.typing)
+        XCTAssertEqual(foot.back, CGRect(x: 26, y: 793.5, width: 44, height: 44))
+        XCTAssertEqual(foot.attach, CGRect(x: 332, y: 793.5, width: 44, height: 44))
     }
 
-    /// Telegram's `keyboardHeightChanged`: the pictures keep their size and
-    /// go up by half the keyboard; the caption rides 8 over it.
-    func testTypingLiftsThePicturesByHalfTheKeyboard() {
-        let foot = AttachPreviewFootLayout(size: phone, safeArea: safe, keyboard: 336, inset: 8, cardHeight: 50, tools: 2)
-        XCTAssertTrue(foot.typing)
-        XCTAssertEqual(foot.card, CGRect(x: 8, y: 480, width: 386, height: 50))
-        XCTAssertEqual(foot.lift, -168)
-        // The bar stays where it was, under the keyboard.
-        XCTAssertEqual(foot.bar.minY, 791)
-    }
-
-    /// `LegacyMessageInputPanel.maxInputPanelHeight`: what the keyboard
-    /// leaves less 100, never under 60.
-    func testALongCaptionStopsAHundredShortOfWhatTheKeyboardLeaves() {
-        let foot = AttachPreviewFootLayout(size: phone, safeArea: safe, keyboard: 336, inset: 8, cardHeight: 900, tools: 2)
-        XCTAssertEqual(foot.card.height, 874 - 336 - 100)
-        XCTAssertEqual(foot.card.maxY, 874 - 336 - 8)
-        XCTAssertEqual(AttachPreviewFootLayout.captionCap(size: CGSize(width: 874, height: 402), keyboard: 300), 60)
-    }
-
-    func testTurnedTheCaptionKeepsInsideTheSideInsets() {
-        let foot = AttachPreviewFootLayout(size: CGSize(width: 874, height: 402), safeArea: LayoutInsets(left: 62, bottom: 21, right: 62), keyboard: 0, inset: 8, cardHeight: 50, tools: 2)
-        XCTAssertEqual(foot.card, CGRect(x: 70, y: 272, width: 734, height: 50))
+    func testTurnedBackAndTheCheckKeepInsideTheSideInsets() {
+        let foot = AttachPreviewFootLayout(size: CGSize(width: 874, height: 402), safeArea: LayoutInsets(left: 62, bottom: 21, right: 62), tools: 2)
         XCTAssertEqual(foot.bar, CGRect(x: 0, y: 332, width: 874, height: 70))
+        XCTAssertEqual(foot.back.minX, 88)
+        XCTAssertEqual(foot.attach.maxX, 786)
     }
 }

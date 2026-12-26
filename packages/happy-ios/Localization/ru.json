@@ -993,7 +993,6 @@
     "other": "Выбрано: ${count}"
   },
   "native.attachMenu.preview": "Просмотр",
-  "native.attachMenu.send": "Отправить",
   "native.attachMenu.confirmHint": "Добавляет их в сообщение",
   "native.attachMenu.cancelSelection": "Отменить выбор?",
   "native.attachMenu.cancelSelectionYes": "Да",

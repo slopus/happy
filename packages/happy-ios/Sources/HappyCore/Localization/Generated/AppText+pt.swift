@@ -2322,7 +2322,6 @@ extension PortugueseText {
         Plural.portuguese(count, one: "\(TextNumber.format(count, "pt")) selecionado", many: "\(TextNumber.format(count, "pt")) selecionados", other: "\(TextNumber.format(count, "pt")) selecionados")
     }
     public var native_attachMenu_preview: String { "Pré-visualizar" }
-    public var native_attachMenu_send: String { "Enviar" }
     public var native_attachMenu_confirmHint: String { "Adiciona à mensagem" }
     public var native_attachMenu_cancelSelection: String { "Cancelar seleção?" }
     public var native_attachMenu_cancelSelectionYes: String { "Sim" }

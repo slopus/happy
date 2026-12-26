@@ -2322,7 +2322,6 @@ extension SpanishText {
         Plural.spanish(count, one: "\(TextNumber.format(count, "es")) elemento seleccionado", many: "\(TextNumber.format(count, "es")) elementos seleccionados", other: "\(TextNumber.format(count, "es")) elementos seleccionados")
     }
     public var native_attachMenu_preview: String { "Vista previa" }
-    public var native_attachMenu_send: String { "Enviar" }
     public var native_attachMenu_confirmHint: String { "Los añade al mensaje" }
     public var native_attachMenu_cancelSelection: String { "¿Cancelar la selección?" }
     public var native_attachMenu_cancelSelectionYes: String { "Sí" }

@@ -2322,7 +2322,6 @@ extension KoreanText {
         Plural.korean(count, other: "\(TextNumber.format(count, "ko"))개 선택됨")
     }
     public var native_attachMenu_preview: String { "미리 보기" }
-    public var native_attachMenu_send: String { "보내기" }
     public var native_attachMenu_confirmHint: String { "메시지에 추가합니다" }
     public var native_attachMenu_cancelSelection: String { "선택을 취소하시겠습니까?" }
     public var native_attachMenu_cancelSelectionYes: String { "예" }

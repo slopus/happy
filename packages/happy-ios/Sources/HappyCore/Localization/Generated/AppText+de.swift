@@ -2322,7 +2322,6 @@ extension GermanText {
         Plural.german(count, one: "\(TextNumber.format(count, "de")) ausgewählt", other: "\(TextNumber.format(count, "de")) ausgewählt")
     }
     public var native_attachMenu_preview: String { "Vorschau" }
-    public var native_attachMenu_send: String { "Senden" }
     public var native_attachMenu_confirmHint: String { "Fügt sie der Nachricht hinzu" }
     public var native_attachMenu_cancelSelection: String { "Auswahl abbrechen?" }
     public var native_attachMenu_cancelSelectionYes: String { "Ja" }

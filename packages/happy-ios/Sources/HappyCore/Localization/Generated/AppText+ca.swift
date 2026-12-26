@@ -2322,7 +2322,6 @@ extension CatalanText {
         Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) seleccionat", many: "\(TextNumber.format(count, "ca")) seleccionats", other: "\(TextNumber.format(count, "ca")) seleccionats")
     }
     public var native_attachMenu_preview: String { "Previsualització" }
-    public var native_attachMenu_send: String { "Envia" }
     public var native_attachMenu_confirmHint: String { "Els afegeix al missatge" }
     public var native_attachMenu_cancelSelection: String { "Vols cancel·lar la selecció?" }
     public var native_attachMenu_cancelSelectionYes: String { "Sí" }

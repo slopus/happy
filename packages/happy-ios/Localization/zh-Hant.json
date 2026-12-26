@@ -936,7 +936,6 @@
     "other": "已選取 ${count} 項"
   },
   "native.attachMenu.preview": "預覽",
-  "native.attachMenu.send": "傳送",
   "native.attachMenu.confirmHint": "加入訊息",
   "native.attachMenu.cancelSelection": "取消選取？",
   "native.attachMenu.cancelSelectionYes": "是",
