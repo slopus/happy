@@ -213,7 +213,7 @@ class TabFoldersLayoutTest {
             AgentHomeScreen(
                 "Acme", feed, AgentLinkStatus.Connected,
                 AccountMenu(listOf(AccountMenuEntry("cloud", "Acme", agent = true, active = true))),
-                AgentHomeActions({ opened += it }, {}, {}, {}, {}, {}),
+                AgentHomeActions({ opened += it }, {}, {}, {}, {}, {}, messaging = MessagingRowActions({ opened += it }, {}, {}, {}, {}, {}, {}, { _, _ -> })),
                 listState = list,
                 layout = rememberHomeLayout(store, true, list, remember { HomeLayoutBlocks.of(feed) }, folders = true, folderEdit = { folder, row -> editFolder(editing, store, folder, row) }),
             )
