@@ -269,11 +269,11 @@ final class SidebarArrangementStoreTests: XCTestCase {
     }
 
     /// The sidebar with one folder, `x` or as named, wearing `avatar`.
-    private static func pictured(_ revision: Int, _ avatar: JSONValue, id: String = "x") -> JSONValue {
+    private static func pictured(_ revision: Int, _ avatar: JSONValue, id: String = "x", items: [JSONValue] = []) -> JSONValue {
         guard case .object(var fields) = SidebarArrangementTests.sidebar(revision: revision), case .array(var entries) = fields["entries"] else { return .null }
         entries.append(["spaceId": "home", "item": .string("folder:" + id), "widgetId": .null, "orderKey": "0"])
         fields["entries"] = .array(entries)
-        fields["folders"] = .array([.object(["id": .string(id), "name": "Launch", "items": .array([]), "revision": .number(Double(revision)), "avatar": avatar])])
+        fields["folders"] = .array([.object(["id": .string(id), "name": "Launch", "items": .array(items), "revision": .number(Double(revision)), "avatar": avatar])])
         fields["folderId"] = .string(id)
         return .object(fields)
     }
@@ -366,6 +366,33 @@ final class SidebarArrangementStoreTests: XCTestCase {
         guard case .image(let served, "abc")? = await store.current.folders.first?.mark else { return XCTFail("not the server's") }
         await eventually { pictures.paths == [served] }
         XCTAssertEqual(pictures.picture(served, thumbhash: "abc"), jpeg)
+        await store.finish()
+    }
+
+    /// On a cluster, a folder holding a vault under its old name keeps the
+    /// vault under its own, and a photo given offline is still sent after a launch.
+    func testAFolderOfAClustersVaultsTakesAPhotoOffline() async throws {
+        let after = Self.pictured(4, ["kind": "image", "thumbhash": "abc", "source": "user"], items: ["surface:v1"])
+        let server = Server(layout: Self.pictured(3, .null, items: ["surface:v1"])) { _ in after }
+        let keep = Keep(), ids = IDs(), pictures = Pictures(), jpeg = Data([1, 2, 3])
+        func launch() -> SidebarArrangementStore {
+            SidebarArrangementStore(routes: server, keep: keep, pictures: pictures, vaults: true, makeID: { ids.make() }, sleep: { _ in await Task.yield() })
+        }
+        let first = launch()
+        await first.start()
+        await eventually { await first.current.loaded }
+        await first.folderPhoto("x", jpeg: jpeg)
+        await first.finish()
+        let store = launch()
+        await store.start()
+        await eventually { await store.queued.count == 1 }
+        await store.setOnline(true)
+        await eventually { await store.queued.isEmpty }
+        let sent = await server.sent
+        XCTAssertEqual(sent.map(\.jpeg), [jpeg])
+        let folder = await store.current.folders.first
+        XCTAssertEqual(folder?.items, ["vault:v1"])
+        guard case .image(_, "abc")? = folder?.mark else { return XCTFail("not the server's") }
         await store.finish()
     }
 
