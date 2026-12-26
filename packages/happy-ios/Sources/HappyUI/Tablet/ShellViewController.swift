@@ -331,8 +331,10 @@ public final class ShellViewController: UIViewController {
     }
 
     /// Home's sidebar in view: beside the main panel, or on a phone home
-    /// made the root again, whatever was pushed over it going.
+    /// made the root again, whatever was pushed over it going. A search
+    /// open over it closes, as its results would cover it.
     func revealHome() {
+        agentHome?.endSearch()
         if isExpanded { return setSidebarHidden(false) }
         guard let home = agentHome else { return }
         if let drawer = PhoneDrawer.of(phone) { drawer.showHome() } else { setStack([home], animated: true) }

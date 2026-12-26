@@ -67,10 +67,10 @@ final class InstanceSwitchUITests: XCTestCase {
         XCTAssertTrue(anyRow.waitForExistence(timeout: 90))
     }
 
-    /// A computer's home: its V2, search alone in the pill.
+    /// A computer's home: its V2, with search at the head of its list.
     private func assertAgentHome(_ message: String) {
         XCTAssertTrue(anyRow.waitForExistence(timeout: 15), message)
-        XCTAssertTrue(element("search").exists, "no search on the computer's home")
+        XCTAssertTrue(element("search-field").exists, "no search on the computer's home")
         XCTAssertFalse(app.buttons["Filter"].exists, "the computer's home still has a filter")
         XCTAssertFalse(app.buttons["Scan QR code"].exists)
     }

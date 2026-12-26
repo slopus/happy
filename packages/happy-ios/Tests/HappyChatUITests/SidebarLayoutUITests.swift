@@ -25,9 +25,9 @@ final class SidebarLayoutUITests: XCTestCase {
         return condition()
     }
 
-    private func launch() -> XCUIApplication {
+    private func launch(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-screen", "groupedHome", "-sidebarLayout"]
+        app.launchArguments = ["-screen", "groupedHome", "-sidebarLayout"] + extra
         app.launch()
         return app
     }
@@ -96,6 +96,91 @@ final class SidebarLayoutUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 2.5)
         XCTAssertFalse(landing.exists, "the removed item came back")
         shot("6-removed")
+    }
+
+    /// A folder under home's search pill (`-folders`): it folds and unfolds
+    /// with the pill still, rows are carried into it, within it and out of
+    /// it, the list read down and back, and search finds what is folded away
+    /// and gives the list back with its folds.
+    func testAFolderUnderSearchFoldsTakesRowsAndIsFoundThrough() throws {
+        let app = launch(["-folders"])
+        let folder = any(app, "row:space:Launch")
+        let landing = any(app, "row:space:Landing page copy"), research = any(app, "row:space:Research Assistant")
+        let report = any(app, "row:space:Quarterly report")
+        let field = app.searchFields["search-field"], close = app.buttons["search-cancel"]
+        XCTAssertTrue(folder.waitForExistence(timeout: 30))
+        Thread.sleep(forTimeInterval: 1)
+        let pill = field.frame
+        XCTAssertTrue(landing.exists && research.exists, "the folder isn't unfolded")
+        shot("folder-1-unfolded")
+
+        folder.tap()
+        XCTAssertTrue(wait { !landing.exists && !research.exists }, "the folder didn't fold")
+        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertEqual(field.frame, pill, "folding moved search")
+        shot("folder-2-folded")
+
+        // What is folded away is found, and closing keeps the fold.
+        field.tap()
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        app.typeText("landing")
+        XCTAssertTrue(app.scrollViews["search-results-list"].descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'row:' AND identifier ENDSWITH 'Landing page copy'")).firstMatch.waitForExistence(timeout: 5), "a folded row isn't found")
+        shot("folder-3-found")
+        close.tap()
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertEqual(field.frame, pill)
+        XCTAssertFalse(landing.exists, "the fold was lost")
+        folder.tap()
+        XCTAssertTrue(wait { landing.exists && research.exists }, "the folder didn't unfold")
+        Thread.sleep(forTimeInterval: 0.5)
+
+        // In, between the folder's two.
+        carry(report, to: research.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)))
+        XCTAssertTrue(wait { landing.frame.minY < report.frame.minY && report.frame.minY < research.frame.minY }, "the row didn't land in the folder")
+        Thread.sleep(forTimeInterval: 2.5)
+        XCTAssertTrue(landing.frame.minY < report.frame.minY && report.frame.minY < research.frame.minY, "it went back")
+        XCTAssertEqual(field.frame, pill, "a drag moved search")
+        shot("folder-4-carried-in")
+        // It is the folder's: folded with it.
+        folder.tap()
+        XCTAssertTrue(wait { !report.exists }, "the carried row isn't in the folder")
+        folder.tap()
+        XCTAssertTrue(wait { report.exists })
+        Thread.sleep(forTimeInterval: 0.5)
+
+        // Within it, first; then out, among the pinned.
+        carry(research, to: landing.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)))
+        XCTAssertTrue(wait { research.frame.minY < landing.frame.minY && folder.frame.minY < research.frame.minY }, "the row didn't move within the folder")
+        Thread.sleep(forTimeInterval: 0.5)
+        let crash = any(app, "row:space:Fix login crash")
+        carry(report, to: crash.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)))
+        XCTAssertTrue(wait { report.frame.minY < crash.frame.minY }, "the row didn't come out of the folder")
+        Thread.sleep(forTimeInterval: 2.5)
+        XCTAssertLessThan(report.frame.minY, crash.frame.minY, "it went back")
+        shot("folder-5-carried-out")
+
+        // Read down and back: the pill goes with the rows and returns.
+        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+        // Both from one snapshot. A short list springs back on its own; the
+        // rows are read where they land and search where it is, so it is let rest.
+        func places() throws -> (pill: CGFloat, folder: CGFloat) {
+            var pill: CGFloat?, folder: CGFloat?
+            func walk(_ node: XCUIElementSnapshot) {
+                if node.identifier == "search-field" { pill = node.frame.minY }
+                if node.identifier == "row:space:Launch" { folder = node.frame.minY }
+                node.children.forEach(walk)
+            }
+            walk(try app.snapshot())
+            return (try XCTUnwrap(pill), try XCTUnwrap(folder))
+        }
+        let still = try places()
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: -60)), withVelocity: .slow, thenHoldForDuration: 0.4)
+        Thread.sleep(forTimeInterval: 1.5)
+        let read = try places()
+        XCTAssertEqual(read.folder - read.pill, still.folder - still.pill, accuracy: 0.5, "search left the rows")
+        shot("folder-6-read-down")
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: 160)), withVelocity: .slow, thenHoldForDuration: 0.1)
+        XCTAssertTrue(wait { abs(field.frame.minY - pill.minY) < 0.5 }, "search came back to \(field.frame), not \(pill)")
     }
 
     func testTheSpacesMenuShowsMakesAndDeletesSpaces() throws {

@@ -238,6 +238,7 @@ final class SidebarList: UIView {
         super.init(frame: frame)
         list.accessibilityIdentifier = "home-list"
         list.onScroll = { [weak self] _ in self?.scrolled() }
+        list.onScrollInput = { [weak self] _ in self?.joinCommits() }
         list.onVisibleWindowChanged = { [weak self] in
             self?.mirror()
             self?.hideCarried()
@@ -655,6 +656,13 @@ final class SidebarList: UIView {
         list.frame.origin = edge.bounds.origin
         onMove?()
     }
+
+    /// The finger's move and what follows it (the pill) reach the screen in
+    /// one frame: the list commits its new place on its own, before it says
+    /// it moved, unless the run loop's transaction is already open. A change
+    /// to any layer opens it.
+    private func joinCommits() { commitOpener.opacity = commitOpener.opacity == 1 ? 0 : 1 }
+    private let commitOpener = CALayer()
 
     /// While the list moves under a finger or glides, the indicator shows.
     private func flashIndicator(force: Bool) {
