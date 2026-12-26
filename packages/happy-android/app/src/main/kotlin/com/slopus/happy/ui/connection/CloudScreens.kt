@@ -217,6 +217,7 @@ object CloudTags {
     const val INVITE_NOTICE = "cloud.invites.notice"
     const val NEW_TEAM = "cloud.teams.new"
     const val TEAM_MORE = "cloud.team.more"
+    const val TEAM_EDIT = "cloud.team.edit"
     const val ADD_PEOPLE = "cloud.team.addPeople"
     const val ADD_PEOPLE_CONFIRM = "cloud.team.addPeople.confirm"
     const val LOGIN = "cloud.login"

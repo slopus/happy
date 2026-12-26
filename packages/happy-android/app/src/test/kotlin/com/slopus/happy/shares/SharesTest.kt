@@ -153,4 +153,19 @@ class SharesTest {
         val body = com.slopus.happy.agent.AgentClient.json.encodeToJsonElement(ViewerTarget.serializer(), ViewerTarget(ViewerKind.Automaton, "au1")).jsonObject
         assertEquals(JsonPrimitive("automaton"), body["type"])
     }
+
+    /** A shared Space renamed is called so at once: `spaces.changed` has the shares read again. */
+    @Test fun aSpaceThatChangedHasTheSharesReadAgain() = runTest {
+        val calls = ArrayList<String>()
+        val client = SharesClient { method, path, _ -> calls += "$method $path"; json(if (path == "/v0/shares") """{"shares":[]}""" else """{"automata":[]}""") }
+        val events = MutableSharedFlow<AgentEvent>()
+        val store = SharesStore(client, events, stores, newId = { "mut" })
+        val following = stores.launch { store.follow() }
+        advanceUntilIdle()
+        val before = calls.count { it == "GET /v0/shares" }
+        events.emit(AgentEvent("c1", SharesStore.SPACES_CHANGED, JsonObject(emptyMap())))
+        advanceUntilIdle()
+        assertEquals(before + 1, calls.count { it == "GET /v0/shares" })
+        following.cancel()
+    }
 }

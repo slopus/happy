@@ -464,7 +464,8 @@ private fun LayoutTile(row: AgentFeedRow, layout: HomeLayout, openers: HomeRowOp
         contentAlignment = Alignment.Center,
     ) {
         if (large) AvatarTileFace(row, label) else TileFace(row.asTile())
-        ActionMenu(menu, remember(menu) { if (menu) layout.holdActions(row.key) else emptyList() }) { menu = false }
+        val own = remember(menu, row) { if (menu) layout.tileActions(row) else emptyList() }
+        ActionMenu(menu, layout.menuOf(row.key, menu) + own) { menu = false }
     }
 }
 
@@ -529,7 +530,7 @@ private fun EntryMark(row: AgentFeedRow) {
                 if (first == null || row.people.size > 2) MarkTile { Icon(Ionicon.PeopleOutline, AgentHomeSpec.tileGlyph, it) }
                 else PersonMark(first.id, first.photo, AgentHomeSpec.mark)
             }
-            is AgentFeedRow.Shared -> SharedMark(row.item)
+            is AgentFeedRow.Shared -> SharedMark(row.item, icon = LocalSharedRowActions.current?.icon?.invoke(row))
             else -> PlaceMark(row)
         }
     }

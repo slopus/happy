@@ -241,6 +241,15 @@ object Computers {
         client.send("PATCH", "$ROOT/${AgentClient.escape(computerId)}", JsonObject(mapOf("concurrency" to JsonPrimitive(concurrency))))
     }
 
+    /** The longest name the cluster takes. */
+    const val NAME_MAX = 128
+
+    /** Names the computer, for everyone who sees it (`pools.manage` or the private owner, and the computer's `manage` policy). */
+    suspend fun rename(client: AgentClient, computerId: String, name: String) {
+        require(client.cloud)
+        client.send("PATCH", "$ROOT/${AgentClient.escape(computerId)}", JsonObject(mapOf("name" to JsonPrimitive(name))))
+    }
+
     /** Takes an agent off the computer, freeing its place (`pools.manage` or the private owner). */
     suspend fun removeAgent(client: AgentClient, computerId: String, agentId: String) {
         require(client.cloud)
@@ -370,6 +379,11 @@ class ComputeSource(
 
     /** Throws what the server said; the install is never kept here. */
     suspend fun create(draft: ComputeDraft): ComputeInstall? = Computers.create(client, draft).also { refresh() }
+
+    suspend fun rename(computer: Computer, name: String) {
+        Computers.rename(client, computer.id, name)
+        refresh()
+    }
 
     suspend fun setConcurrency(computer: Computer, concurrency: Int) {
         Computers.setConcurrency(client, computer.id, concurrency)

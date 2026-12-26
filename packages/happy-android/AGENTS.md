@@ -2502,13 +2502,15 @@ change its wire behaviour on Android alone.
   Owner invites and the member sheet (a person's teams, owner flag,
   removal) are desktop's alone. Teams lists Owners, Members (both "Built
   in"), then the custom teams; a team's page (`GET /v0/teams/:id`) lists
-  who is in it, "Directly" or "Through …". With `teams.manage` a custom
-  team has ⋮ Rename and Delete team (`PATCH` / `DELETE` with `If-Match` the
+  who is in it, "Directly" or "Through …". Every team has ⋮ Edit, greyed
+  without `teams.manage`: its picture (`PUT`/`DELETE /v0/teams/:id/image`;
+  no built-in icons) and, on a custom one, its name (`editTeam`). With
+  `teams.manage` a custom team also has Delete team (`PATCH` / `DELETE` with `If-Match` the
   version shown when asked; a stale one is read again and said), Add people (a sheet,
   `PUT /v0/teams/:id/people/:accountId` each) and Remove on a direct
   member, and Teams has New team (named in a prompt); Owners and Members
-  are read-only for everyone. Refusals read in desktop's words by `code`
-  (`TeamRefusal`). Permissions, nested teams and team pictures are edited
+  keep their names and people for everyone. Refusals read in desktop's words by `code`
+  (`TeamRefusal`). Permissions and nested teams are edited
   on desktop only. A
   member with a `userId` opens their profile (`MemberProfile.kt`,
   `agent/MemberProfiles.kt`; cluster `GET /v0/users/:id/profile`, Happy
@@ -3546,6 +3548,33 @@ again (`spaces.changed` says nothing more), and `task.updated`'s
 `changes.avatar` merges as any other change. A refusal says the server's
 reason (an alert naming the task or Space; home's messaging notice for a
 channel).
+
+**Edit** (`entity_icon_edit`) is one entry everywhere a named or pictured thing
+is shown, and opens one picker (`EntityIconPicker`, mostly through
+`rememberEntityAvatarEdits`) for its name and its picture. It is greyed, never
+hidden, for whoever may not change it: the server's `canEdit`/`canRename`, else
+the phone's own guess. Only a server's project shows none but to its owner. A
+thing whose picture can't change opens the picker without Upload and Remove
+(`onUpload` null). Where it stands:
+- Home's held entries: conversations and channels in their own rows' menus, and
+  `HomeLayout.tileActions` for a tile, which has no row; a Space (open or
+  shared), automaton, artifact, vault or project through
+  `HomeLayout.entryActions` (`EntryEdits`). A Space's row says neither whether
+  it is the person's nor its version, so it is read as it is held
+  (`SpaceEdits`). A split's hold is the pair's, and has none.
+- Open screens: a Space's window (`space.edit`), a vault's ⋮ (and its held row
+  in Files), an artifact's ⋮, a channel's details, a conversation's details
+  (`AgentPageState.editable`; without a sidebar row it is named and pictured by
+  its bot, task or automaton), a computer's page (name only, `PATCH
+  /v0/computers/:id`) and a team's page.
+- A Space is always called by its own title: a rename makes no version, so a
+  version keeps the title it was made with. A `spaces.changed` has `/v0/shares`
+  read again too.
+- Happy Cloud reads no Surface on its own, so a vault is renamed without a
+  version (`AgentSession.renameSurface`).
+- `task.created` leaves out `canEdit` and `canArchive`: `AgentCatalog` keeps
+  what it held, else gives both for the person's own task; a new bot's event
+  that says neither has the bot read again.
 
 ### Gen UI
 

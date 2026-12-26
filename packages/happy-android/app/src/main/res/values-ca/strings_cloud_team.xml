@@ -17,7 +17,6 @@
     <string name="cloud_teams_create">Crea l\'equip</string>
     <string name="cloud_teams_read_only">Només qui és en equips que gestionen equips els pot canviar.</string>
     <string name="cloud_team_more">Més opcions</string>
-    <string name="cloud_team_rename_title">Canvia el nom de l\'equip</string>
     <string name="cloud_team_delete">Suprimeix l\'equip</string>
     <string name="cloud_team_delete_title">Vols suprimir %1$s?</string>
     <string name="cloud_team_delete_message">Les seves persones perden el que els donava. Surt de cada equip, cofre i secret que l\'inclou.</string>

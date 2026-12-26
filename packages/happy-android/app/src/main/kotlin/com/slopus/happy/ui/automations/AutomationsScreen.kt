@@ -119,24 +119,29 @@ private fun AutomationsPage(graph: AppGraph, nav: NavHostController, route: Auto
             chiefName = chief,
             onEdit = if (everywhere && session != null && edits != null) ({ automaton -> editAutomaton(session, edits, automaton) }) else null,
             // Its picture or its name: greyed only where neither is the person's.
-            editable = { if (it.canEdit == null && it.canRename == null) writes else it.canEdit == true || it.canRename == true },
+            editable = { automatonEditable(it, writes) },
         )
     }
 }
 
+/** Whether [automaton]'s Edit is the person's: its picture or its name, as the server says; [writes] where an older one doesn't. */
+internal fun automatonEditable(automaton: AutomatonInfo, writes: Boolean): Boolean =
+    if (automaton.canEdit == null && automaton.canRename == null) writes else automaton.canEdit == true || automaton.canRename == true
+
 /**
  * An automaton's Edit: its picture, icon, art or emoji, and its name (`PATCH /v0/automata/:id`)
- * where the server says it is the person's (`canRename`); read only where not.
+ * where the server says it is the person's (`canRename`); read only where not. Its name alone where its
+ * picture isn't theirs (`canEdit` no).
  */
 internal fun editAutomaton(session: com.slopus.happy.agent.AgentSession, edits: EntityAvatarEdits, automaton: AutomatonInfo) {
     val target = EntityIconTarget(automaton.id, automaton.name, automaton.icon) { size, radius ->
         PlaceholderAvatar(automaton.id, size, shape = RoundedCornerShape(radius))
     }
-    edits.edit(target, change = { change ->
+    edits.edit(target, change = if (automaton.canEdit == false) null else ({ change ->
         com.slopus.happy.agent.EntityAvatarChange.send(session.client, com.slopus.happy.agent.EntityIcon.automatonPath(automaton.id), change)
         // Its row wears it once the list is read again, as `automaton.updated` has it read.
         session.shares.askAutomata()
-    }, rename = if (automaton.canRename == true) ({ name ->
+    }), rename = if (automaton.canRename == true) ({ name ->
         val trimmed = name.trim()
         if (trimmed.isNotEmpty() && trimmed != automaton.name) {
             session.client.send("PATCH", "/v0/automata/${com.slopus.happy.agent.AgentClient.escape(automaton.id)}", kotlinx.serialization.json.buildJsonObject { put("name", kotlinx.serialization.json.JsonPrimitive(trimmed)) })

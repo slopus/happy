@@ -305,4 +305,32 @@ class SpacesTest {
             assertEquals(listOf(effective), requests)
         }
     }
+
+    /** The icon saved with a name moves the version: the rename goes again over the new one, unless the Space was renamed meanwhile. */
+    @Test fun aRenameOverAMovedVersionGoesOnceMoreUnlessTheNameMovedToo() = runBlocking {
+        for (moved in listOf("Lunch ballot", "Dinner ballot")) {
+            val requests = mutableListOf<String>()
+            val now = space.replace(revision, "v2").replace("Lunch ballot", moved)
+            val transport = object : Transport by FakeAgent() {
+                override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
+                    requests += "$method ${headers["If-Match"].orEmpty()}".trim()
+                    fun answer(status: Int, text: String) = TransportResponse(status, mapOf("content-type" to "application/json"), text.toByteArray())
+                    return when {
+                        method == "GET" -> answer(200, """{"space":$now}""")
+                        headers["If-Match"] == "v2" -> answer(200, """{"space":${now.replace(moved, "Ballot")}}""")
+                        else -> answer(409, """{"code":"version_conflict","error":"Changed."}""")
+                    }
+                }
+            }
+            val shown = Space(id, "html", "Lunch ballot", "u1", revision, 1, 2)
+            val result = runCatching { com.slopus.happy.ui.spaces.renameSpace(SpacesClient(AgentClient(transport, "test")), shown, "Ballot") }
+            if (moved == shown.title) {
+                assertEquals("Ballot", result.getOrThrow().title)
+                assertEquals(listOf("PATCH $revision", "GET", "PATCH v2"), requests)
+            } else {
+                assertEquals(409, (result.exceptionOrNull() as AgentApiException).status)
+                assertEquals(listOf("PATCH $revision", "GET"), requests)
+            }
+        }
+    }
 }

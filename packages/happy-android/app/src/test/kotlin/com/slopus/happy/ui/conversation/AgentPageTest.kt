@@ -1,5 +1,9 @@
 package com.slopus.happy.ui.conversation
 
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertCountEquals
@@ -390,5 +394,18 @@ class AgentPageTest {
         show(AgentPageFixtures.page.copy(workspaceId = null))
         rule.onAllNodesWithTag(AgentPageTags.CHANGES, useUnmergedTree = true).assertCountEquals(0)
         rule.onAllNodesWithTag(AgentPageTags.FILES, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    /** Edit stands in the bar with or without a sidebar row, greyed where it isn't the person's; a subtask, which has neither name nor picture to change, has none. */
+    @Test fun `the bar's Edit opens the picker, greys and goes`() {
+        var edits = 0
+        var state by androidx.compose.runtime.mutableStateOf(AgentPageFixtures.page.copy(row = null, name = "Nightly digest", editable = true))
+        rule.setHappyContent { AgentPageScreen(state, AgentPageActions(onEdit = { edits++ }), now = now) }
+        rule.node(AgentPageTags.EDIT).assertIsEnabled().performClick()
+        assertEquals(1, edits)
+        rule.runOnIdle { state = state.copy(editable = false) }
+        rule.node(AgentPageTags.EDIT).assertIsNotEnabled()
+        rule.runOnIdle { state = state.copy(editable = null) }
+        rule.node(AgentPageTags.EDIT).assertDoesNotExist()
     }
 }

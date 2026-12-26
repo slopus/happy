@@ -544,4 +544,24 @@ class SpacesLayoutTest {
         rule.onNodeWithText("Revoke write access").assertIsDisplayed()
         rule.onNodeWithText("Allow writes").assertDoesNotExist()
     }
+
+    /** A rename makes no version: the opened row is called what the Space is, not what its version was made as. */
+    @Test fun anOpenedSpaceIsCalledByItsOwnTitleNotItsVersions() {
+        val shortcuts = OpenedSpaces("c1")
+        shortcuts.opened(SavedStateHandle(), SpacePage(first.copy(title = "Dinner ballot"), false, 1, "Lunch ballot", setOf("index.html")))
+        val feed = shortcuts.attach(AgentFeed.derive(AgentHomeLayoutTest.catalog(Wire.bootstrap()), spaces = true), "c1")
+        assertEquals(listOf("Dinner ballot"), feed.rows.filterIsInstance<AgentFeedRow.OpenSpace>().map { it.title })
+    }
+
+    @Test fun anOpenSpacesEditIsA48TargetGreyedWhereItIsNotThePersons() {
+        var edits = 0
+        var mine by mutableStateOf(true)
+        rule.setHappyContent { SpaceControls { SpaceEditButton(mine) { edits++ } } }
+        assertDp("wide", 48, rule.node("space.edit").bounds.width)
+        assertDp("high", 48, rule.node("space.edit").bounds.height)
+        rule.node("space.edit").performClick()
+        assertEquals(1, edits)
+        rule.runOnIdle { mine = false }
+        rule.node("space.edit").assertIsNotEnabled()
+    }
 }

@@ -121,6 +121,7 @@ object ComputeTags {
     const val FEWER = "compute.concurrency.fewer"
     const val MORE = "compute.concurrency.more"
     const val SAVE = "compute.concurrency.save"
+    const val EDIT = "compute.edit"
     fun computer(id: String) = "compute.computer.$id"
     fun agent(id: String) = "compute.agent.$id"
     fun remove(agentId: String) = "compute.remove.$agentId"
@@ -475,6 +476,8 @@ class ComputerActions(
     val onRetry: () -> Unit = {},
     val onRemove: (ComputeAgent) -> Unit = {},
     val onSave: (Int) -> Unit = {},
+    /** Edit in the bar, its name; null offers none. */
+    val onEdit: ((Computer) -> Unit)? = null,
 )
 
 @Composable
@@ -484,12 +487,25 @@ private fun CloudComputerPage(graph: AppGraph, connectionId: String, computerId:
         ComputerScreen(ComputeSource.State.Loading, computerId, ComputeRole.None, ComputerPending(), null, ComputerActions(), onBack)
         return
     }
-    ComputerPage(role, source, computerId, onBack)
+    val session = remember(connectionId) { graph.agentSessions.session(connectionId) }
+    val edits = session?.let { rememberEntityAvatarEdits(it) }
+    ComputerPage(role, source, computerId, onBack, onEdit = edits?.let { { computer -> editComputer(it, source, computer) } })
+}
+
+/** A computer's Edit: its name, all of it a person can change. The page is titled by it once the computers are read again. */
+internal fun editComputer(edits: EntityAvatarEdits, source: ComputeSource, computer: Computer) {
+    edits.edit(
+        EntityIconTarget(computer.id, computer.name, null, nameMax = Computers.NAME_MAX) { size, _ ->
+            ScaledMark(size, AgentHomeSpec.mark) { TileMark(Ionicon.DesktopOutline, RowTile.Gray) }
+        },
+        change = null,
+        rename = { source.rename(computer, it) },
+    )
 }
 
 /** One computer over [source], which the caller keeps read: removing its agents and changing its concurrency. */
 @Composable
-internal fun ComputerPage(role: ComputeRole, source: ComputeSource, computerId: String, onBack: () -> Unit) {
+internal fun ComputerPage(role: ComputeRole, source: ComputeSource, computerId: String, onBack: () -> Unit, onEdit: ((Computer) -> Unit)? = null) {
     val state by source.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var pending by remember(source) { mutableStateOf(ComputerPending()) }
@@ -519,6 +535,7 @@ internal fun ComputerPage(role: ComputeRole, source: ComputeSource, computerId: 
                     }
                 }
             },
+            onEdit = onEdit,
         ),
         onBack,
     )
@@ -571,7 +588,14 @@ internal fun ComputerScreen(
     onBack: () -> Unit,
 ) {
     val computer = (state as? ComputeSource.State.Loaded)?.snapshot?.computers?.firstOrNull { it.id == computerId }
-    Screen(header = { StackHeader(computer?.name ?: stringResource(R.string.compute_title), onBack) }) {
+    Screen(header = {
+        StackHeader(computer?.name ?: stringResource(R.string.compute_title), onBack) {
+            // Its name: greyed for whoever neither manages compute nor owns it.
+            if (computer != null && role != ComputeRole.None) actions.onEdit?.let { edit ->
+                BarIconButton(Ionicon.CreateOutline, stringResource(R.string.entity_icon_edit), { edit(computer) }, Modifier.testTag(ComputeTags.EDIT), enabled = computer.manageable(role))
+            }
+        }
+    }) {
         ItemList(modifier = Modifier.testTag(ComputeTags.LIST)) {
             if (role == ComputeRole.None) {
                 ItemGroup { Item(stringResource(R.string.compute_permission), titleLines = 0, showChevron = false) }

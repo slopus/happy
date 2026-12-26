@@ -239,8 +239,8 @@ class AgentHomeActions(
 
 /** A Material icon button around one of the app's glyphs, at Material's 24. */
 @Composable
-internal fun BarIconButton(icon: Ionicon, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    IconButton(onClick = onClick, modifier = modifier) {
+internal fun BarIconButton(icon: Ionicon, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    IconButton(onClick = onClick, modifier = modifier, enabled = enabled) {
         Icon(icon, 24.dp, LocalContentColor.current, contentDescription = label)
     }
 }
@@ -1246,6 +1246,13 @@ private fun SignedInAgentHome(
     // A Happy Cloud server's projects: moved in their section, and renamed or given an icon by their owner (the picker's own flow).
     val projectEdits = com.slopus.happy.ui.connection.rememberEntityAvatarEdits(session)
     val editProjectWords = stringResource(R.string.entity_icon_edit)
+    val openedSpaces = com.slopus.happy.ui.spaces.LocalOpenedSpaces.current
+    val sharedSpaces = remember(feed) { feed.rows.mapNotNull { ((it as? AgentFeedRow.Shared)?.item as? com.slopus.happy.shares.ShareItem.Space)?.id } }
+    val entryScope = rememberCoroutineScope()
+    val entryEdits = rememberEntryEdits(session, projectEdits, artifactsById, sharedSpaces) {
+        session.shares.refresh()
+        openedSpaces?.let { opened -> entryScope.launch { opened.refresh(read = com.slopus.happy.spaces.SpacesClient(session.client)::read) } }
+    }
     val projectActions = session.serverProjects?.let { store ->
         remember(store, projectEdits) {
             ServerProjectActions(store::move, store::editable) { id ->
@@ -1260,8 +1267,10 @@ private fun SignedInAgentHome(
         val currentPermissions by rememberUpdatedState(permissions)
         layout.widgetDeletable = { key -> currentWidgets?.deletable(key, me, currentPermissions.owner, currentPermissions.gated) != null }
         layout.deleteWidget = { key -> deleting = currentWidgets?.deletable(key, me, currentPermissions.owner, currentPermissions.gated) }
-        // A project's tab: its owner's Edit name and icon…
+        // A Space, an automaton, an artifact or a vault: Edit, greyed where it isn't the person's; a project's tab, its owner's alone.
+        layout.onHeld = entryEdits::held
         layout.entryActions = entryActions@{ key ->
+            entryEdits.actions(key).takeIf { it.isNotEmpty() }?.let { return@entryActions it }
             val actions = projectActions ?: return@entryActions emptyList()
             val projectId = key.removePrefix(com.slopus.happy.sidebar.SidebarItem.project(""))
             if (key == projectId || !actions.editable(projectId)) emptyList()
@@ -1291,6 +1300,14 @@ private fun SignedInAgentHome(
     }
     // What is opened from here is visited in the new sidebar as every page is, as it opens (SidebarVisitsEffect).
     val messaging = messagingRows
+    // A tile has no row of its own to add its bot's, task's or channel's Edit.
+    layout?.tileActions = { row ->
+        when (row) {
+            is AgentFeedRow.Conversation -> botActions.actions(row) + taskIcons.actions(row)
+            is AgentFeedRow.Channel -> listOfNotNull(messaging?.edit(row, editProjectWords))
+            else -> emptyList()
+        }
+    }
     // Every conversation's hold shares it: the share sheet on its link, saying what it is.
     val shareSheet = com.slopus.happy.ui.shares.LocalShareSheet.current
     val shareWord = stringResource(R.string.media_export_share)
@@ -1365,7 +1382,7 @@ private fun SignedInAgentHome(
         if (sharesAvailable) session.shares.refresh()
         onPauseOrDispose {}
     }
-    val sharedRows = remember(session, graph, id, sharesAvailable, onOpenSpace, onOpenConversation, shareLauncher, context) {
+    val sharedRows = remember(session, graph, id, sharesAvailable, entryEdits, onOpenSpace, onOpenConversation, shareLauncher, context) {
         SharedRowActions(
             onOpen = { row ->
                 session.shares.seen(row.item)
@@ -1377,6 +1394,9 @@ private fun SignedInAgentHome(
             onShare = { row: AgentFeedRow.Shared -> shareLauncher.open(com.slopus.happy.ui.shares.ShareTarget(row.item, row.title, sharedTarget(row.item, row.agentId))) }.takeIf { sharesAvailable },
             link = { row -> sharedLink(graph, id, row.item, row.agentId) },
             onShareLink = { link -> com.slopus.happy.ui.shares.shareLinkSheet(context, link) },
+            icon = { row -> entryEdits.icon(row.item) },
+            onHeld = { row -> entryEdits.held(sharedKey(row.item)) },
+            edit = { row -> entryEdits.actions(sharedKey(row.item)) },
         )
     }
     // Search finds the Spaces the phone holds and the automata the person sees, which home lists no row of.

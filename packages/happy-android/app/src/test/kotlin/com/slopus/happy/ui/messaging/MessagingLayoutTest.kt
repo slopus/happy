@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.messaging
 
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -1011,5 +1012,38 @@ class MessagingLayoutTest {
             .assert(androidx.compose.ui.test.SemanticsMatcher.keyNotDefined(androidx.compose.ui.semantics.SemanticsActions.OnClick))
         inMessage("m1", com.slopus.happy.ui.conversation.ProseTags.TEXT)
             .assert(androidx.compose.ui.test.SemanticsMatcher.keyNotDefined(androidx.compose.ui.semantics.SemanticsActions.CustomActions))
+    }
+
+    /** A channel's details offer its Edit: the server's `canEdit`, else a server owner's or its admin's; a DM has none. */
+    @Test
+    fun channelDetailsOfferEditGreyedForMembers() {
+        var edits = 0
+        val channel = MessagingFixtures.channel("c", "general")
+        val shown = mutableStateOf(MessagingFixtures.joined(channel, admin = true))
+        val owner = mutableStateOf(false)
+        rule.setHappyContent {
+            ChannelSettingsScreen(ChannelView(shown.value), MessagingFixtures.ME, MessagingFixtures.people, false, null, ChannelSettingsActions(), owner.value, onEdit = { edits++ })
+        }
+        rule.node(ChannelPagesTags.EDIT).assertIsEnabled().performClick()
+        assertEquals(1, edits)
+        shown.value = MessagingFixtures.joined(channel)
+        rule.node(ChannelPagesTags.EDIT).assertIsNotEnabled()
+        owner.value = true
+        rule.node(ChannelPagesTags.EDIT).assertIsEnabled()
+        shown.value = MessagingFixtures.joined(channel.copy(canEdit = false))
+        rule.node(ChannelPagesTags.EDIT).assertIsNotEnabled()
+    }
+
+    /** A channel's tile offers the Edit its row does. */
+    @Test
+    fun aChannelTilesEditFollowsItsRow() {
+        val edited = mutableListOf<String>()
+        fun actions(owner: Boolean, icons: Boolean = true) =
+            MessagingRowActions({}, {}, {}, {}, {}, {}, {}, { _, _ -> }, onEditIcon = if (icons) ({ id, name -> edited += "$id $name" }) else null, owner = owner)
+        val row = com.slopus.happy.agent.AgentFeedRow.Channel("c", "general")
+        assertEquals(null, actions(owner = true, icons = false).edit(row, "Edit"))
+        assertEquals(false, actions(owner = false).edit(row, "Edit")!!.enabled)
+        actions(owner = true).edit(row, "Edit")!!.also { assertEquals(true, it.enabled) }.run()
+        assertEquals(listOf("c general"), edited)
     }
 }

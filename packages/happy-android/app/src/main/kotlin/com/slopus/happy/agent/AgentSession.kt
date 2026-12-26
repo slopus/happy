@@ -1582,6 +1582,19 @@ class AgentSession internal constructor(
     suspend fun rename(kind: String, id: String, title: String): Intent =
         intents.enqueue(Intent.RENAME, id, buildJsonObject { put("kind", kind); put("title", title) })
 
+    /** [rename], tried at once: null once taken or on its way, else the server's refusal, empty where it gave no words. */
+    suspend fun renameNow(kind: String, id: String, title: String): String? =
+        (intents.enqueueAndAttempt(Intent.RENAME, id, buildJsonObject { put("kind", kind); put("title", title) }).verdict as? IntentOutbox.Verdict.Refused)?.reason
+
+    /**
+     * Names a Surface (a vault: `PATCH /v0/surfaces/:id`), tried at once: every screen wears the name when the
+     * server has taken it, and a refusal (`content.write`, the vault's `manage` policy, the Policy vault) throws.
+     */
+    suspend fun renameSurface(id: String, name: String) {
+        renameSurfaceAt(AgentClient.escape(id), name, AgentClient.newId())
+        catalogLock.withLock { catalogState.update { it.withName("surface", id, name) } }
+    }
+
     /** After a snapshot: the reads past its first page (§3.3). */
     private suspend fun completeSnapshot(bootstrap: WireDesktopBootstrap) {
         if (bootstrap.conversationReadsComplete != false) return
@@ -1666,7 +1679,7 @@ class AgentSession internal constructor(
                     val title = (intent.value["title"] as? JsonPrimitive)?.contentOrNull ?: return
                     when (intent.of) {
                         "bot" -> renameAt("/v0/bots/$id", "bot", title, intent.id)
-                        "surface" -> renameAt("/v0/surfaces/$id", "surface", title, intent.id)
+                        "surface" -> renameSurfaceAt(id, title, intent.id)
                         else -> renameAt("/v0/tasks/$id", "task", title, intent.id)
                     }
                 }
@@ -1723,6 +1736,12 @@ class AgentSession internal constructor(
                 if (e.status != 409 || attempt == 1) throw e
             }
         }
+    }
+
+    /** Happy Cloud reads no Surface on its own and takes its name without a version; a computer's is renamed as a bot is. */
+    private suspend fun renameSurfaceAt(id: String, name: String, mutationId: String) {
+        if (client.cloud) client.send("PATCH", "/v0/surfaces/$id", buildJsonObject { put("name", name); put("mutationId", mutationId) })
+        else renameAt("/v0/surfaces/$id", "surface", name, mutationId)
     }
 
     private suspend fun versionOf(path: String, key: String): String {

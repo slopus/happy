@@ -1,5 +1,9 @@
 package com.slopus.happy.ui.vaults
 
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -124,5 +128,26 @@ class VaultLayoutTest {
         assertEquals(uri, send.clipData?.getItemAt(0)?.uri)
         assertEquals("application/octet-stream", send.clipData?.description?.getMimeType(0))
         assertTrue(send.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+    }
+
+    private fun vault(id: String, name: String, access: com.slopus.happy.agent.VaultAccess = com.slopus.happy.agent.VaultAccess.Write, policy: Boolean = false) =
+        com.slopus.happy.agent.Surface(id, com.slopus.happy.agent.SurfaceType.VAULT, name, access = access, policyVault = policy)
+
+    @Test fun aVaultsNameIsForWhoeverWritesInItAndNeverThePolicyVaults() {
+        fun may(vault: com.slopus.happy.agent.Surface, writes: Boolean = true) = com.slopus.happy.ui.surfaces.vaultEditable(vault, writes)
+        assertTrue(may(vault("v1", "Files")))
+        assertEquals(false, may(vault("v1", "Files"), writes = false))
+        assertEquals(false, may(vault("v1", "Files", com.slopus.happy.agent.VaultAccess.Read)))
+        assertEquals(false, may(vault("v1", "Policy", policy = true)))
+    }
+
+    @Test fun aHeldVaultInFilesOffersItsEdit() {
+        val edited = ArrayList<String>()
+        rule.setHappyContent { FilesScreen(listOf(vault("v1", "Files"), vault("v2", "Policy", policy = true)), {}, {}, onEdit = { edited += it.id }, editable = { !it.policyVault }) }
+        rule.node(FilesTags.vault("v1")).performTouchInput { longClick() }
+        rule.onNodeWithText("Edit").assertIsEnabled().performClick()
+        assertEquals(listOf("v1"), edited)
+        rule.node(FilesTags.vault("v2")).performTouchInput { longClick() }
+        rule.onNodeWithText("Edit").assertIsNotEnabled()
     }
 }

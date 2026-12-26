@@ -18,7 +18,6 @@
     <string name="cloud_teams_create">Utwórz zespół</string>
     <string name="cloud_teams_read_only">Zespoły mogą zmieniać tylko osoby, których zespoły zarządzają zespołami.</string>
     <string name="cloud_team_more">Więcej opcji</string>
-    <string name="cloud_team_rename_title">Zmień nazwę zespołu</string>
     <string name="cloud_team_delete">Usuń zespół</string>
     <string name="cloud_team_delete_title">Usunąć %1$s?</string>
     <string name="cloud_team_delete_message">Jego członkowie stracą to, co im dawał. Zniknie z każdego zespołu, sejfu i sekretu, które go wymieniają.</string>

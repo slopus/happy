@@ -231,7 +231,7 @@ data class AgentCatalog(
         val id = task.string("id") ?: return this
         val index = HashMap(agents)
         if (!newer(task, tasks[id])) return this
-        val kept = indexOwner(task, index)
+        val kept = indexOwner(withAccess(task, tasks[id]), index)
         val joined = membership ?: memberships[id]
             ?: JsonObject(mapOf("taskId" to JsonPrimitive(id), "orderKey" to JsonPrimitive(topOrderKey())))
         return copy(tasks = tasks + (id to kept), memberships = memberships + (id to joined), agents = index)
@@ -332,12 +332,13 @@ data class AgentCatalog(
         else -> this
     }
 
-    /** A task or bot ([kind]) renamed here and taken: it wears [name] until the computer's event brings its own copy. */
+    /** A task, bot or Surface ([kind]) renamed here and taken: it wears [name] until the computer's event brings its own copy. */
     fun withName(kind: String, id: String, name: String): AgentCatalog {
         fun renamed(map: Map<String, JsonObject>) = map[id]?.let { map + (id to JsonObject(it + ("name" to JsonPrimitive(name)))) }
         return when (kind) {
             "task" -> renamed(tasks)?.let { copy(tasks = it) }
             "bot" -> renamed(bots)?.let { copy(bots = it) }
+            "surface" -> renamed(surfaces)?.let { copy(surfaces = it) }
             else -> null
         } ?: this
     }
@@ -401,9 +402,34 @@ data class AgentCatalog(
         val id = resource.string("id") ?: return Applied(this)
         val index = HashMap(agents)
         val map = map(kind)
-        if (!newer(resource, map[id])) return Applied(this)
-        val kept = indexOwner(resource, index)
-        return Applied(with(kind, map + (id to kept)).copy(agents = index))
+        val held = map[id]
+        if (!newer(resource, held)) return Applied(this)
+        val known = when (kind) {
+            "task" -> withAccess(resource, held)
+            "bot" -> resource.keeping(held, BOT_ACCESS)
+            else -> resource
+        }
+        val kept = indexOwner(known, index)
+        // A new bot's event says nothing of what the person may do with it: read on its own, it does.
+        val unsaid = kind == "bot" && BOT_ACCESS.none { it in known }
+        return Applied(with(kind, map + (id to kept)).copy(agents = index), if (unsaid) listOf(Stale(kind, id)) else emptyList())
+    }
+
+    /**
+     * [task] with what the person may do to it (`canArchive`, `canEdit`), which an event may leave out: as
+     * [held] says it, else both, for a task of the person's own.
+     */
+    private fun withAccess(task: JsonObject, held: JsonObject?): JsonObject {
+        val kept = task.keeping(held, TASK_ACCESS)
+        val missing = TASK_ACCESS.filter { it !in kept }
+        if (missing.isEmpty() || (userId != null && task.string("ownerUserId") != userId)) return kept
+        return JsonObject(kept + missing.associateWith { JsonPrimitive(true) })
+    }
+
+    /** This, with [held]'s [fields] where it doesn't say them itself. */
+    private fun JsonObject.keeping(held: JsonObject?, fields: List<String>): JsonObject {
+        val from = fields.filter { it !in this }.mapNotNull { field -> held?.get(field)?.let { field to it } }
+        return if (from.isEmpty()) this else JsonObject(this + from)
     }
 
     private fun agentCreated(agent: JsonObject): AgentCatalog {
@@ -484,6 +510,10 @@ data class AgentCatalog(
     companion object {
         /** The name a draft task is made with, until it is named (happy-cluster's untouched naming state). */
         const val DRAFT_NAME = "New Task"
+
+        /** What a task and a bot say the person may do to them. */
+        private val TASK_ACCESS = listOf("canArchive", "canEdit")
+        private val BOT_ACCESS = listOf("canEdit", "canRename", "editable")
 
         /** Stores [owner]'s embedded agents (`agents`, `agent`) in [index]; the owner keeps them as sent. */
         internal fun indexOwner(owner: JsonObject, index: MutableMap<String, JsonObject>): JsonObject {

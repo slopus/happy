@@ -261,7 +261,7 @@ class SharesClient(private val call: suspend (method: String, path: String, body
 
 /**
  * What was shared with the reader, and the automata they see, followed while the server has shares:
- * read on every connect, on `sidebar.updated` and on [refresh] (home coming back); the automata again
+ * read on every connect, on `sidebar.updated`, on `spaces.changed` and on [refresh] (home coming back); the automata again
  * on any `automaton.*` event but its canvas's, which the canvas on screen follows itself
  * ([com.slopus.happy.automata.AutomatonCanvasSource]). The automata are kept on the phone ([kept], [keep]), so
  * one is known for what it is before the server answers ([restore]). An item opened here ([seen]) stops being new at once and stays so for
@@ -314,7 +314,7 @@ class SharesStore(
         // Asked again meanwhile (a reconnect, the person's Retry), a failed read goes again at once.
         launch { for (ask in automataReads) retrying(refused = ::automataRefused, wait = { withTimeoutOrNull(it) { automataReads.receive() } }) { readAutomata() } }
         events.onSubscription { emit(AgentEvent(null, AgentEvent.HELLO, JsonObject(emptyMap()))) }
-            .filter { it.type == AgentEvent.HELLO || it.type == SIDEBAR_UPDATED || it.type.startsWith("shares.") || (it.type.startsWith("automaton.") && it.type != AUTOMATON_CANVAS) }
+            .filter { it.type == AgentEvent.HELLO || it.type == SIDEBAR_UPDATED || it.type == SPACES_CHANGED || it.type.startsWith("shares.") || (it.type.startsWith("automaton.") && it.type != AUTOMATON_CANVAS) }
             .collect { event ->
                 if (event.type == AgentEvent.HELLO || !event.type.startsWith("automaton.")) rereads.trySend(Unit)
                 if (event.type == AgentEvent.HELLO || event.type.startsWith("automaton.")) askAutomata()
@@ -410,6 +410,8 @@ class SharesStore(
 
     companion object {
         const val SIDEBAR_UPDATED = "sidebar.updated"
+        /** A Space changed: a shared one may be called something else now. */
+        const val SPACES_CHANGED = "spaces.changed"
         /** An automaton's canvas changed: nothing the list says. */
         const val AUTOMATON_CANVAS = "automaton.canvas"
         /** What the automata are kept under, beside the connection's catalog. */

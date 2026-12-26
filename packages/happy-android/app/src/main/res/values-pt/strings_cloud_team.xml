@@ -17,7 +17,6 @@
     <string name="cloud_teams_create">Criar equipe</string>
     <string name="cloud_teams_read_only">Só quem está em equipes que podem gerenciar equipes consegue alterá-las.</string>
     <string name="cloud_team_more">Mais opções</string>
-    <string name="cloud_team_rename_title">Renomear equipe</string>
     <string name="cloud_team_delete">Excluir equipe</string>
     <string name="cloud_team_delete_title">Excluir %1$s?</string>
     <string name="cloud_team_delete_message">As pessoas dela perdem o que ela concedia. Ela sai de todas as equipes, cofres e segredos que a incluem.</string>
