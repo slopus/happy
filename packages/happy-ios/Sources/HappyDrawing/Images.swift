@@ -12,12 +12,14 @@ public final class Images {
     private let client: AgentClient?
     private let offline: (any PictureKeep)?
     private let cache = NSCache<NSString, UIImage>()
-    private let queue = PictureQueue()
+    private let queue: PictureQueue
     /// Reads from disk and decodes under way, shared by who asks meanwhile.
     private var drawing: [String: Task<UIImage?, Never>] = [:]
 
-    /// Without a client, only what is kept is drawn.
-    public init(client: AgentClient?, offline: (any PictureKeep)? = nil) {
+    /// Without a client, only what is kept is drawn. `cloud`: the client's
+    /// server is on Happy Cloud, which more is read from at once.
+    public init(client: AgentClient?, offline: (any PictureKeep)? = nil, cloud: Bool = false) {
+        queue = .reading(cloud: cloud)
         self.client = client
         self.offline = offline
     }

@@ -32,6 +32,16 @@ public final class PictureQueue {
 
     public nonisolated static let defaultLimit = 6
     public nonisolated static let defaultOffscreenLimit = 2
+    /// Happy Cloud's reads share one HTTP/2 connection, where one more costs
+    /// no handshake: at 6 a full home came in later than with no queue at
+    /// all, and past 16 the pictures on screen wait for the others' bytes.
+    public nonisolated static let cloudLimit = 16
+    public nonisolated static let cloudOffscreenLimit = 6
+
+    /// The queue for a server's pictures, by how they are read.
+    public nonisolated static func reading(cloud: Bool) -> PictureQueue {
+        cloud ? PictureQueue(limit: cloudLimit, offscreenLimit: cloudOffscreenLimit) : PictureQueue()
+    }
 
     @MainActor private final class Job {
         let key: String
