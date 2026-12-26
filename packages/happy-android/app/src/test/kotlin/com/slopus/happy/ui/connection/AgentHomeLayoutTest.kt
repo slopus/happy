@@ -567,10 +567,12 @@ class AgentHomeLayoutTest {
         show(feed())
         rule.node(AgentHomeTags.SEARCH).performClick()
         rule.waitForIdle()
-        rule.node(AgentSearchTags.RESULTS).performTouchInput { swipeDown(startY = top + 20f, endY = top + 20f + 40.dp.toPx(), durationMillis = 1_000) }
+        // They run on under the bar, which keeps its touches: the pull starts below it.
+        val below = rule.node(com.slopus.happy.ui.components.GlassBarTags.BAR).bounds.bottom + 8.dp
+        rule.node(AgentSearchTags.RESULTS).performTouchInput { swipeDown(startY = below.toPx(), endY = (below + 40.dp).toPx(), durationMillis = 1_000) }
         rule.waitForIdle()
         rule.node(AgentSearchTags.FIELD).assertExists()
-        rule.node(AgentSearchTags.RESULTS).performTouchInput { swipeDown(startY = top + 20f, endY = top + 20f + 160.dp.toPx()) }
+        rule.node(AgentSearchTags.RESULTS).performTouchInput { swipeDown(startY = below.toPx(), endY = (below + 160.dp).toPx()) }
         rule.waitForIdle()
         rule.onAllNodesWithTag(AgentSearchTags.FIELD, useUnmergedTree = true).assertCountEquals(0)
         rule.onAllNodesWithTag(AgentSearchTags.RESULTS, useUnmergedTree = true).assertCountEquals(0)
