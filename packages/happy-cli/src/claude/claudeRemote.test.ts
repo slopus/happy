@@ -55,6 +55,28 @@ describe('claudeRemote', () => {
         return { onReady, onCompletionEvent, onMessage, nextMessage };
     }
 
+    it('reports the models Claude Code offers once the query starts', async () => {
+        vi.mocked(query).mockReturnValue({
+            async *[Symbol.asyncIterator]() { yield { type: 'result', subtype: 'success', is_error: false, result: '' }; },
+            supportedModels: async () => [
+                { value: 'fable', displayName: 'Fable', description: 'Toughest' },
+                { value: 'vendor/x', displayName: 'Vendor X' },
+            ],
+        } as any);
+        const onModelsFound = vi.fn();
+        await claudeRemote({
+            sessionId: null, path: '/fixture/project', allowedTools: [], hookSettingsPath: '/fixture/settings.json',
+            nextMessage: vi.fn().mockResolvedValueOnce({ message: 'Hello', mode }).mockResolvedValue(null),
+            onReady: vi.fn(), onMessage: vi.fn(), onSessionFound: vi.fn(), isAborted: () => false,
+            canCallTool: async () => ({ behavior: 'allow', updatedInput: {} }),
+            onModelsFound,
+        });
+        await vi.waitFor(() => expect(onModelsFound).toHaveBeenCalledWith([
+            { code: 'fable', value: 'Fable', description: 'Toughest' },
+            { code: 'vendor/x', value: 'Vendor X', description: null },
+        ]));
+    });
+
     it('explains host OAuth expiry once and closes the turn as failed', async () => {
         const callbacks = await runMessages([
             authAssistant,

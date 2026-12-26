@@ -166,4 +166,25 @@ describe('claudeRemoteLauncher model metadata', () => {
         await claudeRemoteLauncher(session as any);
         expect(metadata).toMatchObject({ currentModelCode: 'claude-sonnet-5-5', tools: ['Bash'] });
     });
+
+    it('adds SDK models to a gateway list, and publishes them alone without one', async () => {
+        const { session, stop } = fixture();
+        let metadata: Record<string, unknown> = {};
+        (session.client as any).updateMetadata = vi.fn((update: (current: Record<string, unknown>) => Record<string, unknown>) => {
+            metadata = update(metadata);
+        });
+        const model = (code: string) => ({ code, value: code, description: null });
+        let withoutGateway: unknown;
+        vi.mocked(claudeRemote).mockImplementationOnce(async opts => {
+            // First, and no assertions here: the launcher retries a turn that throws.
+            stop();
+            opts.onModelsFound?.([model('opus')]);
+            withoutGateway = metadata;
+            metadata = { models: [model('opus'), model('vendor/x')] };
+            opts.onModelsFound?.([model('opus'), model('fable')]);
+        });
+        await claudeRemoteLauncher(session as any);
+        expect(withoutGateway).toEqual({ models: [model('opus')] });
+        expect(metadata.models).toEqual([model('opus'), model('vendor/x'), model('fable')]);
+    });
 });
