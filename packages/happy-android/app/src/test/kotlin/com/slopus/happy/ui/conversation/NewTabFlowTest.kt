@@ -81,6 +81,7 @@ private class MakingTeam(val team: ShareTeam) : Transport by team {
         fun ok(answer: String) = TransportResponse(200, mapOf("content-type" to "application/json"), answer.toByteArray())
         if (path == "/v0/permissions") return ok("""{"owner":false,"granted":["content.write","messaging.channels.create"]}""")
         if (path == "/v0/home-cards" && cards) return ok("""{"cards":[{"id":"audit","title":"Audit a dependency","text":"Check one package","emoji":"🔍","action":{"label":"Audit it"}}]}""")
+        if (path == "/v0/cloud/providers") return ok("""{"providers":[]}""")
         if (method != "POST") {
             val answer = team.request(method, path, credential, body, headers, category)
             if (path.substringBefore('?') !in setOf("/v0/health", "/v0/bootstrap/desktop")) return answer

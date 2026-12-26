@@ -141,13 +141,16 @@ class MainPanel internal constructor(internal val nav: NavHostController) {
 
     init {
         nav.addOnDestinationChangedListener { _, _, _ ->
-            val stack = nav.screens()
-            val root = root(stack)
-            val last = lastRoot
-            // A sidebar root replaced in place hands its place on.
-            if (root != null && last != null && last.second && root.id != last.first && stack.none { it.id == last.first }) {
-                mark(root)
+            // The stack's flow follows only after this: what a navigation put right over home is read from the controller.
+            val top = nav.currentBackStackEntry
+            val root = when {
+                top?.destination?.hasRoute<HomeRoute>() == true -> null
+                nav.previousBackStackEntry?.destination?.hasRoute<HomeRoute>() == true -> top
+                else -> root(nav.screens())
             }
+            val last = lastRoot
+            // A sidebar root replaced in place hands its place on; one closed leaves home alone first.
+            if (root != null && last != null && last.second && root.id != last.first) mark(root)
             lastRoot = root?.let { it.id to it.opened }
         }
     }
