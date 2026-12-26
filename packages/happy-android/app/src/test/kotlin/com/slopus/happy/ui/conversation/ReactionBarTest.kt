@@ -4,6 +4,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -65,6 +66,7 @@ class ReactionBarTest {
     private val heart = Reaction("❤️", 1, listOf(Reactor(false, "u-me")))
     private val many = listOf("👍", "❤️", "😂", "🎉", "🔥", "👀", "🚀", "🙏", "👏", "💯", "🤔", "😮").mapIndexed { i, emoji -> Reaction(emoji, i + 1, emptyList()) }
     private val toggled = ArrayList<Pair<String, String>>()
+    private val answered = ArrayList<String>()
     private var state by mutableStateOf(ConversationState())
 
     private fun said(vararg reactions: Reaction) = Reactions(reactions.toList(), setOf("❤️"), 1)
@@ -82,6 +84,7 @@ class ReactionBarTest {
     private val actions = ConversationScreenActions(
         reactions = ReactionActions({ id, emoji -> toggled += id to emoji }) { if (it.agent) "Helper" else if (it.id == "u-ann") "Ann Lee" else "You" },
         messageExtras = { id, _ -> LiftExtras(reactions = LiftReactions(Reactions.QUICK, { setOf("❤️") }) { toggled += id to it }) },
+        swipeReply = { id -> { answered += id } },
     )
 
     private fun show(rows: List<ConversationRow>, bubbles: Boolean = true, rtl: Boolean = false) {
@@ -241,6 +244,37 @@ class ReactionBarTest {
             val own = com.slopus.happy.ui.chat.ownPeerBubble(colors)
             assertEquals(own.background, bubbleReactionInk(own, colors, mine = true).count)
             assertTrue(com.slopus.happy.ui.theme.contrast(own.background, own.ink) >= 4.5f)
+        }
+    }
+
+    /** A chip under the finger in anyone's bubble: a tap is its own, a hold says who, and a swipe is still the message's. */
+    @Test fun aFingerOnAChipTapsHoldsAndSwipesInEveryBubble() {
+        show(listOf(
+            bar("a1", ReactionSide.Agent, thumbs), answer("a1", "Done."),
+            user("m2", "u-ann", reactions = said(thumbs)), user("m1", "u-me", reactions = said(thumbs)),
+        ))
+        // Top to bottom.
+        val ids = listOf("m1", "m2", "a1")
+        fun chip(at: Int) = chips("👍").let { all -> all[all.fetchSemanticsNodes().withIndex().sortedBy { it.value.positionInRoot.y }[at].index] }
+        fun count(tag: String) = rule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().size
+        for ((at, id) in ids.withIndex()) {
+            toggled.clear()
+            answered.clear()
+            chip(at).performTouchInput { down(center); up() }
+            rule.waitForIdle()
+            assertEquals("a tap in $id", listOf(id to "👍"), toggled)
+            chip(at).performTouchInput { down(center); repeat(20) { moveBy(Offset(-4.dp.toPx(), 0f)) }; up() }
+            rule.waitForIdle()
+            assertEquals("a swipe from $id's chip", listOf(id), answered)
+            assertEquals("and no tap", 1, toggled.size)
+            chip(at).performTouchInput { down(center); advanceEventTime(700); up() }
+            rule.waitForIdle()
+            assertEquals("a hold in $id says who", 1, count(ReactionBarTags.WHO))
+            assertEquals("and lifts nothing", 0, count(MessageLiftTags.MENU))
+            assertEquals("nor taps", 1, toggled.size)
+            rule.onAllNodesWithText("Ann Lee", useUnmergedTree = true)[rule.onAllNodesWithText("Ann Lee", useUnmergedTree = true).fetchSemanticsNodes().lastIndex].performClick()
+            rule.waitForIdle()
+            assertEquals("closed", 0, count(ReactionBarTags.WHO))
         }
     }
 
