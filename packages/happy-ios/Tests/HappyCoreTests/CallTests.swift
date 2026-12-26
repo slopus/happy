@@ -695,7 +695,7 @@ final class CallContextTests: XCTestCase {
     func testWhatTheRefreshFindsNewAfterTheReadIsOneLineOfContext() async throws {
         let targets = backend(focus: nil)
         try await kept(targets)
-        await targets.setRefresh("a", .after(.milliseconds(400)))
+        await targets.setRefresh("a", .held)
         let context = CallContext(targets: targets, refresh: .seconds(2), freshWait: .milliseconds(50))
         let readings = await reading(context)
         _ = await context.initial()
@@ -703,6 +703,7 @@ final class CallContextTests: XCTestCase {
         XCTAssertEqual(read["refreshing"] as? Bool, true)
         // Meanwhile on the computer: the waiting message is answered.
         await targets.set("a", try await answered(targets))
+        await targets.releaseRefreshes()
         await waitFor { await readings.all.count == 1 }
         try? await Task.sleep(for: .milliseconds(50))
         let all = await readings.all
@@ -725,11 +726,12 @@ final class CallContextTests: XCTestCase {
     func testARefreshThatFindsNothingNewSaysSoSilently() async throws {
         let targets = backend(focus: nil)
         try await kept(targets)
-        await targets.setRefresh("a", .after(.milliseconds(300)))
+        await targets.setRefresh("a", .held)
         let context = CallContext(targets: targets, refresh: .seconds(2), freshWait: .milliseconds(20))
         let readings = await reading(context)
         _ = await context.initial()
         _ = await tool(context, "readConversation", #"{"ref":"s1"}"#)
+        await targets.releaseRefreshes()
         await waitFor { await readings.all.count == 1 }
         let line = try contextObject(await readings.all.last)
         XCTAssertEqual(line["event"] as? String, "conversation_current")
@@ -760,7 +762,7 @@ final class CallContextTests: XCTestCase {
     func testReadsOfOneConversationOnTheirWayAreOne() async throws {
         let targets = backend(focus: nil)
         try await kept(targets)
-        await targets.setRefresh("a", .after(.milliseconds(400)))
+        await targets.setRefresh("a", .held)
         let context = CallContext(targets: targets, refresh: .seconds(2), freshWait: .milliseconds(20))
         let readings = await reading(context)
         _ = await context.initial()
@@ -772,6 +774,7 @@ final class CallContextTests: XCTestCase {
         var newer = try XCTUnwrap(current)
         newer.working = true
         await targets.set("a", newer)
+        await targets.releaseRefreshes()
         await waitFor { await !readings.all.isEmpty }
         try? await Task.sleep(for: .milliseconds(100))
         let all = await readings.all
@@ -812,7 +815,6 @@ final class CallContextTests: XCTestCase {
         XCTAssertEqual(read["note"] as? String, CallContext.refreshingEmptyNote)
         await targets.releaseRefreshes()
         await waitFor { await readings.all.count == 1 }
-        try? await Task.sleep(for: .milliseconds(1500))
         let update = try contextObject(await readings.all.last)
         XCTAssertEqual(update["event"] as? String, "conversation_update")
         XCTAssertEqual((update["turns"] as? [[String: Any]])?.count, 3)
@@ -833,12 +835,13 @@ final class CallContextTests: XCTestCase {
     func testAReadPastItsDeadlineLeavesWhatTheRefreshFindsToContext() async throws {
         let targets = backend(focus: nil)
         try await kept(targets)
-        await targets.setRefresh("a", .to(try await answered(targets), after: .milliseconds(200)))
+        await targets.setRefresh("a", .heldTo(try await answered(targets)))
         let context = CallContext(targets: targets, toolDeadline: .milliseconds(100), refresh: .seconds(2), freshWait: .milliseconds(400))
         let readings = await reading(context)
         _ = await context.initial()
         let result = await tool(context, "readConversation", #"{"ref":"s1"}"#)
         XCTAssertTrue(result.isError)
+        await targets.releaseRefreshes()
         await waitFor { await !readings.all.isEmpty }
         try? await Task.sleep(for: .milliseconds(100))
         let all = await readings.all
