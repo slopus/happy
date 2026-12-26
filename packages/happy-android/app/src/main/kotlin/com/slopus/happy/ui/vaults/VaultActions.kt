@@ -217,7 +217,7 @@ class VaultActions internal constructor(
         transfer = Transfer(name, 0, sizeOf(entry, version), kotlinx.coroutines.currentCoroutineContext()[Job])
         try {
             return withContext(Dispatchers.IO) {
-                val directory = File(File(context.cacheDir, MediaFiles.DIRECTORY), "vault-${entry.id}-${version ?: entry.latestVersion ?: 0}")
+                val directory = File(File(context.cacheDir, MediaFiles.DIRECTORY), VaultDownloads.staged(entry.vaultId.ifEmpty { vaultId }, entry.id, version ?: entry.latestVersion))
                 directory.mkdirs()
                 val target = File(directory, MediaFiles.safeName(name, VaultDownloads.mediaType(entry)))
                 val partial = File(directory, target.name + ".part")
@@ -260,7 +260,7 @@ class VaultActions internal constructor(
         val job = scope.launch {
             try {
                 val file = withContext(Dispatchers.IO) {
-                    val directory = File(File(context.cacheDir, MediaFiles.DIRECTORY), "vault-${entry.id}-${version ?: entry.latestVersion ?: 0}")
+                    val directory = File(File(context.cacheDir, MediaFiles.DIRECTORY), VaultDownloads.staged(entry.vaultId.ifEmpty { vaultId }, entry.id, version ?: entry.latestVersion))
                     directory.mkdirs()
                     val target = File(directory, MediaFiles.safeName(name, VaultDownloads.mediaType(entry)))
                     target.outputStream().use { out ->

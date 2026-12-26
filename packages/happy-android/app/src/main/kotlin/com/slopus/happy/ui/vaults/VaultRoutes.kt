@@ -51,37 +51,37 @@ fun NavGraphBuilder.vaultRoutes(graph: AppGraph, nav: NavHostController) {
     }
     page<VaultFolderRoute> { entry ->
         val route = entry.toRoute<VaultFolderRoute>()
-        WithSession(graph, route.connectionId, back) { VaultFolderScreen(it, route.vaultId, route.folderId, route.name, back, open) }
+        WithVault(graph, route.connectionId, route.vaultId, back) { VaultFolderScreen(it, route.vaultId, route.folderId, route.name, back, open) }
     }
     page<VaultFileRoute> { entry ->
         val route = entry.toRoute<VaultFileRoute>()
         val computer = com.slopus.happy.ui.artifacts.computerName(graph, route.connectionId)
-        WithSession(graph, route.connectionId, back) { VaultFileScreen(it, route.vaultId, route.itemId, route.version, route.name, computer, back, open) }
+        WithVault(graph, route.connectionId, route.vaultId, back) { VaultFileScreen(it, route.vaultId, route.itemId, route.version, route.name, computer, back, open) }
     }
     page<VaultHistoryRoute> { entry ->
         val route = entry.toRoute<VaultHistoryRoute>()
-        WithSession(graph, route.connectionId, back) { VaultHistoryScreen(it, route.vaultId, route.itemId, route.folder, route.name, back, open) }
+        WithVault(graph, route.connectionId, route.vaultId, back) { VaultHistoryScreen(it, route.vaultId, route.itemId, route.folder, route.name, back, open) }
     }
     page<VaultPathRoute> { entry ->
         val route = entry.toRoute<VaultPathRoute>()
         val computer = com.slopus.happy.ui.artifacts.computerName(graph, route.connectionId)
-        WithSession(graph, route.connectionId, back) { session -> VaultPathScreen(session, route, computer, back, open) }
+        WithVault(graph, route.connectionId, route.vaultId, back) { session -> VaultPathScreen(session, route, computer, back, open) }
     }
     page<VaultTrashRoute> { entry ->
         val route = entry.toRoute<VaultTrashRoute>()
-        WithSession(graph, route.connectionId, back) { VaultTrashScreen(it, route.vaultId, back, open) }
+        WithVault(graph, route.connectionId, route.vaultId, back) { VaultTrashScreen(it, route.vaultId, back, open) }
     }
     page<VaultSettingsRoute> { entry ->
         val route = entry.toRoute<VaultSettingsRoute>()
-        WithSession(graph, route.connectionId, back) { VaultSettingsScreen(it, route.vaultId, back) }
+        WithVault(graph, route.connectionId, route.vaultId, back) { VaultSettingsScreen(it, route.vaultId, back) }
     }
 }
 
-/** The open connection's session, or the "open it on the computer" page once it is gone. */
+/** The open connection's session with the vault the person may read ([VaultHeld]), or the "open it on the computer" page once it is gone. */
 @Composable
-private fun WithSession(graph: AppGraph, connectionId: String, onBack: () -> Unit, content: @Composable (AgentSession) -> Unit) {
+private fun WithVault(graph: AppGraph, connectionId: String, vaultId: String, onBack: () -> Unit, content: @Composable (AgentSession) -> Unit) {
     val session = remember(connectionId) { graph.agentSessions.session(connectionId) }
-    if (session == null) SurfaceElsewhere("", onBack) else content(session)
+    if (session == null) SurfaceElsewhere("", onBack) else VaultHeld(session, vaultId, onBack) { content(session) }
 }
 
 /**
@@ -106,7 +106,7 @@ private fun VaultPathScreen(session: AgentSession, route: VaultPathRoute, comput
     val refused = (result?.exceptionOrNull() as? com.slopus.happy.agent.AgentApiException)?.status
     when {
         // Happy Cloud's vault itself is gone, or not the person's to see: the same words for both.
-        session.client.cloud && (refused == 403 || refused == 404) -> VaultNotAvailable(onBack)
+        session.client.cloud && (refused == 403 || refused == 404) -> VaultNotAvailable(onBack, session, route.vaultId)
         item != null && item.isFolder -> VaultFolderScreen(session, route.vaultId, item.id, item.name, onBack, open)
         item != null -> VaultFileScreen(session, route.vaultId, item.id, null, item.name, computer, onBack, open)
         else -> com.slopus.happy.ui.artifacts.PlaceScaffold(com.slopus.happy.vaults.VaultNames.shown(name), onBack, "vault.path") {

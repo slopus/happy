@@ -89,7 +89,9 @@ class CloudVaultsTest {
         dir.deleteRecursively()
     }
 
-    private fun session(id: String) = AgentSession(id, connections, File(dir, "catalog.json"), active, scope, { transport })
+    private val staged = File(dir, "staged")
+
+    private fun session(id: String) = AgentSession(id, connections, File(dir, "catalog.json"), active, scope, { transport }, stagedFiles = staged)
 
     private suspend fun cloud(): AgentSession {
         val origin = AgentOrigin.parse("https://acme.happy-clusters.com")
@@ -261,7 +263,162 @@ class CloudVaultsTest {
         assertNoSurfaceRequest()
     }
 
+    // Access lost and gained: a cluster sends no event for a vault that is no longer the person's.
+
+    private fun reads() = agent.calls.count { it == "GET /v0/vaults" }
+
+    private fun folder(id: String, name: String) = buildJsonObject {
+        put("items", kotlinx.serialization.json.JsonArray(listOf(buildJsonObject { put("id", "e-$id"); put("vaultId", id); put("name", name); put("kind", "file"); put("version", "01"); put("size", 3) })))
+    }
+
+    private val both = Wire.vaults(Wire.vault("v1", "Files"), Wire.vault("v12", "Design"))
+    private val one = Wire.vaults(Wire.vault("v12", "Design"))
+
+    private fun kept(vault: String) = File(dir, "catalog.vault${vault}root.json")
+
+    /** Connected with both vaults held. */
+    private suspend fun open(): AgentSession {
+        agent.resources["/v0/vaults"] = both
+        val session = cloud()
+        connect()
+        eventually({ session.vaultList.value.vaults.size }) { it == 2 }
+        return session
+    }
+
+    @Test
+    fun aVaultLostOrGainedFollowsEveryEventThatMayChangeItOnceForABurst(): Unit = runBlocking {
+        val session = open()
+        var cursor = 0
+        for (type in listOf("policies.changed", "member.updated", "team.updated", "team.member.removed")) for (list in listOf(one, both)) {
+            kotlinx.coroutines.delay(400)
+            val before = reads()
+            agent.resources["/v0/vaults"] = list
+            repeat(4) { agent.frames.send(Wire.frame("c0${++cursor}", type, buildJsonObject {})) }
+            eventually({ session.vaultList.value["v1"] != null }) { it == (list == both) }
+            kotlinx.coroutines.delay(500)
+            assertEquals("$type is one read", before + 1, reads())
+        }
+        // Mixed, they are one read too.
+        val before = reads()
+        for (type in listOf("policies.changed", "team.updated", "member.updated")) agent.frames.send(Wire.frame("c0${++cursor}", type, buildJsonObject {}))
+        kotlinx.coroutines.delay(1_200)
+        assertEquals(before + 1, reads())
+        assertNoSurfaceRequest()
+    }
+
+    @Test
+    fun aVaultLostOrGainedWhileTheStreamWasDownIsKnownOnceItResumes(): Unit = runBlocking {
+        val session = open()
+        for (list in listOf(one, both)) {
+            val before = agent.streamCursors.size
+            agent.resources["/v0/vaults"] = list
+            val dropped = agent.frames
+            agent.frames = kotlinx.coroutines.channels.Channel(kotlinx.coroutines.channels.Channel.UNLIMITED)
+            agent.frames.send(Wire.hello("c0"))
+            dropped.close()
+            eventually({ agent.streamCursors.size }) { it > before }
+            eventually({ session.vaultList.value["v1"] != null }) { it == (list == both) }
+        }
+        // Resumed from the cursor, with no snapshot to carry it.
+        assertEquals(listOf(null, "c0", "c0"), agent.streamCursors.toList())
+        assertEquals(1, agent.calls.count { it == "GET /v0/bootstrap/desktop" })
+    }
+
+    @Test
+    fun whatThePhoneKeptOfALostVaultGoesAndItsOpenFolderEmptiesUntilItIsBack(): Unit = runBlocking {
+        val session = open()
+        for (id in listOf("v1", "v12")) {
+            agent.resources["/v0/vaults/$id/items?sort=name&limit=500"] = folder(id, "$id.txt")
+            File(staged, com.slopus.happy.vaults.VaultDownloads.staged(id, "e-$id", 1)).mkdirs()
+        }
+        val lost = session.vaults.folder(scope, "v1", null).also { it.start() }
+        val other = session.vaults.folder(scope, "v12", null).also { it.start() }
+        eventually({ kept("v1").exists() && kept("v12").exists() }) { it }
+        eventually({ session.mentionPlaces.places.value.vaults.size }) { it == 2 }
+        val quiet = sent.size
+
+        agent.resources["/v0/vaults"] = one
+        statuses["/v0/vaults/v1/items?sort=name&limit=500"] = 403
+        agent.frames.send(Wire.frame("c1", "policies.changed", buildJsonObject {}))
+        eventually({ lost.state.value.entries.size to kept("v1").exists() }) { it == (0 to false) }
+        eventually({ session.mentionPlaces.places.value.vaults.map { it.id } }) { it == listOf("v12") }
+        assertFalse(lost.state.value.loaded)
+        assertEquals(1, other.state.value.entries.size)
+        assertTrue(kept("v12").exists())
+        assertEquals(listOf("vault-v12-e-v12-1"), staged.list()?.toList())
+        assertTrue("whether it has vaults is still known", dir.list().orEmpty().any { "vaultsapiavailable" in it })
+        // Its place in the sidebar is the server's to keep: nothing is sent.
+        assertEquals(emptyList<String>(), sent.drop(quiet).filter { "sidebar" in it })
+
+        agent.resources["/v0/vaults"] = both
+        statuses.clear()
+        agent.frames.send(Wire.frame("c2", "policies.changed", buildJsonObject {}))
+        eventually({ lost.state.value.entries.map { it.name } }) { it == listOf("v1.txt") }
+        eventually({ kept("v1").exists() }) { it }
+    }
+
+    @Test
+    fun aRenameWaitingForALostVaultIsKeptAsFailedAndGoesWhenItIsBack(): Unit = runBlocking {
+        dir.mkdirs()
+        FileIntentStorage(File(dir, "catalog.intents.json")).save(
+            listOf(Intent("m-rename", Intent.RENAME, "v1", buildJsonObject { put("kind", "surface"); put("title", "Handbook") }, createdAt = 1)),
+        )
+        agent.resources["/v0/vaults"] = one
+        for (status in listOf(403, 404)) {
+            statuses["/v0/vaults/v1"] = status
+            val session = cloud()
+            connect()
+            eventually({ session.intents.pending.value.map { it.held } }) { it == listOf(IntentRefusal.FORBIDDEN) }
+            eventually({ session.notice.value }) { it == IntentRefusal.FORBIDDEN }
+            assertEquals("not asked again and again", 1, agent.calls.count { it == "PATCH /v0/vaults/v1" })
+            // On the disk too, through a restart.
+            assertEquals(listOf("m-rename"), FileIntentStorage(File(dir, "catalog.intents.json")).load().map { it.id })
+            if (status == 403) {
+                scope.coroutineContext[kotlinx.coroutines.Job]!!.children.forEach { it.cancel() }
+                val storage = FileIntentStorage(File(dir, "catalog.intents.json"))
+                storage.save(storage.load().map { it.copy(held = null) })
+                agent.calls.clear()
+                agent.frames = kotlinx.coroutines.channels.Channel(kotlinx.coroutines.channels.Channel.UNLIMITED)
+                continue
+            }
+            statuses.clear()
+            agent.resources["/v0/vaults"] = both
+            agent.frames.send(Wire.frame("c1", "member.updated", buildJsonObject {}))
+            eventually({ sent.filter { it.startsWith("PATCH /v0/vaults/v1 ") } }) { it.size == 1 && "Handbook" in it.single() }
+            eventually({ session.intents.pending.value }) { it.isEmpty() }
+        }
+    }
+
+    /** Before the server is heard from, what the phone holds stands: opening Files offline empties nothing. */
+    @Test
+    fun askingForTheVaultsOfflineKeepsTheOnesHeld(): Unit = runBlocking {
+        dir.mkdirs()
+        File(dir, "catalog.json").writeText(AgentClient.json.encodeToString(AgentCatalog.serializer(), AgentCatalog(loaded = true).withVaults(listOf(Wire.vault("v1", "Files")))))
+        kept("v1").writeText("{}")
+        active.value = false
+        val session = cloud()
+        eventually({ session.vaultList.value["v1"] != null }) { it }
+        session.refreshVaults()
+        assertEquals("Files", session.vaultList.value["v1"]?.name)
+        assertTrue(kept("v1").exists())
+    }
+
     // A local daemon
+
+    @Test
+    fun aLocalDaemonsPoliciesAndMembersReadNothingAgain(): Unit = runBlocking {
+        agent.bootstrap = bootstrap("vaultsApi" to true)
+        val session = local()
+        connect()
+        eventually({ session.vaultList.value.vaults.map { it.id } }) { it == listOf("v1") }
+        kotlinx.coroutines.delay(400)
+        val before = agent.calls.count { "bootstrap" in it || "surfaces" in it || "vaults" in it }
+        agent.frames.send(Wire.frame("c1", "policies.changed", buildJsonObject {}))
+        agent.frames.send(Wire.frame("c2", "member.updated", buildJsonObject {}))
+        eventually({ session.catalog.value.cursor }) { it == "c2" }
+        kotlinx.coroutines.delay(600)
+        assertEquals(before, agent.calls.count { "bootstrap" in it || "surfaces" in it || "vaults" in it })
+    }
 
     @Test
     fun aLocalDaemonsVaultsAreStillItsSurfacesAskedForAsEver(): Unit = runBlocking {

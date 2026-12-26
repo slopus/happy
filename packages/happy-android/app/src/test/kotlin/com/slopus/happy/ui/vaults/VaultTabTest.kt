@@ -229,6 +229,30 @@ class VaultTabTest {
         assertEquals(emptyList<String>(), agent.calls.filter { "/v0/surfaces" in it })
     }
 
+    @Test fun anOpenPageInALostVaultIsNotAvailableWithWhatWasNotSaved() {
+        val agent = FakeAgent(Wire.bootstrap(capabilities = mapOf("vaults" to true, "vaultsApi" to true)))
+        val session = cluster(agent)
+        rule.waitUntil(10_000) { session.vaultList.value["v1"] != null }
+        rule.setHappyContent { VaultHeld(session, "v1", {}) { androidx.compose.material3.Text("A page inside") } }
+        rule.onNodeWithText("A page inside").assertExists()
+        // Its upload can't go: the fake has no upload route.
+        session.vaults.uploads.add("v1", null, object : com.slopus.happy.vaults.VaultUploadSource {
+            override val name = "Budget.xlsx"
+            override val size = 3L
+            override fun open() = java.io.ByteArrayInputStream(byteArrayOf(1, 2, 3))
+        })
+        agent.resources["/v0/vaults"] = Wire.vaults(Wire.vault("v2", "Contracts", access = "read"))
+        runBlocking { agent.frames.send(Wire.frame("c1", "policies.changed", buildJsonObject {})) }
+        rule.waitUntil(10_000) { rule.onAllNodes(androidx.compose.ui.test.hasTestTag(VaultPageTags.NOT_AVAILABLE)).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("A page inside").assertDoesNotExist()
+        rule.onNodeWithText("Budget.xlsx").assertExists()
+        rule.onNodeWithText("You don't have permission to do that.").assertExists()
+        shot("vault-lost")
+        agent.resources["/v0/vaults"] = Wire.vaults(Wire.vault("v1", "Design files"))
+        runBlocking { agent.frames.send(Wire.frame("c2", "policies.changed", buildJsonObject {})) }
+        rule.waitUntil(10_000) { rule.onAllNodes(androidx.compose.ui.test.hasText("A page inside")).fetchSemanticsNodes().isNotEmpty() }
+    }
+
     @Test fun filesOnlyListsTheVaultsAndEachOpensItsOwnTab() {
         rule.setHappyContent { FilesScreen(vaults.vaults, {}, { opened += it.id }, onEdit = {}) }
         shot("files-page")

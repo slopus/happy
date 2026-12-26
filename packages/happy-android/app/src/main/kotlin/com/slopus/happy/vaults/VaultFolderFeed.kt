@@ -57,7 +57,9 @@ class VaultFolderFeed(
     }
 
     private val confined = Dispatchers.Default.limitedParallelism(1)
-    private val listing = VaultListing(vaultId, parentId)
+    private var listing = VaultListing(vaultId, parentId)
+    /** The person lost the vault: nothing is held of it, and a refusal isn't asked about again until it is back. */
+    private var lost = false
     private val stateFlow = MutableStateFlow(State(sort = sort))
     val state: StateFlow<State> = stateFlow.asStateFlow()
     private var reading: Job? = null
@@ -109,6 +111,7 @@ class VaultFolderFeed(
                         publish()
                     } while (page != null)
                     listing.finish()
+                    lost = false
                     stateFlow.value = stateFlow.value.copy(complete = true, error = null)
                     publish()
                     remember()
@@ -118,6 +121,7 @@ class VaultFolderFeed(
                     throw e
                 } catch (e: AgentApiException) {
                     listing.abandon()
+                    if (lost && (e.status == 403 || e.status == 404)) return@launch
                     if (e.status == 404) {
                         stateFlow.value = stateFlow.value.copy(gone = true, loaded = true, complete = true)
                         return@launch
@@ -133,6 +137,14 @@ class VaultFolderFeed(
     }
 
     private fun receive(event: VaultEvent) {
+        if (event is VaultEvent.AccessLost) {
+            if (event.vaultId != vaultId) return
+            lost = true
+            reading?.cancel()
+            listing = VaultListing(vaultId, parentId)
+            stateFlow.value = State(sort = stateFlow.value.sort)
+            return
+        }
         when (val outcome = listing.receive(event)) {
             VaultListing.Outcome.Ignored -> Unit
             VaultListing.Outcome.Changed -> publish()

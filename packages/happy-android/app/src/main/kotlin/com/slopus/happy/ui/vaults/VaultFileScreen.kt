@@ -99,6 +99,11 @@ internal class VaultFileModel(val session: AgentSession, val vaultId: String, va
             locate()
             session.vaults.events.collect { event ->
                 when {
+                    event is VaultEvent.AccessLost && event.vaultId == vaultId -> {
+                        reading?.cancel()
+                        shown = null
+                        stateFlow.value = State()
+                    }
                     event is VaultEvent.Resync -> locate()
                     event is VaultEvent.Updated && event.itemId == itemId -> locate()
                     event is VaultEvent.Known && event.item.id == itemId -> place(stateFlow.value.location?.copy(item = event.item))
@@ -152,7 +157,7 @@ internal class VaultFileModel(val session: AgentSession, val vaultId: String, va
             } else Body.Entry
             VaultPreviewKind.Pdf -> Body.Pdf(
                 withContext(Dispatchers.IO) {
-                    val directory = File(File(cache, MediaFiles.DIRECTORY), "vault-$itemId-$number").apply { mkdirs() }
+                    val directory = File(File(cache, MediaFiles.DIRECTORY), VaultDownloads.staged(vaultId, itemId, number)).apply { mkdirs() }
                     val file = File(directory, "document.pdf")
                     if (!file.exists()) {
                         val partial = File(directory, "document.pdf.part")

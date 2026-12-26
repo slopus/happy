@@ -85,6 +85,13 @@ class HappyPreviews(private val fetch: suspend (url: String) -> HappyPreview?) {
         state.update { known -> known + previews.associateBy { it.url } }
     }
 
+    /** Drops what is kept of links into [vaults], whose access changed. */
+    fun forgetVaults(vaults: Collection<String>) {
+        if (vaults.isEmpty()) return
+        val paths = vaults.flatMap { listOf("vaults/$it", "surfaces/$it") }
+        state.update { known -> known.filterKeys { url -> paths.none { path -> Regex("[/]" + Regex.escape(path) + "([/?#]|$)").containsMatchIn(url) } } }
+    }
+
     suspend fun read(url: String): HappyPreview? {
         state.value[url]?.let { return it }
         val (waiting, mine) = synchronized(asking) {

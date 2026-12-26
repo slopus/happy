@@ -434,8 +434,9 @@ data class AgentCatalog(
                 // reads them), and so does what a vault there lets the person do, which its access rules change.
                 val surfaces = !cloud && (event.type.startsWith("surface.") || event.type == "vault.settings.updated")
                 when {
+                    cloud && teams -> Applied(moved, listOf(Stale(Stale.SNAPSHOT, ""), Stale(Stale.VAULTS, "")))
                     teams || surfaces -> Applied(moved, listOf(Stale(Stale.SNAPSHOT, "")))
-                    cloud && vaultCatalogEvent(event.type) -> Applied(moved, listOf(Stale(Stale.VAULTS, "")))
+                    cloud && (vaultCatalogEvent(event.type) || event.type in VAULT_ACCESS_EVENTS) -> Applied(moved, listOf(Stale(Stale.VAULTS, "")))
                     else -> Applied(moved)
                 }
             }
@@ -562,6 +563,9 @@ data class AgentCatalog(
          */
         internal fun vaultCatalogEvent(type: String): Boolean =
             type.startsWith("vault.") && listOf("vault.file.", "vault.folder.", "vault.version.").none(type::startsWith)
+
+        /** What may change which vaults the person sees, with their teams: a cluster sends no event for a vault lost. */
+        private val VAULT_ACCESS_EVENTS = setOf("policies.changed", "member.updated")
 
         /** What a task and a bot say the person may do to them. */
         private val TASK_ACCESS = listOf("canArchive", "canEdit")

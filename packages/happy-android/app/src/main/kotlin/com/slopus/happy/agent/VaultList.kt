@@ -80,6 +80,13 @@ data class VaultList(
     }
 }
 
+/** The vaults whose contents the person may read: listed, and not closed to them. */
+internal val AgentCatalog.readableVaults: Set<String>
+    get() = vaults.filterValues { !it.isArchived() && VaultAccess.of(it.string("access")) != VaultAccess.None }.keys
+
+/** Whether this names a vault; `surface` is how an earlier build kept one. */
+internal val Intent.renamesVault: Boolean get() = kind == Intent.RENAME && (of == "vault" || of == "surface")
+
 /** What looking a vault up by its ID found ([AgentSession.findVault]). */
 enum class VaultLookup {
     Found,
@@ -89,8 +96,8 @@ enum class VaultLookup {
     Failed,
 }
 
-/** A vault's name given here and not yet taken; `surface` is how an earlier build kept one. */
+/** A vault's name given here and not yet taken. */
 internal fun AgentCatalog.withVaultIntents(intents: List<Intent>): AgentCatalog = intents.fold(this) { catalog, intent ->
-    if (intent.kind != Intent.RENAME || (intent.of != "vault" && intent.of != "surface")) catalog
+    if (!intent.renamesVault) catalog
     else intent.value.string("title")?.let { catalog.withName("vault", intent.target, it) } ?: catalog
 }

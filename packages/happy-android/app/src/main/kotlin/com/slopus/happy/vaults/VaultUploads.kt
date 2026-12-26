@@ -9,6 +9,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -63,6 +64,8 @@ class VaultUploads(
         val problem: Problem? = null,
         /** The daemon refused it (a bad `.artifact`, a name it can't take): trying again won't help. */
         val refused: Boolean = false,
+        /** It failed because the person lost the vault: it goes again when the vault is back ([access]). */
+        val lost: Boolean = false,
         /** The version request's `operationId`, the same on every try of this upload, so a lost answer makes no second version. */
         val operationId: String = AgentClient.newId(),
         /** The new file's `id`, the same on every try, for the same reason. */
@@ -83,6 +86,8 @@ class VaultUploads(
     /** Tasks whose upload was placed at least once, its answer perhaps lost. */
     private val asked = HashSet<String>()
     private val turn = Mutex()
+    /** Tasks answered `403` or `404`, which a vault lost a moment ago also answers. */
+    private val denied = HashSet<String>()
 
     /** Uploads [source] into [parentId]: an artifact when its name ends in ".artifact", otherwise a file. */
     fun add(vaultId: String, parentId: String?, source: VaultUploadSource): String {
@@ -113,6 +118,28 @@ class VaultUploads(
         run(taskId, source)
     }
 
+    /**
+     * The vaults the person may read are [readable]: an upload into another stops and stays, failed,
+     * and one that failed so goes again now its vault is back. True when one failed just now.
+     */
+    internal suspend fun access(readable: Set<String>): Boolean {
+        var failed = false
+        for (task in tasksFlow.value) {
+            if (task.vaultId in readable) {
+                if (!task.lost) continue
+                val source = synchronized(this) { denied -= task.id; sources[task.id] } ?: continue
+                set(task.id) { it.copy(status = Status.Waiting, problem = null, refused = false, lost = false) }
+                run(task.id, source)
+            } else if (!task.lost && (!task.refused || synchronized(this) { task.id in denied })) {
+                val job = synchronized(this) { choices.remove(task.id); jobs.remove(task.id) }
+                job?.cancelAndJoin()
+                set(task.id) { it.copy(status = Status.Failed, problem = Problem.Forbidden, refused = true, lost = true, taken = null) }
+                failed = failed || tasksFlow.value.any { it.id == task.id }
+            }
+        }
+        return failed
+    }
+
     private fun start(task: Task, source: VaultUploadSource): String {
         synchronized(this) { sources[task.id] = source }
         tasksFlow.update { it + task }
@@ -130,6 +157,7 @@ class VaultUploads(
                     throw e
                 } catch (e: Exception) {
                     val refused = e is AgentApiException && e.status in 400..499 && e.status !in RETRYABLE
+                    if (e is AgentApiException && (e.status == 403 || e.status == 404)) synchronized(this@VaultUploads) { denied += taskId }
                     set(taskId) { it.copy(status = Status.Failed, problem = Conversation.describe(e), refused = refused) }
                 }
             }
@@ -162,6 +190,7 @@ class VaultUploads(
     private fun finish(taskId: String) {
         val upload = synchronized(this) {
             asked.remove(taskId)
+            denied.remove(taskId)
             sources.remove(taskId)
             jobs.remove(taskId)
             uploadIds.remove(taskId)

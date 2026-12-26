@@ -173,12 +173,16 @@ fun VaultFolderScreen(session: AgentSession, vaultId: String, folderId: String?,
     val vault by remember(session, vaultId) { session.vault(vaultId) }.collectAsStateWithLifecycle(session.vaultList.value[vaultId])
     // Listed for the team, closed to this person's role: its name, and nothing asked of it.
     if (vault?.access == VaultAccess.None) {
-        PlaceScaffold(vault?.name?.ifEmpty { null } ?: VaultNames.shown(name), onBack, VaultFolderTags.SCREEN) {
-            SeedlingEmpty(stringResource(R.string.vaults_no_access), Modifier.testTag(VaultFolderTags.LOCKED))
-        }
+        VaultLocked(vault?.name?.ifEmpty { null } ?: VaultNames.shown(name), onBack)
         return
     }
     VaultFolderPage(session, vaultId, folderId, name, onBack, open)
+}
+
+/** A vault listed and closed to the person. */
+@Composable
+internal fun VaultLocked(name: String, onBack: () -> Unit) = PlaceScaffold(name, onBack, VaultFolderTags.SCREEN) {
+    SeedlingEmpty(stringResource(R.string.vaults_no_access), Modifier.testTag(VaultFolderTags.LOCKED))
 }
 
 @Composable

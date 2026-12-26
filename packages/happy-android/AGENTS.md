@@ -4187,6 +4187,17 @@ model, two wires, chosen by `client.cloud`:
   open. On a cluster an old `surfaces/<id>` is, in order, a channel or DM the
   person is in, a vault, the artifact a document or list became, else "Not
   available" (`vaultPlace`).
+- **Access lost and gained** (cluster only). A cluster sends no event for a
+  vault that stopped being the person's, so the list is read again on
+  `policies.changed`, `member.updated`, `team.*`, `role.*` and every resumed
+  `hello`, once for a burst (`Stale.VAULTS`). `AgentSession.vaultAccess` takes
+  each answer. A vault gone from it (or `access: none`) loses its kept folders,
+  staged files (`VaultDownloads.staged`) and link previews, and its open
+  folders empty (`VaultEvent.AccessLost`); every page in it goes through
+  `VaultHeld` and says "Not available". Never take it out of the sidebar's
+  layout: its place waits. A waiting rename is kept as failed (`IntentHeld`,
+  `Intent.held`) and so are its uploads (`Task.lost`), shown under "Not
+  available", each theirs to drop; both go by themselves once it is back.
 - **What an earlier build kept** of a cluster is read into this
   (`AgentCatalog.surfacesToVaults`): its vault Surfaces, a rename still
   waiting (kind `surface`), a sidebar's `surface:<id>`, a folder's
