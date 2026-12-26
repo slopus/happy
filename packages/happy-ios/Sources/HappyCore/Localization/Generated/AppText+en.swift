@@ -2322,7 +2322,6 @@ extension EnglishText {
         Plural.english(count, one: "\(TextNumber.format(count, "en")) selected", other: "\(TextNumber.format(count, "en")) selected")
     }
     public var native_attachMenu_preview: String { "Preview" }
-    public var native_attachMenu_send: String { "Send" }
     public var native_attachMenu_confirmHint: String { "Adds them to the message" }
     public var native_attachMenu_cancelSelection: String { "Cancel selection?" }
     public var native_attachMenu_cancelSelectionYes: String { "Yes" }

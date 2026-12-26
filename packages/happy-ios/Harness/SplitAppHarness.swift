@@ -451,7 +451,7 @@ final class SplitAppHarness {
                 shell.setSidebarHidden(true)
             }
             if arguments.contains("-attachPreviewTour") {
-                await AttachPreviewTour.run(window: window, caption: option("-caption") ?? "A caption long enough to wrap onto a second line here")
+                await AttachPreviewTour.run(window: window)
             }
             if arguments.contains("-resizeLoop") { await Self.resizeLoop(window) }
             if arguments.contains("-lowPowerTour") { await Self.lowPowerTour(window: window, home: home, context: context) }

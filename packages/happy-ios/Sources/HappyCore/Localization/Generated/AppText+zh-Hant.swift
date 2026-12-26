@@ -2322,7 +2322,6 @@ extension TraditionalChineseText {
         Plural.chinese(count, other: "已選取 \(TextNumber.format(count, "zh-Hant")) 項")
     }
     public var native_attachMenu_preview: String { "預覽" }
-    public var native_attachMenu_send: String { "傳送" }
     public var native_attachMenu_confirmHint: String { "加入訊息" }
     public var native_attachMenu_cancelSelection: String { "取消選取？" }
     public var native_attachMenu_cancelSelectionYes: String { "是" }

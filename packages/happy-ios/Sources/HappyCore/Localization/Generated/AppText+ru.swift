@@ -2322,7 +2322,6 @@ extension RussianText {
         Plural.russian(count, one: "Выбрано: \(TextNumber.format(count, "ru"))", few: "Выбрано: \(TextNumber.format(count, "ru"))", many: "Выбрано: \(TextNumber.format(count, "ru"))", other: "Выбрано: \(TextNumber.format(count, "ru"))")
     }
     public var native_attachMenu_preview: String { "Просмотр" }
-    public var native_attachMenu_send: String { "Отправить" }
     public var native_attachMenu_confirmHint: String { "Добавляет их в сообщение" }
     public var native_attachMenu_cancelSelection: String { "Отменить выбор?" }
     public var native_attachMenu_cancelSelectionYes: String { "Да" }

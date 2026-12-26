@@ -2,7 +2,6 @@
 import HappyCore
 import HappyLayout
 import LinkPresentation
-import PhotosUI
 import UIKit
 import UniformTypeIdentifiers
 
@@ -11,7 +10,7 @@ import UniformTypeIdentifiers
 /// pickers into uploads, downloads into the share sheet, and the words
 /// for what the computer refused.
 @MainActor
-final class VaultActions: NSObject, UIDocumentPickerDelegate, PHPickerViewControllerDelegate {
+final class VaultActions: NSObject, UIDocumentPickerDelegate {
     let session: Session
     let surfaceId: String
     let vaultName: String
@@ -194,54 +193,40 @@ final class VaultActions: NSObject, UIDocumentPickerDelegate, PHPickerViewContro
         MainActor.assumeIsolated { picking = nil }
     }
 
-    private var photosParent: String??
-
+    /// Photos and videos in the app's picker, uploaded as the library keeps
+    /// them; one its editor changed goes as edited.
     func choosePhotos(into parent: String?) {
         guard let host else { return }
-        var configuration = PHPickerConfiguration(photoLibrary: .shared())
-        configuration.selectionLimit = 0
-        configuration.selection = .ordered
-        // The originals, as they are in the library.
-        configuration.preferredAssetRepresentationMode = .current
-        let picker = PHPickerViewController(configuration: configuration)
-        picker.delegate = self
-        photosParent = .some(parent)
-        host.present(picker, animated: true)
-    }
-
-    nonisolated func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
-        let providers = results.map { SendableProvider(provider: $0.itemProvider) }
-        MainActor.assumeIsolated {
-            picker.dismiss(animated: true)
-            guard case .some(let parent) = photosParent else { return }
-            photosParent = nil
+        LibraryPicker.present(from: host, options: .init(limit: .max)) { [weak self] choices in
             Task { [weak self] in
                 var staged: [(url: URL, name: String)] = []
-                for item in providers {
-                    if let file = await Self.load(item) { staged.append(file) }
+                for choice in choices {
+                    guard let pick = await choice() else { continue }
+                    if let file = await Self.stage(pick) { staged.append(file) }
+                    LibraryPicker.discard([pick])
                 }
-                self?.place(staged, into: parent)
+                guard let self else { return }
+                if staged.count < choices.count { refuse(Strings.Library.couldntRead) }
+                place(staged, into: parent)
             }
         }
     }
 
-    private struct SendableProvider: @unchecked Sendable { let provider: NSItemProvider }
-
-    /// The picked asset's original file, copied out of the callback it
-    /// only lives in: a video as a movie, anything else as its image.
-    private nonisolated static func load(_ item: SendableProvider) async -> (url: URL, name: String)? {
-        let provider = item.provider
-        let type = provider.hasItemConformingToTypeIdentifier(UTType.movie.identifier) ? UTType.movie : UTType.image
-        let identifier = provider.registeredTypeIdentifiers.first { UTType($0)?.conforms(to: type) == true } ?? type.identifier
-        let suggested = provider.suggestedName
-        return await withCheckedContinuation { continuation in
-            _ = provider.loadFileRepresentation(forTypeIdentifier: identifier) { url, _ in
-                guard let url else { return continuation.resume(returning: nil) }
-                let ext = url.pathExtension
-                let name = suggested.map { ext.isEmpty || $0.hasSuffix(".\(ext)") ? $0 : "\($0).\(ext)" } ?? url.lastPathComponent
-                continuation.resume(returning: stage(url, name: name, move: false).map { ($0.url, $0.name) })
+    /// A pick in a file of its own under the name it has in the library; a
+    /// camera's shot, which has none, is named for when it was uploaded.
+    private static func stage(_ pick: LibraryPick) async -> (url: URL, name: String)? {
+        let (media, own) = (pick.media, pick.name)
+        return await Task.detached(priority: .userInitiated) {
+            switch media {
+            case .image(let data, let type):
+                let name = own ?? LibraryPicker.named(ComposerAttachmentRules.jpegName(nil, now: Date()), type: type)
+                let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+                guard (try? data.write(to: file)) != nil else { return nil }
+                return stage(file, name: name, move: true)
+            case .video(let file), .file(let file, _):
+                return stage(file, name: own ?? file.lastPathComponent, move: true)
             }
-        }
+        }.value
     }
 
     /// Where uploads wait for the library, which removes each once sent.

@@ -61,10 +61,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private lazy var attach = AttachMenuPresenter(pictures: pictures, composer: .init(
         textView: { [weak self] in self?.card.textView },
         focus: { [weak self] in self?.card.focus() },
-        addControl: { [weak self] in self?.card.addControl },
-        text: { [weak self] in self?.card.text ?? "" },
-        setText: { [weak self] text in self?.card.setText(text, selection: NSRange(location: (text as NSString).length, length: 0)) },
-        send: { [weak self] in self?.send() }
+        addControl: { [weak self] in self?.card.addControl }
     ))
     private lazy var channelMedia = ChannelMedia(session: session, channelId: channelId)
     /// A document open in Quick Look, kept while it shows.
@@ -1042,9 +1039,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         // A sent file's ring is on its tile in the transcript, as the agent
         // chat's is: the composer doesn't hold it too, so it doesn't shrink
         // and move the transcript when the upload ends.
-        configuration.attachments = pictures.images.map { picked in
-            .init(id: picked.id, fileURL: picked.attachment.fileURL, name: picked.attachment.name, mimeType: picked.attachment.mimeType, preparing: picked.preparing)
-        }
+        configuration.attachments = pictures.images.map { AgentInputAttachmentPreview($0) }
         guard configuration != card.configuration else { return }
         card.configuration = configuration
     }

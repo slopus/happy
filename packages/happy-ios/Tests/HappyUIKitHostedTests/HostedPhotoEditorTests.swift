@@ -136,32 +136,27 @@ final class HostedPhotoEditorTests: XCTestCase {
         XCTAssertEqual(picture.width, preview.view.bounds.width, accuracy: 1)
     }
 
-    func testDismissingThePresenterRemovesViewerAndItsKeyboard() async throws {
+    func testDismissingThePresenterRemovesViewer() async throws {
         let sheet = try await menu()
         let preview = try await preview(sheet, at: 0)
-        let caption = try XCTUnwrap(views(preview.view).compactMap { $0 as? UITextView }.first)
-        caption.becomeFirstResponder()
-        try await wait { caption.isFirstResponder }
         window?.rootViewController?.dismiss(animated: false)
         try await wait { preview.view.window == nil }
         XCTAssertTrue(preview.view.isHidden)
-        XCTAssertFalse(caption.isFirstResponder)
         XCTAssertFalse(preview.shown)
-        XCTAssertTrue(caption.isDescendant(of: preview.view), "the caption never moves into a keyboard/window overlay")
     }
 
-    func testCaptionKeepsThePhotoVisibleAndHidesToolsAboveTheKeyboard() async throws {
+    /// Back and the check stand at the foot's two ends, the tools between.
+    func testTheCheckStandsAcrossFromBack() async throws {
         let sheet = try await menu()
         let preview = try await preview(sheet, at: 0)
-        let caption = try XCTUnwrap(views(preview.view).compactMap { $0 as? UITextView }.first)
-        caption.becomeFirstResponder()
-        try await Task.sleep(for: .milliseconds(700))
-        let page = try XCTUnwrap(preview.currentPage)
-        let tool = try control("attach-preview-crop", in: preview.view)
-        XCTAssertTrue(caption.isFirstResponder)
-        // The picture keeps its size, up by half the keyboard (Telegram's `keyboardHeightChanged`).
-        XCTAssertEqual(page.pictureFrame(in: preview.view, natural: nil).width, preview.view.bounds.width, accuracy: 1)
-        XCTAssertEqual(tool.superview?.alpha, 0)
+        let back = try control("attach-preview-back", in: preview.view)
+        let attach = try control("attach-preview-attach", in: preview.view)
+        let crop = try control("attach-preview-crop", in: preview.view)
+        let frame = attach.convert(attach.bounds, to: preview.view)
+        XCTAssertEqual(back.frame.midY, frame.midY, accuracy: 1)
+        XCTAssertEqual(back.frame.minX, preview.view.bounds.width - frame.maxX, accuracy: 1)
+        XCTAssertLessThan(crop.convert(crop.bounds, to: preview.view).maxX, frame.minX)
+        XCTAssertEqual(attach.accessibilityLabel, Strings.AttachMenu.add)
     }
 
     private func cameraMenu() async throws -> (AttachSheetViewController, CameraViewController) {
@@ -182,14 +177,11 @@ final class HostedPhotoEditorTests: XCTestCase {
         camera.onShot?(CameraPhoto(data: solid(CGSize(width: 200, height: 200), .blue).jpegData(compressionQuality: 0.8)!, ratio: 1))
         try await wait { (camera.presentedViewController as? AttachPreviewViewController)?.shown == true }
         let preview = try XCTUnwrap(camera.presentedViewController as? AttachPreviewViewController)
-        let caption = try XCTUnwrap(views(preview.view).compactMap { $0 as? UITextView }.first)
-        caption.becomeFirstResponder()
         camera.close()
         XCTAssertFalse(camera.canOpenShotPreview)
         try await wait { sheet.presentedViewController == nil }
         XCTAssertNil(preview.view.window)
         XCTAssertTrue(preview.view.isHidden)
-        XCTAssertFalse(caption.isFirstResponder)
     }
 
     func testFirstShotPreparingDuringCloseCannotOpenAViewer() async throws {

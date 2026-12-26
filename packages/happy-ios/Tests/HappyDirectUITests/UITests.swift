@@ -1999,18 +1999,20 @@ final class UITests: XCTestCase {
         XCTAssertTrue(newest.waitForExistence(timeout: 10), "the library sheet never showed a photo")
         pause(1)
         capture("media-library")
-        // Newest first, picked with its circle; the question is its caption
-        // and it goes from the menu, as Telegram's does.
+        // Newest first, picked with its circle; the count puts it in the
+        // composer, where the question is typed and it is sent.
         pickCircle(newest)
-        let caption = app.textViews["attach-caption"]
-        XCTAssertTrue(caption.waitForExistence(timeout: 3), "picking didn't offer the caption")
+        let count = app.descendants(matching: .any)["attach-count"]
+        XCTAssertTrue(count.waitForExistence(timeout: 3), "picking showed no count")
         pause(2)
         capture("media-picked")
-        caption.tap()
-        caption.typeText("What colours and words are in this picture? Answer in one sentence, no tools.")
+        count.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["composer-attachment"].waitForExistence(timeout: 10), "it didn't wait in the composer")
+        composer.tap()
+        composer.typeText("What colours and words are in this picture? Answer in one sentence, no tools.")
         pause(1)
         capture("media-photo-attached")
-        app.descendants(matching: .any)["attach-send"].tap()
+        app.buttons["Send"].tap()
         let sent = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND label ENDSWITH %@", "media", "Picture"))
         XCTAssertTrue(sent.firstMatch.waitForExistence(timeout: 10), "the photo never showed under the message")
         let deadline = Date().addingTimeInterval(120)
@@ -3062,11 +3064,10 @@ final class UITests: XCTestCase {
         capture("attach-sheet")
 
         // Two photos, picked in order with their circles: the count shows
-        // beside close and the tabs turn into the caption with send.
+        // across from close and the tabs go.
         pickCircle(first)
         pickCircle(app.descendants(matching: .any)["attach-photo:1"])
-        let send = app.descendants(matching: .any)["attach-send"]
-        XCTAssertTrue(send.waitForExistence(timeout: 3), "picking didn't offer send")
+        XCTAssertTrue(app.descendants(matching: .any)["attach-count"].waitForExistence(timeout: 3), "picking showed no count")
         XCTAssertEqual(app.descendants(matching: .any)["attach-count"].label, "2 selected")
         XCTAssertEqual(first.label, "Photo, picked 1")
         capture("attach-picked")
@@ -3077,7 +3078,7 @@ final class UITests: XCTestCase {
         cancel.tap()
         let attachments = app.descendants(matching: .any).matching(identifier: "composer-attachment")
         XCTAssertTrue(until(3) { !sheet.exists }, "the menu stayed")
-        XCTAssertEqual(attachments.count, 0, "picks came in without a send")
+        XCTAssertEqual(attachments.count, 0, "picks came in without the check")
         let composer = app.textViews["composer"]
         if app.buttons["Continue"].exists { app.buttons["Continue"].tap(); pause(0.5) }
 

@@ -41,9 +41,6 @@ extension Palette {
     /// A glyph on glass (`inputPanel.panelControlColor`): close, and ✓N
     /// and its count beside it.
     public static let attachMenuControl = ColorToken("#000000", "#FFFFFF", role: .text)
-    /// The caption's text and placeholder (`inputPanel`).
-    public static let attachMenuCaption = ColorToken("#000000", "#FFFFFF", role: .inputText)
-    public static let attachMenuCaptionPlaceholder = ColorToken(light: RGBA(red: 0, green: 0, blue: 0, alpha: 0.4), dark: RGBA(red: 1, green: 1, blue: 1, alpha: 0.48))
     /// A note under the header (`list.freeTextColor`).
     public static let attachMenuNote = ColorToken("#6D6D72", "#8D8E93", role: .textSecondary)
     /// The camera's cell before its preview: black, its glyph white.

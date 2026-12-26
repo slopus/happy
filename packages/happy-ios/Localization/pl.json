@@ -992,7 +992,6 @@
     "other": "Wybrano ${count}"
   },
   "native.attachMenu.preview": "Podgląd",
-  "native.attachMenu.send": "Wyślij",
   "native.attachMenu.confirmHint": "Dodaje je do wiadomości",
   "native.attachMenu.cancelSelection": "Anulować zaznaczenie?",
   "native.attachMenu.cancelSelectionYes": "Tak",

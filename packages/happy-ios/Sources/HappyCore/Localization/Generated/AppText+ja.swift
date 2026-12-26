@@ -2322,7 +2322,6 @@ extension JapaneseText {
         Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) 件選択中")
     }
     public var native_attachMenu_preview: String { "プレビュー" }
-    public var native_attachMenu_send: String { "送信" }
     public var native_attachMenu_confirmHint: String { "メッセージに追加します" }
     public var native_attachMenu_cancelSelection: String { "選択をキャンセルしますか？" }
     public var native_attachMenu_cancelSelectionYes: String { "はい" }
