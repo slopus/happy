@@ -309,6 +309,78 @@ final class VaultItemsTests: XCTestCase {
         }
     }
 
+    /// No event says a vault was lost: the policy, member or team that took
+    /// it away does. It leaves home, the Files page and what links name; an
+    /// open folder says it isn't there, its copy goes from the phone, and an
+    /// upload on its way is kept, failed. Given back, all of it returns.
+    func testAccessLostAndGivenBackShowsWithoutARestart() async throws {
+        let directory = folder()
+        let server = VaultItemsServer()
+        let engine = engine(server, directory: directory)
+        await engine.start()
+        try await eventually("the vault is in the sidebar") { await self.home(engine)?.arranged?.contains { $0.targetId == "v1" } == true }
+        let files = SurfaceCatalogFeed(engine: engine)
+        await files.start()
+        let library = engine.vaults
+        func root() async -> VaultFolderState? {
+            var states = await library.states("v1", folder: nil).makeAsyncIterator()
+            return await states.next()
+        }
+        func shown() async -> Bool {
+            let arranged = await home(engine)?.arranged?.contains { $0.targetId == "v1" } == true
+            var states = await files.states().makeAsyncIterator()
+            let listed = await states.next()?.surfaces.contains { $0.id == "v1" } == true
+            var updates = await engine.vaultLists().makeAsyncIterator()
+            let held = await updates.next()??.contains { $0.id == "v1" } == true
+            XCTAssertEqual([listed, held], [arranged, arranged])
+            return arranged
+        }
+        let watched = await library.states("v1", folder: nil)
+        let watching = Task { for await _ in watched {} }
+        try await eventually("its file is read") { await root()?.entries.map(\.id) == ["f1"] }
+        let kept = VaultLibrary.resource("v1", folder: nil)
+        try await eventually("its folder is kept") { try await engine.cachedResource(kept) != nil }
+        let file = directory.appendingPathComponent("photo.jpg")
+        try Data("photo".utf8).write(to: file)
+        await library.upload("v1", parentId: nil, file: file, name: "photo.jpg")
+
+        let access = #"[{"id":"v1","name":"Designs","access":"write"},{"id":"v2","name":"Policy","access":"read","policyVault":true}]"#
+        for type in ["policies.changed", "member.updated", "team.member.removed"] {
+            await server.setVaults(#"[{"id":"v2","name":"Policy","access":"read","policyVault":true}]"#)
+            let reads = await server.asked.filter { $0.path == "/v0/vaults" }.count
+            for _ in 0..<5 { await server.emit(type, [:]) }
+            try await eventually("\(type): it is gone") { await self.home(engine)?.arranged?.contains { $0.targetId == "v1" } == false }
+            let visible = await shown()
+            XCTAssertFalse(visible)
+            try await eventually("\(type): its open folder isn't there") { await root()?.status == .missing }
+            let state = await root()
+            XCTAssertEqual(state?.entries, [])
+            XCTAssertEqual(state?.uploads.map(\.name), ["photo.jpg"])
+            XCTAssertEqual(state?.uploads.first?.phase, .failed("not_found"), "kept, to send again")
+            XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+            try await eventually("\(type): its copy is gone") { try await engine.cachedResource(kept) == nil }
+            try await Task.sleep(for: .milliseconds(200))
+            let after = await server.asked.filter { $0.path == "/v0/vaults" }.count
+            XCTAssertLessThanOrEqual(after - reads, 2, "\(type): a burst is one read")
+
+            await server.setVaults(access)
+            await server.emit(type, [:])
+            try await eventually("\(type): it is back") { await self.home(engine)?.arranged?.contains { $0.targetId == "v1" } == true }
+            try await eventually("\(type): its open folder is read again") { await root()?.entries.map(\.id) == ["f1"] }
+            try await eventually("\(type): and kept again") { try await engine.cachedResource(kept) != nil }
+        }
+
+        // Taken away while the phone wasn't listening: read as the stream comes back.
+        await server.setVaults("[]")
+        await server.dropStreams()
+        try await eventually("gone after a reconnect") { await self.home(engine)?.arranged?.contains { $0.targetId == "v1" } == false }
+        watching.cancel()
+        await files.stop()
+        await engine.stop()
+        let asked = await server.asked
+        XCTAssertFalse(asked.contains { $0.method == "POST" && $0.path.hasPrefix("/v0/sidebar/") }, "the server keeps its place")
+    }
+
     // MARK: Fixtures
 
     private static func json(_ text: String) throws -> JSONValue { try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)) }
@@ -354,6 +426,14 @@ private actor VaultItemsServer: AgentTransport {
         self.items = items
     }
 
+    private static let file = #"{"id":"f1","vaultId":"v1","parentId":null,"name":"design.md","kind":"file","latestVersion":1,"size":4,"sha256":"a","mediaType":"text/markdown","artifact":null,"createdAt":1,"createdBy":{"userId":null,"agentId":null},"updatedAt":1,"updatedBy":{"userId":null,"agentId":null},"deletedAt":null,"version":"a"}"#
+
+    /// The connection breaks; the phone opens another.
+    func dropStreams() {
+        streams.forEach { $0.finish(throwing: URLError(.networkConnectionLost)) }
+        streams = []
+    }
+
     func setVaults(_ json: String) { vaults = json }
 
     func emit(_ type: String, _ payload: [String: JSONValue]) {
@@ -376,7 +456,11 @@ private actor VaultItemsServer: AgentTransport {
         case (_, "/v0/vaults"): return json(#"{"vaults":\#(vaults),"cursor":"c"}"#)
         case (_, "/v0/surfaces"): return json(#"{"surfaces":[{"id":"v1","type":"vault","name":"Designs"},{"id":"s1","type":"document","name":"Shared notes"}]}"#)
         case (_, let route) where route.hasSuffix("/items"):
-            return items == 200 ? json(#"{"items":[],"nextPageCursor":null}"#) : json(#"{"code":"no","error":"No."}"#, status: items)
+            // A cluster refuses a vault it doesn't list for the person.
+            if route == "/v0/vaults/v1/items", !vaults.contains(#""v1""#) { return json(#"{"code":"forbidden","error":"No."}"#, status: 403) }
+            return items == 200 ? json(#"{"items":[\#(route == "/v0/vaults/v1/items" ? Self.file : "")],"nextPageCursor":null}"#) : json(#"{"code":"no","error":"No."}"#, status: items)
+        case ("POST", "/v0/vault-uploads"): return json(#"{"upload":{"id":"u1","size":5,"received":0,"status":"receiving"}}"#, status: 201)
+        case (_, let route) where route.hasPrefix("/v0/vault-uploads/"): throw URLError(.networkConnectionLost)
         case ("PATCH", _), ("POST", "/v0/surfaces/s1/join"): return json("{}")
         case ("POST", "/v0/search"):
             return json(#"""

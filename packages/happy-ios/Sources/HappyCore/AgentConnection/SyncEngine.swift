@@ -236,6 +236,8 @@ public actor SyncEngine {
     /// Agent, whose bootstrap carries its own as Surfaces.
     private var vaultsHeld: [AgentWire.Vault]?
     private var vaultsRead = (reading: false, again: false, done: false)
+    private var vaultsReadSoon: Task<Void, Never>?
+    private var vaultFollowers: [UUID: AsyncStream<[AgentWire.Vault]?>.Continuation] = [:]
     /// Everything a Feed row can name (`FeedDirectory`), as last made, and
     /// what it is made from beside the bootstrap.
     private var directory = FeedDirectory()
@@ -708,6 +710,9 @@ public actor SyncEngine {
 
     private func stopNow() async {
         stopped = true
+        vaultsReadSoon?.cancel()
+        for follower in vaultFollowers.values { follower.finish() }
+        vaultFollowers = [:]
         deliveryMeasurements.removeAll()
         refreshingSpaces?.cancel()
         openedSpaces = OpenedSpaces()
@@ -1020,7 +1025,7 @@ public actor SyncEngine {
                         if featuresRead.reading { featuresRead.again = true }
                         await adopt(AccountFeatures(list))
                     }
-                    if cloud, let type = event["type"]?.stringValue, Vaults.listed(type) { readVaults() }
+                    if cloud, let type = event["type"]?.stringValue, Vaults.moved(type) { readVaultsSoon() }
                     // The person wrote in a chat, here or elsewhere: its notifications go.
                     if event["type"] == .string("push.notification.cleared") { client.pushClears.heard(event["payload"]) }
                     if let type = event["type"]?.stringValue, PresenceStore.events.contains(type) { await presence.receive(event) }
@@ -1512,6 +1517,36 @@ public actor SyncEngine {
         }
     }
 
+    /// `readVaults` once a burst of news is over: a policy or a team changed
+    /// for many says so many times.
+    private func readVaultsSoon() {
+        vaultsReadSoon?.cancel()
+        vaultsReadSoon = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            await self?.readVaults()
+        }
+    }
+
+    /// The vaults as the server last listed them, now and after each read
+    /// (nil where it has none); read now where they weren't yet.
+    public func vaultLists() -> AsyncStream<[AgentWire.Vault]?> {
+        let id = UUID()
+        let (stream, continuation) = AsyncStream.makeStream(of: [AgentWire.Vault]?.self, bufferingPolicy: .bufferingNewest(1))
+        vaultFollowers[id] = continuation
+        continuation.onTermination = { [weak self] _ in Task { await self?.unfollowVaults(id) } }
+        if vaultsRead.done { continuation.yield(vaultsHeld) } else { readVaults() }
+        return stream
+    }
+
+    private func unfollowVaults(_ id: UUID) { vaultFollowers[id] = nil }
+
+    /// The vaults last listed; throws while none were read.
+    func listedVaults() throws -> [AgentWire.Vault]? {
+        guard vaultsRead.done else { throw URLError(.notConnectedToInternet) }
+        return vaultsHeld
+    }
+
     private func landVaults(_ read: [AgentWire.Vault]??) async {
         let again = vaultsRead.again
         vaultsRead.reading = false
@@ -1520,16 +1555,30 @@ public actor SyncEngine {
         if again { readVaults(); return }
         guard let read, !stopped else { return }
         vaultsRead.done = true
+        let before = Set((vaultsHeld ?? []).map(\.id))
         await holdVaults(read)
+        // A server without vaults for now took no one's access away.
+        guard let read, !stopped else { return }
+        let listed = Set(read.map(\.id))
+        // A vault the person lost keeps nothing on the phone but what they
+        // were sending it; the sidebar's place for it is the server's.
+        await vaults.access(lost: before.subtracting(listed), gained: listed.subtracting(before))
+        try? await database().forgetVaults(except: listed)
     }
 
     private func holdVaults(_ vaults: [AgentWire.Vault]?) async {
-        guard vaults != vaultsHeld else { return }
+        guard vaults != vaultsHeld else { return sayVaults() }
         vaultsHeld = vaults
         let kept = vaults.flatMap { try? JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode($0)) } ?? .null
         try? await database().commit(.init(value: kept, cursor: nil), named: Vaults.resource)
         derive()
         deriveDirectory()
+        sayVaults()
+    }
+
+    private func sayVaults() {
+        guard vaultsRead.done else { return }
+        for follower in vaultFollowers.values { follower.yield(vaultsHeld) }
     }
 
     /// Renames a vault for everyone. A cluster's takes the name here at

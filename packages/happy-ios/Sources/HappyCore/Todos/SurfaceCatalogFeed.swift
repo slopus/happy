@@ -54,10 +54,19 @@ public actor SurfaceCatalogFeed {
         // A cluster's are its vaults, which the engine keeps.
         if engine.cloud {
             self.init(
-                fetch: { try await client.catalog() },
+                fetch: { try await engine.listedVaults()?.map(\.record) },
                 keep: { _ in },
                 kept: { AgentWire.Vault.list(try await engine.cachedResource(Vaults.resource)).flatMap { try? JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode($0.map(\.record))) } },
-                events: { await store.events(matching: ["vault."], wanted: { $0["type"]?.stringValue.map(Vaults.listed) == true }) }
+                events: {
+                    let lists = await engine.vaultLists()
+                    let (stream, continuation) = AsyncStream.makeStream(of: Store.ConversationEvent.self, bufferingPolicy: .bufferingNewest(1))
+                    let following = Task {
+                        for await _ in lists { continuation.yield(.resync(from: nil)) }
+                        continuation.finish()
+                    }
+                    continuation.onTermination = { _ in following.cancel() }
+                    return stream
+                }
             )
             return
         }

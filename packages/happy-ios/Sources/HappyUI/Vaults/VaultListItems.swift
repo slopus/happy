@@ -74,12 +74,14 @@ enum VaultListItems {
         }
         let state = input.state
         var items: [CardItem] = []
-        if state.status == .missing { return [note("vault:note", Strings.Vaults.missing)] }
+        if state.status == .missing { items.append(note("vault:note", Strings.Vaults.missing)) }
         if state.inTrash { items.append(note("vault:trash", Strings.Vaults.inTrash)) }
         if !state.uploads.isEmpty {
             items.append(CardItems.heading("vault:uploads", Strings.Vaults.uploads, width: input.width, maxWidth: input.maxWidth, afterCard: false, dark: input.dark, displayScale: input.displayScale))
             for (upload, place) in zip(state.uploads, CardPlace.run(state.uploads.count)) { items.append(uploadRow(upload, place: place, input: input)) }
         }
+        // What failed to reach a vault that is no longer the person's stays, over nothing else.
+        if state.status == .missing { return items }
         let entries = input.sort.sorted(state.entries)
         if entries.isEmpty {
             if state.status == .loading { return items + [note("vault:note", Strings.Vaults.loading)] }
