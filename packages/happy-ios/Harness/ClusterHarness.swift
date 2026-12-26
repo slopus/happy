@@ -1145,6 +1145,7 @@ actor ClusterServer: AgentTransport {
             bootstrap = ClusterPins.capable(bootstrap)
             bootstrap = ClusterReactions.capable(bootstrap)
             bootstrap = ClusterEntityIcons.capable(bootstrap)
+            bootstrap = ClusterSidebarFolders.capable(bootstrap)
             guard servesHomeCards else { return ok(bootstrap) }
             // Health says the server offers home cards, as one with them does.
             if bootstrap.contains(#""capabilities":{"#) { return ok(bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"homeCards":true,"#)) }

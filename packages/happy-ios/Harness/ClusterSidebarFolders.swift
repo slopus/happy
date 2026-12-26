@@ -41,6 +41,13 @@ enum ClusterSidebarFolders {
     static var held: Set<String> { Set(folders.flatMap(\.items)) }
     static var capabilities: [String] { ["\"sidebarFolders\":true"] + (pictured ? ["\"sidebarFolderAvatars\":true"] : []) }
 
+    /// The bootstrap of a server with folders: its health lays the sidebar out and names them.
+    static func capable(_ bootstrap: String) -> String {
+        guard served, bootstrap.contains(#""capabilities":{"#) else { return bootstrap }
+        let layout = bootstrap.contains(#""sidebarLayout":true"#) ? [] : [#""sidebarLayout":true"#]
+        return bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"# + (layout + capabilities).joined(separator: ",") + ",")
+    }
+
     /// The read's `folders`.
     static var json: String {
         let list = folders.map { folder -> String in
