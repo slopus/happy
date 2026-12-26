@@ -1,14 +1,12 @@
 import Foundation
 import HappyCore
 
-// The New Tab page (`NewTabView`), as desktop and Android say it.
+// The New Tab page (`NewTabViewController`) and its pickers, as desktop and Android say it.
 extension Strings {
     enum NewTab {
-        static var start: String { L.native_newTab_start }
         static var thread: String { L.native_newTab_thread }
         static var channel: String { L.native_newTab_channel }
         static var dm: String { L.native_newTab_dm }
-        static var goTo: String { L.native_newTab_goTo }
         static var spaces: String { L.native_newTab_spaces }
         static var plugins: String { L.native_newTab_plugins }
         static var automations: String { L.native_newTab_automations }
@@ -38,18 +36,6 @@ extension Strings {
         static var recent: String { L.native_newTab_recent }
         static var people: String { L.native_newTab_people }
 
-        /// The composer's row, before the channel or the people.
-        static var inLabel: String { L.native_newTab_inLabel }
-        static var toLabel: String { L.native_newTab_toLabel }
-        static var createAndSend: String { L.native_newTab_createAndSend }
-        static var send: String { L.native_newTab_send }
-        /// The row with nothing picked yet.
-        static var pickChannel: String { L.native_newTab_pickChannel }
-        static var pickPeople: String { L.native_newTab_pickPeople }
-        static func channelName(_ name: String) -> String { "#" + name }
-
         static var notAvailable: String { L.native_newTab_notAvailable }
-        static var picturesInThreads: String { L.native_newTab_picturesInThreads }
-        static var sendFailed: String { L.native_newTab_sendFailed }
     }
 }

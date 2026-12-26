@@ -197,56 +197,19 @@ final class HostedNewSessionStartTests: XCTestCase {
         XCTAssertEqual(memory?.last?["modelId"], .string("openai/sol"))
     }
 
-    /// Opened again with words kept in it, the New Tab page's first layout
-    /// is the one it stays in: Go to already gone, the Starts where they rest.
-    func testNewWorkWithAKeptDraftOpensWhereItRests() async throws {
+    /// Opened again with words kept in it, new work has them in its first
+    /// frame, and they stay.
+    func testNewWorkWithAKeptDraftOpensWithItsWords() async throws {
         try await pair()
         let task = await session.store.newTask()
         await session.drafts.keep(task.agentId, Draft(text: "Look at the login bug", updatedAt: 1000, synced: true))
         let chat = await NewWork.chat(session, task: task)
         chat.loadViewIfNeeded()
         XCTAssertEqual(chat.card.text, "Look at the login bug")
-        let tab = try XCTUnwrap(Self.views(chat.view).compactMap { $0 as? NewTabView }.first)
-        XCTAssertTrue(tab.writing)
-        XCTAssertEqual(tab.goToShown, 0)
         _ = try await host(chat)
         for _ in 0..<30 {
-            XCTAssertEqual(tab.goToShown, 0)
             XCTAssertEqual(chat.card.text, "Look at the login bug")
             try await Task.sleep(for: .milliseconds(20))
-        }
-    }
-
-    /// The page opens on Thread every time, whatever was picked last; the
-    /// checkmark goes where the pick does, the three rows never moving, and
-    /// the finder takes Go to's place under them.
-    func testTheNewTabPageOpensOnThreadEachTimeAndASwitchMovesNoStart() async throws {
-        try await pair()
-        UserDefaults.standard.set("dm", forKey: "newTab.start")
-        defer { UserDefaults.standard.removeObject(forKey: "newTab.start") }
-        for _ in 0..<2 {
-            let (chat, _) = try await newWork()
-            let tab = try XCTUnwrap(Self.views(chat.view).compactMap { $0 as? NewTabView }.first)
-            let starts = try ["thread", "channel", "dm"].map { id in try XCTUnwrap(Self.views(tab).first { $0.accessibilityIdentifier == "new-tab-" + id } as? NewTabRow) }
-            let spaces = try XCTUnwrap(Self.views(tab).first { $0.accessibilityIdentifier == "new-tab-go-spaces" })
-            chat.view.layoutIfNeeded()
-            func frames() -> [CGRect] { starts.map { $0.convert($0.bounds, to: chat.view) } }
-            XCTAssertEqual(tab.start, .thread)
-            XCTAssertEqual(starts.map(\.isSelected), [true, false, false])
-            let rest = frames()
-            XCTAssertGreaterThanOrEqual(rest[0].height, 56)
-            XCTAssertEqual(spaces.convert(spaces.bounds, to: chat.view).minY, rest[2].maxY, accuracy: 0.5)
-            for (index, start) in [(1, NewTab.Start.channel), (2, .dm), (0, .thread)] {
-                tab.onStart?(start)
-                chat.view.layoutIfNeeded()
-                XCTAssertEqual(starts.map(\.isSelected), (0..<3).map { $0 == index })
-                XCTAssertEqual(frames(), rest)
-                XCTAssertEqual(tab.field.superview?.isHidden, start == .thread)
-                XCTAssertEqual(spaces.superview?.isHidden, start != .thread)
-                if start != .thread { XCTAssertGreaterThan(tab.field.convert(tab.field.bounds, to: chat.view).minY, rest[2].maxY) }
-            }
-            tab.onStart?(.channel)
-            window?.isHidden = true
         }
     }
 

@@ -6465,11 +6465,9 @@ extension CatalanText {
     public var native_sidebarArrangement_pinAsAvatar: String { "Fixa com a avatar gran" }
     public var native_sidebarArrangement_separate: String { "Separa les pestanyes" }
     public var native_sidebarArrangement_addAvatars: String { "Afegeix avatars grans de bots" }
-    public var native_newTab_start: String { "Comença" }
     public var native_newTab_thread: String { "Fil" }
     public var native_newTab_channel: String { "Canal" }
     public var native_newTab_dm: String { "MD" }
-    public var native_newTab_goTo: String { "Ves a" }
     public var native_newTab_spaces: String { "Espais" }
     public var native_newTab_plugins: String { "Plugins" }
     public var native_newTab_automations: String { "Automatitzacions" }
@@ -6483,23 +6481,15 @@ extension CatalanText {
     public var native_newTab_artifactsDetail: String { "Documents, pàgines i fitxers" }
     public var native_newTab_activityDetail: String { "Què fan els teus agents" }
     public var native_newTab_findChannel: String { "Cerca un canal o escriu un nom nou…" }
-    public var native_newTab_newChannel: String { "+ Canal nou" }
+    public var native_newTab_newChannel: String { "Canal nou" }
     public func native_newTab_createChannel(name: String) -> String {
         "Crea #\(name)"
     }
     public var native_newTab_findPerson: String { "Cerca una persona…" }
-    public var native_newTab_newGroupDM: String { "+ MD de grup nou" }
+    public var native_newTab_newGroupDM: String { "MD de grup nou" }
     public var native_newTab_recent: String { "Recents" }
     public var native_newTab_people: String { "Persones" }
-    public var native_newTab_inLabel: String { "A:" }
-    public var native_newTab_toLabel: String { "Per a:" }
-    public var native_newTab_createAndSend: String { "Crea i envia" }
-    public var native_newTab_send: String { "Envia" }
-    public var native_newTab_pickChannel: String { "Tria un canal" }
-    public var native_newTab_pickPeople: String { "Tria algú" }
     public var native_newTab_notAvailable: String { "No disponible en aquest servidor" }
-    public var native_newTab_picturesInThreads: String { "De moment, les imatges van en un fil. Treu-les per enviar aquí o tria Fil." }
-    public var native_newTab_sendFailed: String { "No s’ha pogut enviar" }
     public var native_widgets_title: String { "Ginys" }
     public var native_widgets_create: String { "Crea un giny" }
     public func native_widgets_createDetail(name: String) -> String {

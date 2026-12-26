@@ -711,15 +711,19 @@ final class HostedComposeTests: XCTestCase {
         try await until { !home.search.isActive && !home.search.bar.searchTextField.isFirstResponder }
         try await Task.sleep(for: .milliseconds(400))
 
+        // Compose opens the New Tab page; its Thread, new work over it.
         home.compose()
+        try await until { navigation.topViewController is NewTabViewController && navigation.transitionCoordinator == nil }
+        let page = try XCTUnwrap(navigation.topViewController as? NewTabViewController)
+        XCTAssertEqual(navigation.viewControllers, [home, page])
+        XCTAssertTrue(navigation.isToolbarHidden, "home actions leave with home")
+        page.open(.thread)
         try await until { navigation.topViewController is ChatViewController && navigation.transitionCoordinator == nil }
         let newWork = try XCTUnwrap(navigation.topViewController as? ChatViewController)
-        XCTAssertEqual(navigation.viewControllers.count, 2)
+        XCTAssertEqual(navigation.viewControllers, [home, page, newWork])
         assertHeader(of: newWork, shown: false)
-        XCTAssertTrue(navigation.isToolbarHidden, "home actions leave with home")
-        // The keyboard down: the New Tab page's cards in full view.
         try await Task.sleep(for: .milliseconds(400))
-        XCTAssertNotEqual(Self.subview(AgentInputCardView.self, in: newWork.view)?.textView.isFirstResponder, true, "new work took the keyboard")
+        XCTAssertEqual(Self.subview(AgentInputCardView.self, in: newWork.view)?.textView.isFirstResponder, true, "new work didn't take the keyboard")
         keep(window, "main-new-work")
 
 
@@ -727,10 +731,10 @@ final class HostedComposeTests: XCTestCase {
         newWork.compose()
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertTrue(navigation.topViewController === newWork)
-        XCTAssertEqual(navigation.viewControllers.count, 2)
+        XCTAssertEqual(navigation.viewControllers.count, 3)
 
         // From another conversation: the empty new work takes its place.
-        navigation.popViewController(animated: false)
+        navigation.popToRootViewController(animated: false)
         let session = try XCTUnwrap(Session.session(for: computer.id, context: context))
         let other = ChatViewController(session: session, agentId: "agent-other", title: "Header shadow", spaceId: "other", intro: nil)
         navigation.pushViewController(other, animated: false)

@@ -799,7 +799,7 @@ final class HomeViewController: UIViewController {
             // New work takes the screen, so the search gives it back first.
             QuickAction(id: "new-work", title: Strings.newWork, glyph: "compose") { [weak self] in
                 self?.endSearch(animated: false)
-                self?.makeNewWork()
+                self?.compose()
             },
             QuickAction(id: "new-work-picture", title: Strings.newWorkWithPicture, glyph: "image-outline") { [weak self] in
                 self?.endSearch(animated: false)
@@ -977,7 +977,7 @@ final class HomeViewController: UIViewController {
         case .search:
             beginSearch()
         case .create:
-            makeNewWork()
+            compose()
         case .space where row.isDraft && row.targetKind == "task" && row.targetId != nil:
             sidebar.selectedRowId = row.id
             openDraft(row, animated: animated)
@@ -998,8 +998,7 @@ final class HomeViewController: UIViewController {
         }
     }
 
-    /// A draft task's row: the new work it still is, on the New Tab page as
-    /// compose opens it (`Store.newTask(openingDraft:)`); one the store no
+    /// A draft task's row: the new work it still is (`Store.newTask(openingDraft:)`); one the store no
     /// longer knows as a draft opens as any conversation.
     private func openDraft(_ row: Row, animated: Bool) {
         guard let session, let taskId = row.targetId, let agentId = row.agentId, !opening else { return }
@@ -1492,13 +1491,19 @@ final class HomeViewController: UIViewController {
         return nil
     }
 
-    /// The bar's compose: new work.
+    /// The bar's compose: the New Tab page, which says what there is to
+    /// start. Nothing is made, or read, for it.
     func compose() {
-        makeNewWork()
+        // A role that can't write content starts nothing (`RoleGate`).
+        guard let session, session.gate.allows(.contentWrite), !opening,
+              navigationController?.topViewController === parent || navigationController?.topViewController === self else { return }
+        Haptics.play(.newWork)
+        navigationController?.pushViewController(NewTabViewController(session: session), animated: true)
     }
 
-    /// A new task: its empty conversation is pushed with the keyboard
-    /// down, or, for a picture, the "+" sheet over it. Nothing is made
+    /// A new task, where it is known to be one (the New Tab page asks): its
+    /// empty conversation is pushed with the keyboard, or, for a picture,
+    /// the "+" sheet over it. Nothing is made
     /// on the computer and no row shows until its first message is sent,
     /// so leaving it leaves nothing behind; compose again before then opens
     /// the same one, with what was typed in it.
@@ -1513,22 +1518,14 @@ final class HomeViewController: UIViewController {
         let store = session.store
         Task { @MainActor in
             defer { opening = false }
-            let chat = await NewWork.chat(session, task: store.newTask(drafts: session.drafts), library: library, prefill: draft.map { ChatPrefill(prefix: $0) }, saying: saying)
+            let chat = await NewWork.chat(session, task: store.newTask(drafts: session.drafts), library: library, prefill: draft.map { ChatPrefill(prefix: $0) }, saying: saying, keyboard: true)
             // Gone from the screen meanwhile: nothing is pushed over another.
             guard navigationController?.topViewController === parent || navigationController?.topViewController === self else { return }
             Haptics.play(.newWork)
             guard let navigation = navigationController else { return }
-            if draft != nil {
-                // The words to finish: the keyboard first, then the push in
-                // its frame (`KeyboardPush`).
-                KeyboardPush.push(chat, on: navigation, traits: chat.card.textView)
-            } else {
-                // No keyboard: the New Tab page's cards in full view, and
-                // said words go as it comes in.
-                navigation.pushViewController(chat, animated: true)
-                // Over the screen it goes to, as that screen comes in.
-                if library { chat.presentAttach(from: navigation) }
-            }
+            NewWork.push(chat, on: navigation)
+            // Over the screen it goes to, as that screen comes in.
+            if library { chat.presentAttach(from: navigation) }
         }
     }
 

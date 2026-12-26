@@ -3,8 +3,9 @@ import XCTest
 /// Compose opening an empty conversation on both homes, traced frame by
 /// frame (`HAPPY_COMPOSE_TRACE`, `ComposeTrace`): the push draws from its
 /// first frame on and no frame after that comes late beyond a budget.
-/// New work opens with the keyboard down (Steve); the legacy compose chat
-/// brings it up before the push starts and runs the push in its frame
+/// The agent home's compose opens the New Tab page, whose Thread opens new
+/// work, as the legacy compose chat is opened: the keyboard comes up
+/// before the push starts, and the push runs in its frame
 /// (`KeyboardPush`), the composer riding the keyboard as drawn. Each is
 /// opened twice: the first time in the process pays for the setup, the
 /// second is warm.
@@ -26,6 +27,10 @@ final class ComposeOpenUITests: XCTestCase {
     private let gapBudgetMs = 50.0
     /// How far the composer may stray from the keyboard's progress, warm.
     private let strayBudget = 4.0
+    /// Agents' composer rests lower, in the home indicator's room, than the
+    /// trace takes it to (over the safe area's foot): one motion with the
+    /// keyboard, and that much off its line as it starts.
+    private let agentStrayBudget = 26.0
 
     override func setUp() {
         super.setUp()
@@ -62,8 +67,13 @@ final class ComposeOpenUITests: XCTestCase {
 
     /// Compose tapped where it is, then nothing asked of the app until the
     /// push is long over.
-    private func compose() -> [String: String] {
-        let button = app.buttons["compose"]
+    private func compose(thread: Bool = false) -> [String: String] {
+        if thread {
+            app.buttons["compose"].tap()
+            XCTAssertTrue(app.buttons["new-tab-thread"].waitForExistence(timeout: 10))
+            sleep(1)
+        }
+        let button = app.buttons[thread ? "new-tab-thread" : "compose"]
         XCTAssertTrue(button.waitForExistence(timeout: 10))
         button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         sleep(2)
@@ -73,20 +83,25 @@ final class ComposeOpenUITests: XCTestCase {
         return fields
     }
 
-    private func back() {
+    private func back(thread: Bool = false) {
         app.navigationBars.buttons.firstMatch.tap()
+        if thread {
+            XCTAssertTrue(app.buttons["new-tab-thread"].waitForExistence(timeout: 10), "Back didn't come back to the New Tab page")
+            sleep(1)
+            app.navigationBars.buttons.firstMatch.tap()
+        }
         XCTAssertTrue(app.buttons["compose"].waitForExistence(timeout: 10))
         sleep(1)
     }
 
-    private func assertSmooth(_ fields: [String: String], warm: Bool, keyboard: Bool = true, _ label: String, line: UInt = #line) {
+    private func assertSmooth(_ fields: [String: String], warm: Bool, keyboard: Bool = true, strays: Double? = nil, _ label: String, line: UInt = #line) {
         let skipped = Double(fields["openSkipped"] ?? "") ?? 1
         let longest = Double(fields["openLongestMs"] ?? "") ?? .infinity
         let stray = Double(fields["openStray"] ?? "") ?? .infinity
         XCTAssertLessThanOrEqual(skipped, skippedBudget, "\(label): the push's first drawn frame was \(skipped) of the way in: \(fields)", line: line)
         XCTAssertLessThanOrEqual(longest, gapBudgetMs, "\(label): a frame of the push came \(longest) ms after the one before: \(fields)", line: line)
         if warm, keyboard {
-            XCTAssertLessThanOrEqual(stray, strayBudget, "\(label): the composer left the keyboard by \(stray): \(fields)", line: line)
+            XCTAssertLessThanOrEqual(stray, strays ?? strayBudget, "\(label): the composer left the keyboard by \(stray): \(fields)", line: line)
         }
         XCTAssertGreaterThan(Int(fields["openFrames"] ?? "") ?? 0, 15, "\(label): the push wasn't traced: \(fields)", line: line)
         let appeared = Double(fields["appearKeyboard"] ?? "") ?? .infinity
@@ -108,14 +123,14 @@ final class ComposeOpenUITests: XCTestCase {
         XCTAssertFalse(app.otherElements["chat-capsule"].exists, "\(label): the empty conversation has a title", line: line)
     }
 
-    func testAgentComposeOpensWithTheKeyboardDown() {
+    func testAgentThreadOpensWithTheKeyboardInOneMotion() {
         launch(["-screen", "groupedHome"])
-        let cold = compose()
-        assertSmooth(cold, warm: false, keyboard: false, "cold")
+        let cold = compose(thread: true)
+        assertSmooth(cold, warm: false, "cold")
         assertEmptyHeader("cold")
-        back()
-        let warm = compose()
-        assertSmooth(warm, warm: true, keyboard: false, "warm")
+        back(thread: true)
+        let warm = compose(thread: true)
+        assertSmooth(warm, warm: true, strays: agentStrayBudget, "warm")
         assertEmptyHeader("warm")
     }
 
@@ -135,7 +150,7 @@ final class ComposeOpenUITests: XCTestCase {
     func testNewWorkHeaderComesInWithTheFirstSend() {
         let name = ProcessInfo.processInfo.environment["HAPPY_APPEARANCE"] ?? "light"
         launch(["-screen", "groupedHome", "-\(name)"])
-        _ = compose()
+        _ = compose(thread: true)
         assertEmptyHeader(name)
         capture("compose-empty-header-\(name)")
         let composer = app.textViews["composer"]

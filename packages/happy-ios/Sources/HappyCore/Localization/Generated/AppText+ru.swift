@@ -6465,11 +6465,9 @@ extension RussianText {
     public var native_sidebarArrangement_pinAsAvatar: String { "Закрепить как большой аватар" }
     public var native_sidebarArrangement_separate: String { "Разделить вкладки" }
     public var native_sidebarArrangement_addAvatars: String { "Добавить большие аватары ботов" }
-    public var native_newTab_start: String { "Начать" }
     public var native_newTab_thread: String { "Ветка" }
     public var native_newTab_channel: String { "Канал" }
     public var native_newTab_dm: String { "ЛС" }
-    public var native_newTab_goTo: String { "Перейти" }
     public var native_newTab_spaces: String { "Spaces" }
     public var native_newTab_plugins: String { "Плагины" }
     public var native_newTab_automations: String { "Automations" }
@@ -6483,23 +6481,15 @@ extension RussianText {
     public var native_newTab_artifactsDetail: String { "Документы, страницы и файлы" }
     public var native_newTab_activityDetail: String { "Что делают ваши агенты" }
     public var native_newTab_findChannel: String { "Найдите канал или введите новое название…" }
-    public var native_newTab_newChannel: String { "+ Новый канал" }
+    public var native_newTab_newChannel: String { "Новый канал" }
     public func native_newTab_createChannel(name: String) -> String {
         "Создать #\(name)"
     }
     public var native_newTab_findPerson: String { "Найдите человека…" }
-    public var native_newTab_newGroupDM: String { "+ Новый групповой чат" }
+    public var native_newTab_newGroupDM: String { "Новый групповой чат" }
     public var native_newTab_recent: String { "Недавние" }
     public var native_newTab_people: String { "Люди" }
-    public var native_newTab_inLabel: String { "В:" }
-    public var native_newTab_toLabel: String { "Кому:" }
-    public var native_newTab_createAndSend: String { "Создать и отправить" }
-    public var native_newTab_send: String { "Отправить" }
-    public var native_newTab_pickChannel: String { "Выберите канал" }
-    public var native_newTab_pickPeople: String { "Выберите, кому" }
     public var native_newTab_notAvailable: String { "Недоступно на этом сервере" }
-    public var native_newTab_picturesInThreads: String { "Картинки пока можно отправлять только в ветке. Удалите их, чтобы отправить сюда, или выберите «Ветка»." }
-    public var native_newTab_sendFailed: String { "Не удалось отправить" }
     public var native_widgets_title: String { "Виджеты" }
     public var native_widgets_create: String { "Создать виджет" }
     public func native_widgets_createDetail(name: String) -> String {

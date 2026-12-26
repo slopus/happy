@@ -1415,7 +1415,9 @@ actor ClusterServer: AgentTransport {
 /// before the documents moved to settings (`-production`);
 /// `-open instructions|security|settings`; bots with kinds (`-botkinds`):
 /// a bot's profile `-open bot:<id>`, its settings with `-edit`, typed into
-/// with `-append <text>` and saved with `-save`; new work `-open newwork`; notifications `-push granted|denied`
+/// with `-append <text>` and saved with `-save`; the New Tab page `-open newtab`
+/// (`-bottom`), its pickers `-open channelpicker|dmpicker` (`-query <words>`; `-messaging`
+/// for channels), and new work `-open newwork`; notifications `-push granted|denied`
 /// (asked while unset), from a build the relay refuses (`-otherbuild`).
 /// `-accounts`: a second server, Globex, beside Acme, in the app's own
 /// window (`AppCoordinator`), so the switcher's menu switches between them;
@@ -1425,110 +1427,6 @@ actor ClusterServer: AgentTransport {
 /// opens on the first screen.
 @MainActor
 final class ClusterHarness {
-    /// The New Tab page, as a finger would use it: `-cycle` picks Thread,
-    /// Channel and DM in turn and writes where each Start, the finder and the
-    /// composer were to `newtab-frames.txt` in Documents; `-pick <row>`
-    /// taps a finder's row (`general`, `olga`, `person-ada`, `create`);
-    /// `-query <words>` types into the finder; `-type <words>` into the
-    /// composer; `-send` sends; `-go spaces|plugins|automations` taps Go
-    /// to. Each writes the stack's screens after to `newtab-stack.txt`.
-    private func newTabSteps(chat: ChatViewController, session: Session, navigation: UINavigationController, arguments: [String]) async {
-        let steps = ["-cycle", "-pick", "-query", "-type", "-send", "-go", "-findfocus", "-measure", "-writing"]
-        guard steps.contains(where: arguments.contains) else { return }
-        try? await Task.sleep(for: .seconds(1.5))
-        guard let tab = Self.find(NewTabView.self, in: chat.view) else { return }
-        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        if arguments.contains("-cycle") {
-            var lines: [String] = []
-            for start in [NewTab.Start.thread, .channel, .dm, .thread] {
-                tab.onStart?(start)
-                chat.view.layoutIfNeeded()
-                try? await Task.sleep(for: .seconds(0.4))
-                let ids = ["new-tab-thread", "new-tab-channel", "new-tab-dm"]
-                var parts = ids.compactMap { id in Self.find(id, in: tab).map { "\(id)=\(NSCoder.string(for: $0.convert($0.bounds, to: nil)))" } }
-                if let finder = Self.find("new-tab-find", in: tab)?.superview { parts.append("finder=\(NSCoder.string(for: finder.convert(finder.bounds, to: nil)))") }
-                parts.append("composer=\(NSCoder.string(for: chat.card.convert(chat.card.bounds, to: nil)))")
-                lines.append("\(start.rawValue): " + parts.joined(separator: " "))
-            }
-            lines.append("kinds: " + Set(session.home.allRows.compactMap(\.targetKind)).sorted().joined(separator: ",") + " spaces=\(session.snapshot.references.servesSpaces)")
-            try? lines.joined(separator: "\n").write(to: documents.appendingPathComponent("newtab-frames.txt"), atomically: true, encoding: .utf8)
-        }
-        // `-writing`: the composer takes the keyboard and gives it up, twice,
-        // so a recording shows Go to giving way and coming back.
-        if arguments.contains("-writing") {
-            for _ in 0..<2 {
-                chat.card.focus()
-                try? await Task.sleep(for: .seconds(2))
-                chat.view.endEditing(true)
-                try? await Task.sleep(for: .seconds(2))
-            }
-        }
-        if let words = value("-query", in: arguments) {
-            tab.field.text = words
-            tab.onQuery?(words)
-            try? await Task.sleep(for: .seconds(0.5))
-        }
-        if let row = value("-pick", in: arguments) {
-            let item = tab.items.first { item in
-                switch item {
-                case .create: return row == "create"
-                case .new: return row == "new"
-                case .target(.channel(let id, _)), .target(.dm(let id, _)): return id == row
-                case .target(.people(let ids, _)): return row == "person-" + ids.joined(separator: ",")
-                default: return false
-                }
-            }
-            if let item { tab.onPick?(item) }
-            try? await Task.sleep(for: .seconds(0.5))
-        }
-        if let words = value("-type", in: arguments) {
-            chat.card.setText(words, selection: NSRange(location: (words as NSString).length, length: 0))
-            chat.agentInputCardDidChangeText(chat.card)
-            try? await Task.sleep(for: .seconds(0.5))
-        }
-        if arguments.contains("-findfocus") {
-            tab.field.becomeFirstResponder()
-            try? await Task.sleep(for: .seconds(1))
-        }
-        // `-measure`: every row and the finder on screen, and the header's
-        // parts (the bar, its buttons), to `newtab-measure.txt`, with
-        // whether any of them meet.
-        if arguments.contains("-measure") {
-            try? await Task.sleep(for: .seconds(1.5))
-            guard let window = chat.view.window else { return }
-            func frame(_ view: UIView) -> CGRect { view.convert(view.bounds, to: window) }
-            func shown(_ view: UIView) -> Bool {
-                var node: UIView? = view
-                while let current = node { if current.isHidden || current.alpha == 0 { return false }; node = current.superview }
-                return view.window != nil
-            }
-            var header: [(String, CGRect)] = [("bar", frame(navigation.navigationBar))]
-            for (index, item) in ((chat.navigationItem.rightBarButtonItems ?? []) + (chat.navigationItem.leftBarButtonItems ?? [])).enumerated() {
-                if let custom = item.customView, custom.window != nil { header.append(("item\(index)", frame(custom))) }
-            }
-            var parts: [(String, CGRect)] = []
-            // What shows of each: the list clips at its scroll view's edges.
-            let area = Self.find("new-tab-area", in: tab)
-            for id in ["new-tab-thread", "new-tab-channel", "new-tab-dm"] + NewTabView.Place.allCases.map({ "new-tab-go-\($0)" }) + ["new-tab-find", "new-tab-list", "new-tab-target"] {
-                guard let view = Self.find(id, in: tab), shown(view) else { continue }
-                let seen = area.map { view.isDescendant(of: $0) ? frame(view).intersection(frame($0)) : frame(view) } ?? frame(view)
-                if !seen.isEmpty { parts.append((id, seen)) }
-            }
-            let overlaps = parts.flatMap { part in (header + [("composer", frame(chat.card))]).filter { $0.1.intersects(part.1) }.map { "\(part.0)×\($0.0)" } }
-            let lines = header.map { "header \($0.0)=\(NSCoder.string(for: $0.1))" } + parts.map { "\($0.0)=\(NSCoder.string(for: $0.1))" }
-                + ["keyboard=\(chat.card.textView.isFirstResponder ? "composer" : tab.field.isFirstResponder ? "finder" : "down")", "overlaps=\(overlaps.isEmpty ? "none" : overlaps.joined(separator: ","))"]
-            let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            try? lines.joined(separator: "\n").write(to: documents.appendingPathComponent("newtab-measure.txt"), atomically: true, encoding: .utf8)
-        }
-        if arguments.contains("-send") { tab.onSend?() }
-        if let place = value("-go", in: arguments), let go = NewTabView.Place.allCases.first(where: { "\($0)" == place }) { tab.onPlace?(go) }
-        if arguments.contains("-send") || arguments.contains("-go") {
-            try? await Task.sleep(for: .seconds(2))
-            let stack = navigation.viewControllers.map { String(describing: type(of: $0)) }.joined(separator: " > ")
-            try? stack.write(to: documents.appendingPathComponent("newtab-stack.txt"), atomically: true, encoding: .utf8)
-        }
-    }
-
     private static func find(_ identifier: String, in view: UIView) -> UIView? {
         if view.accessibilityIdentifier == identifier { return view }
         return view.subviews.lazy.compactMap { find(identifier, in: $0) }.first
@@ -1963,24 +1861,36 @@ final class ClusterHarness {
                 }
             case let open? where open.hasPrefix("channel:") || open == "createchannel":
                 await openMessaging(open, session: session, arguments: arguments) { navigation.setViewControllers([home] + $0, animated: false) }
+            case "newtab":
+                // The New Tab page; `-bottom` scrolls to its last row.
+                let page = NewTabViewController(session: session)
+                navigation.pushViewController(page, animated: false)
+                guard arguments.contains("-bottom") else { break }
+                try? await Task.sleep(for: .seconds(1))
+                guard let list = Self.find(UIScrollView.self, in: page.view) else { break }
+                list.setContentOffset(CGPoint(x: 0, y: max(-list.adjustedContentInset.top, list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height)), animated: false)
+            case "channelpicker", "dmpicker":
+                // Its Channel's or DM's picker, over it; `-query <words>` searches.
+                let picker = MessagingPickerViewController(session: session, kind: open == "channelpicker" ? .channel : .dm)
+                navigation.setViewControllers([home, NewTabViewController(session: session), picker], animated: false)
+                if let words = value("-query", in: arguments) {
+                    try? await Task.sleep(for: .seconds(1))
+                    picker.navigationItem.searchController?.searchBar.text = words
+                }
             case "newwork" where arguments.contains("-arttiming"):
                 // `-arttiming`: new work pushed from home, five times, each
                 // timed from the push to the frame every card's art is drawn.
                 await artTiming(session: session, navigation: navigation)
             case "newwork":
-                // `-newtab thread|channel|dm`: the New Tab page's Start, picked before it shows.
-                let start = value("-newtab", in: arguments).flatMap(NewTab.Start.init(rawValue:)) ?? .thread
                 // New work on a server whose bots its admin bot makes: a task, no Task | Bot.
                 let task = NewTask(client: session.client)
                 // `-draft <words>`: words kept from before wait in its composer.
                 if let words = value("-draft", in: arguments) {
                     await session.drafts.keep(task.agentId, Draft(text: words, updatedAt: Date().timeIntervalSince1970 * 1000, synced: true))
                 }
-                let chat = await NewWork.chat(session, task: task)
+                let chat = await NewWork.chat(session, task: task, keyboard: true)
                 // `-nokeyboard`: as it stands once the keyboard went down.
                 if arguments.contains("-nokeyboard") { chat.focusesOnOpen = false }
-                chat.loadViewIfNeeded()
-                if start != .thread { Self.find(NewTabView.self, in: chat.view)?.onStart?(start) }
                 // `-push`: pushed from home as the app does, once home has settled.
                 let pushes = arguments.contains("-push")
                 if pushes { try? await Task.sleep(for: .seconds(4)) }
@@ -1995,7 +1905,6 @@ final class ClusterHarness {
                         cards.onStart?(first)
                     }
                 }
-                await newTabSteps(chat: chat, session: session, navigation: navigation, arguments: arguments)
             case "instructions", "security":
                 let page = PolicyDocumentViewController(document: open == "security" ? .security : .instructions, session: session)
                 navigation.pushViewController(page, animated: false)

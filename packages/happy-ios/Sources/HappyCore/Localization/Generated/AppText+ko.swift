@@ -6465,11 +6465,9 @@ extension KoreanText {
     public var native_sidebarArrangement_pinAsAvatar: String { "큰 아바타로 고정" }
     public var native_sidebarArrangement_separate: String { "탭 분리" }
     public var native_sidebarArrangement_addAvatars: String { "큰 봇 아바타 추가" }
-    public var native_newTab_start: String { "시작" }
     public var native_newTab_thread: String { "스레드" }
     public var native_newTab_channel: String { "채널" }
     public var native_newTab_dm: String { "DM" }
-    public var native_newTab_goTo: String { "이동" }
     public var native_newTab_spaces: String { "스페이스" }
     public var native_newTab_plugins: String { "플러그인" }
     public var native_newTab_automations: String { "자동화" }
@@ -6483,23 +6481,15 @@ extension KoreanText {
     public var native_newTab_artifactsDetail: String { "문서, 페이지, 파일" }
     public var native_newTab_activityDetail: String { "에이전트가 하는 일" }
     public var native_newTab_findChannel: String { "채널을 찾거나 새 이름 입력…" }
-    public var native_newTab_newChannel: String { "+ 새 채널" }
+    public var native_newTab_newChannel: String { "새 채널" }
     public func native_newTab_createChannel(name: String) -> String {
         "#\(name) 만들기"
     }
     public var native_newTab_findPerson: String { "사람 찾기…" }
-    public var native_newTab_newGroupDM: String { "+ 새 그룹 DM" }
+    public var native_newTab_newGroupDM: String { "새 그룹 DM" }
     public var native_newTab_recent: String { "최근" }
     public var native_newTab_people: String { "사람" }
-    public var native_newTab_inLabel: String { "위치:" }
-    public var native_newTab_toLabel: String { "받는 사람:" }
-    public var native_newTab_createAndSend: String { "만들고 보내기" }
-    public var native_newTab_send: String { "보내기" }
-    public var native_newTab_pickChannel: String { "채널 선택" }
-    public var native_newTab_pickPeople: String { "상대 선택" }
     public var native_newTab_notAvailable: String { "이 서버에서는 사용할 수 없어요" }
-    public var native_newTab_picturesInThreads: String { "사진은 지금은 스레드에서만 보낼 수 있어요. 사진을 제거하고 여기서 보내거나 스레드를 선택하세요." }
-    public var native_newTab_sendFailed: String { "보내지 못했어요" }
     public var native_widgets_title: String { "위젯" }
     public var native_widgets_create: String { "위젯 만들기" }
     public func native_widgets_createDetail(name: String) -> String {

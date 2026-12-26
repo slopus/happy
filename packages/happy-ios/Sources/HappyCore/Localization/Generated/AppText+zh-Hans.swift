@@ -6465,11 +6465,9 @@ extension SimplifiedChineseText {
     public var native_sidebarArrangement_pinAsAvatar: String { "固定为大头像" }
     public var native_sidebarArrangement_separate: String { "分开标签页" }
     public var native_sidebarArrangement_addAvatars: String { "添加大号机器人头像" }
-    public var native_newTab_start: String { "开始" }
     public var native_newTab_thread: String { "对话" }
     public var native_newTab_channel: String { "频道" }
     public var native_newTab_dm: String { "私信" }
-    public var native_newTab_goTo: String { "前往" }
     public var native_newTab_spaces: String { "Spaces" }
     public var native_newTab_plugins: String { "Plugins" }
     public var native_newTab_automations: String { "Automations" }
@@ -6483,23 +6481,15 @@ extension SimplifiedChineseText {
     public var native_newTab_artifactsDetail: String { "文档、页面和文件" }
     public var native_newTab_activityDetail: String { "你的智能体在做什么" }
     public var native_newTab_findChannel: String { "查找频道或输入新名称…" }
-    public var native_newTab_newChannel: String { "+ 新建频道" }
+    public var native_newTab_newChannel: String { "新建频道" }
     public func native_newTab_createChannel(name: String) -> String {
         "创建 #\(name)"
     }
     public var native_newTab_findPerson: String { "查找人员…" }
-    public var native_newTab_newGroupDM: String { "+ 新建群组私信" }
+    public var native_newTab_newGroupDM: String { "新建群组私信" }
     public var native_newTab_recent: String { "最近" }
     public var native_newTab_people: String { "人员" }
-    public var native_newTab_inLabel: String { "位置：" }
-    public var native_newTab_toLabel: String { "发给：" }
-    public var native_newTab_createAndSend: String { "创建并发送" }
-    public var native_newTab_send: String { "发送" }
-    public var native_newTab_pickChannel: String { "选择频道" }
-    public var native_newTab_pickPeople: String { "选择对象" }
     public var native_newTab_notAvailable: String { "此服务器不提供" }
-    public var native_newTab_picturesInThreads: String { "图片暂时只能在对话中发送。请移除图片后再在此发送，或选择“对话”。" }
-    public var native_newTab_sendFailed: String { "无法发送" }
     public var native_widgets_title: String { "Widgets" }
     public var native_widgets_create: String { "创建 Widget" }
     public func native_widgets_createDetail(name: String) -> String {

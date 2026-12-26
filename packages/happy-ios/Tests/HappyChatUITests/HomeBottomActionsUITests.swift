@@ -37,7 +37,7 @@ final class HomeBottomActionsUITests: XCTestCase {
         close.tap()
         XCTAssertTrue(compose.waitForExistence(timeout: 5))
         compose.tap()
-        XCTAssertTrue(app.textViews["composer"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["new-tab-thread"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.searchFields["search-field"].exists)
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(field.waitForExistence(timeout: 10))

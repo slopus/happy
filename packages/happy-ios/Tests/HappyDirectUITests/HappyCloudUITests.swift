@@ -167,6 +167,9 @@ final class HappyCloudUITests: XCTestCase {
         let words = "Roles check from the owner."
         if owner {
             compose.tap()
+            let thread = app.buttons["new-tab-thread"]
+            require(thread.waitForExistence(timeout: 10), "no New Tab page")
+            thread.tap()
             let composer = app.textViews["composer"]
             require(composer.waitForExistence(timeout: 15), "no composer")
             composer.tap()
@@ -951,6 +954,9 @@ final class HappyCloudUITests: XCTestCase {
         let compose = element("compose")
         require(compose.waitForExistence(timeout: 20), "no compose")
         compose.tap()
+        let thread = app.buttons["new-tab-thread"]
+        require(thread.waitForExistence(timeout: 10), "no New Tab page")
+        thread.tap()
         let composer = app.textViews["composer"]
         require(composer.waitForExistence(timeout: 10), "no composer")
         capture("10-new-task")
@@ -1303,6 +1309,9 @@ final class HappyCloudUITests: XCTestCase {
         let compose = element("compose")
         require(compose.waitForExistence(timeout: 20), "no compose")
         compose.tap()
+        let thread = app.buttons["new-tab-thread"]
+        require(thread.waitForExistence(timeout: 10), "no New Tab page")
+        thread.tap()
         let composer = app.textViews["composer"]
         require(composer.waitForExistence(timeout: 15), "no composer")
         capture("08-new-task")

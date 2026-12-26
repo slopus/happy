@@ -808,18 +808,24 @@ final class GroupedHomeHarness {
         }
         await pause(3)
         guard let controller = homeController(), let navigation = home?.navigationController else { return }
+        // Compose's list, then its Thread.
+        func compose() async {
+            controller.compose()
+            await pause(1)
+            (navigation.topViewController as? NewTabViewController)?.open(.thread)
+        }
         // 1 (t≈3): compose opened.
-        controller.compose()
+        await compose()
         await pause()
-        // 2 (t≈7): words typed, then back home.
+        // 2 (t≈8): words typed, then back home.
         chat()?.card.textView.insertText("Half a thought")
         await pause(1.5)
         chat()?.card.textView.resignFirstResponder()
         navigation.popToRootViewController(animated: true)
         await pause()
         dump("typed draft left")
-        // 3 (t≈13): compose again, its first message sent.
-        controller.compose()
+        // 3 (t≈14): compose again, its first message sent.
+        await compose()
         await pause()
         if let card = chat()?.card {
             card.textView.insertText("Audit the billing exports")
@@ -827,7 +833,7 @@ final class GroupedHomeHarness {
             card.delegate?.agentInputCardDidPressPrimary(card)
         }
         await pause()
-        // 4 (t≈21): home.
+        // 4 (t≈23): home.
         chat()?.card.textView.resignFirstResponder()
         navigation.popToRootViewController(animated: true)
         await pause()
