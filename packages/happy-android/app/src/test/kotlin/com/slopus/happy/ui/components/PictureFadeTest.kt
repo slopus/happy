@@ -1,6 +1,7 @@
 package com.slopus.happy.ui.components
 
 import android.graphics.drawable.Drawable
+import android.provider.Settings
 import android.view.View
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
@@ -51,9 +52,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -85,6 +88,13 @@ class PictureFadeTest {
                 .build(),
         )
     }.build()
+
+    /** Tests run with animations removed, where nothing dissolves. */
+    @Before fun animations() = motion(1f)
+    @After fun stills() = motion(0f)
+    private fun motion(scale: Float) {
+        Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, scale)
+    }
 
     private fun draw(pictures: AgentPictures? = null, content: @Composable () -> Unit) = rule.setHappyContent {
         CompositionLocalProvider(LocalImageLoader provides loader, LocalAgentPictures provides pictures) { content() }
@@ -146,9 +156,7 @@ class PictureFadeTest {
             rules = MutableStateFlow(MediaAutoDownload()), scope = scope,
         )
         val first = MediaLibrary(directory)
-        val again = MediaLibrary(directory)
         val online = kept(first, online = true)
-        val offline = kept(again, online = false)
         var shown by mutableStateOf(online)
         var read: Result<MediaBytes>? = null
         draw {
@@ -162,10 +170,13 @@ class PictureFadeTest {
         rule.waitForIdle()
         assertTrue(read!!.getOrThrow().downloaded)
         // The next start, with no network.
+        runBlocking { first.stop() }
+        val again = MediaLibrary(directory)
+        val offline = kept(again, online = false)
         rule.runOnIdle { read = null; shown = offline }
         rule.waitUntil(5_000) { read?.isSuccess == true }
         assertFalse(read!!.getOrThrow().downloaded)
-        runBlocking { first.stop(); again.stop() }
+        runBlocking { again.stop() }
         scope.cancel()
     }
 }
