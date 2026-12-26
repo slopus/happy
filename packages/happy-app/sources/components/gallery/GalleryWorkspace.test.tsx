@@ -25,9 +25,14 @@ const mocks = vi.hoisted(() => ({
     isTablet: true,
     windowWidth: 1280,
     galleryUrl: null as string | null,
+    galleryFallbackUrl: null as string | null,
     galleryUrlListeners: new Set<() => void>(),
     setGalleryUrl: vi.fn((next: string | null) => {
         mocks.galleryUrl = next;
+        mocks.galleryUrlListeners.forEach((l) => l());
+    }),
+    setGalleryFallbackUrl: vi.fn((next: string | null) => {
+        mocks.galleryFallbackUrl = next;
         mocks.galleryUrlListeners.forEach((l) => l());
     }),
     probeHealth: vi.fn(),
@@ -173,16 +178,19 @@ vi.mock('@/hooks/useReducedTransparency', () => ({
 vi.mock('@/sync/storage', async () => {
     const ReactModule = await import('react');
     return {
-        useSettingMutable: () => [
-            ReactModule.useSyncExternalStore(
+        useSettingMutable: (key: string) => {
+            const value = ReactModule.useSyncExternalStore(
                 (listener) => {
                     mocks.galleryUrlListeners.add(listener);
                     return () => { mocks.galleryUrlListeners.delete(listener); };
                 },
-                () => mocks.galleryUrl,
-            ),
-            mocks.setGalleryUrl,
-        ],
+                () => (key === 'galleryFallbackUrl' ? mocks.galleryFallbackUrl : mocks.galleryUrl),
+            );
+            return [
+                value,
+                key === 'galleryFallbackUrl' ? mocks.setGalleryFallbackUrl : mocks.setGalleryUrl,
+            ];
+        },
         useLocalSetting: (key: string) => (key === 'desktopSkinId' ? mocks.desktopSkinId : undefined),
     };
 });
@@ -290,6 +298,7 @@ describe('GalleryWorkspace', () => {
         mocks.isTablet = true;
         mocks.windowWidth = 1280;
         mocks.galleryUrl = null;
+        mocks.galleryFallbackUrl = null;
         mocks.popoverDismissOpts = null;
         mocks.backHandlers = [];
         mocks.appStateCurrent = 'active';
@@ -1050,6 +1059,7 @@ describe('GalleryWorkspace', () => {
 
     it('renders explicit 401 auth-required offline card and supports setup channel mode switching', async () => {
         mocks.galleryUrl = null;
+        mocks.galleryFallbackUrl = null;
         let renderer: any;
         act(() => { renderer = TestRenderer.create(<GalleryWorkspace />); });
 
@@ -1211,8 +1221,8 @@ describe('GalleryWorkspace', () => {
         act(() => findPressable(renderer, 'gallery-status-pill').props.onPress());
         expect(renderer.root.findByProps({ testID: 'gallery-diag-popover' })).toBeTruthy();
         expect(diagSignal?.aborted).toBe(false);
-        expect(collectText(renderer.root.findByProps({ testID: 'gallery-diag-channels-section' })))
-            .toContain('gallery.diagTsChecking');
+        expect(renderer.root.findByProps({ testID: 'gallery-diag-rtt-ms' }).props.children).toBe('95 ms');
+        expect(findPressable(renderer, 'gallery-diag-retest-button').props.accessibilityState.busy).toBe(true);
 
         // Closing via Android BackHandler aborts in-flight diagnostics probe
         expect(mocks.backHandlers).toHaveLength(1);
@@ -1490,6 +1500,423 @@ describe('GalleryWorkspace', () => {
             },
             'https://gallery.example.com',
         );
+
+        act(() => renderer.unmount());
+    });
+
+    it('suppresses false DERP alerts & unrelated Tailscale peers on Cloudflare, shows DERP only on relayed Tailscale, and hides warm button at 100% cache', async () => {
+        const { fakeWindow, fakeDocument } = createFakeDomEvents();
+        vi.stubGlobal('window', fakeWindow);
+        vi.stubGlobal('document', fakeDocument);
+
+        mocks.galleryUrl = 'https://gallery.example.com/k/secret-token';
+        mocks.galleryFallbackUrl = 'https://macmini.tail1234.ts.net:8453';
+        mocks.probeHealth.mockResolvedValue({ ok: true, assetCount: 353, title: 'Paws Gallery', rttMs: 520 });
+        mocks.probeNetworkStatus.mockResolvedValueOnce({
+            via: 'cloudflare',
+            cfColo: 'LAX',
+            cloudflare: { active: true, colo: 'LAX', clientLoginRequired: false, authMode: 'token-cookie' },
+            tailscale: {
+                available: true,
+                backendState: 'Running',
+                selfOnline: true,
+                selfRelay: 'hkg',
+                accountLabel: 'owner',
+                peers: [
+                    { hostName: 'Jacky', os: 'macOS', online: true, active: true, connection: 'relay', relay: 'sfo' },
+                    { hostName: 'aliyun-happy', os: 'linux', online: true, active: true, connection: 'direct', relay: null },
+                ],
+            },
+            cache: { assetCount: 353, thumbFiles: 353, thumbBytes: 9_100_000, webpCount: 353, webpBytes: 9_100_000, webpAvailable: true },
+            rttMs: 796,
+        });
+
+        let renderer: any;
+        await act(async () => {
+            renderer = TestRenderer.create(<GalleryWorkspace />);
+            await Promise.resolve();
+        });
+
+        // Send 100% cached telemetry from iframe
+        const frame = renderer.root.findByType('GalleryFrame');
+        const frameWin = { postMessage: vi.fn() };
+        frame.props.iframeRef.current = { contentWindow: frameWin };
+        act(() => {
+            fakeWindow.dispatch('message', {
+                origin: 'https://gallery.example.com',
+                source: frameWin,
+                data: {
+                    type: 'paws-gallery:status',
+                    renderMs: 5,
+                    source: 'cache',
+                    assetCount: 353,
+                    cachedThumbs: 353,
+                    totalThumbs: 353,
+                    cachedBytes: 9_100_000,
+                    warming: false,
+                },
+            });
+        });
+
+        await act(async () => {
+            findPressable(renderer, 'gallery-status-pill').props.onPress();
+            await Promise.resolve();
+        });
+
+        // Cloudflare route must NOT show DERP alert or unrelated Tailscale peer list
+        expect(renderer.root.findAllByProps({ testID: 'gallery-diag-derp-alert' })).toHaveLength(0);
+        const diagText = collectText(renderer.root.findByProps({ testID: 'gallery-diag-popover' })).join(' ');
+        expect(diagText).not.toContain('aliyun-happy');
+        expect(diagText).not.toContain('Jacky');
+        expect(diagText).not.toContain('LAX');
+
+        // 100% cached hides the redundant warm button
+        expect(renderer.root.findAllByProps({ testID: 'gallery-diag-warm-button' })).toHaveLength(0);
+
+        // Partial cache reveals the warm button again
+        act(() => {
+            fakeWindow.dispatch('message', {
+                origin: 'https://gallery.example.com',
+                source: frameWin,
+                data: {
+                    type: 'paws-gallery:status',
+                    renderMs: 5,
+                    source: 'cache',
+                    assetCount: 353,
+                    cachedThumbs: 148,
+                    totalThumbs: 353,
+                    cachedBytes: 3_800_000,
+                    warming: false,
+                },
+            });
+        });
+        expect(findPressable(renderer, 'gallery-diag-warm-button')).toBeTruthy();
+
+        // Manually switching to Tailscale fallback triggers fresh diagnostics; relayed Tailscale DOES show DERP alert
+        mocks.probeNetworkStatus.mockResolvedValueOnce({
+            via: 'tailscale',
+            cfColo: null,
+            cloudflare: { active: false, colo: null, clientLoginRequired: false, authMode: 'none' },
+            tailscale: {
+                available: true,
+                backendState: 'Running',
+                selfOnline: true,
+                selfRelay: 'hkg',
+                accountLabel: 'owner',
+                peers: [
+                    { hostName: 'Jacky', os: 'macOS', online: true, active: true, connection: 'relay', relay: 'sfo' },
+                ],
+            },
+            cache: { assetCount: 353, thumbFiles: 353, thumbBytes: 9_100_000, webpCount: 353, webpBytes: 9_100_000, webpAvailable: true },
+            rttMs: 385,
+        });
+        await act(async () => {
+            findPressable(renderer, 'gallery-diag-switch-fallback').props.onPress();
+            await Promise.resolve();
+            await Promise.resolve();
+        });
+        expect(renderer.root.findByType('GalleryFrame').props.url).toBe('https://macmini.tail1234.ts.net:8453');
+        expect(renderer.root.findByProps({ testID: 'gallery-diag-derp-alert' })).toBeTruthy();
+        expect(findPressable(renderer, 'gallery-diag-switch-primary')).toBeTruthy();
+
+        act(() => renderer.unmount());
+    });
+
+    it('fails over automatically from unreachable primary to fallback, supports in-place retry primary, and preserves primary offline cache if both fail', async () => {
+        mocks.galleryUrl = 'https://gallery.example.com/k/secret-token';
+        mocks.galleryFallbackUrl = 'https://macmini.tail1234.ts.net:8453';
+
+        // 1) Primary unreachable -> auto-probes fallback -> switches to auto-fallback without re-probing fallback twice
+        mocks.probeHealth
+            .mockResolvedValueOnce({ ok: false, reason: 'unreachable' })
+            .mockResolvedValueOnce({ ok: true, assetCount: 353, title: 'Paws Gallery', rttMs: 42 });
+
+        let renderer: any;
+        await act(async () => {
+            renderer = TestRenderer.create(<GalleryWorkspace />);
+            await Promise.resolve();
+            await Promise.resolve();
+        });
+
+        expect(mocks.probeHealth).toHaveBeenCalledTimes(2);
+        expect(mocks.probeHealth).toHaveBeenNthCalledWith(1, 'https://gallery.example.com/k/secret-token', expect.any(Object));
+        expect(mocks.probeHealth).toHaveBeenNthCalledWith(2, 'https://macmini.tail1234.ts.net:8453', expect.any(Object));
+        expect(renderer.root.findByType('GalleryFrame').props.url).toBe('https://macmini.tail1234.ts.net:8453');
+        expect(renderer.root.findByProps({ testID: 'gallery-status-text' }).props.children)
+            .toBe('gallery.statusFallbackCount:353');
+        expect(renderer.root.findByProps({ testID: 'gallery-topbar-url' }).props.children)
+            .toBe('macmini.tail1234.ts.net:8453');
+
+        // Open diag popover -> shows fallback alert + Try Primary action
+        await act(async () => {
+            findPressable(renderer, 'gallery-status-pill').props.onPress();
+            await Promise.resolve();
+        });
+        expect(renderer.root.findByProps({ testID: 'gallery-diag-fallback-alert' })).toBeTruthy();
+
+        // Try Primary while still unreachable -> stays on fallback without unmounting frame and shows footnote
+        mocks.probeHealth.mockResolvedValueOnce({ ok: false, reason: 'unreachable' });
+        await act(async () => {
+            findPressable(renderer, 'gallery-diag-retry-primary-button').props.onPress();
+            await Promise.resolve();
+        });
+        expect(renderer.root.findByType('GalleryFrame').props.url).toBe('https://macmini.tail1234.ts.net:8453');
+        expect(collectText(renderer.root.findByProps({ testID: 'gallery-diag-fallback-alert' })))
+            .toContain('gallery.diagPrimaryStillUnreachable');
+
+        // Try Primary once recovered -> switches seamlessly back to primary without redundant probe
+        mocks.probeHealth.mockResolvedValueOnce({ ok: true, assetCount: 353, title: 'Paws Gallery', rttMs: 310 });
+        const callsBeforeRecovery = mocks.probeHealth.mock.calls.length;
+        await act(async () => {
+            findPressable(renderer, 'gallery-diag-retry-primary-button').props.onPress();
+            await Promise.resolve();
+            await Promise.resolve();
+        });
+        expect(mocks.probeHealth).toHaveBeenCalledTimes(callsBeforeRecovery + 1);
+        expect(renderer.root.findByType('GalleryFrame').props.url).toBe('https://gallery.example.com/k/secret-token');
+        expect(renderer.root.findAllByProps({ testID: 'gallery-diag-fallback-alert' })).toHaveLength(0);
+
+        act(() => renderer.unmount());
+
+        // 2) Primary 401 auth-required must NOT silently fail over to fallback
+        mocks.probeHealth.mockReset();
+        mocks.probeHealth.mockResolvedValueOnce({ ok: false, reason: 'auth-required', statusCode: 401 });
+        await act(async () => {
+            renderer = TestRenderer.create(<GalleryWorkspace />);
+            await Promise.resolve();
+        });
+        expect(mocks.probeHealth).toHaveBeenCalledTimes(1);
+        expect(collectText(renderer.root.findByProps({ testID: 'gallery-offline-card' })))
+            .toContain('gallery.offlineAuthTitle');
+        act(() => renderer.unmount());
+
+        // 3) Both primary and fallback unreachable -> stays on primary origin (preserving SW offline cache)
+        mocks.probeHealth.mockReset();
+        mocks.probeHealth
+            .mockResolvedValueOnce({ ok: false, reason: 'unreachable' })
+            .mockResolvedValueOnce({ ok: false, reason: 'unreachable' });
+        vi.useFakeTimers();
+        try {
+            await act(async () => {
+                renderer = TestRenderer.create(<GalleryWorkspace />);
+                await Promise.resolve();
+                await Promise.resolve();
+            });
+            act(() => { vi.advanceTimersByTime(1000); });
+            expect(renderer.root.findByProps({ testID: 'gallery-topbar-url' }).props.children)
+                .toBe('gallery.example.com');
+            expect(renderer.root.findByProps({ testID: 'gallery-offline-card' })).toBeTruthy();
+            act(() => renderer.unmount());
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('validates & saves primary + optional fallback URLs in popover, clears both, and provides switch-to-primary escape when manual fallback is offline', async () => {
+        mocks.galleryUrl = 'https://gallery.example.com/k/secret-token';
+        mocks.galleryFallbackUrl = null;
+        mocks.probeHealth.mockResolvedValue({ ok: true, assetCount: 353, title: 'Paws Gallery', rttMs: 280 });
+
+        let renderer: any;
+        await act(async () => {
+            renderer = TestRenderer.create(<GalleryWorkspace />);
+            await Promise.resolve();
+        });
+
+        // Open URL popover
+        act(() => findPressable(renderer, 'gallery-config-button').props.onPress());
+
+        // Duplicate fallback URL is rejected without probing
+        mocks.probeHealth.mockClear();
+        act(() => renderer.root.findByProps({ testID: 'gallery-popover-fallback-input' }).props.onChangeText('https://gallery.example.com/k/secret-token'));
+        await act(async () => {
+            findPressable(renderer, 'gallery-popover-save').props.onPress();
+            await Promise.resolve();
+        });
+        expect(mocks.probeHealth).not.toHaveBeenCalled();
+        expect(renderer.root.findByProps({ testID: 'gallery-popover-fallback-error' }).props.children)
+            .toBe('gallery.errorFallbackDuplicate');
+
+        // Insecure http:// remote fallback is rejected
+        act(() => renderer.root.findByProps({ testID: 'gallery-popover-fallback-input' }).props.onChangeText('http://macmini.tail1234.ts.net:8453'));
+        await act(async () => {
+            findPressable(renderer, 'gallery-popover-save').props.onPress();
+            await Promise.resolve();
+        });
+        expect(renderer.root.findByProps({ testID: 'gallery-popover-fallback-error' }).props.children)
+            .toBe('gallery.errorInsecure');
+
+        // Valid Tailscale fallback saves alongside verified primary (without requiring fallback to be currently reachable)
+        mocks.probeHealth.mockResolvedValueOnce({ ok: true, assetCount: 353, title: 'Paws Gallery', rttMs: 260 });
+        act(() => renderer.root.findByProps({ testID: 'gallery-popover-fallback-input' }).props.onChangeText('macmini.tail1234.ts.net:8453'));
+        await act(async () => {
+            findPressable(renderer, 'gallery-popover-save').props.onPress();
+            await Promise.resolve();
+        });
+        expect(mocks.galleryUrl).toBe('https://gallery.example.com/k/secret-token');
+        expect(mocks.galleryFallbackUrl).toBe('https://macmini.tail1234.ts.net:8453');
+
+        // Manual switch to unreachable fallback shows offline card with "Switch to primary" escape button
+        mocks.platformOS = 'android';
+        mocks.probeHealth.mockResolvedValueOnce({ ok: false, reason: 'unreachable' });
+        await act(async () => {
+            findPressable(renderer, 'gallery-status-pill').props.onPress();
+            await Promise.resolve();
+        });
+        await act(async () => {
+            findPressable(renderer, 'gallery-diag-switch-fallback').props.onPress();
+            await Promise.resolve();
+        });
+        expect(renderer.root.findByProps({ testID: 'gallery-offline-card' })).toBeTruthy();
+        const escapeBtn = findPressable(renderer, 'gallery-offline-switch-primary');
+        expect(escapeBtn).toBeTruthy();
+
+        // Clicking escape button switches straight back to primary and connects
+        mocks.probeHealth.mockResolvedValueOnce({ ok: true, assetCount: 353, title: 'Paws Gallery', rttMs: 250 });
+        await act(async () => {
+            escapeBtn.props.onPress();
+            await Promise.resolve();
+        });
+        expect(renderer.root.findByType('GalleryFrame').props.url).toBe('https://gallery.example.com/k/secret-token');
+
+        // Clearing URLs clears both galleryUrl and galleryFallbackUrl
+        act(() => findPressable(renderer, 'gallery-config-button').props.onPress());
+        act(() => findPressable(renderer, 'gallery-popover-clear').props.onPress());
+        expect(mocks.galleryUrl).toBeNull();
+        expect(mocks.galleryFallbackUrl).toBeNull();
+
+        act(() => renderer.unmount());
+    });
+
+    it('guards P0/P1 failover races: Native WebView error does not abort failover, mid-failover fallback clear does not hang, fallback edit cancels save probe, fallback promotion avoids double-probe, and external clear dismisses diag backdrop', async () => {
+        // 1) P0: Native WebView non-auth error while failover probe is in flight must NOT abort failover
+        mocks.platformOS = 'android';
+        mocks.galleryUrl = 'https://gallery.example.com/k/secret-token';
+        mocks.galleryFallbackUrl = 'https://macmini.tail1234.ts.net:8453';
+        let resolveFallback: ((v: any) => void) | null = null;
+        mocks.probeHealth
+            .mockResolvedValueOnce({ ok: false, reason: 'unreachable' })
+            .mockImplementationOnce(() => new Promise((resolve) => { resolveFallback = resolve; }));
+
+        let renderer: any;
+        await act(async () => {
+            renderer = TestRenderer.create(<GalleryWorkspace />);
+            await Promise.resolve();
+        });
+        // Native WebView fails fast on primary -> ignored while failover probe is still active
+        act(() => renderer.root.findByType('GalleryFrame').props.onError(502));
+        await act(async () => {
+            resolveFallback?.({ ok: true, assetCount: 353, title: 'Paws Gallery', rttMs: 45 });
+            await Promise.resolve();
+            await Promise.resolve();
+        });
+        expect(renderer.root.findByType('GalleryFrame').props.url).toBe('https://macmini.tail1234.ts.net:8453');
+        expect(renderer.root.findByProps({ testID: 'gallery-status-text' }).props.children)
+            .toBe('gallery.statusFallbackCount:353');
+
+        // 2) P1: External clear while diagPopover is open on Native removes native backdrop & BackHandler
+        await act(async () => {
+            findPressable(renderer, 'gallery-status-pill').props.onPress();
+            await Promise.resolve();
+        });
+        expect(renderer.root.findByProps({ testID: 'gallery-native-popover-backdrop' })).toBeTruthy();
+        expect(mocks.backHandlers).toHaveLength(1);
+        act(() => {
+            mocks.setGalleryUrl(null);
+            mocks.setGalleryFallbackUrl(null);
+        });
+        expect(renderer.root.findAllByProps({ testID: 'gallery-native-popover-backdrop' })).toHaveLength(0);
+        expect(mocks.backHandlers).toHaveLength(0);
+        act(() => renderer.unmount());
+
+        // 3) P1: Clearing savedFallbackUrl while failover probe is in flight falls through to offline (never hangs in probing)
+        mocks.platformOS = 'android';
+        mocks.galleryUrl = 'https://gallery.example.com/k/secret-token';
+        mocks.galleryFallbackUrl = 'https://macmini.tail1234.ts.net:8453';
+        resolveFallback = null;
+        mocks.probeHealth.mockReset();
+        mocks.probeHealth
+            .mockResolvedValueOnce({ ok: false, reason: 'unreachable' })
+            .mockImplementationOnce(() => new Promise((resolve) => { resolveFallback = resolve; }));
+
+        await act(async () => {
+            renderer = TestRenderer.create(<GalleryWorkspace />);
+            await Promise.resolve();
+        });
+        act(() => { mocks.setGalleryFallbackUrl(null); });
+        await act(async () => {
+            resolveFallback?.({ ok: true, assetCount: 353 });
+            await Promise.resolve();
+        });
+        expect(renderer.root.findByProps({ testID: 'gallery-offline-card' })).toBeTruthy();
+        act(() => renderer.unmount());
+
+        // 4) P1 & P2: Editing fallback cancels in-flight primary probe; saving fallback-only preserves reloadKey; promoting active fallback avoids double-probe
+        mocks.platformOS = 'web';
+        mocks.galleryUrl = 'https://gallery.example.com/k/secret-token';
+        mocks.galleryFallbackUrl = null;
+        mocks.probeHealth.mockReset();
+        mocks.probeHealth.mockResolvedValueOnce({ ok: true, assetCount: 353, title: 'Paws Gallery', rttMs: 240 });
+
+        await act(async () => {
+            renderer = TestRenderer.create(<GalleryWorkspace />);
+            await Promise.resolve();
+        });
+        const initialReloadKey = renderer.root.findByType('GalleryFrame').props.reloadKey;
+
+        // Open popover, start save probe, then edit fallback mid-flight -> cancels stale probe
+        let saveSignal: AbortSignal | undefined;
+        let resolveSaveProbe: ((v: any) => void) | null = null;
+        mocks.probeHealth.mockImplementationOnce((_u: string, opts?: { signal?: AbortSignal }) => {
+            saveSignal = opts?.signal;
+            return new Promise((resolve) => { resolveSaveProbe = resolve; });
+        });
+        act(() => findPressable(renderer, 'gallery-config-button').props.onPress());
+        act(() => renderer.root.findByProps({ testID: 'gallery-popover-fallback-input' }).props.onChangeText('https://old-fb.tail1234.ts.net:8453'));
+        act(() => { findPressable(renderer, 'gallery-popover-save').props.onPress(); });
+        expect(saveSignal?.aborted).toBe(false);
+        act(() => renderer.root.findByProps({ testID: 'gallery-popover-fallback-input' }).props.onChangeText('https://new-fb.tail1234.ts.net:8453'));
+        expect(saveSignal?.aborted).toBe(true);
+        await act(async () => {
+            resolveSaveProbe?.({ ok: true, assetCount: 353 });
+            await Promise.resolve();
+        });
+        expect(mocks.galleryFallbackUrl).toBeNull();
+
+        // Save new fallback cleanly -> preserves existing connected GalleryFrame without bumping reloadKey
+        mocks.probeHealth.mockResolvedValueOnce({ ok: true, assetCount: 353, title: 'Paws Gallery', rttMs: 220 });
+        await act(async () => {
+            findPressable(renderer, 'gallery-popover-save').props.onPress();
+            await Promise.resolve();
+        });
+        expect(mocks.galleryFallbackUrl).toBe('https://new-fb.tail1234.ts.net:8453');
+        expect(renderer.root.findByType('GalleryFrame').props.reloadKey).toBe(initialReloadKey);
+
+        // Manually switch to fallback, then promote fallback URL to Primary -> consumes verifiedSaveRef with ZERO duplicate probe!
+        mocks.probeHealth.mockResolvedValueOnce({ ok: true, assetCount: 353, title: 'Paws Gallery', rttMs: 40 });
+        await act(async () => {
+            findPressable(renderer, 'gallery-status-pill').props.onPress();
+            await Promise.resolve();
+        });
+        await act(async () => {
+            findPressable(renderer, 'gallery-diag-switch-fallback').props.onPress();
+            await Promise.resolve();
+        });
+        expect(renderer.root.findByType('GalleryFrame').props.url).toBe('https://new-fb.tail1234.ts.net:8453');
+
+        mocks.probeHealth.mockClear();
+        mocks.probeHealth.mockResolvedValueOnce({ ok: true, assetCount: 353, title: 'Paws Gallery', rttMs: 35 });
+        act(() => findPressable(renderer, 'gallery-config-button').props.onPress());
+        act(() => renderer.root.findByProps({ testID: 'gallery-popover-url-input' }).props.onChangeText('https://new-fb.tail1234.ts.net:8453'));
+        act(() => renderer.root.findByProps({ testID: 'gallery-popover-fallback-input' }).props.onChangeText('https://gallery.example.com/k/secret-token'));
+        await act(async () => {
+            findPressable(renderer, 'gallery-popover-save').props.onPress();
+            await Promise.resolve();
+            await Promise.resolve();
+        });
+        expect(mocks.probeHealth).toHaveBeenCalledTimes(1);
+        expect(mocks.galleryUrl).toBe('https://new-fb.tail1234.ts.net:8453');
+        expect(mocks.galleryFallbackUrl).toBe('https://gallery.example.com/k/secret-token');
 
         act(() => renderer.unmount());
     });

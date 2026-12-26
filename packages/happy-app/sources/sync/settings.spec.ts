@@ -419,6 +419,7 @@ describe('settings', () => {
                 dismissedCLIWarnings: { perMachine: {}, global: {} },
                 agents: [],
                 galleryUrl: null,
+                galleryFallbackUrl: null,
             });
         });
 
@@ -970,18 +971,24 @@ describe('settings', () => {
             expect(merged.dismissedCLIWarnings).toEqual(pendingChanges.dismissedCLIWarnings);
         });
 
-        it('preserves galleryUrl across older-client syncs omitting the field while allowing explicit null clearing', () => {
+        it('preserves galleryUrl and galleryFallbackUrl across older-client syncs omitting the fields while allowing explicit null clearing', () => {
             expect(settingsDefaults.galleryUrl).toBeNull();
-            const current = settingsParse({ galleryUrl: 'https://sample-host.tail1234.ts.net:8453' });
+            expect(settingsDefaults.galleryFallbackUrl).toBeNull();
+            const current = settingsParse({
+                galleryUrl: 'https://gallery.example.com/k/secret',
+                galleryFallbackUrl: 'https://sample-host.tail1234.ts.net:8453',
+            });
             const rawOlderServer = { viewInline: true };
             const serverParsed = settingsParse(rawOlderServer);
 
             const preserved = mergeServerSettings(current, serverParsed, {}, rawOlderServer);
-            expect(preserved.galleryUrl).toBe('https://sample-host.tail1234.ts.net:8453');
+            expect(preserved.galleryUrl).toBe('https://gallery.example.com/k/secret');
+            expect(preserved.galleryFallbackUrl).toBe('https://sample-host.tail1234.ts.net:8453');
 
-            const rawExplicitClear = { viewInline: true, galleryUrl: null };
+            const rawExplicitClear = { viewInline: true, galleryUrl: null, galleryFallbackUrl: null };
             const cleared = mergeServerSettings(current, settingsParse(rawExplicitClear), {}, rawExplicitClear);
             expect(cleared.galleryUrl).toBeNull();
+            expect(cleared.galleryFallbackUrl).toBeNull();
         });
     });
 });
