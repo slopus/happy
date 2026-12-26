@@ -17,7 +17,7 @@ final class SpaceAppTests: XCTestCase {
         opened.open(draft)
         opened.open(other)
         opened.reconcile(draft, with: live)
-        XCTAssertEqual(opened.items, [other, .init(id: Self.id, title: "Ballot", preview: false)])
+        XCTAssertEqual(opened.items, [other, .init(id: Self.id, title: "Ballot", preview: false, editable: true)])
         opened.close(Self.id)
         opened.reconcile(draft, with: live)
         XCTAssertEqual(opened.items, [other])
