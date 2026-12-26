@@ -151,6 +151,11 @@ final class NewTabMatrixUITests: XCTestCase {
     private func scrollCheck(_ step: String) {
         let area = frame("new-tab-area")
         let thread0 = frame("new-tab-thread"), last0 = frame("new-tab-go-files")
+        // Written in, Go to has given way: the Starts alone, and nothing to scroll.
+        if last0.isNull, thread0.minY >= area.minY - 0.5, frame("new-tab-dm").maxY <= area.maxY + 0.5 {
+            record("\(step) starts-alone-fit", true, "no scroll needed")
+            return
+        }
         guard last0.isNull || last0.maxY > area.maxY + 0.5 || thread0.minY < area.minY - 0.5 else {
             record("\(step) all-fits", true, "no scroll needed")
             return

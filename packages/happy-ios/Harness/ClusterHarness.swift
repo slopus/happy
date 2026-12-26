@@ -1507,10 +1507,14 @@ final class ClusterHarness {
                 if let custom = item.customView, custom.window != nil { header.append(("item\(index)", frame(custom))) }
             }
             var parts: [(String, CGRect)] = []
-            for id in ["new-tab-thread", "new-tab-channel", "new-tab-dm", "new-tab-go-spaces", "new-tab-go-plugins", "new-tab-go-automations", "new-tab-find", "new-tab-list", "new-tab-target"] {
-                if let view = Self.find(id, in: tab), shown(view) { parts.append((id, frame(view))) }
+            // What shows of each: the list clips at its scroll view's edges.
+            let area = Self.find("new-tab-area", in: tab)
+            for id in ["new-tab-thread", "new-tab-channel", "new-tab-dm"] + NewTabView.Place.allCases.map({ "new-tab-go-\($0)" }) + ["new-tab-find", "new-tab-list", "new-tab-target"] {
+                guard let view = Self.find(id, in: tab), shown(view) else { continue }
+                let seen = area.map { view.isDescendant(of: $0) ? frame(view).intersection(frame($0)) : frame(view) } ?? frame(view)
+                if !seen.isEmpty { parts.append((id, seen)) }
             }
-            let overlaps = parts.flatMap { part in header.filter { $0.1.intersects(part.1) }.map { "\(part.0)×\($0.0)" } }
+            let overlaps = parts.flatMap { part in (header + [("composer", frame(chat.card))]).filter { $0.1.intersects(part.1) }.map { "\(part.0)×\($0.0)" } }
             let lines = header.map { "header \($0.0)=\(NSCoder.string(for: $0.1))" } + parts.map { "\($0.0)=\(NSCoder.string(for: $0.1))" }
                 + ["keyboard=\(chat.card.textView.isFirstResponder ? "composer" : tab.field.isFirstResponder ? "finder" : "down")", "overlaps=\(overlaps.isEmpty ? "none" : overlaps.joined(separator: ","))"]
             let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]

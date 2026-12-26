@@ -168,15 +168,13 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
         list.dataSource = self
         list.delegate = self
         list.backgroundColor = .clear
-        list.separatorColor = UIColor(Palette.itemDivider)
-        list.separatorInsetReference = .fromCellEdges
-        list.tableFooterView = UIView()
+        list.separatorStyle = .none
         list.contentInsetAdjustmentBehavior = .never
         // Its offset is the area's to give (`placeFinder`).
         list.isScrollEnabled = false
         list.scrollsToTop = false
         list.accessibilityIdentifier = "new-tab-list"
-        list.register(UITableViewCell.self, forCellReuseIdentifier: "item")
+        list.register(NewTabItemCell.self, forCellReuseIdentifier: "item")
         finder.addSubview(field)
         finder.addSubview(list)
         area.delegate = self
@@ -490,10 +488,6 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: "item", for: indexPath)
         cell.backgroundColor = .clear
-        if cell.selectedBackgroundView == nil {
-            cell.selectedBackgroundView = UIView()
-            cell.selectedBackgroundView?.backgroundColor = UIColor(Palette.surfacePressedOverlay)
-        }
         var content = UIListContentConfiguration.cell()
         typealias M = NewTabLayout.Metrics
         content.textProperties.font = NewTabRow.nameFont(at: textScale)
@@ -505,26 +499,29 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
         content.imageProperties.reservedLayoutSize = CGSize(width: M.icon, height: M.icon)
         content.imageToTextPadding = M.iconToText
         content.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: M.side, bottom: 0, trailing: M.side)
-        cell.separatorInset = UIEdgeInsets(top: 0, left: M.textX, bottom: 0, right: M.side)
-        cell.preservesSuperviewLayoutMargins = false
+        (cell as? NewTabItemCell)?.separator.isHidden = false
         cell.selectionStyle = .default
         cell.accessibilityTraits = .button
         switch items[indexPath.row] {
         case .new:
-            content.text = start == .dm ? Strings.NewTab.newGroupDM : Strings.NewTab.newChannel
+            // The words' own plus is the glyph, where the other rows have theirs.
+            let words = start == .dm ? Strings.NewTab.newGroupDM : Strings.NewTab.newChannel
+            content.text = words.hasPrefix("+ ") ? String(words.dropFirst(2)) : words
+            content.imageProperties.tintColor = UIColor(Palette.textLink)
             content.textProperties.color = UIColor(Palette.textLink)
             content.image = Glyphs.image("add", size: M.glyph)
             cell.accessibilityIdentifier = "new-tab-item-new"
         case .section(let section):
             content.text = section == .recent ? Strings.NewTab.recent : Strings.NewTab.people
             content.textProperties.font = NewTabRow.sectionFont(at: textScale)
-            cell.separatorInset = UIEdgeInsets(top: 0, left: tableView.bounds.width, bottom: 0, right: 0)
+            (cell as? NewTabItemCell)?.separator.isHidden = true
             content.textProperties.color = UIColor(Palette.textSecondary)
             cell.selectionStyle = .none
             cell.accessibilityTraits = .header
             cell.accessibilityIdentifier = "new-tab-section"
         case .create(let name):
             content.text = Strings.NewTab.createChannel(name)
+            content.imageProperties.tintColor = UIColor(Palette.textLink)
             content.textProperties.color = UIColor(Palette.textLink)
             content.image = Glyphs.image("add", size: M.glyph)
             cell.accessibilityIdentifier = "new-tab-item-create"
@@ -568,6 +565,26 @@ private final class FrameTarget: NSObject {
     weak var view: NewTabView?
     init(_ view: NewTabView) { self.view = view }
     @objc func tick(_ link: CADisplayLink) { view?.tick(link.targetTimestamp) }
+}
+
+/// A finder's row: the rows' own separator and pressed colour.
+private final class NewTabItemCell: UITableViewCell {
+    let separator = UIView()
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        selectedBackgroundView = UIView()
+        selectedBackgroundView?.backgroundColor = UIColor(Palette.surfacePressedOverlay)
+        separator.backgroundColor = UIColor(Palette.itemDivider)
+        addSubview(separator)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        separator.frame = NewTabLayout.row(size: bounds.size, name: 0, detail: 0, pixel: 1 / TextEnvironment(traitCollection).displayScale).separator
+    }
 }
 
 /// The list's scroll view: a finger that starts on a row and moves
