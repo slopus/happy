@@ -17,7 +17,7 @@ extension AgentClient: SidebarArrangementRoutes {
     }
 
     public func changeSidebarArrangement(_ request: SidebarArrangement.Request) async throws -> JSONValue {
-        try await decode(JSONValue.self, request.method, request.path, json: request.body)
+        try await decode(JSONValue.self, request.method, request.path, json: namingItems(request.body))
     }
 }
 
@@ -103,6 +103,9 @@ public actor SidebarArrangementStore {
 
     private let routes: any SidebarArrangementRoutes
     private let keep: (any MessagingKeep)?
+    /// A cluster's, whose vaults are `vault:<id>` whatever it, or a copy
+    /// an older app kept, calls them.
+    private let vaults: Bool
     private let makeID: @Sendable () -> String
     private let sleep: Sleep
     private var confirmed: SidebarArrangement?
@@ -129,10 +132,11 @@ public actor SidebarArrangementStore {
     /// The real wait, stored once (`AsyncDefaultArgumentTests`).
     public static let taskSleep: Sleep = { try await Task.sleep(for: $0) }
 
-    public init(routes: any SidebarArrangementRoutes, keep: (any MessagingKeep)?, makeID: @escaping @Sendable () -> String = ClientID.make,
+    public init(routes: any SidebarArrangementRoutes, keep: (any MessagingKeep)?, vaults: Bool = false, makeID: @escaping @Sendable () -> String = ClientID.make,
                 sleep: @escaping Sleep = SidebarArrangementStore.taskSleep) {
         self.routes = routes
         self.keep = keep
+        self.vaults = vaults
         self.makeID = makeID
         self.sleep = sleep
     }
@@ -162,8 +166,10 @@ public actor SidebarArrangementStore {
         running = true
         if !keptRead, let keep, let value = await keep.read(Self.resource),
            let kept = try? JSONDecoder().decode(Kept.self, from: JSONEncoder().encode(value)) {
-            if confirmed == nil { confirmed = kept.confirmed }
-            if queue.isEmpty { queue = kept.queue }
+            if confirmed == nil { confirmed = vaults ? kept.confirmed?.namingVaults() : kept.confirmed }
+            if queue.isEmpty { queue = vaults ? kept.queue.map { Queued(op: $0.op.namingVaults(), mutationId: $0.mutationId) } : kept.queue }
+            // Under the vaults' names from here on, on disk too.
+            if vaults, confirmed != kept.confirmed || queue != kept.queue { save() }
             named.merge(kept.named) { held, _ in held }
             if spaceChosen == nil { spaceChosen = kept.spaceId }
             collapsed.formUnion(kept.collapsed ?? [])
@@ -250,9 +256,15 @@ public actor SidebarArrangementStore {
     private var revision: Int { confirmed?.revision ?? -1 }
     private var behind: Bool { revision < announced }
 
+    /// The layout `answer` carries, its vaults under their own names.
+    private func decoded(_ answer: JSONValue) -> SidebarArrangement? {
+        let read = SidebarArrangement.read(answer)
+        return vaults ? read?.namingVaults() : read
+    }
+
     /// Takes a read's answer; true when another read should follow.
     private func landed(_ answer: JSONValue?) -> Bool {
-        if let answer, let read = SidebarArrangement.read(answer) { adopt(read) }
+        if let answer, let read = decoded(answer) { adopt(read) }
         publish()
         guard running, readAgain || behind else {
             reading = false
@@ -315,7 +327,7 @@ public actor SidebarArrangementStore {
 
     private func settle(_ head: Queued, answer: JSONValue) {
         guard queue.first == head else { return }
-        if let read = SidebarArrangement.read(answer) { adopt(read) }
+        if let read = decoded(answer) { adopt(read) }
         // A creation answers with what the server named it; later changes follow it.
         switch head.op {
         case .spaceCreate(let local, _):
@@ -553,7 +565,7 @@ public actor SidebarArrangementStore {
     private func sendVisit(_ key: String) async {
         do {
             let answer = try await routes.changeSidebarArrangement(SidebarArrangement.visit(key))
-            guard running, let read = SidebarArrangement.read(answer) else { return }
+            guard running, let read = decoded(answer) else { return }
             adopt(read)
             publish()
         } catch let error as AgentClientError where Self.refusal(error) {

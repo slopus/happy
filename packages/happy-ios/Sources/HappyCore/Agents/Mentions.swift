@@ -16,6 +16,8 @@ public struct MentionPlace: Equatable, Sendable {
         case space
         /// A Surface, of its `type` (`vault`, …).
         case surface(type: String)
+        /// A cluster's vault, where its other clients open `happy://vaults/<id>`.
+        case vault
         /// A channel; `private` when only its members see it.
         case channel(private: Bool)
     }
@@ -41,6 +43,7 @@ public struct MentionPlace: Equatable, Sendable {
         case .artifact: .artifact
         case .space: .space
         case .surface: .surface
+        case .vault: .vault
         case .channel: .channel
         }
     }
@@ -150,7 +153,7 @@ public enum Mentions {
                 return order == .orderedSame ? a.id < b.id : order == .orderedAscending
             }
             let surfaces = references.surfaces.values.filter { SurfaceKinds.shown($0.type) }.sorted { byName(($0.name, $0.id), ($1.name, $1.id)) }
-                .map { MentionPlace(kind: .surface(type: $0.type), id: $0.id, name: $0.name) }
+                .map { MentionPlace(kind: references.writesVaultLinks ? .vault : .surface(type: $0.type), id: $0.id, name: $0.name) }
             self.init(
                 tasks: tasks, bots: bots, chats: chats,
                 artifacts: artifacts.filter { !$0.deleted }.map { MentionPlace(kind: .artifact(type: $0.type), id: $0.id, name: $0.title) },
@@ -247,7 +250,7 @@ public enum Mentions {
         var links: [String: String] = [:]
         let text = HappyMarkdownLinks.replace(markdown) { match in
             guard !match.source.hasPrefix("!"), case .reference(let reference)? = match.link?.target,
-                  [.user, .agent, .artifact, .space, .surface, .channel].contains(reference.kind), reference.version == nil, !reference.preview, match.link?.instanceId == nil else { return nil }
+                  [.user, .agent, .artifact, .space, .surface, .vault, .channel].contains(reference.kind), reference.version == nil, !reference.preview, match.link?.instanceId == nil else { return nil }
             let mark = reference.kind == .channel ? "#" : "@"
             let name = HappyReferences.label(match.label).replacingOccurrences(of: "^[@#]", with: "", options: .regularExpression)
             guard !name.isEmpty else { return nil }

@@ -55,7 +55,7 @@ extension References {
         case .file(let file):
             let name = (file.path as NSString).lastPathComponent
             switch file.target {
-            case .surface(let id):
+            case .surface(let id), .vault(let id):
                 guard let vault = surfaces[id] else { return noAccess(L.native_happyCards_file) }
                 return card(L.native_happyCards_file, name, Self.trimmed(vault.name))
             case .agent(let id):
@@ -93,6 +93,11 @@ extension References {
                     return missingUsers.contains(named.id) ? noAccess(kind) : card(kind, reading)
                 }
                 return card(kind, name, named.id == me ? L.native_happyCards_you : nil)
+            case .vault:
+                let kind = L.native_happyCards_vault
+                guard let vault = surfaces[named.id] else { return noAccess(kind) }
+                let name = Self.trimmed(vault.name)
+                return card(kind, name.isEmpty ? L.native_happyCards_untitled : name)
             case .surface:
                 if let channel = chats[named.id] {
                     if channel.isDM { return card(L.native_happyCards_directMessage, Self.trimmed(channel.name)) }

@@ -194,6 +194,10 @@ extension AgentWire {
             /// previewed for the reader (`kind: "happy"`); missing is none,
             /// and the phone fills their cards from what it holds.
             public var happyLinkPreviews: Bool?
+            /// A cluster's vaults (`Vaults.capability`); missing is none.
+            public var vaultsApi: Bool?
+            /// Its clients open `happy://vaults/<id>` (`Vaults.linksCapability`).
+            public var vaultLinks: Bool?
         }
         public var ready: Bool
         public var capabilities: Capabilities?

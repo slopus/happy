@@ -18,7 +18,7 @@ public struct LinkPreview: Equatable, Sendable {
     /// it, and a picture where it has one. Nothing is known of what they
     /// may not see but that.
     public struct Happy: Equatable, Sendable {
-        /// `agent`, `message`, `channel`, `surface`, `vaultFile`, `user`,
+        /// `agent`, `message`, `channel`, `surface`, `vault`, `vaultFile`, `user`,
         /// `artifact`, `space`, `workspace`, `project`, `file` or `settings`.
         public var type: String
         public var access: Bool
@@ -42,6 +42,7 @@ public struct LinkPreview: Equatable, Sendable {
                 }
             case "message": L.native_happyCards_message
             case "channel": L.native_happyCards_channel
+            case "vault": L.native_happyCards_vault
             case "vaultFile", "file": L.native_happyCards_file
             case "user": L.native_happyCards_person
             case "artifact": L.native_happyCards_artifact

@@ -163,13 +163,13 @@ extension Search {
             let line = parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
             return line.isEmpty ? nil : line
         }
-        let surfaceName = result.surfaceId.flatMap { names.surfaces[$0]?.name }
+        let surfaceName = result.vault.flatMap { names.surfaces[$0]?.name }
         var shown: Shown
         switch result.type {
         case "vault_file", "vault_folder":
             guard SurfaceKinds.shown("vault") else { return nil }
             let folder = result.type == "vault_folder"
-            guard let surfaceId = result.surfaceId, let itemId = folder ? result.folderId : result.fileId else { return nil }
+            guard let surfaceId = result.vault, let itemId = folder ? result.folderId : result.fileId else { return nil }
             let path = (result.path ?? "").split(separator: "/", omittingEmptySubsequences: false).map { VaultEntry.shownName(String($0)) }.joined(separator: "/")
             shown = Shown(title: VaultEntry.shownName(result.name ?? ""), detail: joined([surfaceName, path]),
                           glyph: folder ? "folder-outline" : result.kind == "artifact" ? "globe-outline" : "doc",
@@ -218,11 +218,11 @@ extension Search {
             shown = Shown(title: title, detail: artifactTypeLabel(result.artifactType), glyph: artifactGlyph(result.artifactType),
                           opens: .artifact(id: artifactId, type: result.artifactType ?? "", title: title))
             shown.snippet = snippet(result)
-        case "surface":
-            guard let surfaceId = result.surfaceId else { return nil }
+        case "surface", "vault":
+            guard let surfaceId = result.vault else { return nil }
             let name = result.name ?? ""
             let surface = names.surfaces[surfaceId]
-            let type = surface?.type ?? result.surfaceType
+            let type = result.type == "vault" ? "vault" : surface?.type ?? result.surfaceType
             guard SurfaceKinds.shown(type) else { return nil }
             shown = Shown(title: name, detail: surfaceTypeLabel(type), glyph: Rows.surfaceGlyph(type, access: surface?.access, policyVault: surface?.policyVault),
                           opens: .surface(id: surfaceId, type: type ?? "", name: name))

@@ -224,7 +224,7 @@ public enum ChatLinks {
             case .link: return .here(link, busy: references.busy(reference))
             case .mention(_, let me): return named.kind == .channel ? .channel(link) : .mention(me: me)
             // A deleted artifact's last title is words, as desktop keeps it.
-            case .text(let label): return label == HappyReferences.placeholder(reference) ? unresolved : .words
+            case .text(let label): return label == HappyReferences.placeholder(reference, server: references.server) ? unresolved : .words
             }
         }
     }

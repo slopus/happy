@@ -139,8 +139,11 @@ public struct Row: Equatable, Sendable, Identifiable {
     public var agentId: String?
     public var workspaceId: String?
     public var spaceId: String?
-    /// `task`, `bot`, `surface` or `agent` for a space's row.
+    /// `task`, `bot`, `vault`, `surface` or `agent` for a space's row.
     public var targetKind: String?
+    /// A Happy Agent's Surface or a cluster's vault: a row with a screen of
+    /// its own (`surfaceType`), not a conversation.
+    public var isSurface: Bool { targetKind == "surface" || targetKind == "vault" }
     /// New work nobody named yet, which "Close new work" may close.
     public var isUntouchedSeedling: Bool
     /// The task or bot the row stands for, and whether the person may archive

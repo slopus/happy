@@ -285,10 +285,10 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
         case "nav": return navItems.contains(String(rest))
         // `project`: a server project's tab (`ServerProject`), which the
         // server sends only where it has the `projects` flag. `artifact`,
-        // `surface` and `agent` (a subtask's or helper's conversation):
+        // `vault`, `surface` (a Happy Agent's) and `agent` (a subtask's or helper's conversation):
         // what the person visited that home lists nowhere else
         // (`SidebarPlacedItems`).
-        case "bot", "task", "channel", "automaton", "space", "widget", "split", "project", "artifact", "surface", "agent", "folder": return true
+        case "bot", "task", "channel", "automaton", "space", "widget", "split", "project", "artifact", "vault", "surface", "agent", "folder": return true
         default: return false
         }
     }
