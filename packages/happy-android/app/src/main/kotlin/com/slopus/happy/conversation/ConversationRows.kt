@@ -109,22 +109,37 @@ fun reactionSideOf(row: ConversationRow): ReactionSide {
     }
 }
 
+/** Whether a person's message has a bubble, which its reactions are in: a sticker, or pictures with nothing said, has none. */
+private val ConversationRow.User.bubbled: Boolean
+    get() = text.isNotEmpty() || files.singleOrNull()?.item?.sticker == null &&
+        (files.any { !it.item.isVisual } || reply != null || forwarded != null || forwardedFrom != null || original != null || embeds != null)
+
 /**
- * Each message's [ConversationRow.ReactionBar] after its last row in [rows] (oldest first), from
- * [reactionsOf]; [sideOf] says where it stands. A message none of whose rows show has none.
+ * [rows] (oldest first) with each message's reactions, from [reactionsOf]: in a person's bubble
+ * ([ConversationRow.User.reactions]), else a [ConversationRow.ReactionBar] after the message's
+ * last row, where [sideOf] says it stands. The screen moves an agent's into its words' bubble where it has
+ * one ([com.slopus.happy.ui.conversation.AgentBubbles]). A message none of whose rows show has none.
  */
-fun withReactionBars(rows: List<ConversationRow>, reactionsOf: (String) -> Reactions?, sideOf: (ConversationRow) -> ReactionSide = ::reactionSideOf): List<ConversationRow> {
-    var out: ArrayList<ConversationRow>? = null
-    for (i in rows.indices) {
-        val row = rows[i]
-        out?.add(row)
-        val id = row.messageId ?: continue
-        if (rows.getOrNull(i + 1)?.messageId == id) continue
-        val reactions = reactionsOf(id)?.takeUnless { it.isEmpty } ?: continue
-        if (out == null) out = ArrayList<ConversationRow>(rows.size + 8).apply { addAll(rows.subList(0, i + 1)) }
-        out.add(ConversationRow.ReactionBar("$id:reactions", id, reactions, sideOf(row)))
+fun withReactions(rows: List<ConversationRow>, reactionsOf: (String) -> Reactions?, sideOf: (ConversationRow) -> ReactionSide = ::reactionSideOf): List<ConversationRow> {
+    val last = HashMap<String, Int>()
+    rows.forEachIndexed { index, row -> row.messageId?.let { id -> if (reactionsOf(id)?.isEmpty == false) last[id] = index } }
+    if (last.isEmpty()) return rows
+    val inBubble = HashSet<String>()
+    val out = ArrayList<ConversationRow>(rows.size + last.size)
+    rows.forEachIndexed { index, row ->
+        val id = row.messageId
+        val reactions = id?.takeIf { it in last }?.let(reactionsOf)
+        if (id == null || reactions == null) {
+            out += row
+        } else if (row is ConversationRow.User && row.bubbled) {
+            out += row.copy(reactions = reactions)
+            inBubble += id
+        } else {
+            out += row
+            if (last[id] == index && id !in inBubble) out += ConversationRow.ReactionBar("$id:reactions", id, reactions, sideOf(row))
+        }
     }
-    return out ?: rows
+    return out
 }
 
 /**
@@ -174,6 +189,8 @@ sealed interface ConversationRow {
         val link: String? = null,
         /** The server's preview of [link] (`linkPreviews`); null where it gave none, as for a message that came by an event. */
         val preview: com.slopus.happy.shares.HappyPreview? = null,
+        /** Its reactions, the last thing in its bubble ([withReactions]); null for none, or where it has no bubble. */
+        val reactions: Reactions? = null,
     ) : ConversationRow
 
     /** A forwarded message as it was, in a bubble that also holds the sender's own words or files. */
@@ -277,7 +294,7 @@ sealed interface ConversationRow {
         val faced: Boolean get() = named && !own
     }
 
-    /** A message's reactions, under it on the side it stands ([ReactionSide]). */
+    /** The reactions of a message with no bubble to hold them, under it on the side it stands ([ReactionSide]). */
     data class ReactionBar(override val key: String, val messageId: String, val reactions: Reactions, val side: ReactionSide) : ConversationRow
 
     data object UnreadDivider : ConversationRow { override val key = "chat:unread" }

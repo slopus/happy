@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import com.slopus.happy.chat.markdown.MarkdownBlock
 import com.slopus.happy.conversation.ConversationRow
+import com.slopus.happy.conversation.messageId
 import com.slopus.happy.ui.chat.DeliverySpec
 import com.slopus.happy.ui.chat.DeliveryTags
 import com.slopus.happy.ui.chat.LiftSource
@@ -96,6 +98,9 @@ object AgentBubbleSpec {
     /** The foot's line, 4 under the words. */
     val footGap = 4.dp
 
+    /** On the reactions' last line, its middle this far over their foot. */
+    val footMiddle = 5.dp
+
     /** Between a table's card and what is over or under it (iOS `AgentReplyLayout.tableGap`). */
     val tableGap = 8.dp
 
@@ -129,6 +134,8 @@ data class AgentRun(
     val sticker: Boolean = false,
     /** A finished activity's card: a card of its own on the wallpaper, with no bubble ([ActivityCardLane]). */
     val activity: Boolean = false,
+    /** Its message's reactions, on the last of its words' bubbles. */
+    val reactions: ConversationRow.ReactionBar? = null,
 )
 
 /** A transcript's rows and how each of the agent's stands, by key. */
@@ -143,7 +150,8 @@ class AgentBubbles(val rows: List<ConversationRow>, val runs: Map<String, AgentR
          * when each of the agent's messages was written. [stickers]: they are
          * shown, so one the agent sent has no bubble, and parts the runs
          * around it. A finished activity's card has none either, and parts
-         * them the same way.
+         * them the same way. A message's reactions move into the last of its
+         * words' bubbles; one with none keeps its row.
          */
         fun of(rows: List<ConversationRow>, times: Map<String, Long>, stickers: Boolean = false): AgentBubbles {
             fun ConversationRow.isSticker() = stickers && this is ConversationRow.Media && items.any { it.item.sticker != null }
@@ -161,8 +169,21 @@ class AgentBubbles(val rows: List<ConversationRow>, val runs: Map<String, AgentR
                     moved += row.key
                 }
             }
+            val reacted = HashMap<String, ConversationRow.ReactionBar>()
+            rows.forEachIndexed { index, bar ->
+                if (bar !is ConversationRow.ReactionBar) return@forEachIndexed
+                for (at in index + 1..rows.lastIndex) {
+                    val row = rows[at]
+                    val id = row.messageId ?: (row as? ConversationRow.Artifact)?.key?.substringBefore(':') ?: continue
+                    if (id != bar.messageId) break
+                    if (row.side() != Side.Words) continue
+                    reacted[row.key] = bar
+                    moved += bar.key
+                    break
+                }
+            }
             val shown = if (moved.isEmpty()) rows else rows.filter { it.key !in moved }
-            // A message's reactions stand under it without parting its run.
+            // Reactions under a message with no bubble don't part its run.
             fun near(index: Int, step: Int): ConversationRow? {
                 var at = index + step
                 while (shown.getOrNull(at) is ConversationRow.ReactionBar) at += step
@@ -173,7 +194,7 @@ class AgentBubbles(val rows: List<ConversationRow>, val runs: Map<String, AgentR
                 val side = row.side() ?: return@forEachIndexed
                 val newer = near(index, -1)
                 val time = if (row.says() && newer?.says() != true) times[row.key.substringBefore(':')] else null
-                runs[row.key] = AgentRun(side == Side.Work, near(index, 1)?.side() != side, newer?.side() != side, time, ended[row.key], closes = newer?.side() == null, sticker = side == Side.Sticker, activity = side == Side.Activity)
+                runs[row.key] = AgentRun(side == Side.Work, near(index, 1)?.side() != side, newer?.side() != side, time, ended[row.key], closes = newer?.side() == null, sticker = side == Side.Sticker, activity = side == Side.Activity, reactions = reacted[row.key])
             }
             return AgentBubbles(shown, runs)
         }
@@ -243,7 +264,7 @@ private fun BubbleLane(run: AgentRun, modifier: Modifier, content: @Composable (
 
 /** The agent's words' bubble: shaped as another person's ([PeerSpec]), in the agent's colour, with its foot. */
 @Composable
-private fun WordsGround(run: AgentRun, lift: LiftSource? = null, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+private fun WordsGround(run: AgentRun, reactions: (@Composable () -> Unit)?, lift: LiftSource? = null, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val colors = HappyTheme.colors
     val shape = PeerSpec.shape(own = false, startsRun = run.starts, endsRun = run.ends)
     val ground = peerBubblePalette(colors, agent = true).background
@@ -256,45 +277,81 @@ private fun WordsGround(run: AgentRun, lift: LiftSource? = null, modifier: Modif
             .background(ground)
             .peerPadding(),
     ) {
-        CompositionLocalProvider(LocalLinkGround provides ground) { BubbleEnd(run, content) }
+        CompositionLocalProvider(LocalLinkGround provides ground) { BubbleEnd(run, reactions, content) }
     }
 }
 
 /**
- * What a bubble says over its foot: how the turn ended at the start and the
- * time at the end of one line [AgentBubbleSpec.footGap] under it, the bubble
- * wide enough for both, the time whole where there isn't room.
+ * What a bubble says over its foot ([BubbleEndFoot]), the bubble wide enough for both.
  */
 @Composable
-private fun BubbleEnd(run: AgentRun, content: @Composable () -> Unit) {
-    if (run.time == null && run.ended == null) return content()
-    Layout(
-        contents = listOf(
-            content,
-            { if (run.ended != null) DisableSelection { TurnEndLabel(run.ended) } },
-            {
-                if (run.time != null) DisableSelection { FootTime(run.time) }
-            },
-        ),
-    ) { (body, ends, times), constraints ->
+private fun BubbleEnd(run: AgentRun, reactions: (@Composable () -> Unit)?, content: @Composable () -> Unit) {
+    if (run.time == null && run.ended == null && reactions == null) return content()
+    Layout(contents = listOf<@Composable () -> Unit>(content) + footContents(run, reactions)) { (body, ends, times, reacted), constraints ->
         val open = constraints.copy(minWidth = 0, minHeight = 0)
         val said = body.map { it.measure(open) }
-        val time = times.firstOrNull()?.measure(open)
-        val gap = if (time != null) PeerSpec.timeGap.roundToPx() else 0
-        val end = ends.firstOrNull()?.measure(open.copy(maxWidth = (open.maxWidth - (time?.width ?: 0) - gap).coerceAtLeast(0)))
-        val line = maxOf(time?.height ?: 0, end?.height ?: 0)
-        val width = maxOf(said.maxOfOrNull { it.width } ?: 0, (time?.width ?: 0) + if (end != null) end.width + gap else 0)
-        val top = said.sumOf { it.height } + AgentBubbleSpec.footGap.roundToPx()
-        layout(width, top + line) {
+        val foot = measureFoot(ends, times, reacted, open)
+        val width = maxOf(said.maxOfOrNull { it.width } ?: 0, foot.width)
+        val top = said.sumOf { it.height } + foot.over
+        layout(width, top + foot.height) {
             var y = 0
             for (placeable in said) {
                 placeable.placeRelative(0, y)
                 y += placeable.height
             }
-            end?.placeRelative(0, top + (line - end.height) / 2)
-            time?.placeRelative(width - time.width, top + (line - time.height) / 2)
+            with(foot) { place(0, top, width) }
         }
     }
+}
+
+/** [measureFoot]'s three: how the turn ended, the time, the reactions. */
+private fun footContents(run: AgentRun, reactions: (@Composable () -> Unit)?): List<@Composable () -> Unit> = listOf(
+    { if (run.ended != null) DisableSelection { TurnEndLabel(run.ended) } },
+    { if (run.time != null) DisableSelection { FootTime(run.time) } },
+    { if (reactions != null) DisableSelection { reactions() } },
+)
+
+/**
+ * A words' bubble's foot: how the turn ended and the time in one line,
+ * [AgentBubbleSpec.footGap] under the words, the one at the start and the
+ * other at the end, the time whole where there isn't room for both. With
+ * the message's reactions, those [BubbleReactionSpec.over] under the words,
+ * and the line after the last of them, both at the end, or under them where
+ * it doesn't fit.
+ */
+private class BubbleEndFoot(
+    private val end: Placeable?, private val time: Placeable?, private val chips: Placeable?,
+    private val gap: Int, private val shares: Boolean,
+    /** Between the words and it. */
+    val over: Int,
+    val width: Int, val height: Int,
+    /** The line's middle, from the foot's top. */
+    private val middle: Int,
+) {
+    fun Placeable.PlacementScope.place(x: Int, y: Int, width: Int) {
+        chips?.placeRelative(x, y)
+        val timeX = width - (time?.width ?: 0)
+        end?.placeRelative(x + if (shares) timeX - gap - end.width else 0, y + middle - end.height / 2)
+        time?.placeRelative(x + timeX, y + middle - time.height / 2)
+    }
+}
+
+private fun Density.measureFoot(ends: List<Measurable>, times: List<Measurable>, reacted: List<Measurable>, open: Constraints): BubbleEndFoot {
+    val time = times.firstOrNull()?.measure(open)
+    val gap = if (time != null) PeerSpec.timeGap.roundToPx() else 0
+    val end = ends.firstOrNull()?.measure(open.copy(maxWidth = (open.maxWidth - (time?.width ?: 0) - gap).coerceAtLeast(0)))
+    val line = maxOf(time?.height ?: 0, end?.height ?: 0)
+    val wide = (time?.width ?: 0) + if (end != null) end.width + gap else 0
+    val chips = reacted.firstOrNull()?.measure(open)
+        ?: return BubbleEndFoot(end, time, null, gap, false, AgentBubbleSpec.footGap.roundToPx(), wide, line, line / 2)
+    val over = BubbleReactionSpec.over.roundToPx()
+    val after = chips[LastReactionEnd] + PeerSpec.timeGap.roundToPx() + wide
+    if (line == 0 || after <= open.maxWidth) {
+        // The time's baseline as far over the bubble's foot as a person's is.
+        return BubbleEndFoot(end, time, chips, gap, true, over, if (line == 0) chips.width else maxOf(chips.width, after), chips.height + BubbleReactionSpec.under.roundToPx(), chips.height - AgentBubbleSpec.footMiddle.roundToPx())
+    }
+    val top = chips.height + AgentBubbleSpec.footGap.roundToPx()
+    return BubbleEndFoot(end, time, chips, gap, false, over, maxOf(chips.width, wide), top + line, top + line / 2)
 }
 
 @Composable
@@ -322,9 +379,9 @@ private fun Modifier.trimmed(first: MarkdownBlock?, last: MarkdownBlock?): Modif
  * column, which a table's strip crosses.
  */
 @Composable
-internal fun WordsBubble(source: ProseSource, run: AgentRun, callbacks: MessageCallbacks, column: Modifier, reveal: TextReveal?) {
+internal fun WordsBubble(source: ProseSource, run: AgentRun, callbacks: MessageCallbacks, column: Modifier, reveal: TextReveal?, reactions: (@Composable () -> Unit)? = null) {
     val lift = rememberLiftSource(source.key)
-    val selectable = @Composable { WordsGround(run) { Box(Modifier.trimmed(source.blocks)) { MarkdownView(source.blocks, onOptionPress = callbacks.onOptionPress) } } }
+    val selectable = @Composable { WordsGround(run, reactions) { Box(Modifier.trimmed(source.blocks)) { MarkdownView(source.blocks, onOptionPress = callbacks.onOptionPress) } } }
     val tabled = source.blocks.any { it is MarkdownBlock.Table }
     val face = LocalAgentFace.current != null
     AnswerWords(
@@ -332,13 +389,13 @@ internal fun WordsBubble(source: ProseSource, run: AgentRun, callbacks: MessageC
         onLift = { at ->
             lift?.lift(source.text, select = at.lifted()) { if (tabled) LiftedLane(face, selectable) else selectable() } != null
         },
-        selected = { words -> BubbleLane(run, column) { WordsGround(run) { Box(Modifier.trimmed(source.blocks)) { words() } } } },
+        selected = { words -> BubbleLane(run, column) { WordsGround(run, reactions) { Box(Modifier.trimmed(source.blocks)) { words() } } } },
     ) { prose, revealed, onLongPress ->
         if (prose.source.blocks.any { it is MarkdownBlock.Table }) {
-            WordsStack(prose, run, callbacks, reveal, revealed, lift, onLongPress)
+            WordsStack(prose, run, callbacks, reveal, revealed, lift, reactions, onLongPress)
         } else {
             BubbleLane(run, column) {
-                WordsGround(run, lift, Modifier.testTag(AgentBubbleTags.WORDS)) {
+                WordsGround(run, reactions, lift, Modifier.testTag(AgentBubbleTags.WORDS)) {
                     // The words' own height follows the reveal: the bubble and its foot go with them.
                     Box(Modifier.revealHeight(reveal).trimmed(prose.source.blocks).testTag(MessageTags.AGENT)) {
                         ProseColumn(prose, fill = false, reveal = revealed, onLongPress = onLongPress) { block -> MarkdownBlockView(block, callbacks.onOptionPress) }
@@ -408,14 +465,14 @@ private fun WindowLayout.lane(width: Int, density: Density, rtl: Boolean, face: 
  * takes the pane's width and finds the column in it.
  */
 @Composable
-private fun WordsStack(prose: Prose, run: AgentRun, callbacks: MessageCallbacks, reveal: TextReveal?, revealed: ProseReveal?, lift: LiftSource?, onLongPress: ((SelectionStart) -> Unit)?) {
+private fun WordsStack(prose: Prose, run: AgentRun, callbacks: MessageCallbacks, reveal: TextReveal?, revealed: ProseReveal?, lift: LiftSource?, reactions: (@Composable () -> Unit)?, onLongPress: ((SelectionStart) -> Unit)?) {
     val window = LocalWindowLayout.current
     val face = LocalAgentFace.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Layout(
         contents = listOf(
             { if (face != null && run.closes) Box(Modifier.testTag(AgentBubbleTags.FACE)) { face(PeerSpec.face) } },
-            { Box(Modifier.liftSource(lift)) { WordsParts(prose, run, callbacks, reveal, revealed, onLongPress) } },
+            { Box(Modifier.liftSource(lift)) { WordsParts(prose, run, callbacks, reveal, revealed, reactions, onLongPress) } },
         ),
         modifier = Modifier.fillMaxWidth().padding(top = if (run.starts) PeerSpec.runGap else PeerSpec.lineGap),
     ) { (faces, stacks), constraints ->
@@ -436,17 +493,17 @@ private fun WordsStack(prose: Prose, run: AgentRun, callbacks: MessageCallbacks,
  * bubble under it, and the bubble it is in is as tall as it has come.
  */
 @Composable
-private fun WordsParts(prose: Prose, run: AgentRun, callbacks: MessageCallbacks, reveal: TextReveal?, revealed: ProseReveal?, onLongPress: ((SelectionStart) -> Unit)?) {
+private fun WordsParts(prose: Prose, run: AgentRun, callbacks: MessageCallbacks, reveal: TextReveal?, revealed: ProseReveal?, reactions: (@Composable () -> Unit)?, onLongPress: ((SelectionStart) -> Unit)?) {
     val typesetter = Typesetter.of(LocalContext.current)
     val window = LocalWindowLayout.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val face = LocalAgentFace.current != null
     val colors = HappyTheme.colors
     val ground = peerBubblePalette(colors, agent = true).background
-    val hasFoot = run.time != null || run.ended != null
+    val hasFoot = run.time != null || run.ended != null || reactions != null
     val parts = remember(prose, hasFoot) { WordsPart.of(prose, hasFoot) }
     Layout(
-        contents = listOf(
+        contents = listOf<@Composable () -> Unit>(
             {
                 parts.forEachIndexed { index, part ->
                     if (part.table != null) return@forEachIndexed
@@ -471,21 +528,16 @@ private fun WordsParts(prose: Prose, run: AgentRun, callbacks: MessageCallbacks,
                     }
                 }
             },
-            { if (run.ended != null) DisableSelection { TurnEndLabel(run.ended) } },
-            { if (run.time != null) DisableSelection { FootTime(run.time) } },
-        ),
+        ) + footContents(run, reactions),
         modifier = Modifier.fillMaxWidth(),
-    ) { (grounds, words, ends, times), constraints ->
+    ) { (grounds, words, ends, times, reacted), constraints ->
         val pane = constraints.maxWidth
         val (start, column) = window.lane(pane, this, rtl, face)
         typesetter.reportColumn(column, this, rtl)
         val open = constraints.copy(minWidth = 0, minHeight = 0)
         val room = open.copy(maxWidth = AgentBubbleSpec.inner(column, this, face))
         val said = words.mapIndexed { index, it -> it.measure(if (parts[index].table != null) open.copy(minWidth = pane) else room) }
-        val time = times.firstOrNull()?.measure(room)
-        val gap = if (time != null) PeerSpec.timeGap.roundToPx() else 0
-        val end = ends.firstOrNull()?.measure(room.copy(maxWidth = (room.maxWidth - (time?.width ?: 0) - gap).coerceAtLeast(0)))
-        val line = maxOf(time?.height ?: 0, end?.height ?: 0)
+        val foot = measureFoot(ends, times, reacted, room)
         val side = PeerSpec.paddingHorizontal.roundToPx()
         val block = PeerSpec.paddingBlock.roundToPx()
         val over = (block + 1) / 2
@@ -505,7 +557,8 @@ private fun WordsParts(prose: Prose, run: AgentRun, callbacks: MessageCallbacks,
         fun height(index: Int) = (shown - (tops[index] - first)).coerceIn(0, said[index].height)
         val last = parts.indices.lastOrNull { it == 0 || shown > tops[it] - first || shown >= natural } ?: -1
         val foots = hasFoot && last == parts.lastIndex && last >= 0
-        val footGap = if (foots && !parts[last].segments.isEmpty()) AgentBubbleSpec.footGap.roundToPx() else 0
+        // Alone under a table, reactions are as far from the bubble's top as from its foot.
+        val footGap = if (foots && (reactions != null || !parts[last].segments.isEmpty())) foot.over else 0
 
         val bubbles = ArrayList<Triple<Placeable, Int, Int>>()
         var next = 0
@@ -513,9 +566,9 @@ private fun WordsParts(prose: Prose, run: AgentRun, callbacks: MessageCallbacks,
             if (part.table != null) return@forEachIndexed
             val measurable = grounds[next++]
             if (index > last) return@forEachIndexed
-            val foot = foots && index == last
-            val inside = maxOf(said[index].width, if (foot) (time?.width ?: 0) + (if (end != null) end.width + gap else 0) else 0)
-            val height = block + height(index) + if (foot) footGap + line else 0
+            val footed = foots && index == last
+            val inside = maxOf(said[index].width, if (footed) foot.width else 0)
+            val height = block + height(index) + if (footed) footGap + foot.height else 0
             bubbles += Triple(measurable.measure(Constraints.fixed(inside + 2 * side, height)), tops[index] - over, inside)
         }
         val total = if (last < 0) 0 else if (parts[last].table != null) tops[last] + height(last) else bubbles.last().let { (bubble, top) -> top + bubble.height }
@@ -532,9 +585,7 @@ private fun WordsParts(prose: Prose, run: AgentRun, callbacks: MessageCallbacks,
                 }
             }
             if (foots) {
-                val top = tops[last] + said[last].height + footGap
-                end?.placeRelative(start + side, top + (line - end.height) / 2)
-                time?.placeRelative(start + side + bubbles.last().third - time.width, top + (line - time.height) / 2)
+                with(foot) { place(start + side, tops[last] + said[last].height + footGap, bubbles.last().third) }
             }
         }
     }
@@ -542,9 +593,9 @@ private fun WordsParts(prose: Prose, run: AgentRun, callbacks: MessageCallbacks,
 
 /** A card or picture that is the reply itself, in the words' bubble; [content] keeps its own side margins, taken back here. */
 @Composable
-internal fun CardBubble(run: AgentRun, modifier: Modifier, content: @Composable () -> Unit) {
+internal fun CardBubble(run: AgentRun, modifier: Modifier, reactions: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
     BubbleLane(run, modifier) {
-        WordsGround(run, modifier = Modifier.testTag(AgentBubbleTags.WORDS)) { Box(Modifier.unmargined(ConversationRowSpec.marginHorizontal)) { content() } }
+        WordsGround(run, reactions, modifier = Modifier.testTag(AgentBubbleTags.WORDS)) { Box(Modifier.unmargined(ConversationRowSpec.marginHorizontal)) { content() } }
     }
 }
 

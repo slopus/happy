@@ -44,7 +44,7 @@ import com.slopus.happy.messaging.MessagingFile
 import com.slopus.happy.messaging.MessagingFileKind
 import com.slopus.happy.messaging.ServiceMessage
 import com.slopus.happy.conversation.ServiceSaid
-import com.slopus.happy.conversation.withReactionBars
+import com.slopus.happy.conversation.withReactions
 import com.slopus.happy.ui.chat.BubblePalette
 import com.slopus.happy.ui.chat.CopyMenuAction
 import com.slopus.happy.agent.HappyLink
@@ -220,7 +220,7 @@ internal fun channelRows(
         if (ends != person.endsGroup) rows[index] = row.copy(person = person.copy(endsGroup = ends))
     }
     val reacted = view.messages.filter { it.reactions?.isEmpty == false && !it.deleted && !it.isService }.associate { it.id to it.reactions }
-    return ChannelRows(withReactionBars(rows, reacted::get).asReversed(), files)
+    return ChannelRows(withReactions(rows, reacted::get).asReversed(), files)
 }
 
 /** Who a run is by: a person, or one member's @happy agent, which is a run of its own beside theirs. */

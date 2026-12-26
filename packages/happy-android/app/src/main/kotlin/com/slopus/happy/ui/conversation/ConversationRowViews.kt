@@ -350,14 +350,18 @@ fun ConversationRowView(row: ConversationRow, bubble: BubblePalette, actions: Co
 
 @Composable
 private fun RowBody(row: ConversationRow, bubble: BubblePalette, actions: ConversationRowActions, content: Modifier, modifier: Modifier, run: AgentRun?) {
+    val colors = HappyTheme.colors
+    val reactions: (@Composable () -> Unit)? = run?.reactions?.let { bar ->
+        { BubbleReactions(bar.messageId, bar.reactions, peerBubblePalette(colors, agent = true), colors, actions.reactions, actions.onOpenPerson) }
+    }
     Box(modifier.fillMaxWidth().testTag(ConversationRowTags.ROW)) {
         when {
             run == null -> RowContent(row, bubble, actions, content)
-            row is ConversationRow.Text -> TextRow(row, actions, content, run)
+            row is ConversationRow.Text -> TextRow(row, actions, content, run, reactions)
             run.sticker && row is ConversationRow.Media -> StickerRun(row, bubble, actions, content, run)
             run.activity -> ActivityCardLane(run, content) { RowContent(row, bubble, actions, Modifier) }
             run.work -> WorkBubble(run, content, hugs = !(row is ConversationRow.Section && row.live)) { RowContent(row, bubble, actions, Modifier) }
-            else -> CardBubble(run, content) { RowContent(row, bubble, actions, Modifier) }
+            else -> CardBubble(run, content, reactions) { RowContent(row, bubble, actions, Modifier) }
         }
     }
 }
@@ -584,7 +588,7 @@ private fun speedName(tier: String?): String = when (tier) {
  * nothing else; [rememberTextReveal] draws them in.
  */
 @Composable
-private fun TextRow(row: ConversationRow.Text, actions: ConversationRowActions, modifier: Modifier, run: AgentRun? = null) {
+private fun TextRow(row: ConversationRow.Text, actions: ConversationRowActions, modifier: Modifier, run: AgentRun? = null, reactions: (@Composable () -> Unit)? = null) {
     val live = row.live?.let { framed(it) }
     if (RecomposeProbe.counts != null) RecomposeProbe.mark(ConversationScreenTags.probeText(row.key))
     val reveal = rememberTextReveal(row.key, streaming = row.live != null) { row.live?.isFresh() == true }
@@ -592,13 +596,13 @@ private fun TextRow(row: ConversationRow.Text, actions: ConversationRowActions, 
     val blocks = live?.blocks ?: row.blocks
     val link = row.link
     if (link == null) {
-        if (run != null) WordsBubble(ProseSource(row.key, ProseKind.Answer.bubbled(LocalAgentFace.current != null), text, blocks), run, actions.legacy, modifier, reveal)
+        if (run != null) WordsBubble(ProseSource(row.key, ProseKind.Answer.bubbled(LocalAgentFace.current != null), text, blocks), run, actions.legacy, modifier, reveal, reactions)
         else AnswerProse(ProseSource(row.key, ProseKind.Answer, text, blocks), actions.legacy, modifier, reveal)
         return
     }
     // The Happy link the answer shares closes it as its preview card.
     Column(modifier, verticalArrangement = Arrangement.spacedBy(MessageEmbedSpec.cardGap)) {
-        if (run != null) WordsBubble(ProseSource(row.key, ProseKind.Answer.bubbled(LocalAgentFace.current != null), text, blocks), run, actions.legacy, Modifier, reveal)
+        if (run != null) WordsBubble(ProseSource(row.key, ProseKind.Answer.bubbled(LocalAgentFace.current != null), text, blocks), run, actions.legacy, Modifier, reveal, reactions)
         else AnswerProse(ProseSource(row.key, ProseKind.Answer, text, blocks), actions.legacy, Modifier, reveal)
         com.slopus.happy.ui.shares.HappyLinkCard(link, actions.artifactThumbnails, actions.artifactCovers, server = row.preview)
     }
@@ -806,6 +810,7 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
                 menuExtras = listOfNotNull(viewPack) + if (person != null) actions.personMenu(row) else emptyList(),
                 peer = peer,
                 closing = closingCards(row.artifact, embeds, actions, row.link, row.preview),
+                reactions = row.reactions?.takeUnless { it.isEmpty }?.let { { BubbleReactions(row.messageId, it, bubble, colors, actions.reactions, actions.onOpenPerson) } },
             )
         }
     } else if (media) {
