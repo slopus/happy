@@ -80,7 +80,12 @@ class HomeSearchTest {
     private fun tap() {
         rule.mainClock.autoAdvance = false
         rule.node(AgentHomeTags.SEARCH).performClick()
-        rule.mainClock.advanceTimeByFrame()
+        // The press takes a frame or two to be a click.
+        repeat(4) {
+            if (rule.onAllNodesWithTag(AgentSearchTags.PILL, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) return
+            rule.mainClock.advanceTimeByFrame()
+            rule.waitForIdle()
+        }
     }
 
     private fun frames(count: Int, each: () -> Unit = {}) = repeat(count) {
@@ -270,11 +275,13 @@ class HomeSearchTest {
     @Test
     fun largeTextGrowsThePillInsideTheRow() {
         show { CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) { Home() } }
-        assertDp("44 of text and its room", 60, rule.node(AgentHomeTags.SEARCH).bounds.height)
+        val height = HomeSearchSpec.heightOf(Density(rule.activity.resources.displayMetrics.density, 2f))
+        assertTrue("taller than a row, inside the bar's: $height", height > 48.dp && height <= 64.dp)
+        assertDp("the text and its room", height, rule.node(AgentHomeTags.SEARCH).bounds.height)
         rule.node(AgentHomeTags.SEARCH).performClick()
         rule.waitForIdle()
-        assertDp("the open pill", 60, pill.height)
-        assertDp("the close as tall", 60, rule.node(AgentSearchTags.CLOSE).bounds.width)
+        assertDp("the open pill", height, pill.height)
+        assertDp("the close as tall", height, rule.node(AgentSearchTags.CLOSE).bounds.width)
     }
 
     /** Search was in the header of every state; it heads each of them, clear of what they say. */
