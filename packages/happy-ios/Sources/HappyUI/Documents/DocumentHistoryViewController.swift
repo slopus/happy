@@ -76,9 +76,12 @@ final class DocumentHistoryViewController: UITableViewController {
             for user in users { self.users[user.id] = user }
             self.reconfigureAll()
             for user in users {
-                guard let image = await images.picture(TeamUser.photoPath(user.id), thumbhash: user.photo?.thumbhash, pixels: 108) else { continue }
-                self.faces[user.id] = image
-                self.reconfigureAll()
+                // All asked for at once; `Images` orders them.
+                Task { [weak self] in
+                    guard let image = await images.picture(TeamUser.photoPath(user.id), thumbhash: user.photo?.thumbhash, pixels: 108), let self else { return }
+                    self.faces[user.id] = image
+                    self.reconfigureAll()
+                }
             }
         }
     }

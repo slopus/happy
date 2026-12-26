@@ -12,7 +12,9 @@ public final class Images {
     private let client: AgentClient?
     private let offline: (any PictureKeep)?
     private let cache = NSCache<NSString, UIImage>()
-    private var loading: [String: Task<UIImage?, Never>] = [:]
+    private let queue = PictureQueue()
+    /// Reads from disk and decodes under way, shared by who asks meanwhile.
+    private var drawing: [String: Task<UIImage?, Never>] = [:]
 
     /// Without a client, only what is kept is drawn.
     public init(client: AgentClient?, offline: (any PictureKeep)? = nil) {
@@ -20,37 +22,69 @@ public final class Images {
         self.offline = offline
     }
 
-    /// A row's picture: kept bytes at once, then the computer's.
-    public func picture(_ path: String, thumbhash: String?, pixels: Int) async -> UIImage? {
+    /// A row's picture: kept bytes at once, then the computer's, in its
+    /// turn (`PictureQueue`). `place` says where it is drawn, asked again
+    /// while it waits. Nil once the caller is cancelled.
+    public func picture(_ path: String, thumbhash: String?, pixels: Int, place: @escaping PictureQueue.Place = { .visible }) async -> UIImage? {
         let key = "\(pixels):\(path)#\(thumbhash ?? "")"
         if let cached = cache.object(forKey: key as NSString) { return cached }
-        if let task = loading[key] { return await task.value }
-        let client = client
-        let offline = offline
-        let task = Task<UIImage?, Never>.detached(priority: .userInitiated) {
-            if let kept = offline?.picture(path, thumbhash: thumbhash), let image = Self.decode(kept, maxPixels: pixels) { return image }
-            guard let data = try? await client?.image(path) else { return nil }
-            offline?.keepPicture(data, path: path, thumbhash: thumbhash)
-            return Self.decode(data, maxPixels: pixels)
+        if let offline {
+            let kept = await draw(key, "kept") { offline.picture(path, thumbhash: thumbhash).flatMap { Self.decode($0, maxPixels: pixels) } }
+            if let kept { return kept }
         }
-        loading[key] = task
+        guard !Task.isCancelled, let data = await read(path, thumbhash: thumbhash, place: place) else { return nil }
+        return await draw(key, "read") { Self.decode(data, maxPixels: pixels) }
+    }
+
+    /// `work` off the main thread, once for everyone wanting `key`, kept in memory.
+    private func draw(_ key: String, _ step: String, _ work: @escaping @Sendable () -> UIImage?) async -> UIImage? {
+        if let cached = cache.object(forKey: key as NSString) { return cached }
+        let slot = step + key
+        if let task = drawing[slot] { return await task.value }
+        let task = Task.detached(priority: .userInitiated) { work() }
+        drawing[slot] = task
         let image = await task.value
-        loading.removeValue(forKey: key)
+        drawing[slot] = nil
         if let image { cache.setObject(image, forKey: key as NSString) }
         return image
     }
 
-    /// A picture's bytes as served, kept on disk as `picture` keeps them:
-    /// a cover that moves plays from them (`CoverAnimation`).
-    public func bytes(_ path: String, thumbhash: String?) async -> Data? {
-        let client = client
+    /// The computer's bytes, in their turn, kept on disk. One read for
+    /// every size drawn from them.
+    private func read(_ path: String, thumbhash: String?, place: @escaping PictureQueue.Place) async -> Data? {
+        guard let client else { return nil }
         let offline = offline
-        return await Task.detached(priority: .utility) {
-            if let kept = offline?.picture(path, thumbhash: thumbhash) { return kept }
-            guard let data = try? await client?.image(path) else { return nil }
+        return await queue.data("\(path)#\(thumbhash ?? "")", place: place) {
+            guard let data = try? await client.image(path) else { return nil }
             offline?.keepPicture(data, path: path, thumbhash: thumbhash)
             return data
-        }.value
+        }
+    }
+
+    /// A picture's bytes as served, kept on disk as `picture` keeps them:
+    /// a cover that moves plays from them (`CoverAnimation`).
+    public func bytes(_ path: String, thumbhash: String?, place: @escaping PictureQueue.Place = { .visible }) async -> Data? {
+        if let offline {
+            let kept = await Task.detached(priority: .utility) { offline.picture(path, thumbhash: thumbhash) }.value
+            if let kept { return kept }
+        }
+        guard !Task.isCancelled else { return nil }
+        return await read(path, thumbhash: thumbhash, place: place)
+    }
+
+    /// Where `view`'s picture is now: on screen when it is in a window,
+    /// inside its bounds, and nothing it stands in is hidden (as a list's
+    /// cells waiting to be used again are).
+    public static func place(of view: UIView?) -> PictureQueue.Rank {
+        guard let view, let window = view.window else { return .nearby }
+        var above = view.superview
+        while let parent = above {
+            if parent.isHidden || parent.alpha < 0.01 { return .nearby }
+            above = parent.superview
+        }
+        // Not laid out yet: a point still says where.
+        let frame = view.convert(view.bounds, to: nil).insetBy(dx: -1, dy: -1)
+        return window.bounds.intersects(frame) ? .visible : .nearby
     }
 
     public func cachedPicture(_ path: String, thumbhash: String?, pixels: Int) -> UIImage? {
@@ -145,13 +179,14 @@ public final class MarkPicture: NSObject {
     private func read(fade: Bool) {
         guard let wanted, let images else { return }
         missing = false
-        job = Task { [weak self] in
-            let image = await images.picture(wanted.path, thumbhash: wanted.thumbhash, pixels: wanted.pixels)
+        let view = view
+        job = Task { [weak self, weak view] in
+            let image = await images.picture(wanted.path, thumbhash: wanted.thumbhash, pixels: wanted.pixels, place: { [weak view] in Images.place(of: view) })
             guard !Task.isCancelled, let self else { return }
             job = nil
-            guard let image, let view else {
+            guard let image, let view = self.view else {
                 missing = true
-                if view?.image == nil { failed?() }
+                if self.view?.image == nil { failed?() }
                 return
             }
             shown?()
