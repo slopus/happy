@@ -119,7 +119,7 @@ extension Palette {
     public static let separatorPill = ColorToken(light: RGBA(red: 1, green: 1, blue: 1, alpha: 0.8), dark: RGBA(red: 0, green: 0, blue: 0, alpha: 0.4))
     public static let separatorText = ColorToken("#3c3c43", "#ffffff")
     public static let unreadText = ColorToken("#006ee6", "#6cb4ff", role: .textLink)
-    /// A reaction's chip under a message: the day pill's fill with a
+    /// A reaction's chip under a message with no bubble: the day pill's fill with a
     /// hairline, or, among the reader's own, Unread's blue wash and edge
     /// with its count in that blue.
     public static let reactionChip = separatorPill
@@ -127,6 +127,20 @@ extension Palette {
     public static let reactionChipMine = ColorToken(light: RGBA(red: 0, green: 0.43, blue: 0.9, alpha: 0.14), dark: RGBA(red: 0.42, green: 0.71, blue: 1, alpha: 0.22))
     public static let reactionText = separatorText
     public static let reactionTextMine = unreadText
+    /// A reaction's chip inside a bubble (`BubbleReactionsLayout`), no edge.
+    /// On another person's or an agent's: the accent faintly, its count the
+    /// accent (a shade deeper in light, so it reads on its wash at 4.5:1);
+    /// the reader's own in the colours of the reader's bubble, a pair in
+    /// any theme. On the reader's bubble: its words' white faintly under a
+    /// white count, and the reader's own the bubble inside out.
+    public static let bubbleReaction = ColorToken(light: RGBA(red: 0, green: 0.43, blue: 0.9, alpha: 0.12), dark: RGBA(red: 0.42, green: 0.71, blue: 1, alpha: 0.14), role: .textLink, opacity: 0.12)
+    public static let bubbleReactionText = ColorToken("#0062cc", "#6cb4ff", role: .textLink)
+    public static let bubbleReactionMine = ownBubble
+    public static let bubbleReactionMineText = ownBubbleInk
+    public static let ownBubbleReaction = ColorToken(light: RGBA(red: 1, green: 1, blue: 1, alpha: 0.18), dark: RGBA(red: 1, green: 1, blue: 1, alpha: 0.18), role: .userMessageText, opacity: 0.18)
+    public static let ownBubbleReactionText = ownBubbleInk
+    public static let ownBubbleReactionMine = ownBubbleInk
+    public static let ownBubbleReactionMineText = ownBubble
     /// A bubble's depth on the wallpaper, a point under it: a soft 8%
     /// shadow in light, a hard 35% edge in dark.
     /// Happy's name on its message, and its quote's bar.

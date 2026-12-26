@@ -137,6 +137,7 @@ actor ClusterServer: AgentTransport {
             + (ProcessInfo.processInfo.arguments.contains("-agents") ? [.init(channel: ask, membership: .init(notify: .all), read: .init(readSeq: 5, lastSeq: 5))] : [])
             + (servesReplies ? [.init(channel: release, membership: .init(notify: .all), read: .init(readSeq: 49, lastSeq: 49))] : [])
             + ClusterStickers.channels
+            + ClusterReactions.channels
         items = ClusterEntityIcons.dress(items)
         if servesReplies { items = items.map(Self.previewed) + openedDMs.map { Self.previewed(Self.dm(with: $0)) } }
         let people = #"{"id":"steve","name":"Steve"},{"id":"olga","name":"Olga"},{"id":"sam","name":"Sam"},{"id":"kirill","name":"Kirill Dubovitskiy"},{"id":"ada","name":"Ada Lovelace"},{"id":"noor","name":"Noor Haddad"},{"id":"member1","name":"Ines Ortega"},{"id":"member6","name":"Tomas Berg"},{"id":"member2","name":"Mira Chen"},{"id":"member7","name":"Leo Park"},{"id":"member3","name":"Ana Souza"},{"id":"member0","name":"Raj Patel"},{"id":"member5","name":"Eva Novak"}"#
@@ -190,6 +191,7 @@ actor ClusterServer: AgentTransport {
                 case "ask": Self.ask(item.id)
                 case "mine": Self.mine(item.id)
                 case "stickers", "stickersdm": ClusterStickers.messages(item.id)
+                case "reactions": ClusterReactions.messages(item.id, photo: Self.previewFile("photo"))
                 case "spec": Self.specimens(item.id)
                 case "jump": Self.jumps(item.id) + jumpPosted
                 case "twin": ClusterChat.twinTexts.enumerated().map { index, words in

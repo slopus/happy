@@ -180,8 +180,11 @@ enum ClusterStickers {
     static func messages(_ channelId: String) -> [MessagingWire.Message] {
         let start: Double = 1_796_413_500_000
         func message(_ id: String, _ seq: Int, _ author: String, _ text: String, _ file: MessagingWire.File? = nil, replyTo: String? = nil, agent: Bool = false, from: MessagingWire.Message.ForwardedFrom? = nil) -> MessagingWire.Message {
-            .init(id: id, channelId: channelId, seq: seq, authorUserId: author, kind: agent ? .agent : .user, text: text, attachments: file.map { [$0] } ?? [],
+            var message = MessagingWire.Message(id: id, channelId: channelId, seq: seq, authorUserId: author, kind: agent ? .agent : .user, text: text, attachments: file.map { [$0] } ?? [],
                   createdAt: start + Double(seq) * 70_000, version: "preview", agent: agent ? .init(agentId: "a-steve", ownerUserId: author) : nil, replyToId: replyTo, forwardedFrom: from)
+            // `-reactions`: every sticker has two chips under it.
+            if ClusterReactions.served, file != nil { message.setReactions(MessageReactions(reactions: [.init(emoji: "❤️", count: 2), .init(emoji: "😂", count: 1)], mine: ["😂"], revision: 1)) }
+            return message
         }
         if channelId == "stickersdm" {
             return [message("sdone", 1, "olga", "Is the build out?"), message("sdtwo", 2, "steve", "", art("working").file(stickerId: "mine-working", pack: nil)),

@@ -103,6 +103,8 @@ public struct AgentReplyLayout: Equatable, Sendable {
     /// The quote, a tap on which goes to what it quotes.
     public var quote: ReplyQuoteLayout?
     public var parts: [MessageLayout.Placed]
+    /// Its reactions, under its runs, the foot on their last line where it fits.
+    public var reactions: BubbleReactionsLayout?
     public var time: CGRect
     /// "Completed in 12s", cut where it would reach the time.
     public var ended: CGRect?
@@ -140,17 +142,23 @@ public struct AgentReplyLayout: Equatable, Sendable {
     /// `time` the time's, with its mark on the reader's `own`. `faces`: faces show in the channel
     /// (`MessagingRules.showsAuthors`), and `showsFace` beside this one.
     public init(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, faces: Bool, own: Bool = false, name: CGSize?, lead: MessageLead? = nil, parts: [MessageLayout.Part],
-                time: CGSize, ended: CGSize? = nil, showsFace: Bool, top: CGFloat, bottom: CGFloat) {
+                reactions: [BubbleReactionsLayout.Label] = [], time: CGSize, ended: CGSize? = nil, showsFace: Bool, top: CGFloat, bottom: CGFloat) {
         typealias M = MessageLayout.Metrics
         typealias T = MessagingMetrics
         let column = ChatColumn(rowWidth: width, maxContentWidth: maxContentWidth)
         let inner = Self.inner(width: width, maxContentWidth: maxContentWidth, faces: faces, own: own)
         let named = name.map(Measurable.fixed)
+        // The time, and before it how the turn ended.
+        let footWidth = time.width + (ended.map { $0.width + (time.width > 0 ? M.messagingTimeGap : 0) } ?? 0)
+        let chips = BubbleReactionsLayout(labels: reactions, available: inner)
+        // On the chips' last line, both at its end.
+        let footLine = chips.map { $0.lastLine + (footWidth > 0 ? M.messagingTimeGap + footWidth : 0) }
+        let shares = footLine.map { footWidth == 0 || $0 <= inner } ?? false
         // Words alone: as wide as the widest of them, the name, the quote and the time.
         let wordsOnly = parts.allSatisfy { if case .markdown = $0 { true } else { false } }
         var content = inner
         if wordsOnly {
-            var widest = max(time.width + (ended.map { $0.width + (time.width > 0 ? M.messagingTimeGap : 0) } ?? 0), MessageLead.Head.width(name: named, lead: lead, available: inner))
+            var widest = max(shares ? footLine ?? 0 : footWidth, chips?.width ?? 0, MessageLead.Head.width(name: named, lead: lead, available: inner))
             for part in parts {
                 if case .markdown(let blocks) = part { widest = max(widest, MarkdownLayout.naturalWidth(of: blocks, available: inner)) }
             }
@@ -208,12 +216,29 @@ public struct AgentReplyLayout: Equatable, Sendable {
             }
         }
         self.parts = placed
-        if !placed.isEmpty || lead != nil { y += T.agentTimeGap }
+        if let chips {
+            // Alone in the bubble (under a table), as far from its top as from its foot.
+            y = placed.isEmpty && lead == nil && name == nil ? top + BubbleReactionsLayout.Metrics.inset : y + BubbleReactionsLayout.Metrics.above
+            self.reactions = chips.offsetBy(dx: x, dy: y)
+            y += chips.height
+        } else {
+            self.reactions = nil
+        }
         let foot = max(time.height, ended?.height ?? 0)
+        if shares {
+            // Where the foot is in a bubble without chips: `padBottom` over the bubble's.
+            y += BubbleReactionsLayout.Metrics.inset - padBottom - foot
+        } else if chips != nil {
+            y += BubbleReactionsLayout.Metrics.timeGap
+        } else if !placed.isEmpty || lead != nil {
+            y += T.agentTimeGap
+        }
+        let timeX = x + content - time.width
         self.time = CGRect(x: x + content - time.width, y: y + (foot - time.height) / 2, width: time.width, height: time.height)
         self.ended = ended.map { ended in
             let room = max(0, content - time.width - (time.width > 0 ? M.messagingTimeGap : 0))
-            return CGRect(x: x, y: y + (foot - ended.height) / 2, width: min(ended.width, room), height: ended.height)
+            let width = min(ended.width, room)
+            return CGRect(x: shares ? timeX - (time.width > 0 ? M.messagingTimeGap : 0) - width : x, y: y + (foot - ended.height) / 2, width: width, height: ended.height)
         }
         y += foot + padBottom
         bubble = CGRect(x: left, y: top, width: bubbleWidth, height: y - top)
@@ -243,7 +268,7 @@ extension AgentReplyLayout {
     /// automation's, is over the first bubble's words, alone there over a
     /// table that opens the message.
     public init(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, faces: Bool, name: CGSize? = nil, tables parts: [MessageLayout.Part],
-                time: CGSize, ended: CGSize? = nil, showsFace: Bool, top: CGFloat, bottom: CGFloat) {
+                reactions: [BubbleReactionsLayout.Label] = [], time: CGSize, ended: CGSize? = nil, showsFace: Bool, top: CGFloat, bottom: CGFloat) {
         typealias M = MessageLayout.Metrics
         /// A bubble's parts, each with the message's part it is of; or a table.
         enum Piece {
@@ -274,11 +299,11 @@ extension AgentReplyLayout {
             if !run.isEmpty || blocks.isEmpty { add(index, .markdown(run)) }
         }
         guard parted else {
-            self.init(width: width, maxContentWidth: maxContentWidth, faces: faces, name: name, parts: parts, time: time, ended: ended, showsFace: showsFace, top: top, bottom: bottom)
+            self.init(width: width, maxContentWidth: maxContentWidth, faces: faces, name: name, parts: parts, reactions: reactions, time: time, ended: ended, showsFace: showsFace, top: top, bottom: bottom)
             return
         }
         if case .table? = pieces.first, name != nil { pieces.insert(.words([]), at: 0) }
-        if case .table? = pieces.last, time.height > 0 || ended != nil { pieces.append(.words([])) }
+        if case .table? = pieces.last, time.height > 0 || ended != nil || !reactions.isEmpty { pieces.append(.words([])) }
         let column = ChatColumn(rowWidth: width, maxContentWidth: maxContentWidth)
         let left = column.x + (faces ? M.faceInset + M.face + M.faceGap : M.plainEdge)
         // A part's blocks, in the message's order, wherever each landed.
@@ -298,7 +323,7 @@ extension AgentReplyLayout {
             case .words(let content):
                 let last = index == pieces.count - 1
                 let bubble = AgentReplyLayout(width: width, maxContentWidth: maxContentWidth, faces: faces, name: index == 0 ? name : nil, parts: content.map(\.content),
-                                              time: last ? time : .zero, ended: last ? ended : nil, showsFace: false, top: y, bottom: 0)
+                                              reactions: last ? reactions : [], time: last ? time : .zero, ended: last ? ended : nil, showsFace: false, top: y, bottom: 0)
                 for (part, at) in zip(content.map(\.part), bubble.parts) {
                     if case .markdown(let layout, let origin) = at, case .markdown = parts[part] {
                         markdown[part, default: []] += layout.blocks.map { $0.moved(dx: origin.x, dy: origin.y) }
@@ -322,6 +347,7 @@ extension AgentReplyLayout {
         bubble = bubbles.last?.frame ?? CGRect(x: left, y: top, width: 0, height: 0)
         self.time = foot?.time ?? CGRect(x: left, y: y, width: 0, height: 0)
         self.ended = foot?.ended
+        self.reactions = foot?.reactions
         face = faces && showsFace ? CGRect(x: column.x + M.faceInset, y: max(top, y - M.face), width: M.face, height: M.face) : nil
         self.size = CGSize(width: size.width, height: max(y, face?.maxY ?? 0) + bottom)
     }
