@@ -61,9 +61,10 @@ private class MakingTeam(private val team: ShareTeam) : Transport by team {
     val answers = CompletableDeferred<Unit>()
 
     override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
+        fun ok(answer: String) = TransportResponse(200, mapOf("content-type" to "application/json"), answer.toByteArray())
+        if (path == "/v0/permissions") return ok("""{"owner":false,"granted":["content.write","messaging.channels.create"]}""")
         if (method != "POST") return team.request(method, path, credential, body, headers, category)
         fun sent(key: String) = (Json.parseToJsonElement(body!!.decodeToString()).jsonObject[key] as? JsonPrimitive)?.contentOrNull
-        fun ok(answer: String) = TransportResponse(200, mapOf("content-type" to "application/json"), answer.toByteArray())
         return when (path) {
             "/v0/tasks" -> {
                 made += "task"

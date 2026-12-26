@@ -133,8 +133,8 @@ class NewTabLayoutTest {
     fun `the DM picker's field stays under the header with what it finds over the keyboard`() {
         val page = NewTabSample()
         rule.setHappyContent { page.Dms() }
-        page.insets(rule, NewTabSample.KEYBOARD)
         rule.node(NewTabTags.PEOPLE).assertExists()
+        page.insets(rule, NewTabSample.KEYBOARD)
         rule.node(NewTabTags.FIELD).performTextInput("ma")
         val row = rule.node(NewTabTags.item("person-Marina"))
         row.assertIsDisplayed()
