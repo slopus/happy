@@ -123,9 +123,9 @@ class PagePlugins(
     val pictures: AgentPictures?,
     /** The team's people, for the names and faces of those with an installation of their own. */
     val people: StateFlow<Map<String, TeamUser>> = MutableStateFlow(emptyMap()),
-    val noteFeature: (id: String, available: Boolean) -> Unit = { _, _ -> },
     /** Whether the server has policies on them: a Happy Cloud one. */
     val policies: Boolean = false,
+    val noteFeature: (id: String, available: Boolean) -> Unit = { _, _ -> },
 )
 
 /** One page's view of the connection's plugins, for as long as the page is on the stack. */
@@ -141,9 +141,8 @@ private fun rememberPlugins(graph: AppGraph, connectionId: String): PagePlugins 
     val holder = viewModel { PluginsHolder(session) }
     return PagePlugins(
         holder.source, session?.pictures, session?.people ?: remember { MutableStateFlow(emptyMap()) },
-        noteFeature = { id, available -> session?.features?.note(id, available) },
         policies = session?.client?.cloud == true,
-    )
+    ) { id, available -> session?.features?.note(id, available) }
 }
 
 /**
