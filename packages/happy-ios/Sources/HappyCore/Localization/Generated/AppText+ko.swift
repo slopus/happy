@@ -4563,6 +4563,41 @@ extension KoreanText {
     public var native_plugins_status_failed: String { "설치 실패" }
     public var native_plugins_status_notConfigured: String { "설정 필요" }
     public var native_plugins_status_methodUnavailable: String { "다시 설정 필요" }
+    public var native_policies_title: String { "정책" }
+    public var native_policies_loading: String { "정책 불러오는 중…" }
+    public var native_policies_empty: String { "아직 정책이 없습니다" }
+    public var native_policies_failed: String { "정책을 불러오지 못했습니다" }
+    public var native_policies_forbidden: String { "정책을 볼 권한이 없습니다" }
+    public var native_policies_unavailable: String { "이 서버에는 정책이 없습니다" }
+    public var native_policies_hidden: String { "이 항목은 사용할 수 없습니다" }
+    public var native_policies_gone: String { "이 정책은 삭제되었습니다" }
+    public var native_policies_policy: String { "정책" }
+    public var native_policies_allow: String { "허용" }
+    public var native_policies_deny: String { "거부" }
+    public var native_policies_onUse: String { "사용 시 결정" }
+    public var native_policies_allowed: String { "허용됨" }
+    public var native_policies_denied: String { "거부됨" }
+    public var native_policies_off: String { "꺼짐" }
+    public var native_policies_on: String { "켜짐" }
+    public var native_policies_notYou: String { "내 에이전트에는 해당 없음" }
+    public var native_policies_ignored: String { "서버가 무시함" }
+    public var native_policies_ignoredWhy: String { "무시되는 이유" }
+    public var native_policies_category: String { "카테고리" }
+    public var native_policies_state: String { "상태" }
+    public var native_policies_changed: String { "마지막 변경" }
+    public func native_policies_agentFor(name: String) -> String {
+        "\(name)의 에이전트"
+    }
+    public var native_policies_anAgent: String { "에이전트" }
+    public var native_policies_showJSON: String { "JSON 보기" }
+    public var native_policies_hideJSON: String { "JSON 숨기기" }
+    public var native_policies_copyJSON: String { "JSON 복사" }
+    public var native_policies_applying: String { "적용되는 정책" }
+    public var native_policies_noneApply: String { "적용되는 정책이 없습니다" }
+    public var native_policies_outcomes: String { "사용할 수 있나요?" }
+    public var native_policies_tools: String { "도구" }
+    public var native_policies_searchTools: String { "도구 검색" }
+    public var native_policies_noTools: String { "일치하는 도구가 없습니다" }
     public var native_policyDocuments_title: String { "지침" }
     public var native_policyDocuments_title_2: String { "보안 정책" }
     public var native_policyDocuments_about: String { "이 서버의 모든 에이전트는 이 지침(AGENTS.md)을 따릅니다." }

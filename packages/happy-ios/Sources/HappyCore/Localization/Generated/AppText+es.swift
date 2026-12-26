@@ -4563,6 +4563,41 @@ extension SpanishText {
     public var native_plugins_status_failed: String { "No se pudo instalar" }
     public var native_plugins_status_notConfigured: String { "Requiere configuración" }
     public var native_plugins_status_methodUnavailable: String { "Requiere configurarse de nuevo" }
+    public var native_policies_title: String { "Políticas" }
+    public var native_policies_loading: String { "Cargando políticas…" }
+    public var native_policies_empty: String { "Aún no hay políticas" }
+    public var native_policies_failed: String { "No se pudieron cargar las políticas" }
+    public var native_policies_forbidden: String { "No tienes permiso para ver las políticas" }
+    public var native_policies_unavailable: String { "Este servidor no tiene políticas" }
+    public var native_policies_hidden: String { "Esto no está disponible para ti" }
+    public var native_policies_gone: String { "Esta política se eliminó" }
+    public var native_policies_policy: String { "Política" }
+    public var native_policies_allow: String { "Permite" }
+    public var native_policies_deny: String { "Deniega" }
+    public var native_policies_onUse: String { "Se decide al usarse" }
+    public var native_policies_allowed: String { "Permitido" }
+    public var native_policies_denied: String { "Denegado" }
+    public var native_policies_off: String { "Desactivada" }
+    public var native_policies_on: String { "Activada" }
+    public var native_policies_notYou: String { "No es para tus agentes" }
+    public var native_policies_ignored: String { "Ignoradas por el servidor" }
+    public var native_policies_ignoredWhy: String { "Por qué se ignora" }
+    public var native_policies_category: String { "Categoría" }
+    public var native_policies_state: String { "Estado" }
+    public var native_policies_changed: String { "Último cambio" }
+    public func native_policies_agentFor(name: String) -> String {
+        "Un agente en nombre de \(name)"
+    }
+    public var native_policies_anAgent: String { "Un agente" }
+    public var native_policies_showJSON: String { "Mostrar JSON" }
+    public var native_policies_hideJSON: String { "Ocultar JSON" }
+    public var native_policies_copyJSON: String { "Copiar JSON" }
+    public var native_policies_applying: String { "Políticas que se aplican" }
+    public var native_policies_noneApply: String { "No se aplica ninguna política" }
+    public var native_policies_outcomes: String { "¿Se puede usar?" }
+    public var native_policies_tools: String { "Herramientas" }
+    public var native_policies_searchTools: String { "Buscar herramientas" }
+    public var native_policies_noTools: String { "Ninguna herramienta coincide" }
     public var native_policyDocuments_title: String { "Instrucciones" }
     public var native_policyDocuments_title_2: String { "Política de seguridad" }
     public var native_policyDocuments_about: String { "Todos los agentes de este servidor siguen estas instrucciones (AGENTS.md)." }

@@ -59,6 +59,8 @@ enum SettingsIndex {
     /// A Happy Cloud server's two documents every agent follows.
     static var instructions: Entry { Entry(id: "instructions", title: Strings.PolicyDocuments.title(.instructions), glyph: "document-text-outline", tile: .gray) }
     static var securityPolicy: Entry { Entry(id: "security-policy", title: Strings.PolicyDocuments.title(.security), glyph: "shield-checkmark-outline", tile: .green) }
+    /// Its access policies, read-only (`PoliciesViewController`).
+    static var policies: Entry { Entry(id: "policies", title: Strings.Policies.title, glyph: "shield-outline", tile: .indigo) }
     /// What each provider account has spent: a year of daily tokens, plans and models.
     static var usage: Entry { Entry(id: "usage", title: Strings.Usage.title, glyph: "flash-outline", tile: .teal) }
     /// The computer's machine overview, after Usage (`MonitorScreens`).
@@ -118,7 +120,7 @@ enum SettingsIndex {
     static func computer(isCloud: Bool, computeAvailable: Bool = false) -> [Entry] {
         guard isCloud else { return computer }
         return computer.filter { $0.id != hideProjects.id }.flatMap { entry in
-            entry.id == usage.id ? (computeAvailable ? [computes] : []) + [secrets, entry]
+            entry.id == usage.id ? (computeAvailable ? [computes] : []) + [secrets, policies, entry]
                 : entry.id == privacySettings.id ? [members, teams, entry]
                 : entry.id == dataStorage.id ? [entry, notifications] : [entry]
         }
