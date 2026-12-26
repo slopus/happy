@@ -31,6 +31,7 @@ final class Session {
     /// (`OnboardingDriver`).
     private let setup: OnboardingDriver.Setup?
     private var cloudFollowing: Task<Void, Never>?
+    private var vaultsFollowing: Task<Void, Never>?
     /// The server's home cards, in memory only (`HomeCards`): read as home
     /// opens (`readHomeCards`) and again when the server says they changed.
     let homeCards: HomeCards
@@ -220,6 +221,8 @@ final class Session {
         }
         cloudFollowing?.cancel()
         cloudFollowing = nil
+        vaultsFollowing?.cancel()
+        vaultsFollowing = nil
         homeCardsFollowing?.cancel()
         homeCardsFollowing = nil
         formsFollowing?.cancel()
@@ -346,25 +349,30 @@ final class Session {
 
     /// What a cloud server says of the person, read at once and again on
     /// each event that may change it: onboarding (`Onboarding.refreshEvents`),
-    /// permissions (`team.*`, `member.*`; `Permissions.refreshEvents`), and
-    /// the vaults' access (`Vaults.listed`);
+    /// permissions (`team.*`, `member.*`; `Permissions.refreshEvents`);
     /// everything on a resync. A reconnect reads the permissions and
     /// onboarding again too (`reconnected`).
     private func followCloud() {
-        let store = store
+        let store = store, engine = engine
+        // The vaults and what the person may do in each, as the engine reads them.
+        vaultsFollowing = Task { [weak self] in
+            for await vaults in await engine.vaultLists() {
+                guard !Task.isCancelled, let self else { return }
+                if let vaults { adopt(vaults: vaults.map(\.record)) }
+            }
+        }
         cloudFollowing = Task { [weak self] in
-            let events = await store.events(matching: Onboarding.refreshEvents + Permissions.refreshEvents + ["vault.", NotificationConsent.event], onResume: true)
-            self?.read([.onboarding, .permissions, .vaults])
+            let events = await store.events(matching: Onboarding.refreshEvents + Permissions.refreshEvents + [NotificationConsent.event], onResume: true)
+            self?.read([.onboarding, .permissions])
             for await event in events {
                 guard !Task.isCancelled, let self else { return }
                 guard case .event(let envelope) = event, let type = envelope["type"]?.stringValue else {
-                    read([.onboarding, .permissions, .vaults])
+                    read([.onboarding, .permissions])
                     continue
                 }
                 var parts: Set<CloudPart> = []
                 if Onboarding.refreshEvents.contains(where: { type == $0 || ($0.hasSuffix(".") && type.hasPrefix($0)) }) { parts.insert(.onboarding) }
                 if Permissions.refreshEvents.contains(where: { type == $0 || ($0.hasSuffix(".") && type.hasPrefix($0)) }) { parts.insert(.permissions) }
-                if Vaults.listed(type) { parts.insert(.vaults) }
                 if type == NotificationConsent.event, registersForPush {
                     let consent = envelope["payload"]?["consent"]?.stringValue.flatMap(NotificationConsent.init(rawValue:))
                     NotificationConsentFollow.follow(connection: accountID, client: client, consent: consent)
@@ -374,7 +382,7 @@ final class Session {
         }
     }
 
-    private enum CloudPart { case onboarding, permissions, vaults }
+    private enum CloudPart { case onboarding, permissions }
 
     /// Home opened (each launch, each switch to this server): its cards are
     /// read afresh.
@@ -442,7 +450,7 @@ final class Session {
         if registersForPush { NotificationConsentFollow.follow(connection: accountID, client: client) }
         // Back in the foreground, too: a sign-in on another phone moves
         // onboarding (`mobileApp`, `notifications`) without an event.
-        read([.onboarding, .permissions, .vaults])
+        read([.onboarding, .permissions])
     }
 
     /// This phone's push registration on the server, where it takes one
@@ -471,8 +479,6 @@ final class Session {
                     // isn't a permission taken away, and nothing is shown it
                     // never had.
                     if let read = try? await client.permissions(), read != self?.permissions { self?.adopt(read) }
-                case .vaults:
-                    if let vaults = (try? await client.vaults()) ?? nil { self?.adopt(vaults: vaults.map(\.record)) }
                 }
                 guard let self else { return }
                 reading.remove(part)
