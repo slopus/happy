@@ -420,6 +420,8 @@ fun AgentHomeScreen(
                 is AgentFeedRow.Split -> null
                 // The new sidebar's own entries; search finds them as artifacts, pages and conversations.
                 is AgentFeedRow.Artifact, AgentFeedRow.SpacesCatalog, is AgentFeedRow.AgentEntry -> null
+                // Its items are found as their own rows.
+                is AgentFeedRow.TabFolder -> null
                 is AgentFeedRow.Section -> null
             }
         }
@@ -542,7 +544,9 @@ fun AgentHomeScreen(
                             messaging = actions.messaging,
                             onOpenSurface = actions.onOpenSurface,
                             onHold = preview?.let { { row, source -> chatPreview.open(row, source) } },
-                            adds = actions.sectionAdds,
+                            adds = layout?.takeIf { it.folders }?.let { folders ->
+                                actions.sectionAdds.let { HomeSectionAdds(it.onNewBot, it.onNewThread, it.messaging, onNewFolder = { folders.naming = emptyList() }) }
+                            } ?: actions.sectionAdds,
                             layout = layout,
                             // The list starts under the glass bar and scrolls on beneath it.
                             contentPadding = PaddingValues(top = top),
@@ -586,6 +590,8 @@ fun AgentHomeScreen(
                 if (sidebar == null && feed.loaded && !searching && actions.canCompose) {
                     ComposeFab(actions.onCompose, AgentHomeTags.COMPOSE, stringResource(R.string.agent_search_new_task), onVoice = actions.onVoice)
                 }
+                // A folder's asks: which one an entry goes into, and a folder's name.
+                if (layout != null) FolderDialogs(layout)
                 // An entry taken out (Undo) or a change refused, at the foot: beside the compose button, or over the sidebar's foot.
                 if (layout != null && !searching) {
                     LayoutNotice(
@@ -1219,8 +1225,8 @@ private fun SignedInAgentHome(
     val widgets by session.widgets.state.collectAsStateWithLifecycle()
     // A Happy Cloud server's projects are its tabs too, where its config turns them on.
     val serverProjects = (session.serverProjects?.projects ?: remember { kotlinx.coroutines.flow.MutableStateFlow(null) }).collectAsStateWithLifecycle().value
-    val sidebarSpaces = session.sidebarLayout.state.collectAsStateWithLifecycle().value.spaces
-    val placed = remember(sidebarSpaces) { sidebarPlaced(sidebarSpaces) }
+    val sidebarState = session.sidebarLayout.state.collectAsStateWithLifecycle().value
+    val placed = remember(sidebarState.spaces, sidebarState.folders) { sidebarPlaced(sidebarState.spaces, sidebarState.folders) }
     fun idsOf(kind: String) = placed.filter { it.startsWith("$kind:") }.map { it.substringAfter(':') }
     // A project the sidebar places that the list doesn't hold yet (an agent made it a moment ago, its `sidebar.updated`
     // ahead of `projects.changed`): the list is read again, so its tab shows.
@@ -1239,7 +1245,29 @@ private fun SignedInAgentHome(
     }
     val blocks = remember(feed, widgets, serverProjects, entryRows) { HomeLayoutBlocks.of(feed, widgets?.widgets.orEmpty(), serverProjects.orEmpty(), entryRows) }
     val splitsAvailable by session.sidebarSplitsAvailable.collectAsStateWithLifecycle()
-    val layout = rememberHomeLayout(session.sidebarLayout, layoutAvailable, listState, blocks, separates = splitsAvailable)
+    val foldersAvailable by session.sidebarFoldersAvailable.collectAsStateWithLifecycle()
+    // A folder's Copy link: its share link, which anyone on the server opens to add it to their sidebar.
+    val linkContext = LocalContext.current
+    val folderLink: (String) -> Unit = remember(graph, id, linkContext) {
+        { folderId -> shareLink(graph, id, com.slopus.happy.agent.HappyLink.Folder(folderId))?.let { com.slopus.happy.ui.home.copyToClipboard(linkContext, it) } }
+    }
+    // A folder's Share…: people picked on the server, where it shares folders (`capabilities.sidebarFolderShares`).
+    val folderSharesAvailable = session.sidebarFolderSharesAvailable.collectAsStateWithLifecycle().value && session.sharesAvailable.collectAsStateWithLifecycle().value
+    var sharingFolder by remember { mutableStateOf<com.slopus.happy.sidebar.SidebarFolder?>(null) }
+    val layout = rememberHomeLayout(
+        session.sidebarLayout, layoutAvailable, listState, blocks, separates = splitsAvailable, folders = foldersAvailable, folderLink = folderLink,
+        folderShare = remember(folderSharesAvailable) { if (folderSharesAvailable) { folder -> sharingFolder = folder } else null },
+        folderSeen = remember(session) { { folderId -> session.shares.seen(com.slopus.happy.shares.ShareItem.Folder(folderId)) } },
+    )
+    sharingFolder?.let { folder ->
+        val people by session.people.collectAsStateWithLifecycle()
+        com.slopus.happy.ui.shares.SharePeopleDialog(
+            title = folder.name,
+            people = people.values.toList(),
+            me = session.catalog.collectAsStateWithLifecycle().value.userId,
+            onShare = { userIds, message -> session.shares.share(com.slopus.happy.shares.ShareItem.Folder(folder.id), userIds, message) },
+        ) { sharingFolder = null }
+    }
     // A widget's creator or a server owner deletes it from its sidebar menu, asked first.
     val me = session.catalog.collectAsStateWithLifecycle().value.userId
     var deleting by remember { mutableStateOf<com.slopus.happy.widgets.Widget?>(null) }
@@ -1389,6 +1417,8 @@ private fun SignedInAgentHome(
                 when (row.item) {
                     is com.slopus.happy.shares.ShareItem.Space -> onOpenSpace(row.item.id, false)
                     is com.slopus.happy.shares.ShareItem.Automaton -> row.agentId?.let(onOpenConversation)
+                    // Revealed where it stands, open: a folder is no page.
+                    is com.slopus.happy.shares.ShareItem.Folder -> session.sidebarLayout.openFolder(row.item.id)
                 }
             },
             onShare = { row: AgentFeedRow.Shared -> shareLauncher.open(com.slopus.happy.ui.shares.ShareTarget(row.item, row.title, sharedTarget(row.item, row.agentId))) }.takeIf { sharesAvailable },
@@ -1459,12 +1489,14 @@ internal fun searchExtras(
 internal fun sharedTarget(item: com.slopus.happy.shares.ShareItem, agentId: String?): com.slopus.happy.agent.HappyLink? = when (item) {
     is com.slopus.happy.shares.ShareItem.Space -> com.slopus.happy.agent.HappyLink.Space(item.id)
     is com.slopus.happy.shares.ShareItem.Automaton -> agentId?.let { com.slopus.happy.agent.HappyLink.Reference(com.slopus.happy.agent.HappyReferenceKind.Agent, it) }
+    is com.slopus.happy.shares.ShareItem.Folder -> com.slopus.happy.agent.HappyLink.Folder(item.id)
 }
 
 /** What leaves the app for a shared [item] on connection [id]: a Space's link, an automaton's conversation's. */
 internal fun sharedLink(graph: com.slopus.happy.AppGraph, id: String, item: com.slopus.happy.shares.ShareItem, agentId: String?): String? = when (item) {
     is com.slopus.happy.shares.ShareItem.Space -> shareLink(graph, id, com.slopus.happy.agent.HappyLink.Space(item.id))
     is com.slopus.happy.shares.ShareItem.Automaton -> agentId?.let { shareLink(graph, id, com.slopus.happy.agent.HappyLink.Reference(com.slopus.happy.agent.HappyReferenceKind.Agent, it)) }
+    is com.slopus.happy.shares.ShareItem.Folder -> shareLink(graph, id, com.slopus.happy.agent.HappyLink.Folder(item.id))
 }
 
 /**

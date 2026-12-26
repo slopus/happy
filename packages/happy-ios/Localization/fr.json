@@ -4737,5 +4737,14 @@
   "native.messaging.nameWithAI": "${name} (avec IA)",
   "native.serverProjects.untitled": "Projet",
   "native.serverProjects.empty": "Rien ici pour l’instant.",
-  "native.serverProjects.owner": "Propriétaire : ${name}"
+  "native.serverProjects.owner": "Propriétaire : ${name}",
+  "native.sidebarArrangement.addToFolder": "Ajouter au dossier",
+  "native.sidebarArrangement.moveToFolder": "Déplacer vers un dossier",
+  "native.sidebarArrangement.newFolder": "Nouveau dossier",
+  "native.sidebarArrangement.renameFolder": "Renommer le dossier",
+  "native.sidebarArrangement.ungroup": "Dégrouper",
+  "native.sidebarArrangement.removeFromFolder": "Retirer du dossier",
+  "native.sidebarArrangementRows.emptyFolder": "Dossier vide",
+  "native.sidebarArrangementStore.notAList": "Les dossiers et les onglets scindés ne s’épinglent que dans une liste, pas en icônes.",
+  "native.sidebarArrangement.shareFolder": "Partager…"
 }

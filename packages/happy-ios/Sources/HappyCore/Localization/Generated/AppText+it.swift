@@ -6750,4 +6750,13 @@ extension ItalianText {
     public func native_serverProjects_owner(name: String) -> String {
         "Proprietario: \(name)"
     }
+    public var native_sidebarArrangement_addToFolder: String { "Aggiungi a cartella" }
+    public var native_sidebarArrangement_moveToFolder: String { "Sposta in cartella" }
+    public var native_sidebarArrangement_newFolder: String { "Nuova cartella" }
+    public var native_sidebarArrangement_renameFolder: String { "Rinomina cartella" }
+    public var native_sidebarArrangement_ungroup: String { "Separa" }
+    public var native_sidebarArrangement_removeFromFolder: String { "Rimuovi dalla cartella" }
+    public var native_sidebarArrangementRows_emptyFolder: String { "Cartella vuota" }
+    public var native_sidebarArrangementStore_notAList: String { "Cartelle e schede divise si possono fissare solo in un elenco, non come icone." }
+    public var native_sidebarArrangement_shareFolder: String { "Condividi…" }
 }

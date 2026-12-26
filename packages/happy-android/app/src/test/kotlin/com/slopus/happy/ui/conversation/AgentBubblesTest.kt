@@ -138,7 +138,7 @@ class AgentBubblesTest {
         assertTrue(shown.runs.getValue(sticker.key).sticker)
         assertNull(shown.runs.getValue(sticker.key).ended)
         assertTrue("the words' run ends over it", shown.runs.getValue(said.single().key).ends)
-        assertEquals("where nothing draws stickers it is a tool's picture", true, AgentBubbles.of(rows, times).runs.getValue(sticker.key).work)
+        assertEquals("where nothing draws stickers it is a tool's picture", true, AgentBubbles.of(rows, times).runs.getValue(sticker.key).attachments)
 
         val ui = com.slopus.happy.ui.stickers.StickerFixtures.ui(androidx.test.core.app.ApplicationProvider.getApplicationContext())
         rule.setHappyContent {
@@ -164,11 +164,11 @@ class AgentBubblesTest {
         val rows = withCard("python")
         val shown = AgentBubbles.of(rows, times)
         val card = shown.runs.getValue(rows.first { it is ConversationRow.GenUi }.key)
-        assertEquals(listOf(true, false, true, true), listOf(card.activity, card.work, card.starts, card.ends))
+        assertEquals(listOf(true, false, true, true), listOf(card.card, card.work, card.starts, card.ends))
         assertNull(card.time)
         assertTrue("the words' runs end over it", shown.runs.getValue(rows.last { it is ConversationRow.Text }.key).ends)
         show(rows = rows)
-        val drawn = all(AgentBubbleTags.ACTIVITY).single()
+        val drawn = all(AgentBubbleTags.CARD).single()
         assertDp("starts with the bubbles", 20.dp, drawn.left)
         assertDp("the widest", (PHONE_WIDTH - 12).dp, drawn.right)
         val words = all(AgentBubbleTags.WORDS)
@@ -185,9 +185,68 @@ class AgentBubblesTest {
         shot("bubbles-activity-dark")
     }
 
+    private fun withArtifact() = (built(Message("m1", "user", written, listOf(Block.Text("Show me")))) +
+        built(Message("m2", "agent", written, listOf(Block.Text("Here it is."), Block.ToolCall("c1", "create_artifact", "completed", Presentation.Artifact("art", "html", "Motion Lab", 1))))) +
+        ConversationRow.TurnEnd("r1:status", "r1", "completed", 12_000, 1, null)).filter { it !is ConversationRow.Tool }.asReversed()
+
+    @Test fun `an artifact's card stands alone in no bubble, and the turn's end keeps its row`() {
+        val rows = withArtifact()
+        val shown = AgentBubbles.of(rows, times)
+        assertEquals(rows, shown.rows)
+        val card = shown.runs.getValue(rows.first { it is ConversationRow.Artifact }.key)
+        assertEquals(listOf(true, false, true, true), listOf(card.card, card.work, card.starts, card.ends))
+        assertNull(card.time)
+        assertNull(card.ended)
+        assertEquals("the words before it say when", written, shown.runs.getValue(rows.last { it is ConversationRow.Text }.key).time)
+        show(rows = rows)
+        val drawn = all(AgentBubbleTags.CARD).single()
+        assertDp("starts with the bubbles", 20.dp, drawn.left)
+        assertDp("the widest", (PHONE_WIDTH - 12).dp, drawn.right)
+        for (bubble in all(AgentBubbleTags.WORDS) + all(AgentBubbleTags.WORK)) assertTrue("in no bubble: $bubble $drawn", bubble.bottom <= drawn.top || bubble.top >= drawn.bottom)
+        val view = all(ConversationRowTags.ARTIFACT).single()
+        assertDp("no margin at its start", drawn.left, view.left)
+        assertDp("its end", drawn.right, view.right)
+        assertDp("over it", drawn.top, view.top)
+        assertDp("or under it", drawn.bottom, view.bottom)
+        shot("bubbles-artifact-light")
+    }
+
+    @Test fun `an artifact's card, dark`() {
+        show(rows = withArtifact(), dark = true)
+        shot("bubbles-artifact-dark")
+    }
+
+    private fun withMedia(): List<ConversationRow> {
+        val items = listOf(
+            com.slopus.happy.conversation.MediaItem("image", "walk.png", "image/png", 1080.0, 1350.0),
+            com.slopus.happy.conversation.MediaItem("file", "report.pdf", "application/pdf", null, null),
+        )
+        return (built(Message("m1", "user", written, listOf(Block.Text("Show me")))) +
+            built(Message("m2", "agent", written, listOf(Block.Text("Here they are."), Block.ToolCall("c1", "show_file", "completed", Presentation.Media(items)))))).asReversed()
+    }
+
+    @Test fun `pictures and files stand in no bubble, their call's line in its own`() {
+        val rows = withMedia()
+        val run = AgentBubbles.of(rows, times).runs.getValue(rows.first { it is ConversationRow.Media }.key)
+        assertEquals(listOf(true, false), listOf(run.attachments, run.work))
+        show(rows = rows)
+        val drawn = all(AgentBubbleTags.ATTACHMENTS).single()
+        assertDp("starts with the bubbles", 20.dp, drawn.left)
+        assertDp("the widest", (PHONE_WIDTH - 12).dp, drawn.right)
+        assertEquals("the call's line", 1, all(AgentBubbleTags.WORK).size)
+        for (bubble in all(AgentBubbleTags.WORDS) + all(AgentBubbleTags.WORK)) assertTrue("in no bubble: $bubble $drawn", bubble.bottom <= drawn.top)
+        assertEquals("the call's line once", 1, all(TurnRowTags.TOOL).size)
+        shot("bubbles-media-light")
+    }
+
+    @Test fun `pictures and files, dark`() {
+        show(rows = withMedia(), dark = true)
+        shot("bubbles-media-dark")
+    }
+
     @Test fun `any other card stays in the words' bubble`() {
         show(rows = withCard("gen_ui"))
-        assertEquals(0, all(AgentBubbleTags.ACTIVITY).size)
+        assertEquals(0, all(AgentBubbleTags.CARD).size)
         assertEquals(3, all(AgentBubbleTags.WORDS).size)
     }
 

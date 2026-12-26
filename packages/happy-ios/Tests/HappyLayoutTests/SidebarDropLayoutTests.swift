@@ -70,6 +70,26 @@ final class SidebarDropLayoutTests: XCTestCase {
         XCTAssertEqual(drop(300), .init(place: "large", index: 2))
     }
 
+    /// An unfolded folder's items stand in its own place between the
+    /// recents' rows, which still count as one place.
+    func testAFoldersRowsPartTheRecentsWhichStayOnePlace() {
+        let shown: [SidebarDropLayout.Shown] = [
+            .init(kind: .row(item: "bot:h"), place: nil, box: CGRect(x: 16, y: 0, width: 358, height: 52)),
+            .init(kind: .row(item: "folder:f"), place: nil, box: CGRect(x: 16, y: 52, width: 358, height: 52)),
+            .init(kind: .row(item: "task:a"), place: "folder:f", box: CGRect(x: 16, y: 104, width: 358, height: 52)),
+            .init(kind: .row(item: "task:b"), place: "folder:f", box: CGRect(x: 16, y: 156, width: 358, height: 52)),
+            .init(kind: .row(item: "bot:i"), place: nil, box: CGRect(x: 16, y: 208, width: 358, height: 52)),
+        ]
+        func drop(_ y: CGFloat, _ item: String = "bot:z") -> SidebarDropLayout.Drop? {
+            SidebarDropLayout.drop(center: CGPoint(x: 100, y: y), item: item, shown: shown)
+        }
+        XCTAssertEqual(drop(60), .init(place: nil, index: 1), "before the folder's row")
+        XCTAssertEqual(drop(140), .init(place: "folder:f", index: 1), "within it")
+        XCTAssertEqual(drop(250), .init(place: nil, index: 3), "after the folder: the recents' rows above it count")
+        XCTAssertEqual(drop(250, "task:a"), .init(place: nil, index: 3), "out of it")
+        XCTAssertEqual(drop(250, "bot:h"), .init(place: nil, index: 2), "its own row not counted")
+    }
+
     func testNothingShownNowhereToLand() {
         XCTAssertNil(SidebarDropLayout.drop(center: .zero, item: "bot:a", shown: []))
     }

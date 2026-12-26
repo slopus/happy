@@ -148,8 +148,9 @@ final class StickerViewsTests: XCTestCase {
         }
     }
 
-    /// Shown with a picture by one call, it moves with the call's bubble.
-    func testAStickerAmongATurnsPicturesStaysInItsBubble() async throws {
+    /// Shown with a picture by one call, it stands with the picture under
+    /// the call's line, neither in a bubble.
+    func testAStickerAmongATurnsPicturesStandsWithThem() async throws {
         let picture = Media(toolCallId: "c", index: 1, item: .init(kind: "image", name: "p.png", mimeType: "image/png", size: 9, width: 800, height: 500))
         let media = sticker("a").media
         let json = #"{"type":"media","items":[\#(String(decoding: try JSONEncoder().encode(media.item), as: UTF8.self))]}"#
@@ -159,7 +160,11 @@ final class StickerViewsTests: XCTestCase {
         let row = ChatItem(id: "m", role: .tool(tool), pieces: [.gallery([picture], columns: 2), .sticker(media)], delivery: .sent, turn: "r")
         let plan = ChatPlanner.plan(row, key: key, copied: nil, syntax: CodeSyntaxService())
         let bubble = try XCTUnwrap(plan.items.lazy.compactMap { if case .box(let box) = $0, box.radii != nil { box.frame } else { nil } }.first)
-        XCTAssertTrue(bubble.contains(StickerLayout.picture(in: try XCTUnwrap(drawn(plan).first).frame)))
+        let shown = try XCTUnwrap(plan.items.lazy.compactMap { if case .media(_, let frame) = $0 { frame } else { nil } }.first)
+        let sticker = StickerLayout.picture(in: try XCTUnwrap(drawn(plan).first).frame)
+        XCTAssertGreaterThan(shown.minY, bubble.maxY)
+        XCTAssertGreaterThan(sticker.minY, shown.maxY)
+        XCTAssertGreaterThanOrEqual(sticker.minX, bubble.minX)
     }
 
     func testThePreviewStaysOverWhatCoversItsFoot() throws {

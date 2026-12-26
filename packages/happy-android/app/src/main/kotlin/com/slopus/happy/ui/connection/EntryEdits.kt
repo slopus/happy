@@ -76,6 +76,8 @@ class EntryEdits internal constructor(
     fun icon(item: ShareItem): EntityIcon? = when (item) {
         is ShareItem.Space -> spaces.icon(item.id)
         is ShareItem.Automaton -> session.shares.state.value.listed?.firstOrNull { it.id == item.id }?.icon
+        // A folder wears its first item's picture, drawn by its own row.
+        is ShareItem.Folder -> null
     }
 
     private fun idOf(key: String, kind: String): String? = key.takeIf { it.startsWith("$kind:") }?.substringAfter(':')
@@ -85,6 +87,7 @@ class EntryEdits internal constructor(
 internal fun sharedKey(item: ShareItem): String = when (item) {
     is ShareItem.Space -> "space:${item.id}"
     is ShareItem.Automaton -> "automaton:${item.id}"
+    is ShareItem.Folder -> "folder:${item.id}"
 }
 
 /** The most shared Spaces read with home, the newest first; any other as it is held. */

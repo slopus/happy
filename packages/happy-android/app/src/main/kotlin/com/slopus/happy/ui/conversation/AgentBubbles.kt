@@ -73,8 +73,10 @@ object AgentBubbleTags {
     const val WORDS = "conversation.bubble.words"
     /** Its work: a tool call, a run of them, a fold control. */
     const val WORK = "conversation.bubble.work"
-    /** A finished activity's card, in no bubble. */
-    const val ACTIVITY = "conversation.activity"
+    /** A finished activity's card or an artifact's, in no bubble. */
+    const val CARD = "conversation.card"
+    /** An agent's pictures, recordings and files, in no bubble. */
+    const val ATTACHMENTS = "conversation.attachments"
     /** The Chief of Staff's face beside the last of its bubbles. */
     const val FACE = "conversation.bubble.face"
 }
@@ -132,8 +134,10 @@ data class AgentRun(
     val closes: Boolean = false,
     /** A sticker it sent: neither [work] nor words, on the wallpaper with no bubble. */
     val sticker: Boolean = false,
-    /** A finished activity's card: a card of its own on the wallpaper, with no bubble ([ActivityCardLane]). */
-    val activity: Boolean = false,
+    /** A finished activity's card or an artifact's: a card of its own on the wallpaper, with no bubble ([AgentCardLane]). */
+    val card: Boolean = false,
+    /** Pictures, recordings and files: on the wallpaper with no bubble ([AttachmentLane]), their call's line in its own. */
+    val attachments: Boolean = false,
     /** Its message's reactions, on the last of its words' bubbles. */
     val reactions: ConversationRow.ReactionBar? = null,
 )
@@ -149,14 +153,14 @@ class AgentBubbles(val rows: List<ConversationRow>, val runs: Map<String, AgentR
          * and the words and the work each in runs of their own. [times]:
          * when each of the agent's messages was written. [stickers]: they are
          * shown, so one the agent sent has no bubble, and parts the runs
-         * around it. A finished activity's card has none either, and parts
-         * them the same way. A message's reactions move into the last of its
+         * around it. A finished activity's card and an artifact's have none
+         * either, nor have pictures, recordings and files, and part them the same way. A message's reactions move into the last of its
          * words' bubbles; one with none keeps its row.
          */
         fun of(rows: List<ConversationRow>, times: Map<String, Long>, stickers: Boolean = false): AgentBubbles {
             fun ConversationRow.isSticker() = stickers && this is ConversationRow.Media && items.any { it.item.sticker != null }
-            fun ConversationRow.side(): Side? = if (isSticker()) Side.Sticker else if (isActivity()) Side.Activity else when (isWork()) { true -> Side.Work; false -> Side.Words; null -> null }
-            fun ConversationRow.says() = !isSticker() && !isActivity() && isAnswer()
+            fun ConversationRow.side(): Side? = if (isSticker()) Side.Sticker else if (standsAlone()) Side.Card else if (isAttachments()) Side.Attachments else when (isWork()) { true -> Side.Work; false -> Side.Words; null -> null }
+            fun ConversationRow.says() = !isSticker() && !standsAlone() && !isAttachments() && isAnswer()
             val ended = HashMap<String, ConversationRow.TurnEnd>()
             val moved = HashSet<String>()
             rows.forEachIndexed { index, row ->
@@ -194,14 +198,17 @@ class AgentBubbles(val rows: List<ConversationRow>, val runs: Map<String, AgentR
                 val side = row.side() ?: return@forEachIndexed
                 val newer = near(index, -1)
                 val time = if (row.says() && newer?.says() != true) times[row.key.substringBefore(':')] else null
-                runs[row.key] = AgentRun(side == Side.Work, near(index, 1)?.side() != side, newer?.side() != side, time, ended[row.key], closes = newer?.side() == null, sticker = side == Side.Sticker, activity = side == Side.Activity, reactions = reacted[row.key])
+                runs[row.key] = AgentRun(side == Side.Work, near(index, 1)?.side() != side, newer?.side() != side, time, ended[row.key], closes = newer?.side() == null, sticker = side == Side.Sticker, card = side == Side.Card, attachments = side == Side.Attachments, reactions = reacted[row.key])
             }
             return AgentBubbles(shown, runs)
         }
 
-        private enum class Side { Words, Work, Sticker, Activity }
+        private enum class Side { Words, Work, Sticker, Card, Attachments }
 
-        private fun ConversationRow.isActivity() = this is ConversationRow.GenUi && activity
+        /** A card already, so with no bubble around it: a finished activity's, or an artifact's. */
+        private fun ConversationRow.standsAlone() = this is ConversationRow.Artifact || (this is ConversationRow.GenUi && activity)
+
+        private fun ConversationRow.isAttachments() = this is ConversationRow.Media || this is ConversationRow.Picture
 
         /** The agent's words or a card that is its reply: a bubble that can say when, and how its turn ended. */
         private fun ConversationRow.isAnswer(): Boolean =
@@ -600,18 +607,18 @@ internal fun CardBubble(run: AgentRun, modifier: Modifier, reactions: (@Composab
 }
 
 /**
- * A finished activity's card (iOS `AgentCardLayout`): a card of its own where the agent's bubbles start, as wide as the
+ * A finished activity's card or an artifact's (iOS `AgentCardLayout`): a card of its own where the agent's bubbles start, as wide as the
  * widest of them and raised as they are. [content] keeps its own margins, taken back here.
  */
 @Composable
-internal fun ActivityCardLane(run: AgentRun, modifier: Modifier, content: @Composable () -> Unit) {
+internal fun AgentCardLane(run: AgentRun, modifier: Modifier, content: @Composable () -> Unit) {
     val colors = HappyTheme.colors
     val ground = peerBubblePalette(colors, agent = true).background
     val shape = RoundedCornerShape(PeerSpec.radius)
     BubbleLane(run, modifier) {
         Box(
             Modifier
-                .testTag(AgentBubbleTags.ACTIVITY)
+                .testTag(AgentBubbleTags.CARD)
                 .peerWidth(with(LocalDensity.current) { PeerSpec.widthMax.roundToPx() })
                 .peerDepth(shape, colors.dark)
                 .clip(shape)
@@ -622,6 +629,28 @@ internal fun ActivityCardLane(run: AgentRun, modifier: Modifier, content: @Compo
         }
     }
 }
+
+/**
+ * Pictures, recordings and files the agent showed or sent (iOS `AgentCardLayout.attachments`): on the wallpaper itself
+ * where its bubbles start, as wide as the widest of them. [content] keeps its own margins, taken back here.
+ */
+@Composable
+internal fun AttachmentLane(run: AgentRun, modifier: Modifier, content: @Composable () -> Unit) {
+    val ground = peerBubblePalette(HappyTheme.colors, agent = true).background
+    BubbleLane(run, modifier) {
+        Box(
+            Modifier
+                .testTag(AgentBubbleTags.ATTACHMENTS)
+                .peerWidth(with(LocalDensity.current) { PeerSpec.widthMax.roundToPx() })
+                .unmargined(ConversationRowSpec.marginHorizontal, ConversationRowSpec.marginVertical),
+        ) {
+            CompositionLocalProvider(LocalAttachmentGround provides ground, content = content)
+        }
+    }
+}
+
+/** A file's card's ground where it stands on the wallpaper ([AttachmentLane]): the bubbles'; null, the page's. */
+internal val LocalAttachmentGround = staticCompositionLocalOf<Color?> { null }
 
 /** Stickers the agent sent, one under another where its bubbles start, on the wallpaper itself. */
 @Composable

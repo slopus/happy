@@ -4805,5 +4805,14 @@
   "native.messaging.nameWithAI": "${name} (с ИИ)",
   "native.serverProjects.untitled": "Проект",
   "native.serverProjects.empty": "Здесь пока ничего нет.",
-  "native.serverProjects.owner": "Владелец: ${name}"
+  "native.serverProjects.owner": "Владелец: ${name}",
+  "native.sidebarArrangement.addToFolder": "Добавить в папку",
+  "native.sidebarArrangement.moveToFolder": "Переместить в папку",
+  "native.sidebarArrangement.newFolder": "Новая папка",
+  "native.sidebarArrangement.renameFolder": "Переименовать папку",
+  "native.sidebarArrangement.ungroup": "Разгруппировать",
+  "native.sidebarArrangement.removeFromFolder": "Убрать из папки",
+  "native.sidebarArrangementRows.emptyFolder": "Пустая папка",
+  "native.sidebarArrangementStore.notAList": "Папки и разделённые вкладки можно закрепить только в списке, не значками.",
+  "native.sidebarArrangement.shareFolder": "Поделиться…"
 }

@@ -502,6 +502,8 @@ public final class AppCoordinator {
             navigation.pushViewController(ChatViewController(session: session, agentId: reference.id, title: row?.label ?? "", spaceId: row?.spaceId, intro: nil), animated: true)
         case .channel:
             navigation.pushViewController(ChannelViewController(session: session, channelId: reference.id), animated: true)
+        case .folder:
+            FolderLinks.open(reference.id, session: session, shell: shell)
         case .surface:
             // A vault, a channel or a DM, or what a Surface kept as an artifact.
             shell.topViewController?.openReference(.init(kind: "surface", id: reference.id), references: session.snapshot.references,

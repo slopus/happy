@@ -359,14 +359,15 @@ private fun RowBody(row: ConversationRow, bubble: BubblePalette, actions: Conver
             run == null -> RowContent(row, bubble, actions, content)
             row is ConversationRow.Text -> TextRow(row, actions, content, run, reactions)
             run.sticker && row is ConversationRow.Media -> StickerRun(row, bubble, actions, content, run)
-            run.activity -> ActivityCardLane(run, content) { RowContent(row, bubble, actions, Modifier) }
+            run.card -> AgentCardLane(run, content) { RowContent(row, bubble, actions, Modifier) }
+            run.attachments -> AttachmentRun(row, bubble, actions, content, run)
             run.work -> WorkBubble(run, content, hugs = !(row is ConversationRow.Section && row.live)) { RowContent(row, bubble, actions, Modifier) }
             else -> CardBubble(run, content, reactions) { RowContent(row, bubble, actions, Modifier) }
         }
     }
 }
 
-/** An agent's stickers with Always use bubbles: bare, and whatever else their call showed in its work's bubble under them. */
+/** An agent's stickers with Always use bubbles: bare, and whatever else their call showed under them, in none either. */
 @Composable
 private fun StickerRun(row: ConversationRow.Media, bubble: BubblePalette, actions: ConversationRowActions, content: Modifier, run: AgentRun) {
     val stickers = LocalStickerArt.current ?: return
@@ -375,8 +376,18 @@ private fun StickerRun(row: ConversationRow.Media, bubble: BubblePalette, action
         StickerLane(if (rest.isEmpty()) run else run.copy(closes = false), content) {
             sent.forEach { ref -> key(ref.key) { AgentSticker(stickers, row.key, ref, actions.loadMedia, bare = true) } }
         }
-        if (rest.isNotEmpty()) WorkBubble(run.copy(work = true, starts = true, ends = true, sticker = false), content) {
-            RowContent(row.copy(items = rest), bubble, actions, Modifier)
+        if (rest.isNotEmpty()) AttachmentRun(row.copy(items = rest), bubble, actions, content, run.copy(starts = true, sticker = false, attachments = true))
+    }
+}
+
+/** Pictures, recordings and files with Always use bubbles: on the wallpaper, under their call's line in a quiet bubble of its own. */
+@Composable
+private fun AttachmentRun(row: ConversationRow, bubble: BubblePalette, actions: ConversationRowActions, content: Modifier, run: AgentRun) {
+    val tool = (row as? ConversationRow.Media)?.tool
+    Column {
+        if (tool != null) WorkBubble(run.copy(work = true, starts = true, ends = true, closes = false), content) { ToolLine(tool, onOpen = actions.opener(tool)) }
+        AttachmentLane(if (tool != null) run.copy(starts = true) else run, content) {
+            RowContent(if (row is ConversationRow.Media) row.copy(tool = null) else row, bubble, actions, Modifier)
         }
     }
 }
@@ -1132,7 +1143,8 @@ internal fun rememberMediaBytes(ref: MediaRef, load: suspend (MediaRef) -> ByteA
  * tile colour), there from the first frame so the row never moves; under
  * it, 12 in, the title (16/20 semibold, up to 2 lines, "Untitled
  * artifact" without one) over the kind with the version a change made
- * (13/18 secondary). No chevron; a tap anywhere opens it.
+ * (13/18 secondary). No chevron; a tap anywhere opens it. With Always use
+ * bubbles it stands in none ([AgentCardLane]), on the ground that gives it.
  */
 @Composable
 private fun ArtifactCard(row: ConversationRow.Artifact, actions: ConversationRowActions, modifier: Modifier) {
@@ -1144,7 +1156,7 @@ private fun ArtifactCard(row: ConversationRow.Artifact, actions: ConversationRow
             .fillMaxWidth()
             .padding(horizontal = ConversationRowSpec.marginHorizontal, vertical = ConversationRowSpec.marginVertical)
             .clip(RoundedCornerShape(ConversationRowSpec.cardRadius))
-            .background(colors.surfaceHigh)
+            .background(LocalLinkGround.current ?: colors.surfaceHigh)
             .then(if (open != null) Modifier.clickable(role = Role.Button) { open(row) } else Modifier)
             .testTag(ConversationRowTags.ARTIFACT),
     ) {
@@ -1250,7 +1262,7 @@ private fun InfoCard(
                 .fillMaxWidth()
                 .padding(horizontal = ConversationRowSpec.marginHorizontal, vertical = vertical)
                 .clip(RoundedCornerShape(ConversationRowSpec.cardRadius))
-                .background(colors.surfaceHigh)
+                .background(LocalAttachmentGround.current ?: colors.surfaceHigh)
                 .then(press)
                 .padding(ConversationRowSpec.cardPadding)
         },

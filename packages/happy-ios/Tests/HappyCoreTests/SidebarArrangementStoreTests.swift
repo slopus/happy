@@ -226,6 +226,70 @@ final class SidebarArrangementStoreTests: XCTestCase {
         XCTAssertEqual(state.spaceId, "s9", "the shown space follows its name")
     }
 
+    func testAFolderMadeHereShowsAtOnceAndLaterChangesFollowTheServersName() async {
+        let server = Server(layout: sidebar) { request in
+            guard request.path == "/v0/sidebar/folders", case .object(var made) = SidebarArrangementTests.sidebar(revision: 4),
+                  case .array(var entries) = made["entries"] else { return .object([:]) }
+            entries.removeAll { $0["item"] == "task:crash" && $0["spaceId"] == "home" }
+            entries.append(["spaceId": "home", "item": "folder:f9", "widgetId": .null, "orderKey": "b"])
+            made["entries"] = .array(entries)
+            made["folders"] = .array([["id": "f9", "name": "Launch", "items": .array(["task:crash"]), "createdBy": "u1", "revision": 1, "shared": .bool(false)]])
+            made["folderId"] = "f9"
+            return .object(made)
+        }
+        let keep = Keep()
+        let store = store(server, keep: keep)
+        await store.start()
+        await eventually { await store.current.loaded }
+        let local = await store.folderCreate(items: ["task:crash"], name: "  Launch\u{7} ")
+        let id = try? XCTUnwrap(local)
+        var state = await store.current
+        XCTAssertEqual(state.space.recents, ["task:landing", "folder:\(id ?? "")"], "where its first item stood")
+        XCTAssertEqual(state.folders.map(\.name), ["Launch"])
+        XCTAssertEqual(state.spaceFolders.map(\.items), [["task:crash"]])
+        await store.folderFold(id ?? "")
+        await store.folderItemMove(id ?? "", item: "task:landing", after: .first)
+        state = await store.current
+        XCTAssertEqual(state.collapsed, [id ?? ""])
+        XCTAssertEqual(state.folders.first?.items, ["task:landing", "task:crash"])
+        await store.setOnline(true)
+        await eventually { await server.sent.count == 2 }
+        let sent = await server.sent
+        XCTAssertEqual(sent.map(\.path), ["/v0/sidebar/folders", "/v0/sidebar/folders/f9/items/move"])
+        XCTAssertEqual(sent[0].body, ["spaceId": "home", "name": "Launch", "items": ["task:crash"], "mutationId": "m2"])
+        XCTAssertEqual(sent[1].body["afterItem"], .null)
+        state = await store.current
+        XCTAssertEqual(state.collapsed, ["f9"], "folded under the server's name")
+        // Folding is this phone's alone, and kept.
+        await store.finish()
+        let again = self.store(server, keep: keep)
+        await again.start()
+        let kept = await again.current
+        XCTAssertEqual(kept.collapsed, ["f9"])
+    }
+
+    func testAFoldersLinkJoinsItOrShowsItWhereItStands() async {
+        let server = Server(layout: sidebar)
+        let store = store(server)
+        await store.start()
+        await eventually { await store.current.loaded }
+        await store.spaceActivate("work")
+        await store.folderFold("new")
+        await store.folderOpen("new")
+        var state = await store.current
+        XCTAssertEqual(state.space.recents.first, "folder:new", "joined on top of the shown space's recents")
+        XCTAssertEqual(state.collapsed, [], "and unfolded")
+        await store.spaceActivate("home")
+        await store.folderOpen("new")
+        state = await store.current
+        XCTAssertEqual(state.spaceId, "work", "it stands in another space: that one shows")
+        await store.setOnline(true)
+        await eventually { await server.sent.count == 1 }
+        let sent = await server.sent
+        XCTAssertEqual(sent.map(\.path), ["/v0/sidebar/entries/open"], "joined once")
+        XCTAssertEqual(sent.first?.body["item"], "folder:new")
+    }
+
     func testTheLastSpaceIsNeverDeletedAndDeletingTheShownOneShowsTheNext() async {
         let server = Server(layout: sidebar)
         let store = store(server)

@@ -2015,16 +2015,20 @@ public actor SyncEngine {
         let placeable = WidgetRows.inserting(widgetsState?.widgets ?? [], into: snapshot.allRows)
         let shared = SidebarArrangementRows.sharing(placeable, shared: state.shared, users: users, automata: automataHeld, seen: Set(sharesSeenHere.map(\.key)))
         // What the layout places that home lists nowhere else: drawn once known.
-        let things = placedThings(state.space)
-        lookUpPlaced(SidebarPlacedItems.missing(shared, space: state.space, things: things))
-        let rows = SidebarPlacedItems.adding(shared, space: state.space, things: things, servesSpaces: servesSpaces)
-        snapshot.arranged = Rows.visible(SidebarArrangementRows.make(rows, space: state.space, heading: state.spaces.count > 1 ? state.space.name : nil))
+        let things = placedThings(state.space, folders: state.spaceFolders)
+        lookUpPlaced(SidebarPlacedItems.missing(shared, space: state.space, things: things, folders: state.spaceFolders))
+        let rows = SidebarPlacedItems.adding(shared, space: state.space, things: things, servesSpaces: servesSpaces, folders: state.spaceFolders)
+        let made = SidebarArrangementRows.make(rows, space: state.space, heading: state.spaces.count > 1 ? state.space.name : nil,
+                                               folders: state.folders, collapsed: state.collapsed)
+        // A folder's row is drawn by `make`: shared, it is marked as any is.
+        snapshot.arranged = Rows.visible(SidebarArrangementRows.marking(made, shared: state.shared, users: users, automata: automataHeld,
+                                                                        seen: Set(sharesSeenHere.map(\.key))))
     }
 
     /// The placed artifacts and Surfaces home already knows, over what was read for the rest.
-    private func placedThings(_ space: SidebarArrangement.Space) -> [String: SidebarPlacedItems.Thing] {
+    private func placedThings(_ space: SidebarArrangement.Space, folders: [SidebarArrangement.Folder]) -> [String: SidebarPlacedItems.Thing] {
         var things = placedRead
-        let placed = SidebarPlacedItems.placed(space)
+        let placed = SidebarPlacedItems.placed(space, folders: folders)
         let artifacts = Dictionary(artifactItems.filter { !$0.deleted }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let surfaces = Dictionary((desktop?.surfaces ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for item in placed {

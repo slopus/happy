@@ -36,4 +36,5 @@
     </plurals>
     <string name="share_sheet_share_file">Поделиться файлом</string>
     <string name="share_sheet_title">Поделиться: %1$s</string>
+    <string name="share_kind_folder">Папка</string>
 </resources>

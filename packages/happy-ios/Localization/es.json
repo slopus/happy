@@ -4746,5 +4746,14 @@
   "native.messaging.nameWithAI": "${name} (con IA)",
   "native.serverProjects.untitled": "Proyecto",
   "native.serverProjects.empty": "Aún no hay nada aquí.",
-  "native.serverProjects.owner": "Propietario: ${name}"
+  "native.serverProjects.owner": "Propietario: ${name}",
+  "native.sidebarArrangement.addToFolder": "Añadir a carpeta",
+  "native.sidebarArrangement.moveToFolder": "Mover a carpeta",
+  "native.sidebarArrangement.newFolder": "Nueva carpeta",
+  "native.sidebarArrangement.renameFolder": "Cambiar nombre de la carpeta",
+  "native.sidebarArrangement.ungroup": "Desagrupar",
+  "native.sidebarArrangement.removeFromFolder": "Quitar de la carpeta",
+  "native.sidebarArrangementRows.emptyFolder": "Carpeta vacía",
+  "native.sidebarArrangementStore.notAList": "Las carpetas y las pestañas divididas solo se pueden fijar en una lista, no como iconos.",
+  "native.sidebarArrangement.shareFolder": "Compartir…"
 }

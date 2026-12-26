@@ -4564,5 +4564,14 @@
   "native.messaging.nameWithAI": "${name}（AI使用）",
   "native.serverProjects.untitled": "プロジェクト",
   "native.serverProjects.empty": "まだ何もありません。",
-  "native.serverProjects.owner": "オーナー: ${name}"
+  "native.serverProjects.owner": "オーナー: ${name}",
+  "native.sidebarArrangement.addToFolder": "フォルダに追加",
+  "native.sidebarArrangement.moveToFolder": "フォルダへ移動",
+  "native.sidebarArrangement.newFolder": "新規フォルダ",
+  "native.sidebarArrangement.renameFolder": "フォルダ名を変更",
+  "native.sidebarArrangement.ungroup": "グループ解除",
+  "native.sidebarArrangement.removeFromFolder": "フォルダから外す",
+  "native.sidebarArrangementRows.emptyFolder": "空のフォルダ",
+  "native.sidebarArrangementStore.notAList": "フォルダと分割タブはアイコンではなく、リストにのみピン留めできます。",
+  "native.sidebarArrangement.shareFolder": "共有…"
 }

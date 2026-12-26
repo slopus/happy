@@ -6750,4 +6750,13 @@ extension SimplifiedChineseText {
     public func native_serverProjects_owner(name: String) -> String {
         "所有者：\(name)"
     }
+    public var native_sidebarArrangement_addToFolder: String { "添加到文件夹" }
+    public var native_sidebarArrangement_moveToFolder: String { "移到文件夹" }
+    public var native_sidebarArrangement_newFolder: String { "新建文件夹" }
+    public var native_sidebarArrangement_renameFolder: String { "重命名文件夹" }
+    public var native_sidebarArrangement_ungroup: String { "取消分组" }
+    public var native_sidebarArrangement_removeFromFolder: String { "从文件夹移除" }
+    public var native_sidebarArrangementRows_emptyFolder: String { "空文件夹" }
+    public var native_sidebarArrangementStore_notAList: String { "文件夹和拆分标签页只能固定在列表中，不能以图标固定。" }
+    public var native_sidebarArrangement_shareFolder: String { "共享…" }
 }

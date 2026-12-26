@@ -4634,5 +4634,14 @@
   "native.messaging.nameWithAI": "${name} (mit KI)",
   "native.serverProjects.untitled": "Projekt",
   "native.serverProjects.empty": "Hier ist noch nichts.",
-  "native.serverProjects.owner": "Inhaber: ${name}"
+  "native.serverProjects.owner": "Inhaber: ${name}",
+  "native.sidebarArrangement.addToFolder": "Zu Ordner hinzufügen",
+  "native.sidebarArrangement.moveToFolder": "In Ordner verschieben",
+  "native.sidebarArrangement.newFolder": "Neuer Ordner",
+  "native.sidebarArrangement.renameFolder": "Ordner umbenennen",
+  "native.sidebarArrangement.ungroup": "Gruppierung aufheben",
+  "native.sidebarArrangement.removeFromFolder": "Aus Ordner entfernen",
+  "native.sidebarArrangementRows.emptyFolder": "Leerer Ordner",
+  "native.sidebarArrangementStore.notAList": "Ordner und geteilte Tabs lassen sich nur in einer Liste anheften, nicht als Symbole.",
+  "native.sidebarArrangement.shareFolder": "Teilen…"
 }

@@ -6750,4 +6750,13 @@ extension GermanText {
     public func native_serverProjects_owner(name: String) -> String {
         "Inhaber: \(name)"
     }
+    public var native_sidebarArrangement_addToFolder: String { "Zu Ordner hinzufügen" }
+    public var native_sidebarArrangement_moveToFolder: String { "In Ordner verschieben" }
+    public var native_sidebarArrangement_newFolder: String { "Neuer Ordner" }
+    public var native_sidebarArrangement_renameFolder: String { "Ordner umbenennen" }
+    public var native_sidebarArrangement_ungroup: String { "Gruppierung aufheben" }
+    public var native_sidebarArrangement_removeFromFolder: String { "Aus Ordner entfernen" }
+    public var native_sidebarArrangementRows_emptyFolder: String { "Leerer Ordner" }
+    public var native_sidebarArrangementStore_notAList: String { "Ordner und geteilte Tabs lassen sich nur in einer Liste anheften, nicht als Symbole." }
+    public var native_sidebarArrangement_shareFolder: String { "Teilen…" }
 }

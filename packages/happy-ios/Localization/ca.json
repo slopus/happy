@@ -4716,5 +4716,14 @@
   "native.messaging.nameWithAI": "${name} (amb IA)",
   "native.serverProjects.untitled": "Projecte",
   "native.serverProjects.empty": "Encara no hi ha res aquí.",
-  "native.serverProjects.owner": "Propietari: ${name}"
+  "native.serverProjects.owner": "Propietari: ${name}",
+  "native.sidebarArrangement.addToFolder": "Afegeix a la carpeta",
+  "native.sidebarArrangement.moveToFolder": "Mou a la carpeta",
+  "native.sidebarArrangement.newFolder": "Carpeta nova",
+  "native.sidebarArrangement.renameFolder": "Canvia el nom de la carpeta",
+  "native.sidebarArrangement.ungroup": "Desagrupa",
+  "native.sidebarArrangement.removeFromFolder": "Treu de la carpeta",
+  "native.sidebarArrangementRows.emptyFolder": "Carpeta buida",
+  "native.sidebarArrangementStore.notAList": "Les carpetes i les pestanyes dividides només es poden fixar en una llista, no com a icones.",
+  "native.sidebarArrangement.shareFolder": "Comparteix…"
 }

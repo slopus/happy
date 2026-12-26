@@ -218,6 +218,8 @@ final class ClientToolScreens: ClientToolHost {
             case .space: return references.servesSpaces
             case .user: return UserProfileViewController.offered(session)
             case .workspace, .project, .service: return false
+            // Joined or shown in the sidebar, where the server keeps folders.
+            case .folder: return session.home.serves(SidebarArrangementStore.foldersCapability)
             }
         }
     }

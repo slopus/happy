@@ -525,6 +525,9 @@ public struct MessageLayout: Equatable, Sendable {
         case tree([MediaTreeLayout.Box])
         /// A document, file or artifact: one card across the column.
         case card
+        /// The same card for a file the message holds: an attachment, which
+        /// stands outside the agent's bubbles (`AgentReplyLayout`).
+        case file
         /// An artifact's card (`ArtifactCardLayout`), as tall as the column's width makes it.
         case artifactCard
         /// A Gen UI tool call's document, across the column at its planned height.
@@ -545,6 +548,20 @@ public struct MessageLayout: Equatable, Sendable {
         /// The card's frame; its insides are `layout`'s, from the frame's origin.
         case proposal(SidebarProposalLayout, frame: CGRect)
         case sticker(CGRect)
+
+        func moved(dx: CGFloat, dy: CGFloat) -> Placed {
+            func at(_ frame: CGRect) -> CGRect { frame.offsetBy(dx: dx, dy: dy) }
+            func at(_ origin: CGPoint) -> CGPoint { CGPoint(x: origin.x + dx, y: origin.y + dy) }
+            return switch self {
+            case .markdown(let layout, let origin): .markdown(layout, origin: at(origin))
+            case .media(let frames): .media(frames.map { at($0) })
+            case .tree(let layout, let origin): .tree(layout, origin: at(origin))
+            case .card(let frame): .card(at(frame))
+            case .page(let frame): .page(at(frame))
+            case .proposal(let layout, let frame): .proposal(layout, frame: at(frame))
+            case .sticker(let frame): .sticker(at(frame))
+            }
+        }
     }
 
     public var size: CGSize
@@ -636,7 +653,7 @@ public struct MessageLayout: Equatable, Sendable {
                 let tree = MediaTreeLayout(width: inner, root: boxes)
                 placed.append(.tree(tree, origin: CGPoint(x: left, y: y)))
                 y += tree.size.height
-            case .card:
+            case .card, .file:
                 placed.append(.card(CGRect(x: left, y: y, width: inner, height: ResultCardLayout.height)))
                 y += ResultCardLayout.height
             case .artifactCard:
@@ -989,9 +1006,12 @@ public struct ArtifactCardLayout: Equatable, Sendable {
         border + slotHeight(width: width) + padding + titleHeight + lineGap + detailHeight + padding
     }
 
-    public init(frame: CGRect) {
+    /// `bordered`: false where the card has no border (`AgentCardLayout`):
+    /// its slot reaches the card's edges, and nothing under it moves.
+    public init(frame: CGRect, bordered: Bool = true) {
         typealias C = ArtifactCardLayout
         slot = CGRect(x: frame.minX + C.border, y: frame.minY + C.border, width: max(0, frame.width - 2 * C.border), height: C.slotHeight(width: frame.width))
+        if !bordered { slot = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: slot.maxY - frame.minY) }
         glyph = CGRect(x: slot.midX - C.glyph / 2, y: slot.midY - C.glyph / 2, width: C.glyph, height: C.glyph)
         let textWidth = max(0, frame.width - 2 * C.padding)
         title = CGRect(x: frame.minX + C.padding, y: slot.maxY + C.padding, width: textWidth, height: C.titleHeight)

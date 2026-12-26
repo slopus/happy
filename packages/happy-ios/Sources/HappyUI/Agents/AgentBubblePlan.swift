@@ -12,7 +12,8 @@ extension ChatPlanner {
     /// first of a run and its face, as a member's do. What it says is drawn as an
     /// agent's message is, its Markdown, pictures, cards, proposals and Gen
     /// UI live, still revealed as it streams, each table a card of its own
-    /// between bubbles that scrolls across the whole screen, and at its foot the time and,
+    /// between bubbles that scrolls across the whole screen, its pictures,
+    /// recordings and files between them too, and at its foot the time and,
     /// where it ended its turn, how (`endsInBubbles`).
     static func agentBubble(_ item: ChatItem, key: Key, syntax: CodeSyntaxService, proposals: [String: ProposalShown], widgets: [String: WidgetShown]) -> ChatRowPlan {
         typealias M = MessageLayout.Metrics
@@ -71,29 +72,57 @@ extension ChatPlanner {
                            revealable: body.revealable, selection: body.selection?.lifting(shape), holdsReactions: layout.reactions != nil)
     }
 
-    /// A finished activity's card with Always use bubbles: a card of its
-    /// own where the agent's bubbles start (`AgentCardLayout`), raised as
-    /// they are, in none of them and with no time under it.
-    static func activityCard(_ item: ChatItem, key: Key, syntax: CodeSyntaxService) -> ChatRowPlan {
+    /// A finished activity's card, or an artifact's, with Always use
+    /// bubbles: a card of its own where the agent's bubbles start
+    /// (`AgentCardLayout`), raised as they are, in none of them and with no
+    /// time under it.
+    static func standingCard(_ item: ChatItem, key: Key, syntax: CodeSyntaxService) -> ChatRowPlan {
         let author = item.opensAgent ? key.author : nil
         let name = author.map { Self.authorName($0, color: Palette.agentName, in: key.environment) }
         let margins = MessageLayout.runMargins(continues: item.continues, endsRun: item.endsRun)
         let width = AgentCardLayout.cardWidth(width: key.width, maxContentWidth: key.maxContentWidth, faces: key.faces)
         var placed: AgentCardLayout?
         let body = Self.body(item, key: key, syntax: syntax, proposals: [:], inner: width, standsAlone: true) { parts in
-            let height = parts.reduce(0) { total, part in if case .page(let height) = part { total + height } else { total } }
+            let height = item.isArtifactCard ? ArtifactCardLayout.height(width: width)
+                : parts.reduce(0) { total, part in if case .page(let height) = part { total + height } else { total } }
             let layout = AgentCardLayout(width: key.width, maxContentWidth: key.maxContentWidth, faces: key.faces, name: name?.layout(width: width).size,
                                          height: height, showsFace: item.closesAgent, top: margins.top, bottom: margins.bottom)
             placed = layout
-            return layout.message
+            return item.isArtifactCard ? layout.artifactMessage : layout.message
         }
         guard let layout = placed else { return body }
-        var items: [ChatDrawItem] = [.box(ChatBox(frame: layout.card, fill: Palette.agentBubble, radius: MessageLayout.Metrics.messagingRadius, depth: Palette.bubbleDepth))]
+        // An artifact's card draws its own ground (`ChatMediaPlan.draw`).
+        var items: [ChatDrawItem] = item.isArtifactCard ? []
+            : [.box(ChatBox(frame: layout.card, fill: Palette.agentBubble, radius: MessageLayout.Metrics.messagingRadius, depth: Palette.bubbleDepth))]
         if let name, let frame = layout.name { items.append(.text(name.layout(for: frame), frame)) }
         items += body.items
         if let signature = key.signature, let face = layout.face { items.append(.face(signature, frame: face)) }
         return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: body.hits, accessibilityLabel: Self.signed(body.accessibilityLabel, by: author),
                            selection: body.selection)
+    }
+
+    /// What a call showed the person with Always use bubbles: its line in a
+    /// quiet bubble of its own, and its pictures, recordings and files under
+    /// it on the wallpaper, in none.
+    static func attachments(_ item: ChatItem, of tool: ChatItem.Tool, key: Key, syntax: CodeSyntaxService) -> ChatRowPlan {
+        var call = item
+        call.pieces = []
+        (call.continues, call.endsRun, call.closesAgent) = (false, true, false)
+        let line = quietBubble(call, key: key) { Self.tool(tool, id: item.id, key: $0) }
+        let shown = Self.body(item, key: key, syntax: syntax, proposals: [:]) {
+            AgentCardLayout.attachments(width: key.width, maxContentWidth: key.maxContentWidth, faces: key.faces, parts: $0)
+        }
+        let margins = (top: MessageLayout.runMargins(continues: false, endsRun: true).top, bottom: MessageLayout.runMargins(continues: false, endsRun: item.endsRun).bottom)
+        let layout = AgentCardLayout(width: key.width, maxContentWidth: key.maxContentWidth, faces: key.faces, height: shown.size.height, showsFace: item.closesAgent,
+                                     top: line.size.height + margins.top, bottom: margins.bottom)
+        let (dx, dy) = (layout.offset.x, layout.offset.y)
+        var items = line.items + shown.items.map { $0.moved(dx: dx, dy: dy) }
+        if let signature = key.signature, let face = layout.face { items.append(.face(signature, frame: face)) }
+        let hits = shown.hits.map { ChatHit(frame: $0.frame.offsetBy(dx: dx, dy: dy), action: $0.action, hold: $0.hold) } + line.hits
+        let spoken = [line.accessibilityLabel, shown.accessibilityLabel].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n")
+        // What it showed has no words to lift; a sticker lifts for its pack.
+        let selection = shown.selection.flatMap { $0.hasWords ? nil : $0.moved(dx: dx, dy: dy) }
+        return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: spoken, selection: selection)
     }
 
     /// The agent's work, whatever `plan` draws, in a bubble of its own
@@ -170,17 +199,18 @@ extension ChatPlanner.Key {
 
 extension ChatItem {
     /// Which of the agent's bubbles a row is in with Always use bubbles.
-    /// A sticker and a finished activity's card are in none, and so end the
+    /// A sticker, a card that stands alone and what a call showed are in none, and so end the
     /// run of bubbles before them, but they are the agent's: the face goes
     /// beside one where it is the last.
-    enum AgentBubble { case words, work, sticker, activity }
+    enum AgentBubble { case words, work, sticker, card, attachments }
 
     /// Its words, or a card that is the reply itself; its work; a sticker;
-    /// a finished activity's card; nil for anything else.
+    /// a card that stands alone; nil for anything else.
     var agentBubble: AgentBubble? {
         switch role {
         case .agent where isSticker, .tool where isSticker: .sticker
-        case .tool where isActivityCard: .activity
+        case .tool where standsAlone: .card
+        case .tool where showsAttachments: .attachments
         case .agent, .question, .failure, .unreadable: .words
         case .tool: isReplyCard ? .words : .work
         case .section, .thinking, .collaborator, .trace, .turnEnd: .work
@@ -192,12 +222,34 @@ extension ChatItem {
     /// The agent's words, or a card or sticker that is its reply: what can say when, and a bubble how its turn ended.
     var isAnswer: Bool {
         guard !pieces.isEmpty else { return false }
-        return role == .agent || (isReplyCard && !isActivityCard) || isSticker
+        return role == .agent || (isReplyCard && !standsAlone) || isSticker
     }
 
     /// Stickers and nothing else, drawn with no bubble and no call's line.
     var isSticker: Bool {
         !pieces.isEmpty && pieces.allSatisfy { if case .sticker = $0 { true } else { false } }
+    }
+
+    /// A finished activity's card or an artifact's: a card already, so it
+    /// has no bubble around it with Always use bubbles.
+    var standsAlone: Bool { isActivityCard || isArtifactCard }
+
+    /// A call that showed pictures, recordings or files, which stand under
+    /// its line in no bubble with Always use bubbles.
+    var showsAttachments: Bool {
+        guard case .tool = role, !pieces.isEmpty, !isSticker else { return false }
+        return pieces.allSatisfy { piece in
+            switch piece {
+            case .gallery, .tree, .file, .sticker: true
+            default: false
+            }
+        }
+    }
+
+    /// An artifact a call made or changed: its card and nothing else.
+    var isArtifactCard: Bool {
+        guard case .tool = role, pieces.count == 1, case .artifact = pieces[0] else { return false }
+        return true
     }
 
     /// The final card of an activity the agent finished: the server shows it

@@ -77,7 +77,8 @@ class SidebarLayoutTest {
         assertEquals("bot:a1", SidebarItem.read("bot:a1"))
         assertEquals("nav:pipelines", SidebarItem.read("nav:pipelines"))
         assertNull(SidebarItem.read("nav:settings"))
-        assertNull(SidebarItem.read("folder:x"))
+        assertNull(SidebarItem.read("shelf:x"))
+        assertEquals("folder:x1", SidebarItem.read("folder:x1"))
         assertNull(SidebarItem.read("task:"))
         assertNull(SidebarItem.read(":x"))
     }

@@ -195,7 +195,7 @@ public struct AgentReplyLayout: Equatable, Sendable {
                 let tree = MediaTreeLayout(width: content, root: boxes)
                 placed.append(.tree(tree, origin: CGPoint(x: x, y: y)))
                 y += tree.size.height
-            case .card:
+            case .card, .file:
                 placed.append(.card(CGRect(x: x, y: y, width: content, height: ResultCardLayout.height)))
                 y += ResultCardLayout.height
             case .artifactCard:
@@ -266,14 +266,17 @@ extension AgentReplyLayout {
     /// ends the message. A quoted table stays in its quote, and a message
     /// with no table is laid out as it is everywhere else. `name`, an
     /// automation's, is over the first bubble's words, alone there over a
-    /// table that opens the message.
+    /// table that opens the message. What the message holds to look at (its
+    /// pictures, recordings and files) parts the bubble the same way, on the
+    /// wallpaper itself, as wide as the widest bubble.
     public init(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, faces: Bool, name: CGSize? = nil, tables parts: [MessageLayout.Part],
                 reactions: [BubbleReactionsLayout.Label] = [], time: CGSize, ended: CGSize? = nil, showsFace: Bool, top: CGFloat, bottom: CGFloat) {
         typealias M = MessageLayout.Metrics
-        /// A bubble's parts, each with the message's part it is of; or a table.
+        /// A bubble's parts, each with the message's part it is of; a table; or an attachment.
         enum Piece {
             case words([(part: Int, content: MessageLayout.Part)])
             case table(part: Int, MarkdownLayout.Table)
+            case attachment(part: Int, MessageLayout.Part)
         }
         var pieces: [Piece] = []
         func add(_ part: Int, _ content: MessageLayout.Part) {
@@ -282,7 +285,12 @@ extension AgentReplyLayout {
         var parted = false
         for (index, part) in parts.enumerated() {
             guard case .markdown(let blocks) = part else {
-                add(index, part)
+                switch part {
+                case .media, .tree, .file:
+                    pieces.append(.attachment(part: index, part))
+                    parted = true
+                default: add(index, part)
+                }
                 continue
             }
             var run: [MarkdownLayout.Block] = []
@@ -302,8 +310,9 @@ extension AgentReplyLayout {
             self.init(width: width, maxContentWidth: maxContentWidth, faces: faces, name: name, parts: parts, reactions: reactions, time: time, ended: ended, showsFace: showsFace, top: top, bottom: bottom)
             return
         }
-        if case .table? = pieces.first, name != nil { pieces.insert(.words([]), at: 0) }
-        if case .table? = pieces.last, time.height > 0 || ended != nil || !reactions.isEmpty { pieces.append(.words([])) }
+        func isWords(_ piece: Piece?) -> Bool { if case .words? = piece { true } else { false } }
+        if !isWords(pieces.first), name != nil { pieces.insert(.words([]), at: 0) }
+        if !isWords(pieces.last), time.height > 0 || ended != nil || !reactions.isEmpty { pieces.append(.words([])) }
         let column = ChatColumn(rowWidth: width, maxContentWidth: maxContentWidth)
         let left = column.x + (faces ? M.faceInset + M.face + M.faceGap : M.plainEdge)
         // A part's blocks, in the message's order, wherever each landed.
@@ -320,6 +329,10 @@ extension AgentReplyLayout {
                 let card = MarkdownLayout.tableCard(table, left: left, y: y, width: max(0, width), far: M.faceInset)
                 markdown[part, default: []].append(.table(card))
                 y += card.card?.height ?? card.frame.height
+            case .attachment(let part, let content):
+                let shown = AgentCardLayout.attachments(width: width, maxContentWidth: maxContentWidth, faces: faces, parts: [content])
+                placed[part] = shown.parts[0].moved(dx: left - MessageLayout.Metrics.marginH, dy: y)
+                y += shown.size.height
             case .words(let content):
                 let last = index == pieces.count - 1
                 let bubble = AgentReplyLayout(width: width, maxContentWidth: maxContentWidth, faces: faces, name: index == 0 ? name : nil, parts: content.map(\.content),
@@ -354,7 +367,8 @@ extension AgentReplyLayout {
 }
 
 /// A card of the agent's on the wallpaper, in no bubble (Always use
-/// bubbles): a finished activity's. It starts where the agent's bubbles do
+/// bubbles): a finished activity's, an artifact's, or what a call showed,
+/// its pictures, recordings and files. It starts where the agent's bubbles do
 /// and is as wide as the widest of them. `name`, an automation's, is over it
 /// where it opens the run.
 public struct AgentCardLayout: Equatable, Sendable {
@@ -387,6 +401,20 @@ public struct AgentCardLayout: Equatable, Sendable {
     /// Its card as an agent message's part, for what draws those.
     public var message: MessageLayout {
         MessageLayout(size: size, parts: [.page(card)], bubble: nil, text: nil, pictures: [], status: nil)
+    }
+
+    /// What a message or a call holds to look at, one under another at
+    /// `cardWidth`, planned as a row of its own whose left margin is
+    /// `MessageLayout.Metrics.marginH`: `offset` moves it to the card.
+    public static func attachments(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, faces: Bool, parts: [MessageLayout.Part]) -> MessageLayout {
+        MessageLayout.agent(width: cardWidth(width: width, maxContentWidth: maxContentWidth, faces: faces) + 2 * MessageLayout.Metrics.marginH, parts: parts, top: 0, bottom: 0)
+    }
+
+    public var offset: CGPoint { CGPoint(x: card.minX - MessageLayout.Metrics.marginH, y: card.minY) }
+
+    /// The same where the card is an artifact's (`ArtifactCardLayout`).
+    public var artifactMessage: MessageLayout {
+        MessageLayout(size: size, parts: [.card(card)], bubble: nil, text: nil, pictures: [], status: nil)
     }
 }
 

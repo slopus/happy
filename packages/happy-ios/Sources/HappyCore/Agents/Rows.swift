@@ -250,18 +250,25 @@ public struct Row: Equatable, Sendable, Identifiable {
     public var arranged: Arranged?
     public struct Arranged: Equatable, Sendable {
         /// The item it stands for (`bot:<id>` …); nil for a widget's own
-        /// row: its tiles, or its empty place.
+        /// row: its tiles, or its empty place (a folder's too).
         public var item: String?
-        /// The widget it is pinned in; nil in the recents.
+        /// The widget it is pinned in; nil in the recents or a folder.
         public var widgetId: String?
         /// The server placed it there; false for one drawn on top of the
         /// recents until the server does.
         public var placed: Bool
-        public init(item: String?, widgetId: String?, placed: Bool) {
+        /// The folder it stands in, under the folder's row; nil elsewhere.
+        public var folderId: String?
+        public init(item: String?, widgetId: String?, placed: Bool, folderId: String? = nil) {
             self.item = item
             self.widgetId = widgetId
             self.placed = placed
+            self.folderId = folderId
         }
+
+        /// Where it stands, as a carry names it: its folder's item, its
+        /// widget, or nil for the recents.
+        public var place: String? { folderId.map { "folder:\($0)" } ?? widgetId }
     }
     /// An icons widget's items, as the tiles of its one row (`Kind.tiles`);
     /// a split's two halves (`Kind.split`).

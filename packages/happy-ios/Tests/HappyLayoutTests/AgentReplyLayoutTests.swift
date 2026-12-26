@@ -85,6 +85,12 @@ final class AgentReplyLayoutTests: XCTestCase {
         XCTAssertNil(plain.name)
         XCTAssertEqual(plain.size, CGSize(width: 390, height: 208))
         XCTAssertEqual(plain.message.parts, [.page(plain.card)])
+        XCTAssertEqual(plain.artifactMessage.parts, [.card(plain.card)])
+        XCTAssertEqual(plain.artifactMessage.size, plain.size)
+        let framed = ArtifactCardLayout(frame: plain.card), flush = ArtifactCardLayout(frame: plain.card, bordered: false)
+        assertRect(flush.slot, CGRect(x: 20, y: 4, width: 358, height: framed.slot.maxY - 4))
+        XCTAssertEqual(flush.title, framed.title)
+        XCTAssertEqual(flush.detail, framed.detail)
         let faced = AgentCardLayout(width: 390, faces: true, name: CGSize(width: 60, height: 18), height: 200, showsFace: true, top: 4, bottom: 4)
         assertRect(faced.name, CGRect(x: 59, y: 4, width: 60, height: 18))
         assertRect(faced.card, CGRect(x: 48, y: 26, width: 330, height: 200))
@@ -92,6 +98,25 @@ final class AgentReplyLayoutTests: XCTestCase {
         XCTAssertEqual(faced.size.height, 230)
         let wide = AgentCardLayout(width: 1200, maxContentWidth: 800, faces: false, height: 200, showsFace: false, top: 4, bottom: 4)
         assertRect(wide.card, CGRect(x: 220, y: 4, width: 480, height: 200))
+    }
+
+    /// Pictures and files stand between the bubbles, as wide as the widest
+    /// may be, the foot alone in a bubble under one that ends the message.
+    func testAttachmentsPartTheBubble() throws {
+        let words = MessageLayout.Part.markdown([.text(fixed(100, 24))])
+        let layout = AgentReplyLayout(width: 390, faces: false, tables: [words, .file, words, .file], time: CGSize(width: 50, height: 14), showsFace: false, top: 4, bottom: 4)
+        XCTAssertEqual(layout.bubbles.count, 3)
+        guard case .card(let first) = layout.parts[1], case .card(let last) = layout.parts[3] else { return XCTFail("no cards") }
+        for file in [first, last] {
+            XCTAssertEqual(file.minX, 20)
+            XCTAssertEqual(file.width, 358)
+            XCTAssertEqual(file.height, ResultCardLayout.height)
+        }
+        XCTAssertEqual(first.minY, layout.bubbles[0].frame.maxY + 8)
+        XCTAssertEqual(layout.bubbles[1].frame.minY, first.maxY + 8)
+        XCTAssertEqual(last.minY, layout.bubbles[1].frame.maxY + 8)
+        XCTAssertEqual(layout.bubbles[2].frame.minY, last.maxY + 8)
+        XCTAssertTrue(layout.bubbles[2].frame.contains(layout.time))
     }
 
     /// How the turn ended sits at the foot's start on the time's line, and

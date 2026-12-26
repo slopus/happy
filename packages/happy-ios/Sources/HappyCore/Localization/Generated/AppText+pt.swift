@@ -6750,4 +6750,13 @@ extension PortugueseText {
     public func native_serverProjects_owner(name: String) -> String {
         "Proprietário: \(name)"
     }
+    public var native_sidebarArrangement_addToFolder: String { "Adicionar à pasta" }
+    public var native_sidebarArrangement_moveToFolder: String { "Mover para pasta" }
+    public var native_sidebarArrangement_newFolder: String { "Nova pasta" }
+    public var native_sidebarArrangement_renameFolder: String { "Renomear pasta" }
+    public var native_sidebarArrangement_ungroup: String { "Desagrupar" }
+    public var native_sidebarArrangement_removeFromFolder: String { "Remover da pasta" }
+    public var native_sidebarArrangementRows_emptyFolder: String { "Pasta vazia" }
+    public var native_sidebarArrangementStore_notAList: String { "Pastas e abas divididas só podem ser fixadas em uma lista, não como ícones." }
+    public var native_sidebarArrangement_shareFolder: String { "Compartilhar…" }
 }

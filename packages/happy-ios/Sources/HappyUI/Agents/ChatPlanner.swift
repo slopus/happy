@@ -327,13 +327,14 @@ actor ChatPlanner {
             // A direct Gen UI, or an artifact's card, is the reply itself: no
             // call's line over it. The call stays a step of the turn's trace.
             if item.isReplyCard {
-                if key.bubbles, item.isActivityCard { return Self.activityCard(item, key: key, syntax: syntax) }
+                if key.bubbles, item.standsAlone { return Self.standingCard(item, key: key, syntax: syntax) }
                 if key.bubbles { return Self.agentBubble(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets) }
                 if let author = key.author, item.opensAgent {
                     return Self.signedReply(item, by: author, key: key, syntax: syntax, proposals: proposals, widgets: widgets)
                 }
                 return Self.body(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets) { MessageLayout.agent(width: width, maxContentWidth: key.maxContentWidth, parts: $0) }
             }
+            if key.bubbles, item.showsAttachments { return Self.attachments(item, of: tool, key: key, syntax: syntax) }
             return quietBubble(item, key: key) { Self.toolResult(tool, item: item, key: $0, syntax: syntax, proposals: proposals, widgets: widgets) }
         case .turnEnd(let ended): return quietBubble(item, key: key) { Self.turnEnd(ended, id: item.id, key: $0) }
         case .trace(let trace): return quietBubble(item, key: key, foot: TraceLayout.Metrics.top) { Self.trace(trace, id: item.id, key: $0) }
@@ -818,6 +819,8 @@ actor ChatPlanner {
     static func body(_ item: ChatItem, key: Key, syntax: CodeSyntaxService, proposals: [String: ProposalShown], widgets: [String: WidgetShown] = [:], revealable: Bool = false,
                      inner: CGFloat? = nil, displayOnly: Bool = false, standsAlone: Bool = false, layout: ([MessageLayout.Part]) -> MessageLayout) -> ChatRowPlan {
         let environment = key.environment
+        // Always use bubbles: what an agent's message holds stands outside them; in a channel (`displayOnly`), in its one bubble.
+        let attached = key.bubbles && !displayOnly
         let text = HappyReferences.plain(item.text, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view)
         var parts: [MessageLayout.Part] = []
         enum Draft {
@@ -872,8 +875,8 @@ actor ChatPlanner {
                 drafts.append(.tree(planned))
                 parts.append(.tree(planned.boxes))
             case .file(let media):
-                drafts.append(.card(ChatMediaPlan.card(file: media)))
-                parts.append(.card)
+                drafts.append(.card(ChatMediaPlan.card(file: media, standsAlone: attached)))
+                parts.append(.file)
             case .artifact(let artifact):
                 // An artifact is never drawn in the conversation, whatever its
                 // `display`: its card, with its picture when it has one,
@@ -969,7 +972,7 @@ actor ChatPlanner {
                 for (index, frame) in tree.items.sorted(by: { $0.key < $1.key }) where planned.media.indices.contains(index) {
                     let one = planned.media[index]
                     let placed = frame.offsetBy(dx: origin.x, dy: origin.y)
-                    if one.isVisual { media(one, placed) } else { card(ChatMediaPlan.card(file: one), placed) }
+                    if one.isVisual { media(one, placed) } else { card(ChatMediaPlan.card(file: one, standsAlone: attached), placed) }
                 }
                 for (id, frame) in tree.texts.sorted(by: { $0.key < $1.key }) {
                     guard let text = planned.texts[id] else { continue }
@@ -979,7 +982,7 @@ actor ChatPlanner {
             case (.card(let frame), .card(let drafted)):
                 card(drafted, frame)
             case (.card(let frame), .artifactCard(let drafted)):
-                let drawn = ChatMediaPlan.draw(drafted, in: frame, environment: environment)
+                let drawn = ChatMediaPlan.draw(drafted, in: frame, standsAlone: standsAlone, environment: environment)
                 items += drawn.items
                 hits.insert(drawn.hit, at: 0)
             case (.page(let frame), .genUIMessage(let embed)):

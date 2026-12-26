@@ -4560,5 +4560,14 @@
   "native.messaging.nameWithAI": "${name}(AI 사용)",
   "native.serverProjects.untitled": "프로젝트",
   "native.serverProjects.empty": "아직 아무것도 없습니다.",
-  "native.serverProjects.owner": "소유자: ${name}"
+  "native.serverProjects.owner": "소유자: ${name}",
+  "native.sidebarArrangement.addToFolder": "폴더에 추가",
+  "native.sidebarArrangement.moveToFolder": "폴더로 이동",
+  "native.sidebarArrangement.newFolder": "새 폴더",
+  "native.sidebarArrangement.renameFolder": "폴더 이름 변경",
+  "native.sidebarArrangement.ungroup": "그룹 해제",
+  "native.sidebarArrangement.removeFromFolder": "폴더에서 제거",
+  "native.sidebarArrangementRows.emptyFolder": "빈 폴더",
+  "native.sidebarArrangementStore.notAList": "폴더와 분할 탭은 아이콘이 아닌 목록에만 고정할 수 있습니다.",
+  "native.sidebarArrangement.shareFolder": "공유…"
 }

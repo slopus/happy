@@ -6750,4 +6750,13 @@ extension CatalanText {
     public func native_serverProjects_owner(name: String) -> String {
         "Propietari: \(name)"
     }
+    public var native_sidebarArrangement_addToFolder: String { "Afegeix a la carpeta" }
+    public var native_sidebarArrangement_moveToFolder: String { "Mou a la carpeta" }
+    public var native_sidebarArrangement_newFolder: String { "Carpeta nova" }
+    public var native_sidebarArrangement_renameFolder: String { "Canvia el nom de la carpeta" }
+    public var native_sidebarArrangement_ungroup: String { "Desagrupa" }
+    public var native_sidebarArrangement_removeFromFolder: String { "Treu de la carpeta" }
+    public var native_sidebarArrangementRows_emptyFolder: String { "Carpeta buida" }
+    public var native_sidebarArrangementStore_notAList: String { "Les carpetes i les pestanyes dividides només es poden fixar en una llista, no com a icones." }
+    public var native_sidebarArrangement_shareFolder: String { "Comparteix…" }
 }

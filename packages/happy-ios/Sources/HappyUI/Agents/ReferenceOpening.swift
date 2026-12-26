@@ -23,6 +23,9 @@ extension UIViewController {
             case .reference(let named) where named.kind == .space:
                 present(SpaceViewController(session: session, id: named.id, preview: named.preview), animated: true)
                 return true
+            case .reference(let named) where named.kind == .folder:
+                FolderLinks.open(named.id, session: session, from: self)
+                return true
             case .reference(let named):
                 openReference(.init(kind: named.kind.rawValue, id: named.id, version: named.version, workspaceId: named.workspaceId), references: references, rows: rows, session: session)
                 return true

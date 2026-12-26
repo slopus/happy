@@ -827,7 +827,7 @@ final class SidebarList: UIView {
         guard hold == nil, carry == nil else { return false }
         if row.openSpace != nil, onArrange == nil { return !inactive(row) && spaceRemoval != nil }
         // In the new sidebar every entry swipes out of it, and nothing else.
-        if onArrange != nil { return onSwipe != nil && row.depth == 0 && row.arranged?.item != nil }
+        if onArrange != nil { return onSwipe != nil && (row.depth == 0 || row.arranged?.folderId != nil) && row.arranged?.item != nil }
         return onSwipe != nil && (row.targetKind == "task" || row.canArchive) && SidebarReorder.archivable(row)
     }
 
@@ -937,10 +937,10 @@ final class SidebarList: UIView {
     static let holdCarries = true
 
     /// Whether `row` is carried: a bot or task on a list that moves them; in
-    /// the new sidebar, any of its entries.
+    /// the new sidebar, any of its entries, an unfolded folder's items too.
     private func carries(_ row: Row) -> Bool {
         guard landing == nil else { return false }
-        if onArrange != nil { return row.depth == 0 && row.arranged?.item != nil }
+        if onArrange != nil { return (row.depth == 0 || row.arranged?.folderId != nil) && row.arranged?.item != nil }
         return onReorder != nil && SidebarReorder.movable(row)
     }
 
@@ -1056,7 +1056,7 @@ final class SidebarList: UIView {
         let unit: Range<Int>
         if onArrange != nil {
             var end = index + 1
-            while end < rows.count, rows[end].depth > 0 { end += 1 }
+            while end < rows.count, rows[end].depth > rows[index].depth { end += 1 }
             unit = index..<end
         } else {
             guard let family = SidebarReorder.family(rows, at: index)?.first(where: { $0.lowerBound == index }) else { return }
@@ -1160,20 +1160,22 @@ final class SidebarList: UIView {
         for entry in prepared.entries {
             let box = entry.box.offsetBy(dx: 0, dy: entry.top)
             let row = entry.row
-            if row.depth > 0, let last = shown.indices.last, case .row = shown[last].kind {
+            // An unfolded folder's items stand in a place of their own.
+            let stands = row.depth == 0 || row.arranged?.folderId != nil
+            if !stands, let last = shown.indices.last, case .row = shown[last].kind {
                 // What nests under a row is part of its span.
                 shown[last].box = shown[last].box.union(box)
                 continue
             }
-            // A place that would refuse it (a full avatars widget, or one
-            // for bots only) is not one it can land in.
-            guard row.depth == 0, let arranged = row.arranged, SidebarArrangementRows.admits(row, item: item) else { continue }
+            // A place that would refuse it (a full avatars widget, one for
+            // bots only, a folder for a folder) is not one it can land in.
+            guard stands, let arranged = row.arranged, SidebarArrangementRows.admits(row, item: item) else { continue }
             if row.kind == .tiles {
-                shown.append(.init(kind: .tiles(items: row.tiles.compactMap(\.arranged?.item), grid: row.avatars ? .avatars : .icons), place: arranged.widgetId, box: box))
+                shown.append(.init(kind: .tiles(items: row.tiles.compactMap(\.arranged?.item), grid: row.avatars ? .avatars : .icons), place: arranged.place, box: box))
             } else if let rowItem = arranged.item {
-                shown.append(.init(kind: .row(item: rowItem), place: arranged.widgetId, box: box))
+                shown.append(.init(kind: .row(item: rowItem), place: arranged.place, box: box))
             } else {
-                shown.append(.init(kind: .empty, place: arranged.widgetId, box: box))
+                shown.append(.init(kind: .empty, place: arranged.place, box: box))
             }
         }
         guard let drop = SidebarDropLayout.drop(center: center, item: item, shown: shown, scale: prepared.input.displayScale) else { return }

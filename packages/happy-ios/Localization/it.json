@@ -4717,5 +4717,14 @@
   "native.messaging.nameWithAI": "${name} (con IA)",
   "native.serverProjects.untitled": "Progetto",
   "native.serverProjects.empty": "Non c'è ancora niente qui.",
-  "native.serverProjects.owner": "Proprietario: ${name}"
+  "native.serverProjects.owner": "Proprietario: ${name}",
+  "native.sidebarArrangement.addToFolder": "Aggiungi a cartella",
+  "native.sidebarArrangement.moveToFolder": "Sposta in cartella",
+  "native.sidebarArrangement.newFolder": "Nuova cartella",
+  "native.sidebarArrangement.renameFolder": "Rinomina cartella",
+  "native.sidebarArrangement.ungroup": "Separa",
+  "native.sidebarArrangement.removeFromFolder": "Rimuovi dalla cartella",
+  "native.sidebarArrangementRows.emptyFolder": "Cartella vuota",
+  "native.sidebarArrangementStore.notAList": "Cartelle e schede divise si possono fissare solo in un elenco, non come icone.",
+  "native.sidebarArrangement.shareFolder": "Condividi…"
 }

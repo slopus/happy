@@ -536,6 +536,8 @@ sealed interface AgentHomeItem {
         /** It opens its card, and closes it; above the last, a hairline under each. */
         val first: Boolean,
         val last: Boolean,
+        /** It is one of an open tab folder's items, drawn a level in under it. */
+        val nested: Boolean = false,
     ) : AgentHomeItem {
         override val key get() = row.key
 
@@ -700,8 +702,8 @@ internal fun AgentHomeCardRow(
 ) {
     HomeCardRow(
         place = HomeCardPlace(item.first, item.last),
-        height = if ((item.row as? AgentFeedRow.Shared)?.new == true || (item.row as? AgentFeedRow.Conversation)?.forms != null) AgentHomeSpec.detailRowHeight() else AgentHomeSpec.rowHeight(),
-        dividerStart = titleStart(item.row),
+        height = if ((item.row as? AgentFeedRow.Shared)?.new == true || (item.row as? AgentFeedRow.TabFolder)?.new == true || (item.row as? AgentFeedRow.Conversation)?.forms != null) AgentHomeSpec.detailRowHeight() else AgentHomeSpec.rowHeight(),
+        dividerStart = titleStart(item.row) + if (item.nested) AgentHomeSpec.indent else 0.dp,
         modifier = modifier,
         tag = tag,
         selected = selected,
@@ -717,7 +719,8 @@ internal fun AgentHomeCardRow(
             LaunchedEffect(layout, layout.carried) { held = false }
             ActionMenu(held, layout.menuOf(item.row.key, held)) { held = false }
         }
-        when (val row = item.row) {
+        // An open folder's item stands a level in under it.
+        Box(if (item.nested) Modifier.fillMaxSize().padding(start = AgentHomeSpec.indent) else Modifier.fillMaxSize()) { when (val row = item.row) {
             is AgentFeedRow.Conversation -> ConversationRow(row, onOpen, onHold)
             is AgentFeedRow.Folder -> FolderRow(row)
             // In the layout a Space's entry leaves as any other does, from its hold.
@@ -782,8 +785,14 @@ internal fun AgentHomeCardRow(
                     onHold = layout?.let { { haptics.performHapticFeedback(HapticFeedbackType.LongPress); held = true } },
                 )
             }
+            is AgentFeedRow.TabFolder -> TabFolderRow(
+                row,
+                onToggle = { layout?.toggle(row.id) },
+                onHold = layout?.let { { haptics.performHapticFeedback(HapticFeedbackType.LongPress); held = true } },
+                dropTarget = layout?.dropInto == row.key,
+            )
             is AgentFeedRow.Section -> Unit
-        }
+        } }
     }
 }
 
@@ -807,11 +816,19 @@ class SharedRowActions(
 /** The shared rows' actions, given by home; none where it gives none (tests, fixtures). */
 val LocalSharedRowActions = staticCompositionLocalOf<SharedRowActions?> { null }
 
-/** A shared thing's mark: its own [icon], else a Space's layers on blue, an automaton's sparkles on purple. */
+/** What a shared thing is called where it has no title of its own. */
+internal fun sharedKindWord(item: com.slopus.happy.shares.ShareItem): Int = when (item) {
+    is com.slopus.happy.shares.ShareItem.Space -> R.string.spaces_space
+    is com.slopus.happy.shares.ShareItem.Automaton -> R.string.search_kind_automaton
+    is com.slopus.happy.shares.ShareItem.Folder -> R.string.share_kind_folder
+}
+
+/** A shared thing's mark: its own [icon], else a Space's layers on blue, an automaton's sparkles on purple, a folder's outline. */
 @Composable
 internal fun SharedMark(item: com.slopus.happy.shares.ShareItem, size: Dp = AgentHomeSpec.mark, icon: EntityIcon? = null) = if (icon != null) EntityIconMark(icon, size) else when (item) {
     is com.slopus.happy.shares.ShareItem.Space -> TileMark(Ionicon.LayersOutline, RowTile.Blue, size)
     is com.slopus.happy.shares.ShareItem.Automaton -> TileMark(Ionicon.SparklesOutline, RowTile.Purple, size)
+    is com.slopus.happy.shares.ShareItem.Folder -> TileMark(Ionicon.FolderOutline, RowTile.Gray, size)
 }
 
 /**
@@ -831,7 +848,7 @@ private fun SharedHomeRow(row: AgentFeedRow.Shared, actions: SharedRowActions?) 
     if (layout == null) LaunchedEffect(menu, row.key) { if (menu) actions?.onHeld?.invoke(row) }
     val layoutActions = if (layout != null) layout.menuOf(row.key, menu) else actions?.edit?.invoke(row).orEmpty()
     val holdable = share != null || link != null || layout?.keyOf(row.key) != null || layoutActions.isNotEmpty()
-    val title = row.title.ifBlank { stringResource(if (row.item is com.slopus.happy.shares.ShareItem.Space) R.string.spaces_space else R.string.search_kind_automaton) }
+    val title = row.title.ifBlank { stringResource(sharedKindWord(row.item)) }
     Box {
         Row(
             modifier = Modifier
@@ -983,6 +1000,7 @@ internal fun AgentFeedRow.panelKey(): String? = when (val row = this) {
     is AgentFeedRow.Shared -> when (row.item) {
         is com.slopus.happy.shares.ShareItem.Space -> MainPanelKey.space(row.item.id)
         is com.slopus.happy.shares.ShareItem.Automaton -> row.agentId?.let(MainPanelKey::conversation)
+        is com.slopus.happy.shares.ShareItem.Folder -> null
     }
     else -> null
 }
@@ -993,7 +1011,7 @@ private fun titleStart(row: AgentFeedRow): Dp {
         is AgentFeedRow.Conversation -> row.depth to AgentHomeSpec.hasMark(row.kind)
         is AgentFeedRow.Folder -> row.depth to (row.mark != null)
         AgentFeedRow.Artifacts, is AgentFeedRow.OpenSpace, AgentFeedRow.Plugins, AgentFeedRow.Pipelines, AgentFeedRow.Automations, AgentFeedRow.Widgets, AgentFeedRow.Handbook, AgentFeedRow.Memory, AgentFeedRow.Files, is AgentFeedRow.Widget, is AgentFeedRow.Feed, is AgentFeedRow.Inbox, is AgentFeedRow.Surface,
-        is AgentFeedRow.ServerProject, is AgentFeedRow.Artifact, AgentFeedRow.SpacesCatalog, is AgentFeedRow.AgentEntry, is AgentFeedRow.Channel, is AgentFeedRow.DirectMessage, is AgentFeedRow.Shared, is AgentFeedRow.Split -> 0 to true
+        is AgentFeedRow.ServerProject, is AgentFeedRow.Artifact, AgentFeedRow.SpacesCatalog, is AgentFeedRow.AgentEntry, is AgentFeedRow.Channel, is AgentFeedRow.DirectMessage, is AgentFeedRow.Shared, is AgentFeedRow.Split, is AgentFeedRow.TabFolder -> 0 to true
         is AgentFeedRow.Section -> return 0.dp
     }
     return AgentHomeSpec.markInset + AgentHomeSpec.indent * depth + if (marked) AgentHomeSpec.mark + AgentHomeSpec.markGap else 0.dp
@@ -1290,6 +1308,13 @@ fun AgentHomeList(
         }
         VoiceTouch.rows = reveal
         onDispose { if (VoiceTouch.rows === reveal) VoiceTouch.rows = null }
+    }
+    // A folder a link opened is shown where it stands, open, in this list: nothing is navigated to.
+    val revealing = layout?.state?.revealing
+    androidx.compose.runtime.LaunchedEffect(layout, revealing, items) {
+        val folderId = revealing ?: return@LaunchedEffect
+        val key = AgentFeedRow.TabFolder(folderId, "").key
+        if (revealItem(state, items, glides = !reduceMotion) { it.key == key }) layout?.store?.revealed()
     }
     val list = @Composable { listModifier: Modifier ->
         LazyColumn(

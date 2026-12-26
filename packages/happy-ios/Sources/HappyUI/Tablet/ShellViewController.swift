@@ -330,6 +330,14 @@ public final class ShellViewController: UIViewController {
         return split.displayMode != .secondaryOnly
     }
 
+    /// Home's sidebar in view: beside the main panel, or on a phone home
+    /// made the root again, whatever was pushed over it going.
+    func revealHome() {
+        if isExpanded { return setSidebarHidden(false) }
+        guard let home = agentHome else { return }
+        if let drawer = PhoneDrawer.of(phone) { drawer.showHome() } else { setStack([home], animated: true) }
+    }
+
     /// Hides or shows the sidebar, as its button and ⌃⌘S do.
     func setSidebarHidden(_ hidden: Bool) {
         guard isExpanded, let split else { return }

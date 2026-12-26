@@ -4562,5 +4562,14 @@
   "native.messaging.nameWithAI": "${name}（使用 AI）",
   "native.serverProjects.untitled": "專案",
   "native.serverProjects.empty": "這裡還沒有內容。",
-  "native.serverProjects.owner": "擁有者：${name}"
+  "native.serverProjects.owner": "擁有者：${name}",
+  "native.sidebarArrangement.addToFolder": "加入資料夾",
+  "native.sidebarArrangement.moveToFolder": "移到資料夾",
+  "native.sidebarArrangement.newFolder": "新增資料夾",
+  "native.sidebarArrangement.renameFolder": "重新命名資料夾",
+  "native.sidebarArrangement.ungroup": "取消群組",
+  "native.sidebarArrangement.removeFromFolder": "從資料夾移除",
+  "native.sidebarArrangementRows.emptyFolder": "空資料夾",
+  "native.sidebarArrangementStore.notAList": "資料夾和分割分頁只能釘選在清單中，不能以圖示釘選。",
+  "native.sidebarArrangement.shareFolder": "共享…"
 }

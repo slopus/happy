@@ -10022,5 +10022,41 @@
   },
   "native.serverProjects.untitled": "Project",
   "native.serverProjects.empty": "Nothing here yet.",
-  "native.serverProjects.owner": "Owned by ${name}"
+  "native.serverProjects.owner": "Owned by ${name}",
+  "native.sidebarArrangement.addToFolder": {
+    "t": "Add to folder",
+    "note": "Menu item on a sidebar row: opens a list of the space's folders (and New folder) to put the item in."
+  },
+  "native.sidebarArrangement.moveToFolder": {
+    "t": "Move to folder",
+    "note": "Menu item on a sidebar row inside a folder: opens a list of the space's other folders (and New folder) to move it to."
+  },
+  "native.sidebarArrangement.newFolder": {
+    "t": "New folder",
+    "note": "Menu item and dialog title: make a folder in the sidebar that groups tabs (conversations, pages) under one name."
+  },
+  "native.sidebarArrangement.renameFolder": {
+    "t": "Rename folder",
+    "note": "Menu item and dialog title on a sidebar folder."
+  },
+  "native.sidebarArrangement.ungroup": {
+    "t": "Ungroup",
+    "note": "Menu item on a sidebar folder: the folder goes, for everyone who has it, and its tabs stand on their own where it stood. Nothing is deleted."
+  },
+  "native.sidebarArrangement.removeFromFolder": {
+    "t": "Remove from folder",
+    "note": "Menu item on a sidebar row inside a folder: it leaves the folder (for everyone who has the folder) and stands right after it."
+  },
+  "native.sidebarArrangementRows.emptyFolder": {
+    "t": "Empty folder",
+    "note": "Muted placeholder row under an open sidebar folder that holds nothing yet; a tab can be dragged onto it."
+  },
+  "native.sidebarArrangementStore.notAList": {
+    "t": "Folders and split tabs can only be pinned in a list, not as icons.",
+    "note": "Error said for a moment when the server refuses to pin a folder or split tabs among the sidebar's pinned icons."
+  },
+  "native.sidebarArrangement.shareFolder": {
+    "t": "Share…",
+    "note": "Menu item on a sidebar folder: opens a list of people on the server to share the folder with (with an optional message). It then stands in their sidebar too, marked new."
+  }
 }

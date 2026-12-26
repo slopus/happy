@@ -32,9 +32,10 @@ public enum SidebarPlacedItems {
         item.firstIndex(of: ":").map { String(item[item.index(after: $0)...]) } ?? ""
     }
 
-    /// Every item `space` places, splits' halves included.
-    public static func placed(_ space: SidebarArrangement.Space) -> [String] {
-        space.widgets.flatMap(\.items) + space.recents + space.splits.flatMap(\.items)
+    /// Every item `space` places, splits' halves included, and what the
+    /// folders standing there (`folders`) hold.
+    public static func placed(_ space: SidebarArrangement.Space, folders: [SidebarArrangement.Folder] = []) -> [String] {
+        space.widgets.flatMap(\.items) + space.recents + space.splits.flatMap(\.items) + folders.flatMap(\.items)
     }
 
     static func row(_ item: String, _ thing: Thing) -> Row {
@@ -67,10 +68,11 @@ public enum SidebarPlacedItems {
     /// from `things`, or from what home already holds (a subtask's row
     /// nested under its task, the Spaces catalog where Spaces are served).
     /// They go before the projects, so the layout can place them.
-    public static func adding(_ rows: [Row], space: SidebarArrangement.Space, things: [String: Thing], servesSpaces: Bool) -> [Row] {
+    public static func adding(_ rows: [Row], space: SidebarArrangement.Space, things: [String: Thing], servesSpaces: Bool,
+                              folders: [SidebarArrangement.Folder] = []) -> [Row] {
         let drawn = Set(rows.compactMap(SidebarArrangementRows.item))
         var added: [Row] = []
-        for item in placed(space) where !drawn.contains(item) && !added.contains(where: { SidebarArrangementRows.item($0) == item }) {
+        for item in placed(space, folders: folders) where !drawn.contains(item) && !added.contains(where: { SidebarArrangementRows.item($0) == item }) {
             if item == "nav:spaces" {
                 if servesSpaces { added.append(PlaceRows.spaces()) }
             } else if let thing = things[item] {
@@ -87,10 +89,11 @@ public enum SidebarPlacedItems {
     }
 
     /// The placed items `adding` can't draw from `rows` and `things`: what to read.
-    public static func missing(_ rows: [Row], space: SidebarArrangement.Space, things: [String: Thing]) -> [String] {
+    public static func missing(_ rows: [Row], space: SidebarArrangement.Space, things: [String: Thing],
+                               folders: [SidebarArrangement.Folder] = []) -> [String] {
         let drawn = Set(rows.compactMap(SidebarArrangementRows.item))
         let nested = Set(rows.filter { $0.depth > 0 }.compactMap(\.agentId))
-        return placed(space).filter { item in
+        return placed(space, folders: folders).filter { item in
             looked(item) && !drawn.contains(item) && things[item] == nil && !(item.hasPrefix("agent:") && nested.contains(id(item)))
         }
     }

@@ -4726,5 +4726,14 @@
   "native.messaging.nameWithAI": "${name} (com IA)",
   "native.serverProjects.untitled": "Projeto",
   "native.serverProjects.empty": "Ainda não há nada aqui.",
-  "native.serverProjects.owner": "Proprietário: ${name}"
+  "native.serverProjects.owner": "Proprietário: ${name}",
+  "native.sidebarArrangement.addToFolder": "Adicionar à pasta",
+  "native.sidebarArrangement.moveToFolder": "Mover para pasta",
+  "native.sidebarArrangement.newFolder": "Nova pasta",
+  "native.sidebarArrangement.renameFolder": "Renomear pasta",
+  "native.sidebarArrangement.ungroup": "Desagrupar",
+  "native.sidebarArrangement.removeFromFolder": "Remover da pasta",
+  "native.sidebarArrangementRows.emptyFolder": "Pasta vazia",
+  "native.sidebarArrangementStore.notAList": "Pastas e abas divididas só podem ser fixadas em uma lista, não como ícones.",
+  "native.sidebarArrangement.shareFolder": "Compartilhar…"
 }
