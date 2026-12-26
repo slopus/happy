@@ -1,0 +1,2267 @@
+{
+  "policies": [
+    {
+      "id": "default-agent",
+      "category": "agent",
+      "document": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "types": [
+              "task"
+            ],
+            "actions": [
+              "*"
+            ]
+          },
+          {
+            "owner": [
+              "self",
+              "none"
+            ],
+            "teams": [
+              "members"
+            ],
+            "types": [
+              "bot"
+            ],
+            "actions": [
+              "*"
+            ]
+          }
+        ]
+      },
+      "targets": {
+        "all": true,
+        "kind": "agent"
+      },
+      "scope": "access",
+      "mode": "allow",
+      "format": "rules",
+      "description": "Default: everyone reads and writes every task, and works with their own bots and the server's shared ones.",
+      "code": null,
+      "rules": {
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "types": [
+              "task"
+            ],
+            "actions": [
+              "*"
+            ]
+          },
+          {
+            "owner": [
+              "self",
+              "none"
+            ],
+            "teams": [
+              "members"
+            ],
+            "types": [
+              "bot"
+            ],
+            "actions": [
+              "*"
+            ]
+          }
+        ]
+      },
+      "enabled": true,
+      "version": "01a2b419-1db6-7036-ac78-4bafd438983b",
+      "createdBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "createdAt": 1798317874602,
+      "updatedAt": 1798317874602
+    },
+    {
+      "id": "default-bot-shared",
+      "category": "agent",
+      "document": {
+        "mode": "deny",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "not": [
+              {
+                "actors": "chief_of_staff"
+              }
+            ],
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "create_shared"
+            ],
+            "message": "Create shared bots in your own Chief of Staff conversation."
+          }
+        ]
+      },
+      "targets": {
+        "all": true,
+        "kind": "agent"
+      },
+      "scope": "access",
+      "mode": "deny",
+      "format": "rules",
+      "description": "Default: shared bots are created only in a member's own Chief of Staff conversation.",
+      "code": null,
+      "rules": {
+        "rules": [
+          {
+            "not": [
+              {
+                "actors": "chief_of_staff"
+              }
+            ],
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "create_shared"
+            ],
+            "message": "Create shared bots in your own Chief of Staff conversation."
+          }
+        ]
+      },
+      "enabled": true,
+      "version": "01a2b419-1db6-7036-ac78-4bc3312c26fc",
+      "createdBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "createdAt": 1798317874602,
+      "updatedAt": 1798317874602
+    },
+    {
+      "id": "default-channel",
+      "category": "channel",
+      "document": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "*"
+            ]
+          }
+        ]
+      },
+      "targets": {
+        "all": true,
+        "kind": "channel"
+      },
+      "scope": "access",
+      "mode": "allow",
+      "format": "rules",
+      "description": "Default: everyone makes channels and direct messages, joins, leaves and posts, and manages every channel: adds people, takes them out and deletes others' messages.",
+      "code": null,
+      "rules": {
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "*"
+            ]
+          }
+        ]
+      },
+      "enabled": true,
+      "version": "01a2b419-1db6-7036-ac78-4bbea70a5dc4",
+      "createdBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "createdAt": 1798317874602,
+      "updatedAt": 1798317874602
+    },
+    {
+      "id": "default-compute",
+      "category": "compute",
+      "document": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "*"
+            ]
+          }
+        ]
+      },
+      "targets": {
+        "all": true,
+        "kind": "compute"
+      },
+      "scope": "access",
+      "mode": "allow",
+      "format": "rules",
+      "description": "Default: everyone sees and uses every computer.",
+      "code": null,
+      "rules": {
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "*"
+            ]
+          }
+        ]
+      },
+      "enabled": true,
+      "version": "01a2b419-1db6-7036-ac78-4ba9e657c717",
+      "createdBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "createdAt": 1798317874602,
+      "updatedAt": 1798317874602
+    },
+    {
+      "id": "default-handbook",
+      "category": "handbook",
+      "document": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "edit",
+              "organize"
+            ]
+          },
+          {
+            "teams": [
+              "members"
+            ],
+            "actors": "people",
+            "actions": [
+              "apply",
+              "security"
+            ]
+          }
+        ]
+      },
+      "targets": {
+        "all": true,
+        "kind": "handbook"
+      },
+      "scope": "access",
+      "mode": "allow",
+      "format": "rules",
+      "description": "Default: everyone and their agents edit and organize the handbook; everyone applies it and changes its security pages in person.",
+      "code": null,
+      "rules": {
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "edit",
+              "organize"
+            ]
+          },
+          {
+            "teams": [
+              "members"
+            ],
+            "actors": "people",
+            "actions": [
+              "apply",
+              "security"
+            ]
+          }
+        ]
+      },
+      "enabled": true,
+      "version": "01a2b419-1db6-7036-ac78-4bbd9b8eb1ee",
+      "createdBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "createdAt": 1798317874602,
+      "updatedAt": 1798317874602
+    },
+    {
+      "id": "default-memory",
+      "category": "memory",
+      "document": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "*"
+            ]
+          }
+        ]
+      },
+      "targets": {
+        "all": true,
+        "kind": "memory"
+      },
+      "scope": "access",
+      "mode": "allow",
+      "format": "rules",
+      "description": "Default: everyone sees and changes everything in the server's memory.",
+      "code": null,
+      "rules": {
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "*"
+            ]
+          }
+        ]
+      },
+      "enabled": true,
+      "version": "01a2b419-1db6-7036-ac78-4bae4d0910f5",
+      "createdBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "createdAt": 1798317874602,
+      "updatedAt": 1798317874602
+    },
+    {
+      "id": "default-notification",
+      "category": "notification",
+      "document": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "*"
+            ]
+          }
+        ]
+      },
+      "targets": {
+        "all": true,
+        "kind": "notification"
+      },
+      "scope": "access",
+      "mode": "allow",
+      "format": "rules",
+      "description": "Default: everyone's agents email them and send them push notifications.",
+      "code": null,
+      "rules": {
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "*"
+            ]
+          }
+        ]
+      },
+      "enabled": true,
+      "version": "01a2b419-1db6-7036-ac78-4bbc34ed7edb",
+      "createdBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "createdAt": 1798317874602,
+      "updatedAt": 1798317874602
+    },
+    {
+      "id": "default-oidc",
+      "category": "oidc",
+      "document": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "not": [
+              {
+                "actors": "automata"
+              }
+            ],
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "*"
+            ]
+          }
+        ]
+      },
+      "targets": {
+        "all": true,
+        "kind": "oidc"
+      },
+      "scope": "access",
+      "mode": "allow",
+      "format": "rules",
+      "description": "Default: everyone's agents get OIDC tokens, for any audience and subject.",
+      "code": null,
+      "rules": {
+        "rules": [
+          {
+            "not": [
+              {
+                "actors": "automata"
+              }
+            ],
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "*"
+            ]
+          }
+        ]
+      },
+      "enabled": true,
+      "version": "01a2b419-1db6-7036-ac78-4bba1a66e8fc",
+      "createdBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "createdAt": 1798317874602,
+      "updatedAt": 1798317874602
+    },
+    {
+      "id": "default-oidc-automata",
+      "category": "oidc",
+      "document": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actors": "automata",
+            "actions": [
+              "*"
+            ]
+          }
+        ]
+      },
+      "targets": {
+        "all": true,
+        "kind": "oidc"
+      },
+      "scope": "access",
+      "mode": "allow",
+      "format": "rules",
+      "description": "Default: every automaton's agents get OIDC tokens as the automaton itself, for any audience, with subjects naming no member.",
+      "code": null,
+      "rules": {
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actors": "automata",
+            "actions": [
+              "*"
+            ]
+          }
+        ]
+      },
+      "enabled": true,
+      "version": "01a2b419-1db6-7036-ac78-4bbbe2b80dd0",
+      "createdBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "createdAt": 1798317874602,
+      "updatedAt": 1798317874602
+    },
+    {
+      "id": "default-personal-mac-sandbox",
+      "category": "compute",
+      "document": {
+        "mode": "deny",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "os": [
+              "macos"
+            ],
+            "teams": [
+              "members",
+              "shared_bots"
+            ],
+            "actions": [
+              "sandbox"
+            ],
+            "personal": true,
+            "readPaths": [
+              "~/.ssh",
+              "~/.aws",
+              "~/.azure",
+              "~/.gnupg",
+              "~/.kube",
+              "~/.docker",
+              "~/.netrc",
+              "~/.git-credentials",
+              "~/.npmrc",
+              "~/.pypirc",
+              "~/.env",
+              "~/.config/gh",
+              "~/.config/gcloud",
+              "~/.config/glab-cli",
+              "~/.config/op",
+              "~/.config/1Password",
+              "~/.password-store",
+              "~/.claude",
+              "~/.codex",
+              "~/.bash_history",
+              "~/.zsh_history",
+              "~/.python_history",
+              "~/.psql_history",
+              "~/.node_repl_history",
+              "~/Library/Keychains",
+              "~/Library/Cookies",
+              "~/Library/Group Containers/2BUA8C4S2C.com.1password",
+              "~/Library/Application Support/Google/Chrome",
+              "~/Library/Application Support/Firefox",
+              "~/Library/Safari",
+              "~/Library/Messages",
+              "~/Library/Mail"
+            ],
+            "writePaths": [
+              "~/.zshrc",
+              "~/.zprofile",
+              "~/.zshenv",
+              "~/.bashrc",
+              "~/.bash_profile",
+              "~/.profile",
+              "~/.gitconfig",
+              "~/.config/git",
+              "~/.ssh",
+              "~/Library/LaunchAgents"
+            ]
+          }
+        ]
+      },
+      "targets": {
+        "all": true,
+        "kind": "compute"
+      },
+      "scope": "access",
+      "mode": "deny",
+      "format": "rules",
+      "description": "Default: on a member's own Mac, sandboxed commands cannot read credentials, shell history, browser data, mail or messages, or change shell, Git, SSH and login startup files.",
+      "code": null,
+      "rules": {
+        "rules": [
+          {
+            "os": [
+              "macos"
+            ],
+            "teams": [
+              "members",
+              "shared_bots"
+            ],
+            "actions": [
+              "sandbox"
+            ],
+            "personal": true,
+            "readPaths": [
+              "~/.ssh",
+              "~/.aws",
+              "~/.azure",
+              "~/.gnupg",
+              "~/.kube",
+              "~/.docker",
+              "~/.netrc",
+              "~/.git-credentials",
+              "~/.npmrc",
+              "~/.pypirc",
+              "~/.env",
+              "~/.config/gh",
+              "~/.config/gcloud",
+              "~/.config/glab-cli",
+              "~/.config/op",
+              "~/.config/1Password",
+              "~/.password-store",
+              "~/.claude",
+              "~/.codex",
+              "~/.bash_history",
+              "~/.zsh_history",
+              "~/.python_history",
+              "~/.psql_history",
+              "~/.node_repl_history",
+              "~/Library/Keychains",
+              "~/Library/Cookies",
+              "~/Library/Group Containers/2BUA8C4S2C.com.1password",
+              "~/Library/Application Support/Google/Chrome",
+              "~/Library/Application Support/Firefox",
+              "~/Library/Safari",
+              "~/Library/Messages",
+              "~/Library/Mail"
+            ],
+            "writePaths": [
+              "~/.zshrc",
+              "~/.zprofile",
+              "~/.zshenv",
+              "~/.bashrc",
+              "~/.bash_profile",
+              "~/.profile",
+              "~/.gitconfig",
+              "~/.config/git",
+              "~/.ssh",
+              "~/Library/LaunchAgents"
+            ]
+          }
+        ]
+      },
+      "enabled": true,
+      "version": "01a2b419-1db6-7036-ac78-4baa70eee499",
+      "createdBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "createdAt": 1798317874602,
+      "updatedAt": 1798317874602
+    },
+    {
+      "id": "default-plugin",
+      "category": "plugin",
+      "document": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "*"
+            ],
+            "toolClasses": [
+              "read",
+              "safe",
+              "paid"
+            ]
+          },
+          {
+            "teams": [
+              "members"
+            ],
+            "actors": "chief_of_staff",
+            "actions": [
+              "call"
+            ],
+            "plugins": [
+              "messaging",
+              "stickers"
+            ]
+          }
+        ]
+      },
+      "targets": {
+        "all": true,
+        "kind": "plugin"
+      },
+      "scope": "access",
+      "mode": "allow",
+      "format": "rules",
+      "description": "Default: everyone sees plugins and calls their read, safe and paid tools, and members can use Happy Messaging and Happy Stickers tools in their own Chief of Staff conversation.",
+      "code": null,
+      "rules": {
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "*"
+            ],
+            "toolClasses": [
+              "read",
+              "safe",
+              "paid"
+            ]
+          },
+          {
+            "teams": [
+              "members"
+            ],
+            "actors": "chief_of_staff",
+            "actions": [
+              "call"
+            ],
+            "plugins": [
+              "messaging",
+              "stickers"
+            ]
+          }
+        ]
+      },
+      "enabled": true,
+      "version": "01a2b419-1db6-7036-ac78-4bb129e99037",
+      "createdBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "createdAt": 1798317874602,
+      "updatedAt": 1798317874602
+    },
+    {
+      "id": "default-plugin-admin",
+      "category": "plugin",
+      "document": {
+        "mode": "deny",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "not": [
+              {
+                "actors": "chief_of_staff"
+              }
+            ],
+            "teams": [
+              "members"
+            ],
+            "actors": "agents",
+            "actions": [
+              "call"
+            ],
+            "message": "Use Happy Admin in your own Chief of Staff conversation.",
+            "plugins": [
+              "admin"
+            ]
+          }
+        ]
+      },
+      "targets": {
+        "all": true,
+        "kind": "plugin"
+      },
+      "scope": "access",
+      "mode": "deny",
+      "format": "rules",
+      "description": "Default: members call the Happy Admin plugin's tools in their own Chief of Staff conversation.",
+      "code": null,
+      "rules": {
+        "rules": [
+          {
+            "not": [
+              {
+                "actors": "chief_of_staff"
+              }
+            ],
+            "teams": [
+              "members"
+            ],
+            "actors": "agents",
+            "actions": [
+              "call"
+            ],
+            "message": "Use Happy Admin in your own Chief of Staff conversation.",
+            "plugins": [
+              "admin"
+            ]
+          }
+        ]
+      },
+      "enabled": true,
+      "version": "01a2b419-1db6-7036-ac78-4bb4c50c664e",
+      "createdBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "createdAt": 1798317874602,
+      "updatedAt": 1798317874602
+    },
+    {
+      "id": "default-plugin-destructive",
+      "category": "plugin",
+      "document": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "call"
+            ],
+            "toolClasses": [
+              "destructive"
+            ]
+          }
+        ]
+      },
+      "targets": {
+        "all": true,
+        "kind": "plugin"
+      },
+      "scope": "access",
+      "mode": "allow",
+      "format": "rules",
+      "description": "Default: everyone calls plugins' destructive tools.",
+      "code": null,
+      "rules": {
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "call"
+            ],
+            "toolClasses": [
+              "destructive"
+            ]
+          }
+        ]
+      },
+      "enabled": true,
+      "version": "01a2b419-1db6-7036-ac78-4bb3fc2f36bb",
+      "createdBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "createdAt": 1798317874602,
+      "updatedAt": 1798317874602
+    },
+    {
+      "id": "default-plugin-mail",
+      "category": "plugin",
+      "document": {
+        "mode": "deny",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "not": [
+              {
+                "actors": "chief_of_staff"
+              }
+            ],
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "call"
+            ],
+            "message": "Use Happy Mail in your own Chief of Staff conversation.",
+            "plugins": [
+              "happymail"
+            ]
+          },
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "use_tool"
+            ],
+            "message": "Custom tools cannot call Happy Mail.",
+            "plugins": [
+              "happymail"
+            ]
+          }
+        ]
+      },
+      "targets": {
+        "all": true,
+        "kind": "plugin"
+      },
+      "scope": "access",
+      "mode": "deny",
+      "format": "rules",
+      "description": "Default: members manage Happy Mail and use it in their own Chief of Staff conversation. Custom tools cannot call it.",
+      "code": null,
+      "rules": {
+        "rules": [
+          {
+            "not": [
+              {
+                "actors": "chief_of_staff"
+              }
+            ],
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "call"
+            ],
+            "message": "Use Happy Mail in your own Chief of Staff conversation.",
+            "plugins": [
+              "happymail"
+            ]
+          },
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "use_tool"
+            ],
+            "message": "Custom tools cannot call Happy Mail.",
+            "plugins": [
+              "happymail"
+            ]
+          }
+        ]
+      },
+      "enabled": true,
+      "version": "01a2b419-1db6-7036-ac78-4bb91172779b",
+      "createdBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "createdAt": 1798317874602,
+      "updatedAt": 1798317874602
+    },
+    {
+      "id": "default-plugin-messaging",
+      "category": "plugin",
+      "document": {
+        "mode": "deny",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "not": [
+              {
+                "actors": "chief_of_staff"
+              }
+            ],
+            "teams": [
+              "members"
+            ],
+            "actors": "agents",
+            "actions": [
+              "call"
+            ],
+            "message": "Use Happy Messaging in your own Chief of Staff conversation.",
+            "plugins": [
+              "messaging"
+            ]
+          }
+        ]
+      },
+      "targets": {
+        "all": true,
+        "kind": "plugin"
+      },
+      "scope": "access",
+      "mode": "deny",
+      "format": "rules",
+      "description": "Default: Happy Messaging tools are for members in their own Chief of Staff conversation.",
+      "code": null,
+      "rules": {
+        "rules": [
+          {
+            "not": [
+              {
+                "actors": "chief_of_staff"
+              }
+            ],
+            "teams": [
+              "members"
+            ],
+            "actors": "agents",
+            "actions": [
+              "call"
+            ],
+            "message": "Use Happy Messaging in your own Chief of Staff conversation.",
+            "plugins": [
+              "messaging"
+            ]
+          }
+        ]
+      },
+      "enabled": true,
+      "version": "01a2b419-1db6-7036-ac78-4bb52b7c1773",
+      "createdBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "createdAt": 1798317874602,
+      "updatedAt": 1798317874602
+    },
+    {
+      "id": "default-plugin-phone",
+      "category": "plugin",
+      "document": {
+        "mode": "deny",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "not": [
+              {
+                "actors": "chief_of_staff"
+              }
+            ],
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "call"
+            ],
+            "message": "Use Happy Phone in your own Chief of Staff conversation.",
+            "plugins": [
+              "happyphone"
+            ]
+          },
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "use_tool"
+            ],
+            "message": "Custom tools cannot call Happy Phone.",
+            "plugins": [
+              "happyphone"
+            ]
+          }
+        ]
+      },
+      "targets": {
+        "all": true,
+        "kind": "plugin"
+      },
+      "scope": "access",
+      "mode": "deny",
+      "format": "rules",
+      "description": "Default: members manage Happy Phone and use it in their own Chief of Staff conversation. Custom tools cannot call it.",
+      "code": null,
+      "rules": {
+        "rules": [
+          {
+            "not": [
+              {
+                "actors": "chief_of_staff"
+              }
+            ],
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "call"
+            ],
+            "message": "Use Happy Phone in your own Chief of Staff conversation.",
+            "plugins": [
+              "happyphone"
+            ]
+          },
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "use_tool"
+            ],
+            "message": "Custom tools cannot call Happy Phone.",
+            "plugins": [
+              "happyphone"
+            ]
+          }
+        ]
+      },
+      "enabled": true,
+      "version": "01a2b419-1db6-7036-ac78-4bb84918d55d",
+      "createdBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "createdAt": 1798317874602,
+      "updatedAt": 1798317874602
+    },
+    {
+      "id": "default-plugin-stickers",
+      "category": "plugin",
+      "document": {
+        "mode": "deny",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "not": [
+              {
+                "actors": "chief_of_staff"
+              }
+            ],
+            "teams": [
+              "members"
+            ],
+            "actors": "agents",
+            "actions": [
+              "call"
+            ],
+            "message": "Use Happy Stickers in your own Chief of Staff conversation.",
+            "plugins": [
+              "stickers"
+            ]
+          }
+        ]
+      },
+      "targets": {
+        "all": true,
+        "kind": "plugin"
+      },
+      "scope": "access",
+      "mode": "deny",
+      "format": "rules",
+      "description": "Default: Happy Stickers tools are for members in their own Chief of Staff conversation.",
+      "code": null,
+      "rules": {
+        "rules": [
+          {
+            "not": [
+              {
+                "actors": "chief_of_staff"
+              }
+            ],
+            "teams": [
+              "members"
+            ],
+            "actors": "agents",
+            "actions": [
+              "call"
+            ],
+            "message": "Use Happy Stickers in your own Chief of Staff conversation.",
+            "plugins": [
+              "stickers"
+            ]
+          }
+        ]
+      },
+      "enabled": true,
+      "version": "01a2b419-1db6-7036-ac78-4bb66a8485c7",
+      "createdBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "createdAt": 1798317874602,
+      "updatedAt": 1798317874602
+    },
+    {
+      "id": "default-plugin-stickers-server",
+      "category": "plugin",
+      "document": {
+        "mode": "deny",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "not": [
+              {
+                "teams": [
+                  "owners"
+                ]
+              }
+            ],
+            "teams": [
+              "members"
+            ],
+            "tools": [
+              "list_server_sticker_packs",
+              "set_server_sticker_packs"
+            ],
+            "actions": [
+              "call"
+            ],
+            "message": "Only the server's owners turn sticker packs on and off.",
+            "plugins": [
+              "stickers"
+            ]
+          }
+        ]
+      },
+      "targets": {
+        "all": true,
+        "kind": "plugin"
+      },
+      "scope": "access",
+      "mode": "deny",
+      "format": "rules",
+      "description": "Default: only the server's owners turn sticker packs on and off.",
+      "code": null,
+      "rules": {
+        "rules": [
+          {
+            "not": [
+              {
+                "teams": [
+                  "owners"
+                ]
+              }
+            ],
+            "teams": [
+              "members"
+            ],
+            "tools": [
+              "list_server_sticker_packs",
+              "set_server_sticker_packs"
+            ],
+            "actions": [
+              "call"
+            ],
+            "message": "Only the server's owners turn sticker packs on and off.",
+            "plugins": [
+              "stickers"
+            ]
+          }
+        ]
+      },
+      "enabled": true,
+      "version": "01a2b419-1db6-7036-ac78-4bb72eb3f1b6",
+      "createdBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "createdAt": 1798317874602,
+      "updatedAt": 1798317874602
+    },
+    {
+      "id": "default-plugin-view",
+      "category": "plugin",
+      "document": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "members",
+              "shared_bots"
+            ],
+            "actors": "agents",
+            "actions": [
+              "view"
+            ]
+          }
+        ]
+      },
+      "targets": {
+        "all": true,
+        "kind": "plugin"
+      },
+      "scope": "access",
+      "mode": "allow",
+      "format": "rules",
+      "description": "Default: every agent, shared bots included, sees every plugin, its docs and skills.",
+      "code": null,
+      "rules": {
+        "rules": [
+          {
+            "teams": [
+              "members",
+              "shared_bots"
+            ],
+            "actors": "agents",
+            "actions": [
+              "view"
+            ]
+          }
+        ]
+      },
+      "enabled": true,
+      "version": "01a2b419-1db6-7036-ac78-4bb2a85525c1",
+      "createdBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "createdAt": 1798317874602,
+      "updatedAt": 1798317874602
+    },
+    {
+      "id": "default-policy-agents",
+      "category": "policy",
+      "document": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "not": [
+              {
+                "kinds": [
+                  "policy"
+                ]
+              }
+            ],
+            "teams": [
+              "owners"
+            ],
+            "actors": "chief_of_staff",
+            "actions": [
+              "*"
+            ]
+          }
+        ]
+      },
+      "targets": {
+        "all": true,
+        "kind": "policy"
+      },
+      "scope": "access",
+      "mode": "allow",
+      "format": "rules",
+      "description": "Default: a member's own Chief of Staff changes every policy for them but those on who changes policies.",
+      "code": null,
+      "rules": {
+        "rules": [
+          {
+            "not": [
+              {
+                "kinds": [
+                  "policy"
+                ]
+              }
+            ],
+            "teams": [
+              "owners"
+            ],
+            "actors": "chief_of_staff",
+            "actions": [
+              "*"
+            ]
+          }
+        ]
+      },
+      "enabled": true,
+      "version": "01a2b419-1db6-7036-ac78-4bc1a0cb7770",
+      "createdBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "createdAt": 1798317874602,
+      "updatedAt": 1798317874602
+    },
+    {
+      "id": "default-policy-bot-creators",
+      "category": "policy",
+      "document": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "not": [
+              {
+                "kinds": [
+                  "policy"
+                ]
+              }
+            ],
+            "teams": [
+              "members"
+            ],
+            "actors": "people",
+            "actions": [
+              "*"
+            ],
+            "subjects": [
+              "created_bots"
+            ]
+          },
+          {
+            "not": [
+              {
+                "kinds": [
+                  "policy"
+                ]
+              }
+            ],
+            "teams": [
+              "members"
+            ],
+            "actors": "chief_of_staff",
+            "actions": [
+              "*"
+            ],
+            "subjects": [
+              "created_bots"
+            ]
+          }
+        ]
+      },
+      "targets": {
+        "all": true,
+        "kind": "policy"
+      },
+      "scope": "access",
+      "mode": "allow",
+      "format": "rules",
+      "description": "Default: whoever created a shared bot changes the policies for it alone, themselves and through their own Chief of Staff, never past their own access.",
+      "code": null,
+      "rules": {
+        "rules": [
+          {
+            "not": [
+              {
+                "kinds": [
+                  "policy"
+                ]
+              }
+            ],
+            "teams": [
+              "members"
+            ],
+            "actors": "people",
+            "actions": [
+              "*"
+            ],
+            "subjects": [
+              "created_bots"
+            ]
+          },
+          {
+            "not": [
+              {
+                "kinds": [
+                  "policy"
+                ]
+              }
+            ],
+            "teams": [
+              "members"
+            ],
+            "actors": "chief_of_staff",
+            "actions": [
+              "*"
+            ],
+            "subjects": [
+              "created_bots"
+            ]
+          }
+        ]
+      },
+      "enabled": true,
+      "version": "01a2b419-1db6-7036-ac78-4bc4b5873f06",
+      "createdBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "createdAt": 1798317874602,
+      "updatedAt": 1798317874602
+    },
+    {
+      "id": "default-policy-people",
+      "category": "policy",
+      "document": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "owners"
+            ],
+            "actors": "people",
+            "actions": [
+              "*"
+            ]
+          }
+        ]
+      },
+      "targets": {
+        "all": true,
+        "kind": "policy"
+      },
+      "scope": "access",
+      "mode": "allow",
+      "format": "rules",
+      "description": "Default: everyone changes every policy themselves but those on who changes policies, which owners change.",
+      "code": null,
+      "rules": {
+        "rules": [
+          {
+            "teams": [
+              "owners"
+            ],
+            "actors": "people",
+            "actions": [
+              "*"
+            ]
+          }
+        ]
+      },
+      "enabled": true,
+      "version": "01a2b419-1db6-7036-ac78-4bc0259d8b28",
+      "createdBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "createdAt": 1798317874602,
+      "updatedAt": 1798317874602
+    },
+    {
+      "id": "default-policy-read",
+      "category": "policy",
+      "document": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "members",
+              "shared_bots"
+            ],
+            "actors": "agents",
+            "actions": [
+              "read"
+            ]
+          }
+        ]
+      },
+      "targets": {
+        "all": true,
+        "kind": "policy"
+      },
+      "scope": "access",
+      "mode": "allow",
+      "format": "rules",
+      "description": "Default: every agent, shared bots included, reads the policies.",
+      "code": null,
+      "rules": {
+        "rules": [
+          {
+            "teams": [
+              "members",
+              "shared_bots"
+            ],
+            "actors": "agents",
+            "actions": [
+              "read"
+            ]
+          }
+        ]
+      },
+      "enabled": true,
+      "version": "01a2b419-1db6-7036-ac78-4bc2d2dcfd79",
+      "createdBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "createdAt": 1798317874602,
+      "updatedAt": 1798317874602
+    },
+    {
+      "id": "default-repository",
+      "category": "repository",
+      "document": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "*"
+            ]
+          }
+        ]
+      },
+      "targets": {
+        "all": true,
+        "kind": "repository"
+      },
+      "scope": "access",
+      "mode": "allow",
+      "format": "rules",
+      "description": "Default: everyone sees, reads and pushes to every repository.",
+      "code": null,
+      "rules": {
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "*"
+            ]
+          }
+        ]
+      },
+      "enabled": true,
+      "version": "01a2b419-1db6-7036-ac78-4bab0822ab1f",
+      "createdBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "createdAt": 1798317874602,
+      "updatedAt": 1798317874602
+    },
+    {
+      "id": "default-secret",
+      "category": "secret",
+      "document": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "*"
+            ]
+          }
+        ]
+      },
+      "targets": {
+        "all": true,
+        "kind": "secret"
+      },
+      "scope": "access",
+      "mode": "allow",
+      "format": "rules",
+      "description": "Default: everyone sees and uses every server secret.",
+      "code": null,
+      "rules": {
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "*"
+            ]
+          }
+        ]
+      },
+      "enabled": true,
+      "version": "01a2b419-1db6-7036-ac78-4badf1658fc1",
+      "createdBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "createdAt": 1798317874602,
+      "updatedAt": 1798317874602
+    },
+    {
+      "id": "default-space",
+      "category": "space",
+      "document": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "create",
+              "manage",
+              "publish"
+            ],
+            "relations": [
+              "owner"
+            ]
+          },
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "view",
+              "read",
+              "preview",
+              "fork",
+              "join",
+              "leave"
+            ],
+            "relations": [
+              "owner",
+              "recipient"
+            ]
+          }
+        ]
+      },
+      "targets": {
+        "all": true,
+        "kind": "space"
+      },
+      "scope": "access",
+      "mode": "allow",
+      "format": "rules",
+      "description": "Default: members create, manage and publish their own Spaces. They can view, read, preview, fork, join and leave their own Spaces and those shared with them.",
+      "code": null,
+      "rules": {
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "create",
+              "manage",
+              "publish"
+            ],
+            "relations": [
+              "owner"
+            ]
+          },
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "view",
+              "read",
+              "preview",
+              "fork",
+              "join",
+              "leave"
+            ],
+            "relations": [
+              "owner",
+              "recipient"
+            ]
+          }
+        ]
+      },
+      "enabled": true,
+      "version": "01a2b419-1db6-7036-ac78-4bb018b33d9d",
+      "createdBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "createdAt": 1798317874602,
+      "updatedAt": 1798317874602
+    },
+    {
+      "id": "default-tunnel",
+      "category": "tunnel",
+      "document": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "*"
+            ]
+          }
+        ]
+      },
+      "targets": {
+        "all": true,
+        "kind": "tunnel"
+      },
+      "scope": "access",
+      "mode": "allow",
+      "format": "rules",
+      "description": "Default: everyone sees, manages and uses every tunnel.",
+      "code": null,
+      "rules": {
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "*"
+            ]
+          }
+        ]
+      },
+      "enabled": true,
+      "version": "01a2b419-1db6-7036-ac78-4bbf54bad02d",
+      "createdBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "createdAt": 1798317874602,
+      "updatedAt": 1798317874602
+    },
+    {
+      "id": "default-vault",
+      "category": "vault",
+      "document": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "*"
+            ]
+          }
+        ]
+      },
+      "targets": {
+        "all": true,
+        "kind": "vault"
+      },
+      "scope": "access",
+      "mode": "allow",
+      "format": "rules",
+      "description": "Default: everyone sees and uses every vault.",
+      "code": null,
+      "rules": {
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "*"
+            ]
+          }
+        ]
+      },
+      "enabled": true,
+      "version": "01a2b419-1db6-7036-ac78-4bac10d64654",
+      "createdBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": null,
+        "agentId": null
+      },
+      "createdAt": 1798317874602,
+      "updatedAt": 1798317874602
+    },
+    {
+      "id": "ssel6b7zkgajvpko054kuihh",
+      "category": "plugin",
+      "document": {
+        "mode": "deny",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "not": [
+              {
+                "teams": [
+                  "owners"
+                ],
+                "actors": "chief_of_staff"
+              }
+            ],
+            "teams": [
+              "members"
+            ],
+            "tools": [
+              "merge*"
+            ],
+            "actions": [
+              "call"
+            ],
+            "message": "Ask an owner to merge.",
+            "plugins": [
+              "forge"
+            ]
+          }
+        ]
+      },
+      "targets": {
+        "all": true,
+        "kind": "plugin"
+      },
+      "scope": "access",
+      "mode": "deny",
+      "format": "rules",
+      "description": "Only an owner's own assistant merges.",
+      "code": null,
+      "rules": {
+        "rules": [
+          {
+            "not": [
+              {
+                "teams": [
+                  "owners"
+                ],
+                "actors": "chief_of_staff"
+              }
+            ],
+            "teams": [
+              "members"
+            ],
+            "tools": [
+              "merge*"
+            ],
+            "actions": [
+              "call"
+            ],
+            "message": "Ask an owner to merge.",
+            "plugins": [
+              "forge"
+            ]
+          }
+        ]
+      },
+      "enabled": true,
+      "version": "01a2b419-1e29-7266-8ecd-e87664592bcd",
+      "createdBy": {
+        "userId": "s9se2c1n8o3e83h8ryr1papp",
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": "s9se2c1n8o3e83h8ryr1papp",
+        "agentId": null
+      },
+      "createdAt": 1798317874729,
+      "updatedAt": 1798317874729
+    },
+    {
+      "id": "k1jl7t56dyukrq01x9cx8s6n",
+      "category": "compute",
+      "document": {
+        "mode": "deny",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actors": "agents",
+            "actions": [
+              "join"
+            ],
+            "personal": true
+          }
+        ]
+      },
+      "targets": {
+        "all": true,
+        "kind": "compute"
+      },
+      "scope": "access",
+      "mode": "deny",
+      "format": "rules",
+      "description": "Agents stay off personal Macs.",
+      "code": null,
+      "rules": {
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actors": "agents",
+            "actions": [
+              "join"
+            ],
+            "personal": true
+          }
+        ]
+      },
+      "enabled": true,
+      "version": "01a2b419-1e2e-754c-901e-546fa0d9ce7e",
+      "createdBy": {
+        "userId": "s9se2c1n8o3e83h8ryr1papp",
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": "s9se2c1n8o3e83h8ryr1papp",
+        "agentId": null
+      },
+      "createdAt": 1798317874734,
+      "updatedAt": 1798317874734
+    },
+    {
+      "id": "ix3v1sz2rvmbafe533mqp5rj",
+      "category": "repository",
+      "document": {
+        "mode": "deny",
+        "targets": {
+          "ids": [
+            "samplerepository00000001"
+          ]
+        },
+        "code": "assert user is not None, \"Only people's agents push.\"\n"
+      },
+      "targets": {
+        "ids": [
+          "samplerepository00000001"
+        ],
+        "kind": "repository"
+      },
+      "scope": "access",
+      "mode": "deny",
+      "format": "code",
+      "description": "Checks every push.",
+      "code": "assert user is not None, \"Only people's agents push.\"\n",
+      "rules": null,
+      "enabled": false,
+      "version": "01a2b419-1efa-7104-859d-4408f73d8a6e",
+      "createdBy": {
+        "userId": "s9se2c1n8o3e83h8ryr1papp",
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": "s9se2c1n8o3e83h8ryr1papp",
+        "agentId": null
+      },
+      "createdAt": 1798317874938,
+      "updatedAt": 1798317874938
+    },
+    {
+      "id": "nbyfo2wm9vc58v48e9d7j2et",
+      "category": "plugin",
+      "document": {
+        "mode": "deny",
+        "targets": {
+          "ids": [
+            "vkzz1d64niipi5escedidgxn"
+          ]
+        },
+        "code": "assert user is not None, \"No.\"\n"
+      },
+      "targets": {
+        "ids": [
+          "vkzz1d64niipi5escedidgxn"
+        ],
+        "kind": "plugin"
+      },
+      "scope": "access",
+      "mode": "deny",
+      "format": "code",
+      "description": "Looks at each call.",
+      "code": "assert user is not None, \"No.\"\n",
+      "rules": null,
+      "enabled": true,
+      "version": "01a2b419-1f1e-7798-9aca-2a039b234d5e",
+      "createdBy": {
+        "userId": "s9se2c1n8o3e83h8ryr1papp",
+        "agentId": null
+      },
+      "updatedBy": {
+        "userId": "s9se2c1n8o3e83h8ryr1papp",
+        "agentId": null
+      },
+      "createdAt": 1798317874973,
+      "updatedAt": 1798317874973
+    }
+  ],
+  "ignored": [
+    {
+      "id": "sampleignored00000000001",
+      "category": "compute",
+      "document": {
+        "mode": "deny",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "gpus": [
+              "a100"
+            ],
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "join"
+            ]
+          }
+        ]
+      },
+      "targets": {
+        "kind": "compute"
+      },
+      "mode": "deny",
+      "description": "Only A100 machines.",
+      "enabled": true,
+      "version": "v1",
+      "ignored": true,
+      "reason": "The rules are not valid at `rules[0].gpus`: unknown field `gpus`, expected one of `teams`, `users`, `not`, `actors`, `actions`, `os`, `arch`, `modes`, `personal`, `computers`, `repos`, `branches`, `plugins`, `tools`, `toolClasses`, `paths`, `classes`, `entities`, `predicates`, `types`, `owner`, `relations`, `roles`, `vendors`, `connections`, `models`, `folders`, `pages`, `kinds`, `subjects`, `readPaths`, `writePaths`, `hosts`, `services`, `message`"
+    }
+  ],
+  "canChange": true
+}

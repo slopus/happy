@@ -33,6 +33,8 @@
     <string name="policies_search_tools">Szukaj narzędzi</string>
     <string name="policies_no_tools">Brak narzędzi pasujących do „%1$s”.</string>
     <string name="policies_tool_gone">To narzędzie nie jest dla ciebie dostępne.</string>
+    <string name="policies_tools_unavailable">Nie można teraz pobrać listy narzędzi tej wtyczki. Ta strona sama spróbuje ponownie.</string>
+    <string name="policies_no_tools_now">Nie ma teraz narzędzi do sprawdzenia.</string>
     <string name="policies_applying">Obowiązujące zasady</string>
     <string name="policies_none_tool">Tego narzędzia nie dotyczą żadne zasady.</string>
     <string name="policies_allowed">Dozwolone</string>
@@ -42,6 +44,7 @@
     <string name="policies_code_decides">Sprawdza każde wywołanie</string>
     <string name="policies_not_you">Nie dotyczy twoich agentów</string>
     <string name="policies_class_read">Odczyt</string>
-    <string name="policies_class_write">Zapis</string>
+    <string name="policies_class_safe">Bezpieczne</string>
     <string name="policies_class_destructive">Destrukcyjne</string>
+    <string name="policies_class_paid">Płatne</string>
 </resources>

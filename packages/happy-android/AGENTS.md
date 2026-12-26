@@ -5213,7 +5213,12 @@ words are `strings_plugins.xml` in every locale.
   Store words are `strings_plugins.xml`, every locale.
 - **Policies:** each installation the reader may see has a Policies row under
   the installations (`PoliciesItem`) and on its own page, on a Happy Cloud
-  server only: see "Policies" below.
+  server only: see "Policies" below. A feature plugin has none.
+- **Plugins made on the server** (`customPlugins`, `CustomPlugin`) are listed
+  under Made by your team, after the catalog's. There is nothing to install:
+  the page says what one is, whose, and opens the policies on its
+  `installationId`. Its ID may be a catalog plugin's, so its page key is
+  `custom:<installationId>`.
 - **Feature plugins** (happy-cluster API.md, "Feature plugins"): a catalog
   entry of `kind: "feature"` (`Plugin.feature`) is one of the app's own
   features, the person's own in every team. Anyone may install it (no
@@ -5251,10 +5256,18 @@ is something else: the instructions and the security policy's text.)
   of `GET /v0/policies/applicable`, and isn't kept on the phone.
 - **Reading** is `rememberLive` over `KnowledgeSource`: again on
   `policies.changed` and each connect, so there is no refresh button.
+  A plugin that can't list its tools (`502 provider_unavailable`) isn't a
+  missing tool: the page says so and asks again every 15 seconds
+  (`rememberLive`'s `passing`).
+- **The server's words as sent:** outcome labels and messages, a denied one
+  with no `policyIds` included, and why a policy is ignored (two lines in the
+  list, whole on its page; open one from the list, as the server answers 404
+  for its ID). "Allowed" is about policies only, never that a plugin works.
 - **Older servers:** no `example` in the schema's kinds means no documents and
   no `applicable`. There is then no Show JSON and no tool check, and an
   installation's policies are the server's `?kind=plugin&id=` listing.
-- `PolicyScreensTest` pins the pages over `PolicyServer`, and writes their
+- `PolicyScreensTest` pins the pages over `PolicyServer` and a real server's
+  answers (`SampleServer`, `test/resources/policies`), and writes their
   pictures with `HAPPY_SHOTS_DIR`.
 
 ### Bots on Happy Cloud

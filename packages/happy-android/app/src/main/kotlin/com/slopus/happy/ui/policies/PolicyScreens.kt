@@ -97,6 +97,8 @@ object PolicyTags {
 object PolicySpec {
     /** The most of a description a list shows; its page has it whole. */
     const val rowLines = 3
+    /** The most of why a policy is ignored a list shows: the server's reason can run to a paragraph. */
+    const val reasonLines = 2
     val mark = happyTextStyle(fontSize = 12, lineHeight = 16, weight = FontWeight.Medium)
     val markPaddingH = 6.dp
     val markPaddingV = 2.dp
@@ -128,7 +130,7 @@ fun PoliciesScreen(state: Live<PolicyList>, categories: Live<PolicyCategories>, 
             }
             if (list.ignored.isNotEmpty()) {
                 ItemGroup(title = stringResource(R.string.policies_ignored), footer = stringResource(R.string.policies_ignored_about)) {
-                    list.ignored.forEach { PolicyItem(it, onOpen, note = it.ignored?.takeIf(String::isNotBlank)) }
+                    list.ignored.forEach { PolicyItem(it, onOpen, note = it.ignored?.takeIf(String::isNotBlank), noteLines = PolicySpec.reasonLines) }
                 }
             }
         }
@@ -246,7 +248,11 @@ fun PluginPoliciesScreen(state: Live<PluginPolicies>, title: String, onOpen: (po
                     shown.policies.forEach { ApplicableItem(it, onOpen) }
                 }
             }
-            if (tools.isEmpty()) return@LazyColumn
+            if (tools.isEmpty()) {
+                // The server answers none too while the plugin can't list them; an older server has no check at all.
+                if (shown.applicable != null) item { ItemGroup(title = stringResource(R.string.policies_check_tool)) { Item(title = stringResource(R.string.policies_no_tools_now), titleLines = 0, titleColor = HappyTheme.colors.textSecondary) } }
+                return@LazyColumn
+            }
             item { GroupTitle(stringResource(R.string.policies_check_tool)) }
             item {
                 Box(Modifier.contentMaxWidth(LocalWindowLayout.current).padding(bottom = 12.dp)) {
@@ -315,8 +321,9 @@ private fun OutcomeItem(outcome: PolicyOutcome) {
 private fun classWords(toolClass: String?): String? = when (toolClass) {
     null, "" -> null
     "read" -> stringResource(R.string.policies_class_read)
-    "write" -> stringResource(R.string.policies_class_write)
+    "safe" -> stringResource(R.string.policies_class_safe)
     "destructive" -> stringResource(R.string.policies_class_destructive)
+    "paid" -> stringResource(R.string.policies_class_paid)
     else -> toolClass
 }
 
@@ -331,12 +338,12 @@ private fun ApplicableItem(applicable: ApplicablePolicy, onOpen: (String) -> Uni
 }
 
 @Composable
-private fun PolicyItem(policy: Policy, onOpen: (String) -> Unit, note: String? = null) {
+private fun PolicyItem(policy: Policy, onOpen: (String) -> Unit, note: String? = null, noteLines: Int = PolicySpec.rowLines) {
     Item(
         title = policy.words(),
         titleLines = PolicySpec.rowLines,
         subtitle = note,
-        subtitleLines = PolicySpec.rowLines,
+        subtitleLines = noteLines,
         rightElement = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Marks(policy)
@@ -391,7 +398,8 @@ private fun PolicyAuthor.words(people: Map<String, TeamUser>): String {
 /**
  * What was read; else null, with why there is nothing yet in its place:
  * loading, no permission, [missing] where the server has no such thing for
- * the reader (`404`), or the network.
+ * the reader (`404`), a plugin that can't list its tools just now, or the
+ * network.
  */
 @Composable
 private fun <T> Live<T>.shown(ready: Boolean = true, @StringRes missing: Int): T? {
@@ -399,9 +407,10 @@ private fun <T> Live<T>.shown(ready: Boolean = true, @StringRes missing: Int): T
         this is Live.Failed -> {
             val status = (error as? AgentApiException)?.status
             StateItem(
-                when (status) {
-                    403 -> stringResource(R.string.policies_forbidden)
-                    404, 405, 501 -> stringResource(missing)
+                when {
+                    ApplicablePolicies.toolsUnavailable(error) -> stringResource(R.string.policies_tools_unavailable)
+                    status == 403 -> stringResource(R.string.policies_forbidden)
+                    status == 404 || status == 405 || status == 501 -> stringResource(missing)
                     else -> networkProblem(R.string.policies_failed)
                 },
             )

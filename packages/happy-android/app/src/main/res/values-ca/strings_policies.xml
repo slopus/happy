@@ -33,6 +33,8 @@
     <string name="policies_search_tools">Cerca eines</string>
     <string name="policies_no_tools">Cap eina coincideix amb «%1$s».</string>
     <string name="policies_tool_gone">Aquesta eina no està disponible per a tu.</string>
+    <string name="policies_tools_unavailable">Ara no es pot obtenir la llista d\'eines d\'aquest connector. Aquesta pàgina ho tornarà a provar sola.</string>
+    <string name="policies_no_tools_now">Ara no hi ha eines per comprovar.</string>
     <string name="policies_applying">Polítiques que s’apliquen</string>
     <string name="policies_none_tool">Cap política s’aplica a aquesta eina.</string>
     <string name="policies_allowed">Permès</string>
@@ -42,6 +44,7 @@
     <string name="policies_code_decides">Comprova cada crida</string>
     <string name="policies_not_you">No afecta els teus agents</string>
     <string name="policies_class_read">Lectura</string>
-    <string name="policies_class_write">Escriptura</string>
+    <string name="policies_class_safe">Segura</string>
     <string name="policies_class_destructive">Destructiva</string>
+    <string name="policies_class_paid">De pagament</string>
 </resources>

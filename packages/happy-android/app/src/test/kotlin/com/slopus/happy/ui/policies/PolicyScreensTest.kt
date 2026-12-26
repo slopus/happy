@@ -3,6 +3,9 @@ package com.slopus.happy.ui.policies
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextContains
@@ -18,14 +21,21 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.AgentEvent
+import com.slopus.happy.plugins.CustomPlugin
+import com.slopus.happy.plugins.InstallationStatus
+import com.slopus.happy.plugins.PluginInstallation
+import com.slopus.happy.plugins.PluginsSnapshot
 import com.slopus.happy.plugins.PluginsState
+import com.slopus.happy.policies.PolicyList
 import com.slopus.happy.policies.PolicyServer
+import com.slopus.happy.policies.SampleServer
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.RetainedNavHost
 import com.slopus.happy.ui.assertDp
@@ -33,9 +43,13 @@ import com.slopus.happy.ui.bounds
 import com.slopus.happy.ui.components.GlassSpec
 import com.slopus.happy.ui.isOnActivePage
 import com.slopus.happy.ui.knowledge.KnowledgeSource
+import com.slopus.happy.ui.knowledge.PASSING_RETRY_MS
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.plugins.PluginScreen
+import com.slopus.happy.ui.plugins.PluginsScreen
+import com.slopus.happy.ui.plugins.PluginsTags
 import com.slopus.happy.ui.plugins.StoreFixtures
+import com.slopus.happy.ui.plugins.StoreTab
 import com.slopus.happy.ui.rememberNavMotion
 import com.slopus.happy.ui.setHappyContent
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -66,8 +80,10 @@ class PolicyScreensTest {
     private val events = MutableSharedFlow<AgentEvent>(extraBufferCapacity = 4)
     private lateinit var nav: NavHostController
 
-    private fun show(server: PolicyServer, start: Any, dark: Boolean = false) {
-        val source = KnowledgeSource(get = server::get, events = events, people = MutableStateFlow(PolicyServer.people))
+    private fun show(server: PolicyServer, start: Any, dark: Boolean = false) = show(server::get, start, dark)
+
+    private fun show(get: (String) -> JsonObject, start: Any, dark: Boolean = false) {
+        val source = KnowledgeSource(get = { get(it) }, events = events, people = MutableStateFlow(PolicyServer.people))
         rule.setHappyContent(dark) {
             nav = rememberNavController()
             RetainedNavHost(nav, start, rememberNavMotion()) { policyRoutes(nav) { source } }
@@ -231,6 +247,89 @@ class PolicyScreensTest {
     }
 
     @Test
+    fun aPluginThatCantListItsToolsSaysSoAndIsAskedAgainByItself() {
+        val server = PolicyServer()
+        server.toolsDown = true
+        show(server, ToolPoliciesRoute("c", "i-github", "merge_pull_request"))
+        row(PolicyTags.STATE).assertTextContains("Can't list this plugin's tools right now. This page tries again by itself.")
+        val asked = server.asked.size
+        rule.mainClock.advanceTimeBy(PASSING_RETRY_MS)
+        settle()
+        assertTrue("it asks again", server.asked.size > asked)
+        server.toolsDown = false
+        rule.mainClock.advanceTimeBy(PASSING_RETRY_MS)
+        settle()
+        row(PolicyTags.outcome("agents")).assertTextContains("Denied")
+        val answered = server.asked.size
+        rule.mainClock.advanceTimeBy(PASSING_RETRY_MS * 3)
+        settle()
+        assertEquals("answered, it stops asking", answered, server.asked.size)
+    }
+
+    @Test
+    fun aCustomPluginsPoliciesAndACallNoPolicyAllows() {
+        show(PolicyServer(), PluginPoliciesRoute("c", "i-custom", "Office lights"))
+        count(PolicyTags.policy("p-plugins")).assertCountEquals(1)
+        count(PolicyTags.SEARCH).assertCountEquals(0)
+        text("There are no tools to check right now.").assertExists()
+        rule.runOnUiThread { nav.navigate(ToolPoliciesRoute("c", "i-custom", "wipe")) }
+        settle()
+        row(PolicyTags.outcome("agents")).assertTextContains("Denied").assertTextContains("No policy allows `plugin.call`.")
+        text("No policies apply to this tool.").assertExists()
+    }
+
+    @Test
+    fun aRealServersPoliciesShowWithALongReasonCutInTheListAndWholeOnItsPage() {
+        show(SampleServer()::get, PoliciesRoute("c"))
+        val real = PolicyList.of(SampleServer.read("list"))!!
+        for (policy in real.policies) count(PolicyTags.policy(policy.id)).assertCountEquals(1)
+        text("TASKS AND BOTS").assertExists()
+        val ignored = real.ignored.single()
+        val cut = row(PolicyTags.policy(ignored.id)).performScrollTo().bounds
+        assertTrue("two lines of the reason at most, not ${cut.height}", cut.height < 100.dp)
+        row(PolicyTags.policy(ignored.id)).performClick()
+        settle()
+        val whole = row(PolicyTags.REASON).assertTextContains(ignored.ignored!!).bounds
+        assertTrue("the whole reason, ${whole.height}", whole.height > 200.dp)
+    }
+
+    @Test
+    fun aRealServersOutcomesAreItsOwnWords() {
+        show(SampleServer("owner")::get, PluginPoliciesRoute("c", SampleServer.INSTALLATION, "Forge"))
+        rule.node(PolicyTags.LIST).performScrollToNode(hasTestTag(PolicyTags.tool("merge_pull_request")))
+        row(PolicyTags.tool("merge_pull_request")).performClick()
+        settle()
+        row(PolicyTags.outcome("agents")).assertTextContains("Your agents").assertTextContains("Denied").assertTextContains("Ask an owner to merge.")
+        row(PolicyTags.outcome("chief_of_staff")).assertTextContains("Chief of Staff, in your own conversation").assertTextContains("Allowed")
+    }
+
+    @Test
+    fun aPluginMadeOnTheServerHasPoliciesByItsInstallationAndAFeatureHasNone() {
+        val lights = CustomPlugin("lights", "i-custom", "Office lights", "Turns the lights on and off.", null, own = true)
+        val feature = StoreFixtures.snapshot().plugins.first().copy(key = "handbook", id = "handbook", name = "Handbook", feature = true)
+        val has = PluginInstallation("handbook", "handbook", "Handbook", 1, null, InstallationStatus.Active, null, null, available = true, feature = true)
+        val snapshot = PluginsSnapshot(listOf(feature), listOf(has), canManage = true, custom = listOf(lights))
+        val opened = mutableListOf<String>()
+        var page by mutableStateOf<String?>(null)
+        rule.setHappyContent {
+            when (val key = page) {
+                null -> PluginsScreen(PluginsState.Loaded(snapshot), { page = it }, {}, {})
+                else -> PluginScreen(PluginsState.Loaded(snapshot), key, {}, {}, onPolicies = { opened += it.id }, onCustomPolicies = { opened += it.installationId })
+            }
+        }
+        rule.node(PluginsTags.tab(StoreTab.Team)).performClick()
+        rule.node(PluginsTags.available(lights.key)).performClick()
+        rule.waitForIdle()
+        rule.onNode(hasText("Turns the lights on and off.")).assertExists()
+        rule.onNode(hasText("Just for you. Only your agents use it.")).assertExists()
+        rule.node(PolicyTags.entry("i-custom")).performClick()
+        assertEquals(listOf("i-custom"), opened)
+        page = "handbook"
+        rule.waitForIdle()
+        rule.onAllNodes(hasTestTag(PolicyTags.entry("handbook"))).assertCountEquals(0)
+    }
+
+    @Test
     fun noPermissionNoPoliciesAndNoNetworkAreSaidApart() {
         val server = PolicyServer()
         server.refusals["/v0/policies"] = 403
@@ -299,6 +398,39 @@ class PolicyScreensTest {
     @Test fun shotsLight() = shots("light", dark = false)
 
     @Test fun shotsDark() = shots("dark", dark = true)
+
+    private fun sampleShots(suffix: String, dark: Boolean) {
+        show(SampleServer()::get, PoliciesRoute("c"), dark)
+        row(PolicyTags.policy("sampleignored00000000001")).performScrollTo()
+        save("7-real-ignored-$suffix")
+        row(PolicyTags.policy("sampleignored00000000001")).performClick()
+        save("8-real-ignored-policy-$suffix")
+        rule.runOnUiThread { nav.navigate(ToolPoliciesRoute("c", SampleServer.INSTALLATION, "merge_pull_request")) }
+        save("9-real-tool-$suffix")
+    }
+
+    @Test fun sampleShotsLight() = sampleShots("light", dark = false)
+
+    @Test fun sampleShotsDark() = sampleShots("dark", dark = true)
+
+    private fun downShot(suffix: String, dark: Boolean) {
+        show(PolicyServer().apply { toolsDown = true }, ToolPoliciesRoute("c", "i-github", "merge_pull_request"), dark)
+        save("10-tools-unavailable-$suffix")
+    }
+
+    @Test fun downShotLight() = downShot("light", dark = false)
+
+    @Test fun downShotDark() = downShot("dark", dark = true)
+
+    private fun customShot(suffix: String, dark: Boolean) {
+        val lights = CustomPlugin("lights", "i-custom", "Office lights", "Turns the lights in the office on and off, and says which are on.", null, own = false)
+        rule.setHappyContent(dark) { PluginScreen(PluginsState.Loaded(StoreFixtures.snapshot().copy(custom = listOf(lights))), lights.key, {}, {}, onCustomPolicies = {}) }
+        save("11-custom-plugin-$suffix")
+    }
+
+    @Test fun customShotLight() = customShot("light", dark = false)
+
+    @Test fun customShotDark() = customShot("dark", dark = true)
 
     private fun entryShot(suffix: String, dark: Boolean) {
         rule.setHappyContent(dark) { PluginScreen(PluginsState.Loaded(StoreFixtures.snapshot()), "github", {}, {}, onPolicies = {}) }

@@ -33,6 +33,8 @@
     <string name="policies_search_tools">Cerca strumenti</string>
     <string name="policies_no_tools">Nessuno strumento corrisponde a “%1$s”.</string>
     <string name="policies_tool_gone">Questo strumento non è disponibile per te.</string>
+    <string name="policies_tools_unavailable">Al momento non è possibile elencare gli strumenti di questo plugin. Questa pagina riprova da sola.</string>
+    <string name="policies_no_tools_now">Al momento non ci sono strumenti da controllare.</string>
     <string name="policies_applying">Criteri che si applicano</string>
     <string name="policies_none_tool">Nessun criterio si applica a questo strumento.</string>
     <string name="policies_allowed">Consentito</string>
@@ -42,6 +44,7 @@
     <string name="policies_code_decides">Controlla ogni chiamata</string>
     <string name="policies_not_you">Non riguarda i tuoi agenti</string>
     <string name="policies_class_read">Lettura</string>
-    <string name="policies_class_write">Scrittura</string>
+    <string name="policies_class_safe">Sicuro</string>
     <string name="policies_class_destructive">Distruttivo</string>
+    <string name="policies_class_paid">A pagamento</string>
 </resources>

@@ -91,7 +91,7 @@ private fun categories(source: KnowledgeSource): Live<PolicyCategories> =
 /** Never kept on the phone: what is allowed now is only ever the server's answer now. */
 @Composable
 private fun applicable(source: KnowledgeSource, installationId: String, tool: String? = null): Live<ApplicablePolicies> =
-    rememberLive(source, ApplicablePolicies.path(installationId, tool), keepAs = null, changes = PolicyChanges::applicable, parse = ApplicablePolicies::of).value
+    rememberLive(source, ApplicablePolicies.path(installationId, tool), keepAs = null, changes = PolicyChanges::applicable, parse = ApplicablePolicies::of, passing = ApplicablePolicies::toolsUnavailable).value
 
 /** What a plugin's page shows: the policies, and its tools; no [tools] from a server that can't check one. */
 data class PluginPolicies(val policies: List<ApplicablePolicy>, val applicable: ApplicablePolicies?)

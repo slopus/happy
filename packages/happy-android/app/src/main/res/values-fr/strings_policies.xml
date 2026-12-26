@@ -33,6 +33,8 @@
     <string name="policies_search_tools">Rechercher des outils</string>
     <string name="policies_no_tools">Aucun outil ne correspond à « %1$s ».</string>
     <string name="policies_tool_gone">Cet outil n’est pas disponible pour vous.</string>
+    <string name="policies_tools_unavailable">Impossible de lister les outils de ce plugin pour le moment. Cette page réessaie toute seule.</string>
+    <string name="policies_no_tools_now">Aucun outil à vérifier pour le moment.</string>
     <string name="policies_applying">Politiques applicables</string>
     <string name="policies_none_tool">Aucune politique ne s’applique à cet outil.</string>
     <string name="policies_allowed">Autorisé</string>
@@ -42,6 +44,7 @@
     <string name="policies_code_decides">Vérifie chaque appel</string>
     <string name="policies_not_you">Ne concerne pas vos agents</string>
     <string name="policies_class_read">Lecture</string>
-    <string name="policies_class_write">Écriture</string>
+    <string name="policies_class_safe">Sûr</string>
     <string name="policies_class_destructive">Destructif</string>
+    <string name="policies_class_paid">Payant</string>
 </resources>

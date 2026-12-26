@@ -101,6 +101,7 @@ class ClusterPlugins(
             installations = installations + ownFeatures(listing, installations),
             canManage = listed?.get("canManage").bool ?: canManage(),
             memberInstallations = listed?.get("memberInstallations").arr.orEmpty().mapNotNull { it.obj?.let(::memberInstallation) },
+            custom = catalog["customPlugins"].arr.orEmpty().mapNotNull { it.obj?.let(::custom) }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }),
         )
     }
 
@@ -223,6 +224,19 @@ class ClusterPlugins(
                 store = json["store"].obj?.let(::store),
                 install = json["install"].obj?.let(::install),
                 sharing = PluginSharing.of(json["sharing"].str).takeIf { json["kind"].str != FEATURE },
+            )
+        }
+
+        /** One of `customPlugins`; one without an installation ID, from before they had it, is left out. */
+        fun custom(json: JsonObject): CustomPlugin? {
+            val id = json["id"].str?.takeIf { it.isNotEmpty() } ?: return null
+            return CustomPlugin(
+                id = id,
+                installationId = json["installationId"].str?.takeIf { it.isNotEmpty() } ?: return null,
+                name = json["name"].str?.takeIf { it.isNotEmpty() } ?: id,
+                description = json["description"].str.orEmpty(),
+                image = image(json["image"]),
+                own = json["owner"].str == "me",
             )
         }
 

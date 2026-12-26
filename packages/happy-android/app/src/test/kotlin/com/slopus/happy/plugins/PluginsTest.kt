@@ -53,6 +53,19 @@ class PluginsTest {
     private fun backend(server: Server, canManage: Boolean = true) = ClusterPlugins(AgentClient(server, "t", cloud = true)) { canManage }
 
     @Test
+    fun pluginsMadeOnTheServerReadByTheirInstallationId() = runBlocking {
+        val custom = """{"plugins":[],"customPlugins":[
+            {"id":"unifi","name":"UniFi","description":"Network.","image":{"digest":"sha256:cd","mime":"image/png","thumbhash":null},"owner":"me","installationId":"ci2","tools":[]},
+            {"id":"farm","name":"Farm","description":"Builds.","image":null,"owner":"team","installationId":"ci1","tools":[]},
+            {"id":"before","name":"Before","owner":"team"}]}"""
+        val snapshot = backend(Server(mapOf("GET /v0/plugins" to listOf(200 to custom), "GET /v0/plugins/installations" to listOf(200 to installations)))).read()!!
+        assertEquals(listOf("Farm" to false, "UniFi" to true), snapshot.custom.map { it.name to it.own })
+        assertEquals("ci2", snapshot.custom("custom:ci2")!!.installationId)
+        assertEquals("/v0/plugins/images/sha256%3Acd", snapshot.custom.last().image!!.path)
+        assertNull("its ID may be a catalog plugin's", snapshot.custom("farm"))
+    }
+
+    @Test
     fun theCatalogAndInstallationsReadAsTheServerSaysThem() = runBlocking {
         val snapshot = backend(Server(mapOf("GET /v0/plugins" to listOf(200 to catalog), "GET /v0/plugins/installations" to listOf(200 to installations))))
             .read()!!
