@@ -2,7 +2,9 @@ package com.slopus.happy.ui.conversation
 
 import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -38,6 +40,7 @@ import com.slopus.happy.ui.connection.offlineTransport
 import com.slopus.happy.ui.connection.phoneCloud
 import com.slopus.happy.ui.connection.tenantOrigin
 import com.slopus.happy.ui.isOnActivePage
+import com.slopus.happy.ui.messaging.ChannelPagesTags
 import com.slopus.happy.ui.messaging.ChannelRoute
 import com.slopus.happy.ui.node
 import kotlinx.coroutines.CompletableDeferred
@@ -243,6 +246,21 @@ class NewTabFlowTest {
         team.answers.complete(Unit)
         assertStack("home", "new")
         assertEquals(listOf("channel launch"), team.made)
+        back()
+        assertStack("home")
+    }
+
+    @Test fun `a channel made on New channel's page takes the list's place too`() {
+        team.answers.complete(Unit)
+        compose()
+        rule.node(NewTabTags.CHANNEL).performClick()
+        waitForNode(NewTabTags.NEW)
+        rule.node(NewTabTags.NEW).performClick()
+        waitForNode(ChannelPagesTags.NAME)
+        rule.node(ChannelPagesTags.NAME).performTextInput("launch")
+        rule.waitForIdle()
+        rule.onNode(hasText("Create") and hasClickAction() and isOnActivePage).performClick()
+        assertStack("home", "new")
         back()
         assertStack("home")
     }
