@@ -412,7 +412,7 @@ class NewTabFlowTest {
         rule.node(NewTabTags.CHANNEL).performClick()
         waitForNode(NewTabTags.item("channel-general"))
         assertStack("home", "list", "channels")
-        rule.node(HeaderTags.BACK).performClick()
+        rule.node(HeaderTags.LEFT).performClick()
         assertStack("home", "list")
         rule.node(NewTabTags.CHANNEL).performClick()
         waitForNode(NewTabTags.item("channel-general"))
