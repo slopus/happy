@@ -299,18 +299,20 @@ extension AgentClient {
     /// (`ApplicablePolicies`); nil where it is hidden from the person. A
     /// server from before the route answers 404 too, as for a policy whose
     /// ID is "applicable". It is told by its schema, whose kinds have no
-    /// `example`, and its own list of the installation's policies stands in.
+    /// `example`, and its own list of the installation's policies stands in,
+    /// as it does where the plugin can't list its tools for now.
     public func applicablePolicies(installation id: String, tool: String? = nil) async throws -> JSONValue? {
         let query = "?kind=plugin&id=\(Self.escape(id))"
         async let schema = Self.policyAnswer { try await self.policySchema() }
         let path = "/v0/policies/applicable" + query + (tool.map { "&tool=\(Self.escape($0))" } ?? "")
         let answer = try await Self.policyAnswer { try await self.policyJSON(path) }
-        if let answer {
+        let busy = tool == nil && answer?["toolsUnavailable"] != nil
+        if let answer, !busy {
             guard answer["policies"] != nil else { return answer }
             return Self.filed(answer, schema: try? await schema)
         }
         let kinds = try await schema
-        guard tool == nil, kinds?["kinds"]?.arrayValue?.contains(where: { $0["example"] != nil }) != true else { return nil }
+        guard tool == nil, busy || kinds?["kinds"]?.arrayValue?.contains(where: { $0["example"] != nil }) != true else { return nil }
         let list = try await Self.policyAnswer { try await self.policyJSON("/v0/policies" + query) }
         guard let list, list["forbidden"] == nil else { return list }
         return Self.filed(.object(["policies": list["policies"] ?? .array([])]), schema: kinds)

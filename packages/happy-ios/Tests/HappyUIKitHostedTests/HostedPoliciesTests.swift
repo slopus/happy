@@ -60,7 +60,7 @@ private actor PoliciesCloud: AgentTransport {
         case ("GET", "/v0/bootstrap/desktop"):
             return ok(#"{"cursor":"c1","health":\#(health),"profile":{"userId":"me","name":"Kai Moreno"},"teammates":[{"id":"me","name":"Kai Moreno"},{"id":"ada","name":"Ada Lindqvist"}],"userSettings":[],"projects":[],"workspaces":[],"bots":[],"tasks":[],"taskMemberships":[],"surfaces":[]}"#)
         case ("GET", "/v0/plugins"):
-            return ok(#"{"plugins":[{"id":"github","name":"GitHub","kind":"integration","sharing":"team_only","description":"Repositories, issues and pull requests.","version":"1.0.0","tools":[],"auth":{"required":true,"methods":[]}}],"customPlugins":[{"id":"github","installationId":"i1","name":"Office lights","description":"Turns the lights in the office on and off, and says which are on.","owner":"team","image":null},{"id":"coffee","installationId":"c2","name":"Coffee","description":"Makes a cup.","owner":"me","image":null},{"id":"old","name":"Before IDs"}]}"#)
+            return ok(#"{"plugins":[{"id":"github","name":"GitHub","kind":"integration","sharing":"team_only","description":"Repositories, issues and pull requests.","version":"1.0.0","tools":[],"auth":{"required":true,"methods":[]},"store":{"tagline":"Pull requests, issues and code","category":{"id":"code","title":"Code","order":0},"publisher":{"name":"Happy","url":"https://happy.engineering","builtIn":true},"pricing":{"kind":"free","note":null},"about":"Repositories, issues and pull requests.","facts":[],"previews":[],"featured":null,"methods":[],"toolGroups":[{"id":"code","title":"Read and change code","icon":"code-slash-outline","description":"Browse files.","tools":[{"name":"get_file_contents","title":"Read files","description":null}]}]}}],"customPlugins":[{"id":"github","installationId":"i1","name":"Office lights","description":"Turns the lights in the office on and off, and says which are on.","owner":"team","image":null},{"id":"coffee","installationId":"c2","name":"Coffee","description":"Makes a cup.","owner":"me","image":null},{"id":"old","name":"Before IDs"}]}"#)
         case ("GET", "/v0/plugins/installations"):
             return ok(#"{"installations":[{"id":"i1","plugin":"github","pluginName":"GitHub","ordinal":1,"label":null,"status":"active","reason":null,"authMethod":"app","toolPrefix":"plugin__github__","image":null,"available":true,"enabled":true,"ownerUserId":null,"presentation":null,"connectedTo":["acme"],"connectedBy":{"userId":"ada","name":"Ada Lindqvist"}}],"canManage":false,"memberInstallations":null}"#)
         case ("GET", "/v0/policies/schema"):
@@ -127,6 +127,8 @@ final class HostedPoliciesTests: XCTestCase {
         navigation.pushViewController(plugin, animated: false)
         try await until("its policies' row") { !plugin.shownPolicyLinks.isEmpty }
         XCTAssertEqual(plugin.shownPolicyLinks.map(\.title), ["Policies that apply"])
+        let sections = plugin.sections
+        XCTAssertLessThan(try XCTUnwrap(sections.firstIndex(of: .groups)), try XCTUnwrap(sections.firstIndex(of: .policies)), "after what agents can do")
         try await shootBoth(window, "4-plugin")
 
         plugin.shownPolicyLinks[0].opened()
@@ -139,19 +141,23 @@ final class HostedPoliciesTests: XCTestCase {
         XCTAssertTrue(applying.list.isAtTop, "the first heading is under the search field, not behind it")
         try await shootBoth(window, "5-plugin-policies")
 
-        // Typed as a person types: only the tools that match, the policies away meanwhile.
+        func rows() -> [String] { applying.list.items.map(\.id).filter { $0.hasPrefix("tool:") || $0.hasPrefix("policy:") } }
+        let policies = ["policy:p1", "policy:p2", "policy:p3"]
+        let tools = ["get_file_contents", "list_pull_requests", "create_issue", "merge_pull_request", "delete_repository"].map { "tool:\($0)" }
+        XCTAssertEqual(rows(), tools + policies, "tools first")
+        // Typed as a person types: the tools that match, still over the policies.
         let field = try XCTUnwrap(applying.navigationItem.searchController).searchBar.searchTextField
         XCTAssertTrue(field.becomeFirstResponder())
         for character in "pull" { field.insertText(String(character)) }
-        func rows() -> [String] { applying.list.items.map(\.id).filter { $0.hasPrefix("tool:") || $0.hasPrefix("policy:") } }
-        try await until("narrowed") { rows() == ["tool:list_pull_requests", "tool:merge_pull_request"] }
+        try await until("narrowed") { rows() == ["tool:list_pull_requests", "tool:merge_pull_request"] + policies }
         try await settle()
         try await shootBoth(window, "17-tool-search")
         field.insertText("xyz")
         try await until("none match") { applying.list.items.contains { $0.accessibilityLabel == "No tools match" } }
         try await shootBoth(window, "18-tool-search-none")
+        XCTAssertEqual(rows(), policies)
         for _ in "pullxyz" { field.deleteBackward() }
-        try await until("all back") { rows().count == 8 }
+        try await until("all back") { rows() == tools + policies }
         applying.navigationItem.searchController?.isActive = false
         try await settle()
 

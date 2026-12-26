@@ -120,14 +120,15 @@ final class PluginIconView: UIView {
         ImageFade.show(image, in: picture, fade: picture.image != nil)
         backgroundColor = image == nil ? UIColor(Palette.storeIconEmpty) : .clear
         glyph.isHidden = image != nil
-        if glyph.image == nil || glyph.bounds.width != bounds.width {
-            glyph.image = Glyphs.image("plugin", size: max(12, (bounds.width * 0.45).rounded()))
-        }
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         picture.frame = bounds
+        // Its size is known only once it is laid out.
+        if glyph.image == nil || glyph.bounds.width != bounds.width {
+            glyph.image = Glyphs.image("plugin", size: max(12, (bounds.width * 0.45).rounded()))
+        }
         glyph.frame = bounds
     }
 }

@@ -59,10 +59,10 @@ final class PoliciesViewController: PolicyCardsViewController<PolicyList>, Analy
     }
 }
 
-/// What applies to one installation of a plugin, from its page: the
-/// policies, then its tools, which the bar's search narrows. A tool opens
-/// what happens when it is used. A server that can't check tools lists
-/// none, and there is nothing to search.
+/// What applies to one installation of a plugin, from its page: its tools,
+/// which the bar's search narrows, then the policies, whatever is typed. A
+/// tool opens what happens when it is used. A server that can't check
+/// tools lists none: the policies alone, and nothing to search.
 final class PluginPoliciesViewController: PolicyCardsViewController<ApplicablePolicies>, UISearchResultsUpdating {
     private let installationId: String
     private let search = UISearchController(searchResultsController: nil)
@@ -83,6 +83,8 @@ final class PluginPoliciesViewController: PolicyCardsViewController<ApplicablePo
         definesPresentationContext = true
         search.searchResultsUpdater = self
         search.obscuresBackgroundDuringPresentation = false
+        // The field stays where it is, and the rows with it.
+        search.hidesNavigationBarDuringPresentation = false
         search.searchBar.placeholder = Strings.Policies.searchTools
         search.searchBar.autocapitalizationType = .none
         search.searchBar.searchTextField.accessibilityIdentifier = "plugin-policies-search"
@@ -109,13 +111,13 @@ final class PluginPoliciesViewController: PolicyCardsViewController<ApplicablePo
     nonisolated static func rows(_ input: PolicyCardsInput<ApplicablePolicies>) -> [CardItem] {
         var cards = PolicyCards(input)
         guard let value = cards.value(input, missing: input.words.hidden) else { return cards.items }
-        let searching = !input.query.allSatisfy(\.isWhitespace)
-        if !searching { PluginPolicies.applying(value, to: &cards) }
-        guard !value.tools.isEmpty else { return cards.items }
-        cards.heading("tools", input.words.tools)
-        let tools = value.tools(matching: input.query)
-        if tools.isEmpty { cards.note("none", input.words.noTools) }
-        cards.tools(tools)
+        if !value.tools.isEmpty {
+            cards.heading("tools", input.words.tools)
+            let tools = value.tools(matching: input.query)
+            if tools.isEmpty { cards.note("none", input.words.noTools) }
+            cards.tools(tools)
+        }
+        PluginPolicies.applying(value, to: &cards)
         return cards.items
     }
 

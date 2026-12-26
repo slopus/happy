@@ -196,6 +196,18 @@ final class AccessPoliciesTests: XCTestCase {
         do { _ = try await client.applicablePolicies(installation: "i1", tool: "x"); XCTFail("a gateway's failure is no answer") } catch {}
     }
 
+    /// Without a tool asked about, the installation's policies still show.
+    func testAPluginThatCantListItsToolsStillHasItsPolicies() async throws {
+        let (client, _) = await client([
+            "/v0/policies/schema": (200, Self.schema), "/v0/policies/applicable?kind=plugin&id=i1": (502, #"{"code":"provider_unavailable"}"#),
+            "/v0/policies?kind=plugin&id=i1": (200, #"{"policies":[{"id":"p1","category":"plugin","description":"GitHub","document":{"n":1.0}}]}"#),
+        ])
+        let answer = try await client.applicablePolicies(installation: "i1")
+        let plugin = try XCTUnwrap(value(answer, as: ApplicablePolicies.self))
+        XCTAssertEqual(plugin.policies.map(\.policy.document), ["{\n  \"n\": 1.0\n}"])
+        XCTAssertTrue(plugin.tools.isEmpty)
+    }
+
     /// What a real server answers (happy-cluster's own samples).
     func testARealServersAnswers() async throws {
         func sample(_ name: String) throws -> String {
