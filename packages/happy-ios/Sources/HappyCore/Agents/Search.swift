@@ -118,6 +118,7 @@ public enum Search {
         case .session:
             return row.agentId.map { "agent:\($0)" }
         case .space:
+            if row.targetKind == "vault", let id = row.targetId { return Vaults.item(id) }
             if row.targetKind == "surface", let id = row.targetId { return row.surfaceType == "document" ? "document:\(id)" : "surface:\(id)" }
             if ["task", "bot", "agent", "automaton"].contains(row.targetKind ?? ""), let agentId = row.agentId { return "agent:\(agentId)" }
             // A Space opened here, or shared with the person.
@@ -134,8 +135,9 @@ public enum Search {
         }
     }
 
-    public static func key(_ surface: AgentWire.Surface) -> String {
-        surface.type == "document" ? "document:\(surface.id)" : "surface:\(surface.id)"
+    /// A Surface's key, or a cluster's vault's (`cluster`).
+    static func key(_ surface: AgentWire.Surface, cluster: Bool) -> String {
+        cluster ? Vaults.item(surface.id) : surface.type == "document" ? "document:\(surface.id)" : "surface:\(surface.id)"
     }
 
     /// The Surface kinds found by their own name (desktop's `surfaceRows`),
@@ -154,9 +156,10 @@ public enum Search {
     /// by its type), then what is the person's own before what isn't
     /// (desktop's tier: a project's conversation or a Surface), then the
     /// latest changed. A key the sidebar holds is its row, which opens as
-    /// the sidebar does.
+    /// the sidebar does. On a `cluster` the catalog is its vaults, which no
+    /// one joins.
     public static func local(rows: [Row], unjoined: [Row] = [], surfaces: [AgentWire.Surface] = [], artifacts: [ArtifactSummary] = [], spaces: [SpaceApp] = [], automata: [Automaton] = [],
-                             query: String) -> [Local] {
+                             cluster: Bool = false, query: String) -> [Local] {
         struct Candidate {
             var key: String
             var found: Found
@@ -185,7 +188,7 @@ public enum Search {
             guard let key = key(row) else { continue }
             var candidate = Candidate(key: key, found: .row(flat), updatedAt: row.activityTime ?? 0)
             switch row.targetKind {
-            case "surface":
+            case "surface", "vault":
                 guard let id = row.targetId else { continue }
                 joined.insert(id)
                 let type = row.surfaceType ?? catalog[id]?.type
@@ -215,8 +218,9 @@ public enum Search {
             candidates.append(Candidate(key: "agent:\(agentId)", found: .row(row), tier: 1, updatedAt: row.activityTime ?? 0, detail: L.native_search_taskYouHaveNot))
         }
         for surface in surfaces where !joined.contains(surface.id) && surfaceKinds.contains(surface.type) {
-            candidates.append(Candidate(key: key(surface), found: .surface(surface), secondary: [surfaceTypeLabel(surface.type)], tier: 1,
-                                        updatedAt: surface.updatedAt ?? 0, detail: L.native_search_notJoined(kind: surfaceTypeLabel(surface.type))))
+            let kind = surfaceTypeLabel(surface.type)
+            candidates.append(Candidate(key: key(surface, cluster: cluster), found: .surface(surface), secondary: [kind], tier: cluster ? 0 : 1,
+                                        updatedAt: surface.updatedAt ?? 0, detail: cluster ? kind : L.native_search_notJoined(kind: kind)))
         }
         for space in spaces where space.valid && (space.publishedVersion != nil || space.draftVersion != nil) {
             candidates.append(Candidate(key: "space:\(space.id)", found: .space(id: space.id, title: space.title, preview: space.publishedVersion == nil),

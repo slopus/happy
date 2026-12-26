@@ -1,9 +1,23 @@
 import Foundation
 import HappyWire
 
-// A vault Surface's records as the computer sends them (happy-agent
+// A vault's records as the computer sends them (happy-agent
 // API.md, "Vault Surfaces"). Optional fields the contract makes `null`
-// are encoded as `null`, so a kept copy reads back the same.
+// are encoded as `null`, so a kept copy reads back the same. Its vault is
+// `vaultId` from a cluster, `surfaceId` from a Happy Agent and in a kept copy.
+
+private struct VaultIdKey: CodingKey {
+    let stringValue: String
+    var intValue: Int? { nil }
+    init(stringValue: String) { self.stringValue = stringValue }
+    init?(intValue: Int) { nil }
+
+    static func read(_ decoder: Decoder) throws -> String {
+        let container = try decoder.container(keyedBy: VaultIdKey.self)
+        if let id = try container.decodeIfPresent(String.self, forKey: .init(stringValue: "vaultId")) { return id }
+        return try container.decode(String.self, forKey: .init(stringValue: "surfaceId"))
+    }
+}
 
 /// Who made a change: the person, the agent, both or neither.
 public struct VaultActor: Codable, Equatable, Hashable, Sendable {
@@ -100,6 +114,30 @@ public struct VaultEntry: Codable, Equatable, Hashable, Sendable, Identifiable {
         self.updatedBy = updatedBy
         self.deletedAt = deletedAt
         self.version = version
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, surfaceId, parentId, name, kind, latestVersion, size, sha256, mediaType, artifact, createdAt, createdBy, updatedAt, updatedBy, deletedAt, version
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        surfaceId = try VaultIdKey.read(decoder)
+        parentId = try c.decodeIfPresent(String.self, forKey: .parentId)
+        name = try c.decode(String.self, forKey: .name)
+        kind = try c.decode(Kind.self, forKey: .kind)
+        latestVersion = try c.decodeIfPresent(Int.self, forKey: .latestVersion)
+        size = try c.decodeIfPresent(Int.self, forKey: .size)
+        sha256 = try c.decodeIfPresent(String.self, forKey: .sha256)
+        mediaType = try c.decodeIfPresent(String.self, forKey: .mediaType)
+        artifact = try c.decodeIfPresent(VaultArtifact.self, forKey: .artifact)
+        createdAt = try c.decode(Double.self, forKey: .createdAt)
+        createdBy = try c.decode(VaultActor.self, forKey: .createdBy)
+        updatedAt = try c.decode(Double.self, forKey: .updatedAt)
+        updatedBy = try c.decode(VaultActor.self, forKey: .updatedBy)
+        deletedAt = try c.decodeIfPresent(Double.self, forKey: .deletedAt)
+        version = try c.decode(String.self, forKey: .version)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -218,6 +256,21 @@ public struct VaultVersion: Codable, Equatable, Hashable, Sendable, Identifiable
         self.createdAt = createdAt
         self.actor = actor
         self.source = source
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        entryId = try c.decode(String.self, forKey: .entryId)
+        surfaceId = try VaultIdKey.read(decoder)
+        number = try c.decode(Int.self, forKey: .number)
+        size = try c.decode(Int.self, forKey: .size)
+        sha256 = try c.decodeIfPresent(String.self, forKey: .sha256)
+        artifact = try c.decodeIfPresent(VaultArtifact.self, forKey: .artifact)
+        pinned = try c.decode(Bool.self, forKey: .pinned)
+        restoredFrom = try c.decodeIfPresent(Int.self, forKey: .restoredFrom)
+        createdAt = try c.decode(Double.self, forKey: .createdAt)
+        actor = try c.decode(VaultActor.self, forKey: .actor)
+        source = try c.decode(String.self, forKey: .source)
     }
 }
 
@@ -350,5 +403,15 @@ public struct VaultSettings: Codable, Equatable, Sendable {
         self.retention = retention
         self.updatedAt = updatedAt
         self.version = version
+    }
+
+    private enum CodingKeys: String, CodingKey { case surfaceId, retention, updatedAt, version }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        surfaceId = try VaultIdKey.read(decoder)
+        retention = try c.decode(VaultRetention.self, forKey: .retention)
+        updatedAt = try c.decode(Double.self, forKey: .updatedAt)
+        version = try c.decode(String.self, forKey: .version)
     }
 }

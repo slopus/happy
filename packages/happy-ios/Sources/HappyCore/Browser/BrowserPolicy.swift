@@ -153,9 +153,9 @@ public enum BrowserPolicy {
             if path.hasPrefix("/api/v1/") { return base + (preview ? "/preview" : "") + target }
             guard path != "/", path != "/api", !path.hasPrefix("/api/") else { throw BrowserError.forbidden }
             return "\(base)/versions/\(version)/files\(target)"
-        case .vault(let surfaceId, let entryId, let version):
+        case .vault(let base, let surfaceId, let entryId, let version):
             guard path != "/" else { throw BrowserError.forbidden }
-            return "/v0/surfaces/vault/\(surfaceId)/files/\(entryId)/versions/\(version)/artifact\(target)"
+            return "\(base.rawValue)\(surfaceId)/files/\(entryId)/versions/\(version)/artifact\(target)"
         }
     }
 
@@ -188,13 +188,19 @@ public enum BrowserFiles: Equatable, Sendable {
     /// have different stores, subscriptions and Memory grants.
     case space(id: String, version: Int, preview: Bool)
     /// One version of a vault's artifact entry: its files only.
-    case vault(surfaceId: String, entryId: String, version: Int)
+    case vault(VaultBase, surfaceId: String, entryId: String, version: Int)
+
+    /// Where a server keeps its vaults' files: a cluster, or a Happy Agent.
+    public enum VaultBase: String, Equatable, Sendable {
+        case cluster = "/v0/vaults/"
+        case daemon = "/v0/surfaces/vault/"
+    }
 
     var valid: Bool {
         switch self {
         case .artifact(let id, let version): BrowserPolicy.validID(id) && version > 0
         case .space(let id, let version, _): HappyLink.isInstanceID(id) && version > 0
-        case .vault(let surfaceId, let entryId, let version): BrowserPolicy.validID(surfaceId) && BrowserPolicy.validID(entryId) && version > 0
+        case .vault(_, let surfaceId, let entryId, let version): BrowserPolicy.validID(surfaceId) && BrowserPolicy.validID(entryId) && version > 0
         }
     }
 

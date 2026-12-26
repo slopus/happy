@@ -2,7 +2,7 @@ import Foundation
 import HappyWire
 
 /// What the new sidebar places that home lists nowhere else (happy-cluster
-/// `docs/sidebar-layout.md`): an artifact, a Surface the person isn't in, a
+/// `docs/sidebar-layout.md`): an artifact, a vault (on a Happy Agent, a Surface the person isn't in), a
 /// subtask's or helper's conversation (`agent:<id>`) and the Spaces catalog,
 /// each a visit put there. Each is drawn as a row as home draws that thing
 /// elsewhere, and opens as it does there; one whose data isn't known (still
@@ -16,6 +16,8 @@ public enum SidebarPlacedItems {
     /// What a placed item is drawn from, read where home didn't have it.
     public enum Thing: Equatable, Sendable {
         case artifact(title: String, type: String)
+        /// One the server lists (`Vaults`), never looked up apart from it.
+        case vault(AgentWire.Vault)
         /// `agentId`: its chat's conversation, or the bot's or task's one
         /// kept for; `artifactId`: the artifact one kept for opens.
         case surface(AgentWire.Surface, agentId: String? = nil, artifactId: String? = nil)
@@ -48,6 +50,12 @@ public enum SidebarPlacedItems {
             row.artifactId = id
             row.surfaceType = type
             row.titled = !title.isEmpty
+            return row
+        case .vault(let vault):
+            var row = Row(id: key, nodeId: key, kind: .space, label: vault.name,
+                          mark: .glyph(Rows.surfaceGlyph("vault", access: vault.access, policyVault: vault.policyVault)), targetKind: "vault")
+            row.targetId = id
+            row.surfaceType = "vault"
             return row
         case .surface(let surface, let agentId, let artifactId):
             var row = Row(id: key, nodeId: key, kind: .space, label: surface.name,

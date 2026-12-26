@@ -23,13 +23,28 @@ extension Search {
     /// themselves, and channels and DMs.
     public static let v2Types = ["task", "bot", "automaton", "channel"]
 
+    /// What a cluster is asked for (`request`'s `vaults`): its vaults as
+    /// themselves, and no Surfaces; none of either while it has no vaults.
+    static func types(v2: Bool, vaults: Bool?) -> [String] {
+        let types = resultTypes + (v2 ? v2Types : [])
+        guard let vaults else { return types }
+        return types.compactMap { type in
+            switch type {
+            case "surface": vaults ? "vault" : nil
+            case "vault_file", "vault_folder": vaults ? type : nil
+            default: type
+            }
+        }
+    }
+
     /// `POST /v0/search`'s body for `query`, as desktop's palette sends it:
     /// no `types`, so every type is searched; with `v2`, every type named,
     /// as the contract asks of clients that check `searchV2`, so a task
-    /// comes as a `task` and not as its conversation.
-    public static func request(_ query: String, limit: Int = remoteLimit, v2: Bool = false) -> JSONValue {
+    /// comes as a `task` and not as its conversation. A cluster (`vaults`,
+    /// whether it serves them) is always told, so no Surface comes.
+    public static func request(_ query: String, limit: Int = remoteLimit, v2: Bool = false, vaults: Bool? = nil) -> JSONValue {
         var body: [String: JSONValue] = ["q": .string(query), "limit": .number(Double(limit))]
-        if v2 { body["types"] = .array((resultTypes + v2Types).map(JSONValue.string)) }
+        if v2 || vaults != nil { body["types"] = .array(types(v2: v2, vaults: vaults).map(JSONValue.string)) }
         return .object(body)
     }
 
@@ -41,6 +56,8 @@ extension Search {
     public static func fusionKey(_ result: Result) -> String {
         switch result.type {
         case "task", "bot", "automaton": result.agentId.map { "agent:\($0)" } ?? result.key
+        // A cluster's vault, however its result is typed.
+        case "vault", "surface": result.vaultId.map(Vaults.item) ?? result.key
         case "space": result.spaceId.map { "space:\($0)" } ?? result.key
         // A Happy Cloud server's project, as its rows are keyed (`ServerProject.searchKey`).
         case "project" where result.id != nil: ServerProject.searchKey(result.id!)
@@ -62,6 +79,8 @@ extension Search {
         public var avatar: AgentWire.Avatar?
         public var ownerUserId: String?
         public var surfaceId: String?
+        /// A cluster's vault, or the one a file or folder is in.
+        public var vaultId: String?
         public var fileId: String?
         public var folderId: String?
         public var messageId: String?
@@ -119,6 +138,9 @@ extension Search {
             self.key = key
             self.rank = rank
         }
+
+        /// The Surface or vault it is, or is in.
+        public var vault: String? { vaultId ?? surfaceId }
 
         /// What its row is called.
         public var label: String { name ?? title ?? text ?? snippet ?? "" }
@@ -181,11 +203,14 @@ extension AgentClient {
     /// know are left out. With `v2` (`capabilities.searchV2`), every type
     /// is named, `Search.v2Types` with them.
     public func search(_ query: String, limit: Int = Search.remoteLimit, v2: Bool = false) async throws -> Search.Answer {
-        let answer = try await decode(JSONValue.self, "POST", "/v0/search", json: Search.request(query, limit: limit, v2: v2))
-        let known = Set(Search.resultTypes + (v2 ? Search.v2Types : []))
+        let vaults = cluster ? servesVaults : nil
+        let answer = try await decode(JSONValue.self, "POST", "/v0/search", json: Search.request(query, limit: limit, v2: v2, vaults: vaults))
+        let known = Set(Search.types(v2: v2, vaults: vaults) + (vaults == true ? ["surface"] : []))
         let results = (answer["results"]?.arrayValue ?? []).compactMap { value -> Search.Result? in
             guard let data = try? JSONEncoder().encode(value), let result = try? JSONDecoder().decode(Search.Result.self, from: data) else { return nil }
-            return known.contains(result.type) ? result : nil
+            // A cluster's Surface that is no vault is something older apps shared.
+            guard known.contains(result.type), !(cluster && result.type == "surface" && result.vaultId == nil) else { return nil }
+            return result
         }
         return Search.Answer(results: results, truncated: answer["truncated"]?.boolValue ?? false, partial: answer["partial"]?.boolValue ?? false)
     }

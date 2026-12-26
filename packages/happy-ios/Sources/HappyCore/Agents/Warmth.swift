@@ -45,7 +45,7 @@ public enum Warmth {
         var seen = Set<String>()
         var found: [Candidate] = []
         for (index, row) in rows.enumerated() where row.kind == .space || row.kind == .session {
-            guard row.targetKind != "surface", let agentId = row.agentId, seen.insert(agentId).inserted else { continue }
+            guard !row.isSurface, let agentId = row.agentId, seen.insert(agentId).inserted else { continue }
             found.append(Candidate(agentId: agentId, row: index))
         }
         return found

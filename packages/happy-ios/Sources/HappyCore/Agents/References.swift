@@ -136,6 +136,9 @@ public struct References: Equatable, Sendable {
     public var missingUsers: Set<String> = []
     /// The Surfaces the person is in, by ID: a Surface link opens one.
     public var surfaces: [String: AgentWire.Surface] = [:]
+    /// Whether a vault is written `happy://vaults/<id>` where others read it
+    /// (`Vaults.linksCapability`), not `happy://surfaces/<id>`.
+    public var writesVaultLinks = false
     /// The channels the person can see, by ID, as named (never a DM): a
     /// channel link reads as "#" and the name, and opens it.
     public var channels: [String: String] = [:]
@@ -385,7 +388,7 @@ public struct References: Equatable, Sendable {
 
     /// What `reference` reads as now.
     public func view(_ reference: HappyReferences.Reference) -> View {
-        let inert = View.text(HappyReferences.placeholder(reference))
+        let inert = View.text(HappyReferences.placeholder(reference, server: server))
         switch reference.kind {
         case "artifact":
             switch artifacts[reference.id] {
@@ -418,6 +421,10 @@ public struct References: Equatable, Sendable {
                 return missingUsers.contains(reference.id) ? inert : .mention("@…", me: reference.id == me)
             }
             return .mention("@" + name, me: reference.id == me)
+        case "vault":
+            guard let vault = surfaces[reference.id] else { return inert }
+            let name = vault.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            return .link(name.isEmpty ? L.native_happyCards_vault : name)
         case "surface":
             if surfaces[reference.id] == nil, let channel = chats[reference.id] {
                 let name = channel.name.trimmingCharacters(in: .whitespacesAndNewlines)

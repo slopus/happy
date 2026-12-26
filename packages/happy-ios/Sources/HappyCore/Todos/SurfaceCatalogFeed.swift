@@ -51,6 +51,16 @@ public actor SurfaceCatalogFeed {
     public init(engine: SyncEngine) {
         let client = engine.client
         let store = engine.spaces
+        // A cluster's are its vaults, which the engine keeps.
+        if engine.cloud {
+            self.init(
+                fetch: { try await client.catalog() },
+                keep: { _ in },
+                kept: { AgentWire.Vault.list(try await engine.cachedResource(Vaults.resource)).flatMap { try? JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode($0.map(\.record))) } },
+                events: { await store.events(matching: ["vault."], wanted: { $0["type"]?.stringValue.map(Vaults.listed) == true }) }
+            )
+            return
+        }
         self.init(
             fetch: { try await client.surfaces() },
             keep: { try await engine.keepResource(Self.resource, value: $0) },

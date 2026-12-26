@@ -194,9 +194,16 @@ public actor VaultLibrary {
         }
     }
 
+    /// The vault an event is about: `vaultId` from a cluster, `surfaceId`
+    /// from a Happy Agent, the event's own or its file's or folder's.
+    private static func vaultId(_ payload: JSONValue?) -> String? {
+        let entry = payload?["file"] ?? payload?["folder"]
+        return payload?["vaultId"]?.stringValue ?? payload?["surfaceId"]?.stringValue ?? entry?["vaultId"]?.stringValue ?? entry?["surfaceId"]?.stringValue
+    }
+
     private func receive(_ event: JSONValue) async {
         let payload = event["payload"]
-        guard let surfaceId = payload?["surfaceId"]?.stringValue ?? (payload?["file"] ?? payload?["folder"])?["surfaceId"]?.stringValue, var vault = vaults[surfaceId] else { return }
+        guard let surfaceId = Self.vaultId(payload), var vault = vaults[surfaceId] else { return }
         switch event["type"]?.stringValue {
         case "vault.settings.updated":
             guard let version = payload?["version"]?.stringValue, vault.settings?.version != version else { return }
@@ -319,7 +326,8 @@ public actor VaultLibrary {
                 fetched += page.items
                 cursor = page.next
             } while cursor != nil && !Task.isCancelled
-        } catch AgentClientError.status(404, _, _) {
+        } catch AgentClientError.status(let status, _, _) where status == 404 || (status == 403 && routes.cluster) {
+            // Not there, or not the reader's: the same to them.
             vaults[surfaceId]?.folders[key]?.status = .missing
             vaults[surfaceId]?.folders[key]?.read = true
             publish(surfaceId, folder: key)

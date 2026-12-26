@@ -159,7 +159,8 @@ public enum SidebarArrangementRows {
         case "files": return Files.navItem
         case "plugins": return "nav:plugins"
         case "inbox": return "nav:inbox"
-        // A Surface the person is in, or one the layout placed (`SidebarPlacedItems`).
+        case "vault": return row.targetId.map(Vaults.item)
+        // A Happy Agent's Surface: one the person is in, or the layout placed (`SidebarPlacedItems`).
         case "surface": return row.targetId.map { "surface:\($0)" }
         case SidebarPlacedItems.artifactKind: return row.targetId.map { "artifact:\($0)" }
         case SidebarPlacedItems.agentKind: return row.agentId.map { "agent:\($0)" }
