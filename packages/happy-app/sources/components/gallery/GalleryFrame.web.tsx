@@ -86,7 +86,6 @@ export const GalleryFrame = React.memo(function GalleryFrame({
                     src: url,
                     title,
                     allow: 'clipboard-write; local-network-access',
-                    allowTransparency: transparentBackground ? true : undefined,
                     sandbox: IFRAME_SANDBOX,
                     referrerPolicy: 'no-referrer',
                     onLoad: onLoadEnd,

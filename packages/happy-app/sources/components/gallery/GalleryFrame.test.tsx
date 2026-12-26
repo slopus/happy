@@ -164,7 +164,7 @@ describe('GalleryFrame (Web & Native)', () => {
         const iframe = webRenderer.root.findByProps({ 'data-testid': 'gallery-iframe' });
         expect(container.props.style.backgroundColor).toBe('transparent');
         expect(iframe.props.style.backgroundColor).toBe('transparent');
-        expect(iframe.props.allowTransparency).toBe(true);
+        expect(iframe.props.allowTransparency).toBeUndefined();
         act(() => webRenderer.unmount());
 
         const onLoadEnd = vi.fn();
