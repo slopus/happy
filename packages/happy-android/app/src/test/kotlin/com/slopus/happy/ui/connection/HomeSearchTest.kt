@@ -69,7 +69,7 @@ class HomeSearchTest {
     private fun Home(feed: AgentFeed = this.feed, status: AgentLinkStatus = AgentLinkStatus.Connected) =
         HappyTheme(preference = ThemePreference.Light) { AgentHomeScreen("Studio", feed, status, accounts, actions) }
 
-    private fun show(content: @Composable () -> Unit = { Home() }) = rule.setContent(content = content)
+    private fun show(content: @Composable () -> Unit = { Home() }) = rule.setContent(composable = content)
 
     private val bar get() = rule.node(AgentHomeTags.BAR).bounds
     private val pill get() = rule.node(AgentSearchTags.PILL).bounds
