@@ -213,7 +213,7 @@ final class TeamManagementTests: XCTestCase {
         let read = try await client.membersAndFaces()
         XCTAssertEqual(read.members.map(\.accountId), ["acc-ada"])
         XCTAssertEqual(read.faces["u-b1"], .icon(path: "/v0/bots/b1/avatar", face: EntityFace(emoji: "🚀")))
-        XCTAssertEqual(read.faces["a1"], .icon(path: "/v0/automata/a1/avatar", face: EntityFace(color: "#1a73e8", darkColor: "#8ab4f8")))
+        XCTAssertEqual(read.faces["a1"], .icon(path: "/v0/entity-icons/rocket.png?color=%231a73e8", face: EntityFace(color: "#1a73e8", darkColor: "#8ab4f8")))
         XCTAssertEqual(read.faces["u-a2"], .placeholder(seed: "a2"))
         let page = try JSONDecoder().decode(TeamPage.self, from: Data(#"{"team":{"id":"shared_bots","kind":"shared_bots","name":"Shared bots"},"members":[{"botId":"b1","userId":"u-b1","name":"Scout"}]}"#.utf8))
         XCTAssertEqual(page.members.map(\.accountId), ["b1"])
