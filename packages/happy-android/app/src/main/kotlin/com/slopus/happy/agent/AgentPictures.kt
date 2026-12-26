@@ -33,6 +33,9 @@ class AgentPictures(
 
     fun kept(path: String, thumbhash: String?): ByteArray? = kept[key(path, thumbhash)]
 
+    /** What this phone keeps of [path] at [thumbhash], in memory or on disk; nothing is asked of the server. */
+    suspend fun held(path: String, thumbhash: String?): ByteArray? = held(key(path, thumbhash))
+
     suspend fun read(path: String, thumbhash: String?): ByteArray {
         val key = key(path, thumbhash)
         return held(key) ?: queue.read(key) { kept[key] ?: keep(key, fetch(path)) }

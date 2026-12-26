@@ -28,6 +28,9 @@ class AgentPicturesTest {
 
         val offline = AgentPictures("c1", directory) { error("no network") }
         assertArrayEquals(byteArrayOf(1, 2, 3), offline.read("/v0/bots/b1/avatar", "th1"))
+        // What is here says so without asking; what isn't is nothing.
+        assertArrayEquals(byteArrayOf(1, 2, 3), AgentPictures("c1", directory) { error("no network") }.held("/v0/bots/b1/avatar", "th1"))
+        assertEquals(null, offline.held("/v0/bots/b1/avatar", "th2"))
         // A changed picture has a new ThumbHash: not the kept one.
         val changed = AgentPictures("c1", directory) { byteArrayOf(9) }
         assertArrayEquals(byteArrayOf(9), changed.read("/v0/bots/b1/avatar", "th2"))

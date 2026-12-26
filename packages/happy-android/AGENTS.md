@@ -1971,8 +1971,9 @@ change its wire behaviour on Android alone.
   the API. Its access token is refreshed at the API's `/token`
   (`refresh_token` grant, `client_id` `happy`, `resource` the API) two
   minutes before it runs out and once on a 401, one refresh at a time; one
-  that couldn't be asked (offline, a 5xx, a 429) keeps the session. A
-  refresh refused (`400 invalid_grant`, any 4xx but 429), a second 401, or
+  that couldn't be asked (offline, a 5xx, a 429, a proxy's page) keeps the
+  session. A refresh refused in OAuth's own words (`400 invalid_grant`,
+  `ServerAuthClient.refresh`), a second 401, or
   the 30 days up signs the account out, and the + opens on the welcome
   saying the sign-in has ended (`CloudAccountState.SignedOut`
   `expired`). The phone keeps no session, only the last sign-in's label
@@ -2591,8 +2592,12 @@ change its wire behaviour on Android alone.
   `ExpoSecureStore`); access tokens are in memory only (`AgentConnections.bearer`,
   refreshed 60 s before expiry, one refresh at a time per connection, rotation
   persisted). The refresh token goes only to the `refreshUrl` and `client_id`
-  recorded at sign-in. Credentials go only in `Authorization`, on SSE and
-  WebSockets too; no OkHttp client here follows redirects.
+  recorded at sign-in. Only the authorization server's own refusal of it (a 4xx
+  whose JSON `error` is an OAuth code, `ServerAuthClient.REFUSALS`), or a new
+  token for another server, ends the sign-in, which forgets what is kept of the
+  server; a hotel's or proxy's page, a firewall's 403, any other JSON, a 5xx or
+  a 429 keeps it for the next try, as on iOS. Credentials go
+  only in `Authorization`, on SSE and WebSockets too; no OkHttp client here follows redirects.
 - **Sign in again** (`SignInRule`): any 3xx but 304, any 401, or a 403 that
   isn't Happy JSON (`application/json` with string `error` and `code`). A
   Happy-JSON 401 first asks `GET /v0/authentication` with the same bearer
@@ -3500,8 +3505,12 @@ A picture with a thumbhash shows it from its first frame (iOS 5ebfc1c0b).
 process-wide `ThumbHashCache` (256 kept, least recently used out, a hash
 that isn't one kept as nothing). The decoder works its cosines out per
 row and column. The picture dissolves in over it in 0.2 s
-(`HappyImageLoader.FADE_MS`, iOS `ImageFade`). One from the memory cache,
-or any under Reduce Motion, replaces it at once.
+(`HappyImageLoader.FADE_MS`, iOS `ImageFade`). One that was
+on this phone already, or any under Reduce Motion, replaces it at once: only a
+download dissolves in. For a URL or a file `DownloadFade` knows from where Coil
+read it; bytes don't say, so what reads them does (`RemoteImage`'s `fades`:
+`AgentPictures.held`, `KeptMedia.isHere`, `FeedCovers.isHere`,
+`ArtifactMedia.takeDownloaded`).
 
 **The order pictures are read in** (`media/PictureQueue`, iOS's): a
 connection's avatars, icons, stickers, document and chat pictures wait in one
@@ -3553,7 +3562,10 @@ API.md "Pictures of tasks, Spaces and channels", health's
 `capabilities.entityAvatars`, `AgentSession.entityAvatarsAvailable`): the
 wire's `avatar`, `{kind: "image", thumbhash, source}` or null, read from
 `/v0/tasks|spaces|messaging/channels/:id/avatar` through `AgentPicture` over
-its ThumbHash (`EntityIcon`). A task's replaces its owner's face on home and
+its ThumbHash (`EntityIcon`). A catalog icon and art are read at the server's shared
+address instead (`/v0/entity-icons/…`, the picker's; `EntityIcon.worn`), so one
+copy is kept however many wear it; a team's own icon adds `v=`, a digest of its
+ThumbHash and colour. A task's replaces its owner's face on home and
 in Activity; a Space's its layers tile in Artifacts' Spaces and on its opened
 row; a channel's its # or lock on home. Without one they look as before.
 Change icon… and Remove icon (`strings_entity_icons.xml`, desktop's words in

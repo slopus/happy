@@ -648,6 +648,7 @@ internal fun ArtifactSlot(
                 covers = covers,
                 scale = if (cover.aspect == ArtifactCover.Aspect.Wide) ContentScale.Crop else ContentScale.Fit,
                 use = "thumbnail",
+                here = { !previewed && it.isHere(cover) },
             ) { if (previewed) it.preview(artifact.id, artifact.latestVersion, cover.path) else it.read(cover) }
         }
         return

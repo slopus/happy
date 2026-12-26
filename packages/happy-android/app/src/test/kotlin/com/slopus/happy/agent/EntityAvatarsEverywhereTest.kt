@@ -32,7 +32,7 @@ class EntityAvatarsEverywhereTest {
         val artifact = ArtifactSummary.parse(json(
             """{"id":"r1","type":"markdown","title":"Plan","latestVersion":1,"image":{"thumbhash":"t"},"avatar":{"kind":"icon","source":"catalog","name":"rocket","color":"#1a73e8","darkColor":"#8ab4f8","thumbhash":"t"},"canEdit":true}""",
         ))!!
-        assertEquals(EntityIcon("/v0/artifacts/r1/image", "t", EntityIconLook.Catalog("rocket", "#1a73e8"), "#8ab4f8"), artifact.avatar)
+        assertEquals(EntityIcon("/v0/entity-icons/rocket.png?color=%231a73e8", "t", EntityIconLook.Catalog("rocket", "#1a73e8"), "#8ab4f8"), artifact.avatar)
         assertEquals(true, artifact.canEdit)
         // As kept on the phone, then read again.
         assertEquals(artifact, ArtifactSummary.parse(artifact.json()))

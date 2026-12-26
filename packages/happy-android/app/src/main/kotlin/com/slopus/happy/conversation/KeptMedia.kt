@@ -87,6 +87,9 @@ class KeptMedia(
     /** Where its download is, as the board last said; snapshot state, so a tile reading it follows it. */
     fun phase(ref: MediaRef): DownloadPhase? = library.board.phase(id(ref))
 
+    /** Whether the whole file is on this phone, read from the disk. */
+    suspend fun isHere(ref: MediaRef): Boolean = library.downloads.phase(id(ref), source(ref)).isComplete
+
     /** A tile shows [ref]: its phase is read from the disk, and it reads itself where the rules allow. */
     fun shown(ref: MediaRef) {
         val rules = rules.value

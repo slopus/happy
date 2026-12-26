@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import java.security.MessageDigest
 
 /**
  * The icon of its own a task, a Happy Space or a channel wears (happy-cluster
@@ -14,7 +15,8 @@ import kotlinx.serialization.json.buildJsonObject
  * darkColor?, thumbhash }`), art (`{ kind: "art", name, thumbhash }`) or an emoji (`{ kind:
  * "emoji", emoji, thumbhash }`), the last three its [look]. Either is read from [path]
  * at a size ([sized]), which serves an icon already drawn in its colour with its margin, as bots'
- * pictures are ([AgentPictures]). Null where it has none, or where the server
+ * pictures are ([AgentPictures]). A built-in icon or art is read where every wearer of it
+ * reads it, so one copy is kept however many wear it ([worn]). Null where it has none, or where the server
  * says nothing of one (before `capabilities.entityAvatars`).
  */
 @Immutable
@@ -48,12 +50,32 @@ data class EntityIcon(
         fun repositoryPath(repositoryId: String) = "/v0/repositories/${AgentClient.escape(repositoryId)}/avatar"
         const val NODE_PATH = "/v0/node/avatar"
 
-        /** [avatar] as the wire carries it, read from [path]; a kind this app doesn't know is none. */
+        /**
+         * [look] as what is served at [own] wears it. A catalog icon or art is the same picture on
+         * whatever wears it, and is read at the address the server draws it at for all of them:
+         * the picker's, so one copy is kept. A team's own icon is read at [own] with a version of
+         * its ThumbHash and colour, so a changed one is never read from the old one's copy. An
+         * emoji, which is never read, stays at [own].
+         */
+        fun worn(own: String, thumbhash: String?, look: EntityIconLook, darkColor: String? = null): EntityIcon {
+            val path = when (look) {
+                is EntityIconLook.Catalog -> look.copy(color = look.color.lowercase()).path
+                is EntityIconLook.Art -> look.path
+                is EntityIconLook.Custom -> own + (if ('?' in own) "&" else "?") + "v=" + version("${thumbhash.orEmpty()}|${look.color.lowercase()}")
+                is EntityIconLook.Emoji -> own
+            }
+            return EntityIcon(path, thumbhash, look, darkColor)
+        }
+
+        private fun version(of: String): String =
+            MessageDigest.getInstance("SHA-256").digest(of.toByteArray()).take(6).joinToString("") { "%02x".format(it) }
+
+        /** [avatar] as the wire carries it, its picture read from [path] ([worn]); a kind this app doesn't know is none. */
         fun of(path: String, avatar: JsonElement?): EntityIcon? {
             val o = avatar as? JsonObject ?: return null
             return when (o.string("kind")) {
                 "image" -> EntityIcon(path, o.string("thumbhash"))
-                "icon", "art", "emoji" -> EntityIconLook.of(o)?.let { EntityIcon(path, o.string("thumbhash"), it, o.string("darkColor")) }
+                "icon", "art", "emoji" -> EntityIconLook.of(o)?.let { worn(path, o.string("thumbhash"), it, o.string("darkColor")) }
                 else -> null
             }
         }
@@ -102,7 +124,7 @@ sealed interface EntityIconLook {
 
     /** `source: "catalog"`: the server's icon [name]. */
     data class Catalog(val name: String, override val color: String) : Tinted {
-        /** Where the server serves it drawn (`GET /v0/entity-icons/{name}.png`), for the picker's tiles; ask it [EntityIcon.sized]. */
+        /** Where the server serves it drawn (`GET /v0/entity-icons/{name}.png`), for the picker's tiles and all that wear it; ask it [EntityIcon.sized]. */
         val path: String get() = "/v0/entity-icons/${AgentClient.escape(name)}.png?color=${AgentClient.escape(color)}"
     }
 

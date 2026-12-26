@@ -399,11 +399,14 @@ class ServerAuthClient(
     /**
      * A new access token from [credential]'s refresh token, sent only to its
      * recorded refresh URL. The credential to keep comes back with it: a
-     * rotated refresh token replaces the old, none keeps it. Throws
-     * SignInRequired when there is none or the server refuses it, and
-     * Unreachable when it couldn't ask.
+     * rotated refresh token replaces the old, none keeps it. The new access
+     * token is checked to be [server]'s like the first (WrongAudience).
+     * Throws SignInRequired when there is no refresh token or the
+     * authorization server refuses it in OAuth's own words ([REFUSALS]).
+     * Any other answer isn't that server refusing: a proxy's or a hotel's
+     * page, a firewall's 403, a 5xx, a 429. The grant is still good, and
+     * that is Unreachable, as when nothing answered.
      */
-    /** A new access token for [server]'s [credential], checked to be [server]'s like the first. */
     suspend fun refresh(credential: OAuthCredential, server: AgentOrigin): Pair<AccessToken, OAuthCredential> {
         val url = credential.refreshUrl ?: throw ServerAuthException(ServerAuthException.Reason.SignInRequired)
         val refreshToken = credential.refreshToken ?: throw ServerAuthException(ServerAuthException.Reason.SignInRequired)
@@ -413,22 +416,33 @@ class ServerAuthClient(
             .add("client_id", credential.clientId)
             .apply { credential.resource?.let { add("resource", it) } }
             .build()
-        val grant = token(url, form) ?: throw ServerAuthException(ServerAuthException.Reason.SignInRequired)
+        val (status, body) = post(url, form)
+        val answer = parse(body)
+        if (status != 200) {
+            val refused = status in 400..499 && status != 429 && (answer?.get("error") as? JsonPrimitive)?.takeIf { it.isString }?.content in REFUSALS
+            throw ServerAuthException(if (refused) ServerAuthException.Reason.SignInRequired else ServerAuthException.Reason.Unreachable)
+        }
+        val grant = grant(answer) ?: throw ServerAuthException(ServerAuthException.Reason.Unreachable)
         if (!audienceIs(grant.access.value, server)) throw ServerAuthException(ServerAuthException.Reason.WrongAudience)
         return grant.access to credential.copy(refreshToken = grant.refreshToken ?: refreshToken)
     }
 
     /**
-     * A token endpoint's grant; null when it refused (a 4xx, or a redirect,
-     * which is never followed). A 5xx or 429 is a fault that passes, the
-     * grant still good: Unreachable.
+     * A code's grant from the token endpoint; null when it refused (a 4xx,
+     * or a redirect, which is never followed). A 5xx or 429 is a fault that
+     * passes: Unreachable.
      */
     private suspend fun token(url: String, form: FormBody): OAuthGrant? {
         val body = exchange(url, form) ?: return null
-        val root = parse(body) ?: throw ServerAuthException(ServerAuthException.Reason.InvalidToken)
+        return grant(parse(body)) ?: throw ServerAuthException(ServerAuthException.Reason.InvalidToken)
+    }
+
+    /** A token endpoint's 200 answer as a grant; null when it isn't a bearer token. */
+    private fun grant(root: JsonObject?): OAuthGrant? {
+        if (root == null) return null
         val access = (root["access_token"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotEmpty() && it.length <= 16384 && it.none { c -> c.code <= 32 || c.code >= 127 } }
         val type = (root["token_type"] as? JsonPrimitive)?.contentOrNull
-        if (access == null || !type.equals("bearer", ignoreCase = true)) throw ServerAuthException(ServerAuthException.Reason.InvalidToken)
+        if (access == null || !type.equals("bearer", ignoreCase = true)) return null
         val expiresIn = (root["expires_in"] as? JsonPrimitive)?.let { it.longOrNull ?: it.contentOrNull?.toLongOrNull() }?.takeIf { it > 0 }
         val refresh = (root["refresh_token"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotEmpty() }
         return OAuthGrant(AccessToken(access, expiresIn?.let { now() + it * 1000 }), refresh)
@@ -436,12 +450,17 @@ class ServerAuthClient(
 
     /** A token endpoint's 200 body; null when it refused, as [token] says. */
     private suspend fun exchange(url: String, form: FormBody): ByteArray? {
-        val target = checkedUrl(url) ?: throw ServerAuthException(ServerAuthException.Reason.InvalidToken)
-        val (status, _, body) = call(Request.Builder().url(target).header("Accept", "application/json").post(form).build())
+        val (status, body) = post(url, form)
         if (status == 429) throw ServerAuthException(ServerAuthException.Reason.Unreachable)
         if (status in 300..499) return null
         if (status != 200) throw ServerAuthException(ServerAuthException.Reason.Unreachable)
         return body
+    }
+
+    private suspend fun post(url: String, form: FormBody): Pair<Int, ByteArray> {
+        val target = checkedUrl(url) ?: throw ServerAuthException(ServerAuthException.Reason.InvalidToken)
+        val (status, _, body) = call(Request.Builder().url(target).header("Accept", "application/json").post(form).build())
+        return status to body
     }
 
     private suspend fun call(request: Request): Triple<Int, String?, ByteArray> = withContext(Dispatchers.IO) {
@@ -458,6 +477,12 @@ class ServerAuthClient(
 
     companion object {
         private const val MAX_BODY = 1024 * 1024
+
+        /** The `error` codes an authorization server refuses a refresh with (RFC 6749 §5.2, RFC 8707, OpenID Connect Core §3.1.2.6): the sign-in is over. */
+        private val REFUSALS = setOf(
+            "invalid_grant", "invalid_client", "unauthorized_client", "invalid_request", "unsupported_grant_type", "invalid_scope",
+            "invalid_target", "access_denied", "login_required", "interaction_required", "consent_required", "account_selection_required",
+        )
         private val json = Json { ignoreUnknownKeys = true }
 
         private fun parse(body: ByteArray): JsonObject? = runCatching { json.parseToJsonElement(body.decodeToString()) as? JsonObject }.getOrNull()

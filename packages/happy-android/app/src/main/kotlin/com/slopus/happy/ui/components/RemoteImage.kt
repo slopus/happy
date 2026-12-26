@@ -34,8 +34,11 @@ import coil3.disk.directory
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.ImageRequest
-import coil3.request.crossfade
+import coil3.request.SuccessResult
+import coil3.request.transitionFactory
 import coil3.serviceLoaderEnabled
+import coil3.transition.CrossfadeTransition
+import coil3.transition.Transition
 import com.slopus.happy.ui.attach.GalleryThumbFetcher
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -71,7 +74,7 @@ object HappyImageLoader {
             }
             .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.2).build() }
             .diskCache { DiskCache.Builder().directory(imageCacheDir(context)).maxSizeBytes(128L * 1024 * 1024).build() }
-            .crossfade(FADE_MS)
+            .transitionFactory(DownloadFade)
             .build()
     }
 
@@ -91,6 +94,16 @@ object HappyImageLoader {
 
     /** The picture dissolving in over its placeholder (iOS `ImageFade`, 5ebfc1c0b). */
     const val FADE_MS = 200
+}
+
+/** Whether a picture was already on this phone: decoded in memory, a file, or in the disk cache. */
+private val DataSource.isHere: Boolean get() = this == DataSource.MEMORY_CACHE || this == DataSource.DISK
+
+/** Dissolves a picture in once it has been downloaded; one already on this phone is there at once (iOS's `ImageFade.show(fade:)`). */
+internal val DownloadFade: Transition.Factory = CrossfadeTransition.Factory(HappyImageLoader.FADE_MS).let { fade ->
+    Transition.Factory { target, result ->
+        (if (result is SuccessResult && result.dataSource.isHere) Transition.Factory.NONE else fade).create(target, result)
+    }
 }
 
 /** Tests swap the loader (coil-test's fake engine); the app uses [HappyImageLoader]. */
@@ -134,8 +147,9 @@ fun rememberMemoryImage(cacheKey: String): ImageBitmap? {
  * [background] shows until the picture lands and stays if it never does.
  * [placeholder] (a thumbhash) is drawn over it the same way, at
  * [contentScale] as expo-image draws a thumbhash, and the picture dissolves
- * in over it in 0.2 s (iOS `ImageFade`); a picture from the memory cache, or
- * any under Reduce Motion, replaces it at once.
+ * in over it in 0.2 s (iOS `ImageFade`); a picture already on this phone (the
+ * memory or disk cache, a file), or any under Reduce Motion, replaces it at
+ * once. Bytes don't say where they came from: their caller does ([fades]).
  */
 @Composable
 fun RemoteImage(
@@ -152,7 +166,7 @@ fun RemoteImage(
     onState: (RemoteImageState) -> Unit = {},
     /** What was decoded, once it shows: an animated cover's drawable, to pause. */
     onImage: (Image) -> Unit = {},
-    /** False: the picture shows at once rather than dissolving in (a plugin's logo). */
+    /** False: the picture shows at once rather than dissolving in (a plugin's logo, bytes that were already on this phone). */
     fades: Boolean = true,
 ) {
     val context = LocalContext.current
@@ -162,13 +176,13 @@ fun RemoteImage(
         ImageRequest.Builder(context)
             .data(model)
             .apply { if (cacheKey != null) memoryCacheKey(cacheKey) }
-            .apply { if (still) crossfade(false) }
+            .transitionFactory(if (still) Transition.Factory.NONE else DownloadFade)
             .apply { if (decoder != null) decoderFactory(decoder) }
             .build()
     }
     var state by remember(request) { mutableStateOf(RemoteImageState.Loading) }
     val placeholderAlpha = remember(request) { Animatable(1f) }
-    var fromMemory by remember(request) { mutableStateOf(false) }
+    var wasHere by remember(request) { mutableStateOf(false) }
     Box(modifier.background(if (state == RemoteImageState.Success) Color.Transparent else background)) {
         if (placeholder != null && placeholderAlpha.value > 0f) {
             Image(
@@ -200,7 +214,7 @@ fun RemoteImage(
                     onState(next)
                 }
                 if (painterState is AsyncImagePainter.State.Success) {
-                    fromMemory = painterState.result.dataSource == DataSource.MEMORY_CACHE
+                    wasHere = painterState.result.dataSource.isHere
                     onImage(painterState.result.image)
                 }
             },
@@ -208,7 +222,7 @@ fun RemoteImage(
     }
     LaunchedEffect(state) {
         if (state == RemoteImageState.Success) {
-            if (fromMemory || still) placeholderAlpha.snapTo(0f) else placeholderAlpha.animateTo(0f, tween(HappyImageLoader.FADE_MS))
+            if (wasHere || still) placeholderAlpha.snapTo(0f) else placeholderAlpha.animateTo(0f, tween(HappyImageLoader.FADE_MS))
         } else {
             placeholderAlpha.snapTo(1f)
         }

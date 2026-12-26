@@ -26,7 +26,8 @@ import com.slopus.happy.ui.components.rememberThumbHash
  * A picture of an artifact read once through [covers] (the Feed's, which
  * keeps it with the connection's media): [key] names it there, [read]
  * fetches it. The image loader decodes it at the size it is drawn, over its
- * [thumbhash] (or whatever is behind it) until it lands, then fades in.
+ * [thumbhash] (or whatever is behind it) until it lands, then fades in, unless it was
+ * on this phone already ([here]).
  *
  * [moves] lets an animated cover play (spec "Animated covers"): animated
  * WebP or GIF through Android's AnimatedImageDrawable on API 28 and later,
@@ -44,14 +45,18 @@ internal fun ArtifactPicture(
     use: String,
     moves: Boolean = false,
     modifier: Modifier = Modifier,
+    here: suspend (FeedCovers) -> Boolean = { false },
     read: suspend (FeedCovers) -> ByteArray?,
 ) {
     val still = rememberReduceMotion()
     val animate = moves && !still && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
     val placeholder = rememberThumbHash(thumbhash)
     key(key) {
+        var downloaded by remember { mutableStateOf(false) }
         val bytes by produceState(covers?.kept(key), covers) {
-            if (value == null) value = covers?.let { read(it) }
+            if (value != null || covers == null) return@produceState
+            downloaded = !here(covers)
+            value = read(covers)
         }
         var playing by remember { mutableStateOf<Animatable?>(null) }
         LifecycleResumeEffect(playing) {
@@ -66,6 +71,7 @@ internal fun ArtifactPicture(
             // A moving decode is kept apart from a still one, so turning animations off shows a still at once.
             cacheKey = if (animate) "$key#$use#moving" else "$key#$use",
             placeholder = placeholder,
+            fades = downloaded,
             decoder = if (animate) Animated else null,
             onImage = { image -> playing = (image as? DrawableImage)?.drawable as? Animatable },
         )
@@ -75,7 +81,7 @@ internal fun ArtifactPicture(
 /** A post's cover: the whole file, moving where it is animated. */
 @Composable
 internal fun ArtifactCoverImage(cover: FeedCover, covers: FeedCovers?, scale: ContentScale, use: String, moves: Boolean = false) =
-    ArtifactPicture(cover.key, cover.thumbhash, covers, scale, use, moves) { it.read(cover) }
+    ArtifactPicture(cover.key, cover.thumbhash, covers, scale, use, moves, here = { it.isHere(cover) }) { it.read(cover) }
 
 /** One decoder for every animated cover, so a request's key stays the same between frames. */
 private val Animated = AnimatedImageDecoder.Factory()

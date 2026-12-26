@@ -7,6 +7,7 @@ import com.slopus.happy.artifacts.ArtifactClient
 import com.slopus.happy.browser.BrowserPolicy
 import com.slopus.happy.browser.BrowserProxy
 import com.slopus.happy.artifacts.ArtifactFile
+import com.slopus.happy.artifacts.ArtifactMedia
 import com.slopus.happy.artifacts.ArtifactRef
 import com.slopus.happy.artifacts.Extent
 import com.slopus.happy.connection.RequestCategory
@@ -113,6 +114,34 @@ class ArtifactLoaderTest {
         assertEquals(ArtifactLink.External("mailto:a@example.com"), loader.link("mailto:a@example.com", "README.md"))
         assertEquals(ArtifactLink.Nothing, loader.link("#top", "README.md"))
         assertEquals(ArtifactLink.Nothing, loader.link("../escape.md", "README.md"))
+    }
+
+    /** A picture downloaded for its tile says so once, to dissolve in; one the phone keeps never does. */
+    @Test fun aPictureOnThePhoneIsNoDownload(): Unit = runBlocking {
+        val directory = folder.newFolder("library")
+        val files = files(emptyMap(), mapOf("img/chart.png" to png))
+        val file = ArtifactFile("img/chart.png", "image/png", png.size.toLong())
+        val library = MediaLibrary(directory)
+        val first = ArtifactMedia(files, "a1", 1, library) { null }
+        val key = first.media(file, "chart").key
+        assertFalse(first.isHere(key))
+        assertEquals(png.size, first.data(key)?.size)
+        assertTrue(first.takeDownloaded(key))
+        assertFalse(first.takeDownloaded(key))
+        library.stop()
+
+        val again = MediaLibrary(directory)
+        val kept = ArtifactMedia(files, "a1", 1, again) { null }
+        assertEquals(key, kept.media(file, "chart").key)
+        assertTrue(kept.isHere(key))
+        assertEquals(png.size, kept.data(key)?.size)
+        assertFalse(kept.takeDownloaded(key))
+        // And a post's cover, which is kept the same way.
+        val cover = com.slopus.happy.feed.FeedCover("a1", 1, "img/chart.png", "image/png", com.slopus.happy.artifacts.ArtifactCover.Aspect.Wide, null, null)
+        assertTrue(com.slopus.happy.feed.FeedCovers.of(files, again).isHere(cover))
+        assertFalse(com.slopus.happy.feed.FeedCovers.of(files, again).isHere(cover.copy(version = 2)))
+        assertEquals("read once", 1, asked.count { it.endsWith("img/chart.png") })
+        again.stop()
     }
 
     @Test fun anImageSeriesIsAllItsPictures() {

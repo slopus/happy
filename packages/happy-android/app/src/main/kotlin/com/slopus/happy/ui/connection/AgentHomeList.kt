@@ -407,8 +407,10 @@ internal fun EntityIconMark(icon: EntityIcon, size: Dp, radius: Dp = AgentHomeSp
     // A tinted icon in dark mode: its lighter tone (`theme=dark`) on a tile of it, read again when the mode changes.
     // Art and an emoji are drawn as they are, on a neutral tile as the # chip's.
     val tile = entityTile(look, icon.darkColor, dark)
+    // A catalog icon's and art's address says all of the picture, so everything that wears one shares what is kept.
+    val shared = look is EntityIconLook.Catalog || look is EntityIconLook.Art
     AgentPicture(
-        EntityIcon.themed(path, dark && look is EntityIconLook.Tinted), icon.thumbhash, Modifier.size(size), RoundedCornerShape(radius),
+        EntityIcon.themed(path, dark && look is EntityIconLook.Tinted), icon.thumbhash.takeUnless { shared }, Modifier.size(size), RoundedCornerShape(radius),
         background = tile, blurs = false, keepsBackground = true,
     )
 }
@@ -501,32 +503,36 @@ internal fun AgentPicture(
     val place = rememberPicturePlace()
     // The bytes with the key they were read under: while another path is read, the last one's
     // bytes stay under their own key, never cached under the new one's.
-    val read by produceState(pictures?.kept(path, thumbhash)?.let { pictures.key(path, thumbhash) to it }, pictures, path, thumbhash) {
+    // Only one read from the server just now dissolves in: one kept on this phone was here all along.
+    val read by produceState(pictures?.kept(path, thumbhash)?.let { ReadPicture(pictures.key(path, thumbhash), it, downloaded = false) }, pictures, path, thumbhash) {
         val key = pictures?.key(path, thumbhash)
         value = key?.let { k ->
-            (pictures.kept(path, thumbhash) ?: try {
-                withContext(place) { pictures.read(path, thumbhash) }
+            pictures.held(path, thumbhash)?.let { ReadPicture(k, it, downloaded = false) } ?: try {
+                ReadPicture(k, withContext(place) { pictures.read(path, thumbhash) }, downloaded = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 // The ThumbHash stays in its place.
                 null
-            })?.let { k to it }
+            }
         }
     }
     RemoteImage(
-        model = read?.second,
+        model = read?.bytes,
         contentDescription = null,
         modifier = modifier
             // Only while it is read: where it is drawn says how soon.
-            .then(if (wanted != null && read?.first != wanted) Modifier.picturePlace(place) else Modifier)
+            .then(if (wanted != null && read?.key != wanted) Modifier.picturePlace(place) else Modifier)
             .clip(shape).then(if (keepsBackground) Modifier.background(background) else Modifier),
         background = if (keepsBackground) Color.Transparent else background,
-        cacheKey = read?.first,
+        cacheKey = read?.key,
         placeholder = if (blurs) rememberThumbHash(thumbhash) else null,
-        fades = fades,
+        fades = fades && read?.downloaded == true,
     )
 }
+
+/** A picture's [bytes] with the [key] they are kept under, and whether they were [downloaded] to be shown here. */
+private class ReadPicture(val key: String, val bytes: ByteArray, val downloaded: Boolean)
 
 /** A row as home draws it: the feed's row with its place in its card. */
 @Immutable

@@ -261,6 +261,51 @@ class TeamServerTest {
         assertTrue(withTimeout(5_000) { connections.accounts.first { list -> list.any { it.signInRequired } } }.isNotEmpty())
     }
 
+    /** Only the authorization server refusing the refresh token ends a sign-in, and with it what is kept of the server. */
+    @Test
+    fun aProxysAnswerToARefreshKeepsTheSignIn(): Unit = runBlocking {
+        val connections = connections()
+        val account = signedIn(connections)
+        val client = client(connections, account.id)
+        daemon.valid.clear()
+        suspend fun fails(): AgentConnectionException.Reason = try {
+            client.send("GET", "/v0/projects")
+            throw AssertionError("expected a failure")
+        } catch (e: AgentConnectionException) {
+            e.reason
+        }
+        val html = { code: Int, body: String -> MockResponse.Builder().code(code).addHeader("Content-Type", "text/html").body(body).build() }
+        for (answer in listOf(
+            html(200, "<html>Welcome to the hotel</html>"),
+            html(403, "<html>Blocked</html>"),
+            json("""{"error":"Forbidden"}""", 403),
+            html(404, ""),
+            json("""{"error":"Bad Request"}""", 400),
+        )) {
+            sso.enqueue(answer)
+            assertEquals(AgentConnectionException.Reason.Unavailable, fails())
+            assertFalse(connections.accounts.value.single().signInRequired)
+            assertEquals("refresh-1", connections.credentials(account.id)?.oauth?.refreshToken)
+        }
+        assertEquals(5, sso.requestCount)
+        sso.enqueue(json("""{"error":"invalid_grant"}""", 400))
+        assertEquals(AgentConnectionException.Reason.SignInRequired, fails())
+        withTimeout(5_000) { connections.accounts.first { it.single().signInRequired } }
+    }
+
+    /** A refresh answered with another server's token: that sign-in is over. */
+    @Test
+    fun aRefreshForAnotherServerEndsTheSignIn(): Unit = runBlocking {
+        val connections = connections()
+        val account = signedIn(connections)
+        val client = client(connections, account.id)
+        daemon.valid.clear()
+        val claims = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString("""{"aud":"https://other.example/"}""".toByteArray())
+        sso.enqueue(json("""{"access_token":"e30.$claims.c2ln","token_type":"Bearer","refresh_token":"r2"}"""))
+        try { client.send("GET", "/v0/projects"); fail() } catch (e: AgentConnectionException) { assertEquals(AgentConnectionException.Reason.SignInRequired, e.reason) }
+        withTimeout(5_000) { connections.accounts.first { it.single().signInRequired } }
+    }
+
     private fun member(user: String, refresh: String) = OAuthCredential("jwt", "happy", refreshUrl, refresh, "https://happy.acme.example", userId = user)
 
     @Test

@@ -151,6 +151,8 @@ fun MediaTile(
     /** A recording's play circle; off where a ring shows it instead. */
     playButton: Boolean = true,
     crop: Boolean = false,
+    /** False: [bytes] were on this phone already, and show at once. */
+    fades: Boolean = true,
     /** A hold: what the picture offers as a file ([MediaExportMenu]); null where nothing is. */
     onLongClick: (() -> Unit)? = null,
 ) {
@@ -184,6 +186,7 @@ fun MediaTile(
                 // The tile is the picture's shape, so fitted it fills it; one that isn't is covered.
                 contentScale = if (crop) ContentScale.Crop else ContentScale.Fit,
                 placeholder = placeholder,
+                fades = fades,
                 modifier = Modifier.matchParentSize(),
             )
         } else if (!failed) {

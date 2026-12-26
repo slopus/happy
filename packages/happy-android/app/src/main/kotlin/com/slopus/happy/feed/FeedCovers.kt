@@ -24,6 +24,8 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class FeedCovers(
     private val fetch: suspend (FeedCover) -> ByteArray?,
+    /** Whether a cover is on this phone, kept with the connection's media. */
+    private val here: suspend (FeedCover) -> Boolean = { false },
     private val previews: suspend (artifactId: String, version: Int, path: String) -> ByteArray? = { _, _, _ -> null },
 ) {
     private val kept = object : LruCache<String, ByteArray>(MEMORY_BYTES) {
@@ -34,6 +36,9 @@ class FeedCovers(
 
     /** The bytes kept in memory under [key] ([FeedCover.key], [previewKey]): drawn from the first frame. */
     fun kept(key: String): ByteArray? = kept.get(key)
+
+    /** Whether [cover]'s bytes are on this phone, in memory or on disk: drawn then at once, not dissolving in. */
+    suspend fun isHere(cover: FeedCover): Boolean = kept.get(cover.key) != null || here(cover)
 
     /** [cover]'s bytes, read once however many posts ask; null when they can't be had. */
     suspend fun read(cover: FeedCover): ByteArray? = read(cover.key) { fetch(cover) }
@@ -70,16 +75,19 @@ class FeedCovers(
 
         /** Covers through [files], kept in [library] where the connection keeps media; previews through the preview route. */
         fun of(files: ArtifactClient, library: MediaLibrary?) = FeedCovers(
-            fetch = { cover ->
-                val media = ArtifactMedia(files, cover.artifactId, cover.version, library) { null }
-                try {
-                    val file = ArtifactFile(cover.path, cover.mimeType, 0)
-                    media.data(media.media(file, file.name).key)
-                } finally {
-                    media.close()
-                }
-            },
+            fetch = { cover -> reading(files, library, cover) { media, key -> media.data(key) } },
+            here = { cover -> reading(files, library, cover) { media, key -> media.isHere(key) } },
             previews = { artifactId, version, path -> files.preview(artifactId, version, path) },
         )
+
+        private suspend fun <T> reading(files: ArtifactClient, library: MediaLibrary?, cover: FeedCover, block: suspend (ArtifactMedia, key: String) -> T): T {
+            val media = ArtifactMedia(files, cover.artifactId, cover.version, library) { null }
+            try {
+                val file = ArtifactFile(cover.path, cover.mimeType, 0)
+                return block(media, media.media(file, file.name).key)
+            } finally {
+                media.close()
+            }
+        }
     }
 }

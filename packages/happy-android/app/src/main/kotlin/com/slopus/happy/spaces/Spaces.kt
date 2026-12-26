@@ -69,10 +69,10 @@ data class Space(
                     "custom" -> com.slopus.happy.agent.EntityIconLook.Custom(color)
                     else -> return@let null
                 }
-                EntityIcon(EntityIcon.spacePath(id), a.thumbhash, look, a.darkColor)
+                EntityIcon.worn(EntityIcon.spacePath(id), a.thumbhash, look, a.darkColor)
             }
-            "art" -> EntityIcon(EntityIcon.spacePath(id), a.thumbhash, com.slopus.happy.agent.EntityIconLook.Art(a.name ?: return@let null))
-            "emoji" -> EntityIcon(EntityIcon.spacePath(id), a.thumbhash, com.slopus.happy.agent.EntityIconLook.Emoji(a.emoji ?: return@let null))
+            "art" -> EntityIcon.worn(EntityIcon.spacePath(id), a.thumbhash, com.slopus.happy.agent.EntityIconLook.Art(a.name ?: return@let null))
+            "emoji" -> EntityIcon.worn(EntityIcon.spacePath(id), a.thumbhash, com.slopus.happy.agent.EntityIconLook.Emoji(a.emoji ?: return@let null))
             else -> null
         }
     }

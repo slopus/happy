@@ -933,7 +933,7 @@ class CloudAccount(
      * refresh token at [api]'s `/token` (rotating it), unless another call
      * already got one. Refused (`invalid_grant`, a wrong token): the
      * session is over and the account signed out. Couldn't ask (offline, a
-     * 5xx, a 429): Unreachable, the session kept for the next try. Never
+     * 5xx, a 429, a proxy's page): Unreachable, the session kept for the next try. Never
      * another sign-in's token: with the account signed out, or in again,
      * by now or by the time the refresh answers, SignInRequired.
      */

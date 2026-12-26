@@ -699,7 +699,7 @@ private fun MediaCell(media: SharedMedia, store: ConversationMediaStore, opener:
         when (media) {
             is SharedMedia.Picture -> {
                 val bytes = remember(media.key) { InlinePicture.of(media.image).bytes }
-                RemoteImage(model = bytes, contentDescription = null, cacheKey = media.key, modifier = Modifier.fillMaxSize())
+                RemoteImage(model = bytes, contentDescription = null, cacheKey = media.key, fades = false, modifier = Modifier.fillMaxSize())
             }
             is SharedMedia.Presented -> PresentedCell(media.ref, media.key, store, opener, starting, onClick)
         }
@@ -733,9 +733,12 @@ private fun BoxScope.PresentedCell(ref: MediaRef, key: String, store: Conversati
             val kept = store.kept
             val here = kept?.phase(ref)?.isComplete == true
             val place = rememberPicturePlace()
+            // Only one that wasn't on this phone dissolves in.
+            var downloaded by remember(ref.key) { mutableStateOf(false) }
             val bytes by produceState<ByteArray?>(null, ref.key, here) {
                 if (value != null) return@produceState
                 value = try {
+                    if (kept?.isHere(ref) != true) downloaded = true
                     withContext(place) { store.bytes(ref) }
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
@@ -748,6 +751,7 @@ private fun BoxScope.PresentedCell(ref: MediaRef, key: String, store: Conversati
                 contentDescription = null,
                 cacheKey = key,
                 placeholder = rememberThumbHash(item.thumbhash),
+                fades = downloaded,
                 modifier = Modifier.fillMaxSize().then(if (bytes == null) Modifier.picturePlace(place) else Modifier),
             )
             if (kept != null) DownloadStatus(ref, kept, video = false)

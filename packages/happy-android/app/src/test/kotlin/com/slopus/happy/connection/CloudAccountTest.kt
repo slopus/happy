@@ -184,7 +184,7 @@ class CloudAccountTest {
         assertEquals(1, accounts.requestCount)
     }
 
-    /** A refresh that couldn't be asked (offline, any 5xx, a 429) keeps the session; a refused one (400 `invalid_grant`) ends it. */
+    /** A refresh that couldn't be asked (offline, any 5xx, a 429, a proxy's page) keeps the session; a refused one (400 `invalid_grant`) ends it. */
     @Test
     fun anUnreachableRefreshKeepsTheSessionARefusedOneEndsIt() = runBlocking {
         val account = account()
@@ -194,6 +194,9 @@ class CloudAccountTest {
             json("""{"error":"server_error"}""", 500),
             MockResponse.Builder().code(502).addHeader("Content-Type", "text/html").body("<html>Bad Gateway</html>").build(),
             MockResponse.Builder().code(429).addHeader("Content-Type", "text/html").body("<html>Too Many Requests</html>").build(),
+            // A proxy's page, or a refusal in no OAuth words.
+            MockResponse.Builder().code(200).addHeader("Content-Type", "text/html").body("<html>Welcome to the hotel</html>").build(),
+            json("""{"error":"Forbidden"}""", 403),
         )) {
             server.enqueue(json("""{"code":"unauthorized"}""", 401))
             server.enqueue(answer)
@@ -206,11 +209,11 @@ class CloudAccountTest {
         server.enqueue(json("""{"error":"invalid_grant"}""", 400))
         assertFails(CloudException.Reason.SignInRequired) { account.servers() }
         assertEquals(CloudAccountState.SignedOut(expired = true), account.state.value)
-        repeat(2 * 4 + 1) { server.takeRequest() }
+        repeat(2 * 6 + 1) { server.takeRequest() }
         assertEquals(true, server.takeRequest().body?.utf8()?.contains("refresh_token=r1&"))
         // Over: nothing more is sent.
         assertFails(CloudException.Reason.SignInRequired) { account.servers() }
-        assertEquals(1 + 2 * 5, server.requestCount)
+        assertEquals(1 + 2 * 7, server.requestCount)
     }
 
     /** The identity token must name this app; the session must be the API's. */

@@ -173,6 +173,10 @@ class AttachmentTransfers(
     /** The decrypted blob if it is in the LRU (and marks it recently used). */
     fun cached(ref: String): ByteArray? = synchronized(cache) { cache[ref] }
 
+    /** Whether [ref]'s blob is on this phone, in memory or kept on disk. */
+    suspend fun isHere(ref: String): Boolean =
+        cached(ref) != null || library?.let { kept -> withContext(Dispatchers.IO) { kept.store.isComplete(ref) } } == true
+
     /** Where [ref]'s download is, for its ring; snapshot state. */
     fun phase(ref: String): DownloadPhase? = library?.board?.phase(ref)
 

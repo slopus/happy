@@ -161,6 +161,11 @@ class ServerAuthTest {
         // Refused: sign in again. Unreachable: try later.
         server.enqueue(json("""{"error":"invalid_grant"}""", 400))
         assertReason(ServerAuthException.Reason.SignInRequired) { auth.refresh(rotated, origin) }
+        // Whatever its status and code, in OAuth's words.
+        for ((code, error) in listOf(401 to "invalid_client", 400 to "invalid_target", 403 to "access_denied")) {
+            server.enqueue(json("""{"error":"$error","error_description":"No"}""", code))
+            assertReason(ServerAuthException.Reason.SignInRequired) { auth.refresh(rotated, origin) }
+        }
         // Any 5xx, a gateway's HTML or empty one too, and a 429 pass: the grant stays.
         listOf(
             json("""{"error":"temporarily_unavailable"}""", 503),
@@ -169,6 +174,16 @@ class ServerAuthTest {
             MockResponse.Builder().code(504).build(),
             MockResponse.Builder().code(429).addHeader("Content-Type", "text/html").body("<html>Too Many Requests</html>").build(),
             json("""{"error":"slow_down"}""", 429),
+            // A proxy's or a hotel's page, a firewall's refusal, JSON that isn't OAuth's: not the authorization server saying no.
+            MockResponse.Builder().code(200).addHeader("Content-Type", "text/html").body("<html>Welcome to the hotel</html>").build(),
+            MockResponse.Builder().code(403).addHeader("Content-Type", "text/html").body("<html>Blocked</html>").build(),
+            MockResponse.Builder().code(302).addHeader("Location", "https://portal.example/login").build(),
+            MockResponse.Builder().code(404).build(),
+            json("""{"error":"Forbidden"}""", 403),
+            json("""{"error":"Bad Request"}""", 400),
+            json("""{"error":{"code":"invalid_grant"}}""", 400),
+            json("""{"access_token":"","token_type":"Bearer"}"""),
+            json("""{"access_token":"x","token_type":"mac"}"""),
         ).forEach { answer ->
             server.enqueue(answer)
             assertReason(ServerAuthException.Reason.Unreachable) { auth.refresh(rotated, origin) }

@@ -126,6 +126,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 object ConversationRowTags {
     const val MEDIA_FILE_ACTIONS = "conversationRow.mediaFileActions"
@@ -901,6 +902,8 @@ private fun InlinePictures(
                 failed = bytes == null,
                 onClick = bytes?.let { { actions.onOpenPicture(cacheKey) } },
                 more = if (index == decoded.lastIndex) more else 0,
+                // Its bytes came in the message.
+                fades = false,
                 modifier = Modifier.fillMaxSize(),
                 onLongClick = exports?.let { { menu.open = true } },
             )
@@ -931,7 +934,7 @@ private fun MediaTiles(row: ConversationRow.Media, actions: ConversationRowActio
             val places = remember(visual.map { it.key }) { visual.associate { it.key to PicturePlace() } }
             val loads = visual.map { ref ->
                 key(ref.key) {
-                    if (ref.item.kind == "video") null else rememberMediaBytes(ref, actions.loadMedia, places.getValue(ref.key), here = actions.kept?.phase(ref)?.isComplete == true)
+                    if (ref.item.kind == "video") null else rememberMediaBytes(ref, actions.loadMedia, places.getValue(ref.key), here = actions.kept?.phase(ref)?.isComplete == true, kept = actions.kept)
                 }
             }
             val posters = visual.map { ref -> key(ref.key) { if (ref.item.kind == "video") rememberVideoPoster(ref, actions.loadVideo) else null } }
@@ -970,7 +973,7 @@ private fun AttachedFiles(files: List<MediaRef>, actions: ConversationRowActions
             val places = remember(shown.map { it.key }) { shown.associate { it.key to PicturePlace() } }
             val loads = shown.map { ref ->
                 key(ref.key) {
-                    if (ref.item.kind == "video") null else rememberMediaBytes(ref, actions.loadMedia, places.getValue(ref.key), here = actions.kept?.phase(ref)?.isComplete == true)
+                    if (ref.item.kind == "video") null else rememberMediaBytes(ref, actions.loadMedia, places.getValue(ref.key), here = actions.kept?.phase(ref)?.isComplete == true, kept = actions.kept)
                 }
             }
             val posters = shown.map { ref -> key(ref.key) { if (ref.item.kind == "video") rememberVideoPoster(ref, actions.loadVideo) else null } }
@@ -1096,6 +1099,7 @@ internal fun PresentedTile(
                 placeholder = thumbhash,
                 crop = crop,
                 more = more,
+                fades = load?.getOrNull()?.downloaded == true,
                 modifier = Modifier.fillMaxSize().then(if (place != null && load == null) Modifier.picturePlace(place) else Modifier),
                 onLongClick = actions.exports?.let { { menu.open = true } },
             )
@@ -1120,18 +1124,21 @@ internal fun rememberVideoPoster(ref: MediaRef, load: suspend (MediaRef) -> Vide
     return poster
 }
 
-/** A presented picture's bytes and the size its header gives. */
-internal class MediaBytes(val bytes: ByteArray, val size: MediaFlow.Image)
+/** A presented picture's bytes and the size its header gives; [downloaded] to be shown here, or on this phone already. */
+internal class MediaBytes(val bytes: ByteArray, val size: MediaFlow.Image, val downloaded: Boolean = true)
 
-/** A presented picture's bytes, read once per item while it is shown; null until they come. */
+/** A presented picture's bytes, read once per item while it is shown; null until they come. [kept] says whether they were here already. */
 @Composable
-internal fun rememberMediaBytes(ref: MediaRef, load: suspend (MediaRef) -> ByteArray, place: PicturePlace, here: Boolean = false): Result<MediaBytes>? {
+internal fun rememberMediaBytes(ref: MediaRef, load: suspend (MediaRef) -> ByteArray, place: PicturePlace, here: Boolean = false, kept: KeptMedia? = null): Result<MediaBytes>? {
+    // Seen not to be here once, it is a download however often it is read again, as when its file completes.
+    val missed = remember(ref.key) { AtomicBoolean(false) }
     val bytes by produceState<Result<MediaBytes>?>(null, ref.key, here) {
         // What was read stays while it is read again.
         if (here && value?.isSuccess == true) return@produceState
         value = try {
+            if (kept?.isHere(ref) != true) missed.set(true)
             val bytes = withContext(place) { load(ref) }
-            Result.success(MediaBytes(bytes, withContext(Dispatchers.Default) { pictureSize(bytes) }))
+            Result.success(MediaBytes(bytes, withContext(Dispatchers.Default) { pictureSize(bytes) }, downloaded = missed.get()))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

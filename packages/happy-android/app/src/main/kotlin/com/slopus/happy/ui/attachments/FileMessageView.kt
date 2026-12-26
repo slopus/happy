@@ -50,6 +50,9 @@ interface SessionAttachments {
     /** The decrypted blob if it is already in memory. */
     fun cached(ref: String): ByteArray?
 
+    /** Whether the blob is on this phone already: shown then at once, not dissolving in. */
+    suspend fun isHere(ref: String): Boolean = cached(ref) != null
+
     /** The decrypted blob, downloaded if needed; null when it can't be had, [NotKept] where it waits for a tap. */
     suspend fun load(ref: String, size: Long? = null): ByteArray?
 
@@ -70,6 +73,7 @@ fun rememberSessionAttachments(graph: AppGraph, sessionId: String): SessionAttac
     return remember(services, sessionId) {
         object : SessionAttachments {
             override fun cached(ref: String) = services.transfers?.cached(ref)
+            override suspend fun isHere(ref: String) = services.transfers?.isHere(ref) == true
             override suspend fun load(ref: String, size: Long?) = services.transfers?.load(sessionId, ref, size)
             override fun phase(ref: String) = services.transfers?.phase(ref)
             override fun request(ref: String) {
@@ -158,8 +162,8 @@ object FileMessageTags {
  * rather than in a tool card (ToolView's inline attachment). Spec: 8 side
  * margins and 1 above and below; inside, padding 12/8 and 4 between the
  * picture and the name. The picture is [fileImageDisplaySize], radius 8,
- * left-aligned, cropped to fill, fading in over 0.2 s once decrypted
- * (by the shared image loader);
+ * left-aligned, cropped to fill, fading in over 0.2 s once downloaded and
+ * decrypted (by the shared image loader), at once if it was on this phone;
  * before that the space is empty. If it can't be loaded, a 24 circle in
  * surfaceHigh sits 4 in from its top right with alert-circle-outline 20 in
  * textSecondary. The name: 13 medium textSecondary, one line. Nothing at
@@ -172,12 +176,14 @@ fun FileMessageView(input: JsonElement?, modifier: Modifier = Modifier) {
     val colors = HappyTheme.colors
     val (width, height) = fileImageDisplaySize(file.image)
     var bytes by remember(file.ref, attachments) { mutableStateOf<ByteArray?>(null) }
+    var downloaded by remember(file.ref, attachments) { mutableStateOf(false) }
     var failed by remember(file.ref, attachments) { mutableStateOf(false) }
     // Bumped by a tap on the ring: the picture is read whatever the rules say.
     var asked by remember(file.ref, attachments) { mutableStateOf(0) }
     LaunchedEffect(file.ref, attachments, asked) {
         if (attachments == null) return@LaunchedEffect
         val loaded = try {
+            if (!attachments.isHere(file.ref)) downloaded = true
             attachments.cached(file.ref) ?: attachments.load(file.ref, file.size?.toLong())
         } catch (e: CancellationException) {
             throw e
@@ -212,6 +218,7 @@ fun FileMessageView(input: JsonElement?, modifier: Modifier = Modifier) {
                     contentDescription = file.name,
                     contentScale = ContentScale.Crop,
                     cacheKey = "attachment:${file.ref}",
+                    fades = downloaded,
                     modifier = Modifier.size(width, height),
                     onState = { state -> if (state == RemoteImageState.Error) failed = true },
                 )

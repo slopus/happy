@@ -170,14 +170,16 @@ internal fun MediaTile(item: ArtifactMediaItem, media: ArtifactMedia, modifier: 
             }
         } else {
             val scope = rememberCoroutineScope()
-            val bytes by produceState<ByteArray?>(null, item.key) { value = media.data(item.key) }
-            bytes?.let {
+            // With whether they were downloaded for it.
+            val read by produceState<Pair<ByteArray, Boolean>?>(null, item.key) { value = media.data(item.key)?.let { it to media.takeDownloaded(item.key) } }
+            read?.let { (bytes, downloaded) ->
                 RemoteImage(
-                    model = it,
+                    model = bytes,
                     // The viewer's key too: it opens on what this drew.
                     cacheKey = item.key,
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
+                    fades = downloaded,
                     modifier = Modifier.fillMaxSize(),
                 )
             }

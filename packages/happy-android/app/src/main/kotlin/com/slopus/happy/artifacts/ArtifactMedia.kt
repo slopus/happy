@@ -63,6 +63,8 @@ class ArtifactMedia(
     private val bytes = object : LruCache<String, ByteArray>(48 * 1024 * 1024) {
         override fun sizeOf(key: String, value: ByteArray) = value.size
     }
+    /** Read over the connection and not drawn yet ([takeDownloaded]). */
+    private val downloaded = ConcurrentHashMap.newKeySet<String>()
     private var openedFetcher: BrowserFetcher? = null
 
     /** Upright pixel sizes, once known. */
@@ -94,6 +96,17 @@ class ArtifactMedia(
     /** The item's bytes if they are in memory already, for the viewer's first frame. */
     fun cached(key: String): ByteArray? = bytes.get(key)
 
+    /** Whether [key]'s bytes came over the connection since it was last drawn: those dissolve in, once; what was on this phone doesn't. */
+    fun takeDownloaded(key: String): Boolean = downloaded.remove(key)
+
+    /** Whether [key]'s bytes are on this phone, in memory or in the [library]. */
+    suspend fun isHere(key: String): Boolean {
+        if (bytes.get(key) != null || sources[key] is Source.Data) return true
+        val library = library ?: return false
+        val (id, source) = kept(key) ?: return false
+        return library.downloads.phase(id, source).isComplete
+    }
+
     /** The item's bytes, read once however many ask; null when they can't be had. */
     suspend fun data(key: String): ByteArray? {
         bytes.get(key)?.let { return it }
@@ -101,7 +114,8 @@ class ArtifactMedia(
         val running = reading.putIfAbsent(key, mine)
         if (running != null) return running.await()
         val result = try {
-            withContext(Dispatchers.IO) { read(sources[key]) }
+            val here = isHere(key)
+            withContext(Dispatchers.IO) { read(sources[key]) }.also { if (it != null && !here) downloaded += key }
         } catch (e: CancellationException) {
             mine.complete(null)
             reading.remove(key)
