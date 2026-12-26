@@ -8,6 +8,9 @@ import XCTest
 
 private struct CleanupTransport: AgentTransport {
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
+        if path == "/v0/permissions" {
+            return HTTP1Response(status: 200, body: Data(#"{"granted":[],"permissions":[{"id":"policy.edit"}]}"#.utf8))
+        }
         if path == "/v0/surfaces" {
             return HTTP1Response(status: 200, body: Data(#"{"surfaces":[{"id":"policy","type":"vault","name":"Instructions","access":"write","policyVault":true}]}"#.utf8))
         }
@@ -95,6 +98,28 @@ final class HostedCloudSettingsCleanupTests: XCTestCase {
         try await checkProjects(server: nil, offered: true)
     }
 
+    func testCloudHidesMonitorAndPolicyDocumentsEvenWhenAdvertised() async throws {
+        let (context, id) = try await rig(server: HappyCloud.server(named: "settings-test"))
+        let session = try XCTUnwrap(Session.session(for: id, context: context))
+        let settings = SettingsViewController(context: context, computer: id)
+        let navigation = try await host(settings)
+        try await until { session.permissions?.knows(.policyEdit) == true }
+        let hidden = [SettingsIndex.systemMonitor, SettingsIndex.instructions, SettingsIndex.securityPolicy]
+        XCTAssertEqual(settings.shownRowIDs.joined().filter { id in hidden.contains { $0.id == id } }, [])
+        XCTAssertNotNil(settings.shownRow("policies"))
+        XCTAssertNotNil(settings.shownRow("usage"))
+        capture(settings, navigation, "cloud-settings-agents", at: 330)
+
+        let search = try XCTUnwrap(settings.navigationItem.searchController)
+        settings.willPresentSearchController(search)
+        for entry in hidden {
+            search.searchBar.text = entry.title
+            settings.updateSearchResults(for: search)
+            XCTAssertNil(settings.shownRow(entry.id), entry.title)
+        }
+        settings.willDismissSearchController(search)
+    }
+
     /// A Happy Cloud server signs in through the Cloud account: its page has
     /// no Server row and no Sign In Again; a self-hosted server keeps both.
     func testOnlySelfHostedServersShowTheServerAndSignInAgain() async throws {
@@ -164,6 +189,7 @@ final class HostedCloudSettingsCleanupTests: XCTestCase {
             XCTAssertEqual(cards[first + 1], [SettingsIndex.supportBoba.id])
             XCTAssertEqual(cards[first + 2].first, SettingsIndex.agents.id)
             XCTAssertEqual(cards[first + 2].contains(SettingsIndex.providers.id), agentsGroup, "\(cards)")
+            XCTAssertEqual(cards[first + 2].contains(SettingsIndex.systemMonitor.id), !agentsGroup, "\(cards)")
             XCTAssertEqual(settings.shownHeaders, agentsGroup ? ["AGENTS", "SERVER"] : ["AGENTS"])
             if agentsGroup {
                 XCTAssertEqual(cards[first + 3], [SettingsIndex.members.id, SettingsIndex.teams.id])

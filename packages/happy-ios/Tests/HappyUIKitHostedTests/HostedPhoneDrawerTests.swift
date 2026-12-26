@@ -248,7 +248,7 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         try await wait("Plugins in Settings") { settings.shownRow("plugins") != nil }
         let agents = try XCTUnwrap(settings.shownRowIDs.first { $0.contains("plugins") })
         XCTAssertEqual(agents.last, "plugins")
-        XCTAssertEqual(Array(agents.suffix(3)), ["usage", "system-monitor", "plugins"])
+        XCTAssertEqual(Array(agents.suffix(2)), ["usage", "plugins"])
         XCTAssertEqual(settings.shownRow("plugins")?.title, "Plugins")
         settings.tapRow("plugins")
         try await settled(rig.navigation)
