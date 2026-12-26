@@ -25,7 +25,17 @@
     },
     "text-link": {
       "tokens": [
-        "HappyColors.textLink"
+        "HappyColors.textLink",
+        {
+          "name": "PeerBubble.reaction",
+          "light": "#006ee6",
+          "dark": "#6cb4ff"
+        },
+        {
+          "name": "PeerBubble.reactionCount",
+          "light": "#0062cc",
+          "dark": "#6cb4ff"
+        }
       ],
       "light": "#2baccc",
       "dark": "#2baccc"

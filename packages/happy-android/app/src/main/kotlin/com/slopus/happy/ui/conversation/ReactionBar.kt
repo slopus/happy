@@ -44,7 +44,9 @@ import com.slopus.happy.conversation.ReactionSide
 import com.slopus.happy.conversation.Reactions
 import com.slopus.happy.conversation.Reactor
 import com.slopus.happy.ui.chat.BubblePalette
+import com.slopus.happy.ui.chat.BubbleTokens
 import com.slopus.happy.ui.chat.PeerSpec
+import com.slopus.happy.ui.chat.ownPeerBubble
 import com.slopus.happy.ui.components.HappyDropdownMenu
 import com.slopus.happy.ui.components.HappyMenuItem
 import com.slopus.happy.ui.components.HappyMenuSection
@@ -94,15 +96,16 @@ class ReactionActions(val onToggle: (messageId: String, emoji: String) -> Unit, 
 internal class ReactionInk(val fill: Color, val count: Color, val ring: Color? = null)
 
 /**
- * A chip's colours in [bubble]. In a neutral one, the link colour at 12% with its count in it, and
- * the reader's own ([mine]) solid with a white count, the hue deepened until each count reads. In the
+ * A chip's colours in [bubble], as iOS's. In a neutral one, the messaging blue at 12% with its count
+ * in it ([BubbleTokens.reaction]), deepened where that doesn't read on the bubble, and the reader's
+ * own ([mine]) in the colours of the reader's own bubble ([ownPeerBubble]). In the
  * reader's own filled one, the bubble's ink at 18%, and theirs solid ink with a count of the bubble's colour.
  */
 internal fun bubbleReactionInk(bubble: BubblePalette, colors: HappyColors, mine: Boolean): ReactionInk = when {
     bubble.filled && mine -> ReactionInk(bubble.ink, bubble.background)
     bubble.filled -> ReactionInk(bubble.ink.copy(alpha = BubbleReactionSpec.FILL_OWN), bubble.ink)
-    mine -> ReactionInk(colors.textLink.legible(Color.White, Color.Black), Color.White)
-    else -> colors.textLink.copy(alpha = BubbleReactionSpec.FILL).compositeOver(bubble.background).let { ReactionInk(it, colors.textLink.legible(it, colors.text)) }
+    mine -> ownPeerBubble(colors).let { ReactionInk(it.background, it.ink) }
+    else -> BubbleTokens.reaction.of(colors).copy(alpha = BubbleReactionSpec.FILL).compositeOver(bubble.background).let { ReactionInk(it, BubbleTokens.reactionCount.of(colors).legible(it, colors.text)) }
 }
 
 /** How far [BubbleReactions]' last line reaches from its start: the time stands after it where there is room. */
