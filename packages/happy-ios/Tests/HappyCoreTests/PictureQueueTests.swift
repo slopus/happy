@@ -50,6 +50,23 @@ final class PictureQueueTests: XCTestCase {
         XCTAssertEqual(started.sorted(), expected.sorted(), file: file, line: line)
     }
 
+    func testHappyCloudReadsMoreAtOnce() async {
+        for (cloud, limit, offscreen) in [(true, 16, 6), (false, 6, 2)] {
+            let before = await server.started.count
+            let queue = PictureQueue.reading(cloud: cloud)
+            let away = Row(.nearby), here = Row(.visible)
+            var tasks = (0..<20).map { ask(queue, "away\(cloud)\($0)", away) }
+            try? await Task.sleep(for: .milliseconds(100))
+            let first = await server.started.count
+            XCTAssertEqual(first - before, offscreen)
+            tasks += (0..<20).map { ask(queue, "here\(cloud)\($0)", here) }
+            try? await Task.sleep(for: .milliseconds(100))
+            let all = await server.started.count
+            XCTAssertEqual(all - before, limit)
+            tasks.forEach { $0.cancel() }
+        }
+    }
+
     func testReadsAtOnceUpToTheLimitAndTheVisibleFirst() async {
         let queue = PictureQueue(limit: 2, offscreenLimit: 1)
         let away = Row(.nearby), here = Row(.visible)
