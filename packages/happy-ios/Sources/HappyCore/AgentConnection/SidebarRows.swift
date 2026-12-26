@@ -416,6 +416,11 @@ public enum SidebarRows {
                           agentId: agent.id, workspaceId: agent.workspaceId, targetKind: "task")
             row.targetId = task.id
             row.activityTime = agent.activityAt
+            // What its detail's Edit starts from.
+            row.canEdit = task.canEdit
+            row.ownIcon = task.avatar?.isOwn == true
+            row.customIconColor = task.avatar?.isCustomIcon == true ? task.avatar?.iconColor : nil
+            row.avatarPick = task.avatar?.pick
             return row
         }
     }

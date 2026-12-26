@@ -57,7 +57,7 @@ final class TeamsViewController: DirectoryPageViewController {
             guard let self else { return }
             navigationController?.pushViewController(TeamViewController(session: session, team: team), animated: true)
         }
-        return row
+        return Self.wearing(team, row, faces: faces)
     }
 
     /// "4 people · 2 permissions · Holds Contractors · Inside Design", as
@@ -104,7 +104,7 @@ final class TeamsViewController: DirectoryPageViewController {
     }
 }
 
-/// One team's page: its mark, name and what it is; Rename for a custom
+/// One team's page: its mark, name and what it is; Edit (its name and picture) for a custom
 /// team, for those who may manage teams; its people, each directly in it
 /// or through a team inside it, a tap offering their profile and, for one
 /// directly in a custom team, taking them out; Add People; the teams
@@ -152,11 +152,11 @@ final class TeamViewController: DirectoryPageViewController {
         let meta = TeamsViewController.meta(team, among: directory.teams ?? [team])
         head.subtitle = team.description.isEmpty ? meta : "\(team.description)\n\(meta)"
         head.subtitleLines = 0
-        var headCard = [head]
+        var headCard = [Self.wearing(team, head, faces: faces)]
         if changeable {
-            var rename = SettingsRow(id: "team-rename", title: Text.rename, icon: ("create-outline", .action), accessory: .none)
+            var rename = SettingsRow(id: "team-rename", title: team.servesImage ? Strings.EntityIcons.edit : Text.rename, icon: ("create-outline", .action), accessory: .none)
             if saving.contains("rename") { rename.valueView = Self.spinner() }
-            else { rename.action = { [weak self] in self?.askRename() } }
+            else { rename.action = { [weak self] in self?.edit() } }
             headCard.append(rename)
         }
         headCard[headCard.count - 1].footer = team.builtIn ? Text.builtInNote : nil
@@ -202,7 +202,7 @@ final class TeamViewController: DirectoryPageViewController {
                 let nested = directory.teams?.first { $0.id == id }
                 var row = SettingsRow(id: "team-inside-\(id)", title: nested?.name ?? id, icon: nested.map(Self.teamIcon) ?? ("people-outline", .gray), accessory: .none)
                 row.subtitle = nested?.memberCount.map(Text.people)
-                return row
+                return Self.wearing(nested, row, faces: faces)
             }
             inside[0].header = Text.teamsInside
             inside[inside.count - 1].footer = Text.teamsInsideNote
@@ -287,6 +287,41 @@ final class TeamViewController: DirectoryPageViewController {
     }
 
     // MARK: The team
+
+    private lazy var entityIcons: EntityIconActions = {
+        let actions = EntityIconActions(session: session, controller: self)
+        actions.changed = { [weak self] _ in self?.directory.reread() }
+        return actions
+    }()
+
+    /// Its name and picture together, as anything else's Edit; its name
+    /// alone on a server that keeps no pictures for teams.
+    private func edit() {
+        guard changeable, saving.isEmpty else { return }
+        guard team.servesImage else { return askRename() }
+        entityIcons.choose(editSubject)
+    }
+
+    var editSubject: EntityIconActions.Subject {
+        let team = team
+        return .init(target: .team(team.id), name: team.name, renamable: true, mark: team.mark ?? .glyph("people-outline"),
+                     markTint: (Palette.tileBlue, Palette.tileBlueFill), removable: team.imageDigest != nil,
+                     rename: { [weak self] name in try await self?.save(name: name) })
+    }
+
+    /// The picker's new name: a refusal is thrown to it, which says it.
+    private func save(name: String) async throws {
+        let attempt = Analytics.shared.configStarted(.teamRename, on: .teamRename)
+        do {
+            _ = try await session.client.renameTeam(team, to: name)
+            attempt.succeeded()
+            directory.reread()
+        } catch {
+            attempt.ended(error)
+            directory.reread()
+            throw error
+        }
+    }
 
     private func askRename() {
         typealias Text = Strings.Teams

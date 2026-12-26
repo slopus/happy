@@ -1302,7 +1302,8 @@ final class HomeViewController: UIViewController {
     /// Edit: a task's to anyone in it (not a draft's or a subtask's), a
     /// channel's, a bot's (the Chief of Staff's too) and, where the server
     /// gives every kind an avatar (`entityAvatarsEverywhere`), a shared
-    /// automaton's and an artifact's. Greyed, never hidden, for whoever may
+    /// automaton's and an artifact's; a Space's, open or shared with the
+    /// person; and a vault's name. Greyed, never hidden, for whoever may
     /// not change it (a channel's non-admins, a bot the person may not
     /// rename, a role that may not write); the server refuses the rest and
     /// says why.
@@ -1316,8 +1317,29 @@ final class HomeViewController: UIViewController {
                 Task { await entityIcons?.editArtifact(artifactId, name: row.label, mark: row.mark, tint: MarkTint.of(row)) }
             }]]
         }
+        if let id = row.targetId, row.openSpace != nil || row.targetKind == "space", EntityIconActions.offered(session) {
+            // One shared with the person says nothing of who may change it:
+            // the Space is read as Edit is tapped.
+            let editable = row.openSpace?.editable ?? true
+            return [[MenuItem(title: Strings.EntityIcons.edit, icon: "create-outline", disabled: !editable) { [weak entityIcons] in
+                guard editable else { return }
+                Task { await entityIcons?.editSpace(id) }
+            }]]
+        }
+        if let id = row.targetId, row.targetKind == "surface", row.surfaceType == "vault" {
+            let editable = session.vaultAccess(id).canEditSettings(session.gate)
+            return [[MenuItem(title: Strings.Vaults.rename, icon: "create-outline", disabled: !editable) { [weak self] in
+                guard editable, let self, let host = parent ?? navigationController?.topViewController else { return }
+                let actions = VaultActions(session: session, surfaceId: id, vaultName: row.label, host: host)
+                vaultActions = actions
+                actions.renameVault(current: row.label)
+            }]]
+        }
         return []
     }
+
+    /// Held while a vault's new name is asked and sent.
+    private var vaultActions: VaultActions?
 
     #if DEBUG || HAPPY_FIXTURES
     private var harnessHold: HoldOverlay?

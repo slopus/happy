@@ -128,6 +128,21 @@ final class VaultActions: NSObject, UIDocumentPickerDelegate, PHPickerViewContro
         }
     }
 
+    /// The vault's own name, for everyone; `renamed` hears it once the
+    /// server took it.
+    func renameVault(current: String, renamed: ((String) -> Void)? = nil) {
+        askName(title: Strings.Vaults.renameTitle, current: current, action: Strings.Vaults.save) { [weak self] name in
+            guard let self, name != current else { return }
+            let (engine, surfaceId) = (session.engine, surfaceId)
+            Task { [weak self] in
+                do {
+                    try await engine.renameSurface(surfaceId, name: name)
+                    renamed?(name)
+                } catch { self?.show(error, name: name) }
+            }
+        }
+    }
+
     func delete(_ entry: VaultEntry) {
         let surfaceId = surfaceId
         perform { try await $0.delete(surfaceId, entry.id) }

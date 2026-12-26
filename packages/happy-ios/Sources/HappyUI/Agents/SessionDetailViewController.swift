@@ -83,6 +83,7 @@ final class SessionDetailViewController: UIViewController, UIScrollViewDelegate 
     /// home's, else the sidebar's.
     private var spaceRows: [Row] = []
     private var homeRows: [Row] = []
+    private var unjoinedRows: [Row] = []
     private var following: Task<Void, Never>?
 
     private static let treePadding: CGFloat = 8
@@ -160,7 +161,10 @@ final class SessionDetailViewController: UIViewController, UIScrollViewDelegate 
             follow()
         }
         homeWatch = session.watchHome { [weak self] home in
+            // A task the person isn't in, or left, has a row home doesn't
+            // draw: its name is edited here all the same.
             self?.homeRows = home.allRows
+            self?.unjoinedRows = home.unjoinedTasks
             self?.follow()
         }
         // Who started it is named once the team's people say.
@@ -234,6 +238,7 @@ final class SessionDetailViewController: UIViewController, UIScrollViewDelegate 
         let home = SidebarRows.row(agentId: agentId, spaceId: spaceId, in: homeRows)
         let rows = home == nil ? spaceRows : homeRows
         let found = home ?? SidebarRows.row(agentId: agentId, spaceId: spaceId, in: spaceRows)
+            ?? SidebarRows.row(agentId: agentId, spaceId: nil, in: unjoinedRows)
         row = found
         applyName()
         let next = found.map { Family.of($0.id, in: rows) } ?? []

@@ -370,7 +370,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
     private func offerIcon() {
         let actions = ArtifactActions(session: session, controller: self)
         iconActions = actions
-        let icon = UIBarButtonItem(image: .icon(.ionicons("create-outline"), size: 22), menu: UIMenu(children: [actions.menu(artifact.id)]))
+        let icon = UIBarButtonItem(image: .icon(.ionicons("create-outline"), size: 22), menu: UIMenu(children: [actions.menu(artifact.id) { [weak self] name in self?.title = name }]))
         icon.accessibilityLabel = Strings.EntityIcons.edit
         icon.accessibilityIdentifier = "artifact-icon"
         navigationItem.rightBarButtonItems = (navigationItem.rightBarButtonItems ?? []) + [icon]

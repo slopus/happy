@@ -444,6 +444,12 @@ public final class AgentClient: Sendable {
 
     // MARK: Surfaces
 
+    /// Renames a Surface (`PATCH /v0/surfaces/:id` `{name}`), for everyone;
+    /// `surface.updated` follows.
+    public func renameSurface(_ surfaceId: String, name: String, mutationId: String = ClientID.make()) async throws {
+        _ = try await send("PATCH", "/v0/surfaces/\(Self.escape(surfaceId))", json: .object(["name": .string(name), "mutationId": .string(mutationId)]))
+    }
+
     /// Puts a Surface in the reader's sidebar, at its end; one already there stays where it is.
     public func joinSurface(_ surfaceId: String, mutationId: String = ClientID.make()) async throws {
         _ = try await send("POST", "/v0/surfaces/\(Self.escape(surfaceId))/join", json: .object(["mutationId": .string(mutationId)]))

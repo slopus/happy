@@ -184,7 +184,7 @@ final class MemberViewController: DirectoryPageViewController {
         let custom = teams.filter { $0.kind == .custom }
         var teamRows = custom.map { team -> SettingsRow in
             let id = "team-\(team.id)"
-            var row = SettingsRow(id: "member-\(id)", title: team.name, icon: Self.teamIcon(team), accessory: .none)
+            var row = Self.wearing(team, SettingsRow(id: "member-\(id)", title: team.name, icon: Self.teamIcon(team), accessory: .none), faces: faces)
             row.subtitle = team.memberCount.map(Strings.Teams.people)
             if saving.contains(id) { row.valueView = Self.spinner() }
             else if member.teams.contains(team.id) { row.valueView = Self.checkmark() }

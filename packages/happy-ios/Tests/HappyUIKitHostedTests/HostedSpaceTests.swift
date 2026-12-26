@@ -76,6 +76,24 @@ final class HostedSpaceTests: XCTestCase {
         }
     }
 
+    /// An open Space's menu has Edit, on a server that keeps icons, and its
+    /// title is the Space's name now, not the one its version was made with.
+    func testAnOpenSpaceIsEditedAndNamedByItsSpace() async throws {
+        let server = SpaceTestServer()
+        let (_, session) = try await connection(server)
+        await session.store.externalCapabilities(AgentWire.Health.Capabilities(spaces: true, entityAvatars: true))
+        try await waitFor("icons offered") { EntityIconActions.offered(session) }
+        let viewer = SpaceViewController(session: session, id: SpaceTestServer.id, preview: false, title: "Before")
+        let window = hostedKeyWindow(in: try await hostedActiveScene(), root: viewer)
+        defer { window.isHidden = true }
+        try await waitFor("loaded Space") { (viewer.children.first as? BrowserViewController)?.web?.title == "finished" }
+        XCTAssertEqual(viewer.title, "Test")
+        let edit = viewer.actionItems().compactMap { $0 as? UIMenu }.flatMap(\.children).compactMap { $0 as? UIAction }.first { $0.title == Strings.EntityIcons.edit }
+        XCTAssertEqual(edit?.attributes, [], "its manager may change it")
+        let button = try XCTUnwrap(viewer.view.subviews.compactMap { $0 as? UIButton }.first { $0.accessibilityIdentifier == "space-actions" })
+        XCTAssertFalse(button.isHidden)
+    }
+
     /// The system installs its own unavailable view. Sending a button action
     /// directly wouldn't detect an overlay intercepting the only way out.
     private func checkUnavailableBack(_ text: String, preview: Bool, afterLoad: ((SpaceTestServer) async -> Void)? = nil) async throws {
@@ -853,7 +871,7 @@ private actor SpaceTestServer: AgentTransport {
         if preview && !hasDraft { return HTTP1Response(status: 404) }
         let answer = #"""
         {"space":\#(app(id, joined: false)),
-         "version":{"number":\#(preview ? 3 : 2),"title":"Test","spaceId":"\#(id)","entryPath":"index.html","files":[{"path":"index.html","mimeType":"text/html","size":500}]}}
+         "version":{"number":\#(preview ? 3 : 2),"title":"Made as","spaceId":"\#(id)","entryPath":"index.html","files":[{"path":"index.html","mimeType":"text/html","size":500}]}}
         """#
         return HTTP1Response(status: 200, body: Data(answer.utf8))
     }

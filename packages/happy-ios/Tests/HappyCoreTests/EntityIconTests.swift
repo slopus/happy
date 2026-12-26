@@ -82,6 +82,49 @@ final class EntityIconTests: XCTestCase {
         XCTAssertEqual(opened.items.first?.icon, space.icon)
     }
 
+    /// A rename makes no version, so an open Space's row is named by the
+    /// Space, and knows whether its Edit opens.
+    func testAnOpenSpaceTakesItsNewNameAndWhoMayEditIt() throws {
+        var opened = OpenedSpaces()
+        let row = SpaceApp.Opened(id: SpaceAppTests.id, title: "Old name", preview: false)
+        opened.open(row)
+        let space = try JSONDecoder().decode(SpaceApp.self, from: Data(SpaceAppTests.object.utf8))
+        opened.reconcile(row, with: space)
+        XCTAssertEqual(opened.items.first?.title, "Ballot")
+        XCTAssertEqual(opened.items.first?.editable, true, "an older server's sharing says a manager")
+        let refused = SpaceAppTests.object.replacingOccurrences(of: #""title":"Ballot","#, with: #""title":"Ballot","canEdit":false,"#)
+        XCTAssertFalse(try JSONDecoder().decode(SpaceApp.self, from: Data(refused.utf8)).managed, "the server's word over the guess")
+    }
+
+    /// A team's picture is read again once it changes, and a server that
+    /// says nothing of pictures keeps none.
+    func testATeamWearsItsPicture() throws {
+        func team(_ image: String) throws -> Team {
+            try JSONDecoder().decode(Team.self, from: Data(#"{"id":"design","kind":"custom","name":"Design"\#(image)}"#.utf8))
+        }
+        let worn = try team(#","image":{"url":"/v0/teams/design/image","digest":"abc"}"#)
+        XCTAssertEqual(worn.mark, .image(path: "/v0/teams/design/image?v=abc", thumbhash: nil))
+        XCTAssertTrue(worn.servesImage)
+        let plain = try team(#","image":null"#)
+        XCTAssertNil(plain.mark)
+        XCTAssertTrue(plain.servesImage)
+        XCTAssertFalse(try team("").servesImage)
+        XCTAssertEqual(EntityIconTarget.team("a/b").path, "/v0/teams/a%2Fb/image")
+    }
+
+    /// A task the person isn't in carries what its Edit needs.
+    func testAnUnjoinedTaskSaysWhetherItMayBeEdited() throws {
+        let json = #"""
+        {"cursor":"c","health":{"ok":true},"projects":[],"workspaces":[],"taskMemberships":[],
+         "tasks":[{"id":"t1","name":"Theirs","status":"active","canEdit":true,"avatar":{"kind":"image","thumbhash":"\#(Self.hash)"},
+                   "agent":{"id":"a1","workspaceId":"w","status":"idle"}}]}
+        """#
+        let desktop = try JSONDecoder().decode(DesktopSnapshot.self, from: Data(json.utf8))
+        let row = try XCTUnwrap(SidebarRows.unjoinedTasks(desktop).first)
+        XCTAssertEqual(row.canEdit, true)
+        XCTAssertTrue(row.ownIcon)
+    }
+
     /// Change Icon… follows what every bootstrap's health says, as the
     /// store publishes it, rather than one read of its own that a failure
     /// or a race with the bootstrap left saying no for the session.

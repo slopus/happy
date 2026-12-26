@@ -133,6 +133,38 @@ final class EntityIconActions {
         choose(subject)
     }
 
+    /// Whether a Space's menus have Edit: its server keeps its icon.
+    static func offersSpace(_ space: SpaceApp, session: Session) -> Bool {
+        (space.sharing != nil || space.canEdit != nil) && offered(session)
+    }
+
+    /// A Space's Edit, the same wherever it is offered: its name, renamed
+    /// over the version it was read at, and its icon.
+    static func spaceSubject(_ space: SpaceApp, session: Session) -> Subject {
+        let may = may(session, space.canEdit, else: space.sharing != nil)
+        // What it wears now: its own face, else the Spaces glyph on its tile.
+        return Subject(target: .space(space.id), name: space.title, renamable: may && pictures(session),
+                       mark: space.icon ?? .glyph("layers"), markTint: (Palette.tileIndigo, Palette.tileIndigoFill),
+                       pick: space.avatar?.pick, removable: space.icon != nil,
+                       customColor: space.avatar?.isCustomIcon == true ? space.avatar?.iconColor : nil,
+                       icons: icons(session), version: space.version, art: art(session), emoji: emoji(session), editable: may)
+    }
+
+    /// A Space's Edit from its row, which knows only its name: the Space is
+    /// read first, for its version, its icon and whether the person may.
+    func editSpace(_ id: String) async {
+        do {
+            let subject = Self.spaceSubject(try await session.client.spaceApp(id), session: session)
+            guard Self.opens(subject) else {
+                if let controller { Alerts.show(Strings.EntityIcons.renameFailed(subject.name), Strings.Members.notAllowedChange, on: controller) }
+                return
+            }
+            choose(subject)
+        } catch {
+            if let controller { Alerts.show(Strings.EntityIcons.failed(""), Store.describe(error), on: controller) }
+        }
+    }
+
     /// What a row's Edit opens: a task's (not a draft's or a subtask's), a
     /// channel's, a bot's (the Chief of Staff's too) and, where the server
     /// gives every kind an avatar (`entityAvatarsEverywhere`), a shared
@@ -288,13 +320,14 @@ final class EntityIconActions {
                 case .space(let id):
                     guard let version = subject.version else { break }
                     try await session.client.renameSpace(id, version: version, title: name)
+                    await session.engine.recheckOpenedSpace(id)
                     changed?(subject.target)
                 case .automaton(let id):
                     try await session.client.renameAutomaton(id, name: name)
                     changed?(subject.target)
                 case .artifact(let id):
                     _ = try await session.engine.intents.enqueue(.rename, target: id, value: .object(["title": .string(name), "kind": .string("artifact")]))
-                case .repository, .server, .project:
+                case .repository, .server, .project, .team:
                     break
                 }
                 }
@@ -342,6 +375,8 @@ final class EntityIconActions {
             if case .artifact = subject.target, let value = answer["artifact"], let artifact = ArtifactSummary(json: value) {
                 await session.engine.artifacts.add(artifact)
             }
+            // An open Space's row wears it, without waiting for its event.
+            if case .space(let id) = subject.target { await session.engine.recheckOpenedSpace(id) }
             changed?(subject.target)
             return true
         } catch {

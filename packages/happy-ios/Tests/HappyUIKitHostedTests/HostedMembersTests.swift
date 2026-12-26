@@ -53,7 +53,7 @@ private actor MembersTransport: AgentTransport {
                            : HTTP1Response(status: 403, body: Data(#"{"code":"forbidden","error":"No."}"#.utf8))
         case ("GET", "/v0/teams/design"):
             return ok(#"""
-            {"team":{"id":"design","kind":"custom","name":"Design","people":["acc-ada"],"teams":[],"memberCount":1,"version":"4"},
+            {"team":{"id":"design","kind":"custom","name":"Design","people":["acc-ada"],"teams":[],"memberCount":1,"version":"4","image":null},
              "members":[{"accountId":"acc-ada","userId":"ada","name":"Ada Lovelace","via":["design"]}]}
             """#)
         case ("PUT", "/v0/teams/research/people/acc-ada"):
@@ -177,8 +177,14 @@ final class HostedMembersTests: XCTestCase {
         try await until { page.shownRow("team-person-acc-ada") != nil }
         XCTAssertEqual(page.shownRow("team-person-acc-ada")?.subtitle, "Directly")
         XCTAssertNotNil(page.shownRow("team-rename"))
+        XCTAssertEqual(page.shownRow("team-rename")?.title, "Edit", "its name and picture together")
+        XCTAssertEqual(page.editSubject.target, .team("design"))
+        XCTAssertFalse(page.editSubject.removable, "no picture yet")
+        page.tapRow("team-rename")
+        try await until { page.presentedViewController != nil }
         XCTAssertNotNil(page.shownRow("team-add-people"))
         XCTAssertNotNil(page.shownRow("team-delete"))
+        page.dismiss(animated: false)
     }
 
     /// Someone who manages teams but isn't an owner gives only what they

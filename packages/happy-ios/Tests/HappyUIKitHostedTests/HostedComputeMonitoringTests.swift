@@ -23,6 +23,7 @@ private actor ComputeServer: AgentTransport {
         "build-01": [("agent-7", "Fix flaky login test")],
     ]
     private var concurrency = ["gpu-01": 8, "build-01": 1, "kirills-mbp": 1, "alex-pc": 1]
+    private var names: [String: String] = [:]
     private var approvals = [#"{"computerId":"kirills-mbp","computerName":"kirills-mbp","agentId":"agent-9","agentTitle":"Refactor the sync engine","createdAt":\#(Date().timeIntervalSince1970 * 1000 - 120_000)}"#]
 
     init(granted: [String]) { self.granted = granted }
@@ -39,7 +40,7 @@ private actor ComputeServer: AgentTransport {
         let quoted = { (value: String?) in value.map { "\"\($0)\"" } ?? "null" }
         let description = descriptions[id].map { "\"\($0)\"" } ?? "null"
         let placed = (agents[id] ?? []).map { #"{"id":"\#($0.id)","title":\#(quoted($0.title))}"# }.joined(separator: ",")
-        var json = #"{"id":"\#(id)","name":\#(quoted(name)),"hostname":"\#(id)","status":"\#(status)","os":"\#(os)","arch":"\#(arch)","version":"0.1.0-\#(os).4","osVersion":null,"shell":"/bin/zsh","lastSeenAt":1762900000000,"since":1762800000000,"description":\#(description),"access":"\#(access)","owner":\#(quoted(owner)),"concurrency":\#(concurrency[id] ?? 1),"maxConcurrency":\#(max.map(String.init) ?? "null"),"agents":[\#(placed)],"boundary":{"available":\#(boundary == nil),"reason":\#(quoted(boundary))}"#
+        var json = #"{"id":"\#(id)","name":\#(quoted(names[id] ?? name)),"hostname":"\#(id)","status":"\#(status)","os":"\#(os)","arch":"\#(arch)","version":"0.1.0-\#(os).4","osVersion":null,"shell":"/bin/zsh","lastSeenAt":1762900000000,"since":1762800000000,"description":\#(description),"access":"\#(access)","owner":\#(quoted(owner)),"concurrency":\#(concurrency[id] ?? 1),"maxConcurrency":\#(max.map(String.init) ?? "null"),"agents":[\#(placed)],"boundary":{"available":\#(boundary == nil),"reason":\#(quoted(boundary))}"#
         if manager { json += #","backend":"bwrap","host":{"cpuCores":16,"totalMemoryBytes":68719476736,"totalDiskBytes":null},"features":{"webSocketTunnels":true,"mcpStdio":true,"releases":true}"# }
         return json + "}"
     }
@@ -73,6 +74,10 @@ private actor ComputeServer: AgentTransport {
         case ("GET", ["approvals"]): return ok("{\"approvals\":[\(approvals.joined(separator: ","))]}")
         case ("GET", let id) where id.count == 1: return computer(id[0]).map { ok("{\"computer\":\($0)}") } ?? HTTP1Response(status: 404)
         case ("PATCH", let id) where id.count == 1:
+            if let name = sent?["name"]?.stringValue {
+                names[id[0]] = name
+                return computer(id[0]).map { ok("{\"computer\":\($0)}") } ?? HTTP1Response(status: 404)
+            }
             guard let value = sent?["concurrency"], case .number(let number) = value else { return HTTP1Response(status: 400) }
             concurrency[id[0]] = Int(number)
             return computer(id[0]).map { ok("{\"computer\":\($0)}") } ?? HTTP1Response(status: 404)
@@ -356,6 +361,21 @@ final class HostedComputeMonitoringTests: XCTestCase {
         XCTAssertEqual(patch?.body, .object(["concurrency": .number(3)]))
     }
 
+    /// The owner of a private computer renames it; the page takes the name.
+    func testAnOwnerRenamesTheirComputer() async throws {
+        let (_, session, server) = try await rig(granted: Self.member)
+        let page = ComputeViewController(session: session, page: .computer("kirills-mbp"))
+        _ = try await host(page)
+        try await until { page.shownRow("compute-rename")?.action != nil }
+        guard case .computer(let node)? = page.monitor.snapshot else { return XCTFail("no computer") }
+        page.rename(node, to: "  ")
+        page.rename(node, to: " Studio ")
+        try await until { page.shownRow("compute-node-kirills-mbp")?.title == "Studio" && page.renaming.isEmpty }
+        XCTAssertEqual(page.title, "Studio")
+        let patches = await server.requests.filter { $0.method == "PATCH" }
+        XCTAssertEqual(patches.map(\.body), [.object(["name": .string("Studio")])], "an empty name is not sent")
+    }
+
     /// A member changes nothing on a shared computer.
     func testAMemberManagesNoSharedComputer() async throws {
         let (_, session, server) = try await rig(granted: Self.member)
@@ -363,6 +383,7 @@ final class HostedComputeMonitoringTests: XCTestCase {
         _ = try await host(page)
         try await until { page.shownRow("compute-agent-agent-1") != nil && !page.shownHeaders.isEmpty }
         XCTAssertNil(page.shownRow("compute-concurrency")?.action)
+        XCTAssertNil(page.shownRow("compute-rename"))
         XCTAssertEqual(page.shownRow("compute-agent-agent-1")?.menu.map(\.title), [])
         XCTAssertNil(page.shownRow("compute-agent-agent-1")?.action)
         XCTAssertTrue(page.shownHeaders.contains("2 OF 8 AGENTS"), "\(page.shownHeaders)")

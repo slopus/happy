@@ -26,6 +26,8 @@ final class ComputeViewController: SettingsPageViewController {
     private(set) var removing: Set<String> = []
     /// Computers whose concurrency is being saved.
     private(set) var saving: Set<String> = []
+    /// Computers whose new name is being saved.
+    private(set) var renaming: Set<String> = []
     /// Adding a computer, while its sheet is up.
     private(set) var adding: ComputeAddFlow?
 
@@ -220,8 +222,15 @@ final class ComputeViewController: SettingsPageViewController {
 
     private func computerPage(_ node: Computer) -> [[SettingsRow]] {
         typealias Text = Strings.Compute
-        var cards = [[computerRow(node, owners: [:], whole: true)]]
         let manageable = node.manageable(by: role, userId: viewer)
+        var head = [computerRow(node, owners: [:], whole: true)]
+        if manageable {
+            var rename = SettingsRow(id: "compute-rename", title: Strings.Teams.rename, icon: ("create-outline", .action), accessory: .none)
+            if renaming.contains(node.id) { rename.valueView = Self.spinner() }
+            else { rename.action = { [weak self] in self?.askRename(node) } }
+            head.append(rename)
+        }
+        var cards = [head]
         if !node.boundary.available {
             var warning = fact("compute-boundary", Text.boundaryMissing)
             warning.icon = ("warning-outline", .orange)
@@ -322,6 +331,38 @@ final class ComputeViewController: SettingsPageViewController {
             } catch {
                 guard let self else { return }
                 removing.remove(key)
+                reload()
+                Alerts.show(Strings.Compute.actionFailed, Self.words(error), on: self)
+            }
+        }
+    }
+
+    private func askRename(_ node: Computer) {
+        Task { @MainActor [weak self] in
+            guard let self, let typed = await Alerts.prompt(Strings.Vaults.renameTitle, nil, placeholder: node.hostname ?? "", text: node.displayName,
+                                                            keyboard: .default, confirmTitle: Strings.Compute.save, on: self) else { return }
+            rename(node, to: typed)
+        }
+    }
+
+    /// Its name for everyone on the server.
+    func rename(_ node: Computer, to typed: String) {
+        let name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name != node.displayName, node.manageable(by: role, userId: viewer), renaming.insert(node.id).inserted else { return }
+        reload()
+        let client = session.client
+        Task { @MainActor [weak self] in
+            do {
+                let saved = try await SettingsAnalytics.change(.settingSave, on: .computers) {
+                    try await client.renameComputer(node.id, name: name)
+                }
+                guard let self else { return }
+                renaming.remove(node.id)
+                monitor.settle(saved)
+                monitor.refresh()
+            } catch {
+                guard let self else { return }
+                renaming.remove(node.id)
                 reload()
                 Alerts.show(Strings.Compute.actionFailed, Self.words(error), on: self)
             }

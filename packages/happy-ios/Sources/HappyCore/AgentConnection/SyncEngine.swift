@@ -1654,7 +1654,7 @@ public actor SyncEngine {
     public func openedSpace(_ edition: SpaceApp.Edition, preview: Bool, viewer: UUID? = nil, restoring: Bool = false) {
         guard servesSpaces, !stopped, edition.version.number == (preview ? edition.space.draftVersion : edition.space.publishedVersion) else { return }
         let old = openedSpaces.items
-        let item = SpaceApp.Opened(id: edition.space.id, title: edition.version.title, preview: preview, icon: edition.space.icon)
+        let item = SpaceApp.Opened(id: edition.space.id, title: edition.space.title, preview: preview, icon: edition.space.icon, editable: edition.space.managed)
         if restoring {
             guard let viewer else { return }
             openedSpaces.restore(item, viewer: viewer)
@@ -2078,6 +2078,17 @@ public actor SyncEngine {
         placedRead[item] = thing
         arrange()
         publish()
+    }
+
+    /// Renames a Surface for everyone. One the person is in is read again
+    /// by its event; one only placed in the sidebar was read once, so its
+    /// row takes the name here.
+    public func renameSurface(_ id: String, name: String) async throws {
+        try await client.renameSurface(id, name: name)
+        let item = "surface:\(id)"
+        guard !stopped, case .surface(var surface, let agentId, let artifactId)? = placedRead[item] else { return }
+        surface.name = name
+        landPlaced(item, .surface(surface, agentId: agentId, artifactId: artifactId))
     }
 
     // MARK: Widgets

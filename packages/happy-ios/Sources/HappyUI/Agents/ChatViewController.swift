@@ -2907,8 +2907,29 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         }
     }
 
-    /// The title opens the detail, but an automation's, which has none here.
-    private func showsDetail() { header.onOpen = isReduced ? nil : { [weak self] in self?.openDetail() } }
+    /// The title opens the detail; an automation's, which has none here,
+    /// its Edit where the person may change it.
+    private func showsDetail() {
+        guard isReduced else {
+            header.onOpen = { [weak self] in self?.openDetail() }
+            return
+        }
+        header.onOpen = editableAutomaton == nil ? nil : { [weak self] in
+            guard let self, let automaton = editableAutomaton else { return }
+            card.blur()
+            entityIcons.editAutomaton(automaton)
+        }
+    }
+
+    private lazy var entityIcons = EntityIconActions(session: session, controller: self)
+
+    /// The automation shown, where its Edit would open; nil for one known
+    /// only by a hint, or archived.
+    private var editableAutomaton: Automaton? {
+        guard !previewing, EntityIconActions.everywhere(session), let id = kind?.kind.automaton?.id,
+              let automaton = session.home.automataListed?.first(where: { $0.id == id }) else { return nil }
+        return EntityIconActions.opens(EntityIconActions.automatonSubject(automaton, session: session)) ? automaton : nil
+    }
 
     /// What this conversation is was decided, or its automaton changed.
     private func kindChanged() {

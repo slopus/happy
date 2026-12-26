@@ -18,7 +18,8 @@ import UltraView
 final class VaultViewController: UIViewController {
     private let session: Session
     let surfaceId: String
-    private let vaultName: String
+    /// Its name, as it was opened or renamed here.
+    private(set) var vaultName: String
     /// Nil: the vault's root.
     private var folder: VaultEntry?
     private let library: VaultLibrary
@@ -231,10 +232,24 @@ final class VaultViewController: UIViewController {
             ]),
             UIMenu(options: .displayInline, children: [
                 UIAction(title: Strings.Vaults.trash, image: Glyphs.image("trash-outline", size: 20)) { [weak self] _ in self?.openTrash() },
-            ] + (access.canEditSettings(session.gate) ? [
+            ] + (access.canEditSettings(session.gate) ? (folder == nil ? [
+                UIAction(title: Strings.Vaults.rename, image: Glyphs.image("create-outline", size: 20), identifier: .init("vault-rename")) { [weak self] _ in self?.renameVault() },
+            ] : []) + [
                 UIAction(title: Strings.Vaults.settings, image: Glyphs.image("settings-outline", size: 20)) { [weak self] _ in self?.openSettings() },
             ] : [])),
         ]
+    }
+
+    /// The whole vault's name, from its root.
+    private func renameVault() {
+        actions.renameVault(current: vaultName) { [weak self] name in self?.renamed(name) }
+    }
+
+    /// What it opens next is told its new name too.
+    func renamed(_ name: String) {
+        vaultName = name
+        actions = VaultActions(session: session, surfaceId: surfaceId, vaultName: name, host: self)
+        showTitle()
     }
 
     /// The folders over this one, the nearest first, as the title's menu.
