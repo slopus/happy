@@ -4,8 +4,9 @@ import Foundation
 
 /// Reactions on `ClusterServer` (`-reactions`): #reactions
 /// (`-messaging -open channel:reactions`, others' and the reader's own
-/// bubbles, a member's @happy agent's and a picture sent alone; `-many`
-/// the wrapping ones instead) and Chief of Staff's conversation
+/// bubbles and a member's @happy agent's; `-many` the wrapping ones, or
+/// `-photosalone` pictures sent alone, instead; with `-stickers`, `-lift react5`
+/// holds one) and Chief of Staff's conversation
 /// (`-open chat`, `-plain` without bubbles).
 enum ClusterReactions {
     static let served = ProcessInfo.processInfo.arguments.contains("-reactions")
@@ -35,8 +36,9 @@ enum ClusterReactions {
         if many {
             return [message("olga", "Ok", wrapping), message("steve", "Ok", wrapping), message("olga", long, wrapping), message("steve", long, wrapping)]
         }
+        if ProcessInfo.processInfo.arguments.contains("-photosalone") { return [message("olga", "", mixed, files: [photo]), message("steve", "", mine, files: [photo])] }
         return [message("olga", "Ok", one), message("olga", long, mixed), message("steve", "Ok", one), message("steve", "Shipped", mine), message("steve", long, mixed),
-                message("olga", "**Done.** The notes are in the vault.", mixed, agent: true), message("olga", "", mixed, files: [photo]), message("steve", "", mine, files: [photo])]
+                message("olga", "**Done.** The notes are in the vault.", mixed, agent: true)]
     }
 
     /// Chief of Staff's: words each way, one with a table at its end.

@@ -277,9 +277,9 @@ actor ChatPlanner {
                                       lineBreakMode: .byClipping, in: key.environment), maxLines: 1)
         }
         let sizes = words.map { $0.layout(width: key.width).size }
-        let message = plan.selection?.frame ?? CGRect(origin: .zero, size: plan.size)
+        let message = plan.messageFrame
         let column = ChatColumn(rowWidth: key.width, maxContentWidth: key.maxContentWidth)
-        let trailing = plan.mine && MessageLiftLayout.side(of: message, in: key.width) == .trailing
+        let trailing = plan.mine && !plan.fromAnotherPerson
         let strip = ReactionStripLayout(labels: sizes, edge: trailing ? message.maxX : message.minX,
                                         column: trailing ? message.maxX - column.x : column.x + column.width - message.minX, trailing: trailing)
         var items = plan.items

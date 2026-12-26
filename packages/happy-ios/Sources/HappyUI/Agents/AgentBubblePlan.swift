@@ -56,6 +56,8 @@ extension ChatPlanner {
         if let reactions, let placed = layout.reactions {
             items += reactions.items(placed)
             hits.insert(contentsOf: reactions.hits(placed), at: 0)
+            // Held, a chip lifts the message, as its words do.
+            if body.selection != nil { hits.append(ChatHit(frame: placed.chips.reduce(CGRect.null) { $0.union($1.frame) }, action: .copyMenu(item.text), hold: true)) }
         }
         if let ended, let frame = layout.ended { items.append(.text(ended.layout(frame), frame)) }
         if let time { items.append(.text(time, layout.time)) }
