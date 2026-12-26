@@ -61,6 +61,9 @@ final class HostedHomeStaleRowsTests: XCTestCase {
     /// `assertSettled`, once the pipeline has drained: what is still wrong
     /// after up to 20 seconds at rest is wrong for good.
     private func assertSettledAtRest(_ list: SidebarList, step: String, file: StaticString = #filePath, line: UInt = #line) async throws -> Int {
+        // Wait for the current rows to land, then poll only while drawings
+        // or outgoing animation views are still outstanding.
+        await list.settle()
         let deadline = ContinuousClock.now + .seconds(20)
         while ContinuousClock.now < deadline, assertSettled(list, step: step, report: false) > 0 {
             try await Task.sleep(for: .milliseconds(250))
@@ -71,6 +74,10 @@ final class HostedHomeStaleRowsTests: XCTestCase {
 
     private func assertSettled(_ list: SidebarList, step: String, report: Bool = true, file: StaticString = #filePath, line: UInt = #line) -> Int {
         func fail(_ message: String, file: StaticString, line: UInt) { if report { XCTFail(message, file: file, line: line) } }
+        guard !list.mountedViews.isEmpty else {
+            fail("\(step): no rows mounted", file: file, line: line)
+            return 1
+        }
         var failures = 0
         if report { print("STALE CHECK \(step): \(list.mountedViews.count) rows mounted, \(list.mountedViews.filter { $0.shownDrawing.shown.count == 1 }.count) showing one host") }
         for view in list.mountedViews {
@@ -115,14 +122,6 @@ final class HostedHomeStaleRowsTests: XCTestCase {
             fail("\(step): row views left on screen: \(left.map(\.row.label))", file: file, line: line)
         }
         return failures
-    }
-
-    private func settle(_ list: SidebarList) async throws {
-        await list.settle()
-        // The list's own animations and the rows' reveals run out, and the
-        // slowest drawings land.
-        try await Task.sleep(for: .milliseconds(900 + Int(SidebarItemDrawing.testDrawDelay * 4000)))
-        await list.settle()
     }
 
     func testWorkingRowsShowTheirLatestDrawing() async throws {
@@ -233,7 +232,6 @@ final class HostedHomeStaleRowsTests: XCTestCase {
             }
             if list.superview == nil { root.view.addSubview(list); away = 0 }
             if list.frame != window.bounds { list.frame = window.bounds; list.layoutIfNeeded() }
-            try await settle(list)
             failures += try await assertSettledAtRest(list, step: "round \(round)")
             // Every row on its turn: scrolled through, so each is mounted once.
             var offset: CGFloat = -100
@@ -243,10 +241,8 @@ final class HostedHomeStaleRowsTests: XCTestCase {
                 await list.settle()
                 offset += list.bounds.height / 2
             }
-            try await settle(list)
             failures += try await assertSettledAtRest(list, step: "round \(round), scrolled to the end")
             list.setContentOffsetY(-100, animated: false)
-            try await settle(list)
             failures += try await assertSettledAtRest(list, step: "round \(round), back at the top")
             if failures > 0 { break }
         }
