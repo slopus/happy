@@ -10,8 +10,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.ResolvedTextDirection
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import com.slopus.happy.chat.markdown.MessageMath
@@ -93,4 +101,57 @@ internal fun mathInlineContent(
             }
         }
     }
+}
+
+/**
+ * [text] with each line that a formula sticks out of, in [layout], as a paragraph of its own, or [text] itself
+ * where none does. Compose gives every line of a paragraph one height, so a formula taller than that covers the
+ * lines above and below it; a line alone in its paragraph is as tall as what is on it. Every offset stays.
+ */
+internal fun openTallLines(text: AnnotatedString, layout: TextLayoutResult): AnnotatedString {
+    val tall = layout.layoutInput.placeholders.zip(layout.placeholderRects).mapNotNullTo(sortedSetOf<Int>()) { (formula, rect) ->
+        val line = layout.getLineForOffset(formula.start)
+        line.takeIf { rect != null && (rect.top < layout.getLineTop(it) - 0.5f || rect.bottom > layout.getLineBottom(it) + 0.5f) }
+    }
+    if (tall.isEmpty()) return text
+    val words = StringBuilder(text.text)
+    val starts = sortedSetOf(0)
+    for (line in tall.flatMap { listOf(it, it + 1) }) {
+        if (line == 0 || line >= layout.lineCount) continue
+        // The empty line after a last newline has no letter to start at: that newline is its paragraph.
+        val start = layout.getLineStart(line).coerceAtMost(text.length - 1)
+        starts += start
+        // The paragraph's end breaks the line already: a newline there would add an empty one.
+        val newline = if (start == layout.getLineStart(line)) start - 1 else start
+        if (words[newline] == '\n') words[newline] = ' '
+    }
+    return buildAnnotatedString {
+        append(words.toString())
+        // Copied whole rather than cut with the lines, so a link over many of them stays one link.
+        for (span in text.spanStyles) addStyle(span.item, span.start, span.end)
+        for (note in text.getStringAnnotations(0, text.length)) addStringAnnotation(note.tag, note.item, note.start, note.end)
+        for (link in text.getLinkAnnotations(0, text.length)) when (val to = link.item) {
+            is LinkAnnotation.Url -> addLink(to, link.start, link.end)
+            is LinkAnnotation.Clickable -> addLink(to, link.start, link.end)
+        }
+        for ((start, end) in (starts + text.length).zipWithNext()) addStyle(lineDirection(text, layout, start, end), start, end)
+    }
+}
+
+/**
+ * What keeps the words from [start] to [end] in the order [layout] has them, as a paragraph without the words
+ * before: where all of them run against their paragraph (Arabic in an English app, or the other way round), their
+ * own direction, at the side they were on. Otherwise a number or a formula they start with would change sides.
+ */
+private fun lineDirection(text: AnnotatedString, layout: TextLayoutResult, start: Int, end: Int): ParagraphStyle {
+    val paragraph = layout.getParagraphDirection(start)
+    val against = (start until end).all { text[it].isWhitespace() || layout.getBidiRunDirection(it) != paragraph }
+    if (!against) return ParagraphStyle()
+    val rtl = paragraph == ResolvedTextDirection.Rtl
+    val align = when (val set = layout.layoutInput.style.textAlign) {
+        TextAlign.Unspecified, TextAlign.Start -> if (rtl) TextAlign.Right else TextAlign.Left
+        TextAlign.End -> if (rtl) TextAlign.Left else TextAlign.Right
+        else -> set
+    }
+    return ParagraphStyle(textAlign = align, textDirection = if (rtl) TextDirection.Ltr else TextDirection.Rtl)
 }

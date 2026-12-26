@@ -24,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -408,13 +409,13 @@ private fun SpansText(
             }.toMap()
         }
         if (display.isEmpty()) {
-            SpanTextRun(spans, style, color, onLayout = onLayout, inline = inline)
+            SpanTextRun(spans, style, color, onLayout = onLayout, inline = inline, room = room)
         } else {
             Column(Modifier.fillMaxWidth()) {
                 var start = 0
                 for (index in display) {
                     if ((start until index).any { spans[it].text.isNotBlank() }) {
-                        SpanTextRun(spans.subList(start, index), style, color, inline = inline.forRun(start, index))
+                        SpanTextRun(spans.subList(start, index), style, color, inline = inline.forRun(start, index), room = room)
                     }
                     val content = remember(resolved[index], density, size) {
                         mathInlineContent(resolved.getValue(index), density, size, room, display = true)
@@ -431,7 +432,7 @@ private fun SpansText(
                     start = index + 1
                 }
                 if (start < spans.size && (start until spans.size).any { spans[it].text.isNotBlank() }) {
-                    SpanTextRun(spans.subList(start, spans.size), style, color, onLayout = onLayout, inline = inline.forRun(start, spans.size))
+                    SpanTextRun(spans.subList(start, spans.size), style, color, onLayout = onLayout, inline = inline.forRun(start, spans.size), room = room)
                 }
             }
         }
@@ -449,17 +450,20 @@ private fun SpanTextRun(
     modifier: Modifier = Modifier,
     onLayout: ((TextLayoutResult) -> Unit)? = null,
     inline: Map<Int, InlineTextContent> = emptyMap(),
+    /** The width the text has, in pixels, which says what lines its [inline] formulas are on. */
+    room: Float = Float.POSITIVE_INFINITY,
 ) {
     val links = LocalMarkdownLinks.current
     val text = remember(spans, links, inline.keys) { annotatedSpans(spans, links, inline.keys) }
     val inlineContent = remember(inline) { inline.mapKeys { "math-${it.key}" } }
+    val opened = if (inline.isEmpty()) text else rememberOpenedLines(text, inlineContent, style, room)
     val layout = remember { mutableStateOf<TextLayoutResult?>(null) }
     // A link to a conversation at work shimmers (desktop's busy reference link).
     val busy = LocalBusyLinks.current?.takeIf { text.hasLinkAnnotations(0, text.length) }
     val laid = if (busy != null) layout.value else null
     val boxes = remember(text, laid, busy) { if (busy == null || laid == null) emptyList() else busyLinkBoxes(text, laid, busy) }
     Text(
-        text = text,
+        text = opened,
         inlineContent = inlineContent,
         style = style,
         color = color,
@@ -472,6 +476,21 @@ private fun SpanTextRun(
             .shimmerBoxes(boxes, ShimmerSpec.sheen(color, LocalLinkGround.current ?: HappyTheme.colors.surface))
             .revealText(layout),
     )
+}
+
+/** [text] with room for its formulas ([openTallLines]); most fit their line, and are not measured for it. */
+@Composable
+private fun rememberOpenedLines(text: AnnotatedString, inline: Map<String, InlineTextContent>, style: TextStyle, room: Float): AnnotatedString {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer(cacheSize = 0)
+    val set = LocalTextStyle.current.merge(style)
+    return remember(text, inline, set, room, density, measurer) {
+        if (!set.lineHeight.isSp || with(density) { inline.values.none { it.placeholder.height.toPx() > set.lineHeight.toPx() } }) return@remember text
+        val placeholders = text.getStringAnnotations(0, text.length).mapNotNull { range ->
+            inline[range.item]?.let { AnnotatedString.Range(it.placeholder, range.start, range.end) }
+        }
+        openTallLines(text, measurer.measure(text, set, placeholders = placeholders, constraints = Constraints(maxWidth = room.toInt())))
+    }
 }
 
 /**
