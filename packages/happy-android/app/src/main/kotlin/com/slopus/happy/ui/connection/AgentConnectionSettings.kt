@@ -146,7 +146,7 @@ fun agentSettingsIndex(projectsAvailable: Boolean = true, notificationsAvailable
         row(AgentSharingTags.ROW, stringResource(R.string.cloud_push_title), Ionicon.NotificationsOutline),
         row(CloudPushTags.SERVER, stringResource(R.string.cloud_push_server), Ionicon.NotificationsOutline, AgentSettingsPlace.Notifications).takeIf { notificationsAvailable },
         row(AgentSharingTags.row(AutoJoinKind.Tasks), stringResource(R.string.sharing_tasks), Ionicon.PeopleOutline, AgentSettingsPlace.Notifications),
-        row(AgentSharingTags.row(AutoJoinKind.Surfaces), stringResource(R.string.sharing_surfaces), Ionicon.PeopleOutline, AgentSettingsPlace.Notifications),
+        row(AgentSharingTags.row(AutoJoinKind.Surfaces), stringResource(R.string.sharing_surfaces), Ionicon.PeopleOutline, AgentSettingsPlace.Notifications).takeIf { !cloud },
         row(AgentVoiceTags.SUPPORT, stringResource(R.string.agent_voice_support_title), Ionicon.Heart),
         row(AgentAgentsTags.ROW, stringResource(R.string.settings_agents), Ionicon.OptionsOutline),
         row(ProviderAccountsTags.ROW, stringResource(R.string.provider_accounts_title), Ionicon.KeyOutline).takeIf { providerAccountsAvailable },
@@ -561,7 +561,7 @@ fun AgentConnectionSettingsScreen(
                 listOfNotNull(
                     entry(CloudPushTags.SERVER, stringResource(R.string.cloud_push_server), Ionicon.NotificationsOutline).takeIf { actions.onNotifications != null },
                     entry(AgentSharingTags.row(AutoJoinKind.Tasks), stringResource(R.string.sharing_tasks), Ionicon.PeopleOutline),
-                    entry(AgentSharingTags.row(AutoJoinKind.Surfaces), stringResource(R.string.sharing_surfaces), Ionicon.PeopleOutline),
+                    entry(AgentSharingTags.row(AutoJoinKind.Surfaces), stringResource(R.string.sharing_surfaces), Ionicon.PeopleOutline).takeIf { actions.onMembers == null },
                 )
             }.orEmpty()
             val rows = listOf(addAgentEntry(accountActions), supportBobaEntry(aboutActions.onSupport)) + sections.flatMap { it.rows } + appearance + notifications

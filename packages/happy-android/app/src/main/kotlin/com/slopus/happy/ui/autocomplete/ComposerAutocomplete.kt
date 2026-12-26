@@ -348,6 +348,7 @@ private fun SuggestionCard(suggestions: List<Suggestion>, selected: Int, onSelec
                     is Suggestion.Person -> PersonSuggestion(suggestion)
                     Suggestion.Happy -> HappySuggestion()
                     Suggestion.Channel -> ChannelSuggestion()
+                    is Suggestion.VaultPlace -> VaultSuggestion(suggestion.vault.name)
                     is Suggestion.SurfacePlace -> SurfaceSuggestion(suggestion.surface)
                     is Suggestion.AgentPlace -> AgentSuggestion(suggestion.agent)
                     is Suggestion.ArtifactPlace -> ArtifactSuggestion(suggestion.artifact)
@@ -600,12 +601,19 @@ private fun RowScope.PlaceWords(name: String, detail: String?) {
     }
 }
 
-/** One of the reader's Surfaces, as `@` offers it (desktop's mention list): a folder for a vault, else layers, 18 in the circle; its name, and "Vault" for one. */
+/** A vault, as `@` offers it (desktop's mention list): a folder, 18 in the circle; its name, and "Vault". */
+@Composable
+private fun RowScope.VaultSuggestion(name: String) {
+    PlaceMark { Icon(Ionicon.FolderOutline, AutocompleteSpec.icon, HappyTheme.colors.textSecondary) }
+    PlaceWords(name, stringResource(R.string.vaults_kind))
+}
+
+/** One of the reader's Surfaces on a local daemon, as `@` offers it: a vault as [VaultSuggestion], else layers and its name. */
 @Composable
 private fun RowScope.SurfaceSuggestion(surface: com.slopus.happy.autocomplete.MentionSurface) {
-    val vault = surface.type == com.slopus.happy.agent.SurfaceType.VAULT
-    PlaceMark { Icon(if (vault) Ionicon.FolderOutline else Ionicon.LayersOutline, AutocompleteSpec.icon, HappyTheme.colors.textSecondary) }
-    PlaceWords(surface.name, if (vault) stringResource(R.string.vaults_kind) else null)
+    if (surface.type == com.slopus.happy.agent.SurfaceType.VAULT) return VaultSuggestion(surface.name)
+    PlaceMark { Icon(Ionicon.LayersOutline, AutocompleteSpec.icon, HappyTheme.colors.textSecondary) }
+    PlaceWords(surface.name, null)
 }
 
 /**

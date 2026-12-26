@@ -2,17 +2,25 @@ package com.slopus.happy.vaults
 
 import androidx.compose.runtime.Immutable
 import com.slopus.happy.agent.AgentClient
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNames
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 
 /*
- * A vault Surface's wire shapes (happy-agent API.md, "Vault Surfaces";
+ * A vault's wire shapes (happy-agent API.md, "Vault Surfaces";
  * happy-agent-client `protocol/vaults.ts`). Read with [AgentClient.json],
  * so fields the wire adds later are skipped.
+ *
+ * The vault an item is in is `vaultId` from Happy Cloud's `/v0/vaults` and
+ * `surfaceId` from a local daemon, in older events and in every folder this
+ * phone kept: both read, and what is kept keeps its key, so a folder kept by
+ * an earlier build opens as it is.
  */
 
 /** Who made a change: a person, an agent, both, or neither (standalone). */
@@ -42,9 +50,10 @@ data class VaultArtifact(val type: String, val entry: String, val fileCount: Int
  */
 @Immutable
 @Serializable
+@OptIn(ExperimentalSerializationApi::class)
 data class VaultItem(
     val id: String,
-    val surfaceId: String = "",
+    @SerialName("surfaceId") @JsonNames("vaultId") val vaultId: String = "",
     val parentId: String? = null,
     val name: String,
     val kind: String,
@@ -122,9 +131,10 @@ data class VaultAncestor(val id: String, val name: String)
 /** One numbered content version of a file, plain or an artifact. */
 @Immutable
 @Serializable
+@OptIn(ExperimentalSerializationApi::class)
 data class VaultVersion(
     val fileId: String,
-    val surfaceId: String = "",
+    @SerialName("surfaceId") @JsonNames("vaultId") val vaultId: String = "",
     val number: Int,
     val size: Long = 0,
     val sha256: String? = null,
@@ -196,7 +206,8 @@ data class VaultRetention(
 
 @Immutable
 @Serializable
-data class VaultSettings(val surfaceId: String = "", val retention: VaultRetention, val updatedAt: Long = 0, val version: String = "")
+@OptIn(ExperimentalSerializationApi::class)
+data class VaultSettings(@SerialName("surfaceId") @JsonNames("vaultId") val vaultId: String = "", val retention: VaultRetention, val updatedAt: Long = 0, val version: String = "")
 
 /** A resumable upload: [received] bytes of [size] have arrived. */
 @Immutable

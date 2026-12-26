@@ -11,7 +11,7 @@ import com.slopus.happy.ui.memory.MemoryEntityRoutePage
 import com.slopus.happy.ui.memory.MemoryPage
 import com.slopus.happy.ui.page
 import com.slopus.happy.ui.surfaces.SurfaceElsewhere
-import com.slopus.happy.ui.surfaces.openSurface
+import com.slopus.happy.ui.vaults.openVault
 import com.slopus.happy.ui.vaults.FilesPage
 import com.slopus.happy.ui.vaults.FilesRoute
 import kotlinx.serialization.Serializable
@@ -33,7 +33,9 @@ fun NavGraphBuilder.knowledgeRoutes(graph: AppGraph, nav: NavHostController) {
     knowledgeRoutes(nav) { connectionId -> KnowledgeSource.remember(graph, connectionId) }
     page<FilesRoute> { entry ->
         val route = entry.toRoute<FilesRoute>()
-        FilesPage(graph, route.connectionId, onBack = { nav.popBackStack() }, onOpen = { vault -> nav.openSurface(graph, route.connectionId, vault.id) })
+        com.slopus.happy.ui.feed.WithPictures(graph, route.connectionId) {
+            FilesPage(graph, route.connectionId, onBack = { nav.popBackStack() }, onOpen = { vault -> nav.openVault(graph, route.connectionId, vault.id, vault.name) })
+        }
     }
 }
 
@@ -64,7 +66,7 @@ fun NavGraphBuilder.knowledgeRoutes(nav: NavHostController, source: @Composable 
     }
 }
 
-/** The page over [source], or the Surface's "open it on the computer" page once the connection is gone. */
+/** The page over [source], or the "open it on the computer" page once the connection is gone. */
 @Composable
 private fun WithSource(source: KnowledgeSource?, onBack: () -> Unit, content: @Composable (KnowledgeSource) -> Unit) {
     if (source == null) SurfaceElsewhere("", onBack) else content(source)

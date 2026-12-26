@@ -8,6 +8,13 @@ import kotlinx.serialization.json.longOrNull
 
 internal const val SURFACE_JOIN = "surface.join"
 
+/*
+ * Surfaces: what a local happy-agent daemon keeps shared, its vaults among
+ * them. Happy Cloud has none: its vaults are their own things ([Vault]), so
+ * nothing here runs on a Happy Cloud connection, whose catalog holds no
+ * Surface ([AgentCatalog.surfaces]).
+ */
+
 /** Pending membership and name changes apply to every Surface reader, including home. */
 internal fun AgentCatalog.withSurfaceIntents(intents: List<Intent>): AgentCatalog = intents.fold(this) { catalog, intent ->
     when {
@@ -46,19 +53,6 @@ object SurfaceType {
         SYSTEM_MONITOR, CHAT -> false
         VAULT -> VAULTS_ENABLED
         else -> true
-    }
-}
-
-/** What the person may do in a vault (a vault Surface's `access`); a server that doesn't say allows writing. */
-enum class VaultAccess {
-    None, Read, Write;
-
-    companion object {
-        fun of(value: String?): VaultAccess = when (value) {
-            "none" -> None
-            "read" -> Read
-            else -> Write
-        }
     }
 }
 

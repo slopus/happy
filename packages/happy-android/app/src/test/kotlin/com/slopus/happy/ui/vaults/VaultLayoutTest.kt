@@ -42,7 +42,7 @@ class VaultLayoutTest {
     @get:Rule val rule = createComposeRule()
 
     private fun entry(id: String, name: String, kind: String = VaultItem.FILE, size: Long? = 2048) =
-        VaultItem(id = id, surfaceId = "s1", name = name, kind = kind, size = size, latestVersion = 1, updatedAt = 1_700_000_000_000, version = "v1")
+        VaultItem(id = id, vaultId = "s1", name = name, kind = kind, size = size, latestVersion = 1, updatedAt = 1_700_000_000_000, version = "v1")
 
     private fun loaded(vararg entries: VaultItem) = VaultFolderFeed.State(entries.toList(), VaultSort(), loaded = true, complete = true, error = null, gone = false)
 
@@ -131,10 +131,10 @@ class VaultLayoutTest {
     }
 
     private fun vault(id: String, name: String, access: com.slopus.happy.agent.VaultAccess = com.slopus.happy.agent.VaultAccess.Write, policy: Boolean = false) =
-        com.slopus.happy.agent.Surface(id, com.slopus.happy.agent.SurfaceType.VAULT, name, access = access, policyVault = policy)
+        com.slopus.happy.agent.Vault(id, name, access = access, policyVault = policy)
 
     @Test fun aVaultsNameIsForWhoeverWritesInItAndNeverThePolicyVaults() {
-        fun may(vault: com.slopus.happy.agent.Surface, writes: Boolean = true) = com.slopus.happy.ui.surfaces.vaultEditable(vault, writes)
+        fun may(vault: com.slopus.happy.agent.Vault, writes: Boolean = true) = vaultEditable(vault, writes)
         assertTrue(may(vault("v1", "Files")))
         assertEquals(false, may(vault("v1", "Files"), writes = false))
         assertEquals(false, may(vault("v1", "Files", com.slopus.happy.agent.VaultAccess.Read)))

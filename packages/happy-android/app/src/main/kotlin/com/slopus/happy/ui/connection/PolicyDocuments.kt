@@ -35,8 +35,7 @@ import com.slopus.happy.agent.Permission
 import com.slopus.happy.agent.PolicyDocument
 import com.slopus.happy.agent.PolicyDocumentSource
 import com.slopus.happy.agent.ServerPermissions
-import com.slopus.happy.agent.Surface
-import com.slopus.happy.agent.SurfaceCatalog
+import com.slopus.happy.agent.VaultList
 import com.slopus.happy.ui.components.Alert
 import com.slopus.happy.ui.components.AlertButton
 import com.slopus.happy.ui.components.HappyAlert
@@ -61,7 +60,7 @@ object PolicyDocumentTags {
 /** Where a Cloud instructions link goes: the settings' document, the Policy vault, or nowhere yet. */
 internal sealed interface InstructionsPlace {
     data object Document : InstructionsPlace
-    data class Vault(val surface: Surface) : InstructionsPlace
+    data class Vault(val vault: com.slopus.happy.agent.Vault) : InstructionsPlace
     data class Missing(val loading: Boolean) : InstructionsPlace
 }
 
@@ -69,12 +68,12 @@ internal sealed interface InstructionsPlace {
  * The settings' Instructions wherever the server serves them ([PolicyDocument.served]);
  * never by whether a Policy vault exists, which new teams don't have.
  */
-internal fun instructionsPlace(permissions: ServerPermissions, catalog: SurfaceCatalog): InstructionsPlace {
+internal fun instructionsPlace(permissions: ServerPermissions, vaults: VaultList): InstructionsPlace {
     if (PolicyDocument.served(permissions)) return InstructionsPlace.Document
     // FALLBACK (servers deployed before /v0/config/instructions, no policy.edit in their
     // catalog): the instructions are documents in the flagged Policy vault, as before.
     // Delete once every server serves them.
-    return policyVault(catalog)?.let(InstructionsPlace::Vault) ?: InstructionsPlace.Missing(loading = !catalog.loaded)
+    return vaults.policy?.let(InstructionsPlace::Vault) ?: InstructionsPlace.Missing(loading = !vaults.loaded)
 }
 
 @Composable

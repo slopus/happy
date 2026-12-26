@@ -1,0 +1,218 @@
+package com.slopus.happy.ui.vaults
+
+import android.content.Context
+import android.graphics.Bitmap
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.slopus.happy.agent.AgentFeed
+import com.slopus.happy.agent.AgentFeedRow
+import com.slopus.happy.agent.AgentFeedSection
+import com.slopus.happy.agent.AgentLinkStatus
+import com.slopus.happy.agent.AgentSession
+import com.slopus.happy.agent.ConversationKind
+import com.slopus.happy.agent.FakeAgent
+import com.slopus.happy.agent.Vault
+import com.slopus.happy.agent.VaultAccess
+import com.slopus.happy.agent.VaultList
+import com.slopus.happy.agent.Wire
+import com.slopus.happy.auth.ExpoSecureStore
+import com.slopus.happy.connection.AccessToken
+import com.slopus.happy.connection.AgentConnections
+import com.slopus.happy.connection.AgentOrigin
+import com.slopus.happy.connection.OAuthCredential
+import com.slopus.happy.sidebar.SidebarFixtureServer
+import com.slopus.happy.sidebar.SidebarLayoutStore
+import com.slopus.happy.sidebar.SidebarSpace
+import com.slopus.happy.sidebar.SidebarWidget
+import com.slopus.happy.sidebar.SidebarWidgetKind
+import com.slopus.happy.testing.SoftwareKeys
+import com.slopus.happy.ui.PHONE
+import com.slopus.happy.ui.assertDp
+import com.slopus.happy.ui.bounds
+import com.slopus.happy.ui.connection.AgentHomeActions
+import com.slopus.happy.ui.connection.AgentHomeScreen
+import com.slopus.happy.ui.connection.HoldAction
+import com.slopus.happy.ui.connection.HomeLayoutBlocks
+import com.slopus.happy.ui.connection.LocalTeamPageOpener
+import com.slopus.happy.ui.connection.rememberHomeLayout
+import com.slopus.happy.ui.connection.sidebarEntryRows
+import com.slopus.happy.ui.home.AccountMenu
+import com.slopus.happy.ui.home.AccountMenuEntry
+import com.slopus.happy.ui.node
+import com.slopus.happy.ui.setHappyContent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/**
+ * A Happy Cloud vault as an ordinary sidebar item and tab: its row and what
+ * holding it offers, its page over a cluster's `/v0/vaults` and that page's
+ * menu. Written as pictures too when HAPPY_SHOTS_DIR is set.
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(qualifiers = PHONE)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class VaultTabTest {
+    @get:Rule val rule = createComposeRule()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val opened = ArrayList<Any>()
+    private val vaults = VaultList(
+        listOf(Vault("v1", "Design files"), Vault("v2", "Contracts", access = VaultAccess.Read), Vault("p1", "Policy", policyVault = true)), loaded = true,
+    )
+    private val server by lazy {
+        SidebarFixtureServer(emptyList()).apply {
+            seed(listOf(SidebarSpace("home", "Home", listOf(SidebarWidget("w", SidebarWidgetKind.List, listOf("nav:files", "vault:v1"))), listOf("task:t1", "vault:v2", "vault:gone", "task:t2"))))
+        }
+    }
+    private val feed = AgentFeed(
+        loaded = true,
+        rows = listOf(
+            AgentFeedRow.Section(AgentFeedSection.Places),
+            AgentFeedRow.Files,
+            AgentFeedRow.Section(AgentFeedSection.Tasks),
+            AgentFeedRow.Conversation("a-t1", "Fix the login redirect", ConversationKind.Task, 0, taskId = "t1", seed = "t1"),
+            AgentFeedRow.Conversation("a-t2", "Ship the Android sidebar", ConversationKind.Task, 0, taskId = "t2", seed = "t2"),
+        ),
+    )
+
+    @After fun tearDown() = scope.cancel()
+
+    @Composable
+    private fun Home() {
+        val here = rememberCoroutineScope()
+        val store = remember { SidebarLayoutStore(server::call, server.events, here) }
+        LaunchedEffect(store) { store.follow() }
+        val list = rememberLazyListState()
+        val blocks = remember { HomeLayoutBlocks.of(feed, entries = sidebarEntryRows(listOf("vault:v1", "vault:v2", "vault:gone"), emptyMap(), vaults, { null }, feed)) }
+        CompositionLocalProvider(LocalTeamPageOpener provides { opened += it }) {
+            AgentHomeScreen(
+                "Acme", feed, AgentLinkStatus.Connected, AccountMenu(listOf(AccountMenuEntry("cloud", "Acme", agent = true, active = true))),
+                AgentHomeActions({ opened += it }, {}, {}, {}, {}, {}, onOpenTeamPage = { opened += it }),
+                listState = list,
+                layout = rememberHomeLayout(store, true, list, blocks, separates = true).also { layout ->
+                    layout?.entryActions = { key -> if (key.startsWith("vault:")) listOf(HoldAction("Edit", com.slopus.happy.ui.components.Ionicon.CreateOutline) {}) else emptyList() }
+                },
+            )
+        }
+    }
+
+    private fun shot(name: String) {
+        val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File) ?: return
+        dir.mkdirs()
+        rule.waitForIdle()
+        rule.onAllNodes(isRoot()).let { roots ->
+            for (index in roots.fetchSemanticsNodes().indices) {
+                val bitmap = roots[index].captureToImage().asAndroidBitmap()
+                File(dir, if (index == 0) "$name.png" else "$name-over$index.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
+        }
+    }
+
+    @Test fun aVaultIsARowLikeAnyOtherAndOneThatIsNotThereIsNotDrawn() {
+        rule.setHappyContent { Home() }
+        rule.waitForIdle()
+        shot("vault-row")
+        assertDp("as tall as a task's", 48, rule.onNodeWithText("Design files").bounds.height)
+    }
+
+    @Test fun aTapOpensTheVaultsOwnTab() {
+        rule.setHappyContent { Home() }
+        rule.onNodeWithText("Design files").performClick()
+        assertEquals(listOf<Any>("v1"), opened.map { (it as AgentFeedRow.Vault).id })
+        rule.onNodeWithText("Contracts").assertExists()
+    }
+
+    @Test fun holdingItOffersWhatAnyTabHasAndItsEdit() {
+        rule.setHappyContent { Home() }
+        rule.onNodeWithText("Contracts").performTouchInput { longClick() }
+        rule.waitForIdle()
+        for (action in listOf("Pin", "Edit")) rule.onNodeWithText(action).assertExists()
+        rule.onNodeWithText("Leave").assertDoesNotExist()
+        shot("vault-row-menu")
+    }
+
+    @Test fun darkRow() {
+        rule.setHappyContent(dark = true) { Home() }
+        shot("vault-row-dark")
+    }
+
+    /** A cluster's session holding the vaults, and what the design one's root has. */
+    private fun cluster(agent: FakeAgent): AgentSession = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        agent.resources["/v0/vaults"] = Wire.vaults(Wire.vault("v1", "Design files"), Wire.vault("v2", "Contracts", access = "read"))
+        fun entry(id: String, name: String, kind: String, size: Long? = null) = buildJsonObject {
+            put("id", id); put("vaultId", "v1"); put("name", name); put("kind", kind); put("version", "01"); put("latestVersion", 1); put("updatedAt", 1_766_000_000_000)
+            if (size != null) put("size", size)
+        }
+        val items = buildJsonObject {
+            putJsonArray("items") {
+                add(entry("f1", "Brand", "folder")); add(entry("f2", "Screens", "folder"))
+                add(entry("e1", "Launch plan.md", "file", 4_210)); add(entry("e2", "Pricing.pdf", "file", 812_400)); add(entry("e3", "Roadmap.xlsx", "file", 48_900))
+            }
+        }
+        agent.resources["/v0/vaults/v1/items?sort=name&limit=500"] = items
+        val secrets = context.getSharedPreferences(AgentConnections.SECRETS_PREFS, Context.MODE_PRIVATE).also { it.edit().clear().commit() }
+        val registry = context.getSharedPreferences(AgentConnections.REGISTRY_PREFS, Context.MODE_PRIVATE).also { it.edit().clear().commit() }
+        val connections = AgentConnections(ExpoSecureStore(secrets, SoftwareKeys(), keychainService = AgentConnections.KEYCHAIN_SERVICE), registry, makeTransport = { agent })
+        val origin = AgentOrigin.parse("https://acme.happy-clusters.com")
+        val credential = OAuthCredential("jwt", "happy", "https://acme.happy-clusters.com/refresh", "refresh-1", origin.value, userId = Wire.USER)
+        val id = connections.addServer(origin, credential, AccessToken("access-1", null), fallbackName = "acme").id
+        agent.frames.send(Wire.hello("c0"))
+        AgentSession(id, connections, File(context.cacheDir, "vault-tab-${System.nanoTime()}/catalog.json"), MutableStateFlow(true), scope, { agent })
+    }
+
+    @Test fun aVaultsPageIsItsRootAndItsMenuHasNothingOfASurface() {
+        val agent = FakeAgent(Wire.bootstrap(capabilities = mapOf("vaults" to true, "vaultsApi" to true)))
+        val session = cluster(agent)
+        rule.waitUntil(10_000) { session.vaultList.value["v1"] != null }
+        rule.setHappyContent { VaultFolderScreen(session, "v1", null, "Design files", {}, { opened += it }) }
+        try {
+            rule.waitUntil(10_000) { rule.onAllNodes(androidx.compose.ui.test.hasText("Launch plan.md")).fetchSemanticsNodes().isNotEmpty() }
+        } catch (e: Throwable) {
+            throw AssertionError("asked ${agent.calls}", e)
+        }
+        shot("vault-tab")
+        rule.node(VaultFolderTags.MORE).performClick()
+        rule.waitForIdle()
+        rule.node(VaultFolderTags.EDIT).assertExists()
+        for (gone in listOf("Leave", "Chat", "Nobody has joined")) rule.onNodeWithText(gone).assertDoesNotExist()
+        shot("vault-tab-menu")
+        assertEquals(emptyList<String>(), agent.calls.filter { "/v0/surfaces" in it })
+    }
+
+    @Test fun filesOnlyListsTheVaultsAndEachOpensItsOwnTab() {
+        rule.setHappyContent { FilesScreen(vaults.vaults, {}, { opened += it.id }, onEdit = {}) }
+        shot("files-page")
+        rule.onNodeWithText("Contracts").performClick()
+        assertEquals(listOf<Any>("v2"), opened)
+    }
+}

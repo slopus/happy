@@ -93,6 +93,7 @@ object VaultFolderTags {
     const val UPLOAD_CANCEL = "vault.upload.cancel"
     const val ADD = "vault.add"
     const val MORE = "vault.more"
+    const val EDIT = "vault.edit"
     const val LOADER = PlaceTags.LOADER
     fun row(id: String) = "vault.row.$id"
 }
@@ -115,8 +116,8 @@ object VaultRowSpec {
     val ring = 28.dp
 }
 
-internal class VaultFolderModel(val session: AgentSession, val surfaceId: String, val folderId: String?) : ViewModel() {
-    val feed: VaultFolderFeed = session.vaults.folder(viewModelScope, surfaceId, folderId, session.vaults.sort(surfaceId)).also { it.start() }
+internal class VaultFolderModel(val session: AgentSession, val vaultId: String, val folderId: String?) : ViewModel() {
+    val feed: VaultFolderFeed = session.vaults.folder(viewModelScope, vaultId, folderId, session.vaults.sort(vaultId)).also { it.start() }
     private val placeFlow = MutableStateFlow<VaultLocation?>(null)
 
     /** Where a folder below the root is, read again when it or a folder above it changes. */
@@ -140,7 +141,7 @@ internal class VaultFolderModel(val session: AgentSession, val surfaceId: String
     private suspend fun read() {
         val id = folderId ?: return
         try {
-            placeFlow.value = session.vaults.routes.location(surfaceId, id, folder = true)
+            placeFlow.value = session.vaults.routes.location(vaultId, id, folder = true)
         } catch (e: CancellationException) {
             throw e
         } catch (_: AgentApiException) {
@@ -151,48 +152,48 @@ internal class VaultFolderModel(val session: AgentSession, val surfaceId: String
     }
 
     fun sort(next: VaultSort) {
-        session.vaults.setSort(surfaceId, next)
+        session.vaults.setSort(vaultId, next)
         feed.sort(next)
     }
 }
 
 /**
  * One folder of a vault, Finder's window one level per screen (the
- * vault's root is its Surface's page): the bar titled by the folder, its
+ * vault's root is its own page): the bar titled by the folder, its
  * path under it, Search, Add (upload photos and videos, upload files, new
  * folder) and More (sort, Trash, settings, download as a zip, and at the
- * root the Surface's own menu). Below, the uploads going into this folder,
+ * root the vault's Edit). Below, the uploads going into this folder,
  * then its entries, folders first, in the vault's sort, live as anyone
  * changes them. A tap opens a folder, a picture or recording in the
  * viewer with the folder's others, anything else on its own page; a long
  * press or the row's More offers what can be done to it.
  */
 @Composable
-fun VaultFolderScreen(session: AgentSession, surfaceId: String, folderId: String?, name: String, onBack: () -> Unit, open: (Any) -> Unit) {
-    val surface by remember(session, surfaceId) { session.surface(surfaceId) }.collectAsStateWithLifecycle(session.surfaces.value[surfaceId])
+fun VaultFolderScreen(session: AgentSession, vaultId: String, folderId: String?, name: String, onBack: () -> Unit, open: (Any) -> Unit) {
+    val vault by remember(session, vaultId) { session.vault(vaultId) }.collectAsStateWithLifecycle(session.vaultList.value[vaultId])
     // Listed for the team, closed to this person's role: its name, and nothing asked of it.
-    if (surface?.access == VaultAccess.None) {
-        PlaceScaffold(surface?.name?.ifEmpty { null } ?: VaultNames.shown(name), onBack, VaultFolderTags.SCREEN) {
+    if (vault?.access == VaultAccess.None) {
+        PlaceScaffold(vault?.name?.ifEmpty { null } ?: VaultNames.shown(name), onBack, VaultFolderTags.SCREEN) {
             SeedlingEmpty(stringResource(R.string.vaults_no_access), Modifier.testTag(VaultFolderTags.LOCKED))
         }
         return
     }
-    VaultFolderPage(session, surfaceId, folderId, name, onBack, open)
+    VaultFolderPage(session, vaultId, folderId, name, onBack, open)
 }
 
 @Composable
-private fun VaultFolderPage(session: AgentSession, surfaceId: String, folderId: String?, name: String, onBack: () -> Unit, open: (Any) -> Unit) {
-    val model = viewModel(key = "vault:${session.connectionId}:$surfaceId:${folderId ?: "root"}") { VaultFolderModel(session, surfaceId, folderId) }
+private fun VaultFolderPage(session: AgentSession, vaultId: String, folderId: String?, name: String, onBack: () -> Unit, open: (Any) -> Unit) {
+    val model = viewModel(key = "vault:${session.connectionId}:$vaultId:${folderId ?: "root"}") { VaultFolderModel(session, vaultId, folderId) }
     val state by model.feed.state.collectAsStateWithLifecycle()
     val place by model.place.collectAsStateWithLifecycle()
-    val surface by remember(session, surfaceId) { session.surface(surfaceId) }.collectAsStateWithLifecycle(null)
+    val vault by remember(session, vaultId) { session.vault(vaultId) }.collectAsStateWithLifecycle(null)
     val tasks by session.vaults.uploads.tasks.collectAsStateWithLifecycle()
-    val uploads = remember(tasks, folderId) { tasks.filter { it.surfaceId == surfaceId && it.parentId == folderId } }
-    val actions = rememberVaultActions(session, surfaceId, open)
+    val uploads = remember(tasks, folderId) { tasks.filter { it.vaultId == vaultId && it.parentId == folderId } }
+    val actions = rememberVaultActions(session, vaultId, open)
     actions.within = place?.item?.let { it.name to (it.parentId == null) }
     actions.folderPath = if (folderId == null) "" else place?.path?.trim('/')?.ifEmpty { null }
     var viewing by remember { mutableStateOf<Pair<List<VaultItem>, Int>?>(null) }
-    val vaultName = surface?.name.orEmpty()
+    val vaultName = vault?.name.orEmpty()
     val title = if (folderId == null) surfaceTitle(session, vaultName.ifEmpty { name }) else place?.item?.shownName ?: VaultNames.shown(name)
     val subtitle = when {
         folderId == null -> null
@@ -201,12 +202,12 @@ private fun VaultFolderPage(session: AgentSession, surfaceId: String, folderId: 
     }
     val openEntry: (VaultItem) -> Unit = { entry ->
         when {
-            entry.isFolder -> open(VaultFolderRoute(session.connectionId, surfaceId, entry.id, entry.name))
+            entry.isFolder -> open(VaultFolderRoute(session.connectionId, vaultId, entry.id, entry.name))
             VaultPreview.inViewer(entry) -> {
                 val media = state.entries.filter(VaultPreview::inViewer)
                 viewing = media to media.indexOfFirst { it.id == entry.id }.coerceAtLeast(0)
             }
-            else -> open(VaultFileRoute(session.connectionId, surfaceId, entry.id, name = entry.shownName))
+            else -> open(VaultFileRoute(session.connectionId, vaultId, entry.id, name = entry.shownName))
         }
     }
     PlaceScaffold(title, onBack, VaultFolderTags.SCREEN, subtitle = subtitle, actions = {
@@ -214,20 +215,24 @@ private fun VaultFolderPage(session: AgentSession, surfaceId: String, folderId: 
         val items: @Composable ColumnScope.(close: () -> Unit) -> Unit = { close ->
             SortItems(state.sort, close) { model.sort(it) }
             HappyMenuDivider()
-            HappyMenuItem(stringResource(R.string.vaults_trash), onClick = { close(); open(VaultTrashRoute(session.connectionId, surfaceId)) }, leading = { MenuGlyph(Ionicon.TrashOutline) })
+            HappyMenuItem(stringResource(R.string.vaults_trash), onClick = { close(); open(VaultTrashRoute(session.connectionId, vaultId)) }, leading = { MenuGlyph(Ionicon.TrashOutline) })
             // Keeping versions is the team's to set where the person can't write, and fixed for the Policy vault.
-            if (actions.writable && !actions.policy) HappyMenuItem(stringResource(R.string.vaults_settings), onClick = { close(); open(VaultSettingsRoute(session.connectionId, surfaceId)) }, leading = { MenuGlyph(Ionicon.SettingsOutline) })
+            if (actions.writable && !actions.policy) HappyMenuItem(stringResource(R.string.vaults_settings), onClick = { close(); open(VaultSettingsRoute(session.connectionId, vaultId)) }, leading = { MenuGlyph(Ionicon.SettingsOutline) })
             val folder = place?.item
             if (folderId == null) {
-                HappyMenuItem(stringResource(R.string.vaults_download_vault), onClick = { close(); actions.save(VaultRootItem.of(surfaceId, vaultName)) }, leading = { MenuGlyph(Ionicon.DownloadOutline) })
+                HappyMenuItem(stringResource(R.string.vaults_download_vault), onClick = { close(); actions.save(VaultRootItem.of(vaultId, vaultName)) }, leading = { MenuGlyph(Ionicon.DownloadOutline) })
             } else if (folder != null) {
                 HappyMenuDivider()
                 VaultItemMenuItems(folder, actions, close, inTrash = place?.inTrash == true)
             }
         }
-        ViewersSlot(session, ViewerTarget.surface(surfaceId))
-        if (folderId == null) SurfaceMenu(session, surfaceId, onBack, open = open, extraItems = items)
-        else MoreMenu(items)
+        ViewersSlot(session, if (session.client.cloud) ViewerTarget.vault(vaultId) else ViewerTarget.surface(vaultId))
+        when {
+            folderId != null -> MoreMenu(items)
+            session.client.cloud -> VaultMenu(session, vault, items)
+            // A local daemon's vault is a Surface: its menu leaves it, says who is in it and opens its chat.
+            else -> SurfaceMenu(session, vaultId, onBack, open = open, extraItems = items)
+        }
     }) {
         VaultFolderContent(state, uploads, actions, openEntry, folderId)
     }
@@ -440,7 +445,24 @@ private fun AddMenu(onMedia: () -> Unit, onFiles: () -> Unit, onFolder: () -> Un
     }
 }
 
-/** A folder's More, below the root (where the Surface's own menu holds these). */
+/** A vault's More at its root: what its folder offers, then Edit, its name, greyed where it isn't the person's to change. */
+@Composable
+private fun VaultMenu(session: AgentSession, vault: com.slopus.happy.agent.Vault?, items: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
+    val writes = session.permissions.collectAsStateWithLifecycle().value.canWrite
+    val edits = com.slopus.happy.ui.connection.rememberEntityAvatarEdits(session)
+    MoreMenu { close ->
+        items(close)
+        if (vault != null) HappyMenuItem(
+            stringResource(R.string.entity_icon_edit),
+            onClick = { close(); editVault(session, edits, vault) },
+            enabled = vaultEditable(vault, writes),
+            modifier = Modifier.testTag(VaultFolderTags.EDIT),
+            leading = { MenuGlyph(Ionicon.CreateOutline) },
+        )
+    }
+}
+
+/** A folder's More. */
 @Composable
 internal fun MoreMenu(items: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
@@ -491,7 +513,7 @@ internal fun ColumnScope.VaultItemMenuItems(entry: VaultItem, actions: VaultActi
     if (sheet != null && path != null) {
         HappyMenuItem(stringResource(R.string.media_export_share), onClick = {
             close()
-            sheet.open(com.slopus.happy.ui.shares.Shareable(com.slopus.happy.agent.HappyLink.SurfaceFile(entry.surfaceId.ifEmpty { actions.surfaceId }, path), entry.shownName))
+            sheet.open(com.slopus.happy.ui.shares.Shareable(com.slopus.happy.agent.HappyLink.VaultFile(entry.vaultId.ifEmpty { actions.vaultId }, path), entry.shownName))
         }, leading = { MenuGlyph(Ionicon.Share) })
     }
     HappyMenuItem(stringResource(R.string.share_sheet_share_file), onClick = { close(); actions.share(entry) }, leading = { MenuGlyph(Ionicon.Share) })
@@ -507,5 +529,5 @@ internal fun ColumnScope.VaultItemMenuItems(entry: VaultItem, actions: VaultActi
 /** The whole vault as an entry for a download: [VaultActions.save] writes it as one zip. */
 internal object VaultRootItem {
     /** Its ID is empty, which [com.slopus.happy.vaults.VaultDownloads] reads as the vault's own zip. */
-    fun of(surfaceId: String, name: String) = VaultItem(id = "", surfaceId = surfaceId, name = name.ifEmpty { "Vault" }, kind = VaultItem.FOLDER, version = "")
+    fun of(vaultId: String, name: String) = VaultItem(id = "", vaultId = vaultId, name = name.ifEmpty { "Vault" }, kind = VaultItem.FOLDER, version = "")
 }

@@ -135,12 +135,12 @@ class SidebarLayoutTest {
         assertEquals(setOf("item", "mutationId"), request.body.keys)
     }
 
-    @Test fun artifactsSurfacesAndSubtasksAreEntriesWhereTheirDataIs() {
+    @Test fun artifactsVaultsAndSubtasksAreEntriesWhereTheirDataIs() {
         val artifact = com.slopus.happy.artifacts.ArtifactSummary("x", "markdown", "Plan", 1, null, createdAt = 0, updatedAt = 0)
-        val surfaces = com.slopus.happy.agent.SurfaceCatalog(listOf(com.slopus.happy.agent.Surface("v", "vault", "Files")))
-        val placed = listOf("artifact:x", "artifact:gone", "surface:v", "surface:gone", "agent:ag-a1", "agent:private", "nav:inbox", "nav:spaces")
-        val rows = com.slopus.happy.ui.connection.sidebarEntryRows(placed, mapOf("x" to artifact), surfaces, { id -> "Sub".takeIf { id == "ag-a1" } }, feed())
-        assertEquals(setOf("artifact:x", "surface:v", "agent:ag-a1"), rows.keys)
+        val vaults = com.slopus.happy.agent.VaultList(listOf(com.slopus.happy.agent.Vault("v", "Files")), loaded = true)
+        val placed = listOf("artifact:x", "artifact:gone", "vault:v", "vault:gone", "agent:ag-a1", "agent:private", "nav:inbox", "nav:spaces")
+        val rows = com.slopus.happy.ui.connection.sidebarEntryRows(placed, mapOf("x" to artifact), vaults, { id -> "Sub".takeIf { id == "ag-a1" } }, feed())
+        assertEquals(setOf("artifact:x", "vault:v", "agent:ag-a1"), rows.keys)
         assertEquals(0, (rows["agent:ag-a1"] as AgentFeedRow.AgentEntry).conversation!!.depth)
         for (key in placed) assertEquals(key, SidebarItem.read(key))
         val blocks = HomeLayoutBlocks.of(feed().let { it.copy(rows = listOf(AgentFeedRow.Inbox(2)) + it.rows, spaces = true) }, entries = rows)

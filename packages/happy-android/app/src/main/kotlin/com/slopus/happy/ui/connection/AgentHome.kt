@@ -198,7 +198,7 @@ class AgentHomeActions(
     /** Starts a voice call on this connection ([com.slopus.happy.call.CallController]); null shows no voice button. */
     val onVoice: (() -> Unit)? = null,
     /** Opens a vault's folder ([folder]) or file that search found. */
-    val onOpenVaultItem: (surfaceId: String, itemId: String, folder: Boolean, name: String) -> Unit = { _, _, _, _ -> },
+    val onOpenVaultItem: (vaultId: String, itemId: String, folder: Boolean, name: String) -> Unit = { _, _, _, _ -> },
     /** The person's role starts work: compose, its picture and the voice call show; a viewer's home has none of them. */
     val canCompose: Boolean = true,
     /** The person's role writes to the Chief of Staff, so settings' asks of it are found by search. */
@@ -409,6 +409,7 @@ fun AgentHomeScreen(
                 is AgentFeedRow.Conversation -> row.title ?: untitled
                 is AgentFeedRow.Folder -> row.name
                 is AgentFeedRow.Surface -> row.name
+                is AgentFeedRow.Vault -> row.name
                 is AgentFeedRow.ServerProject -> row.name
                 AgentFeedRow.Artifacts -> artifacts
                 is AgentFeedRow.OpenSpace -> null
@@ -734,7 +735,7 @@ private const val SEARCH_DEBOUNCE_MS = 120L
 
 /**
  * What a result the daemon found opens, as the phone's own row of the
- * same thing would: its conversation (a message's too), Surface, the
+ * same thing would: its conversation (a message's too), vault, the
  * artifact (a document's, a todo's list, an event's calendar) or vault
  * item. A project or worktree opens nothing,
  * as on home.
@@ -758,12 +759,13 @@ private fun openHit(hit: SearchHit, actions: AgentHomeActions): (() -> Unit)? = 
     is SearchHit.Channel -> actions.messaging?.let { messaging -> { messaging.onOpen(hit.channelId) } }
     is SearchHit.Document -> { { actions.onOpenArtifact(ArtifactRef(hit.surfaceId, 1, CollaborativeType.DOCUMENT, hit.name, followsLatest = true)) } }
     is SearchHit.Surface -> { { actions.onOpenSurface(AgentFeedRow.Surface(hit.surfaceId, hit.name, hit.surfaceType)) } }
+    is SearchHit.Vault -> { { actions.onOpenTeamPage(AgentFeedRow.Vault(hit.vaultId, hit.name)) } }
     is SearchHit.Todo -> { { actions.onOpenArtifact(ArtifactRef(hit.surfaceId, 1, CollaborativeType.TODO, "", followsLatest = true)) } }
     is SearchHit.CalendarEvent -> { { actions.onOpenArtifact(ArtifactRef(hit.surfaceId, 1, CollaborativeType.CALENDAR, "", followsLatest = true)) } }
     is SearchHit.Space -> { { actions.onOpenSpace(hit.spaceId, hit.publishedVersion == null) } }
     is SearchHit.Artifact -> { { actions.onOpenArtifact(ArtifactRef(hit.artifactId, 1, hit.artifactType, hit.title, followsLatest = true)) } }
-    is SearchHit.VaultFile -> { { actions.onOpenVaultItem(hit.surfaceId, hit.fileId, false, hit.name) } }
-    is SearchHit.VaultFolder -> { { actions.onOpenVaultItem(hit.surfaceId, hit.folderId, true, hit.name) } }
+    is SearchHit.VaultFile -> { { actions.onOpenVaultItem(hit.vaultId, hit.fileId, false, hit.name) } }
+    is SearchHit.VaultFolder -> { { actions.onOpenVaultItem(hit.vaultId, hit.folderId, true, hit.name) } }
     is SearchHit.User -> actions.onOpenPerson?.let { open -> { open(hit.userId) } }
     is SearchHit.ServerProject -> { { actions.onOpenTeamPage(AgentFeedRow.ServerProject(hit.projectId, hit.name, hit.icon)) } }
     // As a New Tab's Go to opens it, into the sidebar's recents whether or not it lists it; Plugins only its page.
@@ -792,6 +794,7 @@ private fun rememberAgentSearchWords(): AgentSearchWords {
             actions = resources.getString(R.string.agent_search_actions),
             space = resources.getString(R.string.spaces_space),
             settings = resources.getString(R.string.settings_title),
+            vault = resources.getString(R.string.vaults_kind),
             surfaceType = { type -> resources.getString(surfaceTypeName(type)) },
             artifactType = { type -> resources.getString(artifactTypeName(type)) },
             task = resources.getString(R.string.new_work_task),
@@ -1009,7 +1012,7 @@ fun AgentHome(
     onSignIn: (server: String) -> Unit = {},
     onOpenPlugins: () -> Unit = {},
     onOpenPipelines: () -> Unit = {},
-    onOpenVaultItem: (surfaceId: String, itemId: String, folder: Boolean, name: String) -> Unit = { _, _, _, _ -> },
+    onOpenVaultItem: (vaultId: String, itemId: String, folder: Boolean, name: String) -> Unit = { _, _, _, _ -> },
     /** Opens a team member's profile, which only a Happy Cloud server has. */
     onOpenPerson: (userId: String) -> Unit = {},
     /** Where home's Channels and Direct messages go, on a server with Happy Messaging. */
@@ -1193,7 +1196,7 @@ private fun SignedInAgentHome(
     onSignIn: (server: String) -> Unit,
     onOpenPlugins: () -> Unit,
     onOpenPipelines: () -> Unit,
-    onOpenVaultItem: (surfaceId: String, itemId: String, folder: Boolean, name: String) -> Unit,
+    onOpenVaultItem: (vaultId: String, itemId: String, folder: Boolean, name: String) -> Unit,
     onOpenPerson: (userId: String) -> Unit,
     messagingNavigation: com.slopus.happy.ui.messaging.MessagingHomeNavigation?,
     onAskChief: ((prefix: String) -> Unit)?,
@@ -1262,14 +1265,14 @@ private fun SignedInAgentHome(
     // ahead of `projects.changed`): the list is read again, so its tab shows.
     val placedProjects = remember(placed) { idsOf("project").toSet() }
     LaunchedEffect(placedProjects, serverProjects != null) { session.serverProjects?.want(placedProjects) }
-    // Artifacts, Surfaces and subtasks' conversations stand in the sidebar too: named from the catalogs, else read by ID.
+    // Artifacts, vaults and subtasks' conversations stand in the sidebar too: named from the catalogs, else read by ID.
     val artifactCatalog by session.artifacts.state.collectAsStateWithLifecycle()
-    val surfaceCatalog by session.surfaces.collectAsStateWithLifecycle()
+    val vaultList by session.vaultList.collectAsStateWithLifecycle()
     val references by session.references.references.collectAsStateWithLifecycle()
     val artifactsById = remember(artifactCatalog.items, references.summaries) { references.summaries + artifactCatalog.items.associateBy { it.id } }
     LaunchedEffect(placed, artifactsById, references) { session.references.readEntries(idsOf("artifact"), idsOf("agent"), artifactsById.keys) }
-    val entryRows = remember(placed, artifactsById, surfaceCatalog, references, feed) {
-        sidebarEntryRows(placed, artifactsById, surfaceCatalog, { id ->
+    val entryRows = remember(placed, artifactsById, vaultList, references, feed) {
+        sidebarEntryRows(placed, artifactsById, vaultList, { id ->
             references.agents[id]?.label ?: (references.agentTitles[id] as? com.slopus.happy.references.References.AgentTitle.Ready)?.title
         }, feed)
     }
