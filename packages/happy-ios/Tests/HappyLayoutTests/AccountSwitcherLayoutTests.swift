@@ -31,6 +31,14 @@ final class AccountSwitcherLayoutTests: XCTestCase {
         XCTAssertEqual(AccountSwitcherLayout.availableWidth(barWidth: 402, safeArea: .zero, trailingItems: 3), 202)
     }
 
+    /// An iPhone Duo's open sidebar: an iPhone's bar keeps 20 a side and
+    /// 12 more, not the iPad's 16. UIKit drops a switcher one point wider.
+    func testAnIPhoneSidebarsBarKeepsItsWiderMargins() {
+        XCTAssertEqual(AccountSwitcherLayout.availableWidth(barWidth: 340, safeArea: .zero, trailingItems: 1), 252)
+        XCTAssertEqual(AccountSwitcherLayout.availableWidth(barWidth: 340, safeArea: .zero, trailingItems: 1, phoneBar: true), 232)
+        XCTAssertEqual(AccountSwitcherLayout.availableWidth(barWidth: 340, safeArea: .zero, trailingItems: 0, phoneBar: true), 280)
+    }
+
     /// The phone's agent home: ☰ before the switcher takes 64, its glass,
     /// the gap to the switcher's and the room the bar keeps clear of the
     /// call's glass. On an iPhone 12 the switcher starts at 76, not 20.

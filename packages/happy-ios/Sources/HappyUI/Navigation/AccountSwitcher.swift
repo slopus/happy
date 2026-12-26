@@ -197,7 +197,8 @@ final class AccountSwitcher: NSObject {
             barWidth: navigation.navigationBar.bounds.width,
             safeArea: LayoutInsets(navigation.navigationBar.safeAreaInsets),
             leadingItems: buttonsAside ? 0 : (controller.navigationItem.leftBarButtonItems ?? []).filter { $0 !== item }.count,
-            trailingItems: buttonsAside ? 0 : controller.navigationItem.rightBarButtonItems?.count ?? 0
+            trailingItems: buttonsAside ? 0 : controller.navigationItem.rightBarButtonItems?.count ?? 0,
+            phoneBar: navigation.traitCollection.userInterfaceIdiom == .phone
         )
     }
 

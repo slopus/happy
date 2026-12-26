@@ -4,9 +4,20 @@ import HappyLayout
 import UIKit
 import UltraView
 
-/// The window's root (docs/IPAD.md). On an iPhone it holds the app's one
-/// navigation stack, `phone`. On an iPad it holds a `UISplitViewController`
-/// with the system sidebar:
+/// Keep the system action (including its keyboard shortcut), but distinguish
+/// invoking it from UIKit changing its columns during a display handoff.
+private final class SidebarSplitViewController: UISplitViewController {
+    var willToggleSidebar: (() -> Void)?
+
+    override func toggleSidebar(_ sender: Any?) {
+        willToggleSidebar?()
+        super.toggleSidebar(sender)
+    }
+}
+
+/// The window's root (docs/IPAD.md). It holds a `UISplitViewController`
+/// with the system sidebar, on any device whose window can grow roomy
+/// enough (an iPad, an iPhone Duo open in landscape):
 ///
 ///     sidebar (primary)        main panel (secondary)
 ///     [home]                   [chat, profile, …] or the placeholder
@@ -30,8 +41,8 @@ import UltraView
 /// shell is the delegate of every stack in it.
 public final class ShellViewController: UIViewController {
     let context: AppContext
-    /// The phone's stack: the only one on an iPhone, and the split's compact
-    /// column on an iPad.
+    /// The phone's stack: the split's compact column, and the only one when
+    /// there is no split.
     let phone: UINavigationController
     let split: UISplitViewController?
     let sidebar: SidebarNavigationController
@@ -66,6 +77,9 @@ public final class ShellViewController: UIViewController {
     /// display-mode changes until it settles are the split's, not the
     /// person's.
     private var resizing = false
+    /// UIKit may announce its default columns before the expansion has
+    /// applied the window's saved mode, including on a cold launch.
+    private var restoringSidebar = false
     /// The voice call's bar across the window's top (`CallController`), and
     /// whether it shows. While it does, the content's safe area starts at its foot.
     let callBar = CallBarView()
@@ -79,16 +93,19 @@ public final class ShellViewController: UIViewController {
     /// What fills the window under the bar: `phone` or the split.
     private var content: UIViewController?
 
-    /// `splits`: hold the split view, as an iPad does. A test can ask for
-    /// it on any device.
-    public init(context: AppContext, phone: UINavigationController, splits: Bool = UIDevice.current.userInterfaceIdiom == .pad) {
+    /// `splits`: hold the split view. Every device does: whether it shows is
+    /// the window's width and size classes (`SplitRule`), never the idiom,
+    /// so an iPhone Duo open in landscape gets the sidebar and folded the
+    /// phone's one stack, and a fold mid-session moves the same screens
+    /// between them. A test can leave it out.
+    public init(context: AppContext, phone: UINavigationController, splits: Bool = true) {
         self.context = context
         self.phone = phone
         sidebar = SidebarNavigationController(context: context)
         main = BrowserNavigationController(context: context)
         column = MainColumnViewController(main: main)
         secondary = UINavigationController(rootViewController: column)
-        split = splits ? UISplitViewController(style: .doubleColumn) : nil
+        split = splits ? SidebarSplitViewController(style: .doubleColumn) : nil
         super.init(nibName: nil, bundle: nil)
         sidebar.shell = self
     }
@@ -141,7 +158,14 @@ public final class ShellViewController: UIViewController {
             return
         }
         split.delegate = self
-        registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (self: Self, _) in self.updateMode() }
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            (split as? SidebarSplitViewController)?.willToggleSidebar = { [weak self] in
+                guard let self else { return }
+                rememberPhoneSidebar(hidden: showsSidebar)
+            }
+            NotificationCenter.default.addObserver(self, selector: #selector(sceneDidActivate(_:)), name: UIScene.didActivateNotification, object: nil)
+        }
+        registerForTraitChanges([UITraitHorizontalSizeClass.self, UITraitVerticalSizeClass.self]) { (self: Self, _) in self.updateMode() }
         split.preferredSplitBehavior = .tile
         split.presentsWithGesture = true
         // The button is put in the main panel's bar, at its root's leading
@@ -333,7 +357,15 @@ public final class ShellViewController: UIViewController {
     /// Hides or shows the sidebar, as its button and ⌃⌘S do.
     func setSidebarHidden(_ hidden: Bool) {
         guard isExpanded, let split else { return }
+        rememberPhoneSidebar(hidden: hidden)
         if hidden { split.hide(.primary) } else { split.show(.primary) }
+    }
+
+    private func rememberPhoneSidebar(hidden: Bool) {
+        guard UIDevice.current.userInterfaceIdiom == .phone,
+              Self.acceptsSidebarChoice(active: view.window?.windowScene?.activationState == .foregroundActive,
+                                        beside: isExpanded, moving: rewriting || resizing || restoringSidebar) else { return }
+        sidebarHidden = hidden
     }
 
     // MARK: Opening from the sidebar
@@ -456,7 +488,9 @@ public final class ShellViewController: UIViewController {
         let wanted = SplitRule.showsSplit(
             width: width,
             isRegularWidth: traitCollection.horizontalSizeClass == .regular,
-            showsHome: Self.isHome(stack.first)
+            isRegularHeight: traitCollection.verticalSizeClass != .compact,
+            // A place an iPhone's drawer made the root has its home behind it.
+            showsHome: Self.isHome(stack.first) || agentHome != nil || legacyHome != nil
         )
         let forcedCompact = split.traitOverrides.contains(UITraitHorizontalSizeClass.self)
         if wanted == forcedCompact {
@@ -494,6 +528,8 @@ public final class ShellViewController: UIViewController {
         main.setViewControllers([placeholder], animated: false)
         leave(sidebar, main)
         phone.setViewControllers(stack, animated: false)
+        (stack.first as? AgentHomeViewController)?.updateDrawer()
+        (stack.first as? LegacyHomeViewController)?.updateDrawer()
         placeToggle()
         updateTopEdges()
         (stack.first as? MainPanelFollowing)?.mainPanelDidShow(nil)
@@ -503,20 +539,24 @@ public final class ShellViewController: UIViewController {
     private func expandStacks() {
         guard !isExpanded else { return }
         rewriting = true
+        restoringSidebar = true
         defer { rewriting = false }
-        let columns = SplitStack.expanded(phone.viewControllers, placeholder: placeholder)
+        let columns = SplitStack.expanded(PhoneDrawer.release(phone), placeholder: placeholder)
         isExpanded = true
         phone.setViewControllers([], animated: false)
         leave(phone)
         sidebar.setViewControllers(columns.sidebar, animated: false)
+        (columns.sidebar.first as? AgentHomeViewController)?.updateDrawer()
+        (columns.sidebar.first as? LegacyHomeViewController)?.updateDrawer()
         main.setViewControllers(columns.main, animated: false)
         followMainPanel()
         setNeedsStatusBarAppearanceUpdate()
         // The window's choice: the split comes back as it was left, the
         // sidebar hidden if the person hid it.
         DispatchQueue.main.async { [weak self] in
-            guard let self, let split, isExpanded, sidebarHidden, split.displayMode != .secondaryOnly else { return }
-            UIView.performWithoutAnimation { split.hide(.primary) }
+            guard let self else { return }
+            defer { restoringSidebar = false }
+            restoreSidebar()
         }
     }
 
@@ -533,17 +573,46 @@ public final class ShellViewController: UIViewController {
 
     // MARK: The window's choice
 
-    private static let sidebarHiddenKey = "happy.sidebarHidden"
+    static let sidebarHiddenKey = "happy.sidebarHidden"
 
-    /// Whether the person hid the sidebar in this window. Kept with the
-    /// window's scene session, so it survives a relaunch.
-    private var sidebarHidden: Bool {
-        get { view.window?.windowScene?.session.userInfo?[Self.sidebarHiddenKey] as? Bool ?? false }
+    /// Only the phone's split needs an on-disk choice. UIKit keeps the
+    /// iPad's existing per-window session state. Use the session's ID, not
+    /// its transient display or hinge traits, so a fold keeps the choice.
+    static func sidebarDefaultsKey(sceneID: String) -> String { "\(sidebarHiddenKey).\(sceneID)" }
+
+    private(set) var sidebarHidden: Bool {
+        get {
+            guard let session = view.window?.windowScene?.session else { return false }
+            if let hidden = session.userInfo?[Self.sidebarHiddenKey] as? Bool { return hidden }
+            return UIDevice.current.userInterfaceIdiom == .phone &&
+                UserDefaults.standard.bool(forKey: Self.sidebarDefaultsKey(sceneID: session.persistentIdentifier))
+        }
         set {
             guard let session = view.window?.windowScene?.session else { return }
             var info = session.userInfo ?? [:]
             info[Self.sidebarHiddenKey] = newValue
             session.userInfo = info
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                let key = Self.sidebarDefaultsKey(sceneID: session.persistentIdentifier)
+                if newValue { UserDefaults.standard.set(true, forKey: key) }
+                else { UserDefaults.standard.removeObject(forKey: key) }
+            }
+        }
+    }
+
+    @objc private func sceneDidActivate(_ note: Notification) {
+        guard let scene = note.object as? UIWindowScene, scene === view.window?.windowScene else { return }
+        // UIKit may report the outer display while the Duo is inactive.
+        // Its automatic column changes do not replace the saved choice.
+        restoreSidebar()
+    }
+
+    private func restoreSidebar() {
+        guard let split, isExpanded else { return }
+        UIView.performWithoutAnimation {
+            let mode = preferredMode
+            if split.preferredDisplayMode != mode { split.preferredDisplayMode = mode }
+            if sidebarHidden, split.displayMode != .secondaryOnly { split.hide(.primary) }
         }
     }
 
@@ -571,10 +640,17 @@ extension ShellViewController: UISplitViewControllerDelegate {
 
     public func splitViewController(_ svc: UISplitViewController, willChangeTo displayMode: UISplitViewController.DisplayMode) {
         // The sidebar coming or going, whoever moved it: the main panel's
-        // top edge follows once the mode has changed.
-        DispatchQueue.main.async { [weak self] in self?.updateTopEdges() }
-        guard isExpanded, !rewriting, !resizing, !svc.isCollapsed else { return }
-        // The sidebar's button, ⌃⌘S or the swipe: the person's choice.
+        // top edge and the button's words follow once the mode has changed.
+        DispatchQueue.main.async { [weak self] in
+            self?.updateTopEdges()
+            self?.placeToggle()
+        }
+        guard UIDevice.current.userInterfaceIdiom != .phone,
+              Self.acceptsSidebarChoice(active: view.window?.windowScene?.activationState == .foregroundActive,
+                                        beside: isExpanded && !svc.isCollapsed,
+                                        moving: rewriting || resizing || restoringSidebar) else { return }
+        // iPad keeps UIKit's existing display-mode handling. On the Duo,
+        // the explicit action above saves the choice instead.
         switch displayMode {
         case .secondaryOnly: sidebarHidden = true
         case .oneBesideSecondary: sidebarHidden = false
@@ -583,7 +659,10 @@ extension ShellViewController: UISplitViewControllerDelegate {
         // Kept through rotation and resizing, which go back to the
         // preferred mode.
         if svc.preferredDisplayMode != displayMode { svc.preferredDisplayMode = displayMode }
-        DispatchQueue.main.async { [weak self] in self?.placeToggle() }
+    }
+
+    static func acceptsSidebarChoice(active: Bool, beside: Bool, moving: Bool) -> Bool {
+        active && beside && !moving
     }
 }
 
@@ -663,7 +742,9 @@ final class MainColumnViewController: UIViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        main.view.setLayoutFrame(MainPanelLayout(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets)).panel)
+        let layout = MainPanelLayout(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets),
+                                     sidebarOnLeft: view.effectiveUserInterfaceLayoutDirection == .leftToRight)
+        main.view.setLayoutFrame(layout.panel)
     }
 }
 
