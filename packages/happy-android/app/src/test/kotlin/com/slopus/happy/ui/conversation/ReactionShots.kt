@@ -59,7 +59,7 @@ class ReactionShots {
         File(dir, "$name-${if (dark) "dark" else "light"}.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun settle() = repeat(30) {
+    private fun settle() = repeat(60) {
         rule.waitForIdle()
         Thread.sleep(40)
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
@@ -79,7 +79,6 @@ class ReactionShots {
         line(4, MessagingFixtures.ME, "Ok", few(1)),
         line(5, MessagingFixtures.ME, long, few(3, "👍")),
         line(6, MessagingFixtures.ME, "Shipping", few(11, "❤️")),
-        line(7, "u-linus", "No reactions here.", null),
     )
     private val media = channel(
         line(1, "u-linus", "", few(2, "👍")).copy(attachments = listOf(MessagingFixtures.photo.copy(digest = "sha256:wide", width = 800, height = 400))),
