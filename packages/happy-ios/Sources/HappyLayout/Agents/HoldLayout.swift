@@ -35,6 +35,8 @@ public struct HoldLayout: Equatable, Sendable {
         public static let separatorHeight: CGFloat = 20
         public static let separatorInset: CGFloat = 18
         public static let iconSize: CGFloat = 24
+        /// The corner of a picture in the icon's place, in the shape of a row's mark.
+        public static let pictureRadius: CGFloat = 6
     }
 
     /// The menu, in its own space.

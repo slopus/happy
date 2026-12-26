@@ -4,7 +4,7 @@ import HappyLayout
 import HappyWire
 import UIKit
 
-/// Edit name and icon… for a task, a Space, a channel or a bot: one item
+/// Edit name and icon… for a task, a Space, a channel, a bot or a folder: one item
 /// in its menu, opening one picker for its name, a picture of its own and,
 /// where the server has icons for it, its icons and colours; Remove is in
 /// the picker. Nothing is drawn changed before the server answers: a
@@ -173,6 +173,7 @@ final class EntityIconActions {
     /// with no Edit. The picker is the one place any of them is renamed.
     static func subject(_ row: Row, session: Session) -> Subject? {
         guard let id = row.targetId else { return nil }
+        if row.targetKind == SidebarArrangementRows.folderKind { return folderSubject(row, session: session) }
         if row.targetKind == "bot" {
             // A bot's picture or icon is its own: Remove Icon takes it away.
             let worn = switch row.mark { case .image, .icon: true; default: false }
@@ -235,6 +236,21 @@ final class EntityIconActions {
         subject.art = art(session)
         subject.emoji = emoji(session)
         return subject
+    }
+
+    /// A sidebar folder's Edit: its name, renamed as the sidebar's other
+    /// changes are, and its picture, for anyone who has it; nil where the
+    /// server keeps no folder's picture. One the server has not named yet
+    /// is renamed only.
+    static func folderSubject(_ row: Row, session: Session) -> Subject? {
+        guard session.home.serves(SidebarArrangementStore.folderAvatarsCapability),
+              let id = row.targetId, let folder = session.home.arrangement?.folders.first(where: { $0.id == id }) else { return nil }
+        let store = session.engine.arrangement
+        return everywhere(Subject(target: .sidebarFolder(id), name: folder.name, renamable: true, mark: row.mark, markTint: MarkTint.of(row),
+                                  pick: folder.avatar?.pick, removable: folder.avatar?.isOwn == true,
+                                  customColor: folder.avatar?.isCustomIcon == true ? folder.avatar?.iconColor : nil,
+                                  editable: !SidebarArrangementStore.isLocal(id),
+                                  rename: { name in await store.folderRename(id, name: name) }), session: session)
     }
 
     /// A server project's Edit, from its screen.
@@ -327,7 +343,7 @@ final class EntityIconActions {
                     changed?(subject.target)
                 case .artifact(let id):
                     _ = try await session.engine.intents.enqueue(.rename, target: id, value: .object(["title": .string(name), "kind": .string("artifact")]))
-                case .repository, .server, .project, .team:
+                case .repository, .server, .project, .team, .sidebarFolder:
                     break
                 }
                 }
@@ -371,6 +387,8 @@ final class EntityIconActions {
             }
             // A project's list is read again, before its `projects.changed`.
             if case .project = subject.target { await session.engine.refreshServerProjects() }
+            // A folder's answer is the sidebar, drawn at once, before its `sidebar.updated`.
+            if case .sidebarFolder = subject.target { await session.engine.arrangement.answered(answer) }
             // An artifact's answer goes to the list at once, before its event.
             if case .artifact = subject.target, let value = answer["artifact"], let artifact = ArtifactSummary(json: value) {
                 await session.engine.artifacts.add(artifact)

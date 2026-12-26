@@ -28,8 +28,8 @@ public enum SidebarRows {
     /// `serverProjects`: a Happy Cloud server's projects (`ServerProject`),
     /// in the person's order, nil where its flag is off: each a tab only the
     /// server's sidebar layout draws, as its `project:<id>` item
-    /// (`SidebarArrangementRows`), and all of them in a Projects section of
-    /// their own as well (Steve, 2026-12-25: "just in case").
+    /// (`SidebarArrangementRows`), and all of them in a Projects section,
+    /// which only the old list draws (Steve, 2026-12-26) and search reads.
     public static func make(_ desktop: DesktopSnapshot, settings: [String: JSONValue], users: [String: TeamUser] = [:], feed: FeedRow? = nil, openedSpaces: [SpaceApp.Opened] = [], plugins: Bool = false, pipelines: Bool = false,
                             automations: Bool = false, widgets: Bool = false, handbook: Bool = false, memory: Bool = false, files: Bool = false, messaging: [Row] = [], brought: [String: Double] = [:], shares: [Shares.Entry] = [],
                             serverProjects: [ServerProject]? = nil) -> [Row] {
@@ -223,7 +223,7 @@ public enum SidebarRows {
         }
         // The server's projects, each a tab (`project:<id>`) the sidebar
         // layout places and the old list leaves out (`Drawer.home`), then
-        // their own section, which both draw; apart from Happy Agent's below.
+        // their own section, the old list's alone; apart from Happy Agent's below.
         rows += (serverProjects ?? []).map { $0.row() }
         rows += ServerProject.section(serverProjects ?? [], title: L.native_sidebarRows_projects)
         if !DesktopSettingKeys.projectsHidden(settings) {

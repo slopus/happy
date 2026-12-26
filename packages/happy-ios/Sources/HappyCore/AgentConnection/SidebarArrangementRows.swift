@@ -7,9 +7,9 @@ import Foundation
 /// recents. None has a heading: pins and recents are told apart by where
 /// they stand. A bot or task carries its subtasks wherever it goes.
 ///
-/// Only what the layout places is drawn: a page, the Inbox, a vault or the
-/// Projects section (`nav:projects`) it doesn't place is drawn nowhere (the
-/// server places them by default).
+/// Only what the layout places is drawn: a page, the Inbox or a vault it
+/// doesn't place is drawn nowhere (the server places them by default). The
+/// server's Projects section (`undrawnItem`) is drawn nowhere at all.
 public enum SidebarArrangementRows {
     /// The heading-less gap between two cards.
     static func gap(_ id: String) -> Row { Row(id: "arrangement:gap:\(id)", nodeId: "arrangement:gap:\(id)", kind: .separator, label: "") }
@@ -71,11 +71,11 @@ public enum SidebarArrangementRows {
     /// A folder, as its row and its items' under it, one level in, while it
     /// is unfolded (`collapsed`; `Rows.visible` folds them). `children`:
     /// each item it holds that home can draw, with what nests under it. It
-    /// wears its first item's own picture where that has one, else the
-    /// folder's glyph, open while unfolded.
+    /// wears its own picture (`Folder.mark`), else its first item's own where
+    /// that has one, else the folder's glyph, open while unfolded.
     static func folder(_ folder: SidebarArrangement.Folder, children: [(item: String, block: [Row])], collapsed: Bool) -> [Row] {
         let first = children.first?.block.first
-        let mark: Row.Mark = first.map(\.mark).flatMap(ownPicture) ?? .glyph(collapsed ? "folder-outline" : "folder-open-outline")
+        let mark: Row.Mark = folder.mark ?? first.map(\.mark).flatMap(ownPicture) ?? .glyph(collapsed ? "folder-outline" : "folder-open-outline")
         var row = Row(id: folder.item, nodeId: folder.item, kind: .space, label: folder.name, mark: mark, collapsed: collapsed, targetKind: folderKind)
         row.targetId = folder.id
         row.titled = true
@@ -102,7 +102,7 @@ public enum SidebarArrangementRows {
 
     /// A mark that is the item's own: a picture, an icon, art or an emoji
     /// someone gave it; nil for a glyph or a placeholder anything would wear.
-    static func ownPicture(_ mark: Row.Mark) -> Row.Mark? {
+    public static func ownPicture(_ mark: Row.Mark) -> Row.Mark? {
         switch mark {
         case .image, .icon, .clay, .happy: mark
         case .none, .seedling, .placeholder, .glyph: nil
@@ -113,8 +113,6 @@ public enum SidebarArrangementRows {
     /// still sent among icons is its leading item's.
     private static func tile(_ row: Row) -> Row {
         var tile = row.kind == .split ? row.tiles.first ?? row : row
-        // The Projects section among tiles: its name and a folder.
-        if row.kind == .section { tile.mark = .glyph("folder-outline") }
         tile.arranged = row.arranged
         tile.depth = 0
         tile.kind = .space
@@ -188,9 +186,10 @@ public enum SidebarArrangementRows {
         var listed: [String] = []
     }
 
-    /// The server's Projects section as an item: its heading and every
-    /// project's row under it, in the person's own order.
-    public static let projectsItem = "nav:projects"
+    /// The server's Projects section, which it places by default and the
+    /// phone draws nowhere: it keeps its place in the layout, unseen. A
+    /// project's own tab (`project:<id>`) is drawn as any item.
+    static let undrawnItem = "nav:projects"
 
     static func entries(_ rows: [Row]) -> Entries {
         var entries = Entries()
@@ -198,13 +197,6 @@ public enum SidebarArrangementRows {
         while index < rows.count {
             let row = rows[index]
             var end = index + 1
-            // The Projects section is one block: its heading and its rows.
-            if row.id == ServerProject.headingId {
-                while end < rows.count, rows[end].targetKind == ServerProject.sectionKind || rows[end].depth > 0 { end += 1 }
-                if entries.blocks[projectsItem] == nil { entries.blocks[projectsItem] = Array(rows[index..<end]) }
-                index = end
-                continue
-            }
             // Happy Agent's projects are no server's: never in its layout.
             if row.id == "direct:projects" { break }
             while end < rows.count, rows[end].depth > 0 { end += 1 }
@@ -250,22 +242,6 @@ public enum SidebarArrangementRows {
             if let last = out.last, last.kind != .section { out.append(gap(id)) }
             out += rows
         }
-        // A list's blocks as one card, the Projects section (under its own
-        // heading) parting it in two where it stands.
-        func cards(_ id: String, _ blocks: [[Row]]) {
-            var run: [Row] = []
-            var part = 0
-            for block in blocks {
-                guard block.first?.arranged?.item == projectsItem else { run += block; continue }
-                card(part == 0 ? id : "\(id):\(part)", run)
-                run = []
-                part += 1
-                if let last = out.last, last.kind != .section { out.append(gap("\(id):projects")) }
-                out += block
-                part += 1
-            }
-            card(part == 0 ? id : "\(id):\(part)", run)
-        }
         func arranged(_ block: [Row], item: String, widgetId: String?, placed: Bool) -> [Row] {
             var block = block
             block[0].arranged = Row.Arranged(item: item, widgetId: widgetId, placed: placed)
@@ -281,13 +257,14 @@ public enum SidebarArrangementRows {
             if blocks.isEmpty {
                 // An empty widget is still a place a carried row can land, and
                 // one to take away; an empty avatars widget draws nothing, no
-                // gap either, until a bot is pinned in it (desktop's).
-                if widget.kind != .avatars { card(widget.id, [empty(widget.id, kind: widget.kind)]) }
+                // gap either, until a bot is pinned in it (desktop's), nor
+                // does one holding only what the phone never draws.
+                if widget.kind != .avatars, widget.items != [undrawnItem] { card(widget.id, [empty(widget.id, kind: widget.kind)]) }
                 continue
             }
             switch widget.kind {
             case .list:
-                cards(widget.id, blocks.map { arranged($1, item: $0, widgetId: widget.id, placed: true) })
+                card(widget.id, blocks.flatMap { arranged($1, item: $0, widgetId: widget.id, placed: true) })
             case .icons, .avatars:
                 // A widget among tiles is a compact named tile, not its card.
                 card(widget.id, [tiles(widget.id, kind: widget.kind, blocks.map { item, block in
@@ -302,8 +279,8 @@ public enum SidebarArrangementRows {
         // What the server has not placed yet is new: it goes on top, as the
         // server will put it once it answers.
         let unplaced = entries.listed.filter { !pinned.contains($0) && !known.contains($0) && !hidden.contains($0) }
-        cards("recents", unplaced.map { arranged(entries.blocks[$0]!, item: $0, widgetId: nil, placed: false) }
-            + placed.map { arranged(entries.blocks[$0]!, item: $0, widgetId: nil, placed: true) })
+        card("recents", unplaced.flatMap { arranged(entries.blocks[$0]!, item: $0, widgetId: nil, placed: false) }
+            + placed.flatMap { arranged(entries.blocks[$0]!, item: $0, widgetId: nil, placed: true) })
         return out
     }
 
@@ -320,7 +297,7 @@ public enum SidebarArrangementRows {
         let added = shared.keys.sorted().filter { !drawn.contains($0) }
             .compactMap { key in shared[key].flatMap { entry(key, $0, automata: automata, seen: seen) }.flatMap { $0.opens ? $0 : nil } }
             .map { SidebarRows.sharedRow($0, users: users) }
-        let at = rows.firstIndex { $0.id == "direct:projects" || $0.id == ServerProject.headingId } ?? rows.count
+        let at = rows.firstIndex { $0.id == "direct:projects" } ?? rows.count
         rows.insert(contentsOf: added, at: at)
         return marking(rows, shared: shared, users: users, automata: automata, seen: seen)
     }
@@ -358,7 +335,7 @@ public enum SidebarArrangementRows {
     /// `rows` without the places above the space's widgets: on the phone
     /// they are the drawer's.
     public static func withoutAbove(_ rows: [Row]) -> [Row] {
-        guard let start = rows.firstIndex(where: { $0.id == headingId || $0.arranged != nil || $0.id == "direct:projects" || $0.id == ServerProject.headingId }) else { return [] }
+        guard let start = rows.firstIndex(where: { $0.id == headingId || $0.arranged != nil || $0.id == "direct:projects" }) else { return [] }
         return Array(rows[start...])
     }
 

@@ -90,9 +90,14 @@ public actor SidebarArrangementStore {
     /// The health flag of a server that shares a folder with people
     /// (`POST /v0/shares` of `folder:<id>`).
     public static let folderSharesCapability = "sidebarFolderShares"
+    /// The health flag of a server whose folders have a picture of their
+    /// own (`Folder.avatar`), which Edit changes.
+    public static let folderAvatarsCapability = "sidebarFolderAvatars"
     static let resource = "sidebar.arrangement"
     /// IDs given to a space or widget made here, until the server names it.
     static let localPrefix = "local-"
+    /// Whether `id` was given here, the server not having named the thing yet.
+    public static func isLocal(_ id: String) -> Bool { id.hasPrefix(localPrefix) }
 
     public typealias Sleep = @Sendable (Duration) async throws -> Void
 
@@ -557,6 +562,15 @@ public actor SidebarArrangementStore {
     }
 
     // MARK: Folders
+
+    /// A folder's picture was set or taken away (`PUT`/`DELETE
+    /// …/folders/:id/avatar`): the whole sidebar it answered, drawn at once,
+    /// before its `sidebar.updated`.
+    public func answered(_ answer: JSONValue) {
+        guard running, let read = SidebarArrangement.read(answer) else { return }
+        adopt(read)
+        publish()
+    }
 
     /// A folder holding `items`, in that order, where the first one stands
     /// in the shown space; nil for one that can't be made. The ID it is
