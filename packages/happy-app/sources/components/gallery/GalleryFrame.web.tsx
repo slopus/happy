@@ -56,7 +56,7 @@ export const GalleryFrame = React.memo(function GalleryFrame({
                     key: `${url}#${reloadKey}`,
                     src: url,
                     title,
-                    allow: 'clipboard-write',
+                    allow: 'clipboard-write; local-network-access',
                     sandbox: IFRAME_SANDBOX,
                     referrerPolicy: 'no-referrer',
                     onLoad: onLoadEnd,

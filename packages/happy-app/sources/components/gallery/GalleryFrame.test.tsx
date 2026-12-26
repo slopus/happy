@@ -49,7 +49,7 @@ describe('GalleryFrame (Web & Native)', () => {
 
         const iframe = renderer.root.findByProps({ 'data-testid': 'gallery-iframe' });
         expect(iframe.props.src).toBe('https://sample-host.tail1234.ts.net:8453');
-        expect(iframe.props.allow).toBe('clipboard-write');
+        expect(iframe.props.allow).toBe('clipboard-write; local-network-access');
         expect(iframe.props.allow).not.toContain('clipboard-read');
         expect(iframe.props.sandbox).toContain('allow-scripts');
         expect(iframe.props.sandbox).not.toContain('allow-top-navigation');

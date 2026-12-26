@@ -26,7 +26,7 @@ export type GalleryHealthProbeResult =
     };
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
-const DEFAULT_HEALTH_TIMEOUT_MS = 3_500;
+export const DEFAULT_HEALTH_TIMEOUT_MS = 12_000;
 const IPV4_RE = /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
 const BRACKETED_IPV6_RE = /^\[[0-9a-fA-F:]+\]$/;
 const DOMAIN_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;

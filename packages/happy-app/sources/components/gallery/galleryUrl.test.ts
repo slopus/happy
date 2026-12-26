@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { isTailscaleHostname, probeGalleryHealth, validateGalleryUrl } from './galleryUrl';
+import { DEFAULT_HEALTH_TIMEOUT_MS, isTailscaleHostname, probeGalleryHealth, validateGalleryUrl } from './galleryUrl';
 
 describe('isTailscaleHostname', () => {
     it('matches valid *.ts.net hostnames case-insensitively and rejects spoofed or bare forms', () => {
@@ -158,5 +158,32 @@ describe('probeGalleryHealth', () => {
         });
         expect(res).toEqual({ ok: false, reason: 'unreachable' });
         expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('uses a 12s default timeout to accommodate Tailscale DERP relay handshakes and aborts once exceeded', async () => {
+        expect(DEFAULT_HEALTH_TIMEOUT_MS).toBe(12_000);
+        vi.useFakeTimers();
+        try {
+            let capturedSignal: AbortSignal | undefined;
+            const stalledFetch = vi.fn((_url: string, init?: RequestInit) => {
+                capturedSignal = init?.signal ?? undefined;
+                return new Promise<Response>((_resolve, reject) => {
+                    capturedSignal?.addEventListener('abort', () => reject(new Error('aborted')));
+                });
+            }) as unknown as typeof fetch;
+
+            const probePromise = probeGalleryHealth('https://sample-host.tail1234.ts.net:8453', {
+                fetchImpl: stalledFetch,
+            });
+
+            await vi.advanceTimersByTimeAsync(11_500);
+            expect(capturedSignal?.aborted).toBe(false);
+
+            await vi.advanceTimersByTimeAsync(600);
+            expect(capturedSignal?.aborted).toBe(true);
+            expect(await probePromise).toEqual({ ok: false, reason: 'unreachable' });
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });
