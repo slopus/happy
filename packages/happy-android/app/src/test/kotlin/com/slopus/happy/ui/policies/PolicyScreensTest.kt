@@ -6,7 +6,6 @@ import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
@@ -31,6 +30,7 @@ import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.RetainedNavHost
 import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
+import com.slopus.happy.ui.components.GlassSpec
 import com.slopus.happy.ui.isOnActivePage
 import com.slopus.happy.ui.knowledge.KnowledgeSource
 import com.slopus.happy.ui.node
@@ -135,7 +135,9 @@ class PolicyScreensTest {
         rule.waitForIdle()
         val clipboard = ApplicationProvider.getApplicationContext<Context>().getSystemService(ClipboardManager::class.java)
         assertEquals(shown, clipboard.primaryClip!!.getItemAt(0).text.toString())
-        row(PolicyTags.JSON_TOGGLE).performScrollTo().assertTextContains("Hide JSON").performClick()
+        // Scrolled to the page's top, so the toggle isn't under the bar.
+        row(PolicyTags.DESCRIPTION).performScrollTo()
+        row(PolicyTags.JSON_TOGGLE).assertTextContains("Hide JSON").performClick()
         settle()
         count(PolicyTags.JSON).assertCountEquals(0)
     }
@@ -178,6 +180,7 @@ class PolicyScreensTest {
     fun aPluginsToolIsFoundAndItsOutcomesComeFirst() {
         val server = PolicyServer()
         show(server, PluginPoliciesRoute("c", "i-github", "GitHub"))
+        assertDp("the first card starts where every page's does", 64.dp + GlassSpec.feather + 16.dp + 20.dp + 8.dp, row(PolicyTags.policy("p-plugins")).bounds.top)
         row(PolicyTags.policy("p-hours")).assertTextContains("Checks each call")
         row(PolicyTags.policy("p-merge")).assertTextContains("Not about your agents")
         rule.node(PolicyTags.LIST).performScrollToNode(hasTestTag(PolicyTags.tool("beam_up")))

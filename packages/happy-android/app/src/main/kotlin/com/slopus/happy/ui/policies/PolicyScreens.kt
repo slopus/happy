@@ -5,11 +5,10 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -240,8 +239,7 @@ fun PluginPoliciesScreen(state: Live<PluginPolicies>, title: String, onOpen: (po
         }
         val tools = shown.applicable?.tools.orEmpty()
         val found = remember(tools, query) { tools.filter { it.name.foundBy(query) } }
-        LazyColumn(Modifier.fillMaxSize().testTag(PolicyTags.LIST)) {
-            item { Spacer(Modifier.height(barInsetTop())) }
+        LazyColumn(Modifier.fillMaxSize().testTag(PolicyTags.LIST), contentPadding = PaddingValues(top = barInsetTop(), bottom = ItemGroupSpec.listPaddingBottom)) {
             item {
                 ItemGroup(title = shown.applicable?.label ?: title.takeIf { it.isNotEmpty() }) {
                     if (shown.policies.isEmpty()) Item(title = stringResource(R.string.policies_none_plugin), titleLines = 0, titleColor = HappyTheme.colors.textSecondary)
@@ -261,7 +259,6 @@ fun PluginPoliciesScreen(state: Live<PluginPolicies>, title: String, onOpen: (po
                     Item(title = tool.name, subtitle = classWords(tool.toolClass), onClick = { onTool(tool.name) }, modifier = Modifier.testTag(PolicyTags.tool(tool.name)))
                 }
             }
-            item { Spacer(Modifier.height(ItemGroupSpec.listPaddingBottom)) }
         }
     }
 }

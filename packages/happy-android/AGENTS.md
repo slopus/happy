@@ -2700,7 +2700,7 @@ change its wire behaviour on Android alone.
   stacked in order. A malformed or blank-labelled settings link, and a
   malformed button, are their label as inert text. Pages open as iOS maps them:
   general → Settings, account → Profile, sharing, voice, servers → Happy Cloud's
-  servers (Settings elsewhere), members → Members and teams → Teams on Happy Cloud; every other
+  servers (Settings elsewhere), members → Members, teams → Teams and policy → Policies on Happy Cloud; every other
   page opens `https://<name>.HAPPY_CLOUD_WEB/settings/<page>` (a plain path, never `#/`) in a Custom Tab
   on a Happy Cloud server and is inert anywhere else. A conversation's rows
   are parsed for their connection (`AgentSession.settingsPages`, through
@@ -4952,7 +4952,7 @@ Surface's bar (vault, chat, todo list, document, calendar: `LocalPageShare` read
 `PlaceScaffold` and `StackHeader`), a vault entry's menu (`surfaces/<vault>/files/<path>`),
 a workspace file's bar, every message's hold in conversations and channels (a picture's,
 video's or file's link is its message's), Spaces and automata as before, and the settings pages
-with a link (general, account, sharing, voice, members, instructions, computes, secrets,
+with a link (general, account, sharing, voice, members, instructions, computes, secrets, policy,
 providers; `SettingsPageShare`). Screens the link grammar has no URL for (home's tabs: inbox,
 feed, automations, widgets, pipelines, plugins, handbook, memory) have no Share.
 
@@ -5211,6 +5211,9 @@ words are `strings_plugins.xml` in every locale.
   Open goes to setup for a manager, else to the installation's page
   (`PluginInstallationScreen`: sign-ins, disconnect, remove).
   Store words are `strings_plugins.xml`, every locale.
+- **Policies:** each installation the reader may see has a Policies row under
+  the installations (`PoliciesItem`) and on its own page, on a Happy Cloud
+  server only: see "Policies" below.
 - **Feature plugins** (happy-cluster API.md, "Feature plugins"): a catalog
   entry of `kind: "feature"` (`Plugin.feature`) is one of the app's own
   features, the person's own in every team. Anyone may install it (no
@@ -5225,6 +5228,34 @@ words are `strings_plugins.xml` in every locale.
   mockups' plugins, every picture drawn) (`--ez plugins.member true` for a
   member). `StoreShots` writes the store's screenshots when
   `HAPPY_SHOTS_DIR` is set.
+
+### Policies
+
+A Happy Cloud server's policies (happy-cluster API.md, "Policies"), to read
+and look into, never to change here. `policies/Policies.kt` is the wire,
+`ui/policies/` the pages, `strings_policies.xml` the words. (`PolicyDocuments`
+is something else: the instructions and the security policy's text.)
+
+- **A policy is a category, a description and an opaque `document`.** Only
+  the server knows what the JSON means. Never model, filter, evaluate or
+  reorder it here: a server gets new kinds of policy without a new app.
+  `PoliciesTest` holds an unknown document to the character. The Deny and Off
+  marks are the `mode` and `enabled` beside it. Category names and order come
+  from `/v0/policies/schema`; one it doesn't name shows by its ID, last.
+- **Descriptions first, JSON when asked:** a policy's page has Show JSON,
+  closed each time it opens; no list ever shows it.
+- **Pages:** Settings › Policies (the Server group, after Teams;
+  `happy://settings/policy`), one policy's, a plugin installation's (what
+  applies, then its tools, searched) and a tool's (the server's `outcomes`,
+  then the policies). What applies and what happens is only ever the answer
+  of `GET /v0/policies/applicable`, and isn't kept on the phone.
+- **Reading** is `rememberLive` over `KnowledgeSource`: again on
+  `policies.changed` and each connect, so there is no refresh button.
+- **Older servers:** no `example` in the schema's kinds means no documents and
+  no `applicable`. There is then no Show JSON and no tool check, and an
+  installation's policies are the server's `?kind=plugin&id=` listing.
+- `PolicyScreensTest` pins the pages over `PolicyServer`, and writes their
+  pictures with `HAPPY_SHOTS_DIR`.
 
 ### Bots on Happy Cloud
 
