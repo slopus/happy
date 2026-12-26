@@ -130,7 +130,10 @@ object BubbleTokens {
     val ownInk = RoleToken("OwnPeerBubble.ink", "user-message-text", Color.White, Color.White)
     val incoming = RoleToken("PeerBubble.background", "incoming-message-background", Color.White, c(0x2C2C2E))
     val agent = RoleToken("PeerBubble.agentBackground", "agent-message-background", Color.White, c(0x2C2C2E))
-    val all = listOf(own, ownInk, incoming, agent)
+    /** A reaction's chip in anyone else's bubble (iOS `MessagingTokens.bubbleReaction`): the messaging blue its wash is of, and its count. */
+    val reaction = RoleToken("PeerBubble.reaction", "text-link", c(0x006EE6), c(0x6CB4FF))
+    val reactionCount = RoleToken("PeerBubble.reactionCount", "text-link", c(0x0062CC), c(0x6CB4FF))
+    val all = listOf(own, ownInk, incoming, agent, reaction, reactionCount)
 }
 
 /**

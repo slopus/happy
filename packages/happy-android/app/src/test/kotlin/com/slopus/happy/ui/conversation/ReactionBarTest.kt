@@ -4,6 +4,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -225,15 +226,34 @@ class ReactionBarTest {
 
     @Test fun theirColoursReadInEveryBubble() {
         for (colors in listOf(com.slopus.happy.ui.theme.LightColors, com.slopus.happy.ui.theme.DarkColors)) {
-            val peer = com.slopus.happy.ui.chat.peerBubblePalette(colors)
-            for (mine in listOf(false, true)) {
-                val ink = bubbleReactionInk(peer, colors, mine)
-                assertTrue("mine $mine, dark ${colors.dark}", com.slopus.happy.ui.theme.contrast(ink.count, ink.fill) >= 4.5f)
+            // The wallpaper's white or dark bubble, an agent's, and the plain page's gray one.
+            for (peer in listOf(com.slopus.happy.ui.chat.peerBubblePalette(colors), com.slopus.happy.ui.chat.peerBubblePalette(colors, agent = true), com.slopus.happy.ui.chat.plainPeerBubblePalette(colors))) {
+                for (mine in listOf(false, true)) {
+                    val ink = bubbleReactionInk(peer, colors, mine)
+                    val ratio = com.slopus.happy.ui.theme.contrast(ink.count, ink.fill)
+                    assertTrue("mine $mine, dark ${colors.dark}, on ${peer.background}: $ratio", ratio >= 4.5f)
+                }
             }
+            val peer = com.slopus.happy.ui.chat.peerBubblePalette(colors)
+            assertEquals("iOS's blue", Color(if (colors.dark) 0xFF6CB4FF else 0xFF0062CC), bubbleReactionInk(peer, colors, mine = false).count)
+            assertEquals("the reader's own bubble's", Color(0xFF006EE6), bubbleReactionInk(peer, colors, mine = true).fill)
+            assertEquals(Color.White, bubbleReactionInk(peer, colors, mine = true).count)
             val own = com.slopus.happy.ui.chat.ownPeerBubble(colors)
             assertEquals(own.background, bubbleReactionInk(own, colors, mine = true).count)
             assertTrue(com.slopus.happy.ui.theme.contrast(own.background, own.ink) >= 4.5f)
         }
+    }
+
+    @Test fun aLibraryThemeRecoloursThemAsItDoesTheReadersBubble() {
+        val (bubble, link) = Color(0xFF7A1F5C) to Color(0xFF8A2BE2)
+        val colors = com.slopus.happy.ui.theme.ThemeRoleMap.themed(
+            com.slopus.happy.ui.theme.CustomTheme("t", "T", false, mapOf("user-message-background" to bubble, "text-link" to link)), false,
+        )
+        val peer = com.slopus.happy.ui.chat.peerBubblePalette(colors)
+        val own = com.slopus.happy.ui.chat.ownPeerBubble(colors)
+        val mine = bubbleReactionInk(peer, colors, mine = true)
+        assertEquals(bubble to own.ink, mine.fill to mine.count)
+        assertEquals(link, bubbleReactionInk(peer, colors, mine = false).count)
     }
 
     @Test fun aTapTogglesAndALongPressSaysWhoReacted() {
