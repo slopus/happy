@@ -84,13 +84,13 @@ private class MakingTeam(val team: ShareTeam) : Transport by team {
         if (path == "/v0/cloud/providers") return ok("""{"providers":[{"id":"codex","name":"Codex","vendors":["openai"],"models":["openai/gpt-6.2-sol"]}]}""")
         if (method != "POST") {
             val answer = team.request(method, path, credential, body, headers, category)
-            // A default model new work can start with.
-            if (path == "/v0/config") return ok(answer.body.decodeToString().replace("\"defaults\":{", "\"defaults\":{\"effort\":\"medium\","))
             if (path.substringBefore('?') !in setOf("/v0/health", "/v0/bootstrap/desktop")) return answer
-            // Two teammates Sam has no DM with, and what this server can do.
+            // Two teammates Sam has no DM with, what this server can do, and its models, which a bootstrap carries.
+            val config = Json.parseToJsonElement(team.request("GET", "/v0/config", credential, null, headers, category).text).jsonObject["config"]
             return ok(
                 answer.body.decodeToString()
                     .replace("\"channelReplies\":true", "\"channelReplies\":true,\"taskDrafts\":$drafts,\"homeCards\":$cards")
+                    .replace("\"projects\":[]", "\"projects\":[],\"config\":$config")
                     .replace("\"teammates\":[", "\"teammates\":[{\"id\":\"bo\",\"name\":\"Bo Hall\"},{\"id\":\"cy\",\"name\":\"Cy Park\"},"),
             )
         }
