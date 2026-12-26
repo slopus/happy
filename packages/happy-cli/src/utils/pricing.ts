@@ -1,11 +1,34 @@
 import { Usage } from '../api/types';
 
 /**
- * Pricing rates per million tokens for different models
- * Source: https://www.anthropic.com/api (approximate as of early 2025)
+ * Pricing in USD per million tokens, keyed by Claude wire ID.
  */
-export const PRICING = {
-    // --- Claude 4 & Future Models ---
+const RATES = {
+    // --- Claude 5 and Fable 5.1 (#1909) ---
+    'claude-opus-5-5': {
+        input: 4.0,
+        output: 20.0,
+        cache_write: 5.0,
+        cache_read: 0.40
+    },
+    'claude-opus-5': {
+        input: 5.0,
+        output: 25.0,
+        cache_write: 6.25,
+        cache_read: 0.50
+    },
+    'claude-sonnet-5-5': {
+        input: 2.0,
+        output: 10.0,
+        cache_write: 2.50,
+        cache_read: 0.20
+    },
+    'claude-sonnet-5': {
+        input: 2.0,
+        output: 10.0,
+        cache_write: 2.50,
+        cache_read: 0.20
+    },
     // Prompts up to 100K tokens. Above that the whole call is billed at 5x
     // (0.50 / 2.50 / 0.625 / 0.05), which this flat table cannot express.
     // Source: https://platform.claude.com/docs/en/about-claude/pricing
@@ -15,37 +38,45 @@ export const PRICING = {
         cache_write: 0.125,
         cache_read: 0.01
     },
-    'claude-4.5-opus': {
+    'claude-fable-5-1': {
+        input: 10.0,
+        output: 50.0,
+        cache_write: 12.50,
+        cache_read: 1.0
+    },
+
+    // --- Claude 4 ---
+    'claude-opus-4-5': {
         input: 5.0,
         output: 25.0,
         cache_write: 6.25,
         cache_read: 0.50
     },
-    'claude-4.1-opus': {
+    'claude-opus-4-1': {
         input: 15.0,
         output: 75.0,
         cache_write: 18.75,
         cache_read: 1.50
     },
-    'claude-4-opus': {
+    'claude-opus-4': {
         input: 15.0,
         output: 75.0,
         cache_write: 18.75,
         cache_read: 1.50
     },
-    'claude-4.5-sonnet': {
+    'claude-sonnet-4-5': {
         input: 3.0,
         output: 15.0,
         cache_write: 3.75,
         cache_read: 0.30
     },
-    'claude-4-sonnet': {
+    'claude-sonnet-4': {
         input: 3.0,
         output: 15.0,
         cache_write: 3.75,
         cache_read: 0.30
     },
-    'claude-4.5-haiku': {
+    'claude-haiku-4-5': {
         input: 1.0,
         output: 5.0,
         cache_write: 1.25,
@@ -92,10 +123,44 @@ export const PRICING = {
     }
 } as const;
 
+export const PRICING = {
+    ...RATES,
+    'claude-opus-4-0': RATES['claude-opus-4'],
+    'claude-sonnet-4-0': RATES['claude-sonnet-4'],
+
+    // Keep the original Claude 4 keys as aliases for existing callers.
+    'claude-4.5-opus': RATES['claude-opus-4-5'],
+    'claude-4.1-opus': RATES['claude-opus-4-1'],
+    'claude-4-opus': RATES['claude-opus-4'],
+    'claude-4.5-sonnet': RATES['claude-sonnet-4-5'],
+    'claude-4-sonnet': RATES['claude-sonnet-4'],
+    'claude-4.5-haiku': RATES['claude-haiku-4-5'],
+} as const;
+
 export type ModelId = keyof typeof PRICING;
 
 // Default to Sonnet 3.5 if unknown
 const DEFAULT_MODEL = 'claude-3-5-sonnet-20241022';
+
+function isModelId(id: string): id is ModelId {
+    return Object.hasOwn(PRICING, id);
+}
+
+function resolveModelId(modelId?: string): ModelId {
+    if (typeof modelId !== 'string') return DEFAULT_MODEL;
+
+    const id = modelId.trim().toLowerCase()
+        .replace(/^(?:[\w.-]+\/)+/, '')             // Provider path, e.g. anthropic/
+        .replace(/^(?:[\w-]+\.)?anthropic[.:]/, '') // Bedrock, e.g. us.anthropic.
+        .replace(/\[\d+[km]\]$/, '')                // Context window, e.g. [1m]
+        .replace(/-v\d+:\d+$/, '')                  // Bedrock revision, e.g. -v1:0
+        .replace(/@(\d{8})$/, '-$1');               // Vertex release date
+
+    // Claude 3 keys include their release date. Prefer them before stripping it.
+    if (isModelId(id)) return id;
+    const base = id.replace(/-\d{8}$/, '').replace(/-(\d+)\.(\d+)$/, '-$1-$2');
+    return isModelId(base) ? base : DEFAULT_MODEL;
+}
 
 /**
  * Calculate cost for usage
@@ -103,29 +168,7 @@ const DEFAULT_MODEL = 'claude-3-5-sonnet-20241022';
  * @param modelId - Model ID (optional, defaults to Sonnet 3.5)
  */
 export function calculateCost(usage: Usage, modelId?: string): { total: number, input: number, output: number } {
-    let pricing = PRICING[modelId as ModelId];
-
-    // Fallback if model not found
-    if (!pricing) {
-        // Try fuzzy matching for common aliases
-        if (modelId?.includes('opus')) {
-            if (modelId.includes('4.5')) pricing = PRICING['claude-4.5-opus'];
-            else if (modelId.includes('4.1')) pricing = PRICING['claude-4.1-opus'];
-            else if (modelId.includes('4')) pricing = PRICING['claude-4-opus'];
-            else pricing = PRICING['claude-3-opus-20240229'];
-        }
-        else if (modelId?.includes('sonnet')) {
-            if (modelId.includes('4.5')) pricing = PRICING['claude-4.5-sonnet'];
-            else if (modelId.includes('4')) pricing = PRICING['claude-4-sonnet'];
-            else pricing = PRICING['claude-3-5-sonnet-20241022'];
-        }
-        else if (modelId?.includes('haiku')) {
-            if (modelId.includes('4.5')) pricing = PRICING['claude-4.5-haiku'];
-            else if (modelId.includes('3.5')) pricing = PRICING['claude-3-5-haiku-20241022'];
-            else pricing = PRICING['claude-3-haiku-20240307'];
-        }
-        else pricing = PRICING[DEFAULT_MODEL];
-    }
+    const pricing = PRICING[resolveModelId(modelId)];
 
     const inputCost = (usage.input_tokens / 1_000_000) * pricing.input;
     const outputCost = (usage.output_tokens / 1_000_000) * pricing.output;
