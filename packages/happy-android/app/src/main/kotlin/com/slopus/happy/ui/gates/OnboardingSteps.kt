@@ -960,6 +960,23 @@ class NotificationsHost(
  */
 @Composable
 internal fun NotificationsStep(actions: OnboardingActions, gateId: String = "notifications") {
+    if (!com.slopus.happy.BuildConfig.PLAY_ENABLED && !actions.done) {
+        val runner = rememberRunner()
+        val networkFailure = stringResource(R.string.cloud_onboarding_couldnt_check)
+        StepBarAction(skipAction(actions, runner, gateId))
+        CloudFrame(
+            pinActions = true,
+            raised = true,
+            title = stringResource(R.string.cloud_onboarding_notifications_title),
+            onBack = null,
+            body = stringResource(R.string.agent_voice_restore_unavailable),
+            art = R.raw.state_owl,
+            primary = CloudAction(stringResource(R.string.cloud_onboarding_check_again), {
+                runner.run(0, networkFailure, actions.check)
+            }, enabled = runner.running == null, loading = runner.running == 0, control = com.slopus.happy.analytics.Control.Refresh),
+        ) { Problem(runner.problem) }
+        return
+    }
     val host = actions.notifications
     val off = stringResource(R.string.cloud_onboarding_notifications_off)
     // Decided before the first frame, so the action never changes under the person without a tap.

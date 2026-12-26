@@ -80,7 +80,7 @@ import com.slopus.happy.model.settings.LanguageController
 import com.slopus.happy.model.settings.SettingsRepository
 import com.slopus.happy.net.ConnectionStatus
 import com.slopus.happy.net.HappyHttp
-import com.slopus.happy.payments.PlayBilling
+import com.slopus.happy.payments.subscriptionStore
 import com.slopus.happy.payments.RevenueCatApi
 import com.slopus.happy.payments.CallIntro
 import com.slopus.happy.payments.Offers
@@ -869,8 +869,8 @@ class AppGraph(
         val sells = key.isNotBlank() && !granted
         Subscription(
             scope,
-            store = PlayBilling(appContext).takeIf { sells },
-            revenueCat = RevenueCatApi(okHttp, key).takeIf { sells },
+            store = if (sells) subscriptionStore(appContext) else null,
+            revenueCat = if (sells) RevenueCatApi(okHttp, key) else null,
             preferences = appContext.getSharedPreferences(Subscription.PREFS_NAME, Context.MODE_PRIVATE),
             grantsPro = granted,
         )

@@ -200,7 +200,7 @@ fun AccountScreen(
             }
 
             // account.tsx's push rows.
-            ItemGroup(footer = stringResource(PushText.subtitle(push.permission)) + " " + stringResource(R.string.push_tokens_hint)) {
+            if (com.slopus.happy.BuildConfig.PLAY_ENABLED) ItemGroup(footer = stringResource(PushText.subtitle(push.permission)) + " " + stringResource(R.string.push_tokens_hint)) {
                 val unsupported = push.permission?.status == PushPermissionStatus.Unsupported
                 Item(
                     title = stringResource(R.string.push_permission),
@@ -384,9 +384,9 @@ fun accountPageEntries(
         row(AccountTags.PUBLIC_ID, stringResource(R.string.settings_account_public_id), publicId ?: notAvailable),
         row(AccountTags.SERVER, stringResource(R.string.settings_account_server), server ?: stringResource(R.string.settings_default_server)),
         row(AccountTags.ANALYTICS, stringResource(R.string.settings_account_analytics)) { SettingsTile(Ionicon.AnalyticsOutline, SettingsTiles.blue) },
-        row(AccountTags.PUSH_PERMISSION, stringResource(R.string.push_permission)) { SettingsTile(Ionicon.NotificationsOutline, SettingsTiles.red) },
-        row(AccountTags.PUSH_REQUEST, stringResource(R.string.push_request_again)) { SettingsTile(Ionicon.ShieldCheckmarkOutline, SettingsTiles.green) },
-        row(AccountTags.PUSH_REREGISTER, stringResource(R.string.push_reregister)) { SettingsTile(Ionicon.RefreshOutline, SettingsTiles.orange) },
+        if (com.slopus.happy.BuildConfig.PLAY_ENABLED) row(AccountTags.PUSH_PERMISSION, stringResource(R.string.push_permission)) { SettingsTile(Ionicon.NotificationsOutline, SettingsTiles.red) } else null,
+        if (com.slopus.happy.BuildConfig.PLAY_ENABLED) row(AccountTags.PUSH_REQUEST, stringResource(R.string.push_request_again)) { SettingsTile(Ionicon.ShieldCheckmarkOutline, SettingsTiles.green) } else null,
+        if (com.slopus.happy.BuildConfig.PLAY_ENABLED) row(AccountTags.PUSH_REREGISTER, stringResource(R.string.push_reregister)) { SettingsTile(Ionicon.RefreshOutline, SettingsTiles.orange) } else null,
     )
 }
 

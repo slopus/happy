@@ -338,7 +338,7 @@ fun HappyApp(
                     LaunchedEffect(graph, nav) { graph.unlockRequests.collect { nav.navigate(UnlockAccountRoute(it)) } }
                     com.slopus.happy.ui.gates.CloudOnboardingEffect(graph, nav, onboarding)
                     // Happy Cloud asks for notifications in that onboarding; a paired agent or a server of one's own, here.
-                    com.slopus.happy.push.PushPermissionPromptEffect(graph, nav, agent)
+                    if (com.slopus.happy.BuildConfig.PLAY_ENABLED) com.slopus.happy.push.PushPermissionPromptEffect(graph, nav, agent)
                     SessionEndedEffect(graph, nav, agent)
                     com.slopus.happy.ui.pipelines.PipelinesOffEffect(graph, nav, agent)
                     // Every page that can be a sidebar item is visited as it opens, whichever way it was opened.
@@ -398,8 +398,10 @@ fun HappyApp(
                 )
               }
             }
-            PushRegistrationEffect(graph)
-            com.slopus.happy.push.NotificationConsentPromptEffect(graph)
+            if (com.slopus.happy.BuildConfig.PLAY_ENABLED) {
+                PushRegistrationEffect(graph)
+                com.slopus.happy.push.NotificationConsentPromptEffect(graph)
+            }
         }
         } }
         }

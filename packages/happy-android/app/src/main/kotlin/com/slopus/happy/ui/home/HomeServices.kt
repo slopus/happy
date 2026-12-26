@@ -170,7 +170,7 @@ class HomeServices private constructor(private val graph: AppGraph) {
                 }
             }
         }
-        scope.launch {
+        if (BuildConfig.PLAY_ENABLED) scope.launch {
             nativeUpdateChecks(graph.isForeground) { checkNativeUpdate(graph.http, BuildConfig.APPLICATION_ID, BuildConfig.VERSION_NAME) }
                 .collect { update.value = it }
         }

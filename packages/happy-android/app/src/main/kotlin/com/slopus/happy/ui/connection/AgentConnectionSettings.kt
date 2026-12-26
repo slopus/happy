@@ -550,7 +550,8 @@ fun AgentConnectionSettingsScreen(
                     entry(AgentSharingTags.row(AutoJoinKind.Surfaces), stringResource(R.string.sharing_surfaces), Ionicon.PeopleOutline),
                 )
             }.orEmpty()
-            val rows = listOf(addAgentEntry(accountActions), supportBobaEntry(aboutActions.onSupport)) + sections.flatMap { it.rows } + appearance + notifications
+            val support = if (com.slopus.happy.BuildConfig.PLAY_ENABLED) supportBobaEntry(aboutActions.onSupport) else null
+            val rows = listOfNotNull(addAgentEntry(accountActions), support) + sections.flatMap { it.rows } + appearance + notifications
             SettingsSearchResults(search, settingsSearchResults(search.query, profiles, asks, rows))
         } else {
             SettingsDissolveBox {
@@ -560,7 +561,7 @@ fun AgentConnectionSettingsScreen(
                     // Support Happy right under the first group.
                     for ((index, section) in sections.withIndex()) {
                         SettingsCard(section)
-                        if (index == 0) SupportBobaCard(aboutActions.onSupport, subscribed = voice.offer == Offer.Subscribed)
+                        if (index == 0 && com.slopus.happy.BuildConfig.PLAY_ENABLED) SupportBobaCard(aboutActions.onSupport, subscribed = voice.offer == Offer.Subscribed)
                     }
                     RemoveCard(agent = true, name = profile.name, onRemove = actions.onRemove)
                 }

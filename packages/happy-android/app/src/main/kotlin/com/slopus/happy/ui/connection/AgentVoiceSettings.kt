@@ -250,6 +250,7 @@ fun agentVoiceSections(summary: AgentVoiceSummary, onSubscribe: () -> Unit = {},
             SettingsEntry(AgentVoiceTags.BACK, stringResource(R.string.agent_voice_back), icon = { SettingsTile(Ionicon.CalendarOutline, SettingsTiles.gray) }, detail = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(back)), chevron = false)
         },
     )
+    if (!com.slopus.happy.BuildConfig.PLAY_ENABLED) return listOf(SettingsSection(allowance))
     val selling = price != null || subscribed
     val subscription = listOf(
         when {

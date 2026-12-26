@@ -12,6 +12,7 @@ import com.android.billingclient.api.ProductDetails
 import com.android.billingclient.api.Purchase
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
+import com.slopus.happy.analytics.PurchaseError
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -21,54 +22,16 @@ import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 
-/**
- * A subscription the store holds for this device's store account, bought
- * on this phone or another. [account]: Play's obfuscated account id, as
- * [SubscriptionStore.buy] gave it (the customer itself, see
- * [Subscription.named]); null for one bought without one.
- */
-data class StorePurchase(
-    val token: String,
-    val products: List<String>,
-    val purchased: Boolean,
-    val acknowledged: Boolean,
-    val account: String? = null,
-)
+internal fun subscriptionStore(context: Context): SubscriptionStore = PlayBilling(context)
 
-/** What the store's purchase sheet came to. */
-sealed interface StoreUpdate {
-    /** Bought or pending, or a pending purchase now paid for. */
-    data class Purchases(val purchases: List<StorePurchase>) : StoreUpdate
-
-    /** Closed without buying. */
-    data object Cancelled : StoreUpdate
-
-    /** The store couldn't sell it (already owned, unavailable, an error). */
-    data class Failed(val code: Int) : StoreUpdate
-}
-
-/** A monthly subscription the store sells: its price as the store words it, for this person's country. */
-data class StoreOffer(val product: String, val basePlan: String, val price: String)
-
-/** The store voice buys through, apart so voice's purchases can be tested without Play. */
-interface SubscriptionStore {
-    /** What each purchase sheet came to, and pending purchases as they complete. */
-    val updates: SharedFlow<StoreUpdate>
-
-    /** The [product]'s [basePlan] if it renews every month; null if the store doesn't sell it so, or isn't reachable. */
-    suspend fun monthly(product: String, basePlan: String): StoreOffer?
-
-    /** Every subscription the store account holds, pending or bought; null when the store didn't answer. */
-    suspend fun owned(): List<StorePurchase>?
-
-    /**
-     * Shows the store's purchase sheet, the purchase it makes named
-     * [account] for good ([StorePurchase.account]); what comes of it arrives
-     * in [updates]. False if it couldn't open.
-     */
-    suspend fun buy(activity: Activity, offer: StoreOffer, account: String): Boolean
-
-    suspend fun acknowledge(token: String): Boolean
+/** Play Billing's response code as `paywall_error`'s code. */
+internal fun storeError(code: Int): PurchaseError = when (code) {
+    BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE, BillingClient.BillingResponseCode.BILLING_UNAVAILABLE,
+    BillingClient.BillingResponseCode.SERVICE_DISCONNECTED -> PurchaseError.StoreUnavailable
+    BillingClient.BillingResponseCode.NETWORK_ERROR -> PurchaseError.Network
+    BillingClient.BillingResponseCode.ITEM_UNAVAILABLE, BillingClient.BillingResponseCode.FEATURE_NOT_SUPPORTED,
+    BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> PurchaseError.NotAllowed
+    else -> PurchaseError.Unknown
 }
 
 /**

@@ -167,7 +167,7 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
             restored?.let { RestoreAlert(it) { restored = null } }
         }
     }
-    page<SupportRoute> {
+    if (com.slopus.happy.BuildConfig.PLAY_ENABLED) page<SupportRoute> {
         val offer by graph.offers.offers.collectAsStateWithLifecycle()
         val unconfirmed by graph.offers.unconfirmed.collectAsStateWithLifecycle()
         val subscribedPrice by graph.offers.subscribedPrice.collectAsStateWithLifecycle()

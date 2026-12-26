@@ -9,18 +9,12 @@ import android.os.Build
 import android.os.LocaleList
 import android.telephony.TelephonyManager
 import android.text.format.DateFormat
-import com.android.billingclient.api.BillingClient
-import com.android.billingclient.api.BillingClientStateListener
-import com.android.billingclient.api.BillingResult
-import com.android.billingclient.api.GetBillingConfigParams
-import com.android.billingclient.api.PendingPurchasesParams
 import com.slopus.happy.BuildConfig
 import com.slopus.happy.agent.UserEnvironment
 import com.slopus.happy.model.settings.LanguageController
 import java.util.Currency
 import java.util.Locale
 import java.util.TimeZone
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * [OnboardingContext] as this device has it now. [appLanguage]: the UI's language (the per-app pick, else the
@@ -98,41 +92,5 @@ class DeviceOnboardingContext(context: Context, private val appLanguage: () -> S
         LocaleData.MeasurementSystem.US -> "us"
         LocaleData.MeasurementSystem.UK -> "uk"
         else -> null
-    }
-}
-
-/**
- * The Play account's country (`BillingConfig.countryCode`), asked of Play Billing once, on the first [get], with a
- * client of its own that is closed once it answers. [get] never waits for it: null until then, and for good on a
- * device without Play or a failure.
- */
-private class PlayCountry(private val context: Context) {
-    private val asked = AtomicBoolean(false)
-    @Volatile private var country: String? = null
-
-    fun get(): String? {
-        if (asked.compareAndSet(false, true)) runCatching { ask() }
-        return country
-    }
-
-    private fun ask() {
-        // Play Billing refuses to build a client without these; this one buys nothing.
-        val client = BillingClient.newBuilder(context)
-            .setListener { _, _ -> }
-            .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
-            .build()
-        val done = AtomicBoolean(false)
-        fun close() { if (done.compareAndSet(false, true)) runCatching { client.endConnection() } }
-        client.startConnection(object : BillingClientStateListener {
-            override fun onBillingSetupFinished(result: BillingResult) {
-                if (result.responseCode != BillingClient.BillingResponseCode.OK) return close()
-                client.getBillingConfigAsync(GetBillingConfigParams.newBuilder().build()) { answer, config ->
-                    if (answer.responseCode == BillingClient.BillingResponseCode.OK) country = config?.countryCode
-                    close()
-                }
-            }
-
-            override fun onBillingServiceDisconnected() = close()
-        })
     }
 }

@@ -960,8 +960,8 @@ private fun HeldScreen(gate: OnboardingGate, stance: OnboardingPlan.Stance?, own
                 R.raw.state_magic_wand,
                 stringResource(R.string.cloud_onboarding_update_title),
                 stringResource(R.string.cloud_onboarding_update_body),
-                primary = stringResource(R.string.cloud_onboarding_update_action) to suspend { openUrl(context, store) },
-                primaryControl = com.slopus.happy.analytics.Control.Open,
+                primary = if (com.slopus.happy.BuildConfig.PLAY_ENABLED) stringResource(R.string.cloud_onboarding_update_action) to suspend { openUrl(context, store) } else check,
+                primaryControl = if (com.slopus.happy.BuildConfig.PLAY_ENABLED) com.slopus.happy.analytics.Control.Open else com.slopus.happy.analytics.Control.Refresh,
             )
         }
     }

@@ -49,7 +49,8 @@ object CloudPushTags {
 /** Whether this phone registers for push with [connectionId]'s server ([cloudPushAccount]): where it does, Notifications has the push settings. */
 @Composable
 internal fun servesPush(graph: AppGraph, connectionId: String): Boolean =
-    graph.agentConnections.accounts.collectAsStateWithLifecycle().value.any { it.id == connectionId && cloudPushAccount(it) != null }
+    com.slopus.happy.BuildConfig.PLAY_ENABLED &&
+        graph.agentConnections.accounts.collectAsStateWithLifecycle().value.any { it.id == connectionId && cloudPushAccount(it) != null }
 
 /** The push page's old route opens the one Notifications page ([AgentNotificationsPage]). */
 internal fun NavGraphBuilder.cloudPushSettingsRoutes(graph: AppGraph, nav: NavHostController) {

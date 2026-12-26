@@ -22,6 +22,7 @@ val applicationIds = mapOf(
     "preview" to "com.slopus.happy.preview",
     "release" to "com.ex3ndr.happy",
     "bench" to "com.slopus.happy.bench",
+    "nogms" to "com.slopus.happy.nogms",
 )
 
 // The commit the build is from, for Settings > Version: the environment's, else git's.
@@ -141,7 +142,7 @@ fun signingKey(variant: String): SigningKey? {
 // The ABIs the app ships, each with every native library, the calls core included
 // (build-android.sh, verify<Variant>CallsCoreAbis). Not x86, whose phones ended before API 26
 // and for which ratex has no build; nor JNA's armeabi and mips, which no API 26 device runs.
-val shippedAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+val shippedAbis = listOf("arm64-v8a")
 
 // The app's languages, as BCP 47 tags: Languages.supported, res/xml/locales_config.xml
 // and the values-* string resources say the same thirteen (checkTranslations).
@@ -181,6 +182,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "DEFAULT_SERVER_URL", "\"https://api.cluster-fluster.com\"")
+        buildConfigField("boolean", "PLAY_ENABLED", "true")
         buildConfigField("String", "HAPPY_CLOUD_BASE", groovy.json.JsonOutput.toJson(happyCloudBase))
         buildConfigField("String", "HAPPY_CLOUD_ACCOUNTS", groovy.json.JsonOutput.toJson(happyCloudAccounts))
         buildConfigField("String", "HAPPY_CLOUD_API", groovy.json.JsonOutput.toJson(happyCloudApi))
@@ -229,6 +231,18 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             resValue("string", "app_name", "Happy")
             signingConfig = signingConfigs.findByName("release")
+        }
+        // Local sideloads have their own identity and no store signing configuration.
+        create("nogms") {
+            isDebuggable = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            matchingFallbacks += "release"
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            resValue("string", "app_name", "Happy NoGMS")
+            buildConfigField("boolean", "PLAY_ENABLED", "false")
+            buildConfigField("String", "GOOGLE_SERVER_CLIENT_ID", "\"\"")
+            buildConfigField("String", "REVENUE_CAT_GOOGLE_KEY", "\"\"")
         }
         create("preview") {
             isMinifyEnabled = true
@@ -305,6 +319,19 @@ android {
     // buildCallsCore below.
     sourceSets.getByName("main").kotlin.srcDir("../../happy-calls-core/kotlin")
     sourceSets.getByName("main").jniLibs.srcDir("../../happy-calls-core/dist/android/jniLibs")
+
+    // Share the Play adapters and their SDK tests only among Play-enabled builds.
+    sourceSets.matching { it.name in applicationIds.keys - "nogms" || it.name in setOf("benchmarkBench", "nonMinifiedBench") }.configureEach {
+        kotlin.srcDir("src/play/kotlin")
+        manifest.srcFile("src/play/AndroidManifest.xml")
+    }
+    sourceSets.getByName("nogms").apply {
+        kotlin.srcDir("src/nogms/kotlin")
+        manifest.srcFile("src/nogms/AndroidManifest.xml")
+    }
+    sourceSets.matching { it.name in setOf("testDebug", "testRelease", "testPreview", "testBench") }.configureEach {
+        kotlin.srcDir("src/testPlay/kotlin")
+    }
 
     testOptions {
         unitTests {
@@ -407,11 +434,16 @@ androidComponents {
         val applicationId = providers.gradleProperty("happy.applicationId").orNull
             ?: applicationIds[variant.buildType] ?: applicationIds.getValue("bench")
         variant.applicationId.set(applicationId)
+        if (variant.buildType == "nogms") {
+            // Sideloaded APKs don't get the store's download compression or ABI selection.
+            variant.packaging.jniLibs.useLegacyPackaging.set(true)
+            variant.packaging.dex.useLegacyPackaging.set(true)
+        }
         // The system doesn't compile a debuggable app on install: it runs from the APK, and with
         // the dex deflated, every cold start first inflated all of it, about 200 ms on the Fold.
         // Stored, it is mapped from the APK as it is (research/cold-start.md).
         if (variant.debuggable) variant.packaging.dex.useLegacyPackaging.set(false)
-        firebaseResources(applicationId).forEach { (name, value) ->
+        if (variant.buildType != "nogms") firebaseResources(applicationId).forEach { (name, value) ->
             variant.resValues.put(variant.makeResValueKey("string", name), com.android.build.api.variant.ResValue(value))
         }
     }
@@ -601,7 +633,7 @@ abstract class VerifyCallsCoreAbis : DefaultTask() {
         report.get().asFile.writeText("ok: libhappy_calls_core.so in ${abis.get().joinToString()}\n")
     }
 }
-for (variant in listOf("Release", "Preview")) {
+for (variant in listOf("Release", "Preview", "Nogms")) {
     val verify = tasks.register<VerifyCallsCoreAbis>("verify${variant}CallsCoreAbis") {
         nativeLibs.from(tasks.named("merge${variant}NativeLibs"))
         abis.set(shippedAbis)
@@ -703,7 +735,7 @@ val checkTranslations = tasks.register<CheckTranslations>("checkTranslations") {
     report.set(layout.buildDirectory.file("reports/checkTranslations.txt"))
 }
 tasks.named("preBuild") { dependsOn(checkTranslations) }
-for (variant in listOf("Debug", "Release", "Preview", "Bench")) {
+for (variant in listOf("Debug", "Release", "Preview", "Bench", "Nogms")) {
     tasks.matching { it.name == "assemble$variant" || it.name == "bundle$variant" }.configureEach { dependsOn("lint$variant") }
 }
 
@@ -762,9 +794,15 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.webkit)
     implementation(libs.androidx.browser)
-    implementation(libs.androidx.credentials)
-    implementation(libs.androidx.credentials.play.services.auth)
-    implementation(libs.googleid)
+    for (variant in applicationIds.keys - "nogms") {
+        val play = "${variant}Implementation"
+        add(play, libs.androidx.credentials)
+        add(play, libs.androidx.credentials.play.services.auth)
+        add(play, libs.googleid)
+        add(play, libs.firebase.messaging)
+        add(play, libs.play.billing)
+        add(play, libs.play.review)
+    }
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
@@ -793,16 +831,12 @@ dependencies {
     implementation(libs.bouncycastle.prov)
 
 
-    // Push (AGENTS.md "Push"): FCM, configured from google-services.json when it is there.
-    implementation(libs.firebase.messaging)
     implementation(libs.coil.compose)
     implementation(libs.lottie.compose)
     implementation(libs.ratex.android)
     implementation(libs.coil.network.okhttp)
     // Animated covers in Feed posts (AnimatedImageDecoder, API 28+), asked for per request.
     implementation(libs.coil.gif)
-    implementation(libs.play.billing)
-    implementation(libs.play.review)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

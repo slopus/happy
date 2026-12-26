@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <queries>
+        <package android:name="com.android.vending" tools:node="remove" />
+    </queries>
+    <application>
+        <service android:name=".push.HappyMessagingService" tools:node="remove" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" tools:node="remove" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" tools:node="remove" />
+    </application>
+</manifest>

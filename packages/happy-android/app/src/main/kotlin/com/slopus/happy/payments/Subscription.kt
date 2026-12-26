@@ -1,6 +1,5 @@
 package com.slopus.happy.payments
 
-import com.android.billingclient.api.BillingClient
 import com.slopus.happy.analytics.Analytics
 import com.slopus.happy.analytics.AnalyticsEvent
 import com.slopus.happy.analytics.PurchaseError
@@ -298,16 +297,6 @@ class Subscription(
         Problem.Unconfigured -> PurchaseError.StoreUnavailable
         Problem.Unreached -> PurchaseError.Network
         is Problem.Refused, Problem.Unconfirmed -> PurchaseError.VerificationFailed
-    }
-
-    /** Play Billing's response code as `paywall_error`'s code. */
-    private fun storeError(code: Int): PurchaseError = when (code) {
-        BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE, BillingClient.BillingResponseCode.BILLING_UNAVAILABLE,
-        BillingClient.BillingResponseCode.SERVICE_DISCONNECTED -> PurchaseError.StoreUnavailable
-        BillingClient.BillingResponseCode.NETWORK_ERROR -> PurchaseError.Network
-        BillingClient.BillingResponseCode.ITEM_UNAVAILABLE, BillingClient.BillingResponseCode.FEATURE_NOT_SUPPORTED,
-        BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> PurchaseError.NotAllowed
-        else -> PurchaseError.Unknown
     }
 
     /**

@@ -421,7 +421,7 @@ fun SupportCard(about: AboutInfo, actions: AboutActions) {
 /** Store subscription management is available regardless of this account's entitlement. */
 @Composable
 fun supportSection(about: AboutInfo, actions: AboutActions) = SettingsSection(
-    listOf(
+    if (!com.slopus.happy.BuildConfig.PLAY_ENABLED) emptyList() else listOf(
         supportEntry(about, actions),
         SettingsEntry(
             id = SettingsTags.MANAGE_SUBSCRIPTIONS,
