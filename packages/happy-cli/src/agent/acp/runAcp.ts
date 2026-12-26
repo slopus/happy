@@ -404,10 +404,23 @@ function resolveRequestedLegacyModelCode(models: SessionModelState, requested: s
   return null;
 }
 
-class GenericAcpPermissionHandler extends BasePermissionHandler implements AcpPermissionHandler {
+/**
+ * Happy permission modes the generic ACP handler approves on its own. ACP agents
+ * may have no mode of their own for them (agy offers only default, accept-edits
+ * and plan), so the session's request reaches the agent as an unknown mode and
+ * every tool call would still ask.
+ */
+export const ACP_AUTO_APPROVE_MODES: ReadonlySet<string> = new Set(['yolo', 'bypassPermissions']);
+
+export class GenericAcpPermissionHandler extends BasePermissionHandler implements AcpPermissionHandler {
   private readonly logPrefix: string;
 
-  constructor(session: ApiSessionClient, agentName: string) {
+  /** `getPermissionMode` is read per request, so a mode change applies to the next tool call. */
+  constructor(
+    session: ApiSessionClient,
+    agentName: string,
+    private readonly getPermissionMode: () => string | undefined = () => undefined,
+  ) {
     super(session);
     this.logPrefix = `[${agentName}]`;
   }
@@ -417,6 +430,13 @@ class GenericAcpPermissionHandler extends BasePermissionHandler implements AcpPe
   }
 
   async handleToolCall(toolCallId: string, toolName: string, input: unknown): Promise<PermissionResult> {
+    const mode = this.getPermissionMode();
+    if (mode && ACP_AUTO_APPROVE_MODES.has(mode)) {
+      // Not recorded in agent state: the app draws every completed request as a
+      // "Ran ... Yes" permission box, and the map grows by one per tool call.
+      logger.debug(`${this.logPrefix} Auto-approving tool ${toolName} (${toolCallId}) in ${mode} mode`);
+      return { decision: 'approved' };
+    }
     return new Promise<PermissionResult>((resolve, reject) => {
       this.pendingRequests.set(toolCallId, {
         resolve,
@@ -511,14 +531,14 @@ export async function runAcp(opts: {
     }
   }
 
-  permissionHandler = new GenericAcpPermissionHandler(session, opts.agentName);
+  let currentPermissionMode: string | undefined;
+  permissionHandler = new GenericAcpPermissionHandler(session, opts.agentName, () => currentPermissionMode);
   // Drop any permission requests left in agent state from a previous CLI
   // process that died while a tool prompt was open — see the matching
   // call in claudeRemoteLauncher for the full rationale.
   permissionHandler.reset('Previous CLI process exited before responding');
   const sessionManager = new AcpSessionManager();
   const messageQueue = new MessageQueue2<AcpSwitchMode>((mode) => hashObject(mode));
-  let currentPermissionMode: string | undefined;
   let currentModel: string | null | undefined;
   let modeSelector: AcpConfigSelector | null = null;
   let modelSelector: AcpConfigSelector | null = null;
