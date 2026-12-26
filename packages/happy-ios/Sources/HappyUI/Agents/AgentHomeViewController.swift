@@ -503,10 +503,17 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
             placeRailCompose()
         }
         fadeRailCompose(in: !isSearching)
-        if usesDrawer, let navigation = navigationController, navigation.viewControllers.first === self {
-            PhoneDrawer.attach(home: self, context: context, id: id, to: navigation)
-        }
+        attachDrawer()
         onboardingFlow?.homeWillAppear()
+    }
+
+    /// The drawer, once home is its stack's root. As home appears, and
+    /// again once it has: a stack set while screens leave it (another account
+    /// opened from a pushed screen) still lists them until the move ends,
+    /// so home is its root only then.
+    private func attachDrawer() {
+        guard usesDrawer, let navigation = navigationController, navigation.viewControllers.first === self else { return }
+        PhoneDrawer.attach(home: self, context: context, id: id, to: navigation)
     }
 
     /// The bar shades whichever list is under it: the results while they
@@ -548,6 +555,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        attachDrawer()
         Analytics.shared.screenViewed(.home)
         #if DEBUG
         launchCall()
