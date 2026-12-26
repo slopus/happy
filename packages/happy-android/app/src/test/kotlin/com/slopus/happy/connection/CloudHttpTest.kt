@@ -273,6 +273,40 @@ class CloudHttpTest {
         assertEquals(List(3) { Protocol.HTTP_2 }, protocols)
     }
 
+    /** OkHttp's Dispatcher allows five calls a host only to asynchronous ones: every place in the queue is on the wire, and an API call still gets through. */
+    @Test fun aFullPictureQueueReadsAtOnceAndLeavesRoomForApiCalls() = exercise {
+        assertEquals(5, client.dispatcher.maxRequestsPerHost)
+        val drawn = CountDownLatch(1)
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        server.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse {
+                if ("/avatar" in request.target) {
+                    asked.incrementAndGet()
+                    drawn.await(8, SECONDS)
+                }
+                return MockResponse.Builder().body("{}").build()
+            }
+        }
+        val queue = com.slopus.happy.media.PictureQueue.reading(cloud = true)
+        try {
+            // The connection is up, as it is once the app has started: what comes at once shares it.
+            transport.request("GET", "/v0/health", "token")
+            coroutineScope {
+                val pictures = List(20) { bot ->
+                    async(kotlinx.coroutines.Dispatchers.IO) { queue.read("$bot") { transport.request("GET", "/v0/bots/$bot/avatar", "token", category = RequestCategory.Picture) } }
+                }
+                withTimeout(5_000) { while (asked.get() < 16) kotlinx.coroutines.delay(5) }
+                kotlinx.coroutines.delay(100)
+                assertEquals(16, asked.get())
+                assertEquals("{}", withTimeout(2_000) { transport.request("GET", "/v0/config", "token") }.text)
+                assertEquals(16, asked.get())
+                drawn.countDown()
+                pictures.forEach { assertEquals("{}", it.await().text) }
+            }
+            assertEquals(1, List(22) { take().connectionIndex }.distinct().size)
+        } finally { drawn.countDown(); queue.close() }
+    }
+
     @Test fun onlyReadsOfPicturesShareTheApiConnection() = exercise(h2 = false) {
         respond()
         transport.request("PUT", "/v0/profile/photo", "token", byteArrayOf(1), category = RequestCategory.Picture)

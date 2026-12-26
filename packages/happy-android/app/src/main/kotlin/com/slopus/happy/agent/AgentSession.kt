@@ -747,7 +747,7 @@ class AgentSession internal constructor(
     )
 
     /** The one order this connection's pictures are read in: avatars, icons, stickers, documents' and chats'. */
-    val pictureQueue = com.slopus.happy.media.PictureQueue()
+    val pictureQueue = com.slopus.happy.media.PictureQueue.reading(cloud = client.cloud)
 
     /** Stickers' pictures by digest, read once and drawn by every chat of the connection. */
     val stickerArt = com.slopus.happy.stickers.StickerArt(

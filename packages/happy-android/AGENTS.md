@@ -3506,7 +3506,8 @@ or any under Reduce Motion, replaces it at once.
 **The order pictures are read in** (`media/PictureQueue`, iOS's): a
 connection's avatars, icons, stickers, document and chat pictures wait in one
 queue, `AgentSession.pictureQueue`. Six are read at once, at most two of them
-for pictures not on screen; the visible go first, then in the order asked, by
+for pictures not on screen, and on Happy Cloud, whose reads share one HTTP/2
+connection, 16 and six (`PictureQueue.reading`, as iOS measured); the visible go first, then in the order asked, by
 where each is when a place frees. One read is shared per picture, a waiting one
 nobody wants is dropped, and one under way that nobody wants gives its place
 only to a visible one. What is kept in memory or on disk never waits. A
