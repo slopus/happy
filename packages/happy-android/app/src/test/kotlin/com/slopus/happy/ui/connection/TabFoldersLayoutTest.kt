@@ -1,6 +1,8 @@
 package com.slopus.happy.ui.connection
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +40,7 @@ import com.slopus.happy.ui.home.AccountMenuEntry
 import com.slopus.happy.ui.messaging.MessagingRowActions
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
+import com.slopus.happy.ui.theme.HappyTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -215,7 +218,8 @@ class TabFoldersLayoutTest {
                 layout = rememberHomeLayout(store, true, list, remember { HomeLayoutBlocks.of(feed) }, folders = true, folderEdit = { folder, row -> editFolder(editing, store, folder, row) }),
             )
             editing.open?.let { edit ->
-                androidx.compose.ui.window.Dialog({ editing.open = null }) {
+                // The picker's own content over home: its sheet needs a session.
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(HappyTheme.colors.surface)) {
                     EntityIconPickerForm(
                         edit.target, { catalog },
                         onRename = { name -> editing.run(edit, rename = true) { edit.rename!!(name) } },
