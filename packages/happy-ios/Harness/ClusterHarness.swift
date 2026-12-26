@@ -329,7 +329,7 @@ actor ClusterServer: AgentTransport {
     /// usual kinds: an artifact, a helper's conversation, the Files vault,
     /// the Inbox and the Spaces catalog; and one artifact that can't be read.
     private static var placesItems: Bool { ProcessInfo.processInfo.arguments.contains("-placeditems") }
-    private static let placedItems = ["artifact:\(notesArtifact)", "agent:helper-venue", "surface:files", "nav:inbox", "nav:spaces", "artifact:gone"]
+    private static let placedItems = ["artifact:\(notesArtifact)", "agent:helper-venue", "vault:files", "nav:inbox", "nav:spaces", "artifact:gone"]
 
     /// The server takes replies and forwards (`-replies`).
     private nonisolated var servesReplies: Bool { ProcessInfo.processInfo.arguments.contains("-replies") }
@@ -763,7 +763,7 @@ actor ClusterServer: AgentTransport {
     """#
 
     /// The bootstrap for `-calls`: its health says the server offers calls.
-    static let callsBootstrap = String(bootstrap.dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"calls":true}}}"#
+    static let callsBootstrap = String(bootstrap.dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true,"calls":true}}}"#
 
     /// Bots as a server with bot kinds sends them (`-botkinds`): the Chief
     /// of Staff, every member's own and nobody's to edit, and two more, one
@@ -779,7 +779,7 @@ actor ClusterServer: AgentTransport {
          "projects":[],"workspaces":[],"bots":[\#(bots)],
          "tasks":[{"id":"t1","name":"Plan the launch","ownerUserId":"steve","status":"active","agent":{"id":"t1-agent","workspaceId":"w1","status":"idle"}}],
          "taskMemberships":[{"taskId":"t1"}],"surfaces":[],"feedUnread":2,
-         "health":{"ready":true,"capabilities":{"vaults":true,"feed":true,"plugins":\#(servesPlugins),"pipelines":\#(servesPipelines),"calls":\#(servesCalls),"forms":\#(servesAutomata),"spaces":\#(ProcessInfo.processInfo.arguments.contains("-spaces"))}}}
+         "health":{"ready":true,"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true,"feed":true,"plugins":\#(servesPlugins),"pipelines":\#(servesPipelines),"calls":\#(servesCalls),"forms":\#(servesAutomata),"spaces":\#(ProcessInfo.processInfo.arguments.contains("-spaces"))}}}
         """#
     }
 
@@ -1014,8 +1014,8 @@ actor ClusterServer: AgentTransport {
         if Self.placesItems, method == "GET", path == "/v0/agents/helper-venue" {
             return ok(#"{"agent":{"id":"helper-venue","title":"Find the venue","status":"idle","rootAgentId":"t1-agent","parentAgentId":"t1-agent"}}"#)
         }
-        if Self.placesItems, method == "GET", path == "/v0/surfaces/files" {
-            return ok(#"{"surface":{"id":"files","type":"vault","name":"Files","access":"write","defaultVault":true}}"#)
+        if Self.placesItems, method == "GET", path == "/v0/vaults/files" {
+            return ok(#"{"vault":{"id":"files","name":"Files","access":"write","defaultVault":true}}"#)
         }
         if Self.placesItems, method == "GET", path == "/v0/artifacts/gone" { return ok(#"{"code":"not_found","error":"Not found"}"#, status: 404) }
         // A visit: every space, so no `spaceId`; answered with the sidebar after it.
@@ -1104,7 +1104,7 @@ actor ClusterServer: AgentTransport {
             var bootstrap = botKinds ? botsBootstrap : servesCalls ? Self.callsBootstrap : Self.bootstrap
             // `-spaces`: a server with Spaces and Plugins, for the New Tab page's Go to.
             if ProcessInfo.processInfo.arguments.contains("-spaces"), !bootstrap.contains(#""capabilities":{"#) {
-                bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"spaces":true,"plugins":true,"privateTasks":true}}}"#
+                bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true,"spaces":true,"plugins":true,"privateTasks":true}}}"#
             }
             // One whose health is in its bootstrap already (`-botkinds`) says it makes private tasks there.
             else if ProcessInfo.processInfo.arguments.contains("-spaces") {
@@ -1122,14 +1122,14 @@ actor ClusterServer: AgentTransport {
             // `-places`: the server keeps a handbook, for the Handbook page.
             if ClusterTeamPlaces.served {
                 if !bootstrap.contains(#""capabilities":{"#) {
-                    bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true}}}"#
+                    bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true}}}"#
                 }
                 bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"handbook":true,"#)
             }
             // `-replies`: the server takes replies and forwards.
             if servesReplies {
                 if !bootstrap.contains(#""capabilities":{"#) {
-                    bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true}}}"#
+                    bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true}}}"#
                 }
                 bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"channelReplies":true,"channelForwards":true,"# + (servesSidebar ? #""sidebarLayout":true,"# : "") + (servesAgentForwards ? #""agentForwards":true,"agentMessageForwards":true,"agentReplies":true,"# : ""))
                 if servesAgentForwards {
@@ -1143,14 +1143,14 @@ actor ClusterServer: AgentTransport {
             // `-entries`: the server searches, shares and keeps an inbox.
             if ClusterAutomata.servesEntries {
                 if !bootstrap.contains(#""capabilities":{"#) {
-                    bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true}}}"#
+                    bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true}}}"#
                 }
                 bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{\#(ClusterAutomata.entryCapabilities),"#)
             }
             // `-looks`: its forms are taken, an ordinary agent's too.
             if ClusterAutomataLooks.served {
                 if !bootstrap.contains(#""capabilities":{"#) {
-                    bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true}}}"#
+                    bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true}}}"#
                 }
                 bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"forms":true,"#)
             }
@@ -1164,7 +1164,7 @@ actor ClusterServer: AgentTransport {
             guard servesHomeCards else { return ok(bootstrap) }
             // Health says the server offers home cards, as one with them does.
             if bootstrap.contains(#""capabilities":{"#) { return ok(bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"homeCards":true,"#)) }
-            return ok(String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"homeCards":true}}}"#)
+            return ok(String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true,"homeCards":true}}}"#)
         case ("GET", "/v0/bots/helper") where botKinds: return ok(helperJSON)
         case ("GET", let path) where botKinds && path.hasPrefix("/v0/feed?"): return ok(#"{"items":[],"unread":2,"hasMore":false}"#)
         case ("GET", "/v0/feed/clusters") where botKinds: return ok(#"{"clusters":[]}"#)
@@ -1176,7 +1176,7 @@ actor ClusterServer: AgentTransport {
             helperVersion += 1
             return ok(helperJSON)
         case ("GET", "/v0/health"):
-            let served = ["\"vaults\":true"] + (servesCalls ? ["\"calls\":true"] : []) + (botKinds ? ["\"feed\":true"] : []) + (servesPlugins ? ["\"plugins\":true"] : []) + (servesPipelines ? ["\"pipelines\":true"] : []) + (servesHomeCards ? ["\"homeCards\":true"] : []) + (servesAutomata ? ["\"forms\":true"] : [])
+            let served = ["\"vaults\":true,\"vaultsApi\":true"] + (servesCalls ? ["\"calls\":true"] : []) + (botKinds ? ["\"feed\":true"] : []) + (servesPlugins ? ["\"plugins\":true"] : []) + (servesPipelines ? ["\"pipelines\":true"] : []) + (servesHomeCards ? ["\"homeCards\":true"] : []) + (servesAutomata ? ["\"forms\":true"] : [])
                 + (ClusterAutomata.servesEntries ? [ClusterAutomata.entryCapabilities] : [])
                 + (ProcessInfo.processInfo.arguments.contains("-spaces") ? ["\"spaces\":true", "\"privateTasks\":true"] : [])
                 + (ClusterTeamPlaces.served ? ["\"handbook\":true"] : [])
@@ -1265,12 +1265,12 @@ actor ClusterServer: AgentTransport {
             var granted = manager ? #""content.write","bots.manage","mcp.manage","config.manage","providers.manage","providers.own"\#(production ? "" : #","policy.edit""#)"# : #""content.write","providers.own""#
             if servesMessaging { granted += #","messaging.channels.create""# }
             return ok(#"{"role":"\#(manager ? "owner" : "member")","granted":[\#(granted)],"permissions":[\#(catalog)]}"#)
-        case ("GET", "/v0/surfaces"):
+        case ("GET", "/v0/vaults"):
             // A Files vault; beside it the flagged Policy vault while it is
             // kept (`-policyvault`) and as deployed before (`-production`).
-            let policy = policyVault || production ? #",{"id":"policy","type":"vault","name":"Policy","access":"read","policyVault":true}"# : ""
-            if ClusterTeamPlaces.served { return ok(#"{"surfaces":[{"id":"files","type":"vault","name":"Files","access":"write","defaultVault":true}\#(ClusterTeamPlaces.surfaces)]}"#) }
-            return ok(#"{"surfaces":[{"id":"files","type":"vault","name":"Files","access":"write","defaultVault":true}\#(policy)]}"#)
+            let policy = policyVault || production ? #",{"id":"policy","name":"Policy","access":"read","policyVault":true}"# : ""
+            if ClusterTeamPlaces.served { return ok(#"{"vaults":[{"id":"files","name":"Files","access":"write","defaultVault":true}\#(ClusterTeamPlaces.vaults)]}"#) }
+            return ok(#"{"vaults":[{"id":"files","name":"Files","access":"write","defaultVault":true}\#(policy)]}"#)
         case ("GET", "/v0/config/instructions") where !production: return ok(Self.document("instructions", instructions))
         case ("GET", "/v0/config/security") where !production: return ok(Self.document("policy", security))
         case ("PUT", "/v0/config/instructions") where !production, ("PUT", "/v0/config/security") where !production:

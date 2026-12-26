@@ -14,7 +14,7 @@ enum ClusterPins {
     static func capable(_ bootstrap: String) -> String {
         guard served else { return bootstrap }
         guard bootstrap.contains(#""capabilities":{"#) else {
-            return String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"messagePins":true}}}"#
+            return String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true,"messagePins":true}}}"#
         }
         return bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"messagePins":true,"#)
     }

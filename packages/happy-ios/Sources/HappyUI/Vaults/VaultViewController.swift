@@ -7,7 +7,7 @@ import HappyWire
 import UIKit
 import UltraView
 
-/// A vault Surface, as Finder: one screen per folder, pushed as the person
+/// A vault, as Finder: one screen per folder, pushed as the person
 /// goes in, its name in the bar over the path it is at (whose ancestors
 /// the title's menu goes back to). Uploads under way sit over the folder's
 /// entries, folders first in the order the bar's menu picks. A tap opens a folder or previews a file; a hold offers what can be done to an
@@ -82,7 +82,7 @@ final class VaultViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         // A folder opened by a link visits its vault too.
-        sidebarVisited(.item("surface:\(surfaceId)"), session: session)
+        sidebarVisited(.item(session.vaultItem(surfaceId)), session: session)
         followsTextSize()
         view.backgroundColor = UIColor(Palette.groupedGround)
         view.accessibilityIdentifier = "vault"
@@ -166,7 +166,7 @@ final class VaultViewController: UIViewController {
     }
 
     /// Who else looks at the vault, whichever of its folders.
-    private lazy var viewersItem = ViewersBarItem(session: session, target: .surface(surfaceId), ground: UIColor(Palette.groupedGround))
+    private lazy var viewersItem = ViewersBarItem(session: session, target: session.isCloud ? .vault(surfaceId) : .surface(surfaceId), ground: UIColor(Palette.groupedGround))
 
     /// "+" while the folder can change, and "…", then the viewers.
     private func updateBarItems() {

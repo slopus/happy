@@ -551,14 +551,14 @@ final class VaultRulesTests: XCTestCase {
     }
 
     func testAVaultPageReachesOnlyItsVersionsFiles() throws {
-        let files = BrowserFiles.vault(surfaceId: "s1", entryId: "e1", version: 3)
+        let files = BrowserFiles.vault(.daemon, surfaceId: "s1", entryId: "e1", version: 3)
         XCTAssertEqual(try BrowserPolicy.path(target: "/img/hero.png?x=1", files: files), "/v0/surfaces/vault/s1/files/e1/versions/3/artifact/img/hero.png?x=1")
         // No data bridge: `/api/…` is a file like any other.
         XCTAssertEqual(try BrowserPolicy.path(target: "/api/v1/kv", files: files), "/v0/surfaces/vault/s1/files/e1/versions/3/artifact/api/v1/kv")
         for target in ["/", "/../secret", "/a/%2e%2e/b", "//evil", "/a#b"] {
             XCTAssertThrowsError(try BrowserPolicy.path(target: target, files: files), target)
         }
-        XCTAssertThrowsError(try BrowserPolicy.path(target: "/index.html", files: .vault(surfaceId: "S!", entryId: "e1", version: 1)))
+        XCTAssertThrowsError(try BrowserPolicy.path(target: "/index.html", files: .vault(.daemon, surfaceId: "S!", entryId: "e1", version: 1)))
         let head = BrowserHTTPHead(line: "GET /index.html HTTP/1.1", fields: [("Host", "a.happy-artifact.invalid"), ("Authorization", "Bearer page")])
         let request = try head.filesRequest(files, credential: "device")
         XCTAssertEqual(request.line, "GET /v0/surfaces/vault/s1/files/e1/versions/3/artifact/index.html HTTP/1.1")

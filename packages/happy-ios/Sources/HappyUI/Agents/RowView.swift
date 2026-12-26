@@ -212,7 +212,7 @@ final class RowView: UIView {
         guard row.status == .working else { return false }
         switch row.kind {
         case .session: return true
-        case .space: return row.targetKind != "surface"
+        case .space: return !row.isSurface
         default: return false
         }
     }

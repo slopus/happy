@@ -351,7 +351,7 @@ final class PhoneDrawer: NSObject {
         case _ where row.targetKind == "bot":
             show(home, rowId: Drawer.homeId)
             agentHome?.open(row)
-        case _ where row.targetKind == "surface":
+        case _ where row.isSurface:
             open(surface: row)
         default:
             guard let screen = agentHome?.place(row) else { return }

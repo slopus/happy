@@ -486,7 +486,7 @@ public final class AppCoordinator {
             return top.openMessage(message, rows: session.snapshot.allRows, session: session)
         }
         // A vault's file or folder, from its shared link.
-        if case .file(let file) = link.target, case .surface(let vault) = file.target, let top = shell.topViewController {
+        if case .file(let file) = link.target, let vault = file.target.vaultId, let top = shell.topViewController {
             return VaultLinks.open(surfaceId: vault, path: file.path, session: session, from: top)
         }
         guard case .reference(let reference) = link.target, let navigation = shell.topViewController?.navigationController else { return }
@@ -504,9 +504,9 @@ public final class AppCoordinator {
             navigation.pushViewController(ChannelViewController(session: session, channelId: reference.id), animated: true)
         case .folder:
             FolderLinks.open(reference.id, session: session, shell: shell)
-        case .surface:
+        case .surface, .vault:
             // A vault, a channel or a DM, or what a Surface kept as an artifact.
-            shell.topViewController?.openReference(.init(kind: "surface", id: reference.id), references: session.snapshot.references,
+            shell.topViewController?.openReference(.init(kind: reference.kind.rawValue, id: reference.id), references: session.snapshot.references,
                                                     rows: session.snapshot.allRows, session: session)
         case .user:
             guard UserProfileViewController.offered(session) else { break }
