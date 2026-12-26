@@ -149,6 +149,22 @@ class SidebarLayoutTest {
         assertEquals("agent-entry-ag-a1", blocks.blocks["agent:ag-a1"]!!.single().key)
     }
 
+    @Test fun theServersProjectsSectionStandsWhereNavProjectsIsPlaced() {
+        val rows = feed().rows + listOf(
+            AgentFeedRow.Section(AgentFeedSection.ServerProjects),
+            AgentFeedRow.ServerProject("p1", "One"),
+            AgentFeedRow.ServerProject("p2", "Two"),
+        )
+        val blocks = HomeLayoutBlocks.of(feed().copy(rows = rows))
+        assertEquals(listOf("server-project-p1", "server-project-p2"), blocks.blocks["nav:projects"]!!.map { it.key })
+        assertTrue(blocks.projects.none { it is AgentFeedRow.ServerProject })
+        val keys = homeLayoutItems(homeLayoutSections(space(recents = listOf("nav:projects", "task:1")), blocks), blocks).map { it.key }
+        val at = keys.indexOf("section-server-projects")
+        assertEquals(listOf("section-server-projects", "server-project-p1", "server-project-p2", "layout-nav:projects-after", "agent-ag-1"), keys.subList(at, at + 5))
+        // Nowhere placed, nowhere drawn.
+        assertTrue("section-server-projects" !in homeLayoutItems(homeLayoutSections(space(), blocks), blocks).map { it.key })
+    }
+
     @Test fun aWidgetGoneGivesItsItemsToTheTopOfTheRecents() {
         val gone = layout(space()).apply(SidebarOp.RemoveWidget("s1", "w1"))
         assertTrue(gone.spaces[0].widgets.isEmpty())

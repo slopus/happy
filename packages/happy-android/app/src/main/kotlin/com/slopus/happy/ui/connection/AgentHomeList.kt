@@ -766,7 +766,7 @@ internal fun AgentHomeCardRow(
                                 HoldAction(up, Ionicon.ArrowUp, enabled = !item.first) { projects.move(row.id, -1) },
                                 HoldAction(down, Ionicon.ArrowDown, enabled = !item.last) { projects.move(row.id, 1) },
                                 HoldAction(editWords, Ionicon.CreateOutline) { projects.edit(row.id) }.takeIf { projects.editable(row.id) },
-                            )
+                            ) + (if (layout != null && !row.tab) layout.holdActions(row.key) else emptyList())
                         },
                     ) { moving = false }
                 }

@@ -4715,10 +4715,14 @@ out. It is the one place; never add a per-tap or per-screen open call.
 - **Only what the server places** (Steve, "Close this gaps"): the new sidebar
   draws nothing outside the layout; Inbox, Plugins and Spaces stand where the
   server places `nav:inbox`, `nav:plugins` and `nav:spaces` (it places them by
-  default). Only bots, tasks and channels the server keeps in the recents on
-  its own show before their placement arrives, and the Projects section
-  stays under the recents (Steve's choice). The drawer and the old sidebar
-  are unchanged.
+  default, with every joined Surface as `surface:<id>`). Only bots, tasks and
+  channels the server keeps in the recents on its own show before their
+  placement arrives. A server's Projects section is the entry `nav:projects`
+  (flag `projects`): its title and its projects in the person's order (Move
+  up / Move down), drawn where placed as a card of its own, never as a tile;
+  the first project's hold also offers the layout's actions for the section.
+  Happy Agent's projects stay under the recents. The drawer and the old
+  sidebar are unchanged.
 - **Pages within pages** are visited as their page: a pipeline, run or node
   `nav:pipelines`, a plugin's pages `nav:plugins`, a handbook page
   `nav:handbook`, a memory entity `nav:memory`, a vault's or document's or
@@ -4756,8 +4760,8 @@ reuses those names.
     the list holds it (an agent made it a moment ago) reads the list again
     (`ServerProjectsStore.want`).
   - **Projects section.** `AgentFeedSection.ServerProjects` ("Projects", no
-    +) after Recent on the old home, and under the recents in the new
-    sidebar, as Happy Agent's projects stand: every project in the person's
+    +) after Recent on the old home, and in the new sidebar wherever the
+    server places `nav:projects`: every project in the person's
     order (`ServerProjectsStore.ordered`), kept on the phone with the list
     (no server API): projects it doesn't name yet first, newest first, gone
     ones dropped. A row's hold is Move up / Move down
