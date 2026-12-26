@@ -86,7 +86,7 @@ public final class LegacyHomeViewController: UIViewController, ComposeHosting {
         applyGround()
         registerForTraitChanges([SidebarColumnTrait.self]) { (self: Self, _) in
             self.applyGround()
-            self.updateNavigation(animated: false)
+            self.updateDrawer()
         }
         bottomBar.isHidden = true
         view.addSubview(bottomBar)
@@ -182,11 +182,8 @@ public final class LegacyHomeViewController: UIViewController, ComposeHosting {
         super.viewWillAppear(animated)
         prepareArchivesIfNeeded()
         // The server may have changed on a screen pushed from here.
-        updateNavigation(animated: animated)
+        updateDrawer(animated: animated)
         HomeToolbar.show(for: self, animated: animated)
-        if usesDrawer, let navigation = navigationController, navigation.viewControllers.first === self {
-            PhoneDrawer.attach(home: self, context: context, id: session.keys.anonID, to: navigation)
-        }
     }
 
     public override func viewDidAppear(_ animated: Bool) {
@@ -456,7 +453,20 @@ public final class LegacyHomeViewController: UIViewController, ComposeHosting {
 
     /// An iPhone's: settings is the drawer's. The iPad keeps its sidebar,
     /// and settings in the bar where it shows none.
-    private var usesDrawer: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+    private var usesDrawer: Bool {
+        UIDevice.current.userInterfaceIdiom == .phone && !(navigationController ?? self).traitCollection.isSidebarColumn
+    }
+
+    func updateDrawer(animated: Bool = false) {
+        guard isViewLoaded else { return }
+        updateNavigation(animated: animated)
+        guard let navigation = navigationController, navigation.viewControllers.first === self else { return }
+        if usesDrawer {
+            PhoneDrawer.attach(home: self, context: context, id: session.keys.anonID, to: navigation)
+        } else if PhoneDrawer.of(navigation)?.home === self {
+            _ = PhoneDrawer.release(navigation)
+        }
+    }
     private lazy var callItem = HeaderBar.callItem { [weak self] in self?.startCall() }
 
     /// A call has something to talk about once a computer is linked.
