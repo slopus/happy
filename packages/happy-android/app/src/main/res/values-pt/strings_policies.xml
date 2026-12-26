@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_policies.xml in pt: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="policies_title">Políticas</string>
+    <string name="policies_policy">Política</string>
+    <string name="policies_empty">Ainda não há políticas.</string>
+    <string name="policies_unsupported">Este servidor não tem políticas.</string>
+    <string name="policies_gone">Esta política não existe mais.</string>
+    <string name="policies_failed">Não foi possível carregar as políticas.</string>
+    <string name="policies_forbidden">Você não tem permissão para ver as políticas.</string>
+    <string name="policies_ignored">Ignoradas</string>
+    <string name="policies_ignored_about">O servidor não consegue ler estas políticas, então elas não decidem nada.</string>
+    <string name="policies_no_description">Sem descrição</string>
+    <string name="policies_category">Categoria</string>
+    <string name="policies_state">Estado</string>
+    <string name="policies_state_on">Ativada</string>
+    <string name="policies_state_ignored">Ignorada</string>
+    <string name="policies_off">Desativada</string>
+    <string name="policies_deny">Negar</string>
+    <string name="policies_reason">Por que é ignorada</string>
+    <string name="policies_changed">Última alteração</string>
+    <string name="policies_by_agent">%1$s, por meio de um agente</string>
+    <string name="policies_by_an_agent">Um agente</string>
+    <string name="policies_by_server">O servidor</string>
+    <string name="policies_show_json">Mostrar JSON</string>
+    <string name="policies_hide_json">Ocultar JSON</string>
+    <string name="policies_none_plugin">Nenhuma política se aplica a este plugin.</string>
+    <string name="policies_plugin_gone">Este plugin não está disponível para você.</string>
+    <string name="policies_check_tool">Verificar uma ferramenta</string>
+    <string name="policies_search_tools">Pesquisar ferramentas</string>
+    <string name="policies_no_tools">Nenhuma ferramenta corresponde a “%1$s”.</string>
+    <string name="policies_tool_gone">Esta ferramenta não está disponível para você.</string>
+    <string name="policies_applying">Políticas que se aplicam</string>
+    <string name="policies_none_tool">Nenhuma política se aplica a esta ferramenta.</string>
+    <string name="policies_allowed">Permitido</string>
+    <string name="policies_denied">Negado</string>
+    <string name="policies_on_use">Decidido no uso</string>
+    <string name="policies_on_use_about">Uma política verifica cada chamada quando ela é feita.</string>
+    <string name="policies_code_decides">Verifica cada chamada</string>
+    <string name="policies_not_you">Não se aplica aos seus agentes</string>
+    <string name="policies_class_read">Leitura</string>
+    <string name="policies_class_write">Escrita</string>
+    <string name="policies_class_destructive">Destrutiva</string>
+</resources>

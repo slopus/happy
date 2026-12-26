@@ -24,7 +24,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 
 /**
- * What the Handbook and Memory pages read through, for one connection: its
+ * What the Handbook, Memory and policy pages read through, for one connection: its
  * routes ([get]), its events, what the phone kept of them for offline use,
  * the team's people and pictures for faces, and [onNotInstalled], told when
  * a route says the person's feature plugin is gone. A debug fixture passes

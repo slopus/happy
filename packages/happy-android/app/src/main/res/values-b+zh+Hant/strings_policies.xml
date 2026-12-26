@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_policies.xml in b+zh+Hant: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="policies_title">政策</string>
+    <string name="policies_policy">政策</string>
+    <string name="policies_empty">還沒有政策。</string>
+    <string name="policies_unsupported">此伺服器沒有政策。</string>
+    <string name="policies_gone">此政策已不存在。</string>
+    <string name="policies_failed">無法載入政策。</string>
+    <string name="policies_forbidden">你沒有檢視政策的權限。</string>
+    <string name="policies_ignored">已忽略</string>
+    <string name="policies_ignored_about">伺服器無法讀取這些政策，因此它們不起作用。</string>
+    <string name="policies_no_description">沒有說明</string>
+    <string name="policies_category">類別</string>
+    <string name="policies_state">狀態</string>
+    <string name="policies_state_on">開</string>
+    <string name="policies_state_ignored">已忽略</string>
+    <string name="policies_off">關</string>
+    <string name="policies_deny">拒絕</string>
+    <string name="policies_reason">忽略原因</string>
+    <string name="policies_changed">上次變更</string>
+    <string name="policies_by_agent">%1$s（透過代理程式）</string>
+    <string name="policies_by_an_agent">代理程式</string>
+    <string name="policies_by_server">伺服器</string>
+    <string name="policies_show_json">顯示 JSON</string>
+    <string name="policies_hide_json">隱藏 JSON</string>
+    <string name="policies_none_plugin">沒有適用於此外掛程式的政策。</string>
+    <string name="policies_plugin_gone">你無法使用此外掛程式。</string>
+    <string name="policies_check_tool">檢查工具</string>
+    <string name="policies_search_tools">搜尋工具</string>
+    <string name="policies_no_tools">沒有符合「%1$s」的工具。</string>
+    <string name="policies_tool_gone">你無法使用此工具。</string>
+    <string name="policies_applying">適用的政策</string>
+    <string name="policies_none_tool">沒有適用於此工具的政策。</string>
+    <string name="policies_allowed">允許</string>
+    <string name="policies_denied">拒絕</string>
+    <string name="policies_on_use">使用時決定</string>
+    <string name="policies_on_use_about">每次呼叫時由政策檢查。</string>
+    <string name="policies_code_decides">檢查每次呼叫</string>
+    <string name="policies_not_you">不涉及你的代理程式</string>
+    <string name="policies_class_read">讀取</string>
+    <string name="policies_class_write">寫入</string>
+    <string name="policies_class_destructive">破壞性</string>
+</resources>

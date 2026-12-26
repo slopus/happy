@@ -80,6 +80,9 @@ import com.slopus.happy.ui.connection.RowTile
 import com.slopus.happy.ui.connection.TileMark
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
+import com.slopus.happy.ui.policies.PolicyTags
+import com.slopus.happy.ui.settings.SettingsTile
+import com.slopus.happy.ui.settings.SettingsTiles
 import com.slopus.happy.ui.theme.HappyTheme
 
 object PluginsTags {
@@ -223,7 +226,7 @@ private fun Store(snapshot: PluginsSnapshot, onOpen: (String) -> Unit, onAction:
     ItemList(modifier = Modifier.testTag(PluginsTags.LIST), ground = colors.surface) {
         val layout = LocalWindowLayout.current
         Column(Modifier.fillMaxWidth().contentMaxWidth(layout)) {
-            SearchPill(query, { query = it })
+            SearchPill(query, { query = it }, stringResource(R.string.plugins_search), PluginsTags.SEARCH, PluginsTags.SEARCH_FIELD)
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = StoreSpec.margin).padding(top = StoreSpec.chipsTop),
                 horizontalArrangement = Arrangement.spacedBy(StoreSpec.chipGap),
@@ -353,16 +356,16 @@ private fun OrphanRow(installation: PluginInstallation, onOpen: (String) -> Unit
     ) {}
 }
 
-/** The listing's search: a 48 pill on the raised grey, the glyph 16 in, the words 12 after it. */
+/** The listing's search, and a tool's on the policies pages: a 48 pill on the raised grey, the glyph 16 in, the words 12 after it. */
 @Composable
-private fun SearchPill(query: String, onQuery: (String) -> Unit) {
+internal fun SearchPill(query: String, onQuery: (String) -> Unit, placeholder: String, tag: String, fieldTag: String) {
     val colors = HappyTheme.colors
     Row(
         Modifier
             .padding(horizontal = StoreSpec.margin)
             .padding(top = StoreSpec.searchTop)
             .fillMaxWidth()
-            .testTag(PluginsTags.SEARCH)
+            .testTag(tag)
             .heightIn(min = StoreSpec.searchHeight)
             .clip(RoundedCornerShape(50))
             .background(colors.surfaceHighest)
@@ -372,7 +375,7 @@ private fun SearchPill(query: String, onQuery: (String) -> Unit) {
         Icon(Ionicon.SearchOutline, StoreSpec.searchGlyph, colors.textSecondary)
         Spacer(Modifier.width(12.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (query.isEmpty()) Text(stringResource(R.string.plugins_search), style = StoreSpec.search, color = colors.textSecondary, maxLines = 1)
+            if (query.isEmpty()) Text(placeholder, style = StoreSpec.search, color = colors.textSecondary, maxLines = 1)
             BasicTextField(
                 query,
                 onQuery,
@@ -380,7 +383,7 @@ private fun SearchPill(query: String, onQuery: (String) -> Unit) {
                 textStyle = StoreSpec.search.copy(color = colors.text),
                 cursorBrush = SolidColor(colors.text),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                modifier = Modifier.fillMaxWidth().testTag(PluginsTags.SEARCH_FIELD),
+                modifier = Modifier.fillMaxWidth().testTag(fieldTag),
             )
         }
         if (query.isNotEmpty()) {
@@ -462,7 +465,8 @@ private fun FeaturedCard(plugin: Plugin, snapshot: PluginsSnapshot, onOpen: (Str
  * kind, setup, maker, then the plugin's own, scrolling sideways); the one
  * full-width 48 button (Install, Configure or Open; Install another once
  * there are several) with its note; its installations, the team's then
- * people's own ([Installations]); the phone previews in one row 296 high;
+ * people's own ([Installations]), and the policies on each the reader may
+ * see ([PoliciesItem]); the phone previews in one row 296 high;
  * what agents can do, each group opening onto its actions; About;
  * Information. A plugin without a store page wears its description and
  * tools instead.
@@ -482,6 +486,8 @@ fun PluginScreen(
     /** The team's people, for the names and faces of those with one of their own. */
     people: Map<String, TeamUser> = emptyMap(),
     onInstallation: (PluginInstallation) -> Unit = {},
+    /** Opens the policies on one installation; null where the server has none. */
+    onPolicies: ((PluginInstallation) -> Unit)? = null,
 ) {
     val snapshot = (state as? PluginsState.Loaded)?.snapshot
     val plugin = snapshot?.plugin(pluginKey)
@@ -508,7 +514,7 @@ fun PluginScreen(
                     }
                 }
                 else -> Column(Modifier.fillMaxWidth().contentMaxWidth(LocalWindowLayout.current)) {
-                    PluginPage(plugin, snapshot, installations, acts, onInstall, onConfigure, onOpen, onUninstall, onLink, people, onInstallation)
+                    PluginPage(plugin, snapshot, installations, acts, onInstall, onConfigure, onOpen, onUninstall, onLink, people, onInstallation, onPolicies)
                 }
             }
         }
@@ -528,6 +534,7 @@ private fun PluginPage(
     onLink: (String) -> Unit,
     people: Map<String, TeamUser>,
     onInstallation: (PluginInstallation) -> Unit,
+    onPolicies: ((PluginInstallation) -> Unit)?,
 ) {
     val store = plugin.store
     val install = snapshot.installOf(plugin)
@@ -556,6 +563,10 @@ private fun PluginPage(
             }
         }
         Card { Installations(plugin, snapshot, people, onInstallation) }
+    }
+    if (onPolicies != null && installations.isNotEmpty() && !plugin.feature) {
+        Spacer(Modifier.height(StoreSpec.sectionGap))
+        Card { installations.forEach { PoliciesItem(it, named = installations.size > 1, onPolicies) } }
     }
     val previews = store?.previews.orEmpty().filter { it.phone }
     if (previews.isNotEmpty()) {
@@ -596,6 +607,18 @@ private fun PluginPage(
     }
     Information(plugin, installations)
     Spacer(Modifier.height(24.dp))
+}
+
+/** The way to the policies on [installation]; it says which one where there are several ([named]). */
+@Composable
+internal fun PoliciesItem(installation: PluginInstallation, named: Boolean, onOpen: (PluginInstallation) -> Unit) {
+    Item(
+        title = stringResource(R.string.policies_title),
+        subtitle = if (named) installationTitle(installation) else null,
+        icon = { SettingsTile(Ionicon.ShieldOutline, SettingsTiles.blue) },
+        onClick = { onOpen(installation) },
+        modifier = Modifier.testTag(PolicyTags.entry(installation.id)),
+    )
 }
 
 /** The page's head: the 80 squircle, 16, then the name, the tagline and the maker in the link colour. */

@@ -35,12 +35,14 @@ import com.slopus.happy.plugins.ClusterPlugins
 import com.slopus.happy.plugins.InstallationStatus
 import com.slopus.happy.plugins.PluginAuthMethod
 import com.slopus.happy.plugins.PluginConnection
+import com.slopus.happy.plugins.PluginInstallation
 import com.slopus.happy.plugins.PluginsSource
 import com.slopus.happy.plugins.PluginsState
 import com.slopus.happy.ui.browser.openCustomTab
 import com.slopus.happy.ui.components.HappyAlert
 import com.slopus.happy.ui.connection.LocalAgentPictures
 import com.slopus.happy.ui.page
+import com.slopus.happy.ui.policies.PluginPoliciesRoute
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.genui.GenUiPluginSubmissions
 import kotlinx.coroutines.CancellationException
@@ -103,7 +105,7 @@ fun NavGraphBuilder.pluginRoutes(nav: NavHostController, plugins: @Composable (c
     }
     page<PluginInstallationRoute> { entry ->
         val route = entry.toRoute<PluginInstallationRoute>()
-        InstallationPage(plugins(route.connectionId), nav, route.installationId)
+        InstallationPage(plugins(route.connectionId), nav, route.connectionId, route.installationId)
     }
     page<PluginSetupRoute> { entry ->
         val route = entry.toRoute<PluginSetupRoute>()
@@ -122,6 +124,8 @@ class PagePlugins(
     /** The team's people, for the names and faces of those with an installation of their own. */
     val people: StateFlow<Map<String, TeamUser>> = MutableStateFlow(emptyMap()),
     val noteFeature: (id: String, available: Boolean) -> Unit = { _, _ -> },
+    /** Whether the server has policies on them: a Happy Cloud one. */
+    val policies: Boolean = false,
 )
 
 /** One page's view of the connection's plugins, for as long as the page is on the stack. */
@@ -135,7 +139,11 @@ internal class PluginsHolder(session: AgentSession?) : ViewModel() {
 private fun rememberPlugins(graph: AppGraph, connectionId: String): PagePlugins {
     val session = remember(connectionId) { graph.agentSessions.session(connectionId) }
     val holder = viewModel { PluginsHolder(session) }
-    return PagePlugins(holder.source, session?.pictures, session?.people ?: remember { MutableStateFlow(emptyMap()) }) { id, available -> session?.features?.note(id, available) }
+    return PagePlugins(
+        holder.source, session?.pictures, session?.people ?: remember { MutableStateFlow(emptyMap()) },
+        noteFeature = { id, available -> session?.features?.note(id, available) },
+        policies = session?.client?.cloud == true,
+    )
 }
 
 /**
@@ -150,6 +158,11 @@ internal class PluginSubmitWatch(state: StateFlow<PluginsState>, submit: String)
             state.collect { (it as? PluginsState.Loaded)?.let { loaded -> GenUiPluginSubmissions.seen(submit, loaded.snapshot) } }
         }
     }
+}
+
+private fun NavHostController.openPolicies(connectionId: String, installation: PluginInstallation) {
+    Analytics.open(Screen.SettingsPolicies)
+    navigate(PluginPoliciesRoute(connectionId, installation.id, installationTitle(installation)))
 }
 
 /** Back from a sign-in in the browser, the server has finished it. */
@@ -267,6 +280,7 @@ private fun PluginPage(plugins: PagePlugins, nav: NavHostController, connectionI
             onLink = { openCustomTab(context, it, dark) },
             people = people,
             onInstallation = { Analytics.open(Screen.PluginInstallation); nav.navigate(PluginInstallationRoute(connectionId, it.id)) },
+            onPolicies = if (plugins.policies) ({ nav.openPolicies(connectionId, it) }) else null,
         )
     }
     asking?.let { plugin -> HappyAlert(whoseAlert(plugin) { add(plugin, it) }, onDismiss = { asking = null }) }
@@ -381,7 +395,7 @@ private suspend fun playVideo(context: android.content.Context, pictures: AgentP
 }
 
 @Composable
-private fun InstallationPage(plugins: PagePlugins, nav: NavHostController, installationId: String) {
+private fun InstallationPage(plugins: PagePlugins, nav: NavHostController, connectionId: String, installationId: String) {
     val source = plugins.source ?: return
     RefreshOnResume(source)
     val state by source.state.collectAsStateWithLifecycle()
@@ -439,6 +453,7 @@ private fun InstallationPage(plugins: PagePlugins, nav: NavHostController, insta
             onBack = { nav.popBackStack() },
             next = next,
             onCopyLink = { _, method -> scope.launch { copySignInLink(context, source, acts, installationId, method) } },
+            onPolicies = if (plugins.policies) ({ nav.openPolicies(connectionId, it) }) else null,
         )
     }
 }

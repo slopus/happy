@@ -76,6 +76,10 @@ import com.slopus.happy.ui.plugins.PluginInstallationRoute
 import com.slopus.happy.ui.plugins.PluginRoute
 import com.slopus.happy.ui.plugins.PluginSetupRoute
 import com.slopus.happy.ui.plugins.PluginsRoute
+import com.slopus.happy.ui.policies.PluginPoliciesRoute
+import com.slopus.happy.ui.policies.PoliciesRoute
+import com.slopus.happy.ui.policies.PolicyRoute
+import com.slopus.happy.ui.policies.ToolPoliciesRoute
 import com.slopus.happy.ui.settings.AccountRoute
 import com.slopus.happy.ui.settings.AgentsRoute
 import com.slopus.happy.ui.settings.AppearanceRoute
@@ -236,6 +240,8 @@ internal object ScreenViews {
             destination.hasRoute<CloudPushSettingsRoute>() -> Screen.SettingsNotifications
             destination.hasRoute<CloudInstructionsRoute>() -> Screen.SettingsInstructions
             destination.hasRoute<CloudSecretsRoute>() -> Screen.SettingsSecrets
+            destination.hasRoute<PoliciesRoute>() || destination.hasRoute<PolicyRoute>() ||
+                destination.hasRoute<PluginPoliciesRoute>() || destination.hasRoute<ToolPoliciesRoute>() -> Screen.SettingsPolicies
             destination.hasRoute<SystemMonitorRoute>() -> Screen.SettingsSystemMonitor
             destination.hasRoute<PolicyDocumentRoute>() ->
                 if (entry.toRoute<PolicyDocumentRoute>().document == com.slopus.happy.agent.PolicyDocument.Instructions.id) Screen.SettingsInstructions

@@ -95,6 +95,7 @@ import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.ui.pipelines.pipelineRoutes
 import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.ui.plugins.pluginRoutes
+import com.slopus.happy.ui.policies.policyRoutes
 import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.ui.surfaces.surfaceRoutes
 import com.slopus.happy.ui.knowledge.knowledgeRoutes
@@ -140,6 +141,7 @@ fun NavGraphBuilder.agentConnectionRoutes(graph: AppGraph, nav: NavHostControlle
     artifactRoutes(graph, nav)
     spaceRoutes(graph, nav)
     pluginRoutes(graph, nav)
+    policyRoutes(graph, nav)
     pipelineRoutes(graph, nav)
     automationRoutes(graph, nav)
     widgetRoutes(graph, nav)

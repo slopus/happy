@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_policies.xml in ca: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="policies_title">Polítiques</string>
+    <string name="policies_policy">Política</string>
+    <string name="policies_empty">Encara no hi ha polítiques.</string>
+    <string name="policies_unsupported">Aquest servidor no té polítiques.</string>
+    <string name="policies_gone">Aquesta política ja no hi és.</string>
+    <string name="policies_failed">No s’han pogut carregar les polítiques.</string>
+    <string name="policies_forbidden">No tens permís per veure les polítiques.</string>
+    <string name="policies_ignored">Ignorades</string>
+    <string name="policies_ignored_about">El servidor no les pot llegir, així que no decideixen res.</string>
+    <string name="policies_no_description">Sense descripció</string>
+    <string name="policies_category">Categoria</string>
+    <string name="policies_state">Estat</string>
+    <string name="policies_state_on">Activada</string>
+    <string name="policies_state_ignored">Ignorada</string>
+    <string name="policies_off">Desactivada</string>
+    <string name="policies_deny">Denega</string>
+    <string name="policies_reason">Per què s’ignora</string>
+    <string name="policies_changed">Darrer canvi</string>
+    <string name="policies_by_agent">%1$s, mitjançant un agent</string>
+    <string name="policies_by_an_agent">Un agent</string>
+    <string name="policies_by_server">El servidor</string>
+    <string name="policies_show_json">Mostra el JSON</string>
+    <string name="policies_hide_json">Amaga el JSON</string>
+    <string name="policies_none_plugin">Cap política s’aplica a aquest connector.</string>
+    <string name="policies_plugin_gone">Aquest connector no està disponible per a tu.</string>
+    <string name="policies_check_tool">Comprova una eina</string>
+    <string name="policies_search_tools">Cerca eines</string>
+    <string name="policies_no_tools">Cap eina coincideix amb «%1$s».</string>
+    <string name="policies_tool_gone">Aquesta eina no està disponible per a tu.</string>
+    <string name="policies_applying">Polítiques que s’apliquen</string>
+    <string name="policies_none_tool">Cap política s’aplica a aquesta eina.</string>
+    <string name="policies_allowed">Permès</string>
+    <string name="policies_denied">Denegat</string>
+    <string name="policies_on_use">Es decideix en usar-la</string>
+    <string name="policies_on_use_about">Una política comprova cada crida quan es fa.</string>
+    <string name="policies_code_decides">Comprova cada crida</string>
+    <string name="policies_not_you">No afecta els teus agents</string>
+    <string name="policies_class_read">Lectura</string>
+    <string name="policies_class_write">Escriptura</string>
+    <string name="policies_class_destructive">Destructiva</string>
+</resources>
