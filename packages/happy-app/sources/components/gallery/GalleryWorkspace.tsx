@@ -29,25 +29,49 @@ import { useIsTablet } from '@/utils/responsive';
 import { GalleryFrame } from './GalleryFrame';
 import {
     probeGalleryHealth,
+    probeGalleryNetworkStatus,
     validateGalleryUrl,
     type GalleryHealthProbeResult,
+    type GalleryNetworkStatus,
     type GalleryUrlValidationResult,
 } from './galleryUrl';
 
 type ConnectionPhase = 'unset' | 'probing' | 'connected' | 'offline' | 'forced';
 type ValidGalleryTarget = Extract<GalleryUrlValidationResult, { ok: true }>;
 type GalleryHealthSuccess = Extract<GalleryHealthProbeResult, { ok: true }>;
-type OfflineReason = 'unreachable' | 'http-error' | 'webview-error';
+type OfflineReason = 'unreachable' | 'http-error' | 'auth-required' | 'webview-error';
+type SetupChannelMode = 'cloudflare' | 'tailscale';
+
+interface GalleryLiveStatus {
+    renderMs: number | null;
+    source: 'cache' | 'network';
+    assetCount: number | null;
+    styleCount: number | null;
+    packCount: number | null;
+    cachedThumbs: number;
+    totalThumbs: number;
+    cachedBytes: number;
+    warming: boolean;
+    syncMs: number | null;
+    lastSyncAt: number | null;
+}
 
 interface SaveProbeFailure {
     url: string;
     isTailscaleHost: boolean;
-    reason: 'unreachable' | 'http-error';
+    reason: 'unreachable' | 'http-error' | 'auth-required';
 }
 
 const AUTO_RESUME_COOLDOWN_MS = 2_000;
 const TAILSCALE_ANDROID_URL = 'tailscale://navigate';
 const TAILSCALE_FALLBACK_URL = 'tailscale://';
+
+function formatByteSize(bytes: number): string {
+    if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+    if (bytes < 1024) return `${Math.round(bytes)} B`;
+    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 function validationErrorMessage(reason: 'empty' | 'invalid' | 'insecure'): string {
     if (reason === 'empty') return t('gallery.errorEmpty');
@@ -56,6 +80,12 @@ function validationErrorMessage(reason: 'empty' | 'invalid' | 'insecure'): strin
 }
 
 function probeFailureCopy(failure: SaveProbeFailure): { title: string; detail: string } {
+    if (failure.reason === 'auth-required') {
+        return {
+            title: t('gallery.probeFailAuthTitle'),
+            detail: t('gallery.probeFailAuthDetail'),
+        };
+    }
     if (failure.reason === 'http-error') {
         return {
             title: t('gallery.probeFailHttpTitle'),
@@ -390,11 +420,26 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
     const [reloadKey, setReloadKey] = React.useState(0);
 
     // Setup form state (shown when unset)
+    const [setupMode, setSetupMode] = React.useState<SetupChannelMode>('cloudflare');
+    const [setupModeHovered, setSetupModeHovered] = React.useState<SetupChannelMode | null>(null);
+    const [setupModeFocused, setSetupModeFocused] = React.useState<SetupChannelMode | null>(null);
     const [setupDraft, setSetupDraft] = React.useState('');
     const [setupError, setSetupError] = React.useState<string | null>(null);
     const [setupFocused, setSetupFocused] = React.useState(false);
     const [setupTesting, setSetupTesting] = React.useState(false);
     const [setupProbeFailure, setSetupProbeFailure] = React.useState<SaveProbeFailure | null>(null);
+
+    // Live cache telemetry (from gallery iframe postMessage) & on-demand network diagnostics
+    const [liveStatus, setLiveStatus] = React.useState<GalleryLiveStatus | null>(null);
+    const liveStatusRef = React.useRef<GalleryLiveStatus | null>(null);
+    const [offlineCacheGracePending, setOfflineCacheGracePending] = React.useState(false);
+    const offlineGraceTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+    const [diagPopoverOpen, setDiagPopoverOpen] = React.useState(false);
+    const [networkStatus, setNetworkStatus] = React.useState<GalleryNetworkStatus | null>(null);
+    const [diagFailed, setDiagFailed] = React.useState(false);
+    const [diagTesting, setDiagTesting] = React.useState(false);
+    const [statusPillHovered, setStatusPillHovered] = React.useState(false);
+    const [statusPillFocused, setStatusPillFocused] = React.useState(false);
 
     // URL edit popover state (preserves unsaved draft across incidental outside-click dismiss)
     const [popoverOpen, setPopoverOpen] = React.useState(false);
@@ -408,13 +453,18 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
 
     const configTriggerRef = React.useRef<any>(null);
     const offlineEditTriggerRef = React.useRef<any>(null);
+    const statusPillTriggerRef = React.useRef<any>(null);
     const lastTriggerRef = React.useRef<React.RefObject<any>>(configTriggerRef);
     const popoverRef = React.useRef<View>(null);
+    const diagPopoverRef = React.useRef<View>(null);
+    const iframeRef = React.useRef<any>(null);
     const iframeScrimRef = React.useRef<any>(null);
     const popoverInputRef = React.useRef<TextInput>(null);
 
     const probeNonceRef = React.useRef(0);
     const probeControllerRef = React.useRef<AbortController | null>(null);
+    const diagNonceRef = React.useRef(0);
+    const diagControllerRef = React.useRef<AbortController | null>(null);
     const activeTargetUrlRef = React.useRef<string | null>(activeTarget?.url ?? null);
     activeTargetUrlRef.current = activeTarget?.url ?? null;
 
@@ -425,8 +475,17 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
     const popoverProbeControllerRef = React.useRef<AbortController | null>(null);
     const popoverTestingRef = React.useRef(false);
     const verifiedSaveRef = React.useRef<{ url: string; healthInfo: GalleryHealthSuccess } | null>(null);
-    const savedBlindRef = React.useRef<{ url: string; reason: 'unreachable' | 'http-error' } | null>(null);
+    const savedBlindRef = React.useRef<{ url: string; reason: 'unreachable' | 'http-error' | 'auth-required' } | null>(null);
+    const lastProbedUrlRef = React.useRef<string | null>(null);
     const lastAutoProbeAtRef = React.useRef(0);
+
+    const clearOfflineCacheGrace = React.useCallback(() => {
+        if (offlineGraceTimerRef.current !== null) {
+            clearTimeout(offlineGraceTimerRef.current);
+            offlineGraceTimerRef.current = null;
+        }
+        setOfflineCacheGracePending(false);
+    }, []);
 
     const cancelMainProbe = React.useCallback(() => {
         probeNonceRef.current += 1;
@@ -452,7 +511,51 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
         if (clearFailure) setPopoverProbeFailure(null);
     }, []);
 
-    // Cancel any in-flight form verification probes on unmount
+    const cancelDiagProbe = React.useCallback(() => {
+        diagNonceRef.current += 1;
+        diagControllerRef.current?.abort();
+        diagControllerRef.current = null;
+        setDiagTesting(false);
+    }, []);
+
+    const sendGalleryCommand = React.useCallback((command: 'sync-now' | 'warm-cache' | 'clear-cache' | 'get-status') => {
+        if (Platform.OS !== 'web' || !activeTarget) return;
+        const win = iframeRef.current?.contentWindow;
+        if (win && typeof win.postMessage === 'function') {
+            try {
+                win.postMessage({ type: 'paws-gallery:command', command }, activeTarget.origin);
+            } catch {
+                // Ignore cross-origin frame timing errors.
+            }
+        }
+    }, [activeTarget]);
+
+    const runNetworkDiagnostics = React.useCallback((target: ValidGalleryTarget | null) => {
+        if (!target) return;
+        const nonce = ++diagNonceRef.current;
+        diagControllerRef.current?.abort();
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        diagControllerRef.current = controller;
+        setDiagFailed(false);
+        setDiagTesting(true);
+        void probeGalleryNetworkStatus(target, {
+            signal: controller?.signal,
+            isWeb: Platform.OS === 'web',
+        }).then((snapshot) => {
+            if (nonce !== diagNonceRef.current) return;
+            diagControllerRef.current = null;
+            setDiagTesting(false);
+            if (snapshot) {
+                setNetworkStatus(snapshot);
+                setDiagFailed(false);
+            } else {
+                setNetworkStatus(null);
+                setDiagFailed(true);
+            }
+        });
+    }, []);
+
+    // Cancel any in-flight form or diagnostic probes on unmount
     React.useEffect(() => {
         return () => {
             setupProbeNonceRef.current += 1;
@@ -463,8 +566,67 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
             popoverProbeControllerRef.current?.abort();
             popoverProbeControllerRef.current = null;
             popoverTestingRef.current = false;
+            diagNonceRef.current += 1;
+            diagControllerRef.current?.abort();
+            diagControllerRef.current = null;
+            if (offlineGraceTimerRef.current !== null) {
+                clearTimeout(offlineGraceTimerRef.current);
+                offlineGraceTimerRef.current = null;
+            }
         };
     }, []);
+
+    // Listen to strict-origin postMessage cache/render telemetry from embedded gallery iframe (Web)
+    React.useEffect(() => {
+        if (Platform.OS !== 'web' || !activeTarget || typeof window === 'undefined') {
+            return;
+        }
+        const onMessage = (event: MessageEvent) => {
+            if (event.origin !== activeTarget.origin) return;
+            const frameWin = iframeRef.current?.contentWindow;
+            if (!frameWin || event.source !== frameWin) return;
+            const data = event.data;
+            if (!data || typeof data !== 'object' || data.type !== 'paws-gallery:status') return;
+            if (data.authExpired === true) {
+                cancelMainProbe();
+                clearOfflineCacheGrace();
+                liveStatusRef.current = null;
+                setLiveStatus(null);
+                setLoadErrorMessage(null);
+                setOfflineReason('auth-required');
+                setPhase('offline');
+                return;
+            }
+            const nextStatus: GalleryLiveStatus = {
+                renderMs: typeof data.renderMs === 'number' && Number.isFinite(data.renderMs) ? data.renderMs : null,
+                source: data.source === 'cache' ? 'cache' : 'network',
+                assetCount: typeof data.assetCount === 'number' && Number.isFinite(data.assetCount) ? data.assetCount : null,
+                styleCount: typeof data.styleCount === 'number' && Number.isFinite(data.styleCount) ? data.styleCount : null,
+                packCount: typeof data.packCount === 'number' && Number.isFinite(data.packCount) ? data.packCount : null,
+                cachedThumbs: typeof data.cachedThumbs === 'number' && Number.isFinite(data.cachedThumbs) ? data.cachedThumbs : 0,
+                totalThumbs: typeof data.totalThumbs === 'number' && Number.isFinite(data.totalThumbs) ? data.totalThumbs : 0,
+                cachedBytes: typeof data.cachedBytes === 'number' && Number.isFinite(data.cachedBytes) ? data.cachedBytes : 0,
+                warming: Boolean(data.warming),
+                syncMs: typeof data.syncMs === 'number' && Number.isFinite(data.syncMs) ? data.syncMs : null,
+                lastSyncAt: typeof data.lastSyncAt === 'number' && Number.isFinite(data.lastSyncAt) ? data.lastSyncAt : null,
+            };
+            clearOfflineCacheGrace();
+            liveStatusRef.current = nextStatus;
+            setLiveStatus(nextStatus);
+        };
+        window.addEventListener('message', onMessage);
+        return () => window.removeEventListener('message', onMessage);
+    }, [activeTarget, cancelMainProbe, clearOfflineCacheGrace]);
+
+    // Reset live telemetry & diagnostics when target URL changes
+    React.useEffect(() => {
+        liveStatusRef.current = null;
+        setLiveStatus(null);
+        setNetworkStatus(null);
+        setDiagFailed(false);
+        clearOfflineCacheGrace();
+        cancelDiagProbe();
+    }, [activeTarget?.url, cancelDiagProbe, clearOfflineCacheGrace]);
 
     // Abort any stale setup form probe once a saved URL becomes active (via popover or cross-device sync)
     React.useEffect(() => {
@@ -472,6 +634,17 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
             cancelFormProbe('setup', true);
         }
     }, [activeTarget, cancelFormProbe]);
+
+    const closeDiagPopover = React.useCallback((options: { restoreFocus?: boolean } = {}) => {
+        cancelDiagProbe();
+        setDiagPopoverOpen(false);
+        if (options.restoreFocus && Platform.OS === 'web' && !hasHigherModalOpen(diagPopoverRef.current)) {
+            const trigger = statusPillTriggerRef.current as { focus?: () => void; isConnected?: boolean } | null;
+            if (trigger && trigger.isConnected !== false) {
+                trigger.focus?.();
+            }
+        }
+    }, [cancelDiagProbe]);
 
     const closePopover = React.useCallback((options: { restoreFocus?: boolean; resetDraft?: boolean } = {}) => {
         cancelFormProbe('popover', Boolean(options.resetDraft));
@@ -490,6 +663,8 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
     }, [activeTarget?.url, cancelFormProbe, savedGalleryUrl]);
 
     const openPopover = React.useCallback((source: 'topbar' | 'offline' = 'topbar') => {
+        cancelDiagProbe();
+        setDiagPopoverOpen(false);
         lastTriggerRef.current = source === 'offline' ? offlineEditTriggerRef : configTriggerRef;
         if (!popoverDraftDirtyRef.current) {
             setPopoverDraft(activeTarget?.url ?? savedGalleryUrl ?? '');
@@ -497,7 +672,7 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
         }
         setPopoverError(null);
         setPopoverOpen(true);
-    }, [activeTarget?.url, savedGalleryUrl]);
+    }, [activeTarget?.url, cancelDiagProbe, savedGalleryUrl]);
 
     const togglePopover = React.useCallback((source: 'topbar' | 'offline' = 'topbar') => {
         if (popoverOpen) {
@@ -507,6 +682,20 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
         }
     }, [popoverOpen, closePopover, openPopover]);
 
+    const toggleDiagPopover = React.useCallback(() => {
+        if (!activeTarget) return;
+        if (diagPopoverOpen) {
+            closeDiagPopover({ restoreFocus: false });
+            return;
+        }
+        if (popoverOpen) {
+            closePopover({ restoreFocus: false });
+        }
+        setDiagPopoverOpen(true);
+        sendGalleryCommand('get-status');
+        runNetworkDiagnostics(activeTarget);
+    }, [activeTarget, diagPopoverOpen, popoverOpen, closeDiagPopover, closePopover, sendGalleryCommand, runNetworkDiagnostics]);
+
     // Sync non-dirty draft when saved URL changes externally (e.g. synced from another device)
     React.useEffect(() => {
         if (!popoverDraftDirtyRef.current) {
@@ -514,15 +703,19 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
         }
     }, [activeTarget?.url, savedGalleryUrl]);
 
-    // Close popover and cancel in-flight form probes cleanly when route loses focus
+    // Close popovers and cancel in-flight form probes cleanly when route loses focus
     React.useEffect(() => {
         if (isFocused) return;
         cancelFormProbe('setup', false);
         cancelFormProbe('popover', false);
+        cancelDiagProbe();
         if (popoverOpen) {
             closePopover({ restoreFocus: false });
         }
-    }, [isFocused, popoverOpen, cancelFormProbe, closePopover]);
+        if (diagPopoverOpen) {
+            closeDiagPopover({ restoreFocus: false });
+        }
+    }, [isFocused, popoverOpen, diagPopoverOpen, cancelFormProbe, cancelDiagProbe, closePopover, closeDiagPopover]);
 
     // Auto-focus URL input when popover opens
     React.useEffect(() => {
@@ -533,42 +726,54 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
         return () => clearTimeout(handle);
     }, [popoverOpen, isFocused]);
 
-    // Web external-click dismissal for non-modal popover (parent document outside popover, triggers & iframe scrim)
+    const anyPopoverOpen = popoverOpen || diagPopoverOpen;
+
+    // Web external-click dismissal for non-modal popovers (parent document outside popovers, triggers & iframe scrim)
     useWebPopoverDismiss({
-        enabled: isFocused && popoverOpen,
+        enabled: isFocused && anyPopoverOpen,
         isInside: (target) => {
             const popoverNode = popoverRef.current as unknown as HTMLElement | null;
+            const diagNode = diagPopoverRef.current as unknown as HTMLElement | null;
             const triggerNode = configTriggerRef.current as unknown as HTMLElement | null;
             const offlineTriggerNode = offlineEditTriggerRef.current as unknown as HTMLElement | null;
+            const pillNode = statusPillTriggerRef.current as unknown as HTMLElement | null;
             const scrimNode = iframeScrimRef.current as unknown as HTMLElement | null;
             return Boolean(
                 popoverNode?.contains?.(target)
+                || diagNode?.contains?.(target)
                 || triggerNode?.contains?.(target)
                 || offlineTriggerNode?.contains?.(target)
+                || pillNode?.contains?.(target)
                 || scrimNode?.contains?.(target),
             );
         },
-        onDismiss: () => closePopover({ restoreFocus: false }),
+        onDismiss: () => {
+            if (popoverOpen) closePopover({ restoreFocus: false });
+            if (diagPopoverOpen) closeDiagPopover({ restoreFocus: false });
+        },
     });
 
     // Web Escape dismissal (respects IME composition and higher modals) + iframe focus-blur dismissal
     React.useEffect(() => {
-        if (Platform.OS !== 'web' || !isFocused || !popoverOpen || typeof window === 'undefined') {
+        if (Platform.OS !== 'web' || !isFocused || !anyPopoverOpen || typeof window === 'undefined') {
             return;
         }
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat) {
                 return;
             }
-            if (hasHigherModalOpen(popoverRef.current)) return;
+            const activeNode = popoverOpen ? popoverRef.current : diagPopoverRef.current;
+            if (hasHigherModalOpen(activeNode)) return;
             event.preventDefault();
             event.stopPropagation();
             event.stopImmediatePropagation?.();
-            closePopover({ restoreFocus: true });
+            if (popoverOpen) closePopover({ restoreFocus: true });
+            if (diagPopoverOpen) closeDiagPopover({ restoreFocus: true });
         };
         const onWindowBlur = () => {
             if (typeof document !== 'undefined' && document.activeElement?.tagName === 'IFRAME') {
-                closePopover({ restoreFocus: false });
+                if (popoverOpen) closePopover({ restoreFocus: false });
+                if (diagPopoverOpen) closeDiagPopover({ restoreFocus: false });
             }
         };
         window.addEventListener('keydown', onKeyDown, true);
@@ -577,17 +782,18 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
             window.removeEventListener('keydown', onKeyDown, true);
             window.removeEventListener('blur', onWindowBlur);
         };
-    }, [isFocused, popoverOpen, closePopover]);
+    }, [isFocused, anyPopoverOpen, popoverOpen, diagPopoverOpen, closePopover, closeDiagPopover]);
 
-    // Android hardware back closes open URL popover before leaving screen (only while focused)
+    // Android hardware back closes open popover before leaving screen (only while focused)
     React.useEffect(() => {
-        if (Platform.OS === 'web' || !isFocused || !popoverOpen) return;
+        if (Platform.OS === 'web' || !isFocused || !anyPopoverOpen) return;
         const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-            closePopover({ restoreFocus: false });
+            if (popoverOpen) closePopover({ restoreFocus: false });
+            if (diagPopoverOpen) closeDiagPopover({ restoreFocus: false });
             return true;
         });
         return () => subscription.remove();
-    }, [isFocused, popoverOpen, closePopover]);
+    }, [isFocused, anyPopoverOpen, popoverOpen, diagPopoverOpen, closePopover, closeDiagPopover]);
 
     // Probe /health whenever the configured URL or retry token changes
     React.useEffect(() => {
@@ -595,6 +801,8 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
         if (!activeTarget) {
             verifiedSaveRef.current = null;
             savedBlindRef.current = null;
+            lastProbedUrlRef.current = null;
+            clearOfflineCacheGrace();
             setPhase('unset');
             setHealthInfo(null);
             setOfflineReason(null);
@@ -608,6 +816,8 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
             const verifiedHealth = verifiedSaveRef.current.healthInfo;
             verifiedSaveRef.current = null;
             savedBlindRef.current = null;
+            lastProbedUrlRef.current = activeTarget.url;
+            clearOfflineCacheGrace();
             setHealthInfo(verifiedHealth);
             setOfflineReason(null);
             setLoadErrorMessage(null);
@@ -620,6 +830,8 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
         if (savedBlindRef.current && savedBlindRef.current.url === activeTarget.url) {
             const blindReason = savedBlindRef.current.reason;
             savedBlindRef.current = null;
+            lastProbedUrlRef.current = activeTarget.url;
+            clearOfflineCacheGrace();
             setHealthInfo(null);
             setOfflineReason(blindReason);
             setLoadErrorMessage(null);
@@ -629,11 +841,18 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
             return;
         }
 
+        const targetChanged = lastProbedUrlRef.current !== activeTarget.url;
+        lastProbedUrlRef.current = activeTarget.url;
         verifiedSaveRef.current = null;
         savedBlindRef.current = null;
+        clearOfflineCacheGrace();
         probeControllerRef.current?.abort();
         const controller = typeof AbortController === 'function' ? new AbortController() : null;
         probeControllerRef.current = controller;
+        if (targetChanged) {
+            setHealthInfo(null);
+        }
+        setOfflineReason(null);
         setPhase('probing');
         setLoadErrorMessage(null);
         setTailscaleLaunchNotice(null);
@@ -645,7 +864,9 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
             if (nonce !== probeNonceRef.current) return;
             probeControllerRef.current = null;
             setAutoResuming(false);
+            setLoadErrorMessage(null);
             if (result.ok) {
+                clearOfflineCacheGrace();
                 setHealthInfo(result);
                 setOfflineReason(null);
                 setTailscaleLaunchNotice(null);
@@ -654,6 +875,22 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
                 setHealthInfo(null);
                 setOfflineReason(result.reason);
                 setPhase('offline');
+                if (
+                    Platform.OS === 'web'
+                    && result.reason !== 'auth-required'
+                    && !liveStatusRef.current
+                ) {
+                    if (offlineGraceTimerRef.current !== null) {
+                        clearTimeout(offlineGraceTimerRef.current);
+                    }
+                    setOfflineCacheGracePending(true);
+                    offlineGraceTimerRef.current = setTimeout(() => {
+                        offlineGraceTimerRef.current = null;
+                        setOfflineCacheGracePending(false);
+                    }, 900);
+                } else {
+                    clearOfflineCacheGrace();
+                }
             }
         });
 
@@ -664,10 +901,10 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
                 probeControllerRef.current = null;
             }
         };
-    }, [activeTarget?.healthBaseUrl, activeTarget?.url, probeToken]);
+    }, [activeTarget?.healthBaseUrl, activeTarget?.url, clearOfflineCacheGrace, probeToken]);
 
-    // Foreground-resume auto-reconnect (zero background polling; only while offline, focused, and popover closed)
-    const canAutoResume = isFocused && phase === 'offline' && Boolean(activeTarget) && !popoverOpen;
+    // Foreground-resume auto-reconnect (zero background polling; only while offline, focused, and popovers closed)
+    const canAutoResume = isFocused && phase === 'offline' && Boolean(activeTarget) && !anyPopoverOpen;
 
     const triggerForegroundAutoProbe = React.useCallback(() => {
         const now = Date.now();
@@ -751,7 +988,7 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
         options: {
             source: 'setup' | 'popover';
             verifiedHealth?: GalleryHealthSuccess;
-            blindReason?: 'unreachable' | 'http-error';
+            blindReason?: 'unreachable' | 'http-error' | 'auth-required';
         },
     ) => {
         cancelFormProbe('setup', true);
@@ -782,23 +1019,28 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
         }
 
         if (sameUrl) {
+            clearOfflineCacheGrace();
+            liveStatusRef.current = null;
+            setLiveStatus(null);
             if (options.verifiedHealth) {
                 cancelMainProbe();
                 setHealthInfo(options.verifiedHealth);
                 setOfflineReason(null);
+                setLoadErrorMessage(null);
                 setPhase('connected');
                 setReloadKey((key) => key + 1);
             } else if (options.blindReason) {
                 cancelMainProbe();
                 setHealthInfo(null);
                 setOfflineReason(options.blindReason);
+                setLoadErrorMessage(null);
                 setPhase('offline');
             } else {
                 setProbeToken((token) => token + 1);
                 setReloadKey((key) => key + 1);
             }
         }
-    }, [cancelFormProbe, cancelMainProbe, closePopover, setSavedGalleryUrl]);
+    }, [cancelFormProbe, cancelMainProbe, clearOfflineCacheGrace, closePopover, setSavedGalleryUrl]);
 
     const handleTestAndSaveUrl = React.useCallback(async (rawInput: string, source: 'setup' | 'popover') => {
         const testingRef = source === 'setup' ? setupTestingRef : popoverTestingRef;
@@ -882,24 +1124,38 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
     const handleClearUrl = React.useCallback(() => {
         cancelFormProbe('setup', true);
         cancelFormProbe('popover', true);
+        cancelDiagProbe();
+        clearOfflineCacheGrace();
         verifiedSaveRef.current = null;
         savedBlindRef.current = null;
+        lastProbedUrlRef.current = null;
         popoverDraftDirtyRef.current = false;
+        liveStatusRef.current = null;
         setSavedGalleryUrl(null);
         setSetupDraft('');
         setPopoverDraft('');
         setSetupError(null);
         setHealthInfo(null);
+        setLiveStatus(null);
+        setNetworkStatus(null);
+        setDiagFailed(false);
         setOfflineReason(null);
         setLoadErrorMessage(null);
         setTailscaleLaunchNotice(null);
         setAutoResuming(false);
+        setDiagPopoverOpen(false);
         closePopover({ restoreFocus: false });
-    }, [cancelFormProbe, closePopover, setSavedGalleryUrl]);
+    }, [cancelDiagProbe, cancelFormProbe, clearOfflineCacheGrace, closePopover, setSavedGalleryUrl]);
 
     const handleReload = React.useCallback(() => {
         if (!activeTarget) return;
         closePopover({ restoreFocus: false });
+        cancelDiagProbe();
+        clearOfflineCacheGrace();
+        liveStatusRef.current = null;
+        setLiveStatus(null);
+        setDiagPopoverOpen(false);
+        setOfflineReason(null);
         setLoadErrorMessage(null);
         setTailscaleLaunchNotice(null);
         setAutoResuming(false);
@@ -910,24 +1166,37 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
         }
         setProbeToken((token) => token + 1);
         setReloadKey((key) => key + 1);
-    }, [activeTarget, closePopover, phase]);
+    }, [activeTarget, cancelDiagProbe, clearOfflineCacheGrace, closePopover, phase]);
 
     const handleForceEmbed = React.useCallback(() => {
         if (!activeTarget) return;
         cancelMainProbe();
+        clearOfflineCacheGrace();
+        liveStatusRef.current = null;
+        setLiveStatus(null);
+        setOfflineReason(null);
         setLoadErrorMessage(null);
         setTailscaleLaunchNotice(null);
         setAutoResuming(false);
         setPhase('forced');
         setReloadKey((key) => key + 1);
-    }, [activeTarget, cancelMainProbe]);
+    }, [activeTarget, cancelMainProbe, clearOfflineCacheGrace]);
 
-    const handleFrameError = React.useCallback(() => {
-        setLoadErrorMessage(t('gallery.webViewLoadError'));
-        setOfflineReason('webview-error');
+    const handleFrameError = React.useCallback((statusCode?: number) => {
+        cancelMainProbe();
+        clearOfflineCacheGrace();
+        liveStatusRef.current = null;
+        setLiveStatus(null);
         setAutoResuming(false);
+        if (statusCode === 401 || statusCode === 403) {
+            setLoadErrorMessage(null);
+            setOfflineReason('auth-required');
+        } else {
+            setLoadErrorMessage(t('gallery.webViewLoadError'));
+            setOfflineReason('webview-error');
+        }
         setPhase('offline');
-    }, []);
+    }, [cancelMainProbe, clearOfflineCacheGrace]);
 
     const handleOpenTailscaleApp = React.useCallback(async () => {
         setTailscaleLaunchNotice(null);
@@ -946,12 +1215,28 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
     }, []);
 
     // Derive status presentation strictly from semantic theme tokens
+    const effectiveAssetCount = liveStatus?.assetCount ?? healthInfo?.assetCount;
+    const hasOfflineCacheFallback = phase === 'offline'
+        && Boolean(liveStatus)
+        && offlineReason !== 'auth-required'
+        && offlineReason !== 'webview-error';
+
     const statusPresentation = React.useMemo(() => {
-        if (phase === 'connected') {
+        if (phase === 'connected' || (phase === 'probing' && liveStatus)) {
+            if (
+                liveStatus?.source === 'cache'
+                && typeof liveStatus.renderMs === 'number'
+                && typeof effectiveAssetCount === 'number'
+            ) {
+                return {
+                    color: theme.colors.status.connected,
+                    label: t('gallery.statusInstantCount', { ms: liveStatus.renderMs, count: effectiveAssetCount }),
+                };
+            }
             return {
                 color: theme.colors.status.connected,
-                label: typeof healthInfo?.assetCount === 'number'
-                    ? t('gallery.statusConnectedCount', { count: healthInfo.assetCount })
+                label: typeof effectiveAssetCount === 'number'
+                    ? t('gallery.statusConnectedCount', { count: effectiveAssetCount })
                     : t('gallery.statusConnected'),
             };
         }
@@ -974,6 +1259,18 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
             };
         }
         if (phase === 'offline') {
+            if (offlineReason === 'auth-required') {
+                return {
+                    color: theme.colors.textDestructive,
+                    label: t('gallery.statusAuthRequired'),
+                };
+            }
+            if (hasOfflineCacheFallback && typeof effectiveAssetCount === 'number') {
+                return {
+                    color: theme.colors.box.warning.text,
+                    label: t('gallery.statusOfflineCacheCount', { count: effectiveAssetCount }),
+                };
+            }
             return {
                 color: theme.colors.box.warning.text,
                 label: t('gallery.statusOffline'),
@@ -983,7 +1280,7 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
             color: theme.colors.status.disconnected,
             label: t('gallery.statusUnset'),
         };
-    }, [autoResuming, phase, healthInfo?.assetCount, setupTesting, theme]);
+    }, [autoResuming, effectiveAssetCount, hasOfflineCacheFallback, liveStatus, offlineReason, phase, setupTesting, theme]);
 
     const statusPillBg = multiplyColorOpacity(statusPresentation.color, theme.dark ? 0.16 : 0.12);
     const statusPillBorder = multiplyColorOpacity(statusPresentation.color, theme.dark ? 0.36 : 0.28);
@@ -1127,8 +1424,307 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
         </View>
     ) : null;
 
-    const isEmbeddedPhase = Boolean(activeTarget) && (phase === 'connected' || phase === 'forced');
-    const showTailscaleGuidance = Boolean(activeTarget?.isTailscaleHost) && offlineReason !== 'http-error';
+    const isAuthRequired = phase === 'offline' && offlineReason === 'auth-required';
+    const showTailscaleGuidance = Boolean(activeTarget?.isTailscaleHost) && offlineReason !== 'http-error' && !isAuthRequired;
+    const isEmbeddedPhase = Boolean(activeTarget) && (
+        phase === 'connected'
+        || phase === 'forced'
+        || phase === 'probing'
+        || hasOfflineCacheFallback
+        || offlineCacheGracePending
+    );
+
+    const relayPeers = React.useMemo(
+        () => (networkStatus?.tailscale.peers ?? []).filter((peer) => peer.online && peer.active && peer.connection === 'relay'),
+        [networkStatus],
+    );
+    const directPeers = React.useMemo(
+        () => (networkStatus?.tailscale.peers ?? []).filter((peer) => peer.online && peer.connection === 'direct'),
+        [networkStatus],
+    );
+    const cacheTotal = liveStatus?.totalThumbs || effectiveAssetCount || 0;
+    const cacheCount = liveStatus?.cachedThumbs ?? 0;
+    const cacheRatio = cacheTotal > 0 ? Math.min(1, Math.max(0, cacheCount / cacheTotal)) : 0;
+
+    const primaryChannel: 'cloudflare' | 'tailscale' | 'local' | 'public' = (() => {
+        if (networkStatus?.via === 'cloudflare') return 'cloudflare';
+        if (networkStatus?.via === 'tailscale') return 'tailscale';
+        if (networkStatus?.via === 'local') return 'local';
+        if (activeTarget?.isTailscaleHost) return 'tailscale';
+        if (activeTarget?.hasAccessKeyPath) return 'cloudflare';
+        return 'public';
+    })();
+
+    const diagHeaderBadge = (() => {
+        if (hasOfflineCacheFallback) return t('gallery.diagCacheOfflineBadge');
+        if (liveStatus?.source === 'cache') return t('gallery.diagCacheHitBadge');
+        if (liveStatus?.source === 'network') return t('gallery.diagCacheNetworkBadge');
+        if (Platform.OS !== 'web') return t('gallery.diagCacheWebViewBadge');
+        return t('gallery.diagCacheStandbyBadge');
+    })();
+
+    const primaryChannelLabel = primaryChannel === 'cloudflare'
+        ? t('gallery.diagCfLabel')
+        : primaryChannel === 'tailscale'
+            ? t('gallery.diagDirectLabel')
+            : primaryChannel === 'local'
+                ? t('gallery.diagLocalLabel')
+                : t('gallery.diagPublicLabel');
+
+    const primaryChannelAuthCopy = primaryChannel === 'cloudflare'
+        ? (networkStatus?.cloudflare.authMode === 'token-cookie' || activeTarget?.hasAccessKeyPath
+            ? t('gallery.diagCfNoLogin')
+            : t('gallery.diagCfNoAuth'))
+        : primaryChannel === 'tailscale'
+            ? t('gallery.diagDirectAuthNote')
+            : primaryChannel === 'local'
+                ? t('gallery.diagLocalAuthNote')
+                : t('gallery.diagCfNoAuth');
+
+    const primaryChannelRtt = networkStatus?.rttMs ?? healthInfo?.rttMs ?? null;
+
+    const diagPopoverOverlay = diagPopoverOpen && activeTarget ? (
+        <View
+            ref={diagPopoverRef}
+            {...(Platform.OS === 'web'
+                ? { role: 'dialog', 'aria-modal': false, 'aria-label': t('gallery.diagTitle') } as any
+                : { accessibilityViewIsModal: false })}
+            style={[
+                styles.diagPopover,
+                windowWidth < 480 && styles.popoverNarrow,
+                {
+                    top: topbarHeight + 6,
+                    maxHeight: popoverMaxHeight,
+                    backgroundColor: theme.colors.surface,
+                    borderColor: theme.colors.modal.border,
+                    shadowColor: theme.colors.shadow.color,
+                    shadowOpacity: Math.max(0.18, theme.colors.shadow.opacity),
+                },
+            ]}
+            testID="gallery-diag-popover"
+        >
+            <ScrollView
+                bounces={false}
+                contentContainerStyle={styles.popoverScrollContent}
+                keyboardShouldPersistTaps="handled"
+            >
+                <View style={styles.diagHeadRow}>
+                    <Text style={[styles.diagTitle, { color: theme.colors.text }]}>
+                        {t('gallery.diagTitle')}
+                    </Text>
+                    <View
+                        style={[
+                            styles.diagMiniPill,
+                            {
+                                backgroundColor: statusPillBg,
+                                borderColor: statusPillBorder,
+                            },
+                        ]}
+                    >
+                        <Text style={[styles.diagMiniPillText, { color: theme.colors.text }]}>
+                            {diagHeaderBadge}
+                        </Text>
+                    </View>
+                </View>
+
+                {isAuthRequired ? (
+                    <GalleryWarningBox
+                        detail={t('gallery.diagAuthAlertDetail')}
+                        testID="gallery-diag-auth-alert"
+                        title={t('gallery.diagAuthAlertTitle')}
+                    />
+                ) : hasOfflineCacheFallback ? (
+                    <GalleryWarningBox
+                        detail={t('gallery.diagOfflineCacheAlertDetail')}
+                        testID="gallery-diag-offline-cache-alert"
+                        title={t('gallery.diagOfflineCacheAlertTitle')}
+                    />
+                ) : relayPeers.length > 0 ? (
+                    <GalleryWarningBox
+                        detail={t('gallery.diagDerpAlertDetail')}
+                        testID="gallery-diag-derp-alert"
+                        title={t('gallery.diagDerpAlertTitle')}
+                    />
+                ) : null}
+
+                <View
+                    style={[
+                        styles.diagSection,
+                        {
+                            backgroundColor: theme.colors.input.background,
+                            borderColor: theme.colors.divider,
+                        },
+                    ]}
+                    testID="gallery-diag-cache-section"
+                >
+                    <View style={styles.diagSectionHeader}>
+                        <Text style={[styles.diagSectionTitle, { color: theme.colors.textSecondary }]}>
+                            {t('gallery.diagCacheTitle')}
+                        </Text>
+                        {typeof liveStatus?.renderMs === 'number' ? (
+                            <Text style={[styles.diagMetricValue, { color: theme.colors.text }]} testID="gallery-diag-render-ms">
+                                {`${liveStatus.renderMs} ms`}
+                            </Text>
+                        ) : null}
+                    </View>
+                    {Platform.OS === 'web' && liveStatus && cacheTotal > 0 ? (
+                        <>
+                            <View style={[styles.diagBarTrack, { backgroundColor: theme.colors.divider }]}>
+                                <View
+                                    style={[
+                                        styles.diagBarFill,
+                                        {
+                                            width: `${Math.round(cacheRatio * 100)}%`,
+                                            backgroundColor: theme.colors.status.connected,
+                                        },
+                                    ]}
+                                />
+                            </View>
+                            <Text style={[styles.diagDetailText, { color: theme.colors.textSecondary }]}>
+                                {liveStatus.warming
+                                    ? t('gallery.diagCacheWarming', { cached: cacheCount, total: cacheTotal })
+                                    : t('gallery.diagCacheSummary', {
+                                        cached: cacheCount,
+                                        total: cacheTotal,
+                                        size: formatByteSize(liveStatus.cachedBytes),
+                                    })}
+                            </Text>
+                        </>
+                    ) : networkStatus && networkStatus.cache.webpCount > 0 ? (
+                        <Text style={[styles.diagDetailText, { color: theme.colors.textSecondary }]}>
+                            {t('gallery.diagServerWebpReady', {
+                                ready: networkStatus.cache.webpCount,
+                                total: networkStatus.cache.assetCount || networkStatus.cache.webpCount,
+                                size: formatByteSize(networkStatus.cache.webpBytes),
+                            })}
+                        </Text>
+                    ) : (
+                        <Text style={[styles.diagDetailText, { color: theme.colors.textSecondary }]}>
+                            {t('gallery.diagCachePending')}
+                        </Text>
+                    )}
+                    {Platform.OS === 'web' && isEmbeddedPhase ? (
+                        <View style={styles.diagInlineActions}>
+                            <GalleryActionButton
+                                label={t('gallery.diagActionSync')}
+                                onPress={() => sendGalleryCommand('sync-now')}
+                                testID="gallery-diag-sync-button"
+                                variant="secondary"
+                            />
+                            <GalleryActionButton
+                                label={t('gallery.diagActionWarm')}
+                                onPress={() => sendGalleryCommand('warm-cache')}
+                                testID="gallery-diag-warm-button"
+                                variant="ghost"
+                            />
+                        </View>
+                    ) : null}
+                </View>
+
+                <View
+                    style={[
+                        styles.diagSection,
+                        {
+                            backgroundColor: theme.colors.input.background,
+                            borderColor: theme.colors.divider,
+                        },
+                    ]}
+                    testID="gallery-diag-channels-section"
+                >
+                    <Text style={[styles.diagSectionTitle, { color: theme.colors.textSecondary }]}>
+                        {t('gallery.diagChannelsTitle')}
+                    </Text>
+
+                    <View style={styles.diagChannelRow}>
+                        <View style={styles.diagChannelTextWrap}>
+                            <Text style={[styles.diagChannelName, { color: theme.colors.text }]}>
+                                {`${primaryChannelLabel} · ${activeTarget.safeDisplayUrl}`}
+                            </Text>
+                            <Text style={[styles.diagDetailText, { color: theme.colors.textSecondary }]}>
+                                {primaryChannelAuthCopy}
+                            </Text>
+                            {typeof primaryChannelRtt === 'number' ? (
+                                <Text style={[styles.diagDetailText, { color: theme.colors.textSecondary }]}>
+                                    {primaryChannel === 'cloudflare' && networkStatus?.cfColo
+                                        ? t('gallery.diagCfRtt', {
+                                            rtt: primaryChannelRtt,
+                                            colo: networkStatus.cfColo,
+                                        })
+                                        : primaryChannel === 'cloudflare'
+                                            ? t('gallery.diagCfRttNoColo', { rtt: primaryChannelRtt })
+                                            : t('gallery.diagDirectRtt', { rtt: primaryChannelRtt })}
+                                </Text>
+                            ) : null}
+                        </View>
+                    </View>
+
+                    <View style={[styles.diagChannelRow, styles.diagChannelDivider, { borderTopColor: theme.colors.divider }]}>
+                        <View style={styles.diagChannelTextWrap}>
+                            <Text style={[styles.diagChannelName, { color: theme.colors.text }]}>
+                                {t('gallery.diagTsLabel')}
+                            </Text>
+                            <Text style={[styles.diagDetailText, { color: theme.colors.textSecondary }]}>
+                                {diagTesting && !networkStatus
+                                    ? t('gallery.diagTsChecking')
+                                    : diagFailed && !networkStatus
+                                        ? t('gallery.diagProbeFailed')
+                                        : networkStatus?.tailscale.available
+                                            ? (networkStatus.tailscale.accountLabel
+                                                ? t('gallery.diagTsLoggedIn', { account: networkStatus.tailscale.accountLabel })
+                                                : t('gallery.diagTsRunning'))
+                                            : t('gallery.diagTsUnavailable')}
+                            </Text>
+                            {relayPeers.map((peer, idx) => (
+                                <Text
+                                    key={`relay-${peer.hostName}-${idx}`}
+                                    style={[styles.diagDetailText, { color: theme.colors.markdown.alerts.warning.title }]}
+                                >
+                                    {t('gallery.diagTsRelayPeer', { peer: peer.hostName, relay: peer.relay ?? 'derp' })}
+                                </Text>
+                            ))}
+                            {directPeers.slice(0, 2).map((peer, idx) => (
+                                <Text
+                                    key={`direct-${peer.hostName}-${idx}`}
+                                    style={[styles.diagDetailText, { color: theme.colors.markdown.alerts.tip.title }]}
+                                >
+                                    {t('gallery.diagTsDirectPeer', { peer: peer.hostName })}
+                                </Text>
+                            ))}
+                        </View>
+                    </View>
+
+                    {activeTarget.hasAccessKeyPath ? (
+                        <Text style={[styles.hintText, { color: theme.colors.textSecondary }]}>
+                            {t('gallery.diagTokenHiddenHint')}
+                        </Text>
+                    ) : null}
+                </View>
+
+                <View style={styles.popoverActions}>
+                    <View style={styles.popoverActionsLeft}>
+                        <GalleryActionButton
+                            icon="speedometer-outline"
+                            label={diagTesting ? t('gallery.diagActionTesting') : t('gallery.diagActionRetest')}
+                            loading={diagTesting}
+                            onPress={() => {
+                                runNetworkDiagnostics(activeTarget);
+                                setProbeToken((token) => token + 1);
+                            }}
+                            testID="gallery-diag-retest-button"
+                            variant="primary"
+                        />
+                        <GalleryActionButton
+                            icon="link-outline"
+                            label={t('gallery.diagActionConfig')}
+                            onPress={() => openPopover('topbar')}
+                            testID="gallery-diag-config-button"
+                            variant="secondary"
+                        />
+                    </View>
+                </View>
+            </ScrollView>
+        </View>
+    ) : null;
 
     return (
         <KeyboardAvoidingView
@@ -1161,13 +1757,40 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
                             {t('gallery.title')}
                         </Text>
                     ) : null}
-                    <View
-                        style={[
+                    <Pressable
+                        ref={statusPillTriggerRef}
+                        accessibilityLabel={statusPresentation.label}
+                        accessibilityRole="button"
+                        accessibilityState={activeTarget ? { expanded: diagPopoverOpen } : { disabled: true }}
+                        {...(Platform.OS === 'web' && activeTarget
+                            ? { 'aria-expanded': diagPopoverOpen, 'aria-haspopup': 'dialog' } as any
+                            : {})}
+                        disabled={!activeTarget}
+                        onBlur={() => setStatusPillFocused(false)}
+                        onFocus={(event: any) => {
+                            if (Platform.OS === 'web' && typeof event?.target?.matches === 'function') {
+                                setStatusPillFocused(event.target.matches(':focus-visible'));
+                            } else {
+                                setStatusPillFocused(true);
+                            }
+                        }}
+                        onHoverIn={Platform.OS === 'web' ? () => { if (activeTarget) setStatusPillHovered(true); } : undefined}
+                        onHoverOut={Platform.OS === 'web' ? () => setStatusPillHovered(false) : undefined}
+                        onPress={toggleDiagPopover}
+                        style={({ pressed }) => [
                             styles.statusPill,
                             {
-                                backgroundColor: statusPillBg,
-                                borderColor: statusPillBorder,
+                                backgroundColor: activeTarget && (pressed || statusPillHovered || diagPopoverOpen)
+                                    ? multiplyColorOpacity(statusPresentation.color, theme.dark ? 0.24 : 0.18)
+                                    : statusPillBg,
+                                borderColor: diagPopoverOpen ? theme.colors.accent : statusPillBorder,
                             },
+                            Platform.OS === 'web' && statusPillFocused ? {
+                                outlineWidth: 2,
+                                outlineStyle: 'solid' as const,
+                                outlineOffset: 2,
+                                outlineColor: theme.colors.textLink,
+                            } as any : null,
                         ]}
                         testID="gallery-status-pill"
                     >
@@ -1181,14 +1804,21 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
                         >
                             {statusPresentation.label}
                         </Text>
-                    </View>
+                        {activeTarget ? (
+                            <Ionicons
+                                name={diagPopoverOpen ? 'chevron-up' : 'chevron-down'}
+                                size={12}
+                                color={theme.colors.textSecondary}
+                            />
+                        ) : null}
+                    </Pressable>
                     {showUrlInTopbar && activeTarget ? (
                         <Text
                             numberOfLines={1}
                             style={[styles.topbarUrl, { color: theme.colors.textSecondary }]}
                             testID="gallery-topbar-url"
                         >
-                            {activeTarget.url}
+                            {activeTarget.safeDisplayUrl}
                         </Text>
                     ) : null}
                 </View>
@@ -1226,17 +1856,21 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
             </View>
 
             {/* Native-only full-root backdrop (covers both topbar blank space and content) */}
-            {Platform.OS !== 'web' && popoverOpen ? (
+            {Platform.OS !== 'web' && anyPopoverOpen ? (
                 <Pressable
                     accessibilityElementsHidden
                     importantForAccessibility="no"
-                    onPress={() => closePopover({ restoreFocus: false })}
+                    onPress={() => {
+                        if (popoverOpen) closePopover({ restoreFocus: false });
+                        if (diagPopoverOpen) closeDiagPopover({ restoreFocus: false });
+                    }}
                     style={styles.nativePopoverBackdrop}
                     testID="gallery-native-popover-backdrop"
                 />
             ) : null}
 
             {popoverOverlay}
+            {diagPopoverOverlay}
 
             {/* Main Content Stage */}
             <View style={styles.stage}>
@@ -1265,6 +1899,76 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
                             <Text style={[styles.cardDesc, { color: theme.colors.textSecondary }]}>
                                 {t('gallery.setupDescription')}
                             </Text>
+                            <View style={styles.setupModeGrid} testID="gallery-setup-modes">
+                                {(['cloudflare', 'tailscale'] as const).map((mode) => {
+                                    const selected = setupMode === mode;
+                                    const isCf = mode === 'cloudflare';
+                                    return (
+                                        <Pressable
+                                            key={mode}
+                                            accessibilityRole="button"
+                                            accessibilityState={{ selected }}
+                                            onBlur={() => setSetupModeFocused((cur) => (cur === mode ? null : cur))}
+                                            onFocus={(event: any) => {
+                                                if (Platform.OS === 'web' && typeof event?.target?.matches === 'function') {
+                                                    setSetupModeFocused(event.target.matches(':focus-visible') ? mode : null);
+                                                } else {
+                                                    setSetupModeFocused(mode);
+                                                }
+                                            }}
+                                            onHoverIn={Platform.OS === 'web' ? () => setSetupModeHovered(mode) : undefined}
+                                            onHoverOut={Platform.OS === 'web' ? () => setSetupModeHovered((cur) => (cur === mode ? null : cur)) : undefined}
+                                            onPress={() => setSetupMode(mode)}
+                                            style={({ pressed }) => [
+                                                styles.setupModeCard,
+                                                {
+                                                    backgroundColor: selected
+                                                        ? theme.colors.surfaceSelected
+                                                        : pressed
+                                                            ? theme.colors.surfacePressed
+                                                            : setupModeHovered === mode
+                                                                ? theme.colors.surfaceHigh
+                                                                : theme.colors.input.background,
+                                                    borderColor: selected ? theme.colors.accent : theme.colors.divider,
+                                                },
+                                                Platform.OS === 'web' && setupModeFocused === mode ? {
+                                                    outlineWidth: 2,
+                                                    outlineStyle: 'solid' as const,
+                                                    outlineOffset: 2,
+                                                    outlineColor: theme.colors.textLink,
+                                                } as any : null,
+                                            ]}
+                                            testID={`gallery-setup-mode-${mode}`}
+                                        >
+                                            <View style={styles.setupModeHeader}>
+                                                <Text style={[styles.setupModeTitle, { color: theme.colors.text }]}>
+                                                    {isCf ? t('gallery.setupModeCloudflareTitle') : t('gallery.setupModeTailscaleTitle')}
+                                                </Text>
+                                                <View
+                                                    style={[
+                                                        styles.diagMiniPill,
+                                                        {
+                                                            backgroundColor: isCf
+                                                                ? multiplyColorOpacity(theme.colors.status.connected, theme.dark ? 0.16 : 0.12)
+                                                                : theme.colors.surface,
+                                                            borderColor: isCf
+                                                                ? multiplyColorOpacity(theme.colors.status.connected, theme.dark ? 0.36 : 0.28)
+                                                                : theme.colors.divider,
+                                                        },
+                                                    ]}
+                                                >
+                                                    <Text style={[styles.diagMiniPillText, { color: theme.colors.text }]}>
+                                                        {isCf ? t('gallery.setupModeCloudflareBadge') : t('gallery.setupModeTailscaleBadge')}
+                                                    </Text>
+                                                </View>
+                                            </View>
+                                            <Text style={[styles.diagDetailText, { color: theme.colors.textSecondary }]}>
+                                                {isCf ? t('gallery.setupModeCloudflareDesc') : t('gallery.setupModeTailscaleDesc')}
+                                            </Text>
+                                        </Pressable>
+                                    );
+                                })}
+                            </View>
                             <Text style={[styles.fieldLabel, { color: theme.colors.text }]}>
                                 {t('gallery.urlLabel')}
                             </Text>
@@ -1282,7 +1986,11 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
                                 }}
                                 onFocus={() => setSetupFocused(true)}
                                 onSubmitEditing={() => void handleTestAndSaveUrl(setupDraft, 'setup')}
-                                placeholder={t('gallery.urlPlaceholder')}
+                                placeholder={
+                                    setupMode === 'cloudflare'
+                                        ? t('gallery.setupModeCloudflarePlaceholder')
+                                        : t('gallery.setupModeTailscalePlaceholder')
+                                }
                                 placeholderTextColor={theme.colors.input.placeholder}
                                 returnKeyType="go"
                                 style={[
@@ -1345,19 +2053,26 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
                             </View>
                         </View>
                     </ScrollView>
-                ) : phase === 'probing' ? (
-                    <View style={styles.centeredBox} testID="gallery-probing-state">
-                        <ActivityIndicator size="small" color={theme.colors.accent} />
-                        <Text style={[styles.probingText, { color: theme.colors.textSecondary }]}>
-                            {autoResuming ? t('gallery.autoResumingDescription') : t('gallery.statusProbing')}
-                        </Text>
-                        <Text
-                            numberOfLines={1}
-                            style={[styles.probingUrl, { color: theme.colors.textSecondary }]}
-                        >
-                            {activeTarget.displayHost}
-                        </Text>
-                    </View>
+                ) : isEmbeddedPhase ? (
+                    <GalleryFrame
+                        dismissOverlayVisible={anyPopoverOpen}
+                        dismissScrimRef={iframeScrimRef}
+                        iframeRef={iframeRef}
+                        onDismissOverlay={() => {
+                            if (popoverOpen) closePopover({ restoreFocus: false });
+                            if (diagPopoverOpen) closeDiagPopover({ restoreFocus: false });
+                        }}
+                        onError={handleFrameError}
+                        onLoadEnd={() => {
+                            if (Platform.OS === 'web') {
+                                sendGalleryCommand('get-status');
+                            }
+                        }}
+                        origin={activeTarget.origin}
+                        reloadKey={reloadKey}
+                        title={healthInfo?.title ?? t('gallery.title')}
+                        url={activeTarget.url}
+                    />
                 ) : phase === 'offline' ? (
                     <ScrollView
                         contentContainerStyle={styles.centeredScroll}
@@ -1375,23 +2090,33 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
                         >
                             <View style={styles.cardTitleRow}>
                                 <Ionicons
-                                    name={showTailscaleGuidance ? 'radio-outline' : 'cloud-offline-outline'}
+                                    name={
+                                        isAuthRequired
+                                            ? 'lock-closed-outline'
+                                            : showTailscaleGuidance
+                                                ? 'radio-outline'
+                                                : 'cloud-offline-outline'
+                                    }
                                     size={20}
-                                    color={theme.colors.box.warning.text}
+                                    color={isAuthRequired ? theme.colors.textDestructive : theme.colors.box.warning.text}
                                 />
                                 <Text style={[styles.cardTitle, { color: theme.colors.text }]}>
-                                    {showTailscaleGuidance
-                                        ? t('gallery.offlineTailscaleTitle')
-                                        : t('gallery.offlineTitle')}
+                                    {isAuthRequired
+                                        ? t('gallery.offlineAuthTitle')
+                                        : showTailscaleGuidance
+                                            ? t('gallery.offlineTailscaleTitle')
+                                            : t('gallery.offlineTitle')}
                                 </Text>
                             </View>
                             <Text style={[styles.cardDesc, { color: theme.colors.textSecondary }]}>
                                 {loadErrorMessage ?? (
-                                    showTailscaleGuidance
-                                        ? t('gallery.offlineTailscaleDescription')
-                                        : offlineReason === 'http-error'
-                                            ? t('gallery.offlineHttpErrorDescription')
-                                            : t('gallery.offlineGenericDescription')
+                                    isAuthRequired
+                                        ? t('gallery.offlineAuthDescription')
+                                        : showTailscaleGuidance
+                                            ? t('gallery.offlineTailscaleDescription')
+                                            : offlineReason === 'http-error'
+                                                ? t('gallery.offlineHttpErrorDescription')
+                                                : t('gallery.offlineGenericDescription')
                                 )}
                             </Text>
 
@@ -1439,7 +2164,7 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
                                                     },
                                                 ]}
                                             >
-                                                {activeTarget.url}
+                                                {activeTarget.safeDisplayUrl}
                                             </Text>
                                         </View>
                                     </View>
@@ -1456,7 +2181,7 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
                                         },
                                     ]}
                                 >
-                                    {activeTarget.url}
+                                    {activeTarget.safeDisplayUrl}
                                 </Text>
                             )}
 
@@ -1521,17 +2246,6 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
                             </View>
                         </View>
                     </ScrollView>
-                ) : isEmbeddedPhase ? (
-                    <GalleryFrame
-                        dismissOverlayVisible={popoverOpen}
-                        dismissScrimRef={iframeScrimRef}
-                        onDismissOverlay={() => closePopover({ restoreFocus: false })}
-                        onError={handleFrameError}
-                        origin={activeTarget.origin}
-                        reloadKey={reloadKey}
-                        title={healthInfo?.title ?? t('gallery.title')}
-                        url={activeTarget.url}
-                    />
                 ) : null}
             </View>
         </KeyboardAvoidingView>
@@ -1636,7 +2350,6 @@ const styles = StyleSheet.create((theme) => ({
     },
     popover: {
         position: 'absolute',
-        top: 50,
         right: theme.margins.md,
         width: 380,
         maxWidth: '92%',
@@ -1647,6 +2360,128 @@ const styles = StyleSheet.create((theme) => ({
         shadowRadius: 24,
         elevation: 8,
         zIndex: 40,
+    },
+    diagPopover: {
+        position: 'absolute',
+        left: theme.margins.md,
+        width: 400,
+        maxWidth: '92%',
+        padding: theme.margins.lg,
+        borderRadius: theme.borderRadius.xl,
+        borderWidth: 1,
+        shadowOffset: { width: 0, height: 10 },
+        shadowRadius: 24,
+        elevation: 8,
+        zIndex: 40,
+    },
+    diagHeadRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        flexWrap: 'wrap',
+        gap: theme.margins.sm,
+    },
+    diagTitle: {
+        fontSize: 13.5,
+        flexShrink: 1,
+        ...Typography.default('semiBold'),
+    },
+    diagMiniPill: {
+        paddingHorizontal: 8,
+        paddingVertical: 2,
+        borderRadius: 999,
+        borderWidth: StyleSheet.hairlineWidth,
+        flexShrink: 0,
+    },
+    diagMiniPillText: {
+        fontSize: 11,
+        ...Typography.default('semiBold'),
+    },
+    diagSection: {
+        paddingHorizontal: theme.margins.md,
+        paddingVertical: 10,
+        borderRadius: theme.borderRadius.lg,
+        borderWidth: StyleSheet.hairlineWidth,
+        gap: 6,
+    },
+    diagSectionHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        flexWrap: 'wrap',
+        gap: theme.margins.sm,
+    },
+    diagSectionTitle: {
+        fontSize: 11.5,
+        flexShrink: 1,
+        ...Typography.default('semiBold'),
+    },
+    diagMetricValue: {
+        fontSize: 14,
+        ...Typography.mono(),
+    },
+    diagBarTrack: {
+        height: 6,
+        borderRadius: 999,
+        overflow: 'hidden',
+    },
+    diagBarFill: {
+        height: '100%',
+        borderRadius: 999,
+    },
+    diagDetailText: {
+        fontSize: 11.5,
+        lineHeight: 16.5,
+        ...Typography.default(),
+    },
+    diagInlineActions: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: 6,
+        marginTop: 2,
+    },
+    diagChannelRow: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        justifyContent: 'space-between',
+        gap: theme.margins.sm,
+        paddingTop: 2,
+    },
+    diagChannelDivider: {
+        borderTopWidth: StyleSheet.hairlineWidth,
+        paddingTop: 8,
+        marginTop: 4,
+    },
+    diagChannelTextWrap: {
+        flex: 1,
+        minWidth: 0,
+        gap: 2,
+    },
+    diagChannelName: {
+        fontSize: 12,
+        ...Typography.default('semiBold'),
+    },
+    setupModeGrid: {
+        gap: theme.margins.sm,
+    },
+    setupModeCard: {
+        paddingHorizontal: theme.margins.md,
+        paddingVertical: 10,
+        borderRadius: theme.borderRadius.lg,
+        borderWidth: 1,
+        gap: 4,
+    },
+    setupModeHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: theme.margins.sm,
+        flexWrap: 'wrap',
+    },
+    setupModeTitle: {
+        fontSize: 13,
+        ...Typography.default('semiBold'),
     },
     popoverScrollContent: {
         gap: theme.margins.sm,
@@ -1676,21 +2511,6 @@ const styles = StyleSheet.create((theme) => ({
         justifyContent: 'center',
         alignItems: 'center',
         padding: theme.margins.xl,
-    },
-    centeredBox: {
-        flex: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: theme.margins.sm,
-        padding: theme.margins.xl,
-    },
-    probingText: {
-        fontSize: 13,
-        ...Typography.default('semiBold'),
-    },
-    probingUrl: {
-        fontSize: 12,
-        ...Typography.mono(),
     },
     stateCard: {
         width: '100%',

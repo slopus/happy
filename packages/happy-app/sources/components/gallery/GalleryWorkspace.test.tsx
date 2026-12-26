@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => ({
         mocks.galleryUrlListeners.forEach((l) => l());
     }),
     probeHealth: vi.fn(),
+    probeNetworkStatus: vi.fn(),
     popoverDismissOpts: null as null | { enabled: boolean; isInside: (target: Node) => boolean; onDismiss: () => void },
     openExternalUrl: vi.fn(async (_url: string) => undefined),
     linkingOpenURL: vi.fn(async (_url: string) => undefined),
@@ -173,6 +174,7 @@ vi.mock('./galleryUrl', async () => {
     return {
         ...actual,
         probeGalleryHealth: (...args: any[]) => mocks.probeHealth(...args),
+        probeGalleryNetworkStatus: (...args: any[]) => mocks.probeNetworkStatus(...args),
     };
 });
 
@@ -180,6 +182,9 @@ import { GalleryWorkspace } from './GalleryWorkspace';
 
 function flattenStyle(style: any): Record<string, any> {
     if (!style) return {};
+    if (typeof style === 'function') {
+        return flattenStyle(style({ pressed: false, hovered: false }));
+    }
     if (Array.isArray(style)) {
         return Object.assign({}, ...style.flat(Infinity).filter(Boolean).map(flattenStyle));
     }
@@ -265,7 +270,8 @@ describe('GalleryWorkspace', () => {
         mocks.appStateCurrent = 'active';
         mocks.appStateListeners = [];
         vi.clearAllMocks();
-        mocks.probeHealth.mockResolvedValue({ ok: true, assetCount: 353, title: 'Paws Gallery' });
+        mocks.probeHealth.mockResolvedValue({ ok: true, assetCount: 353, title: 'Paws Gallery', rttMs: 420 });
+        mocks.probeNetworkStatus.mockResolvedValue(null);
         mocks.linkingOpenURL.mockResolvedValue(undefined);
     });
 
@@ -286,7 +292,7 @@ describe('GalleryWorkspace', () => {
         const cardStyle = flattenStyle(renderer.root.findByProps({ testID: 'gallery-setup-card' }).props.style);
         const inputStyle = flattenStyle(renderer.root.findByProps({ testID: 'gallery-setup-url-input' }).props.style);
         const saveBtnStyle = flattenStyle(findPressable(renderer, 'gallery-setup-save').props.style);
-        const pillStyle = flattenStyle(renderer.root.findByProps({ testID: 'gallery-status-pill' }).props.style);
+        const pillStyle = flattenStyle(findPressable(renderer, 'gallery-status-pill').props.style);
 
         expect(rootStyle.backgroundColor).toBe(appThemes.ginghamDark.colors.groupped.background);
         expect(topbarStyle.backgroundColor).toBe(appThemes.ginghamDark.colors.header.background);
@@ -886,12 +892,20 @@ describe('GalleryWorkspace', () => {
         act(() => { renderer = TestRenderer.create(<GalleryWorkspace />); });
 
         // User already clicked macOS menu bar while initial probe is still running
-        fakeDocument.setHasFocus(false);
-        await act(async () => {
-            resolveInitial?.({ ok: false, reason: 'unreachable' });
-            await Promise.resolve();
-        });
-        expect(renderer.root.findByProps({ testID: 'gallery-offline-card' })).toBeTruthy();
+        vi.useFakeTimers();
+        try {
+            fakeDocument.setHasFocus(false);
+            await act(async () => {
+                resolveInitial?.({ ok: false, reason: 'unreachable' });
+                await Promise.resolve();
+            });
+            // During 900ms SW cache grace window on Web, GalleryFrame remains mounted briefly
+            expect(renderer.root.findByType('GalleryFrame')).toBeTruthy();
+            act(() => { vi.advanceTimersByTime(1000); });
+            expect(renderer.root.findByProps({ testID: 'gallery-offline-card' })).toBeTruthy();
+        } finally {
+            vi.useRealTimers();
+        }
 
         // User returns focus to Chrome after turning on Tailscale -> auto-reconnects immediately!
         fakeDocument.setHasFocus(true);
@@ -902,6 +916,323 @@ describe('GalleryWorkspace', () => {
         });
         expect(mocks.probeHealth).toHaveBeenCalledTimes(2);
         expect(renderer.root.findByType('GalleryFrame')).toBeTruthy();
+        act(() => renderer.unmount());
+    });
+
+    it('mounts GalleryFrame immediately without blocking on /health, hides /k/<token> in topbar, and handles strict-origin cache telemetry + diagnostics popover', async () => {
+        const { fakeWindow, fakeDocument } = createFakeDomEvents();
+        vi.stubGlobal('window', fakeWindow);
+        vi.stubGlobal('document', fakeDocument);
+
+        let resolveHealth: ((v: any) => void) | null = null;
+        mocks.probeHealth.mockImplementationOnce(() => new Promise((resolve) => { resolveHealth = resolve; }));
+        mocks.probeNetworkStatus.mockResolvedValueOnce({
+            via: 'cloudflare',
+            cfColo: 'LAX',
+            cloudflare: { active: true, colo: 'LAX', clientLoginRequired: false, authMode: 'token-cookie' },
+            tailscale: {
+                available: true,
+                backendState: 'Running',
+                selfOnline: true,
+                selfRelay: 'hkg',
+                accountLabel: 'owner',
+                peers: [{ hostName: 'Laptop', os: 'macOS', online: true, active: true, connection: 'relay', relay: 'sfo' }],
+            },
+            cache: { assetCount: 353, thumbFiles: 353, thumbBytes: 9_800_000, webpCount: 353, webpBytes: 9_800_000, webpAvailable: true },
+            rttMs: 650,
+        });
+
+        mocks.galleryUrl = 'https://gallery.example.com/k/super-secret-key-999';
+        let renderer: any;
+        act(() => { renderer = TestRenderer.create(<GalleryWorkspace />); });
+
+        // GalleryFrame mounts IMMEDIATELY before /health resolves!
+        const frame = renderer.root.findByType('GalleryFrame');
+        expect(frame.props.url).toBe('https://gallery.example.com/k/super-secret-key-999');
+
+        // Topbar hides /k/<token> and shows only safeDisplayUrl
+        expect(renderer.root.findByProps({ testID: 'gallery-topbar-url' }).props.children).toBe('gallery.example.com');
+
+        // Wrong-origin postMessage is ignored
+        act(() => {
+            fakeWindow.dispatch('message', {
+                origin: 'https://evil.example',
+                data: { type: 'paws-gallery:status', renderMs: 5, source: 'cache', assetCount: 999 },
+            });
+        });
+        expect(renderer.root.findByProps({ testID: 'gallery-status-text' }).props.children).toBe('gallery.statusProbing');
+
+        // Valid-origin postMessage immediately flips pill to instant cache state
+        const postMessageMock = vi.fn();
+        frame.props.iframeRef.current = { contentWindow: { postMessage: postMessageMock } };
+        act(() => {
+            fakeWindow.dispatch('message', {
+                origin: 'https://gallery.example.com',
+                source: frame.props.iframeRef.current.contentWindow,
+                data: {
+                    type: 'paws-gallery:status',
+                    renderMs: 23,
+                    source: 'cache',
+                    assetCount: 353,
+                    cachedThumbs: 353,
+                    totalThumbs: 353,
+                    cachedBytes: 9_800_000,
+                    warming: false,
+                },
+            });
+        });
+        expect(renderer.root.findByProps({ testID: 'gallery-status-text' }).props.children)
+            .toBe('gallery.statusInstantCount:353');
+
+        // Even if background /health fails offline, cached GalleryFrame stays open and pill shows offline-cache fallback
+        await act(async () => {
+            resolveHealth?.({ ok: false, reason: 'unreachable' });
+            await Promise.resolve();
+        });
+        expect(renderer.root.findByType('GalleryFrame')).toBeTruthy();
+        expect(renderer.root.findByProps({ testID: 'gallery-status-text' }).props.children)
+            .toBe('gallery.statusOfflineCacheCount:353');
+
+        // Clicking status pill opens visual diagnostics popover with cache, DERP peer warning, and strict-origin commands
+        await act(async () => {
+            findPressable(renderer, 'gallery-status-pill').props.onPress();
+            await Promise.resolve();
+        });
+        expect(mocks.probeNetworkStatus).toHaveBeenCalledTimes(1);
+        const diagPopover = renderer.root.findByProps({ testID: 'gallery-diag-popover' });
+        expect(diagPopover).toBeTruthy();
+        expect(renderer.root.findByProps({ testID: 'gallery-diag-render-ms' }).props.children).toBe('23 ms');
+        expect(renderer.root.findByProps({ testID: 'gallery-diag-offline-cache-alert' })).toBeTruthy();
+
+        act(() => findPressable(renderer, 'gallery-diag-sync-button').props.onPress());
+        expect(postMessageMock).toHaveBeenCalledWith(
+            { type: 'paws-gallery:command', command: 'sync-now' },
+            'https://gallery.example.com',
+        );
+
+        // Escape dismisses diagnostics popover
+        act(() => {
+            fakeWindow.dispatch('keydown', {
+                key: 'Escape',
+                preventDefault: vi.fn(),
+                stopPropagation: vi.fn(),
+            });
+        });
+        expect(renderer.root.findAllByProps({ testID: 'gallery-diag-popover' })).toHaveLength(0);
+
+        act(() => renderer.unmount());
+    });
+
+    it('renders explicit 401 auth-required offline card and supports setup channel mode switching', async () => {
+        mocks.galleryUrl = null;
+        let renderer: any;
+        act(() => { renderer = TestRenderer.create(<GalleryWorkspace />); });
+
+        // Setup mode cards switch placeholder between Cloudflare and Tailscale
+        expect(renderer.root.findByProps({ testID: 'gallery-setup-url-input' }).props.placeholder)
+            .toBe('gallery.setupModeCloudflarePlaceholder');
+        act(() => findPressable(renderer, 'gallery-setup-mode-tailscale').props.onPress());
+        expect(renderer.root.findByProps({ testID: 'gallery-setup-url-input' }).props.placeholder)
+            .toBe('gallery.setupModeTailscalePlaceholder');
+
+        // 401 auth-required on saved URL switches to explicit lock card hiding token path
+        mocks.probeHealth.mockResolvedValueOnce({ ok: false, reason: 'auth-required', statusCode: 401 });
+        await act(async () => {
+            mocks.setGalleryUrl('https://gallery.example.com/k/expired-token');
+            await Promise.resolve();
+        });
+        const offlineCard = renderer.root.findByProps({ testID: 'gallery-offline-card' });
+        const text = collectText(offlineCard);
+        expect(text).toContain('gallery.offlineAuthTitle');
+        expect(text).toContain('gallery.example.com');
+        expect(text.join(' ')).not.toContain('expired-token');
+        expect(renderer.root.findByProps({ testID: 'gallery-status-text' }).props.children)
+            .toBe('gallery.statusAuthRequired');
+
+        // Force-embed clears stale 401 offlineReason so diagnostics no longer shows auth alert
+        act(() => findPressable(renderer, 'gallery-offline-force-embed').props.onPress());
+        expect(renderer.root.findByType('GalleryFrame')).toBeTruthy();
+        await act(async () => {
+            findPressable(renderer, 'gallery-status-pill').props.onPress();
+            await Promise.resolve();
+        });
+        expect(renderer.root.findAllByProps({ testID: 'gallery-diag-auth-alert' })).toHaveLength(0);
+
+        act(() => renderer.unmount());
+    });
+
+    it('keeps GalleryFrame alive during Web offline SW grace window until liveStatus arrives, and rejects null-source messages + triggers onLoadEnd handshake', async () => {
+        const { fakeWindow, fakeDocument } = createFakeDomEvents();
+        vi.stubGlobal('window', fakeWindow);
+        vi.stubGlobal('document', fakeDocument);
+        vi.useFakeTimers();
+
+        try {
+            mocks.galleryUrl = 'https://gallery.example.com/k/secret-token';
+            mocks.probeHealth.mockResolvedValueOnce({ ok: false, reason: 'unreachable' });
+
+            let renderer: any;
+            await act(async () => {
+                renderer = TestRenderer.create(<GalleryWorkspace />);
+                await Promise.resolve();
+            });
+
+            // Fast /health failure keeps GalleryFrame mounted during grace window so SW shell can boot
+            const frame = renderer.root.findByType('GalleryFrame');
+            const postMessageMock = vi.fn();
+            const frameWin = { postMessage: postMessageMock };
+
+            // Without iframeRef.current attached yet, forged message with null/other source is ignored
+            act(() => {
+                fakeWindow.dispatch('message', {
+                    origin: 'https://gallery.example.com',
+                    source: null,
+                    data: { type: 'paws-gallery:status', renderMs: 12, source: 'cache', assetCount: 353 },
+                });
+            });
+            expect(renderer.root.findByProps({ testID: 'gallery-status-text' }).props.children)
+                .toBe('gallery.statusOffline');
+
+            // Attach iframeRef and trigger onLoadEnd -> sends get-status handshake to exact origin
+            frame.props.iframeRef.current = { contentWindow: frameWin };
+            act(() => frame.props.onLoadEnd());
+            expect(postMessageMock).toHaveBeenCalledWith(
+                { type: 'paws-gallery:command', command: 'get-status' },
+                'https://gallery.example.com',
+            );
+
+            // SW boots and replies within grace window -> stays mounted even after 1000ms elapses!
+            act(() => {
+                fakeWindow.dispatch('message', {
+                    origin: 'https://gallery.example.com',
+                    source: frameWin,
+                    data: {
+                        type: 'paws-gallery:status',
+                        renderMs: 19,
+                        source: 'cache',
+                        assetCount: 353,
+                        cachedThumbs: 353,
+                        totalThumbs: 353,
+                        cachedBytes: 9_800_000,
+                        warming: false,
+                    },
+                });
+            });
+            act(() => { vi.advanceTimersByTime(1200); });
+            expect(renderer.root.findByType('GalleryFrame')).toBeTruthy();
+            expect(renderer.root.findByProps({ testID: 'gallery-status-text' }).props.children)
+                .toBe('gallery.statusOfflineCacheCount:353');
+
+            // authExpired postMessage immediately cancels any probe and lands on 401 card
+            act(() => {
+                fakeWindow.dispatch('message', {
+                    origin: 'https://gallery.example.com',
+                    source: frameWin,
+                    data: { type: 'paws-gallery:status', authExpired: true },
+                });
+            });
+            expect(renderer.root.findByProps({ testID: 'gallery-offline-card' })).toBeTruthy();
+            expect(collectText(renderer.root.findByProps({ testID: 'gallery-offline-card' })))
+                .toContain('gallery.offlineAuthTitle');
+
+            act(() => renderer.unmount());
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('cancels in-flight diagnostics on popover close/switch, handles Tailscale/Native diagnostics accurately, and maps Native 401 WebView error cleanly', async () => {
+        mocks.platformOS = 'android';
+        mocks.isTablet = false;
+        mocks.windowWidth = 390;
+        mocks.galleryUrl = 'https://sample-host.tail1234.ts.net:8453';
+
+        let mainSignal: AbortSignal | undefined;
+        let resolveMain: ((v: any) => void) | null = null;
+        mocks.probeHealth.mockImplementationOnce((_u: string, opts?: { signal?: AbortSignal }) => {
+            mainSignal = opts?.signal;
+            return new Promise((resolve) => { resolveMain = resolve; });
+        });
+
+        let renderer: any;
+        act(() => { renderer = TestRenderer.create(<GalleryWorkspace />); });
+
+        // Native WebView HTTP 401 error cancels main probe and shows 401 auth card (NOT Tailscale WebView error)
+        act(() => renderer.root.findByType('GalleryFrame').props.onError(401));
+        expect(mainSignal?.aborted).toBe(true);
+        const offlineText = collectText(renderer.root.findByProps({ testID: 'gallery-offline-card' }));
+        expect(offlineText).toContain('gallery.offlineAuthTitle');
+        expect(offlineText).toContain('gallery.offlineAuthDescription');
+        expect(offlineText).not.toContain('gallery.webViewLoadError');
+        await act(async () => {
+            resolveMain?.({ ok: true, assetCount: 353 });
+            await Promise.resolve();
+        });
+        expect(renderer.root.findByProps({ testID: 'gallery-offline-card' })).toBeTruthy();
+
+        // Reload and connect; open diagnostics on Native -> idle Tailscale peer does NOT trigger DERP alert, and server WebP readiness is shown instead of 0% client bar
+        mocks.probeHealth.mockResolvedValueOnce({ ok: true, assetCount: 353, rttMs: 95 });
+        let diagSignal: AbortSignal | undefined;
+        let resolveDiag: ((v: any) => void) | null = null;
+        mocks.probeNetworkStatus.mockImplementationOnce((_t: any, opts?: { signal?: AbortSignal }) => {
+            diagSignal = opts?.signal;
+            return new Promise((resolve) => { resolveDiag = resolve; });
+        });
+        await act(async () => {
+            findPressable(renderer, 'gallery-offline-retry').props.onPress();
+            await Promise.resolve();
+        });
+
+        act(() => findPressable(renderer, 'gallery-status-pill').props.onPress());
+        expect(renderer.root.findByProps({ testID: 'gallery-diag-popover' })).toBeTruthy();
+        expect(diagSignal?.aborted).toBe(false);
+        expect(collectText(renderer.root.findByProps({ testID: 'gallery-diag-channels-section' })))
+            .toContain('gallery.diagTsChecking');
+
+        // Closing via Android BackHandler aborts in-flight diagnostics probe
+        expect(mocks.backHandlers).toHaveLength(1);
+        act(() => { mocks.backHandlers[0](); });
+        expect(diagSignal?.aborted).toBe(true);
+        expect(renderer.root.findAllByProps({ testID: 'gallery-diag-popover' })).toHaveLength(0);
+
+        // Stale aborted diag result ignored
+        await act(async () => {
+            resolveDiag?.(null);
+            await Promise.resolve();
+        });
+
+        // Reopen with real Tailscale snapshot (idle peer only -> zero DERP alert, Tailscale channel label shown)
+        mocks.probeNetworkStatus.mockResolvedValueOnce({
+            via: 'tailscale',
+            cfColo: null,
+            cloudflare: { active: false, colo: null, clientLoginRequired: false, authMode: 'token-cookie' },
+            tailscale: {
+                available: true,
+                backendState: 'Running',
+                selfOnline: true,
+                selfRelay: 'hkg',
+                accountLabel: 'owner',
+                peers: [{ hostName: 'IdleLaptop', os: 'macOS', online: true, active: false, connection: 'idle', relay: 'sfo' }],
+            },
+            cache: { assetCount: 353, thumbFiles: 353, thumbBytes: 9_800_000, webpCount: 353, webpBytes: 9_800_000, webpAvailable: true },
+            rttMs: 90,
+        });
+        await act(async () => {
+            findPressable(renderer, 'gallery-status-pill').props.onPress();
+            await Promise.resolve();
+        });
+        expect(renderer.root.findAllByProps({ testID: 'gallery-diag-derp-alert' })).toHaveLength(0);
+        const chanText = collectText(renderer.root.findByProps({ testID: 'gallery-diag-channels-section' })).join(' ');
+        expect(chanText).toContain('gallery.diagDirectLabel');
+        expect(chanText).not.toContain('gallery.diagCfLabel');
+        const cacheText = collectText(renderer.root.findByProps({ testID: 'gallery-diag-cache-section' })).join(' ');
+        expect(cacheText).toContain('gallery.diagServerWebpReady');
+
+        // Mutual exclusion: clicking Channel / URL button closes diag popover and opens URL popover
+        act(() => findPressable(renderer, 'gallery-diag-config-button').props.onPress());
+        expect(renderer.root.findAllByProps({ testID: 'gallery-diag-popover' })).toHaveLength(0);
+        expect(renderer.root.findByProps({ testID: 'gallery-url-popover' })).toBeTruthy();
+
         act(() => renderer.unmount());
     });
 });

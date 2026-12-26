@@ -106,7 +106,9 @@ describe('GalleryFrame (Web & Native)', () => {
         webview.props.onHttpError({ nativeEvent: { url: 'https://sample-host.tail1234.ts.net:8453/favicon.ico', statusCode: 404 } });
         expect(onError).not.toHaveBeenCalled();
         webview.props.onHttpError({ nativeEvent: { url: 'https://sample-host.tail1234.ts.net:8453/', statusCode: 502 } });
-        expect(onError).toHaveBeenCalledTimes(1);
+        expect(onError).toHaveBeenCalledWith(502);
+        webview.props.onHttpError({ nativeEvent: { url: 'https://sample-host.tail1234.ts.net:8453/', statusCode: 401 } });
+        expect(onError).toHaveBeenLastCalledWith(401);
 
         act(() => renderer.unmount());
     });

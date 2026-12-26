@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_HEALTH_TIMEOUT_MS, isTailscaleHostname, probeGalleryHealth, validateGalleryUrl } from './galleryUrl';
+import {
+    DEFAULT_HEALTH_TIMEOUT_MS,
+    isTailscaleHostname,
+    probeGalleryHealth,
+    probeGalleryNetworkStatus,
+    validateGalleryUrl,
+} from './galleryUrl';
 
 describe('isTailscaleHostname', () => {
     it('matches valid *.ts.net hostnames case-insensitively and rejects spoofed or bare forms', () => {
@@ -18,13 +24,15 @@ describe('isTailscaleHostname', () => {
 });
 
 describe('validateGalleryUrl', () => {
-    it('accepts Tailscale HTTPS URLs, subpath proxies, and normalizes trailing slash', () => {
+    it('accepts Tailscale HTTPS URLs, subpath proxies, access-key URLs, and normalizes trailing slash', () => {
         expect(validateGalleryUrl('https://sample-host.tail1234.ts.net:8453/')).toEqual({
             ok: true,
             url: 'https://sample-host.tail1234.ts.net:8453',
             origin: 'https://sample-host.tail1234.ts.net:8453',
             healthBaseUrl: 'https://sample-host.tail1234.ts.net:8453',
             displayHost: 'sample-host.tail1234.ts.net:8453',
+            safeDisplayUrl: 'sample-host.tail1234.ts.net:8453',
+            hasAccessKeyPath: false,
             isTailscaleHost: true,
         });
         expect(validateGalleryUrl('https://sample-host.tail1234.ts.net/gallery/')).toEqual({
@@ -33,7 +41,19 @@ describe('validateGalleryUrl', () => {
             origin: 'https://sample-host.tail1234.ts.net',
             healthBaseUrl: 'https://sample-host.tail1234.ts.net/gallery',
             displayHost: 'sample-host.tail1234.ts.net',
+            safeDisplayUrl: 'sample-host.tail1234.ts.net/gallery',
+            hasAccessKeyPath: false,
             isTailscaleHost: true,
+        });
+        expect(validateGalleryUrl('https://gallery.example.com/k/secret-token-12345/')).toEqual({
+            ok: true,
+            url: 'https://gallery.example.com/k/secret-token-12345',
+            origin: 'https://gallery.example.com',
+            healthBaseUrl: 'https://gallery.example.com/k/secret-token-12345',
+            displayHost: 'gallery.example.com',
+            safeDisplayUrl: 'gallery.example.com',
+            hasAccessKeyPath: true,
+            isTailscaleHost: false,
         });
         expect(validateGalleryUrl('https://gallery.example.com:8453/')).toEqual({
             ok: true,
@@ -41,6 +61,8 @@ describe('validateGalleryUrl', () => {
             origin: 'https://gallery.example.com:8453',
             healthBaseUrl: 'https://gallery.example.com:8453',
             displayHost: 'gallery.example.com:8453',
+            safeDisplayUrl: 'gallery.example.com:8453',
+            hasAccessKeyPath: false,
             isTailscaleHost: false,
         });
     });
@@ -52,6 +74,8 @@ describe('validateGalleryUrl', () => {
             origin: 'https://sample-host.tail1234.ts.net:8453',
             healthBaseUrl: 'https://sample-host.tail1234.ts.net:8453',
             displayHost: 'sample-host.tail1234.ts.net:8453',
+            safeDisplayUrl: 'sample-host.tail1234.ts.net:8453',
+            hasAccessKeyPath: false,
             isTailscaleHost: true,
         });
         expect(validateGalleryUrl('127.0.0.1:43127?tab=1')).toEqual({
@@ -60,6 +84,8 @@ describe('validateGalleryUrl', () => {
             origin: 'http://127.0.0.1:43127',
             healthBaseUrl: 'http://127.0.0.1:43127',
             displayHost: '127.0.0.1:43127',
+            safeDisplayUrl: '127.0.0.1:43127',
+            hasAccessKeyPath: false,
             isTailscaleHost: false,
         });
         expect(validateGalleryUrl('localhost:43127?view=packs')).toEqual({
@@ -68,6 +94,8 @@ describe('validateGalleryUrl', () => {
             origin: 'http://localhost:43127',
             healthBaseUrl: 'http://localhost:43127',
             displayHost: 'localhost:43127',
+            safeDisplayUrl: 'localhost:43127',
+            hasAccessKeyPath: false,
             isTailscaleHost: false,
         });
     });
@@ -116,30 +144,40 @@ describe('probeGalleryHealth', () => {
                 cache: 'no-store',
             }),
         );
-        expect(res).toEqual({
+        expect(res).toEqual(expect.objectContaining({
             ok: true,
             assetCount: 353,
             styleCount: 11,
             packCount: 3,
             title: 'Paws Gallery',
-        });
+        }));
+        expect(res.ok && typeof res.rttMs === 'number' && res.rttMs >= 1).toBe(true);
     });
 
-    it('returns http-error on non-200 or malformed body and unreachable on network failure', async () => {
+    it('returns auth-required on 401/403, http-error on non-200 or malformed body, and unreachable on network failure', async () => {
+        const authFetch = vi.fn(async () => ({
+            ok: false,
+            status: 401,
+            json: async () => ({ error: 'Unauthorized' }),
+        })) as unknown as typeof fetch;
+        expect(await probeGalleryHealth('https://gallery.example.com/k/bad', { fetchImpl: authFetch }))
+            .toEqual({ ok: false, reason: 'auth-required', statusCode: 401 });
+
         const errFetch = vi.fn(async () => ({
             ok: false,
             status: 503,
             json: async () => ({ status: 'error' }),
         })) as unknown as typeof fetch;
         expect(await probeGalleryHealth('https://sample-host.tail1234.ts.net:8453', { fetchImpl: errFetch }))
-            .toEqual({ ok: false, reason: 'http-error' });
+            .toEqual({ ok: false, reason: 'http-error', statusCode: 503 });
 
         const badJsonFetch = vi.fn(async () => ({
             ok: true,
+            status: 200,
             json: async () => ({ status: 'degraded' }),
         })) as unknown as typeof fetch;
         expect(await probeGalleryHealth('https://sample-host.tail1234.ts.net:8453', { fetchImpl: badJsonFetch }))
-            .toEqual({ ok: false, reason: 'http-error' });
+            .toEqual({ ok: false, reason: 'http-error', statusCode: 200 });
 
         const netErrFetch = vi.fn(async () => {
             throw new TypeError('Failed to fetch');
@@ -158,6 +196,64 @@ describe('probeGalleryHealth', () => {
         });
         expect(res).toEqual({ ok: false, reason: 'unreachable' });
         expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('probes /k/<token>/network-status for access-key URLs and parses Cloudflare & Tailscale diagnostics', async () => {
+        const fetchMock = vi.fn(async () => ({
+            ok: true,
+            status: 200,
+            json: async () => ({
+                ok: true,
+                via: 'cloudflare',
+                cfColo: 'LAX',
+                cloudflare: { active: true, colo: 'LAX', clientLoginRequired: false, authMode: 'token-cookie' },
+                tailscale: {
+                    available: true,
+                    backendState: 'Running',
+                    selfOnline: true,
+                    selfRelay: 'hkg',
+                    accountLabel: 'owner',
+                    peers: [{ hostName: 'Laptop', os: 'macOS', online: true, active: true, connection: 'relay', relay: 'sfo' }],
+                },
+                cache: { assetCount: 353, thumbFiles: 353, thumbBytes: 10_000_000, webpCount: 353, webpBytes: 9_800_000, webpAvailable: true },
+            }),
+        })) as unknown as typeof fetch;
+
+        const target = validateGalleryUrl('https://gallery.example.com/k/secret-token');
+        expect(target.ok).toBe(true);
+        if (!target.ok) return;
+
+        const snap = await probeGalleryNetworkStatus(target, { fetchImpl: fetchMock, isWeb: true });
+        expect(fetchMock).toHaveBeenCalledWith(
+            'https://gallery.example.com/k/secret-token/network-status',
+            expect.objectContaining({ method: 'GET', mode: 'cors', credentials: 'omit' }),
+        );
+        expect(snap?.via).toBe('cloudflare');
+        expect(snap?.cfColo).toBe('LAX');
+        expect(snap?.tailscale.accountLabel).toBe('owner');
+        expect(snap?.tailscale.peers[0]).toEqual({
+            hostName: 'Laptop',
+            os: 'macOS',
+            online: true,
+            active: true,
+            connection: 'relay',
+            relay: 'sfo',
+        });
+        expect(snap?.cache.webpCount).toBe(353);
+
+        // Non-/k/ subpath proxy preserves configured base path for /api/network-status
+        const subpathTarget = validateGalleryUrl('https://sample-host.tail1234.ts.net/gallery');
+        expect(subpathTarget.ok).toBe(true);
+        if (!subpathTarget.ok) return;
+        const subpathFetch = vi.fn(async () => ({
+            ok: true,
+            json: async () => ({ ok: true, via: 'tailscale', cloudflare: {}, tailscale: { available: false, peers: [] }, cache: {} }),
+        })) as unknown as typeof fetch;
+        await probeGalleryNetworkStatus(subpathTarget, { fetchImpl: subpathFetch, isWeb: true });
+        expect(subpathFetch).toHaveBeenCalledWith(
+            'https://sample-host.tail1234.ts.net/gallery/api/network-status',
+            expect.objectContaining({ method: 'GET', mode: 'cors', credentials: 'omit' }),
+        );
     });
 
     it('uses a 12s default timeout to accommodate Tailscale DERP relay handshakes and aborts once exceeded', async () => {

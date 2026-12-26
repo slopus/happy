@@ -7,11 +7,12 @@ export interface GalleryFrameProps {
     origin: string;
     title: string;
     reloadKey: number;
+    iframeRef?: React.RefObject<any>;
     dismissOverlayVisible?: boolean;
     dismissScrimRef?: React.RefObject<any>;
     onDismissOverlay?: () => void;
     onLoadEnd?: () => void;
-    onError?: () => void;
+    onError?: (statusCode?: number) => void;
 }
 
 const IFRAME_SANDBOX = [
@@ -28,6 +29,7 @@ export const GalleryFrame = React.memo(function GalleryFrame({
     url,
     title,
     reloadKey,
+    iframeRef,
     dismissOverlayVisible = false,
     dismissScrimRef,
     onDismissOverlay,
@@ -53,6 +55,7 @@ export const GalleryFrame = React.memo(function GalleryFrame({
                 }}
             >
                 {React.createElement('iframe', {
+                    ref: iframeRef,
                     key: `${url}#${reloadKey}`,
                     src: url,
                     title,

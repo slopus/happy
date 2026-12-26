@@ -41,12 +41,12 @@ export const GalleryFrame = React.memo(function GalleryFrame({
                 domStorageEnabled
                 style={{ flex: 1, backgroundColor: theme.colors.surface }}
                 onLoadEnd={onLoadEnd}
-                onError={onError}
+                onError={() => onError?.()}
                 onHttpError={(event) => {
                     const failingUrl = event?.nativeEvent?.url;
                     if (!failingUrl) return;
                     if (stripTrailingSlashes(failingUrl) === stripTrailingSlashes(url)) {
-                        onError?.();
+                        onError?.(event?.nativeEvent?.statusCode);
                     }
                 }}
                 onShouldStartLoadWithRequest={(request) => {

@@ -5,6 +5,8 @@ export type GalleryUrlValidationResult =
         origin: string;
         healthBaseUrl: string;
         displayHost: string;
+        safeDisplayUrl: string;
+        hasAccessKeyPath: boolean;
         isTailscaleHost: boolean;
     }
     | {
@@ -19,11 +21,52 @@ export type GalleryHealthProbeResult =
         styleCount?: number;
         packCount?: number;
         title?: string;
+        rttMs?: number;
     }
     | {
         ok: false;
-        reason: 'unreachable' | 'http-error';
+        reason: 'unreachable' | 'http-error' | 'auth-required';
+        statusCode?: number;
     };
+
+export interface GalleryTailscalePeerInfo {
+    hostName: string;
+    os: string;
+    online: boolean;
+    active: boolean;
+    connection: 'direct' | 'relay' | 'idle' | 'offline';
+    relay: string | null;
+}
+
+export interface GalleryNetworkStatus {
+    via: 'cloudflare' | 'tailscale' | 'local' | 'public';
+    cfColo: string | null;
+    cloudflare: {
+        active: boolean;
+        colo: string | null;
+        clientLoginRequired: boolean;
+        authMode: 'token-cookie' | 'none';
+    };
+    tailscale: {
+        available: boolean;
+        backendState: string;
+        selfOnline: boolean;
+        selfRelay: string | null;
+        accountLabel: string | null;
+        peers: GalleryTailscalePeerInfo[];
+    };
+    cache: {
+        assetCount: number;
+        thumbFiles: number;
+        thumbBytes: number;
+        webpCount: number;
+        webpBytes: number;
+        webpAvailable: boolean;
+    };
+    rttMs: number;
+}
+
+const ACCESS_KEY_PATH_RE = /^\/k\/[^/]+(?:\/.*)?$/i;
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 export const DEFAULT_HEALTH_TIMEOUT_MS = 12_000;
@@ -125,6 +168,10 @@ export function validateGalleryUrl(raw: string | null | undefined): GalleryUrlVa
     const cleanPath = parsed.pathname.replace(/\/+$/, '');
     const healthBaseUrl = `${parsed.origin}${cleanPath}`;
     const normalizedUrl = `${healthBaseUrl}${parsed.search}`;
+    const hasAccessKeyPath = ACCESS_KEY_PATH_RE.test(cleanPath);
+    const safeDisplayUrl = hasAccessKeyPath
+        ? parsed.host
+        : (cleanPath ? `${parsed.host}${cleanPath}` : parsed.host);
 
     return {
         ok: true,
@@ -132,6 +179,8 @@ export function validateGalleryUrl(raw: string | null | undefined): GalleryUrlVa
         origin: parsed.origin,
         healthBaseUrl,
         displayHost: parsed.host,
+        safeDisplayUrl,
+        hasAccessKeyPath,
         isTailscaleHost: isTailscaleHostname(parsed.hostname),
     };
 }
@@ -165,6 +214,7 @@ export async function probeGalleryHealth(
     const timer = controller
         ? setTimeout(() => controller.abort(), timeoutMs)
         : null;
+    const startedAt = Date.now();
 
     try {
         const init: RequestInit = {
@@ -178,13 +228,17 @@ export async function probeGalleryHealth(
         }
         const base = healthBaseUrl.replace(/\/+$/, '');
         const response = await fetchFn(`${base}/health`, init);
+        if (response.status === 401 || response.status === 403) {
+            return { ok: false, reason: 'auth-required', statusCode: response.status };
+        }
         if (!response.ok) {
-            return { ok: false, reason: 'http-error' };
+            return { ok: false, reason: 'http-error', statusCode: response.status };
         }
         const payload = await response.json().catch(() => null) as Record<string, unknown> | null;
         if (!payload || payload.status !== 'ok') {
-            return { ok: false, reason: 'http-error' };
+            return { ok: false, reason: 'http-error', statusCode: response.status };
         }
+        const rttMs = Math.max(1, Date.now() - startedAt);
         return {
             ok: true,
             assetCount: typeof payload.assetCount === 'number' && Number.isFinite(payload.assetCount)
@@ -199,9 +253,109 @@ export async function probeGalleryHealth(
             title: typeof payload.title === 'string' && payload.title.trim()
                 ? payload.title.trim()
                 : undefined,
+            rttMs,
         };
     } catch {
         return { ok: false, reason: 'unreachable' };
+    } finally {
+        if (timer !== null) clearTimeout(timer);
+        if (callerSignal) callerSignal.removeEventListener('abort', onCallerAbort);
+    }
+}
+
+export async function probeGalleryNetworkStatus(
+    target: { origin: string; healthBaseUrl: string; hasAccessKeyPath: boolean },
+    options: {
+        signal?: AbortSignal;
+        timeoutMs?: number;
+        fetchImpl?: typeof fetch;
+        isWeb?: boolean;
+    } = {},
+): Promise<GalleryNetworkStatus | null> {
+    const fetchFn = options.fetchImpl ?? globalThis.fetch;
+    if (typeof fetchFn !== 'function') return null;
+
+    const timeoutMs = options.timeoutMs ?? DEFAULT_HEALTH_TIMEOUT_MS;
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const callerSignal = options.signal;
+    const onCallerAbort = () => controller?.abort();
+    if (callerSignal) {
+        if (callerSignal.aborted) return null;
+        callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+    }
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    const startedAt = Date.now();
+
+    try {
+        const init: RequestInit = {
+            method: 'GET',
+            credentials: 'omit',
+            ...(controller ? { signal: controller.signal } : {}),
+        };
+        if (options.isWeb) {
+            init.mode = 'cors';
+            init.cache = 'no-store';
+        }
+        const endpoint = target.hasAccessKeyPath
+            ? `${target.healthBaseUrl.replace(/\/+$/, '')}/network-status`
+            : `${target.healthBaseUrl.replace(/\/+$/, '')}/api/network-status`;
+        const response = await fetchFn(endpoint, init);
+        if (!response.ok) return null;
+        const raw = await response.json().catch(() => null) as Record<string, any> | null;
+        if (!raw || raw.ok !== true) return null;
+
+        const rttMs = Math.max(1, Date.now() - startedAt);
+        const via = raw.via === 'cloudflare' || raw.via === 'tailscale' || raw.via === 'local'
+            ? raw.via
+            : 'public';
+        const rawPeers = Array.isArray(raw.tailscale?.peers) ? raw.tailscale.peers : [];
+        const peers: GalleryTailscalePeerInfo[] = rawPeers
+            .filter((p: any) => p && typeof p.hostName === 'string')
+            .slice(0, 12)
+            .map((p: any) => ({
+                hostName: p.hostName,
+                os: typeof p.os === 'string' ? p.os : '',
+                online: Boolean(p.online),
+                active: Boolean(p.active),
+                connection: p.connection === 'direct' || p.connection === 'relay' || p.connection === 'idle'
+                    ? p.connection
+                    : 'offline',
+                relay: typeof p.relay === 'string' && p.relay ? p.relay : null,
+            }));
+
+        return {
+            via,
+            cfColo: typeof raw.cfColo === 'string' && raw.cfColo ? raw.cfColo : null,
+            cloudflare: {
+                active: Boolean(raw.cloudflare?.active),
+                colo: typeof raw.cloudflare?.colo === 'string' && raw.cloudflare.colo ? raw.cloudflare.colo : null,
+                clientLoginRequired: Boolean(raw.cloudflare?.clientLoginRequired),
+                authMode: raw.cloudflare?.authMode === 'token-cookie' ? 'token-cookie' : 'none',
+            },
+            tailscale: {
+                available: Boolean(raw.tailscale?.available),
+                backendState: typeof raw.tailscale?.backendState === 'string' ? raw.tailscale.backendState : 'Unknown',
+                selfOnline: Boolean(raw.tailscale?.selfOnline),
+                selfRelay: typeof raw.tailscale?.selfRelay === 'string' && raw.tailscale.selfRelay
+                    ? raw.tailscale.selfRelay
+                    : null,
+                accountLabel: typeof raw.tailscale?.accountLabel === 'string' && raw.tailscale.accountLabel
+                    ? raw.tailscale.accountLabel
+                    : null,
+                peers,
+            },
+            cache: {
+                assetCount: typeof raw.cache?.assetCount === 'number' ? raw.cache.assetCount : 0,
+                thumbFiles: typeof raw.cache?.thumbFiles === 'number' ? raw.cache.thumbFiles : 0,
+                thumbBytes: typeof raw.cache?.thumbBytes === 'number' ? raw.cache.thumbBytes : 0,
+                webpCount: typeof raw.cache?.webpCount === 'number' ? raw.cache.webpCount : 0,
+                webpBytes: typeof raw.cache?.webpBytes === 'number' ? raw.cache.webpBytes : 0,
+                webpAvailable: Boolean(raw.cache?.webpAvailable),
+            },
+            rttMs,
+        };
+    } catch {
+        return null;
     } finally {
         if (timer !== null) clearTimeout(timer);
         if (callerSignal) callerSignal.removeEventListener('abort', onCallerAbort);
