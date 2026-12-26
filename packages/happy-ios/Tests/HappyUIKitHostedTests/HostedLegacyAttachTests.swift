@@ -248,8 +248,13 @@ final class HostedLegacyAttachTests: XCTestCase {
         return (file.localId, message.localId, try XCTUnwrap(tile()))
     }
 
+    /// The tile with a ring, once its row is laid out: a new row is in the
+    /// window a frame before it has a width, and takes no tap until then.
     private func tile() -> ChatAttachmentView? {
-        views(chat.view).compactMap { $0 as? ChatAttachmentView }.first { $0.window != nil && $0.ring != nil && !($0.ring?.isHidden ?? true) }
+        views(chat.view).compactMap { $0 as? ChatAttachmentView }.first { tile in
+            guard tile.window != nil, let ring = tile.ring else { return false }
+            return !ring.isHidden && ring.bounds.width > 0
+        }
     }
 
     /// What a tap on `tile`'s ring does, by the row's own hits.
