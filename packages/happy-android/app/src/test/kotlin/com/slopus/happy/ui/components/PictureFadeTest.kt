@@ -78,6 +78,8 @@ class PictureFadeTest {
     private val loader = ImageLoader.Builder(context).components {
         add(
             FakeImageLoaderEngine.Builder()
+                // The request as the app makes it: the engine's own takes every transition away.
+                .requestTransformer { it }
                 .addInterceptor(object : FakeImageLoaderEngine.OptionalInterceptor {
                     override suspend fun intercept(chain: Interceptor.Chain): ImageResult? {
                         (chain.request.data as? ByteArray)?.let { drawn += it[0] to (chain.request.transitionFactory !== Transition.Factory.NONE) }
@@ -174,7 +176,7 @@ class PictureFadeTest {
         val again = MediaLibrary(directory)
         val offline = kept(again, online = false)
         rule.runOnIdle { read = null; shown = offline }
-        rule.waitUntil(5_000) { read?.isSuccess == true }
+        rule.waitUntil(5_000) { read != null }
         assertFalse(read!!.getOrThrow().downloaded)
         runBlocking { again.stop() }
         scope.cancel()
