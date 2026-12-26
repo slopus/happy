@@ -155,7 +155,7 @@ final class PhoneDrawer: NSObject {
         pan.delegate = self
         container.addGestureRecognizer(pan)
         agentHome?.onRows = { [weak self] rows in self?.show(rows) }
-        show(agentHome?.rows ?? [])
+        show(agentHome?.drawerRows ?? [])
         list.selectedRowId = shownId
     }
 

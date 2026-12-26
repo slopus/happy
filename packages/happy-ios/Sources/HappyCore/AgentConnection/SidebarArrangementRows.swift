@@ -7,9 +7,9 @@ import Foundation
 /// recents. None has a heading: pins and recents are told apart by where
 /// they stand. A bot or task carries its subtasks wherever it goes.
 ///
-/// What the layout has no item for stays where it was: the places above
-/// (the inbox, Plugins, the chats and vaults the person is in), the
-/// projects below, the server's Projects section and Happy Agent's.
+/// Only what the layout places is drawn: a page, the Inbox, a vault or the
+/// Projects section (`nav:projects`) it doesn't place is drawn nowhere (the
+/// server places them by default).
 public enum SidebarArrangementRows {
     /// The heading-less gap between two cards.
     static func gap(_ id: String) -> Row { Row(id: "arrangement:gap:\(id)", nodeId: "arrangement:gap:\(id)", kind: .separator, label: "") }
@@ -64,6 +64,8 @@ public enum SidebarArrangementRows {
     /// still sent among icons is its leading item's.
     private static func tile(_ row: Row) -> Row {
         var tile = row.kind == .split ? row.tiles.first ?? row : row
+        // The Projects section among tiles: its name and a folder.
+        if row.kind == .section { tile.mark = .glyph("folder-outline") }
         tile.arranged = row.arranged
         tile.depth = 0
         tile.kind = .space
@@ -118,13 +120,6 @@ public enum SidebarArrangementRows {
         }
     }
 
-    /// Items whose rows stand above the layout, where home always drew
-    /// them, until the layout places them: the Surfaces the person is in
-    /// and the Inbox.
-    static func keptAbove(_ item: String) -> Bool {
-        item.hasPrefix("surface:") || item == "nav:inbox"
-    }
-
     /// The items the server keeps in the recents on its own: bots, tasks,
     /// channels and direct messages. A server project's tab
     /// (`project:<id>`) isn't one: it stands where the layout placed it,
@@ -134,36 +129,38 @@ public enum SidebarArrangementRows {
     }
 
     /// Every row the layout can draw, by item: the row and what nests under
-    /// it; the items the server lists on its own, in `rows`' order; and the
-    /// rows the layout has nothing to do with, above it and below it.
+    /// it; and the items the server lists on its own, in `rows`' order.
     struct Entries {
         var blocks: [String: [Row]] = [:]
         var listed: [String] = []
-        var above: [Row] = []
-        var below: [Row] = []
     }
+
+    /// The server's Projects section as an item: its heading and every
+    /// project's row under it, in the person's own order.
+    public static let projectsItem = "nav:projects"
 
     static func entries(_ rows: [Row]) -> Entries {
         var entries = Entries()
         var index = 0
-        // Projects, and everything under their heading, stay below.
-        var reachedProjects = false
         while index < rows.count {
             let row = rows[index]
             var end = index + 1
+            // The Projects section is one block: its heading and its rows.
+            if row.id == ServerProject.headingId {
+                while end < rows.count, rows[end].targetKind == ServerProject.sectionKind || rows[end].depth > 0 { end += 1 }
+                if entries.blocks[projectsItem] == nil { entries.blocks[projectsItem] = Array(rows[index..<end]) }
+                index = end
+                continue
+            }
+            // Happy Agent's projects are no server's: never in its layout.
+            if row.id == "direct:projects" { break }
             while end < rows.count, rows[end].depth > 0 { end += 1 }
             let block = Array(rows[index..<end])
             index = end
-            if row.id == "direct:projects" || row.id == ServerProject.headingId { reachedProjects = true }
-            if reachedProjects { entries.below += block; continue }
             if let item = item(row) {
                 guard entries.blocks[item] == nil else { continue }
                 entries.blocks[item] = block
                 if listed(item) { entries.listed.append(item) }
-                if keptAbove(item) { entries.above += block }
-            } else if row.kind == .space, row.depth == 0 {
-                // A place the layout doesn't name: the inbox, Plugins, a chat or vault.
-                entries.above += block
             }
         }
         return entries
@@ -183,14 +180,27 @@ public enum SidebarArrangementRows {
             let blocks = split.items.compactMap { entries.blocks[$0] }
             entries.blocks[split.item] = blocks.count == 2 ? [Self.split(split.item, blocks.map { $0[0] })] : blocks.first
         }
-        // Placed, a Surface or the Inbox stands where the layout put it, not above.
-        let standing = Set(space.widgets.flatMap(\.items) + space.recents + space.splits.flatMap { [$0.item] + $0.items })
-        entries.above = entries.above.filter { row in row.depth > 0 || item(row).map { !standing.contains($0) } ?? true }
         var out: [Row] = []
         func card(_ id: String, _ rows: [Row]) {
             guard !rows.isEmpty else { return }
             if let last = out.last, last.kind != .section { out.append(gap(id)) }
             out += rows
+        }
+        // A list's blocks as one card, the Projects section (under its own
+        // heading) parting it in two where it stands.
+        func cards(_ id: String, _ blocks: [[Row]]) {
+            var run: [Row] = []
+            var part = 0
+            for block in blocks {
+                guard block.first?.arranged?.item == projectsItem else { run += block; continue }
+                card(part == 0 ? id : "\(id):\(part)", run)
+                run = []
+                part += 1
+                if let last = out.last, last.kind != .section { out.append(gap("\(id):projects")) }
+                out += block
+                part += 1
+            }
+            card(part == 0 ? id : "\(id):\(part)", run)
         }
         func arranged(_ block: [Row], item: String, widgetId: String?, placed: Bool) -> [Row] {
             var block = block
@@ -199,7 +209,8 @@ public enum SidebarArrangementRows {
             if block[0].widget != nil { block[0].kind = .card }
             return block
         }
-        card("above", entries.above)
+        // Nothing is drawn outside the layout: what it doesn't place (the
+        // Inbox, a page, a vault the person is in) waits for the server to.
         if let heading { out.append(Row(id: headingId, nodeId: headingId, kind: .section, label: heading)) }
         for widget in space.widgets {
             let blocks = widget.items.compactMap { item in entries.blocks[item].map { (item, $0) } }
@@ -212,7 +223,7 @@ public enum SidebarArrangementRows {
             }
             switch widget.kind {
             case .list:
-                card(widget.id, blocks.flatMap { arranged($1, item: $0, widgetId: widget.id, placed: true) })
+                cards(widget.id, blocks.map { arranged($1, item: $0, widgetId: widget.id, placed: true) })
             case .icons, .avatars:
                 // A widget among tiles is a compact named tile, not its card.
                 card(widget.id, [tiles(widget.id, kind: widget.kind, blocks.map { item, block in
@@ -227,12 +238,8 @@ public enum SidebarArrangementRows {
         // What the server has not placed yet is new: it goes on top, as the
         // server will put it once it answers.
         let unplaced = entries.listed.filter { !pinned.contains($0) && !known.contains($0) && !hidden.contains($0) }
-        card("recents", unplaced.flatMap { arranged(entries.blocks[$0]!, item: $0, widgetId: nil, placed: false) }
-            + placed.flatMap { arranged(entries.blocks[$0]!, item: $0, widgetId: nil, placed: true) })
-        if !entries.below.isEmpty {
-            if !out.isEmpty, entries.below.first?.kind != .section { out.append(gap("below")) }
-            out += entries.below
-        }
+        cards("recents", unplaced.map { arranged(entries.blocks[$0]!, item: $0, widgetId: nil, placed: false) }
+            + placed.map { arranged(entries.blocks[$0]!, item: $0, widgetId: nil, placed: true) })
         return out
     }
 

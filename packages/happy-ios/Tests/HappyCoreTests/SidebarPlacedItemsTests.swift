@@ -14,7 +14,7 @@ final class SidebarPlacedItemsTests: XCTestCase {
         return row
     }
 
-    /// Home's rows: the Inbox and a vault the person is in above, a task with its helper under it.
+    /// Home's rows: the Inbox and a vault the person is in, a task with its helper under it.
     private var home: [Row] {
         [
             row("direct:inbox", "inbox"),
@@ -54,14 +54,15 @@ final class SidebarPlacedItemsTests: XCTestCase {
         let helper = recents[1]
         XCTAssertEqual(helper.agentId, "helper-venue", "it opens as its conversation")
         XCTAssertEqual(helper.targetKind, SidebarPlacedItems.agentKind)
-        XCTAssertFalse(drawn.contains { $0.arranged == nil && ($0.id == "direct:inbox" || $0.id == "surface:files") }, "placed, not above as well")
+        XCTAssertFalse(drawn.contains { $0.arranged == nil && ($0.id == "direct:inbox" || $0.id == "surface:files") }, "placed, and nowhere else")
     }
 
-    func testTheInboxAndAVaultStayAboveUntilPlaced() {
+    /// The Inbox and a vault the person is in are drawn only where the server places them.
+    func testTheInboxAndAVaultAreNotDrawnUntilPlaced() {
         let space = SidebarArrangement.Space(id: "home", name: "Home", recents: ["task:t1"])
         let drawn = SidebarArrangementRows.make(SidebarPlacedItems.adding(home, space: space, things: [:], servesSpaces: false), space: space)
-        XCTAssertEqual(Array(drawn.prefix(2).map(\.id)), ["direct:inbox", "surface:files"])
-        XCTAssertNil(drawn[0].arranged)
+        XCTAssertEqual(drawn.first?.id, "task:t1")
+        XCTAssertFalse(drawn.contains { $0.id == "direct:inbox" || $0.id == "surface:files" })
     }
 
     func testTheSpacesCatalogOnlyWhereSpacesAreServed() {

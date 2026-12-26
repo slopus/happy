@@ -67,6 +67,8 @@ final class VaultPreviewViewController: UIViewController, QLPreviewControllerDat
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        // A file opened from search or a link visits its vault.
+        sidebarVisited(.item("surface:\(surfaceId)"), session: session)
         view.backgroundColor = UIColor(Palette.surface)
         view.accessibilityIdentifier = "vault-preview"
         scrollView.alwaysBounceVertical = true

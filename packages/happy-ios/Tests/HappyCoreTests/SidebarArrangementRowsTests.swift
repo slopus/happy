@@ -77,33 +77,30 @@ final class SidebarArrangementRowsTests: XCTestCase {
     func testOneSpaceIsDrawnAsItsWidgetsThenItsRecents() {
         let rows = SidebarArrangementRows.make(home, space: space)
         XCTAssertEqual(rows.map(\.id), [
-            "direct:inbox", "surface:groceries",
-            "arrangement:gap:pins", "direct:feed", "task:crash", "session:crash-sub",
+            "direct:feed", "task:crash", "session:crash-sub",
             "arrangement:gap:tiles", "arrangement:tiles:tiles",
             "arrangement:gap:later", "arrangement:empty:later",
             "arrangement:gap:recents", "task:fresh", "task:landing", "bot:research",
-            "direct:projects", "project:p1", "session:root",
-        ])
-        let tiles = rows[7]
+        ], "Happy Agent's projects are in no server's layout")
+        let tiles = rows[4]
         XCTAssertEqual(tiles.kind, .tiles)
         XCTAssertEqual(tiles.tiles.map(\.id), ["bot:happy", "channel:general"], "a tile is its row alone, without what nests under it")
         XCTAssertEqual(tiles.tiles[0].arranged, Row.Arranged(item: "bot:happy", widgetId: "tiles", placed: true))
-        XCTAssertEqual(rows[4].arranged, Row.Arranged(item: "task:crash", widgetId: "pins", placed: true))
-        XCTAssertNil(rows[5].arranged, "a subtask travels with its task")
-        XCTAssertEqual(rows[11].arranged, Row.Arranged(item: "task:fresh", widgetId: nil, placed: false), "not placed yet: on top of the recents")
-        XCTAssertEqual(rows[9].targetKind, SidebarArrangementRows.emptyKind)
-        XCTAssertNil(rows[0].arranged, "a place the layout has no item for")
+        XCTAssertEqual(rows[1].arranged, Row.Arranged(item: "task:crash", widgetId: "pins", placed: true))
+        XCTAssertNil(rows[2].arranged, "a subtask travels with its task")
+        XCTAssertEqual(rows[8].arranged, Row.Arranged(item: "task:fresh", widgetId: nil, placed: false), "not placed yet: on top of the recents")
+        XCTAssertEqual(rows[6].targetKind, SidebarArrangementRows.emptyKind)
+        XCTAssertFalse(rows.contains { $0.id == "direct:inbox" || $0.id == "surface:groceries" }, "nothing is drawn outside the layout")
         XCTAssertFalse(rows.contains { $0.id == "direct:artifacts" }, "hidden")
         XCTAssertEqual(SidebarArrangementRows.hidden(home, space: space).map(\.id), ["direct:artifacts"])
     }
 
-    /// Among several spaces the shown one's name heads its widgets; on the
-    /// phone the places above them are the drawer's.
+    /// Among several spaces the shown one's name heads its widgets.
     func testTheSpacesNameHeadsItsWidgets() {
         let rows = SidebarArrangementRows.make(home, space: space, heading: "Home")
-        XCTAssertEqual(Array(rows.map(\.id).prefix(5)), ["direct:inbox", "surface:groceries", SidebarArrangementRows.headingId, "direct:feed", "task:crash"])
-        XCTAssertEqual(rows[2].kind, .section)
-        XCTAssertEqual(rows[2].label, "Home")
+        XCTAssertEqual(Array(rows.map(\.id).prefix(3)), [SidebarArrangementRows.headingId, "direct:feed", "task:crash"])
+        XCTAssertEqual(rows[0].kind, .section)
+        XCTAssertEqual(rows[0].label, "Home")
         XCTAssertEqual(Array(SidebarArrangementRows.withoutAbove(rows).map(\.id).prefix(2)), [SidebarArrangementRows.headingId, "direct:feed"])
         XCTAssertEqual(Array(SidebarArrangementRows.withoutAbove(SidebarArrangementRows.make(home, space: space)).map(\.id).prefix(2)), ["direct:feed", "task:crash"])
     }
@@ -126,12 +123,10 @@ final class SidebarArrangementRowsTests: XCTestCase {
         let rows = SidebarArrangementRows.make(home, space: space)
         let pinned = SidebarArrangementRows.moved(rows, item: "task:crash", to: .init(widgetId: nil, index: 2))
         XCTAssertEqual(pinned.map(\.id).filter { !$0.hasPrefix("arrangement:gap") }, [
-            "direct:inbox", "surface:groceries",
             "direct:feed",
             "arrangement:tiles:tiles",
             "arrangement:empty:later",
             "task:fresh", "task:landing", "task:crash", "session:crash-sub", "bot:research",
-            "direct:projects", "project:p1", "session:root",
         ])
         XCTAssertEqual(pinned.first { $0.id == "task:crash" }?.arranged?.widgetId, nil)
         XCTAssertEqual(SidebarArrangementRows.move(pinned, item: "task:crash")?.widgetId, .some(nil))
@@ -255,5 +250,30 @@ final class SidebarArrangementRowsTests: XCTestCase {
         let rows = SidebarArrangementRows.make(home, space: space)
         XCTAssertEqual(SidebarArrangementRows.moved(rows, item: "task:landing", to: .init(widgetId: nil, index: 1)).map(\.id), rows.map(\.id))
         XCTAssertEqual(SidebarArrangementRows.moved(rows, item: "task:nowhere", to: .init(widgetId: nil, index: 0)), rows)
+    }
+
+    /// The server's Projects section is `nav:projects`: its heading and its
+    /// rows, drawn as a card of its own where the layout places it, and
+    /// nowhere when it doesn't.
+    func testTheProjectsSectionStandsWhereTheLayoutPlacesIt() {
+        let projects = [ServerProject(id: "p2", name: "Q1 launch"), ServerProject(id: "p1", name: "Hiring")]
+        let rows = [row("direct:feed", "feed"), row("task:crash", "task"), row("direct:files", "files")]
+            + projects.map { $0.row() } + ServerProject.section(projects, title: "Projects")
+        let space = SidebarArrangement.Space(id: "home", name: "Home", widgets: [.init(id: "pages", kind: .list, items: ["nav:activity", "nav:projects", "nav:files"])],
+                                             recents: ["task:crash"])
+        let drawn = SidebarArrangementRows.make(rows, space: space)
+        XCTAssertEqual(drawn.map(\.id), [
+            "direct:feed",
+            "arrangement:gap:pages:projects", ServerProject.headingId, "serverProjectSection:p2", "serverProjectSection:p1",
+            "arrangement:gap:pages:2", "direct:files",
+            "arrangement:gap:recents", "task:crash",
+        ])
+        XCTAssertEqual(drawn[2].arranged, Row.Arranged(item: "nav:projects", widgetId: "pages", placed: true))
+        XCTAssertEqual(SidebarArrangementRows.places(drawn).first?.items, ["nav:activity", "nav:projects", "nav:files"])
+        var without = space
+        without.widgets[0].items = ["nav:activity"]
+        XCTAssertFalse(SidebarArrangementRows.make(rows, space: without).contains { $0.targetKind == ServerProject.sectionKind || $0.id == ServerProject.headingId },
+                       "not placed: not drawn")
+        XCTAssertTrue(SidebarArrangement.isItem("nav:projects"))
     }
 }

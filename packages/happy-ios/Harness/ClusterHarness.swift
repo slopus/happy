@@ -304,7 +304,9 @@ actor ClusterServer: AgentTransport {
         let fourth = ProcessInfo.processInfo.arguments.contains("-iconavatars") ? "channel:jump" : "channel:seven"
         let pinned = icons ? ["channel:general", "channel:launch", "channel:humans", fourth, "bot:helper", "channel:olga"] : ["channel:general", "bot:helper", "channel:olga"]
         let made = (ClusterServerProjects.served ? ["project:prjrelaunch"] : []) + (placesItems ? placedItems : [])
+        // With projects, their section stands last, where the server places `nav:projects` for the harness.
         let listed = ["channel:release"] + made + ["task:t1", "channel:launch", "bot:cos", "channel:spec", "channel:humans", "channel:trio", "channel:seven", "channel:design"]
+            + (ClusterServerProjects.served ? ["nav:projects"] : [])
         let recent = (visited.reversed().filter { !listed.contains($0) && !pinned.contains($0) } + listed).filter { !pinned.contains($0) }
         // `-pinsavatars`: the bots as large avatars, above the pins.
         let avatars = ProcessInfo.processInfo.arguments.contains("-pinsavatars")

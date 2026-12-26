@@ -17,6 +17,8 @@ enum SurfaceScreens {
         }
         let subject = FeedSubject(type: "surface", id: surface.id)
         Task { [feed = session.engine.feed] in await feed.seen(subject) }
+        // Every Surface's screen comes from here; a vault's says so itself.
+        if surface.type != "vault" { Task { [engine = session.engine, key = "surface:\(surface.id)"] in await engine.visited(key) } }
         switch surface.type {
         case "vault":
             // Listed but closed to the person's role: its name, and why,

@@ -16,6 +16,7 @@ final class ServerProjectSidebarTests: XCTestCase {
      "entries":[
        {"spaceId":"home","item":"nav:activity","widgetId":"pins","orderKey":"a0"},
        {"spaceId":"home","item":"project:prjpinned","widgetId":"pins","orderKey":"a1"},
+       {"spaceId":"home","item":"nav:projects","widgetId":"pins","orderKey":"a2"},
        {"spaceId":"home","item":"channel:general","widgetId":null,"orderKey":"Zz"},
        {"spaceId":"home","item":"project:sfw1t110ywu78prxzs8ekrj9","widgetId":null,"orderKey":"a0"},
        {"spaceId":"home","item":"task:t1","widgetId":null,"orderKey":"a1"}],
@@ -35,7 +36,7 @@ final class ServerProjectSidebarTests: XCTestCase {
 
     func testTheServersProjectEntriesAreKept() throws {
         let home = try read().spaces[0]
-        XCTAssertEqual(home.widgets[0].items, ["nav:activity", "project:prjpinned"])
+        XCTAssertEqual(home.widgets[0].items, ["nav:activity", "project:prjpinned", "nav:projects"])
         XCTAssertEqual(home.recents, ["channel:general", "project:sfw1t110ywu78prxzs8ekrj9", "task:t1"])
         XCTAssertEqual(home.hidden, ["project:prjgone"])
     }
@@ -53,12 +54,12 @@ final class ServerProjectSidebarTests: XCTestCase {
             + projects.map { $0.row() } + ServerProject.section(projects, title: "Projects")
         let drawn = SidebarArrangementRows.withoutAbove(SidebarArrangementRows.make(rows, space: try read().spaces[0]))
         let arranged = drawn.filter { $0.arranged?.item != nil }
-        XCTAssertEqual(arranged.map(\.arranged?.item), ["nav:activity", "project:prjpinned", "channel:general", "project:sfw1t110ywu78prxzs8ekrj9", "task:t1"])
+        XCTAssertEqual(arranged.map(\.arranged?.item), ["nav:activity", "project:prjpinned", "nav:projects", "channel:general", "project:sfw1t110ywu78prxzs8ekrj9", "task:t1"])
         let tab = try XCTUnwrap(drawn.first { $0.arranged?.item == "project:sfw1t110ywu78prxzs8ekrj9" })
         XCTAssertEqual(tab.label, "Plugins")
         XCTAssertEqual(ServerProject.opened(tab), "sfw1t110ywu78prxzs8ekrj9")
         XCTAssertFalse(drawn.contains { $0.id == "serverProject:prjgone" }, "a hidden one's tab stays out")
-        XCTAssertTrue(drawn.contains { $0.id == "serverProjectSection:prjgone" }, "the Projects section lists every one")
+        XCTAssertTrue(drawn.contains { $0.id == "serverProjectSection:prjgone" }, "the Projects section, where the layout places it, lists every one")
     }
 
     func testOpeningOneRaisesItAsTheServerWill() throws {

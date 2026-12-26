@@ -80,7 +80,8 @@ final class VaultViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        sidebarVisited(folder == nil ? .item("surface:\(surfaceId)") : nil, session: session)
+        // A folder opened by a link visits its vault too.
+        sidebarVisited(.item("surface:\(surfaceId)"), session: session)
         followsTextSize()
         view.backgroundColor = UIColor(Palette.groupedGround)
         view.accessibilityIdentifier = "vault"

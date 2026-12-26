@@ -67,8 +67,8 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        // The Spaces catalog is a page of its own in the sidebar.
-        sidebarVisited(.item(opensOnSpaces ? "nav:spaces" : "nav:artifacts"), session: session)
+        // Opened on Spaces, the catalog says so as it shows (`showSection`).
+        if !opensOnSpaces || !session.snapshot.references.servesSpaces { sidebarVisited(.item("nav:artifacts"), session: session) }
         followsTextSize()
         view.backgroundColor = UIColor(Palette.groupedGround)
         view.accessibilityIdentifier = "direct-artifacts"
@@ -130,6 +130,8 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
         guard showSpaces != (spaces != nil) else { return }
         list.isHidden = showSpaces
         if showSpaces {
+            // The Spaces catalog, a page of its own in the sidebar.
+            sidebarVisited(.item("nav:spaces"), session: session)
             let panel = SpacesViewController(session: session)
             spaces = panel
             addChild(panel)
@@ -143,6 +145,7 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
             searchController.searchResultsUpdater = panel
             panel.updateSearchResults(for: searchController)
         } else {
+            sidebarVisited(.item("nav:artifacts"), session: session)
             spaces?.willMove(toParent: nil)
             spaces?.view.removeFromSuperview()
             spaces?.removeFromParent()

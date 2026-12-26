@@ -98,6 +98,11 @@ final class HomeViewController: UIViewController {
     /// Home's rows changed (`HomeSnapshot.rows`): the phone's drawer lists
     /// its places from them.
     var onRows: (([Row]) -> Void)?
+    /// The rows the phone's drawer lists its places from: none beside the
+    /// new sidebar, which alone draws what the server placed (Inbox, pages
+    /// and vaults included), so the drawer is Home and Settings.
+    var drawerRows: [Row] { agentHome.arranged != nil ? [] : snapshot.rows }
+
     /// The rows home's list draws: the new sidebar's while the server
     /// keeps a layout (`HomeSnapshot.arranged`), else home's own.
     private var shownRows: [Row] = []
@@ -310,7 +315,7 @@ final class HomeViewController: UIViewController {
         agentHomeQuiets = session?.localSettings.highlightsSubtasks != true
         let previousArrangement = arrangement
         agentHome = home.quietingSubtasks(agentHomeQuiets)
-        let previous = snapshot.rows
+        let previous = drawerRows
         let previousShown = shownRows
         snapshot = Snapshot()
         snapshot.availability = agentHome.loaded ? .available : .loading
@@ -338,7 +343,7 @@ final class HomeViewController: UIViewController {
             sidebar.apply(listed(shownRows))
             if shownBeside != nil { updateSelection() }
         }
-        if previous != snapshot.rows { onRows?(snapshot.rows) }
+        if previous != drawerRows { onRows?(drawerRows) }
         if previousArrangement != arrangement { onArrangement?() }
         if search != nil { showResults() }
         warmUp()
