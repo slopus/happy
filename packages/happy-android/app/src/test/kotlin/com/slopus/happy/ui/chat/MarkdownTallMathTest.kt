@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -12,13 +13,17 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,15 +55,16 @@ class MarkdownTallMathTest {
     @get:Rule
     val rule = createComposeRule()
 
-    /** Shows [source] in a narrow column, its formulas [height] ems tall, and answers with the layout of the text that holds them. */
-    private fun layout(source: String, height: Double): TextLayoutResult {
+    /** Shows [source] in a narrow column, its formulas [height] ems tall and `z` [short], and answers with the layout of the text that holds them. */
+    private fun layout(source: String, height: Double, width: Int = 240, fontScale: Float = 1f, short: Double = height): TextLayoutResult {
         rule.setHappyContent {
             CompositionLocalProvider(
-                LocalChatMathLayout provides { _, _, _ ->
-                    DisplayList(2.0, height, 0.0, listOf(DisplayItem.Line(0.0, height / 2, 2.0, 0.05, RaTeXColor.Black)))
+                LocalDensity provides Density(3f, fontScale),
+                LocalChatMathLayout provides { _, math, _ ->
+                    DisplayList(2.0, if (math.latex == "z") short else height, 0.0, listOf(DisplayItem.Line(0.0, 0.5, 2.0, 0.05, RaTeXColor.Black)))
                 },
             ) {
-                Column(Modifier.width(240.dp)) { for (block in parseMessageMarkdown(source)) MarkdownBlockView(block) }
+                Column(Modifier.width(width.dp)) { for (block in parseMessageMarkdown(source)) MarkdownBlockView(block) }
             }
         }
         rule.waitForIdle()
@@ -75,6 +81,15 @@ class MarkdownTallMathTest {
         assertTrue(
             "$formula in line $line, ${layout.getLineTop(line)} to ${layout.getLineBottom(line)}",
             formula.top >= layout.getLineTop(line) - 1f && formula.bottom <= layout.getLineBottom(line) + 1f,
+        )
+    }
+
+    /** Every formula inside its own line. */
+    private fun assertHaveRoom(layout: TextLayoutResult) = layout.layoutInput.placeholders.zip(layout.placeholderRects).forEach { (formula, rect) ->
+        val line = layout.getLineForOffset(formula.start)
+        assertTrue(
+            "$rect in line $line, ${layout.getLineTop(line)} to ${layout.getLineBottom(line)}",
+            rect!!.top >= layout.getLineTop(line) - 1f && rect.bottom <= layout.getLineBottom(line) + 1f,
         )
     }
 
@@ -108,7 +123,18 @@ class MarkdownTallMathTest {
         val formulas = text.indices.filter { text[it] == 'F' || text[it] == '\uFFFC' }.map { AnnotatedString.Range(Placeholder(20.sp, height.sp, PlaceholderVerticalAlign.TextCenter), it, it + 1) }
         fun measure(words: AnnotatedString) = measurer.measure(words, MarkdownSpec.text, placeholders = formulas, constraints = Constraints(maxWidth = width), layoutDirection = direction)
         val plain = measure(text)
-        return plain to measure(openTallLines(text, plain))
+        return plain to measure(openTallLines(text, ::measure))
+    }
+
+    /** What is in [plain]'s lines, in the same order from left to right in [open]. */
+    private fun assertSameOrder(plain: TextLayoutResult, open: TextLayoutResult) {
+        assertEquals(starts(plain), starts(open))
+        val text = plain.layoutInput.text
+        for (line in 0 until plain.lineCount) {
+            val letters = (plain.getLineStart(line) until plain.getLineEnd(line)).filter { !text[it].isWhitespace() }
+            fun order(layout: TextLayoutResult) = letters.sortedBy { layout.getBoundingBox(it).center.x }
+            assertEquals("line $line", order(plain), order(open))
+        }
     }
 
     private fun starts(layout: TextLayoutResult) = (0 until layout.lineCount).map(layout::getLineStart)
@@ -140,13 +166,89 @@ class MarkdownTallMathTest {
         val words = "\u0645\u0631\u062D\u0628\u0627 \u0628\u0643\u0645 "
         // Each line starts with a number: alone in a left-to-right paragraph it would go left of the words.
         val (plain, open) = opened(AnnotatedString(words.repeat(3) + "\n12 " + words + "\uFFFC " + words + "\n34 " + words.repeat(3)), 90, 900)
+        assertSameOrder(plain, open)
+    }
+
+    @Test fun `a number that starts a line of words against the app's direction stays on its side`() {
+        // The number is right of the formula and the word only because of the words on the line before.
+        val word = "\u05E9\u05DC\u05D5\u05DD"
+        val (plain, open) = opened(AnnotatedString("$word! 12 = $word 12 \uFFFC $word"), 90, 354)
+        assertEquals(listOf(0, 16), starts(plain))
         assertEquals(starts(plain), starts(open))
-        val text = plain.layoutInput.text
-        for (line in 0 until plain.lineCount) {
-            val letters = (plain.getLineStart(line) until plain.getLineEnd(line)).filter { !text[it].isWhitespace() }
-            fun order(layout: TextLayoutResult) = letters.sortedBy { layout.getBoundingBox(it).left }
-            assertEquals("line $line", order(plain), order(open))
+        // On its own, only a right-to-left paragraph puts it there; the line stays where a left-to-right one starts.
+        assertEquals(ResolvedTextDirection.Rtl, open.getParagraphDirection(16))
+        assertEquals(0f, open.getLineLeft(1), 1f)
+        assertEquals("the formula is where it was", plain.placeholderRects.single()!!.left, open.placeholderRects.single()!!.left, 1f)
+    }
+
+    @Test fun `two newlines after a tall formula at the end keep their lines`() {
+        val (plain, open) = opened(AnnotatedString("F\n\n"), 90, 900)
+        assertEquals(3, plain.lineCount)
+        assertEquals(3, open.lineCount)
+        assertHaveRoom(open)
+    }
+
+    @Test fun `a line whose order hangs on the next one stays with it`() {
+        // The sign that ends the formula's line is between words of its own direction only because of the next line.
+        val word = "\u05E9\u05DC\u05D5\u05DD"
+        val (plain, open) = opened(AnnotatedString("a $word \uFFFC - $word a"), 90, 240)
+        assertEquals(starts(plain), starts(open))
+        assertEquals("the sign ends the first line", 9, plain.getLineEnd(0, visibleEnd = true) - 1)
+        assertTrue("no paragraph starts at the second", open.layoutInput.text.paragraphStyles.none { it.start == plain.getLineStart(1) })
+        assertHaveRoom(open)
+    }
+
+    @Test fun `an empty line among words against the app's direction is kept`() {
+        val word = "\u05E9\u05DC\u05D5\u05DD"
+        val (plain, open) = opened(AnnotatedString("$word \uFFFC $word\n$word\n\n$word"), 90, 900)
+        assertEquals(4, plain.lineCount)
+        assertEquals(starts(plain), starts(open))
+    }
+
+    @Test fun `a newline after words against the app's direction leaves their formula its room`() {
+        val word = "\u05E9\u05DC\u05D5\u05DD"
+        val (plain, open) = opened(AnnotatedString("\uFFFC $word $word (\n"), 90, 900)
+        assertEquals(2, plain.lineCount)
+        assertEquals(2, open.lineCount)
+        assertHaveRoom(open)
+    }
+
+    @Test fun `every formula has room where more than one is tall`() {
+        val (_, open) = opened(AnnotatedString("before F and then some words and F again, F and a few more words after it F"), 90, 400)
+        assertEquals(4, open.placeholderRects.size)
+        assertHaveRoom(open)
+    }
+
+    @Test fun `a formula that fit its line still does once the line before it is opened`() {
+        // The short formula's line starts a paragraph without the Arabic letters that set the height before.
+        val source = "\u0645\u0631\u062D\u0628\u0627 \$x\$ \u0645\u0631\u062D\u0628\u0627 word \$z\$ word \u0645\u0631\u062D\u0628\u0627"
+        assertHaveRoom(layout(source, 4.0, 155, 2f, short = 1.5))
+    }
+
+    @Test fun `a line that wraps elsewhere without the next one stays with it`() {
+        // A word broken over two lines: its first part alone breaks once more.
+        val open = layout("\$x\$...don't", 4.0, 72)
+        assertEquals(listOf(0, 9), starts(open))
+        assertHaveRoom(open)
+    }
+
+    @Test fun `a long text whose lines cannot part still gives its formula room`() {
+        val word = "\u05E9\u05DC\u05D5\u05DD"
+        val (plain, open) = opened(AnnotatedString("a $word \uFFFC " + "- ".repeat(4000) + "$word a"), 90, 300)
+        assertEquals(starts(plain), starts(open))
+        assertHaveRoom(open)
+    }
+
+    @Test fun `bold words stay bold`() {
+        val text = buildAnnotatedString {
+            append("words before ")
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("bold words with F among them that wrap over several lines") }
+            append(" and after")
         }
+        val (plain, open) = opened(text, 90, 500)
+        assertTrue("it is opened", open.layoutInput.text.paragraphStyles.size > 1)
+        assertEquals(text.spanStyles, open.layoutInput.text.spanStyles)
+        assertEquals(starts(plain), starts(open))
     }
 
     @Test fun `a link that wraps across a tall formula stays one`() {

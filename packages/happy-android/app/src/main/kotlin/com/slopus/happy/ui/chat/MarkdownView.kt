@@ -489,7 +489,7 @@ private fun rememberOpenedLines(text: AnnotatedString, inline: Map<String, Inlin
         val placeholders = text.getStringAnnotations(0, text.length).mapNotNull { range ->
             inline[range.item]?.let { AnnotatedString.Range(it.placeholder, range.start, range.end) }
         }
-        openTallLines(text, measurer.measure(text, set, placeholders = placeholders, constraints = Constraints(maxWidth = room.toInt())))
+        openTallLines(text) { measurer.measure(it, set, placeholders = placeholders, constraints = Constraints(maxWidth = room.toInt())) }
     }
 }
 
