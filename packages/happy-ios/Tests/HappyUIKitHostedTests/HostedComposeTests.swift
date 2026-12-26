@@ -450,7 +450,7 @@ final class HostedComposeTests: XCTestCase {
         card.delegate?.agentInputCard(card, didSelect: "claude:opus", in: .model)
         try await until { card.configuration.model?.menu?.selectedKey == "claude:opus" }
         assertPlaced(panel, in: chat)
-        try await until { panel.art.isLoaded }
+        try await until { panel.art.layer.contents != nil }
         try await Task.sleep(for: .milliseconds(800))
         keep(window, "legacy-new-work-task")
 
@@ -579,10 +579,12 @@ final class HostedComposeTests: XCTestCase {
                 continue
             }
             XCTAssertEqual(panel.art.scene, scene)
-            XCTAssertTrue(panel.art.isLoaded && !panel.art.isHidden, "\(kind): drawn as soon as it is picked")
+            XCTAssertTrue(panel.art.layer.contents != nil && !panel.art.isHidden, "\(kind): drawn as soon as it is picked")
             try await Task.sleep(for: .milliseconds(300))
             XCTAssertFalse(panel.art.isAnimating, "\(kind): still until tapped")
-            XCTAssertEqual(panel.art.progress, scene.restsOnFirstFrame ? 0 : 1, accuracy: 0.001, "\(kind): at rest")
+            let frames = try XCTUnwrap(AnimatedSceneView.read(scene, size: panel.art.sceneSize))
+            let resting = scene.restsOnFirstFrame ? frames.first : frames.last
+            XCTAssertTrue(panel.art.layer.contents as AnyObject? === resting, "\(kind): at rest")
             let art = try XCTUnwrap(panel.art.superview).convert(panel.art.frame, to: chat.view)
             XCTAssertEqual(art.size, CGSize(width: NewWorkLayout.Metrics.givingWayArt, height: NewWorkLayout.Metrics.givingWayArt), "\(kind): never smaller")
             XCTAssertEqual(art.midX, panel.convert(panel.kind.frame, to: chat.view).midX, accuracy: 0.5, "\(kind): over the kind")
