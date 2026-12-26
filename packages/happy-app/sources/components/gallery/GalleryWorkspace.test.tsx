@@ -44,50 +44,75 @@ const mocks = vi.hoisted(() => ({
     },
 }));
 
-vi.mock('react-native', () => ({
-    View: 'View',
-    Text: 'Text',
-    TextInput: 'TextInput',
-    ScrollView: 'ScrollView',
-    KeyboardAvoidingView: 'KeyboardAvoidingView',
-    ActivityIndicator: 'ActivityIndicator',
-    Pressable: React.forwardRef((props: any, ref: any) => {
-        const resolvedStyle = typeof props.style === 'function' ? props.style({ pressed: false }) : props.style;
-        const resolvedChildren = typeof props.children === 'function' ? props.children({ pressed: false }) : props.children;
-        return React.createElement('Pressable', { ...props, ref, style: resolvedStyle }, resolvedChildren);
-    }),
-    Platform: {
-        get OS() { return mocks.platformOS; },
-        select: (obj: Record<string, any>) => obj[mocks.platformOS] ?? obj.default,
-    },
-    useWindowDimensions: () => ({ width: mocks.windowWidth, height: 800 }),
-    Linking: {
-        openURL: (url: string) => mocks.linkingOpenURL(url),
-    },
-    AppState: {
-        get currentState() { return mocks.appStateCurrent; },
-        addEventListener: (_event: string, cb: (state: 'active' | 'background' | 'inactive') => void) => {
-            mocks.appStateListeners.push(cb);
-            return {
-                remove: () => {
-                    const idx = mocks.appStateListeners.indexOf(cb);
-                    if (idx !== -1) mocks.appStateListeners.splice(idx, 1);
+vi.mock('react-native', () => {
+    class MockAnimatedValue {
+        value: number;
+        constructor(v: number) { this.value = v; }
+        setValue(v: number) { this.value = v; }
+        stopAnimation() {}
+    }
+    return {
+        View: 'View',
+        Text: 'Text',
+        TextInput: 'TextInput',
+        ScrollView: 'ScrollView',
+        KeyboardAvoidingView: 'KeyboardAvoidingView',
+        ActivityIndicator: 'ActivityIndicator',
+        Animated: {
+            Value: MockAnimatedValue,
+            View: 'Animated.View',
+            timing: (val: MockAnimatedValue, cfg: { toValue: number }) => ({
+                start: (cb?: (res: { finished: boolean }) => void) => {
+                    val.setValue(cfg.toValue);
+                    cb?.({ finished: true });
                 },
-            };
+                stop: () => {},
+            }),
+            sequence: () => ({ start: () => {}, stop: () => {} }),
+            loop: () => ({ start: () => {}, stop: () => {} }),
         },
-    },
-    BackHandler: {
-        addEventListener: (_event: string, cb: () => boolean) => {
-            mocks.backHandlers.push(cb);
-            return {
-                remove: () => {
-                    const idx = mocks.backHandlers.indexOf(cb);
-                    if (idx !== -1) mocks.backHandlers.splice(idx, 1);
-                },
-            };
+        AccessibilityInfo: {
+            isReduceMotionEnabled: async () => false,
+            addEventListener: () => ({ remove: () => {} }),
         },
-    },
-}));
+        Pressable: React.forwardRef((props: any, ref: any) => {
+            const resolvedStyle = typeof props.style === 'function' ? props.style({ pressed: false }) : props.style;
+            const resolvedChildren = typeof props.children === 'function' ? props.children({ pressed: false }) : props.children;
+            return React.createElement('Pressable', { ...props, ref, style: resolvedStyle }, resolvedChildren);
+        }),
+        Platform: {
+            get OS() { return mocks.platformOS; },
+            select: (obj: Record<string, any>) => obj[mocks.platformOS] ?? obj.default,
+        },
+        useWindowDimensions: () => ({ width: mocks.windowWidth, height: 800 }),
+        Linking: {
+            openURL: (url: string) => mocks.linkingOpenURL(url),
+        },
+        AppState: {
+            get currentState() { return mocks.appStateCurrent; },
+            addEventListener: (_event: string, cb: (state: 'active' | 'background' | 'inactive') => void) => {
+                mocks.appStateListeners.push(cb);
+                return {
+                    remove: () => {
+                        const idx = mocks.appStateListeners.indexOf(cb);
+                        if (idx !== -1) mocks.appStateListeners.splice(idx, 1);
+                    },
+                };
+            },
+        },
+        BackHandler: {
+            addEventListener: (_event: string, cb: () => boolean) => {
+                mocks.backHandlers.push(cb);
+                return {
+                    remove: () => {
+                        const idx = mocks.backHandlers.indexOf(cb);
+                        if (idx !== -1) mocks.backHandlers.splice(idx, 1);
+                    },
+                };
+            },
+        },
+    };
+});
 
 vi.mock('@react-navigation/native', async () => {
     const ReactModule = await import('react');
@@ -1234,5 +1259,93 @@ describe('GalleryWorkspace', () => {
         expect(renderer.root.findByProps({ testID: 'gallery-url-popover' })).toBeTruthy();
 
         act(() => renderer.unmount());
+    });
+
+    it('renders theme-native GallerySkeleton until frame loads or failsafe expires, injects/cleans Web preconnect, and hides sidebar on narrow screens', async () => {
+        const { fakeWindow, fakeDocument } = createFakeDomEvents();
+        const appendedLinks: any[] = [];
+        const removedLinks: any[] = [];
+        const domWithHead = {
+            ...fakeDocument,
+            createElement: (tag: string) => ({
+                tagName: tag.toUpperCase(),
+                rel: '',
+                href: '',
+                crossOrigin: '',
+                attrs: {} as Record<string, string>,
+                setAttribute(k: string, v: string) { this.attrs[k] = v; },
+                remove() { removedLinks.push(this); },
+            }),
+            head: {
+                appendChild: (node: any) => { appendedLinks.push(node); },
+            },
+        };
+        vi.stubGlobal('window', fakeWindow);
+        vi.stubGlobal('document', domWithHead);
+        vi.useFakeTimers();
+
+        try {
+            mocks.galleryUrl = 'https://gallery.example.com/k/secret-token';
+            mocks.windowWidth = 1280;
+            let renderer: any;
+            act(() => { renderer = TestRenderer.create(<GalleryWorkspace />); });
+
+            // Preconnect links injected for target origin (credentialed nav + CORS, never includes /k/<token>)
+            expect(appendedLinks).toHaveLength(2);
+            expect(appendedLinks[0].rel).toBe('preconnect');
+            expect(appendedLinks[0].href).toBe('https://gallery.example.com');
+            expect(appendedLinks[1].rel).toBe('preconnect');
+            expect(appendedLinks[1].href).toBe('https://gallery.example.com');
+            expect(appendedLinks[1].crossOrigin).toBe('anonymous');
+
+            // Skeleton overlay mounts immediately with desktop sidebar and active ginghamDark surface token
+            const overlay = renderer.root.findByProps({ testID: 'gallery-skeleton-overlay' });
+            expect(flattenStyle(overlay.props.style).backgroundColor).toBe(appThemes.ginghamDark.colors.groupped.background);
+            expect(renderer.root.findByProps({ testID: 'gallery-skeleton-sidebar' })).toBeTruthy();
+
+            // Photo skin uses OPAQUE readingSolid (never translucent readingWide) so loading iframe never bleeds through
+            mocks.desktopSkinId = 'dreamskin';
+            act(() => { mocks.setTheme(appThemes.dreamskinDark); });
+            expect(flattenStyle(renderer.root.findByProps({ testID: 'gallery-skeleton-overlay' }).props.style).backgroundColor)
+                .toBe(appThemes.dreamskinDark.colors.desktopSkin.readingSolid);
+
+            // Narrow measured container width hides sidebar cleanly via onLayout
+            act(() => {
+                renderer.root.findByProps({ testID: 'gallery-skeleton-overlay' }).props.onLayout({
+                    nativeEvent: { layout: { width: 620 } },
+                });
+            });
+            expect(renderer.root.findAllByProps({ testID: 'gallery-skeleton-sidebar' })).toHaveLength(0);
+
+            // Live theme switch back to caramelLight updates skeleton colors immediately
+            mocks.desktopSkinId = 'default';
+            act(() => { mocks.setTheme(appThemes.caramelLight); });
+            expect(flattenStyle(renderer.root.findByProps({ testID: 'gallery-skeleton-overlay' }).props.style).backgroundColor)
+                .toBe(appThemes.caramelLight.colors.groupped.background);
+
+            // Firing onLoadEnd immediately dismisses skeleton
+            act(() => renderer.root.findByType('GalleryFrame').props.onLoadEnd());
+            expect(renderer.root.findAllByProps({ testID: 'gallery-skeleton-overlay' })).toHaveLength(0);
+
+            // Reload re-shows skeleton; 6s failsafe releases it cleanly even if iframe stalls
+            act(() => findPressable(renderer, 'gallery-reload-button').props.onPress());
+            expect(renderer.root.findByProps({ testID: 'gallery-skeleton-overlay' })).toBeTruthy();
+            act(() => { vi.advanceTimersByTime(6100); });
+            expect(renderer.root.findAllByProps({ testID: 'gallery-skeleton-overlay' })).toHaveLength(0);
+
+            // Unmount cleans up preconnect links
+            act(() => renderer.unmount());
+            expect(removedLinks).toHaveLength(2);
+
+            // Mobile narrow screen hides skeleton sidebar rail
+            mocks.platformOS = 'android';
+            mocks.windowWidth = 390;
+            act(() => { renderer = TestRenderer.create(<GalleryWorkspace />); });
+            expect(renderer.root.findByProps({ testID: 'gallery-skeleton-overlay' })).toBeTruthy();
+            expect(renderer.root.findAllByProps({ testID: 'gallery-skeleton-sidebar' })).toHaveLength(0);
+            act(() => renderer.unmount());
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

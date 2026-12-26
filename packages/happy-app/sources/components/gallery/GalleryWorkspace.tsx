@@ -27,6 +27,7 @@ import { multiplyColorOpacity } from '@/utils/colorOpacity';
 import { openExternalUrl } from '@/utils/openExternalUrl';
 import { useIsTablet } from '@/utils/responsive';
 import { GalleryFrame } from './GalleryFrame';
+import { GallerySkeleton } from './GallerySkeleton';
 import {
     probeGalleryHealth,
     probeGalleryNetworkStatus,
@@ -432,6 +433,7 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
     // Live cache telemetry (from gallery iframe postMessage) & on-demand network diagnostics
     const [liveStatus, setLiveStatus] = React.useState<GalleryLiveStatus | null>(null);
     const liveStatusRef = React.useRef<GalleryLiveStatus | null>(null);
+    const [frameReady, setFrameReady] = React.useState(false);
     const [offlineCacheGracePending, setOfflineCacheGracePending] = React.useState(false);
     const offlineGraceTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
     const [diagPopoverOpen, setDiagPopoverOpen] = React.useState(false);
@@ -613,6 +615,7 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
             clearOfflineCacheGrace();
             liveStatusRef.current = nextStatus;
             setLiveStatus(nextStatus);
+            setFrameReady(true);
         };
         window.addEventListener('message', onMessage);
         return () => window.removeEventListener('message', onMessage);
@@ -622,11 +625,48 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
     React.useEffect(() => {
         liveStatusRef.current = null;
         setLiveStatus(null);
+        setFrameReady(false);
         setNetworkStatus(null);
         setDiagFailed(false);
         clearOfflineCacheGrace();
         cancelDiagProbe();
     }, [activeTarget?.url, cancelDiagProbe, clearOfflineCacheGrace]);
+
+    // Reset frameReady whenever reloadKey forces an iframe/WebView remount
+    React.useEffect(() => {
+        setFrameReady(false);
+    }, [reloadKey]);
+
+    // Warm up DNS + TLS early on Web via <link rel="preconnect"> (credentialed iframe + CORS health pools)
+    React.useEffect(() => {
+        if (
+            Platform.OS !== 'web'
+            || !activeTarget?.origin
+            || typeof document === 'undefined'
+            || typeof document.createElement !== 'function'
+            || !document.head
+            || typeof document.head.appendChild !== 'function'
+        ) {
+            return;
+        }
+        const navLink = document.createElement('link');
+        navLink.rel = 'preconnect';
+        navLink.href = activeTarget.origin;
+        navLink.setAttribute?.('data-paws-gallery-preconnect', 'nav');
+        document.head.appendChild(navLink);
+
+        const corsLink = document.createElement('link');
+        corsLink.rel = 'preconnect';
+        corsLink.href = activeTarget.origin;
+        corsLink.crossOrigin = 'anonymous';
+        corsLink.setAttribute?.('data-paws-gallery-preconnect', 'cors');
+        document.head.appendChild(corsLink);
+
+        return () => {
+            navLink.remove?.();
+            corsLink.remove?.();
+        };
+    }, [activeTarget?.origin]);
 
     // Abort any stale setup form probe once a saved URL becomes active (via popover or cross-device sync)
     React.useEffect(() => {
@@ -1154,6 +1194,7 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
         clearOfflineCacheGrace();
         liveStatusRef.current = null;
         setLiveStatus(null);
+        setFrameReady(false);
         setDiagPopoverOpen(false);
         setOfflineReason(null);
         setLoadErrorMessage(null);
@@ -1174,6 +1215,7 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
         clearOfflineCacheGrace();
         liveStatusRef.current = null;
         setLiveStatus(null);
+        setFrameReady(false);
         setOfflineReason(null);
         setLoadErrorMessage(null);
         setTailscaleLaunchNotice(null);
@@ -1187,6 +1229,7 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
         clearOfflineCacheGrace();
         liveStatusRef.current = null;
         setLiveStatus(null);
+        setFrameReady(false);
         setAutoResuming(false);
         if (statusCode === 401 || statusCode === 403) {
             setLoadErrorMessage(null);
@@ -1433,6 +1476,27 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
         || hasOfflineCacheFallback
         || offlineCacheGracePending
     );
+
+    const skeletonVisible = isEmbeddedPhase && !frameReady && !hasOfflineCacheFallback;
+    const skeletonBackground = photoSkinActive
+        ? theme.colors.desktopSkin.readingSolid
+        : theme.colors.groupped.background;
+
+    // Reset frameReady whenever leaving embedded view so offline -> auto-reconnect shows skeleton cleanly
+    React.useEffect(() => {
+        if (!isEmbeddedPhase) {
+            setFrameReady(false);
+        }
+    }, [isEmbeddedPhase]);
+
+    // Failsafe: never keep skeleton stuck if an external iframe omits onLoad/postMessage
+    React.useEffect(() => {
+        if (!skeletonVisible) return;
+        const timer = setTimeout(() => {
+            setFrameReady(true);
+        }, 6000);
+        return () => clearTimeout(timer);
+    }, [skeletonVisible, activeTarget?.url, reloadKey]);
 
     const relayPeers = React.useMemo(
         () => (networkStatus?.tailscale.peers ?? []).filter((peer) => peer.online && peer.active && peer.connection === 'relay'),
@@ -2054,25 +2118,33 @@ export const GalleryWorkspace = React.memo(function GalleryWorkspace() {
                         </View>
                     </ScrollView>
                 ) : isEmbeddedPhase ? (
-                    <GalleryFrame
-                        dismissOverlayVisible={anyPopoverOpen}
-                        dismissScrimRef={iframeScrimRef}
-                        iframeRef={iframeRef}
-                        onDismissOverlay={() => {
-                            if (popoverOpen) closePopover({ restoreFocus: false });
-                            if (diagPopoverOpen) closeDiagPopover({ restoreFocus: false });
-                        }}
-                        onError={handleFrameError}
-                        onLoadEnd={() => {
-                            if (Platform.OS === 'web') {
-                                sendGalleryCommand('get-status');
-                            }
-                        }}
-                        origin={activeTarget.origin}
-                        reloadKey={reloadKey}
-                        title={healthInfo?.title ?? t('gallery.title')}
-                        url={activeTarget.url}
-                    />
+                    <>
+                        <GalleryFrame
+                            dismissOverlayVisible={anyPopoverOpen}
+                            dismissScrimRef={iframeScrimRef}
+                            iframeRef={iframeRef}
+                            onDismissOverlay={() => {
+                                if (popoverOpen) closePopover({ restoreFocus: false });
+                                if (diagPopoverOpen) closeDiagPopover({ restoreFocus: false });
+                            }}
+                            onError={handleFrameError}
+                            onLoadEnd={() => {
+                                setFrameReady(true);
+                                if (Platform.OS === 'web') {
+                                    sendGalleryCommand('get-status');
+                                }
+                            }}
+                            origin={activeTarget.origin}
+                            reloadKey={reloadKey}
+                            title={healthInfo?.title ?? t('gallery.title')}
+                            url={activeTarget.url}
+                        />
+                        <GallerySkeleton
+                            backgroundColor={skeletonBackground}
+                            visible={skeletonVisible}
+                            windowWidth={windowWidth}
+                        />
+                    </>
                 ) : phase === 'offline' ? (
                     <ScrollView
                         contentContainerStyle={styles.centeredScroll}
