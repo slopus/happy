@@ -23,12 +23,15 @@
     <!-- Saving a picture or file to the gallery or Downloads before Android 10 (MediaExporter); MediaStore needs nothing after. -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <!-- Removal markers are absent from the merged manifest; lint still inspects them. -->
-    <!-- The agent's voice call ends in the background. Foreground services: ChatGPT's sign-in
-         listener (agent/LoopbackService.kt), a short service, which needs no permission of its type,
-         and a Happy Call going on (calls/CallNotifications.kt CallService), a phone call with the microphone. -->
+    <!-- Foreground services: ChatGPT's sign-in listener (agent/LoopbackService.kt), a short service,
+         which needs no permission of its type; a Happy Call going on (calls/CallNotifications.kt
+         CallService), a phone call with the microphone; and the agent's voice call held up in the
+         background and with the screen locked (call/CallHoldService.kt), of the microphone type. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- The held voice call's CPU with the screen off (call/CallHoldService.kt). -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Happy Calls as the system's own calls (calls/CallTelecom.kt), and their ringing over the lock screen. -->
     <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
@@ -220,6 +223,11 @@
             android:showWhenLocked="true"
             android:turnScreenOn="true"
             android:theme="@style/Theme.Happy" />
+        <!-- Holds the agent's live voice call up off screen, with its notification and End call (call/CallHoldService.kt). -->
+        <service
+            android:name=".call.CallHoldService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
         <!-- sync.ts's scheduled "Message not sent" (push/BackgroundSendNotifications.kt). -->
         <receiver
             android:name=".push.BackgroundSendReceiver"

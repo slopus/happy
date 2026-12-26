@@ -40,8 +40,10 @@ import kotlinx.coroutines.withContext
  * The voice call (iOS `CallController`): started from an agent
  * connection's home or a Happy CLI account's ([LegacyCallTargets]), shown
  * as the bar across the window's top (`ui/call/CallFrame`), bound to the one
- * account it started on. It ends when the app leaves the foreground, and when
- * another account opens. What each call said is kept for that account's next
+ * account it started on. A live call goes on with the app in the background or
+ * the screen locked, held up by [CallHoldService] and its notification; one the
+ * service couldn't hold, and an ended call's bar, end when the app leaves the
+ * foreground. It also ends when another account opens. What each call said is kept for that account's next
  * one ([CallHistory]), and a call that ends unasked plays [CallDropSound].
  * Both kinds of account count against the one [allowance].
  */
@@ -61,6 +63,8 @@ class CallController(
     private val grants: CallGrants = CallAgent.hostedAgentId?.let(::PublicAgentCallGrants) ?: UnconfiguredCallGrants,
     private val preferences: android.content.SharedPreferences = appContext.getSharedPreferences(PreferencesCallUsageStore.PREFS_NAME, Context.MODE_PRIVATE),
     private val allowance: CallAllowance = CallAllowance(PreferencesCallUsageStore(preferences), period = subscription::period),
+    /** Told whether a live call is held up by [CallHoldService]: the open agent connection's link runs meanwhile. */
+    keepLinks: (Boolean) -> Unit = {},
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutableState = MutableStateFlow<CallState>(CallState.Idle)
@@ -80,10 +84,18 @@ class CallController(
     private val dropSound = CallDropSound(appContext)
     /** Set by the screen while it is up. */
     var screen: CallScreen? = null
+    private val hold = CallHold(
+        allowed = { CallHoldService.allowed(appContext) },
+        hold = { CallHoldService.hold(appContext) },
+        release = { CallHoldService.release(appContext) },
+        inForeground = { CallHoldService.inForeground },
+        keep = keepLinks,
+    )
 
     init {
-        // Leaving the foreground hangs up: no microphone behind the person's back.
-        foreground.filter { !it }.onEach { hangUp(CallEnding.Background) }.launchIn(scope)
+        state.onEach(hold::follow).launchIn(scope)
+        // Leaving the foreground hangs up, unless the call's notification says it is on: no microphone behind the person's back.
+        foreground.filter { !it }.onEach { if (!hold.outlastsScreen(state.value)) hangUp(CallEnding.Background) }.launchIn(scope)
         openAccount.drop(1).distinctUntilChanged().onEach { id -> if (state.value.isShown && id != connectionId) close() }.launchIn(scope)
         // Subscribed while the used-up sheet is up: it goes once there is time again.
         subscription.pro.filter { it }.onEach {

@@ -7,6 +7,7 @@
     <string name="call_title" translatable="false">Happy</string>
     <string name="call_start">Start voice call</string>
     <string name="call_voice_call">Voice call</string>
+    <string name="call_in_progress">Voice call in progress</string>
     <string name="call_muted">Muted</string>
     <string name="call_mute">Mute microphone</string>
     <string name="call_unmute">Unmute microphone</string>

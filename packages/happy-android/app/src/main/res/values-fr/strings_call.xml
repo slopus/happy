@@ -6,6 +6,7 @@
 <resources>
     <string name="call_start">Démarrer un appel vocal</string>
     <string name="call_voice_call">Appel vocal</string>
+    <string name="call_in_progress">Appel vocal en cours</string>
     <string name="call_muted">Micro coupé</string>
     <string name="call_mute">Couper le micro</string>
     <string name="call_unmute">Réactiver le micro</string>
