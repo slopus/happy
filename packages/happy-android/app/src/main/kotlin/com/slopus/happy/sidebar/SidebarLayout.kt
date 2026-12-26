@@ -42,7 +42,8 @@ object SidebarItem {
     const val WIDGETS = com.slopus.happy.widgets.Widget.NAV_ITEM
 
     private val NAV = setOf(ACTIVITY, ARTIFACTS, AUTOMATIONS, PIPELINES, WIDGETS, HANDBOOK, MEMORY, FILES, PLUGINS, INBOX, SPACES, PROJECTS)
-    private val KINDS = setOf("nav", "bot", "task", "channel", "automaton", "space", "widget", "split", "project", "artifact", "surface", "agent", "folder")
+    private val KINDS = setOf("nav", "bot", "task", "channel", "automaton", "space", "widget", "split", "project", "artifact", "vault", "agent", "folder")
+    private const val OLD_VAULT = "surface"
     private const val SPLIT = "split:"
     private const val FOLDER = "folder:"
 
@@ -52,8 +53,8 @@ object SidebarItem {
     fun space(id: String) = "space:$id"
     fun automaton(id: String) = "automaton:$id"
     fun artifact(id: String) = "artifact:$id"
-    /** A Surface: a vault, a chat… */
-    fun surface(id: String) = "surface:$id"
+    /** A vault, a tab as any other. */
+    fun vault(id: String) = "vault:$id"
     /** A subtask's or helper's conversation; the server makes a root conversation's its own item (`task:`, `bot:`…). */
     fun agent(id: String) = "agent:$id"
     /** A Happy Cloud server's project's tab (prototype), not Happy Agent's projects. */
@@ -81,12 +82,17 @@ object SidebarItem {
         else -> key
     }
 
-    /** An item key the server sent, or null for one this app cannot name. */
+    /**
+     * An item key the server sent or this phone kept, or null for one this app cannot name. A vault was
+     * `surface:<id>` once, and still is from an older server: one item under two names, read as `vault:<id>`.
+     * One that is no vault of the person's draws nothing, as any item whose thing isn't here.
+     */
     fun read(value: String?): String? {
         if (value == null) return null
         val at = value.indexOf(':')
         if (at <= 0 || at == value.length - 1) return null
         val kind = value.substring(0, at)
+        if (kind == OLD_VAULT) return vault(value.substring(at + 1))
         if (kind !in KINDS) return null
         if (kind == "nav" && value !in NAV) return null
         return value
@@ -446,7 +452,7 @@ data class SidebarLayout(
             val splits = HashMap<String, MutableList<SidebarSplit>>()
             for (candidate in o["splits"].arr.orEmpty()) {
                 val split = candidate.obj ?: continue
-                val items = split["items"].arr?.mapNotNull { it.str }?.takeIf { it.size == 2 } ?: continue
+                val items = split["items"].arr?.mapNotNull { it.str?.let { key -> SidebarItem.read(key) ?: key } }?.takeIf { it.size == 2 } ?: continue
                 splits.getOrPut(split["spaceId"].str ?: continue) { ArrayList() } +=
                     SidebarSplit(split["id"].str ?: continue, items[0], items[1], (split["ratio"] as? JsonPrimitive)?.doubleOrNull ?: 0.5)
             }
@@ -473,7 +479,7 @@ data class SidebarLayout(
                 val item = SidebarItem.read(entry["item"].str) ?: continue
                 hidden.getOrPut(entry["spaceId"].str ?: continue) { ArrayList() } += item
             }
-            fun itemsOf(spaceId: String, widgetId: String?) = placed[spaceId to widgetId].orEmpty().sortedBy { it.second }.map { it.first }
+            fun itemsOf(spaceId: String, widgetId: String?) = placed[spaceId to widgetId].orEmpty().sortedBy { it.second }.map { it.first }.distinct()
             return SidebarLayout(
                 spaces = shells.map { shell ->
                     SidebarSpace(

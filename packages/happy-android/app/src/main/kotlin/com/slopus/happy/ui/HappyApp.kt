@@ -278,13 +278,13 @@ fun HappyApp(
                                     }
                                     if (!navigated) nav.openMessage(account.id, link)
                                 },
-                                onOpenVaultItem = { surfaceId, itemId, folder, name ->
-                                    // The vault opens on the item and takes its place in the list, as desktop's `onVaultItemOpen` opens it.
-                                    graph.agentSessions.session(account.id)?.let { session -> if (session.surfaces.value.loaded) session.joinSurface(surfaceId) }
+                                onOpenVaultItem = { vaultId, itemId, folder, name ->
+                                    // On a local daemon the vault, a Surface, takes its place in the list, as desktop's `onVaultItemOpen` does.
+                                    graph.agentSessions.session(account.id)?.let { session -> if (!session.client.cloud && session.surfaces.value.loaded) session.joinSurface(vaultId) }
                                     go.open(null) {
                                         nav.navigate(
-                                            if (folder) com.slopus.happy.ui.vaults.VaultFolderRoute(account.id, surfaceId, itemId, name)
-                                            else com.slopus.happy.ui.vaults.VaultFileRoute(account.id, surfaceId, itemId, name = com.slopus.happy.vaults.VaultNames.shown(name)),
+                                            if (folder) com.slopus.happy.ui.vaults.VaultFolderRoute(account.id, vaultId, itemId, name)
+                                            else com.slopus.happy.ui.vaults.VaultFileRoute(account.id, vaultId, itemId, name = com.slopus.happy.vaults.VaultNames.shown(name)),
                                         )
                                     }
                                 },
@@ -407,12 +407,13 @@ fun HappyApp(
     } } } }
 }
 
-/** Where one of an agent connection's home places opens, as home's own rows open it; a Surface opens through `openSurface`. */
+/** Where one of an agent connection's home places opens, as home's own rows open it; a local daemon's Surface opens through `openSurface`. */
 private fun agentPlaceRoute(connectionId: String, row: AgentFeedRow): Any? = when (row) {
     is AgentFeedRow.Feed -> AgentFeedRoute(connectionId)
     is AgentFeedRow.Inbox -> com.slopus.happy.ui.inbox.InboxRoute(connectionId)
     AgentFeedRow.Artifacts -> AgentArtifactsRoute(connectionId)
     is AgentFeedRow.OpenSpace -> com.slopus.happy.ui.spaces.SpaceRoute(connectionId, row.id, row.preview)
+    is AgentFeedRow.Vault -> com.slopus.happy.ui.vaults.VaultRoute(connectionId, row.id, row.name)
     AgentFeedRow.Plugins -> com.slopus.happy.ui.plugins.PluginsRoute(connectionId)
     AgentFeedRow.Pipelines -> com.slopus.happy.ui.pipelines.PipelinesRoute(connectionId)
     AgentFeedRow.Automations -> com.slopus.happy.ui.automations.AutomationsRoute(connectionId)

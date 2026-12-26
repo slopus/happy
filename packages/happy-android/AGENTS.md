@@ -178,7 +178,7 @@ Preserve credential and push compatibility on upgrades.
    never pushes: home opens through a `MainPanelOpener`, and the sidebar's
    (`MainPanel.opener`) makes what it opens the main panel's new root at
    once (`NavMotion.cutting`, no slide), or goes back to the root when it
-   is already that (`MainPanelKey`: the route, the agent, the Surface),
+   is already that (`MainPanelKey`: the route, the agent, the vault),
    which is also the row it selects. A new home action goes through `go`
    with its key, never `nav` directly. The main panel's screens keep their
    own back; wrap a screen's back in `BackOrSidebarToggle`, which is the
@@ -628,10 +628,11 @@ win:
   `capabilities.systemMonitorSurfaces` or `hostSystemMonitor`
   (`AgentSession.systemMonitorAvailable`). It reads `GET
   /v0/system-monitor` where health says `hostSystemMonitor`, else through
-  the first `system_monitor` Surface the catalog lists, else says there is
+  the first `system_monitor` Surface a local daemon's catalog lists (a
+  cluster's holds none, so it never asks there), else says there is
   none to read yet (`SystemMonitorSource.of`); it never makes one. It polls
   at the snapshot's `intervalMs` only while on screen (`MonitorModel`). A
-  system monitor is no Surface page any more.
+  system monitor has no page of its own any more.
 - **Settings › Inference on a Happy Agent** (`ui/connection/ProviderAccounts.kt`,
   `agent/ProviderSignIn.kt`, `agent/ProviderAccounts.kt`; named as desktop's
   Settings › Inference, and iOS has the same pages and words; code keeps
@@ -708,9 +709,9 @@ win:
   daemon has answered with anything. It is the only search over vaults; a
   vault has none of its own.
   - The phone's half (`localSearch`), at keystroke speed, from what it
-    holds: home's conversations (`agent:`), the catalog's Surfaces with a
-    page of their own (`surface:`), joined or not (`AgentSearchSources`,
-    read only while search is open), the kept artifact page (`artifact:`;
+    holds: home's conversations (`agent:`), the vaults (`vault:`; on a
+    local daemon every Surface with a page of its own, `surface:`, joined or
+    not) (`AgentSearchSources`, read only while search is open), the kept artifact page (`artifact:`;
     a document `document:`, the daemon's key for it), and home's own pages
     (`home:`, phone only). Each kind is ranked by desktop's
     `AgentSearch.rank` (words in any order, a kind's name three below a
@@ -747,7 +748,7 @@ win:
     around one (`AgentHomeActions.onOpenMessage`).
   - Every found row is a title and desktop's meta under it (66 high): a
     conversation's kind (Bot, Task, Subtask) or, for a project's chat, its
-    project and worktree; a Surface's kind; an artifact's type; a todo's
+    project and worktree; "Vault", or a local Surface's kind; an artifact's type; a todo's
     list (its artifact's title), "Done" first when done; a vault item's vault and path; an
     event's calendar and day; a message is its words, under its
     conversation, "Agent" when an agent wrote it, and its day. A content
@@ -1104,7 +1105,7 @@ first traversal. That thread then starts reading the open home from disk
 first frame (research/cold-start.md, `ColdStartTest`). An agent
 connection keeps, beside its catalog, each opened
 conversation's newest 100 runs (`KeptConversation`, iOS's
-`conversation:<agentId>`), its Surfaces' last read, and bots' and
+`conversation:<agentId>`), its vaults' (a local daemon's Surfaces') last read, and bots' and
 projects' pictures; a chat shows its kept runs, then normally asks only
 `messages?after=` the newest finished run's last message. A chat restored for
 connection startup adopts the session's prefetched latest page instead. The journal
@@ -2566,8 +2567,8 @@ change its wire behaviour on Android alone.
   editing, adding or moving calendar events, or vault changes, and a chat
   says it can't send messages in the composer's place; settings' asks of
   the Chief of Staff need `bots.manage` (its chat, each member's own,
-  needs `content.write` like any other). A vault
-  Surface's `access` (`none` locks it: its name, and nothing asked;
+  needs `content.write` like any other). A
+  vault's `access` (`none` locks it: its name, and nothing asked;
   `read` hides every change) and `policyVault` (its `Global` and
   `Security` folders and their `AGENTS.md` / `SECURITY.md` keep their
   names and places, `PolicyPlaces`; no retention settings) come with the
@@ -3625,8 +3626,8 @@ thing whose picture can't change opens the picker without Upload and Remove
 - A Space is always called by its own title: a rename makes no version, so a
   version keeps the title it was made with. A `spaces.changed` has `/v0/shares`
   read again too.
-- Happy Cloud reads no Surface on its own, so a vault is renamed without a
-  version (`AgentSession.renameSurface`).
+- A Happy Cloud vault is renamed without a version, a local daemon's with one
+  (`AgentSession.renameVault`).
 - `task.created` leaves out `canEdit` and `canArchive`: `AgentCatalog` keeps
   what it held, else gives both for the person's own task; a new bot's event
   that says neither has the bot read again.
@@ -4150,19 +4151,47 @@ iOS's `docs/browser-proxy.md` is the contract; `browser/` ports it
 
 ### Vaults
 
-A vault Surface (`type: "vault"`) is a versioned folder tree. The contract
-is happy-agent API.md, "Vault Surfaces"; the product is task_221's
-vaults-design.md; iOS's port is `packages/happy-ios`. `vaults/` is the wire
+A vault is a versioned folder tree, and on Happy Cloud an ordinary sidebar
+item and tab (`vault:<id>`), like a task or an artifact. The product is
+task_221's vaults-design.md; iOS's port is `packages/happy-ios`. `vaults/` is the wire
 and state, `ui/vaults/` the screens. Strings are `strings_vaults.xml` in
 every locale, not happy-i18n.
 
-**Shown again (2026-12-15).** Vaults are on behind
-`SurfaceType.VAULTS_ENABLED` (true; desktop's
-`HAPPY_AGENT_SURFACE_VAULTS_ENABLED`), so agents' `happy://surfaces/<id>`
-links to a vault open it. Chat Surfaces stay retired for Happy Messaging and
-a system monitor is in Settings, not a Surface: `SurfaceType.shown` is false
-for both, search finds neither, and a link to one opens "Not available"
-(`SurfaceNotAvailable`) and joins nothing.
+**No Surfaces on Happy Cloud (2026-12-26).** A cluster connection
+(`AgentClient.cloud`) has no "Surface", in words, requests or events. One
+model, two wires, chosen by `client.cloud`:
+
+- **Happy Cloud**: `GET /v0/vaults` where health says `capabilities.vaultsApi`
+  (the older `vaults` means they were Surfaces, and shows none: there is no
+  fallback). `AgentCatalog.vaults`, read after every snapshot and again on any
+  `vault.*` event that is not about what is in one
+  (`AgentCatalog.vaultCatalogEvent`). A bootstrap's `surfaces` and every
+  `surface.*` event are ignored, and `/v0/surfaces` is never asked
+  (`CloudVaultsTest`). No join, leave, members or shared chat: seeing a vault
+  is its `access`. One gone (404) and one not theirs (403) are both "Not
+  available".
+- **A local daemon** (paired): vaults are still its vault Surfaces
+  (happy-agent API.md, "Vault Surfaces"), with everything Surfaces do there:
+  `Surfaces.kt`, `ui/surfaces/`, joining, leaving, the shared chat, documents
+  and lists of the older kind. That code is for local connections alone; keep
+  it as it is and add nothing to it. Chat and system monitor Surfaces stay
+  retired there (`SurfaceType.shown`, `SurfaceNotAvailable`).
+- **Both** read `AgentSession.vaultList` (`VaultList`, `Vault`), rename with
+  `renameVault`, open with `openVault`, and take `VaultClient.base` for a
+  vault's own routes.
+- **Links.** `happy://vaults/<id>[/files/<path>]` and the older
+  `happy://surfaces/<id>…` are both read, always; IDs didn't change.
+  `happy://vaults/` is written into what others read only where the server
+  says `vaultLinks`. A web address (the server's, link.happy.page's) always
+  carries `surfaces/<id>` (`HappyLink.shared`), the only form apps already out
+  open. On a cluster an old `surfaces/<id>` is, in order, a channel or DM the
+  person is in, a vault, the artifact a document or list became, else "Not
+  available" (`vaultPlace`).
+- **What an earlier build kept** of a cluster is read into this
+  (`AgentCatalog.surfacesToVaults`): its vault Surfaces, a rename still
+  waiting (kind `surface`), a sidebar's `surface:<id>`, a folder's
+  `surfaceId`, a feed's seen `surface:<id>`. Never write those names anew,
+  but the feed's, which the server still takes.
 
 - **Items** (`VaultItem`): the wire's folders (`/folders`,
   `vault.folder.*`) and files (`/files`, `vault.file.*`, plain or
@@ -4223,7 +4252,7 @@ for both, search finds neither, and a link to one opens "Not available"
 
 ### Viewers
 
-Who else is on a conversation or a Surface, in its header (happy-agent
+Who else is on a conversation, a vault or an artifact, in its header (happy-agent
 API.md, "Viewers"; the same contract happy-cluster serves). `viewers/` is
 the wire and state, `ui/viewers/` the slot; words are
 `strings_viewers.xml` in every locale.
@@ -4277,9 +4306,9 @@ the wire and state, `ui/viewers/` the slot; words are
   viewers don't name (older clients). Right to left it mirrors; at large
   text the minutes grow past their cell over the faces. `+N` is always
   drawn over the faces.
-- **Where:** the chat's bar (`ConversationScreen(viewers)`) and every
-  Surface's bar beside its menu (vault, references and the
-  rest), and a document's, todo list's or calendar's (`ViewerTarget.artifact`).
+- **Where:** the chat's bar (`ConversationScreen(viewers)`) and a
+  vault's beside its menu (`ViewerTarget.vault`; a local daemon's Surface,
+  `surface`), and a document's, todo list's or calendar's (`ViewerTarget.artifact`).
 - **Fixture:** debug builds have `ui.viewers.ViewersFixturesActivity`: the
   real store and slot over an in-memory computer (`--es viewers.screen
   chat|todo --es viewers.scene tiers|none|ten|live`). `LiveViewersTest`
@@ -4430,13 +4459,13 @@ shows the artifact's picture where it has no cover; kinds are desktop's
 names (Markdown, Document, Todo list, Calendar, File). The Feed's entries
 about them are `artifact` entries: a new todo's words are read from
 `/v0/artifacts/:id/todos/:todoId`. There is nothing else: no Documents or
-TODOs place, no Surface pages or create paths for them, no fallback for
+TODOs place, no other pages or create paths for them, no fallback for
 an older daemon (desktop f911c0a44). Search finds them as artifacts (a
 document under `document:<id>`, the daemon's key), and a daemon's
 document, todo or calendar event opens its artifact. A
-`happy://surfaces/<id>` the loaded catalog has no Surface by opens
-`ArtifactRoute(id)` (`SurfaceScreens`, `openSurface`): they kept their
-IDs.
+`happy://surfaces/<id>` that names no vault, channel or DM (on a local
+daemon, no Surface) opens `ArtifactRoute(id)` (`vaultPlace`,
+`openSurface`): they kept their IDs.
 
 ### Activity: Highlights and All
 
@@ -4795,8 +4824,8 @@ through `HomeRowOpeners.onOpenTeamPage` / `LocalTeamPageOpener` and
   placed selection first, then classes, and never cross. The table has one
   column per field, links as chips. An entity's page is its Gen UI card
   (only HTTPS opens), its links and its history.
-- **Files** (`ui/vaults/FilesScreen.kt`): every vault Surface the reader
-  sees; a row opens the vault viewer (`openSurface`).
+- **Files** (`ui/vaults/FilesScreen.kt`): every vault the reader
+  sees; a row opens the vault (`openVault`).
 - **Fixtures.** `KnowledgeFixturesActivity` (debug):
   `--es knowledge.open handbook|page|draft|memory|table|entity|files`,
   `--ez knowledge.offline true`, `--ez knowledge.memoryOff true`.
@@ -4818,7 +4847,7 @@ out. It is the one place; never add a per-tap or per-screen open call.
   row), `automaton:` (a shared row or `AgentKinds`), else `agent:<id>`, which
   the server turns into a root conversation's own item; `channel:` (channels
   and DMs), `space:`, `widget:` (Widgets opened on one), `project:` (flag
-  `projects`), `artifact:<id>`, `surface:<id>` (a Surface or any vault page),
+  `projects`), `artifact:<id>`, `vault:<id>` (any page of a vault),
   and the pages `nav:activity` (the Feed), `nav:inbox`, `nav:artifacts`,
   `nav:spaces` (Artifacts opened on Spaces), `nav:automations`, `nav:files`,
   `nav:handbook`, `nav:memory`, `nav:pipelines`, `nav:plugins`,
@@ -4829,7 +4858,8 @@ out. It is the one place; never add a per-tap or per-screen open call.
 - **Drawing the newer kinds.** `sidebarEntryRows` makes the rows of placed
   `artifact:` (the artifacts catalog, else `GET /v0/artifacts/:id` through
   `ReferenceReader.readEntries`; `AgentFeedRow.Artifact`, its avatar or kind's
-  glyph), `surface:` (the Surface catalog; `AgentFeedRow.Surface`) and
+  glyph), `vault:` (`AgentSession.vaultList`; `AgentFeedRow.Vault`; one
+  sent or kept as `surface:<id>` is the same item, `SidebarItem.read`) and
   `agent:` (the catalog's title, else `GET /v0/agents/:id`;
   `AgentFeedRow.AgentEntry`, home's mark where home lists it) entries; one
   whose data isn't here is not drawn. `nav:spaces` is
@@ -4841,7 +4871,7 @@ out. It is the one place; never add a per-tap or per-screen open call.
 - **Only what the server places** (Steve, "Close this gaps"): the new sidebar
   draws nothing outside the layout; Inbox, Plugins and Spaces stand where the
   server places `nav:inbox`, `nav:plugins` and `nav:spaces` (it places them by
-  default, with every joined Surface as `surface:<id>`). Only bots, tasks and
+  default, with every vault as `vault:<id>`). Only bots, tasks and
   channels the server keeps in the recents on its own show before their
   placement arrives. A server's Projects section is the entry `nav:projects`
   (flag `projects`): its title and its projects in the person's order (Move
@@ -4852,7 +4882,7 @@ out. It is the one place; never add a per-tap or per-screen open call.
 - **Pages within pages** are visited as their page: a pipeline, run or node
   `nav:pipelines`, a plugin's pages `nav:plugins`, a handbook page
   `nav:handbook`, a memory entity `nav:memory`, a vault's or document's or
-  todo list's history, trash or version `surface:<id>`. Settings pages (a
+  todo list's history, trash or version `artifact:<id>`. Settings pages (a
   channel's, a bot's, a conversation's details) are no visit. The one switch
   the stack doesn't see, Artifacts' Recent/Spaces chips, visits
   `nav:artifacts` / `nav:spaces` itself (`ArtifactsScreen.onPicked`).
@@ -4985,7 +5015,7 @@ settings page is its own `happy://settings/<page>`, which has no share form.
 Where it is offered: the agent page's bar (task, bot, subtask, subagent, session, `as=`), every
 conversation's hold on home, a channel's or DM's details bar (`surfaces/<channelId>`), a
 person's profile, the artifact viewer's and artifact rows' menus (collaborative ones too), a
-Surface's bar (vault, chat, todo list, document, calendar: `LocalPageShare` read by
+vault's bar (and a local daemon's Surfaces': `LocalPageShare` read by
 `PlaceScaffold` and `StackHeader`), a vault entry's menu (`surfaces/<vault>/files/<path>`),
 a workspace file's bar, every message's hold in conversations and channels (a picture's,
 video's or file's link is its message's), Spaces and automata as before, and the settings pages
@@ -4996,7 +5026,7 @@ feed, automations, widgets, pipelines, plugins, handbook, memory) have no Share.
 The share links also carry `spaces/<id>`, `agents|channels/<id>/messages/<id>` and
 `surfaces/<id>/files/<path>` (`HappyShareLinks`, `ShareAnythingLinksTest`, the same payloads as
 desktop's and link.happy.page's), and `HappyUrls` reads `happy://surfaces/<id>/files/<path>`
-(`HappyLink.SurfaceFile`), opened by `VaultPathRoute`, which finds the entry folder by folder.
+(`HappyLink.SurfaceFile`; `vaults/…`, `HappyLink.VaultFile`), opened by `VaultPathRoute`, which finds the entry folder by folder.
 A `surfaces/<id>` link naming a channel or DM the person is in opens the channel, and reads as
 its name (`ReferenceReader`'s `channels`); a `users/<id>` link opens the profile.
 
@@ -5005,7 +5035,7 @@ DM) that shares a Happy link (`HappyReferences.firstLink`: Markdown or bare, not
 tag, not in code) closes its bubble with the link's card, the artifact card's box: its picture
 (artifact cover, face) or its kind's glyph, its live name, its kind and what else is known
 (members, role, "Working", the vault). It is filled at once from what the phone holds
-(`LinkPreviews.of` over the references, Surfaces, channels, team), and what is missing is read
+(`LinkPreviews.of` over the references, vaults, channels, team), and what is missing is read
 in the background through the reference reader (kept per connection) or, for a Space, `GET
 /v0/spaces/:id` (kept while the app runs). Another server's link, or one the reader may not
 see, is a neutral "No access" card. A tap opens it through `HappyLinks`.
@@ -5926,8 +5956,8 @@ the chat itself (never offered) and a channel's leading `@happy` and
 those who wrote there; in a channel or DM its members) and then anyone on the
 server, five together; then, five of each, the reader's tasks, bots, project
 chats, automata, artifacts (the catalog), Spaces (the joined ones, read as
-Spaces' own list reads them) and Surfaces, each written as its
-`happy://users|agents|artifacts|spaces|surfaces` link (Steve: "just like in
+Spaces' own list reads them) and vaults (a local daemon's Surfaces), each written as its
+`happy://users|agents|artifacts|spaces|vaults` link (a vault `surfaces/` without `vaultLinks`) (Steve: "just like in
 tasks"). The list follows what loads while it shows (`SuggestionSource.updates`):
 a composer opened from launch or a push, before the places are derived, fills
 in as they come. `#` (at the start or after a space; a space closes it, so `# Heading`
@@ -5937,7 +5967,7 @@ their own, then every public one on the server, which the first `#` reads
 runs, into `browsed`), never a DM or an archived one, five at most, written
 `[name](happy://channels/<id>)`. Both read `AgentSession.mentionPlaces`
 (`MentionSource`) through `LocalMentionPlaces`. The field shows a
-person, agent, artifact, Space or Surface link as "@Name" and a channel link as "#name", one
+person, agent, artifact, Space or vault link as "@Name" and a channel link as "#name", one
 token each (`composerMentions`). Only the channel's members go into a
 message's `mentions`, which the server holds to them (`channelDraftMessage`):
 a member's link is sent as "@Name" with their ID, anyone else's stays its
@@ -5949,7 +5979,7 @@ the public ones) that opens the channel, and one the reader can't see as
 "#label", inert. A Space link reads as the Space's title now where the reader joined it
 (`References.spaces`). In a message, agent chat or channel alike, every
 Happy reference link the reader's references resolve (a person, task, bot,
-chat, automaton, artifact, Space, Surface or channel) is a mention chip
+chat, automaton, artifact, Space, vault or channel) is a mention chip
 (Steve): `HappyReferences.markdown` titles it `"mention"` (`MENTION_TITLE`,
 never in an artifact's document, where labels stand), the Markdown parser
 reads that as `SpanStyle.Mention`, and the row draws it in the mention's

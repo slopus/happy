@@ -32,14 +32,14 @@ object VaultDownloads {
         }
         val total = size ?: entry.size ?: 0L
         if (total <= 0L) {
-            out.write(routes.content(entry.surfaceId, entry.id, version).body)
+            out.write(routes.content(entry.vaultId, entry.id, version).body)
             return
         }
         var at = 0L
         while (at < total) {
             currentCoroutineContext().ensureActive()
             val end = minOf(at + CHUNK, total) - 1
-            val response = routes.content(entry.surfaceId, entry.id, version, "bytes=$at-$end")
+            val response = routes.content(entry.vaultId, entry.id, version, "bytes=$at-$end")
             when (response.status) {
                 // A server that ignores ranges sends the whole file.
                 200 -> {

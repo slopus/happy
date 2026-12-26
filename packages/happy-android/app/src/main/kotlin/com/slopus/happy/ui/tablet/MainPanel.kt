@@ -278,6 +278,7 @@ object MainPanelKey {
     fun conversation(agentId: String) = "conversation:$agentId"
     fun space(id: String) = "space:$id"
     fun surface(id: String) = "surface:$id"
+    fun vault(id: String) = "vault:$id"
     /** A Happy Cloud server's project's page (not Happy Agent's projects, which have none). */
     fun serverProject(id: String) = "server-project:$id"
     fun channel(id: String) = "channel:$id"
@@ -295,6 +296,7 @@ object MainPanelKey {
                 .let { if (isComposeChatId(it)) entry.savedStateHandle.get<String>(COMPOSE_STARTED) else it }
                 ?.let(::session)
             destination.hasRoute<ConversationRoute>() -> entry.toRoute<ConversationRoute>().agentId?.let(::conversation)
+            destination.hasRoute<com.slopus.happy.ui.vaults.VaultRoute>() -> vault(entry.toRoute<com.slopus.happy.ui.vaults.VaultRoute>().vaultId)
             destination.hasRoute<SurfaceRoute>() -> surface(entry.toRoute<SurfaceRoute>().surfaceId)
             destination.hasRoute<com.slopus.happy.ui.serverprojects.ServerProjectRoute>() -> serverProject(entry.toRoute<com.slopus.happy.ui.serverprojects.ServerProjectRoute>().id)
             destination.hasRoute<AgentArtifactsRoute>() -> ARTIFACTS

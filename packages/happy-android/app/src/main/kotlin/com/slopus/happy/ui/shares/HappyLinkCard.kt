@@ -98,7 +98,7 @@ sealed interface LinkDetail {
 /**
  * Previews read from what the phone already holds (desktop's instant `LinkPreviewCard`): the
  * connection's references (titles, people and agents read once each and kept, and followed as
- * they change), its Surfaces, channels and team, and the Spaces read for a card before. Nothing
+ * they change), its vaults, channels and team, and the Spaces read for a card before. Nothing
  * here asks the server; [HappyLinkCard] reads what is missing in the background.
  */
 object LinkPreviews {
@@ -114,6 +114,8 @@ object LinkPreviews {
         val me: String? = null,
         /** The sidebar's tab folders, and those read for a card. */
         val folders: Map<String, SidebarFolder> = emptyMap(),
+        /** A Happy Cloud server's: it has no Surfaces, and an old `surfaces/<id>` link is a vault's unless a channel or an artifact has the ID. */
+        val cloud: Boolean = false,
     )
 
     /** [url]'s preview on a connection holding [held]; [here] says whether a locked link is this server's. Null for an address that is no Happy link. */
@@ -145,7 +147,12 @@ object LinkPreviews {
                     if (name == null && link.id in refs.missingUsers) LinkPreview(kind, noAccess = true)
                     else LinkPreview(kind, name, person?.role?.let(LinkDetail::Words), personId = link.id, photo = person?.photo)
                 }
-                HappyReferenceKind.Surface, HappyReferenceKind.Channel -> surface(link.id, kind, held)
+                HappyReferenceKind.Vault -> LinkPreview(kind, refs.vaults[link.id]?.ifBlank { null })
+                HappyReferenceKind.Surface, HappyReferenceKind.Channel -> {
+                    val artifact = (refs.artifacts[link.id] as? References.Artifact.Active)?.takeIf { kind == LinkKind.Artifact }
+                    if (artifact != null) LinkPreview(kind, artifact.title.ifBlank { null }, artifact = refs.summaries[link.id], artifactType = artifact.type)
+                    else surface(link.id, kind, held)
+                }
                 else -> LinkPreview(kind)
             }
             is HappyLink.Space -> LinkPreview(kind, held.spaces[link.id]?.ifBlank { null })
@@ -154,10 +161,8 @@ object LinkPreviews {
                 is HappyLink.MessagePlace.Agent -> LinkPreview(kind, refs.agents[place.agentId]?.label?.ifBlank { null } ?: (refs.agentTitles[place.agentId] as? References.AgentTitle.Ready)?.title)
                 is HappyLink.MessagePlace.Channel -> LinkPreview(kind, channelName(held.channels[place.channelId], held) ?: refs.surfaces[place.channelId]?.ifBlank { null })
             }
-            is HappyLink.SurfaceFile -> LinkPreview(
-                kind, com.slopus.happy.vaults.VaultNames.shown(link.path.substringAfterLast('/')),
-                (held.surfaces[link.surfaceId]?.name ?: refs.surfaces[link.surfaceId])?.ifBlank { null }?.let(LinkDetail::Words),
-            )
+            is HappyLink.SurfaceFile -> vaultFile(kind, link.surfaceId, link.path, held)
+            is HappyLink.VaultFile -> vaultFile(kind, link.vaultId, link.path, held)
             is HappyLink.File -> LinkPreview(kind, link.path.substringAfterLast('/'), LinkDetail.Words(link.path))
             is HappyLink.Settings -> LinkPreview(kind, null, LinkDetail.Words(link.page))
             is HappyLink.Channel -> LinkPreview(kind, channelName(held.channels[link.channelId], held))
@@ -168,12 +173,17 @@ object LinkPreviews {
     fun LinkPreview.wearing(folder: SidebarFolder): LinkPreview =
         copy(title = folder.name.ifBlank { title }, image = folder.icon?.let { HappyPreview.Image(it.path, thumbhash = it.thumbhash, icon = it) })
 
+    private fun vaultFile(kind: LinkKind, id: String, path: String, held: Held) = LinkPreview(
+        kind, com.slopus.happy.vaults.VaultNames.shown(path.substringAfterLast('/')),
+        (held.surfaces[id]?.name ?: held.references.vaults[id] ?: held.references.surfaces[id])?.ifBlank { null }?.let(LinkDetail::Words),
+    )
+
     private fun surface(id: String, kind: LinkKind, held: Held): LinkPreview {
         held.channels[id]?.let { channel ->
             return LinkPreview(kind, channelName(channel, held), LinkDetail.Members(channel.memberCount).takeIf { !channel.isDm && channel.memberCount > 0 })
         }
         val surface = held.surfaces[id]
-        val name = surface?.name?.ifBlank { null } ?: held.references.surfaces[id]?.ifBlank { null }
+        val name = surface?.name?.ifBlank { null } ?: held.references.surfaces[id]?.ifBlank { null } ?: held.references.vaults[id]?.ifBlank { null }
         if (surface == null && name == null) return LinkPreview(kind)
         return LinkPreview(kind, name, surface?.members?.size?.takeIf { it > 0 }?.let(LinkDetail::Members))
     }
@@ -196,10 +206,14 @@ object LinkPreviews {
             }
             HappyReferenceKind.Artifact -> LinkKind.Artifact
             HappyReferenceKind.User -> LinkKind.Person
+            HappyReferenceKind.Vault -> LinkKind.Vault
             HappyReferenceKind.Surface, HappyReferenceKind.Channel -> when {
                 held.channels[link.id]?.isDm == true -> LinkKind.Dm
                 held.channels[link.id] != null -> LinkKind.Channel
                 held.surfaces[link.id]?.type == SurfaceType.VAULT -> LinkKind.Vault
+                held.cloud && link.kind == HappyReferenceKind.Channel -> LinkKind.Channel
+                held.cloud && link.id !in held.references.vaults && held.references.artifacts[link.id] is References.Artifact.Active -> LinkKind.Artifact
+                held.cloud -> LinkKind.Vault
                 else -> LinkKind.Surface
             }
             HappyReferenceKind.Workspace, HappyReferenceKind.Service -> LinkKind.Workspace
@@ -208,7 +222,7 @@ object LinkPreviews {
         is HappyLink.Space -> LinkKind.Space
         is HappyLink.Folder -> LinkKind.Folder
         is HappyLink.Message -> LinkKind.Message
-        is HappyLink.SurfaceFile, is HappyLink.File -> LinkKind.File
+        is HappyLink.SurfaceFile, is HappyLink.VaultFile, is HappyLink.File -> LinkKind.File
         is HappyLink.Settings -> LinkKind.Settings
         is HappyLink.Channel -> LinkKind.Channel
     }
@@ -231,8 +245,11 @@ object LinkPreviews {
         LinkKind.Workspace, LinkKind.Project -> Ionicon.FolderOpenOutline to RowTile.Gray
     }
 
-    /** The server's [preview] as a card says it (`capabilities.happyLinkPreviews`); its access refused is a "No access" card. */
-    fun of(preview: HappyPreview): LinkPreview {
+    /**
+     * The server's [preview] as a card says it (`capabilities.happyLinkPreviews`); its access refused is a "No access" card.
+     * [cloud]: a Happy Cloud server's, whose `surface` is what a vault's old link reads as.
+     */
+    fun of(preview: HappyPreview, cloud: Boolean = false): LinkPreview {
         val kind = when (preview.type) {
             "agent" -> when (preview.agentRole) {
                 "task" -> LinkKind.Task
@@ -242,7 +259,8 @@ object LinkPreviews {
             }
             "message" -> LinkKind.Message
             "channel" -> LinkKind.Channel
-            "surface" -> LinkKind.Surface
+            "vault" -> LinkKind.Vault
+            "surface" -> if (cloud) LinkKind.Vault else LinkKind.Surface
             "vaultFile", "file" -> LinkKind.File
             "user" -> LinkKind.Person
             "artifact" -> LinkKind.Artifact
@@ -251,7 +269,7 @@ object LinkPreviews {
             "workspace" -> LinkKind.Workspace
             "project" -> LinkKind.Project
             "settings" -> LinkKind.Settings
-            else -> LinkKind.Surface
+            else -> if (cloud) LinkKind.Artifact else LinkKind.Surface
         }
         if (!preview.access) return LinkPreview(kind, noAccess = true)
         return LinkPreview(
@@ -342,7 +360,7 @@ private fun ServerLinkCard(session: com.slopus.happy.agent.AgentSession, url: St
     if (preview == null) return LocalLinkCard(session, url, thumbnails, covers)
     val links = LocalHappyLinks.current
     val folder = linkedFolder(session, url)
-    val shown = with(LinkPreviews) { of(preview).let { if (folder != null && !it.noAccess) it.wearing(folder) else it } }
+    val shown = with(LinkPreviews) { of(preview, session.client.cloud).let { if (folder != null && !it.noAccess) it.wearing(folder) else it } }
     val open = if (links != null && !shown.noAccess) ({ links.open(url, session.connectionId); Unit }) else null
     androidx.compose.runtime.CompositionLocalProvider(LocalAgentPictures provides session.pictures) {
         LinkCard(shown, open, thumbnails, covers)
@@ -410,7 +428,7 @@ private fun LocalLinkCard(session: com.slopus.happy.agent.AgentSession?, url: St
     val held = LinkPreviews.Held(
         references, surfaces.surfaces.associateBy { it.id }, messaging.channels.associate { it.channel.id to it.channel }, team,
         spaceId?.let { id -> spaceTitle?.let { mapOf(id to it) } }.orEmpty(), busy, session?.catalog?.value?.userId,
-        folder?.let { mapOf(it.id to it) }.orEmpty(),
+        folder?.let { mapOf(it.id to it) }.orEmpty(), cloud = session?.client?.cloud == true,
     )
     val preview = LinkPreviews.of(url, held) { session?.isHere(it) == true } ?: return
     val open = if (connectionId != null && links != null && !preview.noAccess) ({ links.open(url, connectionId); Unit }) else null

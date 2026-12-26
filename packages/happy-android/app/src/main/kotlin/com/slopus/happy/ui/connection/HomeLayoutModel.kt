@@ -156,7 +156,7 @@ fun sidebarPlaced(spaces: List<SidebarSpace>, folders: List<SidebarFolder> = emp
 
 /**
  * The rows of [placed] entries that are none of home's own: an artifact
- * ([artifacts]), a Surface ([surfaces]) or a subtask's or helper's
+ * ([artifacts]), a vault ([vaults]) or a subtask's or helper's
  * conversation ([agentTitle]), as the app draws them elsewhere. One whose
  * data isn't here (not read yet, deleted, not the person's) is left out, and
  * so not drawn, as an entry of any kind is.
@@ -164,7 +164,7 @@ fun sidebarPlaced(spaces: List<SidebarSpace>, folders: List<SidebarFolder> = emp
 fun sidebarEntryRows(
     placed: Collection<String>,
     artifacts: Map<String, com.slopus.happy.artifacts.ArtifactSummary>,
-    surfaces: com.slopus.happy.agent.SurfaceCatalog,
+    vaults: com.slopus.happy.agent.VaultList,
     agentTitle: (String) -> String?,
     feed: AgentFeed,
 ): Map<String, AgentFeedRow> = buildMap {
@@ -173,7 +173,7 @@ fun sidebarEntryRows(
         val id = key.substringAfter(':')
         when (kind) {
             "artifact" -> artifacts[id]?.let { put(key, AgentFeedRow.Artifact(it)) }
-            "surface" -> surfaces[id]?.let { put(key, AgentFeedRow.Surface(it.id, it.name, it.type)) }
+            "vault" -> vaults[id]?.let { put(key, AgentFeedRow.Vault(it.id, it.name, it.showsLock, it.picture, it.thumbhash)) }
             "agent" -> agentTitle(id)?.let { title ->
                 val row = feed.rows.firstOrNull { it is AgentFeedRow.Conversation && it.agentId == id } as? AgentFeedRow.Conversation
                 put(key, AgentFeedRow.AgentEntry(id, title, row?.copy(depth = 0)))
@@ -188,6 +188,7 @@ internal val AgentFeedRow.ownPicture: Boolean
         is AgentFeedRow.Conversation -> icon != null || (picture != null && (botId != null || ownIcon))
         is AgentFeedRow.Channel -> icon != null
         is AgentFeedRow.OpenSpace -> icon != null
+        is AgentFeedRow.Vault -> picture != null && !locked
         else -> false
     }
 

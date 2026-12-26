@@ -470,14 +470,14 @@ class FeedLibrary(
     }
 
     /**
-     * The person opened [subject] elsewhere (an artifact, a Surface): its
+     * The person opened [subject] elsewhere (an artifact, a vault): its
      * open entry closes, whatever it holds. Nothing is sent to a computer
      * without a feed, nor while nothing is open or its entry is already seen.
      */
     suspend fun seen(subject: FeedSubject) {
         val now = stateFlow.value
         if (now.available != true || serverUnread <= 0) return
-        val entry = (everything.held.asSequence() + highlights.held).firstOrNull { it.subject == subject }
+        val entry = (everything.held.asSequence() + highlights.held).firstOrNull { it.subject.key == subject.key }
         if (entry != null && (!entry.open || covered(entry))) return
         enqueueSeen(subject, null)
     }

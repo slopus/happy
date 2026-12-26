@@ -76,7 +76,7 @@ object VaultFileTags {
 }
 
 /** What a shown entry is, and what of it is read: nothing yet, its text, its PDF on the phone. */
-internal class VaultFileModel(val session: AgentSession, val surfaceId: String, val itemId: String, val version: Int?, private val cache: File) : ViewModel() {
+internal class VaultFileModel(val session: AgentSession, val vaultId: String, val itemId: String, val version: Int?, private val cache: File) : ViewModel() {
     sealed interface Body {
         data object Reading : Body
         data class Text(val load: FileLoad, val bytes: ByteArray?) : Body
@@ -115,7 +115,7 @@ internal class VaultFileModel(val session: AgentSession, val surfaceId: String, 
 
     private suspend fun locate() {
         try {
-            place(session.vaults.routes.location(surfaceId, itemId, folder = false))
+            place(session.vaults.routes.location(vaultId, itemId, folder = false))
         } catch (e: CancellationException) {
             throw e
         } catch (e: AgentApiException) {
@@ -143,11 +143,11 @@ internal class VaultFileModel(val session: AgentSession, val surfaceId: String, 
         val routes = session.vaults.routes
         when (VaultPreview.kind(entry, if (version == null) entry.size else 0L)) {
             VaultPreviewKind.Text, VaultPreviewKind.Picture, VaultPreviewKind.Model -> {
-                val bytes = routes.content(surfaceId, itemId, number).body
+                val bytes = routes.content(vaultId, itemId, number).body
                 Body.Text(withContext(Dispatchers.Default) { fileLoadOf(entry.name, bytes) }, bytes)
             }
             VaultPreviewKind.App -> if (entry.artifact?.type == "markdown") {
-                val bytes = routes.artifactFile(surfaceId, itemId, number ?: 1, entry.artifact.entry)
+                val bytes = routes.artifactFile(vaultId, itemId, number ?: 1, entry.artifact.entry)
                 Body.Text(withContext(Dispatchers.Default) { fileLoadOf("index.md", bytes) }, bytes)
             } else Body.Entry
             VaultPreviewKind.Pdf -> Body.Pdf(
@@ -183,11 +183,11 @@ internal class VaultFileModel(val session: AgentSession, val surfaceId: String, 
  * has the rest of what can be done to it.
  */
 @Composable
-fun VaultFileScreen(session: AgentSession, surfaceId: String, itemId: String, version: Int?, name: String, computer: String, onBack: () -> Unit, open: (Any) -> Unit) {
+fun VaultFileScreen(session: AgentSession, vaultId: String, itemId: String, version: Int?, name: String, computer: String, onBack: () -> Unit, open: (Any) -> Unit) {
     val context = LocalContext.current
-    val model = viewModel(key = "vault-file:${session.connectionId}:$itemId:${version ?: "latest"}") { VaultFileModel(session, surfaceId, itemId, version, context.cacheDir) }
+    val model = viewModel(key = "vault-file:${session.connectionId}:$itemId:${version ?: "latest"}") { VaultFileModel(session, vaultId, itemId, version, context.cacheDir) }
     val state by model.state.collectAsStateWithLifecycle()
-    val actions = rememberVaultActions(session, surfaceId, open)
+    val actions = rememberVaultActions(session, vaultId, open)
     val entry = state.location?.item
     actions.within = state.location?.ancestors?.lastOrNull()?.let { it.name to (state.location?.ancestors?.size == 1) }
     val title = entry?.shownName ?: VaultNames.shown(name)
@@ -247,7 +247,7 @@ fun VaultFileScreen(session: AgentSession, surfaceId: String, itemId: String, ve
 private fun VaultApp(session: AgentSession, entry: VaultItem, number: Int, computer: String, open: (Any) -> Unit) {
     val browser = rememberBrowserState()
     val client = session.client
-    val base = session.vaults.routes.filePath(entry.surfaceId, entry.id)
+    val base = session.vaults.routes.filePath(entry.vaultId, entry.id)
     val status by session.status.collectAsStateWithLifecycle()
     BrowserView(
         browser,

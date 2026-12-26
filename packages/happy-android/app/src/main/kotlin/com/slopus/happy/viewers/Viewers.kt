@@ -28,10 +28,10 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
-/** What a person can be viewing (API.md, "Viewers"): a conversation, a Surface, an artifact, a channel, a Space or an automaton. */
+/** What a person can be viewing (API.md, "Viewers"): a conversation, a vault (a local daemon's Surface), an artifact, a channel, a Space or an automaton. */
 @Serializable
 enum class ViewerKind {
-    @SerialName("agent") Agent, @SerialName("surface") Surface, @SerialName("artifact") Artifact, @SerialName("channel") Channel,
+    @SerialName("agent") Agent, @SerialName("vault") Vault, @SerialName("surface") Surface, @SerialName("artifact") Artifact, @SerialName("channel") Channel,
     @SerialName("space") Space, @SerialName("automaton") Automaton,
 }
 
@@ -40,6 +40,8 @@ enum class ViewerKind {
 data class ViewerTarget(val type: ViewerKind, val id: String) {
     companion object {
         fun agent(id: String) = ViewerTarget(ViewerKind.Agent, id)
+        /** A Happy Cloud vault. */
+        fun vault(id: String) = ViewerTarget(ViewerKind.Vault, id)
         fun surface(id: String) = ViewerTarget(ViewerKind.Surface, id)
         fun artifact(id: String) = ViewerTarget(ViewerKind.Artifact, id)
         /** A channel or DM the member may read (docs/sidebar-folders-mentions-presence.md §5). */
@@ -110,8 +112,11 @@ internal object ViewersWire {
     private fun target(element: JsonElement?): ViewerTarget? {
         val target = element as? JsonObject ?: return null
         val id = (target["id"] as? JsonPrimitive)?.contentOrNull ?: return null
+        // Happy Cloud still calls a vault `surface` for older apps, and says which it is.
+        (target["vaultId"] as? JsonPrimitive)?.contentOrNull?.let { return ViewerTarget.vault(it) }
         return when ((target["type"] as? JsonPrimitive)?.contentOrNull) {
             "agent" -> ViewerTarget.agent(id)
+            "vault" -> ViewerTarget.vault(id)
             "surface" -> ViewerTarget.surface(id)
             "artifact" -> ViewerTarget.artifact(id)
             "channel" -> ViewerTarget.channel(id)

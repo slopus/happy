@@ -34,7 +34,7 @@ class VaultFolderFeed(
     private val scope: CoroutineScope,
     private val routes: VaultClient,
     private val events: Flow<VaultEvent>,
-    val surfaceId: String,
+    val vaultId: String,
     val parentId: String?,
     sort: VaultSort = VaultSort(),
     private val kept: suspend (String) -> JsonObject? = { null },
@@ -57,7 +57,7 @@ class VaultFolderFeed(
     }
 
     private val confined = Dispatchers.Default.limitedParallelism(1)
-    private val listing = VaultListing(surfaceId, parentId)
+    private val listing = VaultListing(vaultId, parentId)
     private val stateFlow = MutableStateFlow(State(sort = sort))
     val state: StateFlow<State> = stateFlow.asStateFlow()
     private var reading: Job? = null
@@ -84,7 +84,7 @@ class VaultFolderFeed(
 
     fun retry(): Job = scope.launch(confined) { reload() }
 
-    private val key: String get() = "vault:$surfaceId:${parentId ?: "root"}"
+    private val key: String get() = "vault:$vaultId:${parentId ?: "root"}"
 
     private fun restore(kept: JsonObject) {
         val entries = (kept["entries"] as? JsonArray).orEmpty().mapNotNull { VaultItem.parse(it) }
@@ -102,7 +102,7 @@ class VaultFolderFeed(
                 try {
                     var page: String? = null
                     do {
-                        val answer = routes.children(surfaceId, parentId, page)
+                        val answer = routes.children(vaultId, parentId, page)
                         listing.page(answer.items)
                         page = answer.next
                         stateFlow.value = stateFlow.value.copy(loaded = true, error = null)
@@ -140,7 +140,7 @@ class VaultFolderFeed(
             VaultListing.Outcome.Gone -> stateFlow.value = stateFlow.value.copy(gone = true)
             is VaultListing.Outcome.Read -> scope.launch(confined) {
                 val entry = try {
-                    routes.location(surfaceId, outcome.itemId, outcome.folder).item
+                    routes.location(vaultId, outcome.itemId, outcome.folder).item
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: AgentApiException) {

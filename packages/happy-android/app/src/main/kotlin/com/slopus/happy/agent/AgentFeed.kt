@@ -103,7 +103,16 @@ sealed interface AgentFeedRow {
         override val key get() = "feed"
     }
     /**
-     * A Surface: a system monitor, a vault or a chat ([type]), as search
+     * A vault, standing in the new sidebar as any other tab (`vault:<id>`) or
+     * found by search; it opens on its own page. A [locked] one is listed for
+     * the team, but the person's role can't open it. [picture]: its own.
+     */
+    data class Vault(val id: String, val name: String, val locked: Boolean = false, val picture: String? = null, val thumbhash: String? = null) : AgentFeedRow {
+        override val key get() = "vault-$id"
+    }
+
+    /**
+     * A local daemon's Surface: a system monitor, a vault or a chat ([type]), as search
      * finds it; home lists none. It opens on its own page. A [locked] vault
      * is listed for the team, but the person's role can't open it.
      */

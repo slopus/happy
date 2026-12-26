@@ -48,7 +48,7 @@ class VaultUploads(
     @Immutable
     data class Task(
         val id: String,
-        val surfaceId: String,
+        val vaultId: String,
         val parentId: String?,
         val name: String,
         val size: Long,
@@ -85,14 +85,14 @@ class VaultUploads(
     private val turn = Mutex()
 
     /** Uploads [source] into [parentId]: an artifact when its name ends in ".artifact", otherwise a file. */
-    fun add(surfaceId: String, parentId: String?, source: VaultUploadSource): String {
+    fun add(vaultId: String, parentId: String?, source: VaultUploadSource): String {
         val kind = if (VaultNames.isArtifact(source.name)) VaultItem.ARTIFACT else VaultItem.FILE
-        return start(Task(AgentClient.newId(), surfaceId, parentId, source.name, source.size, kind), source)
+        return start(Task(AgentClient.newId(), vaultId, parentId, source.name, source.size, kind), source)
     }
 
     /** Uploads [source] as a new version of [entry]: a file's bytes, or an artifact's ".artifact" bundle. */
     fun replace(entry: VaultItem, source: VaultUploadSource): String =
-        start(Task(AgentClient.newId(), entry.surfaceId, entry.parentId, entry.name, source.size, entry.kind, replacing = entry), source)
+        start(Task(AgentClient.newId(), entry.vaultId, entry.parentId, entry.name, source.size, entry.kind, replacing = entry), source)
 
     fun resolve(taskId: String, choice: Choice) {
         synchronized(this) { choices.remove(taskId) }?.complete(choice)
@@ -246,7 +246,7 @@ class VaultUploads(
         var keepingBoth = false
         while (true) {
             try {
-                placed(routes.createFile(task.surfaceId, task.parentId, name, uploadId, id = if (keepingBoth) AgentClient.newId() else task.fileId))
+                placed(routes.createFile(task.vaultId, task.parentId, name, uploadId, id = if (keepingBoth) AgentClient.newId() else task.fileId))
                 synchronized(this) { uploadIds.remove(taskId) }
                 return
             } catch (e: AgentApiException) {

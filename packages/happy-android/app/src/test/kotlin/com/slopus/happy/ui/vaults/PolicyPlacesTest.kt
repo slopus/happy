@@ -6,7 +6,7 @@ import org.junit.Test
 
 /** The Policy vault's places that keep their names and places, found by name and parent. */
 class PolicyPlacesTest {
-    private fun item(name: String, kind: String, parentId: String? = null) = VaultItem(id = name, surfaceId = "p", parentId = parentId, name = name, kind = kind, version = "v1")
+    private fun item(name: String, kind: String, parentId: String? = null) = VaultItem(id = name, vaultId = "p", parentId = parentId, name = name, kind = kind, version = "v1")
 
     @Test
     fun theTwoFoldersAtTheRootAndTheirOneDocumentEachStay() {

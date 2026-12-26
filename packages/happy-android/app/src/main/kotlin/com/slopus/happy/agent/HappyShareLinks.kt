@@ -108,7 +108,7 @@ object HappyShareLinks {
     fun format(link: HappyLink, instanceId: String?, role: HappyShareRole? = null): String? {
         if (instanceId == null || link is HappyLink.Settings) return null
         val url = try {
-            HappyUrls.format(link, instanceId)
+            HappyUrls.format(link.shared, instanceId)
         } catch (_: IllegalArgumentException) {
             return null
         }

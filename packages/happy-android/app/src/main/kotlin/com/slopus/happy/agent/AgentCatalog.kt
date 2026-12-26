@@ -11,7 +11,7 @@ import kotlinx.serialization.json.JsonPrimitive
  * Everything an agent connection's home is drawn from, kept as the agent
  * sent it so the journal's `changes` merge straight in (API.md, "Event
  * types"): projects, workspaces, bots, tasks, the caller's task
- * memberships, Surfaces, and every conversation by id. Immutable; each change is a
+ * memberships, vaults (a local daemon's Surfaces), and every conversation by id. Immutable; each change is a
  * new copy. Agents embedded in their owners are also indexed in [agents],
  * where the copy with the greater `version` wins, so a delayed owner
  * snapshot never undoes a newer `agent.updated`.
@@ -25,8 +25,12 @@ data class AgentCatalog(
     /** By task id: the caller's memberships, which say which tasks are in their list and where. */
     val memberships: Map<String, JsonObject> = emptyMap(),
     val agents: Map<String, JsonObject> = emptyMap(),
-    /** Every Surface, each with its `members` (`userId`, `orderKey`); the person's own are the ones they joined. */
+    /** A local daemon's Surfaces, each with its `members` (`userId`, `orderKey`); the person's own are the ones they joined. Empty on Happy Cloud. */
     val surfaces: Map<String, JsonObject> = emptyMap(),
+    /** Happy Cloud's vaults the person may see (`GET /v0/vaults`), by id; read apart from the snapshot, which has none. Empty on a local daemon. */
+    val vaults: Map<String, JsonObject> = emptyMap(),
+    /** [vaults] was read, or the server said it has none. */
+    val vaultsRead: Boolean = false,
     /** The person this phone is paired for (`profile.userId`). */
     val userId: String? = null,
     /** Their profile photo's ThumbHash, the bytes at `/v0/profile/photo`; null without one. */
@@ -135,11 +139,12 @@ data class AgentCatalog(
 
     /**
      * The resources a broken version chain left behind, to read again;
-     * [SNAPSHOT], the whole snapshot (what a Surface event changed).
+     * [SNAPSHOT], the whole snapshot (what a Surface event changed); [VAULTS], Happy Cloud's vaults.
      */
     data class Stale(val kind: String, val id: String) {
         companion object {
             const val SNAPSHOT = "snapshot"
+            const val VAULTS = "vaults"
         }
     }
 
@@ -195,6 +200,9 @@ data class AgentCatalog(
             memberships = bootstrap.taskMemberships.mapNotNull { m -> m.string("taskId")?.let { it to m } }.toMap(),
             agents = index,
             surfaces = bootstrap.surfaces.orEmpty().mapNotNull { s -> s.string("id")?.let { it to s } }.toMap(),
+            // The snapshot has no vaults: those held stay until they are read again.
+            vaults = vaults,
+            vaultsRead = vaultsRead,
             userId = bootstrap.profile?.string("userId"),
             profilePhoto = photoOf(bootstrap.profile),
             // Merged by version rather than replaced: a snapshot read while a
@@ -218,11 +226,11 @@ data class AgentCatalog(
      * newer ones left, so without them a newer change would be undone until its resource changed
      * again. Replaying is free for the rest, which versions decide. An empty cursor covers nothing.
      */
-    fun withBootstrap(bootstrap: WireDesktopBootstrap, since: List<AgentEvent>): AgentCatalog {
+    fun withBootstrap(bootstrap: WireDesktopBootstrap, since: List<AgentEvent>, cloud: Boolean = false): AgentCatalog {
         val covered = bootstrap.cursor?.takeIf { it.isNotEmpty() }
         return since.fold(withBootstrap(bootstrap)) { catalog, event ->
             val at = event.cursor
-            if (covered != null && at != null && at.isNotEmpty() && at <= covered) catalog else catalog.apply(event).catalog
+            if (covered != null && at != null && at.isNotEmpty() && at <= covered) catalog else catalog.apply(event, cloud).catalog
         }
     }
 
@@ -311,6 +319,30 @@ data class AgentCatalog(
         return copy(surfaces = surfaces + (surfaceId to JsonObject(surface + ("members" to JsonArray(members + member)))))
     }
 
+    /** Happy Cloud's vaults as `GET /v0/vaults` listed them, replacing those held: one no longer listed is no longer the person's to see. */
+    fun withVaults(vaults: List<JsonObject>): AgentCatalog =
+        copy(vaults = vaults.mapNotNull { vault -> vault.string("id")?.let { it to vault } }.toMap(), vaultsRead = true)
+
+    /** One vault as the server answered it on its own. */
+    fun withVault(vault: JsonObject): AgentCatalog {
+        val id = vault.string("id") ?: return this
+        if (!newer(vault, vaults[id])) return this
+        return copy(vaults = vaults + (id to vault))
+    }
+
+    /**
+     * A Happy Cloud catalog an earlier build kept, whose vaults were
+     * Surfaces: each vault is one of [vaults] under the same id, so it shows
+     * offline until the server is read; the other kinds go, as the things
+     * they pointed at are home's own.
+     */
+    fun surfacesToVaults(): AgentCatalog {
+        if (surfaces.isEmpty()) return this
+        val kept = surfaces.filterValues { it.string("type") == SurfaceType.VAULT }
+            .mapValues { (_, surface) -> JsonObject(surface - setOf("type", "chatAgentId", "members")) }
+        return copy(surfaces = emptyMap(), vaults = kept + vaults, vaultsRead = vaultsRead || loaded)
+    }
+
     /** A Surface as the computer answered a write (`{surface}`); the higher `version` wins. */
     fun withSurface(surface: JsonObject): AgentCatalog {
         val id = surface.string("id") ?: return this
@@ -332,13 +364,14 @@ data class AgentCatalog(
         else -> this
     }
 
-    /** A task, bot or Surface ([kind]) renamed here and taken: it wears [name] until the computer's event brings its own copy. */
+    /** A task, bot, vault or Surface ([kind]) renamed here and taken: it wears [name] until the computer's event brings its own copy. */
     fun withName(kind: String, id: String, name: String): AgentCatalog {
         fun renamed(map: Map<String, JsonObject>) = map[id]?.let { map + (id to JsonObject(it + ("name" to JsonPrimitive(name)))) }
         return when (kind) {
             "task" -> renamed(tasks)?.let { copy(tasks = it) }
             "bot" -> renamed(bots)?.let { copy(bots = it) }
             "surface" -> renamed(surfaces)?.let { copy(surfaces = it) }
+            "vault" -> renamed(vaults)?.let { copy(vaults = it) }
             else -> null
         } ?: this
     }
@@ -355,8 +388,11 @@ data class AgentCatalog(
         return if (hello.resumed && !hello.gap) this else copy(cursor = start)
     }
 
-    /** [event] applied, for the kinds home shows; anything else leaves the catalog as it is. */
-    fun apply(event: AgentEvent): Applied {
+    /**
+     * [event] applied, for the kinds home shows; anything else leaves the catalog as it is. On Happy Cloud ([cloud])
+     * a vault's own events read the vaults again, and the `surface.*` events it still sends for older apps say nothing.
+     */
+    fun apply(event: AgentEvent, cloud: Boolean = false): Applied {
         val data = event.data
         // Within the stream the cursor only moves forward: what is at or below it is already here.
         val moved = event.cursor?.takeIf { it.isNotEmpty() && (cursor == null || it > cursor) }?.let { copy(cursor = it) } ?: this
@@ -391,9 +427,18 @@ data class AgentCatalog(
             "profile.updated" -> Applied((data["profile"] as? JsonObject)?.let(moved::withProfile) ?: moved)
             // A whole setting, not a version-chained diff: the greater version wins.
             "user_settings.updated" -> Applied((data["setting"] as? JsonObject)?.let(moved::withSetting) ?: moved)
-            // Who is in a Surface and where it sits in their list come only whole, with the snapshot (as iOS reads them),
-            // and so does what a vault lets the person do, which its access rules or their teams change (a role, before teams).
-            else -> if (event.type.startsWith("surface.") || event.type == "vault.settings.updated" || event.type.startsWith("team.") || event.type.startsWith("role.")) Applied(moved, listOf(Stale(Stale.SNAPSHOT, ""))) else Applied(moved)
+            else -> {
+                // What the person may do, and on Happy Cloud which vaults they see, changes with their teams (a role, before teams).
+                val teams = event.type.startsWith("team.") || event.type.startsWith("role.")
+                // Who is in a local daemon's Surface and where it sits in their list come only whole, with the snapshot (as iOS
+                // reads them), and so does what a vault there lets the person do, which its access rules change.
+                val surfaces = !cloud && (event.type.startsWith("surface.") || event.type == "vault.settings.updated")
+                when {
+                    teams || surfaces -> Applied(moved, listOf(Stale(Stale.SNAPSHOT, "")))
+                    cloud && vaultCatalogEvent(event.type) -> Applied(moved, listOf(Stale(Stale.VAULTS, "")))
+                    else -> Applied(moved)
+                }
+            }
         }
     }
 
@@ -510,6 +555,13 @@ data class AgentCatalog(
     companion object {
         /** The name a draft task is made with, until it is named (happy-cluster's untouched naming state). */
         const val DRAFT_NAME = "New Task"
+
+        /**
+         * Whether [type] says a vault itself changed: made, renamed, gone, its access. Never what is in it
+         * (a file, a folder, a version), which its open folders follow ([com.slopus.happy.vaults.VaultEvent]).
+         */
+        internal fun vaultCatalogEvent(type: String): Boolean =
+            type.startsWith("vault.") && listOf("vault.file.", "vault.folder.", "vault.version.").none(type::startsWith)
 
         /** What a task and a bot say the person may do to them. */
         private val TASK_ACCESS = listOf("canArchive", "canEdit")

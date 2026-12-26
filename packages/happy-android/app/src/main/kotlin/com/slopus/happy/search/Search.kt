@@ -5,8 +5,10 @@ import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.connection.AgentConnectionException
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNames
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -21,6 +23,7 @@ import kotlinx.serialization.json.jsonObject
  * `artifactId`, which it repeats).
  */
 @Immutable
+@OptIn(ExperimentalSerializationApi::class)
 sealed interface SearchHit {
     val key: String
     val rank: Int
@@ -29,7 +32,8 @@ sealed interface SearchHit {
     data class VaultFile(
         override val key: String,
         override val rank: Int,
-        val surfaceId: String,
+        /** `surfaceId` from a local daemon. */
+        @JsonNames("surfaceId") val vaultId: String,
         val fileId: String,
         val name: String,
         val path: String = "",
@@ -42,7 +46,7 @@ sealed interface SearchHit {
     ) : SearchHit
 
     @Serializable
-    data class VaultFolder(override val key: String, override val rank: Int, val surfaceId: String, val folderId: String, val name: String, val path: String = "", val match: String = "name") : SearchHit
+    data class VaultFolder(override val key: String, override val rank: Int, @JsonNames("surfaceId") val vaultId: String, val folderId: String, val name: String, val path: String = "", val match: String = "name") : SearchHit
 
     @Serializable
     data class Document(override val key: String, override val rank: Int, val surfaceId: String, val name: String, val match: String = "name", val line: Int? = null, val snippet: String? = null) : SearchHit
@@ -97,8 +101,21 @@ sealed interface SearchHit {
         val joined: Boolean,
     ) : SearchHit
 
+    /** A local daemon's Surface. */
     @Serializable
     data class Surface(override val key: String, override val rank: Int, val surfaceId: String, val surfaceType: String = "", val name: String) : SearchHit
+
+    /** A vault, on Happy Cloud (`vault`, or `surface` with its `vaultId` from a server that also answers older apps). */
+    data class Vault(override val key: String, override val rank: Int, val vaultId: String, val name: String) : SearchHit {
+        companion object {
+            /** Null for one that says no vault: a Surface that was never one. */
+            fun of(obj: JsonObject, rank: Int): Vault? {
+                fun string(name: String) = (obj[name] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+                val id = string("vaultId") ?: return null
+                return Vault("vault:$id", (obj["rank"] as? JsonPrimitive)?.content?.toIntOrNull() ?: rank, id, string("name").orEmpty())
+            }
+        }
+    }
 
     /** A conversation: `chat`, `task`, `subtask` or `bot`; [workspaceId] and [projectId] where it is, null where it is in none. */
     @Serializable
@@ -221,6 +238,7 @@ sealed interface SearchHit {
             val obj = value as? JsonObject ?: return null
             // On Happy Cloud a `project` is the server's own (prototype), never Happy Agent's folder.
             if (cloud && (obj["type"] as? JsonPrimitive)?.content == "project") return ServerProject.of(obj, rank)
+            if (cloud && (obj["type"] as? JsonPrimitive)?.content.let { it == "surface" || it == "vault" }) return Vault.of(obj, rank)
             val serializer: KSerializer<out SearchHit> = when ((obj["type"] as? JsonPrimitive)?.content) {
                 "vault_file" -> VaultFile.serializer()
                 "vault_folder" -> VaultFolder.serializer()
@@ -270,7 +288,7 @@ class SearchClient(private val client: AgentClient) {
         if (q.isEmpty()) return SearchAnswer(q, emptyList())
         val response = try {
             // A query in the body, never in a URL; searching changes nothing.
-            client.send("POST", "/v0/search", request(q, v2, scope))
+            client.send("POST", "/v0/search", request(q, v2, scope, if (client.cloud) client.conversationFeatures.value.vaults else null))
         } catch (e: AgentApiException) {
             if (e.status == 404) return null
             throw e
@@ -281,6 +299,8 @@ class SearchClient(private val client: AgentClient) {
             throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse).initCause(e)
         }
         val hits = (body["results"] as? JsonArray).orEmpty().mapIndexedNotNull { index, value -> SearchHit.parse(value, client.cloud, index + 1) }
+            // A Happy Cloud server that doesn't serve vaults to this app has nowhere to open one.
+            .filterNot { client.cloud && !client.conversationFeatures.value.vaults && (it is SearchHit.Vault || it is SearchHit.VaultFile || it is SearchHit.VaultFolder) }
         fun flag(name: String) = (body[name] as? JsonPrimitive)?.content == "true"
         return SearchAnswer(q, hits, flag("truncated"), flag("partial"))
     }
@@ -292,11 +312,21 @@ class SearchClient(private val client: AgentClient) {
         const val SCOPE_LIMIT = 50
         const val MAX_QUERY = 256
 
-        fun request(query: String, v2: Boolean, scope: SearchScope = SearchScope.Everything): JsonObject = JsonObject(buildMap {
+        /** [vaults]: whether Happy Cloud serves them; null on a local daemon, whose vaults are Surfaces. */
+        fun request(query: String, v2: Boolean, scope: SearchScope = SearchScope.Everything, vaults: Boolean? = null): JsonObject = JsonObject(buildMap {
             put("q", JsonPrimitive(query))
             put("limit", JsonPrimitive(if (scope == SearchScope.Everything) DEFAULT_LIMIT else SCOPE_LIMIT))
-            if (v2) put("types", JsonArray(scope.types.map(::JsonPrimitive)))
+            if (v2) put("types", JsonArray(types(scope, vaults).map(::JsonPrimitive)))
         })
+
+        private fun types(scope: SearchScope, vaults: Boolean?): List<String> = scope.types.mapNotNull { type ->
+            when {
+                vaults == null -> type
+                type == "surface" -> "vault".takeIf { vaults }
+                type == "vault_file" || type == "vault_folder" -> type.takeIf { vaults }
+                else -> type
+            }
+        }
     }
 }
 

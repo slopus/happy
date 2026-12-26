@@ -88,7 +88,7 @@ object VaultHistorySpec {
     val gap = 12.dp
 }
 
-internal class VaultHistoryModel(val session: AgentSession, val surfaceId: String, val itemId: String, val folder: Boolean) : ViewModel() {
+internal class VaultHistoryModel(val session: AgentSession, val vaultId: String, val itemId: String, val folder: Boolean) : ViewModel() {
     data class State(
         val location: VaultLocation? = null,
         val versions: List<VaultVersion>? = null,
@@ -128,7 +128,7 @@ internal class VaultHistoryModel(val session: AgentSession, val surfaceId: Strin
     fun pin(version: VaultVersion) {
         viewModelScope.launch {
             try {
-                val answer = session.vaults.routes.pin(surfaceId, itemId, version.number, !version.pinned)
+                val answer = session.vaults.routes.pin(vaultId, itemId, version.number, !version.pinned)
                 stateFlow.update { state -> state.copy(versions = state.versions?.map { if (it.number == answer.number) answer else it }) }
             } catch (e: CancellationException) {
                 throw e
@@ -143,9 +143,9 @@ internal class VaultHistoryModel(val session: AgentSession, val surfaceId: Strin
     private suspend fun read() {
         val routes = session.vaults.routes
         try {
-            val location = routes.location(surfaceId, itemId, folder)
-            val versions = if (location.item.isFolder) emptyList() else routes.versions(surfaceId, itemId).items
-            val activity = routes.activity(surfaceId, itemId, folder).items
+            val location = routes.location(vaultId, itemId, folder)
+            val versions = if (location.item.isFolder) emptyList() else routes.versions(vaultId, itemId).items
+            val activity = routes.activity(vaultId, itemId, folder).items
             stateFlow.update { it.copy(location = location, versions = versions, activity = activity, gone = false) }
             names(versions, activity)
         } catch (e: CancellationException) {
@@ -168,7 +168,7 @@ internal class VaultHistoryModel(val session: AgentSession, val surfaceId: Strin
         val folderIds = activity.flatMap { listOf(it.parentId, it.fromParentId, it.toParentId) }.filterNotNull().toSet() - known.keys
         val folders = coroutineScope {
             folderIds.take(20).map { id ->
-                async { runCatching { session.vaults.routes.location(surfaceId, id, folder = true).item.name }.getOrNull()?.let { id to it } }
+                async { runCatching { session.vaults.routes.location(vaultId, id, folder = true).item.name }.getOrNull()?.let { id to it } }
             }.awaitAll().filterNotNull().toMap()
         }
         val names = try {
@@ -191,10 +191,10 @@ internal class VaultHistoryModel(val session: AgentSession, val surfaceId: Strin
  * folder has activity alone.
  */
 @Composable
-fun VaultHistoryScreen(session: AgentSession, surfaceId: String, itemId: String, folder: Boolean, name: String, onBack: () -> Unit, open: (Any) -> Unit) {
-    val model = viewModel(key = "vault-history:${session.connectionId}:$itemId") { VaultHistoryModel(session, surfaceId, itemId, folder) }
+fun VaultHistoryScreen(session: AgentSession, vaultId: String, itemId: String, folder: Boolean, name: String, onBack: () -> Unit, open: (Any) -> Unit) {
+    val model = viewModel(key = "vault-history:${session.connectionId}:$itemId") { VaultHistoryModel(session, vaultId, itemId, folder) }
     val state by model.state.collectAsStateWithLifecycle()
-    val actions = rememberVaultActions(session, surfaceId, open)
+    val actions = rememberVaultActions(session, vaultId, open)
     val entry = state.location?.item
     var viewing by remember { mutableStateOf<Int?>(null) }
     PlaceScaffold(stringResource(R.string.vaults_history), onBack, VaultHistoryTags.SCREEN, subtitle = entry?.shownName ?: VaultNames.shown(name)) {
@@ -213,7 +213,7 @@ fun VaultHistoryScreen(session: AgentSession, surfaceId: String, itemId: String,
                             version, current, vaultActor(version.actor, state.people, state.agents),
                             onPreview = {
                                 if (VaultPreview.inViewer(entry)) viewing = version.number
-                                else open(VaultFileRoute(session.connectionId, surfaceId, itemId, if (current) null else version.number, entry.shownName))
+                                else open(VaultFileRoute(session.connectionId, vaultId, itemId, if (current) null else version.number, entry.shownName))
                             },
                             onRestore = if (current || state.location?.inTrash == true || !actions.writable) null else ({ actions.restoreVersion(entry, version.number) }),
                             onPin = { model.pin(version) },
