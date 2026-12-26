@@ -2741,7 +2741,7 @@ final class AttachmentThumbnailView: UIView {
         super.layoutSubviews()
         imageView.frame = bounds
         ring.frame = bounds
-        progress?.frame = AgentInputCardLayout.attachmentProgress
+        progress?.frame = attachment.isVideo ? AgentInputCardLayout.attachmentVideoProgress : AgentInputCardLayout.attachmentProgress
         videoBadge?.place()
         removeButton.frame = AgentInputCardLayout.attachmentRemoveButton
     }

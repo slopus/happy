@@ -644,6 +644,12 @@ public struct AgentInputCardLayout: Equatable, Sendable {
     /// Telegram's small disc, centred (`UploadRingLayout`).
     public static let attachmentProgress = UploadRingLayout.disc(in: CGSize(width: Metrics.attachmentSize, height: Metrics.attachmentSize))
 
+    /// A video's disc, raised to stand 2 clear of its badge.
+    public static let attachmentVideoProgress: CGRect = {
+        let badge = AttachmentVideoBadge(length: nil).frame
+        return attachmentProgress.offsetBy(dx: 0, dy: badge.minY - 2 - attachmentProgress.maxY)
+    }()
+
     /// What says a thumbnail is a video, in the thumbnail: a dark capsule 4
     /// in from its bottom-left corner with a camera glyph and, once it is
     /// known, the length after it. The parts are in the capsule's space.

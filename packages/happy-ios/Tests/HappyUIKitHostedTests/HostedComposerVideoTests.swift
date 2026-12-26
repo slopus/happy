@@ -77,8 +77,9 @@ final class HostedComposerVideoTests: XCTestCase {
         try await keep(window, "composer-video-sent")
     }
 
+    /// The tiles in the messages; the composer's reply bar keeps one of its own.
     private func videoTiles(_ view: UIView) -> Int {
-        subviews(view).filter { ($0 as? ChatMediaView)?.window != nil && !$0.isHidden }.count
+        subviews(view).filter { $0 is ChatPlanView }.flatMap(subviews).filter { ($0 as? ChatMediaView)?.window != nil && !$0.isHidden }.count
     }
 
     private func assertVideo(_ card: AgentInputCardView, source: URL) throws {

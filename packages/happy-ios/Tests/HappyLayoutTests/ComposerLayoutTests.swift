@@ -390,6 +390,9 @@ final class AgentInputCardLayoutTests: XCTestCase {
         let unknown = AgentInputCardLayout.AttachmentVideoBadge(length: nil)
         assertFrame(unknown.frame, rect(4, 44, 20, 16))
         XCTAssertNil(unknown.length)
+        // Still being read, its ring stands clear of it.
+        assertFrame(AgentInputCardLayout.attachmentVideoProgress, rect(16, 10, 32, 32))
+        XCTAssertFalse(AgentInputCardLayout.attachmentVideoProgress.intersects(AgentInputCardLayout.attachmentRemoveButton))
         let hours = AgentInputCardLayout.AttachmentVideoBadge(length: CGSize(width: 80, height: 12))
         XCTAssertEqual(hours.frame.maxX, 60)
     }
