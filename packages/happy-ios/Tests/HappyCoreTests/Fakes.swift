@@ -187,6 +187,16 @@ func eventually(
 
 let testServer = URL(string: "https://api.example.test")!
 
+/// A byte's offset modulo 251, including across transport chunk boundaries.
+func rangedFileBytes(count: Int) -> Data {
+    var bytes = Data((0..<min(251, count)).map(UInt8.init))
+    bytes.reserveCapacity(count)
+    while bytes.count < count {
+        bytes.append(bytes.prefix(min(bytes.count, count - bytes.count)))
+    }
+    return bytes
+}
+
 func testAPI(_ http: FakeHTTP, token: String? = "token-1") -> HappyAPI {
     let api = HappyAPI(serverURL: testServer, clientID: "ios/9.9.9", transport: http)
     return token.map(api.authenticated(token:)) ?? api
