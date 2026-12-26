@@ -136,4 +136,80 @@ final class HomeSearchOpeningUITests: XCTestCase {
             forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0)
         XCTAssertTrue(app.descendants(matching: .any)["drawer-list"].waitForExistence(timeout: 5), "the drawer didn't open")
     }
+
+    /// A finger from the leading edge, slowly, to `to` of the way across,
+    /// and still before it lifts: a flick would finish what it began.
+    private func edgeSwipe(to: CGFloat) {
+        let window = app.windows.firstMatch
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.5)).press(
+            forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: to, dy: 0.5)),
+            withVelocity: .slow, thenHoldForDuration: 0.8)
+        sleep(1)
+    }
+
+    /// A swipe back let go of early leaves the result's screen whole, and
+    /// the next one lands on search as it was; closed, home's header is whole.
+    func testASwipeBackLetGoOfEarlyThenFinished() {
+        let rest = field.frame, header = switcher.frame
+        field.tap()
+        app.typeText("release")
+        let found = results.descendants(matching: .any)["row:result:Release Bot"]
+        XCTAssertTrue(found.waitForExistence(timeout: 5))
+        sleep(1)
+        found.tap()
+        let composer = app.textViews["composer"]
+        XCTAssertTrue(composer.waitForExistence(timeout: 10))
+        sleep(1)
+        let back = app.navigationBars.buttons.firstMatch, title = app.descendants(matching: .any)["chat-title"]
+        let places = [back.frame, title.frame]
+        for _ in 0..<2 {
+            edgeSwipe(to: 0.15)
+            XCTAssertTrue(composer.isHittable, "a swipe let go of early left the chat")
+            XCTAssertTrue(back.isHittable && title.isHittable, "the chat's header went with the swipe")
+            XCTAssertEqual([back.frame, title.frame], places, "the chat's header moved")
+        }
+        edgeSwipe(to: 0.95)
+        XCTAssertTrue(found.waitForExistence(timeout: 5))
+        XCTAssertFalse(composer.exists)
+        assertOpen(header: header)
+        XCTAssertEqual(field.value as? String, "release")
+        close.tap()
+        sleep(2)
+        assertHome(field: rest, header: header)
+    }
+
+    /// The drawer keeps shut over an open search (`PhoneDrawer.canOpen`),
+    /// which a swipe from the edge leaves as it was; closed, the swipe and
+    /// ☰ open it, and shut again home is whole.
+    func testTheDrawersSwipeWhileSearchIsOpenAndAfter() {
+        let rest = field.frame, header = switcher.frame
+        let drawer = app.descendants(matching: .any)["drawer-list"]
+        field.tap()
+        app.typeText("rel")
+        sleep(1)
+        edgeSwipe(to: 0.8)
+        XCTAssertFalse(drawer.exists, "the drawer opened over search")
+        assertOpen(header: header)
+        XCTAssertEqual(field.value as? String, "rel")
+        close.tap()
+        sleep(2)
+        assertHome(field: rest, header: header)
+        for swipes in [true, false] {
+            if swipes { edgeSwipe(to: 0.8) } else { app.buttons["drawer-menu"].firstMatch.tap() }
+            XCTAssertTrue(drawer.waitForExistence(timeout: 5), "the drawer didn't open")
+            sleep(1)
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+            let shut = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: drawer)
+            wait(for: [shut], timeout: 5)
+            sleep(1)
+            assertHome(field: rest, header: header)
+        }
+        // And search opens and closes as before.
+        field.tap()
+        sleep(2)
+        assertOpen(header: header)
+        close.tap()
+        sleep(2)
+        assertHome(field: rest, header: header)
+    }
 }
