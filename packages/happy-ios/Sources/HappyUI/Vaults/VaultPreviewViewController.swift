@@ -68,7 +68,7 @@ final class VaultPreviewViewController: UIViewController, QLPreviewControllerDat
     override func viewDidLoad() {
         super.viewDidLoad()
         // A file opened from search or a link visits its vault.
-        sidebarVisited(.item("surface:\(surfaceId)"), session: session)
+        sidebarVisited(.item(session.vaultItem(surfaceId)), session: session)
         view.backgroundColor = UIColor(Palette.surface)
         view.accessibilityIdentifier = "vault-preview"
         scrollView.alwaysBounceVertical = true
@@ -359,7 +359,7 @@ final class VaultPreviewViewController: UIViewController, QLPreviewControllerDat
         if let quickLook { return quickLook }
         let folder = FilePreview.root.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let target = folder.appendingPathComponent(entry.name.isEmpty ? "file" : entry.name)
-        let path = AgentClient.vaultContentPath(surfaceId, entry.id, version: number)
+        let path = session.client.vaultContentPath(surfaceId, entry.id, version: number)
         let client = session.client
         let name = entry.name
         // The model viewer says it is opening itself.

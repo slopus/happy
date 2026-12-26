@@ -135,7 +135,7 @@ final class VaultActions: NSObject, UIDocumentPickerDelegate {
             let (engine, surfaceId) = (session.engine, surfaceId)
             Task { [weak self] in
                 do {
-                    try await engine.renameSurface(surfaceId, name: name)
+                    try await engine.renameVault(surfaceId, name: name)
                     renamed?(name)
                 } catch { self?.show(error, name: name) }
             }
@@ -302,17 +302,17 @@ final class VaultActions: NSObject, UIDocumentPickerDelegate {
         let name: String
         switch entry?.kind {
         case nil:
-            path = AgentClient.vaultZipPath(surfaceId, folderId: nil)
+            path = session.client.vaultZipPath(surfaceId, folderId: nil)
             name = "\(vaultName).zip"
         case .folder:
-            path = AgentClient.vaultZipPath(surfaceId, folderId: entry!.id)
+            path = session.client.vaultZipPath(surfaceId, folderId: entry!.id)
             name = "\(entry!.name).zip"
         case .artifact:
             // The `.artifact` bundle, which uploads back as it was.
-            path = AgentClient.vaultArtifactZipPath(surfaceId, entry!.id, version: version ?? entry!.latestVersion ?? 1)
+            path = session.client.vaultArtifactZipPath(surfaceId, entry!.id, version: version ?? entry!.latestVersion ?? 1)
             name = entry!.name
         case .file:
-            path = AgentClient.vaultContentPath(surfaceId, entry!.id, version: version) + "?download=true"
+            path = session.client.vaultContentPath(surfaceId, entry!.id, version: version) + "?download=true"
             name = entry!.name
         }
         return (path, name)

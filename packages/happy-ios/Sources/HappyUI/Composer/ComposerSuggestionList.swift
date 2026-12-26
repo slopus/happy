@@ -396,6 +396,7 @@ final class ComposerSuggestionRowView: UIControl {
     static func detail(_ place: MentionPlace) -> String {
         switch place.kind {
         case .surface(let type): Search.surfaceTypeLabel(type)
+        case .vault: L.native_searchShown_vault
         case .bot: L.native_searchShown_bot
         case .task: L.native_searchShown_task
         case .chat: place.detail ?? L.native_searchShown_agent
@@ -410,6 +411,7 @@ final class ComposerSuggestionRowView: UIControl {
     /// a chat's bubbles, an automaton's timer, an artifact's page, a Space's cube.
     static func glyph(_ kind: MentionPlace.Kind) -> Icon {
         switch kind {
+        case .vault: .ionicons("lock-closed-outline")
         case .surface(let type): type == "vault" ? .ionicons("lock-closed-outline") : .ionicons("layers-outline")
         case .bot: .ionicons("hardware-chip-outline")
         case .task: .ionicons("checkbox-outline")

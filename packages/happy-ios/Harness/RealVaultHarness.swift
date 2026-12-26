@@ -568,7 +568,7 @@ private final class RealVaultScript {
         if let site = entry("launch.artifact")?.entry, let sites = browser {
             let target = TestScratch.directory.appendingPathComponent("real-vault-\(UUID().uuidString)/launch copy.artifact")
             do {
-                try await session.client.download(AgentClient.vaultArtifactZipPath(surfaceId, site.id, version: site.latestVersion ?? 1), to: target)
+                try await session.client.download(session.client.vaultArtifactZipPath(surfaceId, site.id, version: site.latestVersion ?? 1), to: target)
                 check("an artifact downloads as a .artifact file", (try? Data(contentsOf: target).prefix(2)) == Data("PK".utf8))
                 await library.upload(surfaceId, parentId: site.parentId, file: target, name: "launch copy.artifact", kind: .artifact)
                 check("and uploads back as an app", await until(60) { entry("launch copy.artifact", in: sites)?.entry.kind == .artifact })

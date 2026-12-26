@@ -198,13 +198,13 @@ final class HomeViewController: UIViewController {
         resultsView.list.onSelect = { [weak self] row in self?.open(row) }
         resultsView.onDismiss = { [weak self] in self?.endSearch() }
         resultsView.list.onIntent = { [weak self] row in
-            guard let agentId = row.agentId, row.targetKind != "surface" else { return }
+            guard let agentId = row.agentId, !row.isSurface else { return }
             self?.session?.warm.intent(agentId)
         }
         view.addSubview(resultsView)
         sidebar.onSelect = { [weak self] row in self?.open(row) }
         sidebar.onIntent = { [weak self] row in
-            guard let agentId = row.agentId, row.targetKind != "surface" else { return }
+            guard let agentId = row.agentId, !row.isSurface else { return }
             self?.session?.warm.intent(agentId)
         }
         sidebar.preview = { [weak self] row in self?.preview(for: row) }
@@ -598,7 +598,7 @@ final class HomeViewController: UIViewController {
     /// list stands among the other sections (`Search.foundBest`).
     private func foundResults(for query: String, remote answer: [HappyCore.Search.Result]?) -> (rows: [Row], runs: [String: () -> Void], best: Int) {
         let local = Array(HappyCore.Search.local(rows: searchRows, unjoined: agentHome.unjoinedTasks, surfaces: surfaces, artifacts: artifacts, spaces: servesSpacesNow ? spaceApps : [],
-                                                 automata: agentHome.automata.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }, query: query).prefix(HappyCore.Search.foundLimit))
+                                                 automata: agentHome.automata.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }, cluster: session?.isCloud == true, query: query).prefix(HappyCore.Search.foundLimit))
         let names = searchNames()
         // A Space found, or the Spaces catalog, opens only where the computer serves Spaces.
         let servesSpaces = servesSpacesNow
@@ -688,14 +688,14 @@ final class HomeViewController: UIViewController {
     /// What the phone holds to name what the computer found.
     private func searchNames() -> HappyCore.Search.Names {
         var named: [String: AgentWire.Surface] = [:]
-        for row in searchRows where row.targetKind == "surface" {
+        for row in searchRows where row.isSurface {
             if let id = row.targetId { named[id] = AgentWire.Surface(id: id, type: row.surfaceType ?? "", name: row.label) }
         }
         for surface in surfaces { named[surface.id] = surface }
         var titles: [String: String] = [:]
         for artifact in artifacts where !artifact.deleted { titles[artifact.id] = artifact.title }
         var conversations: [String: String] = [:]
-        for row in snapshot.allRows where row.targetKind != "surface" {
+        for row in snapshot.allRows where !row.isSurface {
             if let agentId = row.agentId, conversations[agentId] == nil { conversations[agentId] = row.label }
         }
         return HappyCore.Search.Names(surfaces: named, artifacts: titles, conversations: conversations, v2: session?.home.serves("searchV2") == true,
@@ -707,7 +707,7 @@ final class HomeViewController: UIViewController {
     static func glyph(_ row: Row) -> String {
         if row.kind == .session { return "chatbubbles-outline" }
         switch row.targetKind {
-        case "surface":
+        case "surface", "vault":
             if case .glyph(let glyph) = row.mark { return glyph }
             return Rows.surfaceGlyph(row.surfaceType)
         case "task", "bot", "agent": return "agents"
@@ -768,7 +768,7 @@ final class HomeViewController: UIViewController {
     private func openSurface(_ surface: AgentWire.Surface, row: String) {
         guard let session else { return }
         let controller = SurfaceScreens.make(session: session, surface: surface)
-        MainPanelKey.record("surface:\(surface.id)", for: controller)
+        MainPanelKey.record(surface.type == "vault" ? session.vaultItem(surface.id) : "surface:\(surface.id)", for: controller)
         show(controller, for: row)
     }
 
@@ -908,7 +908,7 @@ final class HomeViewController: UIViewController {
         let rows = snapshot.rows
         if let opened = openedRows.object(forKey: shown) as String?, rows.contains(where: { $0.id == opened }) { return opened }
         if let chat = shown as? ChatViewController, !chat.shownAgentId.isEmpty {
-            return rows.first { ($0.kind == .space || $0.kind == .session) && $0.targetKind != "surface" && $0.agentId == chat.shownAgentId }?.id
+            return rows.first { ($0.kind == .space || $0.kind == .session) && !$0.isSurface && $0.agentId == chat.shownAgentId }?.id
         }
         if shown is ArtifactsViewController { return rows.first { $0.targetKind == "artifacts" }?.id }
         if shown is AutomationsViewController { return rows.first { $0.targetKind == "automations" }?.id }
@@ -966,7 +966,7 @@ final class HomeViewController: UIViewController {
         case .space where row.targetKind == "project" || row.targetKind == "workspace":
             // A folder opens nothing: its sessions are listed under it.
             break
-        case .space where row.targetKind == "surface" && SurfaceKinds.opensScreen(row):
+        case .space where row.isSurface && SurfaceKinds.opensScreen(row):
             sidebar.selectedRowId = row.id
             Task { [weak self] in
                 guard let controller = await self?.surfaceScreen(row), let self else { return }
@@ -1399,7 +1399,7 @@ final class HomeViewController: UIViewController {
         if row.targetKind == MessagingRows.channelKind, let id = row.targetId {
             return ShareSubject(.reference(.init(kind: .surface, id: id)), title: MessagingRows.screenTitle(row))
         }
-        if row.targetKind == "surface" {
+        if row.isSurface {
             if let artifactId = row.artifactId { return ShareSubject(.reference(.init(kind: .artifact, id: artifactId)), title: row.label) }
             if let id = row.targetId { return ShareSubject(.reference(.init(kind: .surface, id: id)), title: row.label) }
         }
@@ -1436,7 +1436,7 @@ final class HomeViewController: UIViewController {
                 Task { await entityIcons?.editSpace(id) }
             }]]
         }
-        if let id = row.targetId, row.targetKind == "surface", row.surfaceType == "vault" {
+        if let id = row.targetId, row.isSurface, row.surfaceType == "vault" {
             let editable = session.vaultAccess(id).canEditSettings(session.gate)
             return [[MenuItem(title: Strings.Vaults.rename, icon: "create-outline", disabled: !editable) { [weak self] in
                 guard editable, let self, let host = parent ?? navigationController?.topViewController else { return }
@@ -1491,7 +1491,7 @@ final class HomeViewController: UIViewController {
     /// artifact one kept for an artifact points at, in its editor or the
     /// viewer, or a vault; nil for a row that opens a conversation.
     func surfaceScreen(_ row: Row) async -> UIViewController? {
-        guard let session, row.targetKind == "surface" else { return nil }
+        guard let session, row.isSurface else { return nil }
         if let artifactId = row.artifactId {
             return await ArtifactScreens.make(session: session, artifactId: artifactId, title: row.label)
         }
@@ -1503,7 +1503,7 @@ final class HomeViewController: UIViewController {
     /// messages, read only, at Telegram's preview size. Rows without one
     /// (headings, surfaces, search) show only their menu.
     private func preview(for row: Row) -> UIViewController? {
-        guard let session, row.kind == .space || row.kind == .session, row.targetKind != "surface", let agentId = row.agentId else { return nil }
+        guard let session, row.kind == .space || row.kind == .session, !row.isSurface, let agentId = row.agentId else { return nil }
         let space = row.spaceId.flatMap { id in snapshotSpace(id) }
         let chat = ChatViewController(session: session, agentId: agentId, title: row.label, spaceId: row.spaceId, intro: space, previewing: true)
         let window = view.window
