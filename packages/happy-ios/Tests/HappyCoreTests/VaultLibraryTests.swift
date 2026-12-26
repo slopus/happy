@@ -413,7 +413,7 @@ final class VaultLibraryTests: XCTestCase {
         let library = library(server)
         let root = await watch(library)
         try await eventually { root.state.status == .ready && !root.state.kept }
-        let bytes = Data((0..<(VaultLibrary.chunk + 1000)).map { UInt8($0 % 251) })
+        let bytes = rangedFileBytes(count: VaultLibrary.chunk + 1000)
         let file = TestScratch.directory.appendingPathComponent("vault-upload-\(UUID().uuidString)")
         try bytes.write(to: file)
         await library.upload(surfaceId, parentId: nil, file: file, name: "big.bin")
