@@ -112,6 +112,21 @@ private final class ChatRevealMapBox: @unchecked Sendable {
 }
 
 extension ChatRowPlan {
+    /// What a hold on the message takes, or its bubble or blocks as they are sent.
+    private var heldFrame: CGRect? {
+        hits.first { if case .copyMenu = $0.action { $0.hold } else { false } }?.frame ?? flight?.bubble.frame
+    }
+
+    /// Where the message is in its row: its words, or the pictures or files
+    /// it is alone, not its author's face.
+    var messageFrame: CGRect {
+        if let frame = selection?.frame ?? heldFrame, !frame.isNull { return frame }
+        let marks = items.reduce(CGRect.null) { frame, item in
+            if case .face = item { frame } else { frame.union(item.markFrame) }
+        }
+        return marks.isNull ? CGRect(origin: .zero, size: size) : marks
+    }
+
     /// What lifts when a picture, recording or file at `held` is held: the
     /// whole message, as its words lift it, with every tile of it.
     func lifting(held: CGRect) -> ChatSelectable {
@@ -122,8 +137,7 @@ extension ChatRowPlan {
             selection.frame = selection.frame.union(tiles)
             return selection
         }
-        let bubble = hits.first { if case .copyMenu = $0.action { $0.hold } else { false } }?.frame ?? flight?.bubble.frame ?? .null
-        return .wordless(bubble.union(tiles))
+        return .wordless((heldFrame ?? .null).union(tiles))
     }
 }
 
