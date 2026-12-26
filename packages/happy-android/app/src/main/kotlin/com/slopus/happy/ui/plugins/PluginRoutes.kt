@@ -159,9 +159,9 @@ internal class PluginSubmitWatch(state: StateFlow<PluginsState>, submit: String)
     }
 }
 
-private fun NavHostController.openPolicies(connectionId: String, installation: PluginInstallation) {
+private fun NavHostController.openPolicies(connectionId: String, installationId: String, title: String) {
     Analytics.open(Screen.SettingsPolicies)
-    navigate(PluginPoliciesRoute(connectionId, installation.id, installationTitle(installation)))
+    navigate(PluginPoliciesRoute(connectionId, installationId, title))
 }
 
 /** Back from a sign-in in the browser, the server has finished it. */
@@ -279,7 +279,8 @@ private fun PluginPage(plugins: PagePlugins, nav: NavHostController, connectionI
             onLink = { openCustomTab(context, it, dark) },
             people = people,
             onInstallation = { Analytics.open(Screen.PluginInstallation); nav.navigate(PluginInstallationRoute(connectionId, it.id)) },
-            onPolicies = if (plugins.policies) ({ nav.openPolicies(connectionId, it) }) else null,
+            onPolicies = if (plugins.policies) ({ nav.openPolicies(connectionId, it.id, installationTitle(it)) }) else null,
+            onCustomPolicies = if (plugins.policies) ({ nav.openPolicies(connectionId, it.installationId, it.name) }) else null,
         )
     }
     asking?.let { plugin -> HappyAlert(whoseAlert(plugin) { add(plugin, it) }, onDismiss = { asking = null }) }
@@ -452,7 +453,7 @@ private fun InstallationPage(plugins: PagePlugins, nav: NavHostController, conne
             onBack = { nav.popBackStack() },
             next = next,
             onCopyLink = { _, method -> scope.launch { copySignInLink(context, source, acts, installationId, method) } },
-            onPolicies = if (plugins.policies) ({ nav.openPolicies(connectionId, it) }) else null,
+            onPolicies = if (plugins.policies) ({ nav.openPolicies(connectionId, it.id, installationTitle(it)) }) else null,
         )
     }
 }

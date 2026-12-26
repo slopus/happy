@@ -33,6 +33,8 @@
     <string name="policies_search_tools">Поиск инструментов</string>
     <string name="policies_no_tools">Нет инструментов по запросу «%1$s».</string>
     <string name="policies_tool_gone">Этот инструмент вам недоступен.</string>
+    <string name="policies_tools_unavailable">Сейчас не удаётся получить список инструментов этого плагина. Страница попробует ещё раз сама.</string>
+    <string name="policies_no_tools_now">Сейчас нет инструментов для проверки.</string>
     <string name="policies_applying">Действующие политики</string>
     <string name="policies_none_tool">К этому инструменту не применяется ни одна политика.</string>
     <string name="policies_allowed">Разрешено</string>
@@ -42,6 +44,7 @@
     <string name="policies_code_decides">Проверяет каждый вызов</string>
     <string name="policies_not_you">Не касается ваших агентов</string>
     <string name="policies_class_read">Чтение</string>
-    <string name="policies_class_write">Запись</string>
+    <string name="policies_class_safe">Безопасный</string>
     <string name="policies_class_destructive">Необратимые действия</string>
+    <string name="policies_class_paid">Платный</string>
 </resources>

@@ -1,10 +1,13 @@
 package com.slopus.happy.policies
 
+import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentEvent
 import com.slopus.happy.chat.prettyJson
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -87,6 +90,39 @@ class PoliciesTest {
         assertEquals(listOf("x"), odd.policies.map { it.id })
         assertNull(odd.policies.single().document)
         assertNull(odd.groups(categories).single().label)
+    }
+
+    @Test
+    fun aRealServersAnswersReadWhole() {
+        val raw = SampleServer.read("list")
+        val real = PolicyList.of(raw)!!
+        val sent = raw.getValue("policies").jsonArray.map { it.jsonObject }
+        assertEquals(sent.map { it["id"]!!.jsonPrimitive.content }, real.policies.map { it.id })
+        assertEquals(sent.map { it["document"].toString() }, real.policies.map { it.document.toString() })
+        assertTrue(real.ignored.single().ignored!!.length > 300)
+        assertNotNull(real.ignored.single().document)
+        val names = PolicyCategories.of(SampleServer.read("schema"))!!
+        assertTrue(names.documents)
+        assertEquals(17, names.labels.size)
+        val groups = real.groups(names)
+        assertEquals(real.policies.size, groups.sumOf { it.policies.size })
+        assertEquals(names.labels.keys.filter { id -> real.policies.any { it.category == id } }, groups.map { it.category })
+        val plugin = ApplicablePolicies.of(SampleServer.read("applicable-installation"))!!
+        assertEquals(listOf(PolicyTool("list_issues", "read"), PolicyTool("merge_pull_request", "destructive")), plugin.tools)
+        assertEquals(4, plugin.policies.size)
+        assertTrue(plugin.outcomes.isEmpty())
+        fun statuses(name: String) = ApplicablePolicies.of(SampleServer.read("applicable-tool-$name"))!!.outcomes.map { it.status }
+        assertEquals(listOf("allowed", "allowed"), statuses("allowed"))
+        assertEquals(listOf("denied", "denied"), statuses("denied"))
+        assertEquals(listOf("on_use", "on_use"), statuses("on-use"))
+        assertEquals(listOf("denied", "allowed"), statuses("owner"))
+    }
+
+    @Test
+    fun onlyAProviderThatIsDownPassesByItself() {
+        assertTrue(ApplicablePolicies.toolsUnavailable(AgentApiException(502, "provider_unavailable", "Down.")))
+        assertFalse(ApplicablePolicies.toolsUnavailable(AgentApiException(502, null, null)))
+        assertFalse(ApplicablePolicies.toolsUnavailable(AgentApiException(404, "not_found", "No.")))
     }
 
     @Test

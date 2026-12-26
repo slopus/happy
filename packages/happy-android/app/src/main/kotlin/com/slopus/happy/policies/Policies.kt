@@ -1,6 +1,7 @@
 package com.slopus.happy.policies
 
 import androidx.compose.runtime.Immutable
+import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.agent.AgentEvent
 import com.slopus.happy.chat.arr
@@ -110,7 +111,7 @@ data class PolicyCategories(
 /** [category]'s name: the server's, else its own ID; null when there is none. */
 fun PolicyCategories?.label(category: String): String? = this?.labels?.get(category) ?: category.takeIf { it.isNotEmpty() }
 
-/** One of an installation's tools, by its own name; [toolClass] is the server's word (`read`, `write`, `destructive`). */
+/** One of an installation's tools, by its own name; [toolClass] is the server's word (`read`, `safe`, `destructive`, `paid`). */
 @Immutable
 data class PolicyTool(val name: String, val toolClass: String?)
 
@@ -142,6 +143,9 @@ data class ApplicablePolicies(
 
         fun path(installationId: String, tool: String? = null): String =
             "/v0/policies/applicable?kind=plugin&id=${AgentClient.escape(installationId)}" + tool?.let { "&tool=${AgentClient.escape(it)}" }.orEmpty()
+
+        /** The plugin can't list its tools at the moment, which passes; not that it has no such tool. */
+        fun toolsUnavailable(error: Throwable): Boolean = error is AgentApiException && error.status == 502 && error.code == "provider_unavailable"
 
         fun of(json: JsonObject): ApplicablePolicies? {
             val subject = json["subject"].obj

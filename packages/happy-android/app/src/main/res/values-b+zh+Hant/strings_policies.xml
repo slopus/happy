@@ -33,6 +33,8 @@
     <string name="policies_search_tools">搜尋工具</string>
     <string name="policies_no_tools">沒有符合「%1$s」的工具。</string>
     <string name="policies_tool_gone">你無法使用此工具。</string>
+    <string name="policies_tools_unavailable">目前無法列出此外掛程式的工具。此頁面會自動重試。</string>
+    <string name="policies_no_tools_now">目前沒有可檢查的工具。</string>
     <string name="policies_applying">適用的政策</string>
     <string name="policies_none_tool">沒有適用於此工具的政策。</string>
     <string name="policies_allowed">允許</string>
@@ -42,6 +44,7 @@
     <string name="policies_code_decides">檢查每次呼叫</string>
     <string name="policies_not_you">不涉及你的代理程式</string>
     <string name="policies_class_read">讀取</string>
-    <string name="policies_class_write">寫入</string>
+    <string name="policies_class_safe">安全</string>
     <string name="policies_class_destructive">破壞性</string>
+    <string name="policies_class_paid">付費</string>
 </resources>

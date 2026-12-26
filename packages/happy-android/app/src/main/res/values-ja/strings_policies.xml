@@ -33,6 +33,8 @@
     <string name="policies_search_tools">ツールを検索</string>
     <string name="policies_no_tools">「%1$s」に一致するツールはありません。</string>
     <string name="policies_tool_gone">このツールは利用できません。</string>
+    <string name="policies_tools_unavailable">現在、このプラグインのツールを一覧にできません。このページは自動的に再試行します。</string>
+    <string name="policies_no_tools_now">現在、確認できるツールはありません。</string>
     <string name="policies_applying">適用されるポリシー</string>
     <string name="policies_none_tool">このツールに適用されるポリシーはありません。</string>
     <string name="policies_allowed">許可</string>
@@ -42,6 +44,7 @@
     <string name="policies_code_decides">呼び出しごとに確認</string>
     <string name="policies_not_you">あなたのエージェントは対象外</string>
     <string name="policies_class_read">読み取り</string>
-    <string name="policies_class_write">書き込み</string>
+    <string name="policies_class_safe">安全</string>
     <string name="policies_class_destructive">破壊的</string>
+    <string name="policies_class_paid">有料</string>
 </resources>

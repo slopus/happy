@@ -33,6 +33,8 @@
     <string name="policies_search_tools">搜索工具</string>
     <string name="policies_no_tools">没有与“%1$s”匹配的工具。</string>
     <string name="policies_tool_gone">你无法使用此工具。</string>
+    <string name="policies_tools_unavailable">目前无法列出此插件的工具。此页面会自动重试。</string>
+    <string name="policies_no_tools_now">目前没有可检查的工具。</string>
     <string name="policies_applying">适用的策略</string>
     <string name="policies_none_tool">没有适用于此工具的策略。</string>
     <string name="policies_allowed">允许</string>
@@ -42,6 +44,7 @@
     <string name="policies_code_decides">检查每次调用</string>
     <string name="policies_not_you">不涉及你的智能体</string>
     <string name="policies_class_read">读取</string>
-    <string name="policies_class_write">写入</string>
+    <string name="policies_class_safe">安全</string>
     <string name="policies_class_destructive">破坏性</string>
+    <string name="policies_class_paid">付费</string>
 </resources>

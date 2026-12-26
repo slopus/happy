@@ -33,6 +33,8 @@
     <string name="policies_search_tools">Tools durchsuchen</string>
     <string name="policies_no_tools">Keine Tools passen zu „%1$s“.</string>
     <string name="policies_tool_gone">Dieses Tool ist für dich nicht verfügbar.</string>
+    <string name="policies_tools_unavailable">Die Tools dieses Plugins können gerade nicht aufgelistet werden. Diese Seite versucht es von selbst erneut.</string>
+    <string name="policies_no_tools_now">Gerade gibt es keine Tools zu prüfen.</string>
     <string name="policies_applying">Geltende Richtlinien</string>
     <string name="policies_none_tool">Für dieses Tool gelten keine Richtlinien.</string>
     <string name="policies_allowed">Erlaubt</string>
@@ -42,6 +44,7 @@
     <string name="policies_code_decides">Prüft jeden Aufruf</string>
     <string name="policies_not_you">Betrifft deine Agenten nicht</string>
     <string name="policies_class_read">Lesen</string>
-    <string name="policies_class_write">Schreiben</string>
+    <string name="policies_class_safe">Sicher</string>
     <string name="policies_class_destructive">Destruktiv</string>
+    <string name="policies_class_paid">Kostenpflichtig</string>
 </resources>

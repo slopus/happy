@@ -34,6 +34,8 @@
     <string name="policies_search_tools">Search tools</string>
     <string name="policies_no_tools">No tools match “%1$s”.</string>
     <string name="policies_tool_gone">This tool isn\'t available to you.</string>
+    <string name="policies_tools_unavailable">Can\'t list this plugin\'s tools right now. This page tries again by itself.</string>
+    <string name="policies_no_tools_now">There are no tools to check right now.</string>
     <string name="policies_applying">Policies that apply</string>
     <string name="policies_none_tool">No policies apply to this tool.</string>
     <string name="policies_allowed">Allowed</string>
@@ -43,6 +45,7 @@
     <string name="policies_code_decides">Checks each call</string>
     <string name="policies_not_you">Not about your agents</string>
     <string name="policies_class_read">Reads</string>
-    <string name="policies_class_write">Writes</string>
+    <string name="policies_class_safe">Safe</string>
     <string name="policies_class_destructive">Destructive</string>
+    <string name="policies_class_paid">Paid</string>
 </resources>
