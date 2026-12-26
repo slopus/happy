@@ -2,6 +2,7 @@ package com.slopus.happy.sidebar
 
 import androidx.compose.runtime.Immutable
 import com.slopus.happy.agent.AgentClient
+import com.slopus.happy.agent.EntityIcon
 import com.slopus.happy.chat.arr
 import com.slopus.happy.chat.long
 import com.slopus.happy.chat.obj
@@ -147,8 +148,30 @@ data class SidebarFolder(
     val revision: Long = 0,
     /** Another member has it in their sidebar too. */
     val shared: Boolean = false,
+    /** The picture, icon, art or emoji it was given (`capabilities.sidebarFolderAvatars`), the same for everyone who has it; null for none. */
+    val icon: EntityIcon? = null,
 ) {
     val key: String get() = SidebarItem.folder(id)
+
+    companion object {
+        /** Where a folder's picture is read, put and taken away. */
+        fun avatarPath(id: String) = "${SidebarOp.PATH}/folders/${AgentClient.escape(id)}/avatar"
+
+        /** A folder of the wire, the items the app can't name left out of it; null for one without an ID or a name. */
+        fun of(element: JsonElement?): SidebarFolder? {
+            val folder = element.obj ?: return null
+            val id = folder["id"].str ?: return null
+            return SidebarFolder(
+                id,
+                folder["name"].str ?: return null,
+                folder["items"].arr?.mapNotNull { SidebarItem.read(it.str)?.takeUnless(SidebarItem::isGroup) }.orEmpty(),
+                folder["createdBy"].str,
+                folder["revision"].long ?: 0,
+                (folder["shared"] as? JsonPrimitive)?.booleanOrNull ?: false,
+                EntityIcon.of(avatarPath(id), folder["avatar"]),
+            )
+        }
+    }
 }
 
 /**
@@ -427,18 +450,7 @@ data class SidebarLayout(
                 splits.getOrPut(split["spaceId"].str ?: continue) { ArrayList() } +=
                     SidebarSplit(split["id"].str ?: continue, items[0], items[1], (split["ratio"] as? JsonPrimitive)?.doubleOrNull ?: 0.5)
             }
-            // A folder's items the app can't name are left out of it.
-            val folders = o["folders"].arr.orEmpty().mapNotNull { candidate ->
-                val folder = candidate.obj ?: return@mapNotNull null
-                SidebarFolder(
-                    folder["id"].str ?: return@mapNotNull null,
-                    folder["name"].str ?: return@mapNotNull null,
-                    folder["items"].arr?.mapNotNull { SidebarItem.read(it.str)?.takeUnless(SidebarItem::isGroup) }.orEmpty(),
-                    folder["createdBy"].str,
-                    folder["revision"].long ?: 0,
-                    (folder["shared"] as? JsonPrimitive)?.booleanOrNull ?: false,
-                )
-            }
+            val folders = o["folders"].arr.orEmpty().mapNotNull(SidebarFolder::of)
             val folderKeys = folders.mapTo(HashSet()) { it.key }
             val placed = HashMap<Pair<String, String?>, MutableList<Pair<String, String>>>()
             for (candidate in entries) {

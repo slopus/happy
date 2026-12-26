@@ -3,7 +3,11 @@ package com.slopus.happy.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -17,6 +21,8 @@ import kotlin.coroutines.resume
 data class AlertButton(
     val text: String,
     val destructive: Boolean = false,
+    /** A mark before its words, for a choice among things that wear one. */
+    val leading: (@Composable () -> Unit)? = null,
     val onClick: () -> Unit = {},
 )
 
@@ -60,7 +66,8 @@ suspend fun confirm(
  * as text buttons bottom right in the given order (Android's neutral,
  * negative, positive), each closing the dialog before running its action.
  * A destructive action is in the error colour. More than three actions
- * stack, one per line.
+ * stack, one per line; actions with a mark ([AlertButton.leading]) always
+ * do, their marks in line at the start, the others at the end.
  */
 @Composable
 fun HappyAlert(alert: Alert, onDismiss: () -> Unit) {
@@ -74,27 +81,34 @@ fun HappyAlert(alert: Alert, onDismiss: () -> Unit) {
         },
         text = alert.message?.let { message -> { Text(message) } },
         confirmButton = {
-            val buttons: @Composable () -> Unit = {
-                alert.buttons.forEach { button ->
-                    TextButton(
-                        onClick = {
-                            onDismiss()
-                            button.onClick()
-                        },
-                        colors = if (button.destructive) {
-                            ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                        } else {
-                            ButtonDefaults.textButtonColors()
-                        },
-                    ) {
-                        Text(button.text)
+            val button: @Composable (AlertButton, Modifier) -> Unit = { button, modifier ->
+                TextButton(
+                    modifier = modifier,
+                    onClick = {
+                        onDismiss()
+                        button.onClick()
+                    },
+                    colors = if (button.destructive) {
+                        ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    } else {
+                        ButtonDefaults.textButtonColors()
+                    },
+                ) {
+                    button.leading?.let {
+                        it()
+                        Spacer(Modifier.width(12.dp))
                     }
+                    Text(button.text)
                 }
             }
-            if (alert.buttons.size > 3) {
-                Column(horizontalAlignment = Alignment.End) { buttons() }
+            if (alert.buttons.any { it.leading != null }) {
+                Column(Modifier.fillMaxWidth()) {
+                    alert.buttons.forEach { button(it, Modifier.align(if (it.leading != null) Alignment.Start else Alignment.End)) }
+                }
+            } else if (alert.buttons.size > 3) {
+                Column(horizontalAlignment = Alignment.End) { alert.buttons.forEach { button(it, Modifier) } }
             } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { alert.buttons.forEach { button(it, Modifier) } }
             }
         },
     )

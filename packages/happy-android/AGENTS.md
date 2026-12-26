@@ -4668,7 +4668,8 @@ above. With it, home and the phone's drawer draw the server's layout.
   the same order (`sidebar.updated` refetches). It stands in list widgets and
   the recents alone, as a split does (`SidebarItem.isGroup`), and holds no
   split or folder. `AgentFeedRow.TabFolder` is one row (`TabFolderRow`): its
-  mark the first item's own picture (`ownPicture`: a bot's avatar, a task's,
+  mark its own picture (`SidebarFolder.icon`, the read's `avatar`), else the
+  first item's (`ownPicture`: a bot's avatar, a task's,
   channel's or Space's own icon), else `folder-outline`/`folder-open-outline`;
   its name, the count while closed, and a chevron. A tap opens or closes it
   (the phone's own, kept with the layout as `expanded`); open, its items are
@@ -4696,7 +4697,16 @@ above. With it, home and the phone's drawer draw the server's layout.
   A folder shared with the person comes in as its share's `Shared` row under
   the same key, which `withFolders` folds into the folder's row: New, and
   "Shared by <name>", until it is first opened (`folderSeen`, `POST
-  /v0/shares/seen`). Tests: `TabFoldersTest`, `TabFoldersLayoutTest`.
+  /v0/shares/seen`). Where health says `capabilities.sidebarFolderAvatars`
+  (`AgentSession.sidebarFolderAvatarsAvailable`), the hold's Rename folder is
+  Edit name and icon… instead (`editFolder`, the picker every entity has):
+  the name goes as a rename does, the picture by
+  `PUT|DELETE /v0/sidebar/folders/{id}/avatar`
+  (`SidebarLayoutStore.setFolderAvatar`), whose answer is the whole sidebar;
+  greyed until the server has named a folder made here. Add to folder shows
+  each folder's mark by its name (`AlertButton.leading`), and a folder link's
+  card its name and picture, the sidebar's own, live, else read once
+  (`readFolder`). Tests: `TabFoldersTest`, `TabFoldersLayoutTest`.
 - **Fixture:** debug `ui.connection.SidebarFixturesActivity` runs the
   real store over `SidebarFixtureServer` (in memory, the server's
   refusals included), with extras `sidebar.space`, `sidebar.empty`,

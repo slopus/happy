@@ -2,6 +2,8 @@ package com.slopus.happy.sidebar
 
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentEvent
+import com.slopus.happy.agent.EntityAvatarChange
+import com.slopus.happy.agent.EntityIcon
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
 import kotlinx.coroutines.delay
@@ -181,6 +183,7 @@ class SidebarFixtureServer(
                     put("folder", buildJsonObject {
                         put("id", folder.id); put("name", folder.name); put("items", JsonArray(folder.items.map(::JsonPrimitive)))
                         put("createdBy", folder.createdBy ?: "me"); put("revision", folder.revision)
+                        put("avatar", folder.icon?.toJson() ?: JsonNull)
                     })
                     put("placed", JsonArray(layout.spaces.filter { it.stands(folder.key) }.map { space ->
                         buildJsonObject { put("spaceId", space.id); put("widgetId", space.widgetOf(folder.key)?.id?.let(::JsonPrimitive) ?: JsonNull) }
@@ -227,6 +230,29 @@ class SidebarFixtureServer(
             events.tryEmit(AgentEvent(null, SidebarLayoutStore.UPDATED, buildJsonObject { put("revision", layout.revision); mutationId?.let { put("mutationId", it) } }))
         }
         return wire(extra)
+    }
+
+    /** `PUT|DELETE /v0/sidebar/folders/{id}/avatar`: [change] on the folder, or its picture taken away for null; answers as a rename does. */
+    suspend fun avatar(folderId: String, change: EntityAvatarChange?): JsonObject {
+        if (latency > 0) delay(latency)
+        if (offline) throw java.io.IOException("offline")
+        val path = SidebarFolder.avatarPath(folderId)
+        asked += Triple(if (change == null) "DELETE" else "PUT", path, (change as? EntityAvatarChange.Icon)?.let { EntityAvatarChange.body(it.look) })
+        refuseNext?.let { code -> refuseNext = null; refuse(409, code) }
+        val folder = folder(folderId)
+        val icon = when (change) {
+            null -> null
+            is EntityAvatarChange.Icon -> EntityIcon(path, "look-${change.look.hashCode()}", change.look)
+            is EntityAvatarChange.Image -> EntityIcon(path, "jpeg-${change.jpeg.size}")
+        }
+        if (icon != folder.icon) {
+            layout = layout.copy(
+                folders = layout.folders.map { if (it.id == folderId) it.copy(icon = icon, revision = it.revision + 1) else it },
+                revision = layout.revision + 1,
+            )
+            events.tryEmit(AgentEvent(null, SidebarLayoutStore.UPDATED, buildJsonObject { put("revision", layout.revision) }))
+        }
+        return wire(null)
     }
 
     /** Activity in [item]: to the top of the recents of every space where it is not pinned, shown again where hidden. */
@@ -357,6 +383,7 @@ class SidebarFixtureServer(
             buildJsonObject {
                 put("id", folder.id); put("name", folder.name); put("items", JsonArray(folder.items.map(::JsonPrimitive)))
                 put("createdBy", folder.createdBy ?: "me"); put("revision", folder.revision); put("shared", folder.shared)
+                put("avatar", folder.icon?.toJson() ?: JsonNull)
             }
         }))
         put("revision", layout.revision)

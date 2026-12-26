@@ -690,11 +690,19 @@ class AgentSession internal constructor(
     private val sidebarFolderSharesAvailability = keptCapability(SIDEBAR_FOLDER_SHARES_AVAILABLE)
     val sidebarFolderSharesAvailable: StateFlow<Boolean> get() = sidebarFolderSharesAvailability.available
 
+    /** Whether a tab folder wears a picture of its own: bootstrap health's `capabilities.sidebarFolderAvatars`. */
+    private val sidebarFolderAvatarsAvailability = keptCapability(SIDEBAR_FOLDER_AVATARS_AVAILABLE)
+    val sidebarFolderAvatarsAvailable: StateFlow<Boolean> get() = sidebarFolderAvatarsAvailability.available
+
     /** The person's new sidebar, its spaces, pins and recents, followed while health says `sidebarLayout`; kept on the phone. */
     val sidebarLayout = com.slopus.happy.sidebar.SidebarLayoutStore(
         { method, path, body -> client.decode<JsonObject>(method, path, body) }, events, scope,
         kept = { withContext(Dispatchers.IO) { cachedResource(com.slopus.happy.sidebar.SidebarLayoutStore.RESOURCE) } },
         keep = { value -> withContext(Dispatchers.IO) { keepResource(com.slopus.happy.sidebar.SidebarLayoutStore.RESOURCE, value) } },
+        avatar = { folderId, change ->
+            checkSessionAllowed()
+            AgentClient.json.parseToJsonElement(EntityAvatarChange.send(client, com.slopus.happy.sidebar.SidebarFolder.avatarPath(folderId), change).text) as? JsonObject ?: JsonObject(emptyMap())
+        },
     )
 
     /** Whether the server keeps widgets: bootstrap health's `capabilities.widgets`. */
@@ -2266,6 +2274,7 @@ class AgentSession internal constructor(
         sidebarSplitsAvailability.noteHealth(capabilities?.get("sidebarSplits") == JsonPrimitive(true))
         sidebarFoldersAvailability.noteHealth(capabilities?.get("sidebarFolders") == JsonPrimitive(true))
         sidebarFolderSharesAvailability.noteHealth(capabilities?.get("sidebarFolderShares") == JsonPrimitive(true))
+        sidebarFolderAvatarsAvailability.noteHealth(capabilities?.get("sidebarFolderAvatars") == JsonPrimitive(true))
         homeCardsAvailability.noteHealth(capabilities?.get("homeCards") == JsonPrimitive(true))
         stickersAvailability.noteHealth(capabilities?.get("stickers") == JsonPrimitive(true))
         widgetsAvailability.noteHealth(capabilities?.get(com.slopus.happy.widgets.WidgetStore.CAPABILITY) == JsonPrimitive(true))
@@ -2804,6 +2813,7 @@ class AgentSession internal constructor(
         const val SIDEBAR_SPLITS_AVAILABLE = "sidebar-splits-available"
         const val SIDEBAR_FOLDERS_AVAILABLE = "sidebar-folders-available"
         const val SIDEBAR_FOLDER_SHARES_AVAILABLE = "sidebar-folder-shares-available"
+        const val SIDEBAR_FOLDER_AVATARS_AVAILABLE = "sidebar-folder-avatars-available"
         const val WIDGETS_AVAILABLE = "widgets-available"
         const val HANDBOOK_AVAILABLE = "handbook-available"
         const val VAULTS_AVAILABLE = "vaults-available"

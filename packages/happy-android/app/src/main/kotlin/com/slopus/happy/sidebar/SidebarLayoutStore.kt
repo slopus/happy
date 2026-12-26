@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.agent.AgentEvent
+import com.slopus.happy.agent.EntityAvatarChange
 import com.slopus.happy.chat.arr
 import com.slopus.happy.chat.long
 import com.slopus.happy.chat.obj
@@ -50,6 +51,8 @@ class SidebarLayoutStore(
     private val keep: suspend (JsonObject) -> Unit = {},
     private val newId: () -> String = AgentClient::newId,
     private val retryAfter: Long = 1_000,
+    /** `PUT` or, for null, `DELETE /v0/sidebar/folders/{id}/avatar`: the whole sidebar, as every change answers. */
+    private val avatar: suspend (folderId: String, change: EntityAvatarChange?) -> JsonObject = { _, _ -> throw UnsupportedOperationException() },
 ) {
     @Immutable
     data class State(
@@ -399,6 +402,19 @@ class SidebarLayoutStore(
         val trimmed = name.trim().take(NAME_MAX)
         if (trimmed.isNotEmpty()) enqueue(SidebarOp.RenameFolder(shownSpace().id, folderId, trimmed))
     }
+
+    /**
+     * Puts [change] on the folder for everyone who has it, or takes its picture away with null. As for anything
+     * else's picture, nothing changes until the server answers, and a refusal is thrown to who asked.
+     */
+    suspend fun setFolderAvatar(folderId: String, change: EntityAvatarChange?) {
+        adopt(avatar(folderId, change))
+        publish()
+    }
+
+    /** A folder by its ID, one that stands in none of the spaces too (`GET /v0/sidebar/folders/{id}`); null where the answer holds none. */
+    suspend fun readFolder(folderId: String): SidebarFolder? =
+        SidebarFolder.of(call("GET", "${SidebarOp.PATH}/folders/${AgentClient.escape(folderId)}", null)["folder"])
 
     /** [item] into the folder, out of its place in the shown space: after [afterItem] or first where [placed]; else last, or where it is. Whether anything moved. */
     fun moveIntoFolder(folderId: String, item: String, afterItem: String? = null, placed: Boolean = false): Boolean =

@@ -45,6 +45,7 @@ import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.sidebar.SidebarFolder
 import com.slopus.happy.sidebar.SidebarItem
 import com.slopus.happy.sidebar.SidebarLayoutStore
+import com.slopus.happy.sidebar.SidebarOp
 import com.slopus.happy.sidebar.SidebarSplit
 import com.slopus.happy.sidebar.SidebarWidgetKind
 import com.slopus.happy.ui.components.Ionicon
@@ -71,6 +72,7 @@ class HomeLayoutWords(
     val copyLink: String = "",
     val ungroup: String = "",
     val share: String = "",
+    val edit: String = "",
 )
 
 /**
@@ -162,7 +164,10 @@ class HomeLayout internal constructor(
         state.shownFolders.firstOrNull { it.key == key }?.let { folder ->
             // A folder is pinned in a list alone, never as an icon or an avatar.
             return buildList {
-                add(HoldAction(words.rename, Ionicon.CreateOutline) { renaming = folder })
+                // Edit name and icon… where a folder wears a picture (`capabilities.sidebarFolderAvatars`), once the server has the folder; else its name alone.
+                val edit = folderEdit
+                if (edit != null) add(HoldAction(words.edit, Ionicon.CreateOutline, enabled = !folder.id.startsWith(SidebarOp.LOCAL)) { edit(folder, blocks.blocks[key]?.firstOrNull() as? AgentFeedRow.TabFolder) })
+                else add(HoldAction(words.rename, Ionicon.CreateOutline) { renaming = folder })
                 // Share… picks people to share it with (`capabilities.sidebarFolderShares`).
                 folderShare?.let { share -> add(HoldAction(words.share, Ionicon.Share) { share(folder) }) }
                 folderLink?.let { copy -> add(HoldAction(words.copyLink, Ionicon.LinkOutline) { copy(folder.id) }) }
@@ -219,6 +224,9 @@ class HomeLayout internal constructor(
 
     /** Shares a folder with people; set by home where the server shares folders, else null. */
     internal var folderShare: ((SidebarFolder) -> Unit)? = null
+
+    /** Opens Edit name and icon… on a folder, given its row; set by home where a folder wears a picture, else null and it is only renamed. */
+    internal var folderEdit: ((SidebarFolder, AgentFeedRow.TabFolder?) -> Unit)? = null
 
     /** A folder was opened: one shared with the person is no longer new; set by home. */
     internal var folderSeen: (String) -> Unit = {}
@@ -630,6 +638,7 @@ fun rememberHomeLayout(
     folderLink: ((String) -> Unit)? = null,
     folderShare: ((SidebarFolder) -> Unit)? = null,
     folderSeen: (String) -> Unit = {},
+    folderEdit: ((SidebarFolder, AgentFeedRow.TabFolder?) -> Unit)? = null,
 ): HomeLayout? {
     if (store == null || !available) return null
     val scope = rememberCoroutineScope()
@@ -643,6 +652,7 @@ fun rememberHomeLayout(
     layout.folderLink = folderLink
     layout.folderShare = folderShare
     layout.folderSeen = folderSeen
+    layout.folderEdit = folderEdit
     val splits = state.space.splits
     val standing = state.shownFolders
     val expanded = state.expanded
@@ -662,6 +672,7 @@ fun rememberHomeLayout(
         stringResource(R.string.sidebar_layout_copy_link),
         stringResource(R.string.sidebar_layout_ungroup),
         stringResource(R.string.sidebar_layout_share_folder),
+        stringResource(R.string.entity_icon_edit),
     )
     LaunchedEffect(layout, state, blocks) { layout.acknowledge() }
     LaunchedEffect(layout, layout.carry != null) { layout.autoscroll() }

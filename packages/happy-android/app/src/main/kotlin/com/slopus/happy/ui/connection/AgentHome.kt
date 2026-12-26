@@ -1254,10 +1254,17 @@ private fun SignedInAgentHome(
     // A folder's Share…: people picked on the server, where it shares folders (`capabilities.sidebarFolderShares`).
     val folderSharesAvailable = session.sidebarFolderSharesAvailable.collectAsStateWithLifecycle().value && session.sharesAvailable.collectAsStateWithLifecycle().value
     var sharingFolder by remember { mutableStateOf<com.slopus.happy.sidebar.SidebarFolder?>(null) }
+    // The picker a project's, a folder's and home's other entries' Edit opens.
+    val projectEdits = com.slopus.happy.ui.connection.rememberEntityAvatarEdits(session)
+    // A folder's Edit, name and picture, where the server keeps one (`capabilities.sidebarFolderAvatars`).
+    val folderAvatarsAvailable by session.sidebarFolderAvatarsAvailable.collectAsStateWithLifecycle()
     val layout = rememberHomeLayout(
         session.sidebarLayout, layoutAvailable, listState, blocks, separates = splitsAvailable, folders = foldersAvailable, folderLink = folderLink,
         folderShare = remember(folderSharesAvailable) { if (folderSharesAvailable) { folder -> sharingFolder = folder } else null },
         folderSeen = remember(session) { { folderId -> session.shares.seen(com.slopus.happy.shares.ShareItem.Folder(folderId)) } },
+        folderEdit = remember(session, projectEdits, folderAvatarsAvailable) {
+            if (folderAvatarsAvailable) { folder, row -> editFolder(projectEdits, session.sidebarLayout, folder, row) } else null
+        },
     )
     sharingFolder?.let { folder ->
         val people by session.people.collectAsStateWithLifecycle()
@@ -1272,7 +1279,6 @@ private fun SignedInAgentHome(
     val me = session.catalog.collectAsStateWithLifecycle().value.userId
     var deleting by remember { mutableStateOf<com.slopus.happy.widgets.Widget?>(null) }
     // A Happy Cloud server's projects: moved in their section, and renamed or given an icon by their owner (the picker's own flow).
-    val projectEdits = com.slopus.happy.ui.connection.rememberEntityAvatarEdits(session)
     val editProjectWords = stringResource(R.string.entity_icon_edit)
     val openedSpaces = com.slopus.happy.ui.spaces.LocalOpenedSpaces.current
     val sharedSpaces = remember(feed) { feed.rows.mapNotNull { ((it as? AgentFeedRow.Shared)?.item as? com.slopus.happy.shares.ShareItem.Space)?.id } }

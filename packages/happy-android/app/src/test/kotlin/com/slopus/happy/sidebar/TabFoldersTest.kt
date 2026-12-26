@@ -194,6 +194,59 @@ class TabFoldersTest {
         assertEquals("a-a", ((pictured.blocks.getValue("folder:f1").single() as AgentFeedRow.TabFolder).mark as AgentFeedRow.Conversation).agentId)
     }
 
+    private val emoji = """{"kind":"emoji","emoji":"🚀","thumbhash":"t1"}"""
+    private val rocket = com.slopus.happy.agent.EntityIcon("/v0/sidebar/folders/f1/avatar", "t1", com.slopus.happy.agent.EntityIconLook.Emoji("🚀"))
+
+    @Test fun aFoldersPictureIsReadOfEveryKindAndNoneOtherwise() {
+        fun read(avatar: String?) = SidebarFolder.of(Json.parseToJsonElement("""{"id":"f1","name":"Launch","items":[]${avatar?.let { ",\"avatar\":$it" }.orEmpty()}}"""))!!.icon
+        assertEquals(rocket, read(emoji))
+        assertEquals(com.slopus.happy.agent.EntityIcon("/v0/sidebar/folders/f1/avatar", "t2"), read("""{"kind":"image","thumbhash":"t2","source":"upload"}"""))
+        assertEquals(com.slopus.happy.agent.EntityIconLook.Catalog("rocket", "#ff0000"), read("""{"kind":"icon","source":"catalog","name":"rocket","color":"#ff0000","thumbhash":"t3"}""")!!.look)
+        assertEquals(com.slopus.happy.agent.EntityIconLook.Art("boat"), read("""{"kind":"art","name":"boat","thumbhash":"t4"}""")!!.look)
+        assertNull(read("null"))
+        // An older server says nothing of one, and a kind of the future is none.
+        assertNull(read(null))
+        assertNull(read("""{"kind":"hologram"}"""))
+    }
+
+    @Test fun itsOwnPictureComesBeforeItsFirstItems() {
+        val folder = launch.copy(items = listOf("bot:a", "task:2"), icon = rocket)
+        val row = HomeLayoutBlocks.of(feed).withFolders(listOf(folder), emptySet()).blocks.getValue("folder:f1").single() as AgentFeedRow.TabFolder
+        assertEquals(rocket, row.icon)
+        // Its first item's stays known, for when its own is taken away.
+        assertEquals("a-a", (row.mark as AgentFeedRow.Conversation).agentId)
+    }
+
+    @Test fun aPictureIsPutAndTakenAwayAndReachesEveryoneLive() = runTest {
+        val rig = Rig(this)
+        rig.server.seed(listOf(SidebarSpace("home", "Home", listOf(SidebarWidget("w", SidebarWidgetKind.List, listOf("folder:f1"))), emptyList())), listOf(launch))
+        settle()
+        val rocket = com.slopus.happy.agent.EntityIconLook.Emoji("🚀")
+        rig.store.setFolderAvatar("f1", com.slopus.happy.agent.EntityAvatarChange.Icon(rocket))
+        // Its answer is the sidebar, taken at once.
+        assertEquals(rocket, rig.store.state.value.folders.single().icon?.look)
+        assertEquals("PUT" to "/v0/sidebar/folders/f1/avatar", rig.server.asked.last().let { it.first to it.second })
+        // Someone else changes it: `sidebar.updated` alone brings it here.
+        rig.server.avatar("f1", com.slopus.happy.agent.EntityAvatarChange.Image(ByteArray(3)))
+        settle()
+        assertEquals(com.slopus.happy.agent.EntityIcon("/v0/sidebar/folders/f1/avatar", "jpeg-3"), rig.store.state.value.folders.single().icon)
+        // A rename waiting for its answer keeps the picture.
+        rig.store.renameFolder("f1", "Ship")
+        assertEquals("Ship" to "jpeg-3", rig.store.state.value.folders.single().let { it.name to it.icon?.thumbhash })
+        settle()
+        rig.store.setFolderAvatar("f1", null)
+        assertNull(rig.store.state.value.folders.single().icon)
+        assertEquals("DELETE", rig.server.asked.last().first)
+        // Refused, it is thrown to who asked, and nothing changes.
+        rig.server.refuseNext = "nope"
+        val refused = runCatching { rig.store.setFolderAvatar("f1", com.slopus.happy.agent.EntityAvatarChange.Icon(rocket)) }.exceptionOrNull()
+        assertTrue(refused is com.slopus.happy.agent.AgentApiException)
+        assertNull(rig.store.state.value.folders.single().icon)
+        assertFalse(rig.store.state.value.failed)
+        // One that stands nowhere here is read by its ID.
+        assertEquals("Ship", rig.store.readFolder("f1")?.name)
+    }
+
     @Test fun aCarriedEntryLandsInAFolderWhereItIsDroppedAmongItsItems() {
         val start = layout()
         val folders = start.foldersIn(start.home)
@@ -275,7 +328,7 @@ class TabFoldersTest {
     private class Rig(scope: TestScope) {
         val server = SidebarFixtureServer(listOf("bot:a", "task:1", "task:2", "task:3"))
         var ids = 0
-        val store = SidebarLayoutStore(server::call, server.events, scope.backgroundScope, newId = { "id${++ids}" }, retryAfter = 100)
+        val store = SidebarLayoutStore(server::call, server.events, scope.backgroundScope, newId = { "id${++ids}" }, retryAfter = 100, avatar = server::avatar)
         val following = scope.backgroundScope.launch { store.follow() }
     }
 

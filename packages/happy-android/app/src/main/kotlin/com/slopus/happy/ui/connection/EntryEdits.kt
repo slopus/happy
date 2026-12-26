@@ -76,8 +76,7 @@ class EntryEdits internal constructor(
     fun icon(item: ShareItem): EntityIcon? = when (item) {
         is ShareItem.Space -> spaces.icon(item.id)
         is ShareItem.Automaton -> session.shares.state.value.listed?.firstOrNull { it.id == item.id }?.icon
-        // A folder wears its first item's picture, drawn by its own row.
-        is ShareItem.Folder -> null
+        is ShareItem.Folder -> session.sidebarLayout.state.value.folders.firstOrNull { it.id == item.id }?.icon
     }
 
     private fun idOf(key: String, kind: String): String? = key.takeIf { it.startsWith("$kind:") }?.substringAfter(':')
