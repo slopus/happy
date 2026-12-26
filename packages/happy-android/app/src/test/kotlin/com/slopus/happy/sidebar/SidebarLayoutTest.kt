@@ -253,7 +253,7 @@ class SidebarLayoutTest {
         assertEquals(listOf("agent-ag-a", "agent-ag-a1"), blocks.blocks["bot:a"]!!.map { it.key })
         assertEquals("feed", blocks.blocks["nav:activity"]!!.single().key)
         assertEquals(listOf("channel:c", "bot:a", "task:1", "task:2", "task:3"), blocks.listed)
-        assertEquals(listOf(AgentFeedRow.Plugins), blocks.places)
+        assertEquals("plugins", blocks.blocks["nav:plugins"]!!.single().key)
         assertEquals(2, blocks.projects.size)
         assertEquals("bot:a", blocks.keyOfRow["agent-ag-a1"])
     }
@@ -294,10 +294,9 @@ class SidebarLayoutTest {
             ),
             recents = listOf("task:1", "task:2", "task:3"),
         )
-        val items = homeLayoutItems(homeLayoutSections(space, blocks), blocks, places = true)
+        val items = homeLayoutItems(homeLayoutSections(space, blocks), blocks)
         assertEquals(
             listOf(
-                "section-places", "plugins",
                 "layout-w1", "layout-tiles-w1",
                 "layout-w2", "layout-empty-w2",
                 "section-tasks", "agent-ag-1", "agent-ag-2", "agent-ag-3",
@@ -305,15 +304,15 @@ class SidebarLayoutTest {
             ),
             items.map { it.key },
         )
-        assertEquals(listOf("agent-ag-a", "channel-c"), (items[3] as AgentHomeItem.Tiles).rows.map { it.key })
+        assertEquals(listOf("agent-ag-a", "channel-c"), (items[1] as AgentHomeItem.Tiles).rows.map { it.key })
         val rows = items.filterIsInstance<AgentHomeItem.Row>().associateBy { it.key }
         assertTrue(rows.getValue("agent-ag-1").first && !rows.getValue("agent-ag-1").last)
         assertTrue(rows.getValue("agent-ag-3").last)
         // A carried entry travels without its nested rows.
         val list = space(recents = listOf("bot:a", "task:1"), widgets = emptyList())
-        val carried = homeLayoutItems(homeLayoutSections(list, blocks), blocks, places = false, folded = "bot:a")
+        val carried = homeLayoutItems(homeLayoutSections(list, blocks), blocks, folded = "bot:a")
         assertFalse(carried.any { it.key == "agent-ag-a1" })
-        assertTrue(homeLayoutItems(homeLayoutSections(list, blocks), blocks, places = false).any { it.key == "agent-ag-a1" })
+        assertTrue(homeLayoutItems(homeLayoutSections(list, blocks), blocks).any { it.key == "agent-ag-a1" })
     }
 
     @Test fun readsAvatarsWidgetsAndTheyTakeThreeBotsAlone() {
@@ -375,7 +374,7 @@ class SidebarLayoutTest {
         val sections = homeLayoutSections(space, blocks)
         assertTrue(sections[0].tiles && sections[0].large)
         assertFalse(sections[1].tiles)
-        val items = homeLayoutItems(sections, blocks, places = false)
+        val items = homeLayoutItems(sections, blocks)
         assertEquals(listOf("layout-wa", "layout-tiles-wa", "layout-w1", "feed", "section-tasks"), items.map { it.key }.take(5))
         val tiles = items[1] as AgentHomeItem.Tiles
         assertTrue(tiles.large)
@@ -396,15 +395,15 @@ class SidebarLayoutTest {
             recents = listOf("bot:a", "task:1"),
         )
         val sections = homeLayoutSections(space, blocks)
-        val rest = homeLayoutItems(sections, blocks, places = false)
+        val rest = homeLayoutItems(sections, blocks)
         assertEquals(listOf("layout-w1", "feed"), rest.map { it.key }.take(2))
         assertTrue((rest[0] as AgentHomeItem.LayoutGap).first)
         assertFalse(rest.any { it.key.endsWith("-wa") })
-        val carrying = homeLayoutItems(sections, blocks, places = false, folded = "bot:a")
+        val carrying = homeLayoutItems(sections, blocks, folded = "bot:a")
         assertEquals(listOf("layout-wa", "layout-empty-wa", "layout-w1"), carrying.map { it.key }.take(3))
         // An empty list or icons widget keeps its hint card.
         val list = space(widgets = listOf(SidebarWidget("w2", SidebarWidgetKind.Icons, emptyList())))
-        assertTrue(homeLayoutItems(homeLayoutSections(list, blocks), blocks, places = false).any { it.key == "layout-empty-w2" })
+        assertTrue(homeLayoutItems(homeLayoutSections(list, blocks), blocks).any { it.key == "layout-empty-w2" })
     }
 
     @Test fun theServerRefusesWhatAnAvatarsWidgetCannotTake() = runTest {

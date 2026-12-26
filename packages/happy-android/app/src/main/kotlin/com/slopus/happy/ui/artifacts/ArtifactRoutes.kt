@@ -149,6 +149,12 @@ private fun AgentArtifacts(graph: AppGraph, nav: NavHostController, route: Agent
         thumbnails = holder.thumbnails,
         spaces = if (hasSpaces) { query -> com.slopus.happy.ui.spaces.ArtifactSpaces(graph, nav, route.connectionId, query) } else null,
         opensSpaces = route.spaces,
+        // The one switch of page the back stack doesn't see ([com.slopus.happy.ui.connection.SidebarVisitsEffect]).
+        onPicked = { spaces ->
+            if (session?.sidebarLayoutAvailable?.value == true) {
+                session.sidebarLayout.visited(if (spaces) com.slopus.happy.sidebar.SidebarItem.SPACES else com.slopus.happy.sidebar.SidebarItem.ARTIFACTS)
+            }
+        },
         link = link,
         covers = session?.feedCovers,
         shareLink = { shareLink(graph, route.connectionId, HappyLink.Reference(HappyReferenceKind.Artifact, it.id)) },

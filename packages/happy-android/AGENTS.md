@@ -4710,11 +4710,22 @@ out. It is the one place; never add a per-tap or per-screen open call.
   `AgentFeedRow.SpacesCatalog`. All of them hold with the layout's menu (pin,
   pin as icon, remove, split) and open through `onOpenTeamPage` /
   `agentPlaceRoute`, a conversation through `onOpenConversation`.
-- **Activity and Inbox.** `nav:activity` is the Feed and `nav:inbox` the
-  inbox (`AgentFeedRow.Inbox`); where the server keeps no Feed, Activity is
-  the inbox and `nav:inbox` draws it again under its own row key.
-- `nav:plugins` and `nav:inbox` are drawn where the layout places them;
-  elsewhere they stand above the layout as home's places.
+- **Activity and Inbox** (the rule on every client): `nav:activity` is the
+  Feed and `nav:inbox` the inbox (`AgentFeedRow.Inbox`).
+- **Only what the server places** (Steve, "Close this gaps"): the new sidebar
+  draws nothing outside the layout; Inbox, Plugins and Spaces stand where the
+  server places `nav:inbox`, `nav:plugins` and `nav:spaces` (it places them by
+  default). Only bots, tasks and channels the server keeps in the recents on
+  its own show before their placement arrives, and the Projects section
+  stays under the recents (Steve's choice). The drawer and the old sidebar
+  are unchanged.
+- **Pages within pages** are visited as their page: a pipeline, run or node
+  `nav:pipelines`, a plugin's pages `nav:plugins`, a handbook page
+  `nav:handbook`, a memory entity `nav:memory`, a vault's or document's or
+  todo list's history, trash or version `surface:<id>`. Settings pages (a
+  channel's, a bot's, a conversation's details) are no visit. The one switch
+  the stack doesn't see, Artifacts' Recent/Spaces chips, visits
+  `nav:artifacts` / `nav:spaces` itself (`ArtifactsScreen.onPicked`).
 
 ### Happy Cloud projects (prototype)
 

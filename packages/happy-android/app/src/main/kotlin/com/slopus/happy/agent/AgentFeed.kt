@@ -73,8 +73,8 @@ sealed interface AgentFeedRow {
     }
 
     /** The person's inbox (§12), first among home's places: how many of its entries are unread. */
-    data class Inbox(val unread: Int, val entry: Boolean = false) : AgentFeedRow {
-        override val key get() = if (entry) "inbox-entry" else "inbox"
+    data class Inbox(val unread: Int) : AgentFeedRow {
+        override val key get() = "inbox"
     }
 
     /** Desktop's Feed row (Activity), first on home, while the computer keeps a feed for the person: how many entries they haven't seen. */
