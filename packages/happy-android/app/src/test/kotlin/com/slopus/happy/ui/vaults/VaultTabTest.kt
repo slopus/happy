@@ -2,14 +2,14 @@ package com.slopus.happy.ui.vaults
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -61,6 +61,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -130,12 +131,26 @@ class VaultTabTest {
         val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File) ?: return
         dir.mkdirs()
         rule.waitForIdle()
-        rule.onAllNodes(isRoot()).let { roots ->
-            for (index in roots.fetchSemanticsNodes().indices) {
-                val bitmap = roots[index].captureToImage().asAndroidBitmap()
-                File(dir, if (index == 0) "$name.png" else "$name-over$index.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            }
+        val main = rule.onAllNodes(isRoot()).fetchSemanticsNodes()[0].size
+        val page = Bitmap.createBitmap(main.width, main.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(page)
+        // Each window's own view: under Robolectric a capture of a popup's root reads the activity's pixels.
+        for (view in windows()) {
+            val at = IntArray(2).also(view::getLocationOnScreen)
+            canvas.save()
+            canvas.translate(at[0].toFloat(), at[1].toFloat())
+            view.draw(canvas)
+            canvas.restore()
         }
+        File(dir, "$name.png").outputStream().use { page.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** Every window's root view, bottom first. */
+    @Suppress("UNCHECKED_CAST")
+    private fun windows(): List<android.view.View> {
+        val global = Class.forName("android.view.WindowManagerGlobal")
+        val views = global.getDeclaredField("mViews").apply { isAccessible = true }.get(global.getMethod("getInstance").invoke(null)) as List<android.view.View>
+        return views.filter { it.isShown && it.width > 0 }
     }
 
     @Test fun aVaultIsARowLikeAnyOtherAndOneThatIsNotThereIsNotDrawn() {
@@ -180,6 +195,10 @@ class VaultTabTest {
                 add(entry("e1", "Launch plan.md", "file", 4_210)); add(entry("e2", "Pricing.pdf", "file", 812_400)); add(entry("e3", "Roadmap.xlsx", "file", 48_900))
             }
         }
+        agent.resources["/v0/permissions"] = buildJsonObject {
+            putJsonArray("granted") { add("content.write") }
+            putJsonArray("permissions") { add(buildJsonObject { put("id", "content.write") }) }
+        }
         agent.resources["/v0/vaults/v1/items?sort=name&limit=500"] = items
         val secrets = context.getSharedPreferences(AgentConnections.SECRETS_PREFS, Context.MODE_PRIVATE).also { it.edit().clear().commit() }
         val registry = context.getSharedPreferences(AgentConnections.REGISTRY_PREFS, Context.MODE_PRIVATE).also { it.edit().clear().commit() }
@@ -194,7 +213,7 @@ class VaultTabTest {
     @Test fun aVaultsPageIsItsRootAndItsMenuHasNothingOfASurface() {
         val agent = FakeAgent(Wire.bootstrap(capabilities = mapOf("vaults" to true, "vaultsApi" to true)))
         val session = cluster(agent)
-        rule.waitUntil(10_000) { session.vaultList.value["v1"] != null }
+        rule.waitUntil(10_000) { session.vaultList.value["v1"] != null && session.permissions.value.gated }
         rule.setHappyContent { VaultFolderScreen(session, "v1", null, "Design files", {}, { opened += it }) }
         try {
             rule.waitUntil(10_000) { rule.onAllNodes(androidx.compose.ui.test.hasText("Launch plan.md")).fetchSemanticsNodes().isNotEmpty() }
@@ -204,7 +223,7 @@ class VaultTabTest {
         shot("vault-tab")
         rule.node(VaultFolderTags.MORE).performClick()
         rule.waitForIdle()
-        rule.node(VaultFolderTags.EDIT).assertExists()
+        rule.node(VaultFolderTags.EDIT).assertIsEnabled()
         for (gone in listOf("Leave", "Chat", "Nobody has joined")) rule.onNodeWithText(gone).assertDoesNotExist()
         shot("vault-tab-menu")
         assertEquals(emptyList<String>(), agent.calls.filter { "/v0/surfaces" in it })
