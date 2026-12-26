@@ -7,7 +7,8 @@ import Foundation
 /// bubbles and a member's @happy agent's; `-many` the wrapping ones, or
 /// `-photosalone` pictures sent alone, instead; with `-stickers`, `-lift react5`
 /// holds one) and Chief of Staff's conversation
-/// (`-open chat`, `-plain` without bubbles).
+/// (`-open chat`, `-plain` without bubbles). It takes the reader's own,
+/// kept while it runs.
 enum ClusterReactions {
     static let served = ProcessInfo.processInfo.arguments.contains("-reactions")
     private static let many = ProcessInfo.processInfo.arguments.contains("-many")
@@ -41,20 +42,60 @@ enum ClusterReactions {
                 message("olga", "**Done.** The notes are in the vault.", mixed, agent: true)]
     }
 
+    // MARK: Reacting
+
+    static func capable(_ bootstrap: String) -> String {
+        guard served else { return bootstrap }
+        guard bootstrap.contains(#""capabilities":{"#) else {
+            return String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"reactions":true}}}"#
+        }
+        return bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"reactions":true,"#)
+    }
+
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var taken: [String: MessageReactions] = [:]
+
+    /// `PUT`, `DELETE` and `GET` of `…/messages/<id>/reactions[/<emoji>]`, a channel's or an agent's.
+    static func answer(_ method: String, _ path: String) -> HTTP1Response? {
+        let parts = path.split(separator: "/").map { $0.removingPercentEncoding ?? String($0) }
+        guard served, let at = parts.lastIndex(of: "reactions"), at >= 2, parts[at - 2] == "messages" else { return nil }
+        let id = parts[at - 1]
+        let held: MessageReactions = lock.withLock {
+            var held = taken[id] ?? given[id] ?? MessageReactions()
+            if parts.count > at + 1, held.mine.contains(parts[at + 1]) != (method == "PUT") {
+                held.toggle(parts[at + 1], me: "steve")
+                held.revision += 1
+                taken[id] = held
+            }
+            return held
+        }
+        guard let body = try? JSONSerialization.data(withJSONObject: fields(held)) else { return nil }
+        return HTTP1Response(status: 200, headers: ["content-type": "application/json"], body: body)
+    }
+
+    /// What each message it can be asked about starts with.
+    private static let given: [String: MessageReactions] = [
+        "react1": one, "react2": mixed, "react3": one, "react4": mine, "react5": mixed, "react6": mixed,
+        "r1-given": one, "r1-reply": mine, "r2-given": mixed, "r2-reply": wrapping, "r3-given": mine, "r3-reply": mixed,
+    ]
+
+    private static func fields(_ held: MessageReactions) -> [String: Any] {
+        ["reactions": held.reactions.map { ["emoji": $0.emoji, "count": $0.count, "reactors": [] as [Any]] as [String: Any] }, "myReactions": held.mine, "reactionsRevision": held.revision]
+    }
+
     /// Chief of Staff's: words each way, one with a table at its end.
     static var runs: [[String: Any]] {
         let start: Double = 1_796_413_500_000
-        func fields(_ held: MessageReactions) -> [String: Any] {
-            ["reactions": held.reactions.map { ["emoji": $0.emoji, "count": $0.count, "reactors": [] as [Any]] as [String: Any] }, "myReactions": held.mine, "reactionsRevision": held.revision]
-        }
         func turn(_ index: Int, _ given: String, _ asked: MessageReactions, _ reply: String, _ answered: MessageReactions) -> [String: Any] {
             let at = start + Double(index) * 240_000
             let text: (String) -> [[String: Any]] = { [["type": "text", "text": $0]] }
             let user: [String: Any] = ["id": "r\(index)-given", "role": "user", "createdAt": at, "status": "accepted", "delivery": "queue", "mode": NSNull(), "runId": "r\(index)",
                                        "metadata": [:] as [String: Any], "content": text(given)]
             let agent: [String: Any] = ["id": "r\(index)-reply", "role": "agent", "createdAt": at + 8000, "metadata": [:] as [String: Any], "content": text(reply)]
+            // Read again, a message has what the reader changed.
+            let now = lock.withLock { (taken["r\(index)-given"] ?? asked, taken["r\(index)-reply"] ?? answered) }
             return ["id": "r\(index)", "status": "completed", "startedAt": at, "endedAt": at + 9000, "reason": "completed",
-                    "messages": [user.merging(fields(asked)) { $1 }, agent.merging(fields(answered)) { $1 }]]
+                    "messages": [user.merging(fields(now.0)) { $1 }, agent.merging(fields(now.1)) { $1 }]]
         }
         return [turn(1, "Is it out?", one, "Yes.", mine),
                 turn(2, "Thanks! Watch the crash reports tonight, please.", mixed, "It went out clean, with no new crashes in the first hour. I’ll keep an eye on the reports tonight.", wrapping),

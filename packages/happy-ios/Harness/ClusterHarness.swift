@@ -985,6 +985,7 @@ actor ClusterServer: AgentTransport {
         if servesCalls, let answer = callsPreview(method, path) { return answer }
         if let answer = ClusterPresence.answer(method, path, sent: sent) { return answer }
         if let answer = ClusterPins.answer(method, path) { return answer }
+        if let answer = ClusterReactions.answer(method, path) { return answer }
         if let answer = ClusterStickers.answer(method, path, sent: sent, off: stickersOff) { return answer }
         if let answer = ClusterEntityIcons.answer(method, path, sent: sent) { return answer }
         if servesMessaging, method == "GET", let preview = messagingPreview(path) {
@@ -1139,6 +1140,7 @@ actor ClusterServer: AgentTransport {
             bootstrap = ClusterStickers.capable(bootstrap)
             bootstrap = ClusterPresence.capable(bootstrap)
             bootstrap = ClusterPins.capable(bootstrap)
+            bootstrap = ClusterReactions.capable(bootstrap)
             bootstrap = ClusterEntityIcons.capable(bootstrap)
             guard servesHomeCards else { return ok(bootstrap) }
             // Health says the server offers home cards, as one with them does.
@@ -1165,6 +1167,7 @@ actor ClusterServer: AgentTransport {
                 + (ClusterStickers.offered ? ["\"stickers\":true"] : [])
                 + (ClusterPresence.served ? [ClusterPresence.capabilities] : [])
                 + (ClusterPins.served ? ["\"messagePins\":true"] : [])
+                + (ClusterReactions.served ? ["\"reactions\":true"] : [])
                 + (ClusterEntityIcons.served ? ["\"entityAvatars\":true", "\"entityIcons\":true", "\"entityArt\":true", "\"entityEmoji\":true"] : [])
             return ok(#"{"ready":true,"capabilities":{\#(served.joined(separator: ","))}}"#)
         case ("GET", "/v0/onboarding") where nameless:
