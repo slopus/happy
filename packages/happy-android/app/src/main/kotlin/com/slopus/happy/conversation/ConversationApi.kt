@@ -439,7 +439,7 @@ open class ConversationApi(
 
     /** The bytes of one item a tool call presented (`media` presentation), or of a message's attachment. */
     open suspend fun media(agentId: String, ref: MediaRef): ByteArray {
-        val response = request("GET", mediaPath(agentId, ref), null, RequestCategory.File)
+        val response = request("GET", mediaPath(agentId, ref), null, ref.category)
         if (response.status !in 200..299) decode(response)
         return response.body
     }

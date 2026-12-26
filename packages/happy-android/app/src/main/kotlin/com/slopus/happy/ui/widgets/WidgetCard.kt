@@ -57,7 +57,7 @@ fun widgetHost(
     onOpenBilling: (() -> Unit)? = null,
 ): WidgetHost = WidgetHost(
     state = session.widgets.state,
-    load = { path -> runCatching { session.client.send("GET", path, category = com.slopus.happy.connection.RequestCategory.File).body }.getOrNull() },
+    load = { path -> runCatching { session.pictureQueue.read("widget/$path") { session.client.send("GET", path, category = com.slopus.happy.connection.RequestCategory.Picture).body } }.getOrNull() },
     onOpenWeb = onOpenWeb,
     onOpenLink = onOpenLink,
     opensLink = opensLink,

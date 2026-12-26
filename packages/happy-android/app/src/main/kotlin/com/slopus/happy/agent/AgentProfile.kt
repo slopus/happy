@@ -218,7 +218,7 @@ class AgentProfileSource internal constructor(
         if (hash == photoHash && photoFlow.value != null) return
         photoHash = hash
         val bytes = try {
-            client.send("GET", "/v0/profile/photo", category = RequestCategory.File).body.takeIf { it.isNotEmpty() }
+            client.send("GET", "/v0/profile/photo", category = RequestCategory.Picture).body.takeIf { it.isNotEmpty() }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

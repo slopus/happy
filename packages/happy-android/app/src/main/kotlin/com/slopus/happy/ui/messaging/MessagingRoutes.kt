@@ -314,7 +314,7 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
     val media = remember(source, route.channelId) {
         source.files?.let { files ->
             // A forward's files are its original's chat's until it is posted here.
-            MessagingMediaAccess(route.channelId, session.connectionId) { digest, variant, range -> 
+            MessagingMediaAccess(route.channelId, session.connectionId, session.pictureQueue) { digest, variant, range ->
                 when (val from = feed.view.value.forwardedFileSource(digest)) {
                     null -> files.download(route.channelId, digest, variant, range)
                     else -> session.forwardedFile(files, from, digest, variant, range)

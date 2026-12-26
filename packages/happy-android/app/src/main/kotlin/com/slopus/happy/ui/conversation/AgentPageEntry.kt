@@ -267,7 +267,7 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
                     "GET",
                     ConversationApi.mediaPath(route.agentId, ref),
                     headers = mapOf("Range" to "bytes=${range.first}-${range.last}"),
-                    category = RequestCategory.File,
+                    category = ref.category,
                 )
             },
             kept = kept,

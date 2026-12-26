@@ -19,6 +19,7 @@ import com.slopus.happy.documents.DocumentRun
 import com.slopus.happy.documents.DocumentShortcuts
 import com.slopus.happy.documents.DocumentText
 import com.slopus.happy.documents.yjs.YAny
+import com.slopus.happy.media.PicturePlace
 
 /** The formatting bar's tools (iOS's `DocumentTool`). */
 enum class DocumentTool { Bold, Italic, Strike, Code, Link, Bullets, Numbers, Checklist, Quote, CodeBlock, Outdent, Indent, Divider }
@@ -94,6 +95,7 @@ class DocumentTextController(
         textView.onWidth = { width ->
             style.textWidth = width
         }
+        textView.onShown = { placePictures() }
         textView.accessibilityDelegate = null
     }
 
@@ -172,7 +174,20 @@ class DocumentTextController(
 
     /** Reads a picture's address into [DocumentPictures], then calls back on the main thread if it could. */
     var loadPicture: ((url: String, done: () -> Unit) -> Unit)? = null
-    private val picturesLoading = HashSet<String>()
+    /** Those being read, by address: those on screen go first in the connection's queue. */
+    private val picturesLoading = HashMap<String, PicturePlace>()
+
+    /** Where the picture at [url], being read, is. */
+    fun picturePlace(url: String): PicturePlace = picturesLoading.getOrPut(url) { PicturePlace() }
+
+    /** Says which pictures being read are on screen, as the text is laid out and scrolled. */
+    private fun placePictures() {
+        if (picturesLoading.isEmpty()) return
+        val shown = textView.shownText() ?: return
+        val visible = lines.indices.filter { starts[it] <= shown.last && starts[it + 1] > shown.first }
+            .mapNotNullTo(HashSet()) { i -> lines[i].block.takeIf { it.type == "image" }?.props?.get("url")?.stringValue }
+        picturesLoading.forEach { (url, place) -> place.visible = url in visible }
+    }
 
     /** The pictures among [range] not read yet are asked for; each line showing one is built again once it is. */
     private fun loadPictures(range: IntRange) {
@@ -181,12 +196,14 @@ class DocumentTextController(
             val line = lines.getOrNull(i) ?: continue
             if (line.block.type != "image") continue
             val url = line.block.props["url"]?.stringValue?.takeIf { it.isNotEmpty() } ?: continue
-            if (DocumentPictures.cached(url) != null || !picturesLoading.add(url)) continue
+            if (DocumentPictures.cached(url) != null || url in picturesLoading) continue
+            picturePlace(url)
             load(url) {
                 picturesLoading.remove(url)
                 for ((j, shown) in lines.withIndex()) if (shown.block.props["url"]?.stringValue == url) refresh(j)
             }
         }
+        placePictures()
     }
 
     /** One line's paragraph styled again in place: its characters stay. */

@@ -45,6 +45,8 @@ import com.slopus.happy.ui.chat.PeerSpec
 import com.slopus.happy.ui.chat.peerDepth
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
+import com.slopus.happy.ui.components.picturePlace
+import com.slopus.happy.ui.components.rememberPicturePlace
 import com.slopus.happy.ui.connection.RowTile
 import com.slopus.happy.ui.genui.GenUiHost
 import com.slopus.happy.ui.genui.GenUiState
@@ -178,14 +180,16 @@ internal fun QuotePicture(ref: MediaRef, load: suspend (MediaRef) -> ByteArray) 
         }
         return
     }
-    val read = rememberMediaBytes(ref, load)
+    val place = rememberPicturePlace()
+    val read = rememberMediaBytes(ref, load, place)
     val placeholder = com.slopus.happy.ui.components.rememberThumbHash(ref.item.thumbhash)
     Box(
         Modifier
             .size(MessageEmbedSpec.replyPicture)
             .clip(RoundedCornerShape(MessageEmbedSpec.replyPictureRadius))
             .background(HappyTheme.colors.surfacePressed)
-            .testTag(MessageEmbedTags.REPLY_PICTURE),
+            .testTag(MessageEmbedTags.REPLY_PICTURE)
+            .then(if (read == null) Modifier.picturePlace(place) else Modifier),
     ) {
         com.slopus.happy.ui.components.RemoteImage(
             model = read?.getOrNull()?.bytes, contentDescription = null, cacheKey = ref.key, placeholder = placeholder,

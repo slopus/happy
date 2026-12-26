@@ -746,9 +746,12 @@ class AgentSession internal constructor(
         keep = { value -> keepFlag(STICKERS_TO_SEND, value) },
     )
 
+    /** The one order this connection's pictures are read in: avatars, icons, stickers, documents' and chats'. */
+    val pictureQueue = com.slopus.happy.media.PictureQueue()
+
     /** Stickers' pictures by digest, read once and drawn by every chat of the connection. */
     val stickerArt = com.slopus.happy.stickers.StickerArt(
-        com.slopus.happy.stickers.StickerImages(cacheFile?.let { File(it.parentFile, it.nameWithoutExtension + ".stickers") }) { path -> client.send("GET", path, category = RequestCategory.File).body },
+        com.slopus.happy.stickers.StickerImages(cacheFile?.let { File(it.parentFile, it.nameWithoutExtension + ".stickers") }, pictureQueue) { path -> client.send("GET", path, category = RequestCategory.Picture).body },
     )
 
     /** Hide subtasks as the person set it, on any device: on unless set off (§11), and off where the server doesn't keep it. */
@@ -1502,7 +1505,10 @@ class AgentSession internal constructor(
     /** What this server's agents may do in the app; null where nothing is offered (a session apart from the app). */
     val clientTools: ClientTools? = clientToolsProcess?.let { ClientTools(scope, AgentClientToolsBackend(client), it, connectionId) }
 
-    val pictures = AgentPictures(connectionId, cacheFile?.let { File(it.parentFile, it.nameWithoutExtension + ".pictures") }) { path -> client.send("GET", path, category = RequestCategory.File).body }
+    val pictures = AgentPictures(
+        connectionId, cacheFile?.let { File(it.parentFile, it.nameWithoutExtension + ".pictures") }, pictureQueue,
+        fetchFile = { path -> client.send("GET", path, category = RequestCategory.File).body },
+    ) { path -> client.send("GET", path, category = RequestCategory.Picture).body }
 
     /** The installation this connection is to, as health last named it. */
     internal fun instanceId(): String? = connections.accounts.value.firstOrNull { it.id == connectionId }?.instanceId
@@ -2128,6 +2134,7 @@ class AgentSession internal constructor(
         messaging?.clearAttachmentDrafts()
         withContext(kotlinx.coroutines.NonCancellable) { kotlinx.coroutines.withTimeoutOrNull(2_000) { calls?.closeLeaving() } }
         scope.cancel()
+        pictureQueue.close()
         withContext(kotlinx.coroutines.NonCancellable) {
             media?.stop()
             linkLock.withLock { route?.second?.close(); route = null }

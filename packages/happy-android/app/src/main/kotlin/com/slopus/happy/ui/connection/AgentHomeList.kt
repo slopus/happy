@@ -106,6 +106,8 @@ import com.slopus.happy.ui.components.ShimmerSpec
 import com.slopus.happy.ui.components.ShimmerText
 import com.slopus.happy.ui.components.StatusDot
 import com.slopus.happy.ui.components.avatar.PlaceholderAvatar
+import com.slopus.happy.ui.components.picturePlace
+import com.slopus.happy.ui.components.rememberPicturePlace
 import com.slopus.happy.ui.components.rememberReduceMotion
 import com.slopus.happy.ui.components.rememberThumbHash
 import com.slopus.happy.ui.home.BlockedDotColor
@@ -116,6 +118,7 @@ import com.slopus.happy.ui.layout.contentMaxWidth
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
 
 object AgentHomeTags {
     const val LIST = "agentHome.list"
@@ -494,13 +497,15 @@ internal fun AgentPicture(
     keepsBackground: Boolean = false,
 ) {
     val pictures = LocalAgentPictures.current
+    val wanted = remember(pictures, path, thumbhash) { pictures?.key(path, thumbhash) }
+    val place = rememberPicturePlace()
     // The bytes with the key they were read under: while another path is read, the last one's
     // bytes stay under their own key, never cached under the new one's.
     val read by produceState(pictures?.kept(path, thumbhash)?.let { pictures.key(path, thumbhash) to it }, pictures, path, thumbhash) {
         val key = pictures?.key(path, thumbhash)
         value = key?.let { k ->
             (pictures.kept(path, thumbhash) ?: try {
-                pictures.read(path, thumbhash)
+                withContext(place) { pictures.read(path, thumbhash) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -512,7 +517,10 @@ internal fun AgentPicture(
     RemoteImage(
         model = read?.second,
         contentDescription = null,
-        modifier = modifier.clip(shape).then(if (keepsBackground) Modifier.background(background) else Modifier),
+        modifier = modifier
+            // Only while it is read: where it is drawn says how soon.
+            .then(if (wanted != null && read?.first != wanted) Modifier.picturePlace(place) else Modifier)
+            .clip(shape).then(if (keepsBackground) Modifier.background(background) else Modifier),
         background = if (keepsBackground) Color.Transparent else background,
         cacheKey = read?.first,
         placeholder = if (blurs) rememberThumbHash(thumbhash) else null,
