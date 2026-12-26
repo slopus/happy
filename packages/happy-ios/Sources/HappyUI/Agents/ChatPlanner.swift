@@ -261,11 +261,12 @@ actor ChatPlanner {
     static func plan(_ item: ChatItem, key: Key, copied: String?, opened: Bool = false, syntax: CodeSyntaxService, proposals: [String: ProposalShown] = [:],
                      widgets: [String: WidgetShown] = [:]) -> ChatRowPlan {
         var made = body(item, key: key, copied: copied, opened: opened, syntax: syntax, proposals: proposals, widgets: widgets)
-        if !item.reactions.isEmpty, let messageId = item.reactionsOn { made = reacted(made, chips: item.reactions, messageId: messageId, key: key) }
+        // A bubble holds them itself; anything else has them under it.
+        if !made.holdsReactions, !item.reactions.isEmpty, let messageId = item.reactionsOn { made = reacted(made, chips: item.reactions, messageId: messageId, key: key) }
         return made
     }
 
-    /// `plan` with the message's reactions under it (`ReactionStripLayout`):
+    /// `plan`, whose message has no bubble, with its reactions under it (`ReactionStripLayout`):
     /// a chip per emoji with its count, the reader's own lit, each a tap
     /// that adds or takes back the reader's own.
     static func reacted(_ plan: ChatRowPlan, chips: [ChatItem.Reaction], messageId: String, key: Key) -> ChatRowPlan {
@@ -291,9 +292,8 @@ actor ChatPlanner {
             items.append(.text(words[index].layout(for: label), label))
             hits.append(ChatHit(frame: frame, action: .react(messageId: messageId, emoji: chip.emoji)))
         }
-        let spoken = chips.map { "\($0.emoji) \($0.count)" }.joined(separator: ", ")
         return ChatRowPlan(id: plan.id, size: CGSize(width: plan.size.width, height: plan.size.height + strip.height), items: items, hits: hits + plan.hits,
-                           alpha: plan.alpha, accessibilityLabel: [plan.accessibilityLabel, Strings.Chat.reactions(spoken)].compactMap { $0 }.joined(separator: ". "),
+                           alpha: plan.alpha, accessibilityLabel: BubbleReactions.spoken(plan.accessibilityLabel, chips),
                            proposals: plan.proposals, toggles: plan.toggles, flight: plan.flight, mine: plan.mine, fromAnotherPerson: plan.fromAnotherPerson,
                            revealable: plan.revealable, selection: plan.selection)
     }
@@ -460,6 +460,8 @@ actor ChatPlanner {
                 : nil
             // What it answers, and where it was forwarded from.
             let lead = ChannelLead(item, people: people, references: key.references, filled: own, marksAI: body == nil && pictures.isEmpty, in: environment)
+            // In the bubble of its words; pictures alone have them under them.
+            let reactions = BubbleReactions(item, filled: own, in: environment)
             // A run's bubbles sit close, and runs apart.
             let margins = MessageLayout.runMargins(continues: continues, endsRun: endsRun)
             let layout = MessageLayout.user(
@@ -470,7 +472,7 @@ actor ChatPlanner {
                 pictures: pictures.map(\.image), cards: files.count, artifactCard: linked != nil, linkCard: web?.content, showsStatus: false,
                 delivery: status, trailing: body?.trailing,
                 author: other ? .init(name: name?.measurable, lane: showsAuthor ? M.face : 0, showsFace: showsAuthor && endsRun) : nil,
-                lead: lead?.lead,
+                lead: lead?.lead, reactions: reactions?.labels ?? [],
                 bubbles: .messaging(faces: people?.showsAuthors == true),
                 top: margins.top, bottom: margins.bottom
             )
@@ -577,6 +579,10 @@ actor ChatPlanner {
                 items += drawn.items
                 hits.insert(drawn.hit, at: 0)
             }
+            if let reactions, let placed = layout.reactions {
+                items += reactions.items(placed)
+                hits.insert(contentsOf: reactions.hits(placed), at: 0)
+            }
             // The mark says where it is, so the bubble is never dimmed.
             if let box = layout.delivery {
                 if let pill = layout.deliveryPill {
@@ -603,7 +609,8 @@ actor ChatPlanner {
             let selection = layout.bubble.flatMap { bubble in
                 selectable.isEmpty ? nil : ChatSelectable(texts: selectable, whole: item.text, frame: bubble, card: false)
             }
-            return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: label, toggles: layout.foldControl == nil ? nil : toggles, flight: flight, mine: true, fromAnotherPerson: other, selection: selection)
+            return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: layout.reactions == nil ? label : BubbleReactions.spoken(label, item.reactions), toggles: layout.foldControl == nil ? nil : toggles, flight: flight, mine: true, fromAnotherPerson: other, selection: selection,
+                               holdsReactions: layout.reactions != nil)
         case .collaborator, .own, .failure, .unreadable, .tool, .turnEnd, .trace, .question, .section, .actionResult, .formAnswer, .formRecord, .thinking, .divider, .configuration, .service, .call:
             // Planned above.
             return ChatRowPlan(id: item.id, size: CGSize(width: width, height: 0), items: [])

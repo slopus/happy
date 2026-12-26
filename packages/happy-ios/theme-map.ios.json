@@ -935,6 +935,8 @@
     },
     "text-link": {
       "tokens": [
+        { "name": "Palette.bubbleReaction", "light": "#006ee61f", "dark": "#6bb5ff24" },
+        { "name": "Palette.bubbleReactionText", "light": "#0062cc", "dark": "#6cb4ff" },
         { "name": "Palette.documentCheck", "light": "#1a7f99", "dark": "#5cc8e2" },
         { "name": "Palette.documentLink", "light": "#1a7f99", "dark": "#5cc8e2" },
         { "name": "Palette.documentToolActive", "light": "#1a7f99", "dark": "#5cc8e2" },
@@ -985,6 +987,7 @@
       "tokens": [
         { "name": "Palette.ownBubbleInk", "light": "#ffffff", "dark": "#ffffff" },
         { "name": "Palette.ownBubbleQuiet", "light": "#ffffffbf", "dark": "#ffffffbf" },
+        { "name": "Palette.ownBubbleReaction", "light": "#ffffff2e", "dark": "#ffffff2e" },
         { "name": "Palette.ownLinkCard", "light": "#ffffff29", "dark": "#ffffff29" },
         "Palette.userMessageText"
       ],

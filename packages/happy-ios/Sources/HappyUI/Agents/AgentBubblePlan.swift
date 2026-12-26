@@ -22,11 +22,12 @@ extension ChatPlanner {
         let name = author.map { Self.authorName($0, color: Palette.agentName, in: environment) }
         let time = item.edited ? MessageTime.edited(item.time, ink: Palette.textSecondary, in: environment) : MessageTime.text(item.time, ink: Palette.textSecondary, in: environment)
         let ended = item.ended.map { Self.endedText($0, in: environment) }
+        let reactions = BubbleReactions(item, filled: false, in: environment)
         let margins = MessageLayout.runMargins(continues: item.continues, endsRun: item.endsRun)
         var placed: AgentReplyLayout?
         let body = Self.body(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets, revealable: item.role == .agent, inner: inner) { parts in
             let layout = AgentReplyLayout(width: key.width, maxContentWidth: key.maxContentWidth, faces: key.faces, name: name?.layout(width: inner).size, tables: parts,
-                                          time: time?.size ?? .zero, ended: ended?.size, showsFace: item.closesAgent, top: margins.top, bottom: margins.bottom)
+                                          reactions: reactions?.labels ?? [], time: time?.size ?? .zero, ended: ended?.size, showsFace: item.closesAgent, top: margins.top, bottom: margins.bottom)
             placed = layout
             return layout.message
         }
@@ -51,6 +52,11 @@ extension ChatPlanner {
             items.append(mark)
         }
         items += grounds[next...]
+        var hits = body.hits
+        if let reactions, let placed = layout.reactions {
+            items += reactions.items(placed)
+            hits.insert(contentsOf: reactions.hits(placed), at: 0)
+        }
         if let ended, let frame = layout.ended { items.append(.text(ended.layout(frame), frame)) }
         if let time { items.append(.text(time, layout.time)) }
         if let signature = key.signature, let face = layout.face { items.append(.face(signature, frame: face)) }
@@ -59,8 +65,8 @@ extension ChatPlanner {
         // Held, its bubbles and tables lift as they are, foot and all; a wide table no wider than the screen.
         let shape = layout.bubbles.reduce(body.selection?.frame ?? .null) { $0.union($1.frame) }
             .intersection(CGRect(origin: .zero, size: layout.size))
-        return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: body.hits, accessibilityLabel: spoken, proposals: body.proposals,
-                           revealable: body.revealable, selection: body.selection?.lifting(shape))
+        return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: layout.reactions == nil ? spoken : BubbleReactions.spoken(spoken, item.reactions), proposals: body.proposals,
+                           revealable: body.revealable, selection: body.selection?.lifting(shape), holdsReactions: layout.reactions != nil)
     }
 
     /// A finished activity's card with Always use bubbles: a card of its

@@ -56,9 +56,11 @@ extension ChatPlanner {
         let status = own ? MessageTime.status(time, in: environment) : nil
         let margins = MessageLayout.runMargins(continues: item.continues, endsRun: item.endsRun)
         let nameSize = name?.layout(width: inner).size
+        // Its ground is the quiet one, the reader's own forward's too.
+        let reactions = BubbleReactions(item, filled: false, in: environment)
         var placed: AgentReplyLayout?
         let body = Self.body(item, key: key, syntax: syntax, proposals: [:], inner: inner, displayOnly: true) { parts in
-            let layout = AgentReplyLayout(width: key.width, maxContentWidth: key.maxContentWidth, faces: faces, own: own, name: nameSize, lead: lead?.lead, parts: parts,
+            let layout = AgentReplyLayout(width: key.width, maxContentWidth: key.maxContentWidth, faces: faces, own: own, name: nameSize, lead: lead?.lead, parts: parts, reactions: reactions?.labels ?? [],
                                           time: status?.size ?? time?.size ?? .zero, showsFace: item.endsRun, top: margins.top, bottom: margins.bottom)
             placed = layout
             return layout.message
@@ -76,6 +78,10 @@ extension ChatPlanner {
             hits += lead.hits(forwarded: layout.forwarded, quote: layout.quote)
         }
         items += body.items
+        if let reactions, let placed = layout.reactions {
+            items += reactions.items(placed)
+            hits.insert(contentsOf: reactions.hits(placed), at: 0)
+        }
         if let status {
             items += ChatDeliveryMark.items(status, box: layout.time, time: time, state: Self.mark(item), tint: ink, message: item.id).items
         } else if let time {
@@ -91,8 +97,8 @@ extension ChatPlanner {
         hits.append(ChatHit(frame: layout.bubble, action: .copyMenu(item.text), hold: true))
         let label = ([said, item.withAI ? Strings.WithAI.mark : ""] + (lead?.labels ?? []) + [body.accessibilityLabel ?? "", own ? item.receipt.map(Strings.Receipts.label) ?? "" : ""]).filter { !$0.isEmpty }.joined(separator: ", ")
         let selection = body.selection.flatMap { $0.texts.isEmpty ? nil : ChatSelectable(texts: $0.texts, whole: item.text, frame: layout.bubble, card: false) }
-        return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: label, proposals: body.proposals, mine: true, fromAnotherPerson: !own,
-                           selection: selection)
+        return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: layout.reactions == nil ? label : BubbleReactions.spoken(label, item.reactions), proposals: body.proposals, mine: true, fromAnotherPerson: !own,
+                           selection: selection, holdsReactions: layout.reactions != nil)
     }
 }
 

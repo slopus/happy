@@ -263,7 +263,7 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
     /// The first of the agent's bubbles after anyone else's: an
     /// automation's name, where its replies are signed, is over it.
     public var opensAgent = true { didSet { revision = 0 } }
-    /// Emoji reactions on the message, under its last row; empty without.
+    /// Emoji reactions on the message, in its last row's bubble or under it; empty without.
     public var reactions: [Reaction] = [] { didSet { revision = 0 } }
     /// The message the reactions are on (an agent's words after a tool
     /// call are a row of their own, `<id>/<n>`).
