@@ -256,7 +256,8 @@ win:
   (`AppGraph.open`). Settings on the right. On a phone an agent
   connection's bar starts with the drawer's ☰, then the avatar, which is
   still the account menu and switches (Steve: the instance's picture
-  stays), with search alone on the right: Settings is the drawer's, whose
+  stays), with nothing on the right (search is the list's first item, see
+  "Agent home search"): Settings is the drawer's, whose
   header is the same menu (see "Phone drawer"). The legacy home and agent
   home share one bar (`AgentTopBar`, `BarTitle`): the account's name as
   the title. While the link is on its way (iOS 7aee3a9b8, Telegram's
@@ -680,9 +681,24 @@ win:
 - **Agent home search** looks and moves as iOS's
   (`HappyCore/Agents/Search.swift`, `SearchShown.swift`,
   `ui/connection/AgentSearch.kt`) and lists what desktop's ⌘K palette
-  lists (happy-desktop `commandPaletteResults.ts`): the results fade in
-  over home (200 ms ease-out) on its own ground, and home never moves under
-  them. Nothing typed shows the eight bots and tasks last active
+  lists (happy-desktop `commandPaletteResults.ts`). On a phone it is home's
+  first item, a pill over every section (`ui/connection/HomeSearch.kt`,
+  `HomeSearchTest`; Steve: "Think of how telegram works", which is his OK
+  for the bar moving away while it is open). Tapped, that pill itself
+  travels up into the bar's row and gives up its end to a round X, its
+  words sliding from the centre to its start; the bar's own controls and
+  the list go up with it by the same distance while the results fade in
+  over them, standing still. X, back, a pull or new work is the exact
+  reverse. One progress drives it all (`HomeSearchTravel`), read only in
+  layout and drawing, and turned round from wherever it is; the geometry is
+  pure (`homeSearchFrame`). The list's own item draws the pill at rest, so
+  it scrolls, stretches and passes under the glass as a row, and
+  `HomeSearchOverlay` draws it from that very place while it is away: never
+  both. The loading, empty and unavailable pages have it at the same place.
+  Pinned notices (`HomeAnnouncementArea`) stay over it. Animations off, it
+  only cross-fades. In the tablet's sidebar the field stays in the list,
+  the results fade in over home (200 ms ease-out) on its own ground, and
+  home never moves under them. Nothing typed shows the eight bots and tasks last active
   (`AgentSearch.recent`). A query is the node's one search (happy-agent
   API.md, "Search"): one flat card of at most 12 things found
   (`FOUND_LIMIT`), the phone's half fused with the daemon's, and quick
@@ -738,7 +754,7 @@ win:
     match's words take that line, on the phone's row too when both found
     it. The phone's own rows wear home's marks and open as home opens
     them; home's own pages draw as home draws them.
-  What a result opens leaves the search for coming back; new work, Cancel
+  What a result opens leaves the search for coming back; new work, X, Cancel
   or back, and a pull down from the results' top end it.
   The Happy CLI home has no search, as on iOS.
 - **Bot invitations** (happy-ios HappyGuest, docs/APP-CLIP.md; `guest/`,
