@@ -26,6 +26,8 @@ enum MonitorScreens {
         if health?.capabilities?.hostSystemMonitor == true {
             return MonitorViewController(session: session, source: .host)
         }
+        // A cluster has no other.
+        guard !session.isCloud else { return none }
         do {
             if let surface = try await session.client.surfaces()?.first(where: { $0.type == "system_monitor" }) {
                 return MonitorViewController(session: session, source: .surface(surface.id), name: surface.name)
@@ -33,7 +35,11 @@ enum MonitorScreens {
         } catch {
             return SurfaceElsewhereViewController(title: Strings.Monitor.title, message: Strings.Monitor.unreadable, identifier: "system-monitor-unreadable")
         }
-        return SurfaceElsewhereViewController(title: Strings.Monitor.title, message: Strings.Monitor.none, identifier: "system-monitor-none")
+        return none
+    }
+
+    private static var none: UIViewController {
+        SurfaceElsewhereViewController(title: Strings.Monitor.title, message: Strings.Monitor.none, identifier: "system-monitor-none")
     }
 }
 #endif

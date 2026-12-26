@@ -169,7 +169,7 @@ final class ClientToolScreens: ClientToolHost {
         case let document as DocumentViewController: return ClientToolView(url: reference(.artifact, document.artifactId), kind: "document", title: title)
         case let todos as TodoListViewController: return ClientToolView(url: reference(.artifact, todos.artifactId), kind: "todo_list", title: title)
         case let space as SpaceViewController: return ClientToolView(url: reference(.space, space.id), kind: "space", title: title)
-        case let vault as VaultViewController: return ClientToolView(url: reference(.surface, vault.surfaceId), kind: "vault", title: title)
+        case let vault as VaultViewController: return ClientToolView(url: reference(session.snapshot.references.writesVaultLinks ? .vault : .surface, vault.surfaceId), kind: "vault", title: title)
         case is SettingsViewController: return ClientToolView(url: link(.settings(.general)), kind: "settings", title: Strings.Drawer.settings)
         case is SFSafariViewController, is BrowserViewController: return ClientToolView(kind: "web_page", title: title)
         case is InboxViewController: return place("inbox")
@@ -213,7 +213,7 @@ final class ClientToolScreens: ClientToolHost {
         case .file(let file): if case .workspace = file.target { return false } else { return true }
         case .reference(let named):
             switch named.kind {
-            case .artifact, .surface, .channel: return !references.isPrivate(.init(kind: named.kind.rawValue, id: named.id))
+            case .artifact, .surface, .vault, .channel: return !references.isPrivate(.init(kind: named.kind.rawValue, id: named.id))
             case .agent: return known(named.id) != nil
             case .space: return references.servesSpaces
             case .user: return UserProfileViewController.offered(session)

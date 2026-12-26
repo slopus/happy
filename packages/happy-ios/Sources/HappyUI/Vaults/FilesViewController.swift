@@ -7,8 +7,8 @@ import UltraView
 /// Desktop's Files page on a phone: every vault of the team the reader can
 /// see (`Files.vaults`), by name, the Policy vault last. A row opens the
 /// vault as its own row does (`SurfaceScreens`), where its folders and
-/// files are browsed and previewed. It follows the Surface catalog, read
-/// again on every `surface.` event.
+/// files are browsed and previewed. It follows the list of
+/// vaults (`SurfaceCatalogFeed`), read again whenever it may have changed.
 final class FilesViewController: UIViewController {
     private let session: Session
     private let catalog: SurfaceCatalogFeed

@@ -126,7 +126,7 @@ enum ClusterEntityIcons {
         if bootstrap.contains(#""capabilities":{"#) {
             return bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"entityAvatars":true,"entityIcons":true,"entityPictures":true,"entityArt":true,"entityEmoji":true,"#)
         }
-        return String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"entityAvatars":true,"entityIcons":true,"entityPictures":true,"entityArt":true,"entityEmoji":true}}}"#
+        return String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true,"entityAvatars":true,"entityIcons":true,"entityPictures":true,"entityArt":true,"entityEmoji":true}}}"#
     }
 
     /// What the helper bot wears (`-boticon rocket:9334e6`, with

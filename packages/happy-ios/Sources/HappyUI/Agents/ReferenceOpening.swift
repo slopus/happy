@@ -39,7 +39,7 @@ extension UIViewController {
                 return true
             case .file(let linked):
                 // A vault's file opens in its vault.
-                if case .surface(let vault) = linked.target {
+                if let vault = linked.target.vaultId {
                     VaultLinks.open(surfaceId: vault, path: linked.path, session: session, from: self)
                     return true
                 }
@@ -117,6 +117,12 @@ extension UIViewController {
             // A Happy Cloud server's project (`ServerProject`), not Happy Agent's.
             let name = references.serverProjects?[reference.id] ?? ""
             navigationController?.pushViewController(ServerProjectViewController(session: session, projectId: reference.id, title: name), animated: true)
+            return
+        }
+        if reference.kind == "vault" {
+            let screen = references.surfaces[reference.id].map { SurfaceScreens.make(session: session, surface: $0) }
+                ?? SurfaceElsewhereViewController(title: Strings.Vaults.title, message: Strings.Surfaces.notAvailable, identifier: "vault-not-available")
+            navigationController?.pushViewController(screen, animated: true)
             return
         }
         if reference.kind == "surface" {

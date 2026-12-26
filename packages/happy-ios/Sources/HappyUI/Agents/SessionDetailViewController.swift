@@ -633,7 +633,7 @@ final class SessionDetailViewController: UIViewController, UIScrollViewDelegate 
     /// Another conversation of the family, over this one; this one's own
     /// row goes back to it.
     private func open(_ row: Row) {
-        guard let agentId = row.agentId, row.kind == .space || row.kind == .session, row.targetKind != "surface" else { return }
+        guard let agentId = row.agentId, row.kind == .space || row.kind == .session, !row.isSurface else { return }
         if agentId == self.agentId { navigationController?.popViewController(animated: true); return }
         let intro: ChatViewController.Intro? = switch row.mark {
         case .clay(let slug): .clay(slug)

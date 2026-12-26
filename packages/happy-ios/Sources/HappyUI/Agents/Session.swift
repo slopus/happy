@@ -347,13 +347,13 @@ final class Session {
     /// What a cloud server says of the person, read at once and again on
     /// each event that may change it: onboarding (`Onboarding.refreshEvents`),
     /// permissions (`team.*`, `member.*`; `Permissions.refreshEvents`), and
-    /// the vaults' access (`surface.*`, `vault.settings.updated`);
+    /// the vaults' access (`Vaults.listed`);
     /// everything on a resync. A reconnect reads the permissions and
     /// onboarding again too (`reconnected`).
     private func followCloud() {
         let store = store
         cloudFollowing = Task { [weak self] in
-            let events = await store.events(matching: Onboarding.refreshEvents + Permissions.refreshEvents + ["surface.", "vault.settings.updated", NotificationConsent.event], onResume: true)
+            let events = await store.events(matching: Onboarding.refreshEvents + Permissions.refreshEvents + ["vault.", NotificationConsent.event], onResume: true)
             self?.read([.onboarding, .permissions, .vaults])
             for await event in events {
                 guard !Task.isCancelled, let self else { return }
@@ -364,7 +364,7 @@ final class Session {
                 var parts: Set<CloudPart> = []
                 if Onboarding.refreshEvents.contains(where: { type == $0 || ($0.hasSuffix(".") && type.hasPrefix($0)) }) { parts.insert(.onboarding) }
                 if Permissions.refreshEvents.contains(where: { type == $0 || ($0.hasSuffix(".") && type.hasPrefix($0)) }) { parts.insert(.permissions) }
-                if type.hasPrefix("surface.") || type == "vault.settings.updated" { parts.insert(.vaults) }
+                if Vaults.listed(type) { parts.insert(.vaults) }
                 if type == NotificationConsent.event, registersForPush {
                     let consent = envelope["payload"]?["consent"]?.stringValue.flatMap(NotificationConsent.init(rawValue:))
                     NotificationConsentFollow.follow(connection: accountID, client: client, consent: consent)
@@ -472,7 +472,7 @@ final class Session {
                     // never had.
                     if let read = try? await client.permissions(), read != self?.permissions { self?.adopt(read) }
                 case .vaults:
-                    if let surfaces = (try? await client.surfaces()) ?? nil { self?.adopt(vaults: surfaces) }
+                    if let vaults = (try? await client.vaults()) ?? nil { self?.adopt(vaults: vaults.map(\.record)) }
                 }
                 guard let self else { return }
                 reading.remove(part)
@@ -500,6 +500,9 @@ final class Session {
         Analytics.shared.permissionsRead(connection: accountID, owner: permissions.owner)
         for watcher in accessWatchers.values { watcher() }
     }
+
+    /// The sidebar item of the vault `id`: a Happy Agent keeps it as a Surface.
+    func vaultItem(_ id: String) -> String { isCloud ? Vaults.item(id) : "surface:\(id)" }
 
     private func adopt(vaults surfaces: [AgentWire.Surface]) {
         let next = Dictionary(surfaces.filter { $0.type == "vault" }.map { ($0.id, $0.vaultAccess) }, uniquingKeysWith: { first, _ in first })
