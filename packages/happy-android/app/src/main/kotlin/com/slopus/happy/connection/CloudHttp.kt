@@ -195,7 +195,8 @@ internal class CloudHttp(private val origin: AgentOrigin, client: OkHttpClient, 
         }
 
         // execute() and individual reads run on IO. An open SSE stream never occupies an
-        // OkHttp asynchronous dispatcher slot, even while a replacement waits for headers.
+        // OkHttp asynchronous dispatcher slot, even while a replacement waits for headers,
+        // and OkHttp's five asynchronous calls per host don't hold back pictures or API calls.
         suspend fun <T> io(block: () -> T): T = suspendCancellableCoroutine { continuation ->
             continuation.invokeOnCancellation { close() }
             Dispatchers.IO.dispatch(continuation.context) {

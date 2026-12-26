@@ -4,17 +4,25 @@ import com.slopus.happy.media.PictureQueue.Rank
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
 
 /** What is on screen is read first, a few at a time, and what nobody waits for gives up its place (iOS's `PictureQueueTests`). */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -63,6 +71,30 @@ class PictureQueueTest {
         repeat(8) { ask(queue, "here$it", here()) }
         assertEquals(listOf("away0", "away1", "here0", "here1", "here2", "here3"), server.started)
         queue.close()
+    }
+
+    /** Happy Cloud's reads share a connection, so more go at once. */
+    @Test fun `how many at once goes by how they are read`() = runBlocking {
+        for ((cloud, limit, offscreen) in listOf(Triple(false, 6, 2), Triple(true, 16, 6))) {
+            val queue = PictureQueue.reading(cloud)
+            val started = AtomicInteger()
+            suspend fun settles(count: Int) {
+                withTimeout(5_000) { while (started.get() < count) delay(5) }
+                // Long enough for one too many to show.
+                delay(50)
+                assertEquals("cloud $cloud", count, started.get())
+            }
+            val rows = CoroutineScope(Dispatchers.IO)
+            fun ask(name: String, rank: Rank) = repeat(20) { row ->
+                rows.launch(PicturePlace(rank)) { queue.read("$name$row") { started.incrementAndGet(); awaitCancellation() } }
+            }
+            ask("away", Rank.Nearby)
+            settles(offscreen)
+            ask("here", Rank.Visible)
+            settles(limit)
+            rows.cancel()
+            queue.close()
+        }
     }
 
     @Test fun `the visible go first in the order asked and then the rest`() = runTest {

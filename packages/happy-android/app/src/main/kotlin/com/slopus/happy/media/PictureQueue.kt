@@ -173,6 +173,16 @@ class PictureQueue(
     companion object {
         const val LIMIT = 6
         const val OFFSCREEN_LIMIT = 2
+        /**
+         * Happy Cloud's reads share one HTTP/2 connection, where one more
+         * costs no handshake: at 6 a full screen came in later than with no
+         * queue at all (measured on iOS over a simulated network).
+         */
+        const val CLOUD_LIMIT = 16
+        const val CLOUD_OFFSCREEN_LIMIT = 6
+
+        /** The queue for a server's pictures, by how they are read. */
+        fun reading(cloud: Boolean): PictureQueue = if (cloud) PictureQueue(CLOUD_LIMIT, CLOUD_OFFSCREEN_LIMIT) else PictureQueue()
     }
 }
 
