@@ -58,11 +58,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.slopus.happy.R
 import com.slopus.happy.agent.AgentFeedRow
+import com.slopus.happy.sidebar.SidebarFolder
+import com.slopus.happy.sidebar.SidebarLayoutStore
 import com.slopus.happy.sidebar.SidebarWidgetKind
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.expand
@@ -142,6 +145,8 @@ object HomeLayoutSpec {
     val splitMarkGap = 8.dp
     val splitTitle = happyTextStyle(fontSize = 15, lineHeight = 20)
     val widgetTileMark = 24.dp
+    /** A folder's mark beside its name where Add to folder lists it. */
+    val folderChoiceMark = 28.dp
     val widgetTileName = happyTextStyle(fontSize = 11, lineHeight = 13)
     val emptyHeight = 56.dp
     val empty = happyTextStyle(fontSize = 15, lineHeight = 20)
@@ -546,12 +551,30 @@ private fun EntryMark(row: AgentFeedRow) {
     }
 }
 
-/** A tab folder's mark: its first item's own picture where it has one, else the folder glyph, open or closed. */
+/** A tab folder's mark at [size]: its own picture, else its first item's where that has one of its own, else the folder glyph, open or closed. */
 @Composable
-private fun FolderMark(row: AgentFeedRow.TabFolder) {
+internal fun FolderMark(row: AgentFeedRow.TabFolder, size: Dp = AgentHomeSpec.mark) {
+    val icon = row.icon
     val mark = row.mark
-    if (mark != null && mark !is AgentFeedRow.TabFolder) EntryMark(mark)
-    else TileMark(if (row.expanded) Ionicon.FolderOpenOutline else Ionicon.FolderOutline, RowTile.Gray)
+    when {
+        icon != null -> EntityIconMark(icon, size)
+        mark != null && mark !is AgentFeedRow.TabFolder -> if (size == AgentHomeSpec.mark) EntryMark(mark) else ScaledMark(size, AgentHomeSpec.mark) { EntryMark(mark) }
+        else -> TileMark(if (row.expanded) Ionicon.FolderOpenOutline else Ionicon.FolderOutline, RowTile.Gray, size)
+    }
+}
+
+/**
+ * Edit name and icon… on [folder], anyone's who has it, as a rename is: the picker every task, Space and
+ * channel has, its name put as Rename folder puts it and its picture by `PUT|DELETE /v0/sidebar/folders/{id}/avatar`.
+ * [row] is what it wears without a picture of its own.
+ */
+fun editFolder(edits: EntityAvatarEdits, store: SidebarLayoutStore, folder: SidebarFolder, row: AgentFeedRow.TabFolder?) {
+    val bare = row?.copy(icon = null) ?: AgentFeedRow.TabFolder(folder.id, folder.name)
+    edits.edit(
+        EntityIconTarget(folder.id, folder.name, folder.icon, nameMax = SidebarLayoutStore.NAME_MAX) { size, _ -> FolderMark(bare, size) },
+        change = { store.setFolderAvatar(folder.id, it) },
+        rename = { store.renameFolder(folder.id, it) },
+    )
 }
 
 /**
@@ -616,7 +639,7 @@ internal fun TabFolderRow(row: AgentFeedRow.TabFolder, onToggle: () -> Unit, onH
 
 /**
  * The asks a folder needs on home: which folder an entry goes into (each
- * folder standing in the space, in the order drawn, then New folder), a new
+ * folder standing in the space, its mark by its name, in the order drawn, then New folder), a new
  * folder's name, and a folder's new name.
  */
 @Composable
@@ -629,8 +652,9 @@ internal fun FolderDialogs(layout: HomeLayout) {
             Alert(
                 title = stringResource(R.string.sidebar_layout_add_to_folder),
                 buttons = folders.map { folder ->
-                    AlertButton(folder.name) { if (layout.store.moveIntoFolder(folder.id, key)) layout.store.setExpanded(folder.id, true) }
-                } + AlertButton(stringResource(R.string.sidebar_layout_new_folder)) { layout.naming = listOf(key) } +
+                    val row = layout.blocks.blocks[folder.key]?.firstOrNull() as? AgentFeedRow.TabFolder
+                    AlertButton(folder.name, leading = { FolderMark(row?.copy(expanded = false) ?: AgentFeedRow.TabFolder(folder.id, folder.name, icon = folder.icon), HomeLayoutSpec.folderChoiceMark) }) { if (layout.store.moveIntoFolder(folder.id, key)) layout.store.setExpanded(folder.id, true) }
+                } + AlertButton(stringResource(R.string.sidebar_layout_new_folder), leading = { TileMark(Ionicon.Add, RowTile.Gray, HomeLayoutSpec.folderChoiceMark) }) { layout.naming = listOf(key) } +
                     AlertButton(stringResource(R.string.common_cancel)),
             ),
         ) { layout.picking = null }

@@ -55,8 +55,8 @@ data class HomeLayoutBlocks(
     /**
      * With an entry for each of [folders]: its one row ([AgentFeedRow.TabFolder]),
      * [expanded] or not. Its items keep their own entries, drawn under it
-     * while it is open ([homeLayoutSections]); its mark is the first of them
-     * home has a row for, where that wears a picture of its own.
+     * while it is open ([homeLayoutSections]); its mark is its own picture,
+     * else the first of them home has a row for, where that wears one of its own.
      */
     fun withFolders(folders: List<SidebarFolder>, expanded: Set<String>): HomeLayoutBlocks {
         if (folders.isEmpty()) return this
@@ -68,7 +68,7 @@ data class HomeLayoutBlocks(
             joined[folder.key] = listOf(
                 AgentFeedRow.TabFolder(
                     folder.id, folder.name, shown.firstOrNull()?.takeIf { it.ownPicture }, folder.id in expanded, shown.size,
-                    new = shared?.new == true, sharedBy = shared?.byName,
+                    new = shared?.new == true, sharedBy = shared?.byName, icon = folder.icon,
                 ),
             )
         }

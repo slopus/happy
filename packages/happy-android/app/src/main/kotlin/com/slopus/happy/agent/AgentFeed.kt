@@ -74,8 +74,8 @@ sealed interface AgentFeedRow {
 
     /**
      * A tab folder in the new sidebar (`folder:<id>`): one row of its own,
-     * its name beside [mark] (its first item's row, where that has a picture
-     * of its own; else the folder glyph), [expanded] showing its items under
+     * its name beside its own [icon], else [mark] (its first item's row, where that has a picture
+     * of its own), else the folder glyph, [expanded] showing its items under
      * it, a level in. [count] is how many of its items the person sees. Home
      * lists none on its own. Shared with the person and not yet opened, it is [new], with who shared it
      * ([sharedBy], null for the person themselves).
@@ -88,6 +88,7 @@ sealed interface AgentFeedRow {
         val count: Int = 0,
         val new: Boolean = false,
         val sharedBy: String? = null,
+        val icon: EntityIcon? = null,
     ) : AgentFeedRow {
         override val key get() = "tabfolder-$id"
     }

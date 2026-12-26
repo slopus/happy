@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -55,6 +56,7 @@ import com.slopus.happy.ui.connection.LocalHappyLinks
 import com.slopus.happy.ui.connection.PersonMark
 import com.slopus.happy.ui.connection.RowTile
 import com.slopus.happy.feed.FeedCovers
+import com.slopus.happy.sidebar.SidebarFolder
 import com.slopus.happy.ui.theme.HappyTheme
 import kotlinx.coroutines.CancellationException
 import java.util.concurrent.ConcurrentHashMap
@@ -110,6 +112,8 @@ object LinkPreviews {
         val spaces: Map<String, String> = emptyMap(),
         val busy: Set<String> = emptySet(),
         val me: String? = null,
+        /** The sidebar's tab folders, and those read for a card. */
+        val folders: Map<String, SidebarFolder> = emptyMap(),
     )
 
     /** [url]'s preview on a connection holding [held]; [here] says whether a locked link is this server's. Null for an address that is no Happy link. */
@@ -145,7 +149,7 @@ object LinkPreviews {
                 else -> LinkPreview(kind)
             }
             is HappyLink.Space -> LinkPreview(kind, held.spaces[link.id]?.ifBlank { null })
-            is HappyLink.Folder -> LinkPreview(kind)
+            is HappyLink.Folder -> held.folders[link.id]?.let { LinkPreview(kind).wearing(it) } ?: LinkPreview(kind)
             is HappyLink.Message -> when (val place = link.conversation) {
                 is HappyLink.MessagePlace.Agent -> LinkPreview(kind, refs.agents[place.agentId]?.label?.ifBlank { null } ?: (refs.agentTitles[place.agentId] as? References.AgentTitle.Ready)?.title)
                 is HappyLink.MessagePlace.Channel -> LinkPreview(kind, channelName(held.channels[place.channelId], held) ?: refs.surfaces[place.channelId]?.ifBlank { null })
@@ -159,6 +163,10 @@ object LinkPreviews {
             is HappyLink.Channel -> LinkPreview(kind, channelName(held.channels[link.channelId], held))
         }
     }
+
+    /** This card of [folder]'s link with its name and its own picture as the phone holds them, live, over what a server's preview said once. */
+    fun LinkPreview.wearing(folder: SidebarFolder): LinkPreview =
+        copy(title = folder.name.ifBlank { title }, image = folder.icon?.let { HappyPreview.Image(it.path, thumbhash = it.thumbhash, icon = it) })
 
     private fun surface(id: String, kind: LinkKind, held: Held): LinkPreview {
         held.channels[id]?.let { channel ->
@@ -255,6 +263,9 @@ object LinkPreviews {
 
     /** Space titles read for cards, by connection and ID: read once, kept while the app runs. */
     internal val spaceTitles = ConcurrentHashMap<String, String>()
+
+    /** Folders in none of the reader's spaces read for cards, by connection and ID: as [spaceTitles]. */
+    internal val folders = ConcurrentHashMap<String, SidebarFolder>()
 }
 
 /** What cards are filled from where no connection is open: a fixture's or a test's data, and which links are its server's. */
@@ -330,10 +341,36 @@ private fun ServerLinkCard(session: com.slopus.happy.agent.AgentSession, url: St
     }
     if (preview == null) return LocalLinkCard(session, url, thumbnails, covers)
     val links = LocalHappyLinks.current
-    val shown = LinkPreviews.of(preview)
+    val folder = linkedFolder(session, url)
+    val shown = with(LinkPreviews) { of(preview).let { if (folder != null && !it.noAccess) it.wearing(folder) else it } }
     val open = if (links != null && !shown.noAccess) ({ links.open(url, session.connectionId); Unit }) else null
     androidx.compose.runtime.CompositionLocalProvider(LocalAgentPictures provides session.pictures) {
         LinkCard(shown, open, thumbnails, covers)
+    }
+}
+
+/** The tab folder [url] links to: the sidebar's own, live, else one read once for its card; null for any other link, or until it is known. */
+@Composable
+private fun linkedFolder(session: com.slopus.happy.agent.AgentSession?, url: String): SidebarFolder? {
+    val id = remember(url, session) {
+        HappyReferences.target(url)?.takeIf { !it.locked || session?.isHere(it) == true }?.let { (it.link as? HappyLink.Folder)?.id }
+    }
+    if (session == null || id == null) return null
+    val layout by session.sidebarLayout.state.collectAsStateWithLifecycle()
+    val available by session.sidebarFoldersAvailable.collectAsStateWithLifecycle()
+    val held = layout.folders.firstOrNull { it.id == id }
+    val at = "${session.connectionId}:$id"
+    return held ?: key(at) {
+        produceState(LinkPreviews.folders[at], available, layout.loaded) {
+            if (!available || !layout.loaded || value != null) return@produceState
+            value = try {
+                session.sidebarLayout.readFolder(id)?.also { LinkPreviews.folders[at] = it }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }.value
     }
 }
 
@@ -369,9 +406,11 @@ private fun LocalLinkCard(session: com.slopus.happy.agent.AgentSession?, url: St
             null
         }
     }
+    val folder = linkedFolder(session, url)
     val held = LinkPreviews.Held(
         references, surfaces.surfaces.associateBy { it.id }, messaging.channels.associate { it.channel.id to it.channel }, team,
         spaceId?.let { id -> spaceTitle?.let { mapOf(id to it) } }.orEmpty(), busy, session?.catalog?.value?.userId,
+        folder?.let { mapOf(it.id to it) }.orEmpty(),
     )
     val preview = LinkPreviews.of(url, held) { session?.isHere(it) == true } ?: return
     val open = if (connectionId != null && links != null && !preview.noAccess) ({ links.open(url, connectionId); Unit }) else null

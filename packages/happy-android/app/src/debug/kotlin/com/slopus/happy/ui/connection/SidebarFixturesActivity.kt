@@ -168,7 +168,10 @@ class SidebarFixturesActivity : ComponentActivity() {
             ),
         )
         val FOLDERS = listOf(
-            SidebarFolder("flaunch0000000000000000000000000", "Launch", listOf("task:t2", "channel:general", "nav:pipelines")),
+            SidebarFolder(
+                "flaunch0000000000000000000000000", "Launch", listOf("task:t2", "channel:general", "nav:pipelines"),
+                icon = com.slopus.happy.agent.EntityIcon(SidebarFolder.avatarPath("flaunch0000000000000000000000000"), "rocket", com.slopus.happy.agent.EntityIconLook.Emoji("🚀")),
+            ),
             SidebarFolder("fresearch00000000000000000000000", "Research", listOf("bot:research", "task:t3", "task:t4")),
         )
         val FOLDERS_SPACE = SidebarSpace(

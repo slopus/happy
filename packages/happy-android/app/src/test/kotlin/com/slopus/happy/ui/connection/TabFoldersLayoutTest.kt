@@ -16,7 +16,6 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -127,7 +126,7 @@ class TabFoldersLayoutTest {
         val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File) ?: return
         dir.mkdirs()
         rule.waitForIdle()
-        val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
+        val bitmap = rule.onAllNodes(androidx.compose.ui.test.isRoot()).let { roots -> roots[roots.fetchSemanticsNodes().lastIndex] }.captureToImage().asAndroidBitmap()
         File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
@@ -177,6 +176,72 @@ class TabFoldersLayoutTest {
         shot("android-folders-menu")
         rule.onNodeWithText("Copy link").performClick()
         assertEquals(listOf("launch"), copied)
+    }
+
+    @Test fun whereAFolderWearsAPictureItsHoldEditsNameAndPictureAndEveryMarkShowsIt() {
+        val rocket = com.slopus.happy.agent.EntityIconLook.Emoji("🚀")
+        val catalog = com.slopus.happy.agent.EntityIconCatalog(
+            icons = emptyList(), colors = emptyList(),
+            emoji = listOf(com.slopus.happy.agent.EntityEmoji("🚀", "rocket", "Travel & Places", emptyList()), com.slopus.happy.agent.EntityEmoji("🔬", "microscope", "Objects", emptyList())),
+        )
+        lateinit var store: SidebarLayoutStore
+        var edits: EntityAvatarEdits? = null
+        rule.setHappyContent {
+            val scope = rememberCoroutineScope()
+            store = remember { SidebarLayoutStore(server::call, server.events, scope, avatar = server::avatar) }
+            val editing = remember { EntityAvatarEdits(scope) }.also { edits = it }
+            LaunchedEffect(store) { store.follow() }
+            val list = rememberLazyListState()
+            AgentHomeScreen(
+                "Acme", feed, AgentLinkStatus.Connected,
+                AccountMenu(listOf(AccountMenuEntry("cloud", "Acme", agent = true, active = true))),
+                AgentHomeActions({ opened += it }, {}, {}, {}, {}, {}),
+                listState = list,
+                layout = rememberHomeLayout(store, true, list, remember { HomeLayoutBlocks.of(feed) }, folders = true, folderEdit = { folder, row -> editFolder(editing, store, folder, row) }),
+            )
+            editing.open?.let { edit ->
+                androidx.compose.ui.window.Dialog({ editing.open = null }) {
+                    EntityIconPickerForm(
+                        edit.target, { catalog },
+                        onRename = { name -> editing.run(edit, rename = true) { edit.rename!!(name) } },
+                        onIcon = { look -> editing.run(edit) { edit.change!!(com.slopus.happy.agent.EntityAvatarChange.Icon(look)) } },
+                        onUpload = {}, onRemove = { editing.run(edit) { edit.change!!(null) } }, onDismiss = { editing.open = null }, emoji = true,
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        folder("launch").performTouchInput { longClick() }
+        rule.waitForIdle()
+        rule.onNodeWithText("Rename folder").assertDoesNotExist()
+        shot("android-folders-edit-menu")
+        rule.onNodeWithText("Edit name and icon…").performClick()
+        rule.waitForIdle()
+        assertEquals("Launch", edits!!.open!!.target.name)
+        assertEquals(SidebarLayoutStore.NAME_MAX, edits!!.open!!.target.nameMax)
+        shot("android-folders-edit")
+        rule.runOnIdle {
+            val edit = edits!!.open!!
+            edits!!.open = null
+            edits!!.run(edit) { edit.change!!(com.slopus.happy.agent.EntityAvatarChange.Icon(rocket)) }
+            edits!!.run(edit, rename = true) { edit.rename!!("Lift-off") }
+        }
+        rule.waitForIdle()
+        assertEquals("Lift-off" to rocket, server.held.folders.first { it.id == "launch" }.let { it.name to it.icon?.look })
+        rule.onNodeWithText("🚀", useUnmergedTree = true).assertExists()
+        shot("android-folders-picture")
+        // Its picture is by its name where an entry is put in a folder, too.
+        hold("channel-general")
+        rule.onNodeWithText("Add to folder").performClick()
+        rule.waitForIdle()
+        inDialog("Lift-off").assertExists()
+        rule.onNode(hasText("🚀") and hasAnyAncestor(isDialog()), useUnmergedTree = true).assertExists()
+        shot("android-folders-add-to")
+        inDialog("Cancel").performClick()
+        // Taken away, what it wore before is back.
+        rule.runOnIdle { edits!!.run(EntityAvatarEdit(EntityIconTarget("launch", "", null), null, null)) { store.setFolderAvatar("launch", null) } }
+        rule.waitForIdle()
+        rule.onNodeWithText("🚀", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test fun ungroupingPutsItsItemsInItsPlaceForEveryone() {
