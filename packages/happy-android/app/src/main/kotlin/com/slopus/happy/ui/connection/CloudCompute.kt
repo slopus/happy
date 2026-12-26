@@ -76,6 +76,7 @@ import com.slopus.happy.agent.Computer
 import com.slopus.happy.agent.ComputeOwner
 import com.slopus.happy.agent.ComputeRole
 import com.slopus.happy.agent.ComputeSource
+import com.slopus.happy.agent.Computers
 import com.slopus.happy.agent.ComputeStatus
 import com.slopus.happy.agent.ComputeSystem
 import com.slopus.happy.agent.ComputerAdd
@@ -489,7 +490,7 @@ private fun CloudComputerPage(graph: AppGraph, connectionId: String, computerId:
     }
     val session = remember(connectionId) { graph.agentSessions.session(connectionId) }
     val edits = session?.let { rememberEntityAvatarEdits(it) }
-    ComputerPage(role, source, computerId, onBack, onEdit = edits?.let { { computer -> editComputer(it, source, computer) } })
+    ComputerPage(role, source, computerId, onEdit = edits?.let { { computer -> editComputer(it, source, computer) } }, onBack = onBack)
 }
 
 /** A computer's Edit: its name, all of it a person can change. The page is titled by it once the computers are read again. */
@@ -505,7 +506,7 @@ internal fun editComputer(edits: EntityAvatarEdits, source: ComputeSource, compu
 
 /** One computer over [source], which the caller keeps read: removing its agents and changing its concurrency. */
 @Composable
-internal fun ComputerPage(role: ComputeRole, source: ComputeSource, computerId: String, onBack: () -> Unit, onEdit: ((Computer) -> Unit)? = null) {
+internal fun ComputerPage(role: ComputeRole, source: ComputeSource, computerId: String, onEdit: ((Computer) -> Unit)? = null, onBack: () -> Unit) {
     val state by source.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var pending by remember(source) { mutableStateOf(ComputerPending()) }
