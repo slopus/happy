@@ -4502,7 +4502,9 @@ the content column (`contentMaxWidth`).
 Back from new work or a picker is the list. Somewhere to stay (a channel, a
 DM, a place, a home card's task) takes the list's place with everything over
 it (`openFromNewTab`, `openChannelInPlace`, `openConversationInPlace`), so
-Back goes to where compose was opened. A thread keeps its own page as its
+Back goes to where compose was opened. Beside the tablet's sidebar the list is
+the panel's root and wears its toggle; what takes its place wears it too
+(`MainPanel` hands the mark on), and a thread or picker over it has Back. A thread keeps its own page as its
 first message goes, so nothing on it restarts mid-send: the list under it is
 marked instead (`passOnBack`), and `goBack`, which the header, the system's
 Back, its gesture and a call all use, takes both off the stack.
