@@ -224,11 +224,12 @@ private fun Json(text: String) {
 }
 
 /**
- * One plugin installation's policies as descriptions, then its tools to
- * check one, found by name in the 48 search pill: a card of a row each,
- * its own name over what kind of tool the server says it is. The server
- * decides what applies; an older one, which can't check a tool, has no
- * tools here.
+ * One plugin installation's tools to check one, found by name in the 48
+ * search pill: a card of a row each, its own name over what kind of tool
+ * the server says it is. Then the policies that apply to the installation
+ * as descriptions, always after the tools, or alone where there are none.
+ * The server decides what applies; an older one, which can't check a tool,
+ * has no tools here.
  */
 @Composable
 fun PluginPoliciesScreen(state: Live<PluginPolicies>, title: String, onOpen: (policyId: String) -> Unit, onTool: (name: String) -> Unit, onBack: () -> Unit) {
@@ -242,27 +243,32 @@ fun PluginPoliciesScreen(state: Live<PluginPolicies>, title: String, onOpen: (po
         val tools = shown.applicable?.tools.orEmpty()
         val found = remember(tools, query) { tools.filter { it.name.foundBy(query) } }
         LazyColumn(Modifier.fillMaxSize().testTag(PolicyTags.LIST), contentPadding = PaddingValues(top = barInsetTop(), bottom = ItemGroupSpec.listPaddingBottom)) {
+            val name = shown.applicable?.label ?: title.takeIf { it.isNotEmpty() }
+            if (shown.applicable != null) {
+                val heading = @Composable { listOfNotNull(name, stringResource(R.string.policies_check_tool)).joinToString(" · ") }
+                if (tools.isEmpty()) {
+                    // The server answers none too while the plugin can't list them.
+                    item { ItemGroup(title = heading()) { Item(title = stringResource(R.string.policies_no_tools_now), titleLines = 0, titleColor = HappyTheme.colors.textSecondary) } }
+                } else {
+                    item { GroupTitle(heading()) }
+                    item {
+                        Box(Modifier.contentMaxWidth(LocalWindowLayout.current).padding(bottom = 12.dp)) {
+                            SearchPill(query, { query = it }, stringResource(R.string.policies_search_tools), PolicyTags.SEARCH, PolicyTags.SEARCH_FIELD)
+                        }
+                    }
+                    if (found.isEmpty()) item { CardPart(first = true, last = true) { Item(title = stringResource(R.string.policies_no_tools, query.trim()), titleColor = HappyTheme.colors.textSecondary) } }
+                    itemsIndexed(found) { index, tool ->
+                        CardPart(first = index == 0, last = index == found.lastIndex) {
+                            Item(title = tool.name, subtitle = classWords(tool.toolClass), onClick = { onTool(tool.name) }, modifier = Modifier.testTag(PolicyTags.tool(tool.name)))
+                        }
+                    }
+                }
+            }
             item {
-                ItemGroup(title = shown.applicable?.label ?: title.takeIf { it.isNotEmpty() }) {
+                // Alone on the page of a server that can't check a tool, they are headed by the plugin.
+                ItemGroup(title = if (shown.applicable != null) stringResource(R.string.policies_applying) else name) {
                     if (shown.policies.isEmpty()) Item(title = stringResource(R.string.policies_none_plugin), titleLines = 0, titleColor = HappyTheme.colors.textSecondary)
                     shown.policies.forEach { ApplicableItem(it, onOpen) }
-                }
-            }
-            if (tools.isEmpty()) {
-                // The server answers none too while the plugin can't list them; an older server has no check at all.
-                if (shown.applicable != null) item { ItemGroup(title = stringResource(R.string.policies_check_tool)) { Item(title = stringResource(R.string.policies_no_tools_now), titleLines = 0, titleColor = HappyTheme.colors.textSecondary) } }
-                return@LazyColumn
-            }
-            item { GroupTitle(stringResource(R.string.policies_check_tool)) }
-            item {
-                Box(Modifier.contentMaxWidth(LocalWindowLayout.current).padding(bottom = 12.dp)) {
-                    SearchPill(query, { query = it }, stringResource(R.string.policies_search_tools), PolicyTags.SEARCH, PolicyTags.SEARCH_FIELD)
-                }
-            }
-            if (found.isEmpty()) item { CardPart(first = true, last = true) { Item(title = stringResource(R.string.policies_no_tools, query.trim()), titleColor = HappyTheme.colors.textSecondary) } }
-            itemsIndexed(found) { index, tool ->
-                CardPart(first = index == 0, last = index == found.lastIndex) {
-                    Item(title = tool.name, subtitle = classWords(tool.toolClass), onClick = { onTool(tool.name) }, modifier = Modifier.testTag(PolicyTags.tool(tool.name)))
                 }
             }
         }

@@ -196,9 +196,8 @@ class PolicyScreensTest {
     fun aPluginsToolIsFoundAndItsOutcomesComeFirst() {
         val server = PolicyServer()
         show(server, PluginPoliciesRoute("c", "i-github", "GitHub"))
-        assertDp("the first card starts where every page's does", 64.dp + GlassSpec.feather + 16.dp + 20.dp + 8.dp, row(PolicyTags.policy("p-plugins")).bounds.top)
-        row(PolicyTags.policy("p-hours")).assertTextContains("Checks each call")
-        row(PolicyTags.policy("p-merge")).assertTextContains("Not about your agents")
+        assertDp("the first card starts where every page's does", 64.dp + GlassSpec.feather + 16.dp + 20.dp + 8.dp, row(PolicyTags.SEARCH).bounds.top - 8.dp)
+        text("GITHUB · ACME · CHECK A TOOL").assertExists()
         rule.node(PolicyTags.LIST).performScrollToNode(hasTestTag(PolicyTags.tool("beam_up")))
         // A class this app doesn't know is the server's word.
         row(PolicyTags.tool("beam_up")).assertTextContains("teleport")
@@ -206,6 +205,11 @@ class PolicyScreensTest {
         rule.node(PolicyTags.SEARCH_FIELD).performTextInput("Merge pull")
         settle()
         count(PolicyTags.tool("create_issue")).assertCountEquals(0)
+        // What it finds stays over the policies.
+        assertTrue(row(PolicyTags.tool("merge_pull_request")).bounds.bottom < text("POLICIES THAT APPLY").bounds.top)
+        assertTrue(text("POLICIES THAT APPLY").bounds.top < row(PolicyTags.policy("p-plugins")).bounds.top)
+        row(PolicyTags.policy("p-hours")).assertTextContains("Checks each call")
+        row(PolicyTags.policy("p-merge")).assertTextContains("Not about your agents")
         row(PolicyTags.tool("merge_pull_request")).assertTextContains("Destructive").performClick()
         settle()
         row(PolicyTags.outcome("agents")).assertTextContains("Your agents").assertTextContains("Denied")
@@ -228,7 +232,7 @@ class PolicyScreensTest {
         show(PolicyServer(), PluginPoliciesRoute("c", "i-github", "GitHub"))
         rule.node(PolicyTags.SEARCH_FIELD).performTextInput("zebra")
         settle()
-        text("No tools match “zebra”.").assertExists()
+        assertTrue(text("No tools match “zebra”.").bounds.bottom < row(PolicyTags.policy("p-plugins")).bounds.top)
         assertTrue("merge_pull_request".foundBy(" pull  merge "))
         assertTrue("merge_pull_request".foundBy("merge_pull"))
         assertFalse("merge_pull_request".foundBy("merge issue"))
@@ -271,7 +275,7 @@ class PolicyScreensTest {
         show(PolicyServer(), PluginPoliciesRoute("c", "i-custom", "Office lights"))
         count(PolicyTags.policy("p-plugins")).assertCountEquals(1)
         count(PolicyTags.SEARCH).assertCountEquals(0)
-        text("There are no tools to check right now.").assertExists()
+        assertTrue(text("There are no tools to check right now.").bounds.bottom < row(PolicyTags.policy("p-plugins")).bounds.top)
         rule.runOnUiThread { nav.navigate(ToolPoliciesRoute("c", "i-custom", "wipe")) }
         settle()
         row(PolicyTags.outcome("agents")).assertTextContains("Denied").assertTextContains("No policy allows `plugin.call`.")
@@ -431,6 +435,15 @@ class PolicyScreensTest {
     @Test fun customShotLight() = customShot("light", dark = false)
 
     @Test fun customShotDark() = customShot("dark", dark = true)
+
+    @Test
+    fun aPluginsPoliciesComeAfterWhatAgentsCanDo() {
+        rule.setHappyContent { PluginScreen(PluginsState.Loaded(StoreFixtures.snapshot()), "github", {}, {}, onPolicies = {}) }
+        val tools = StoreFixtures.github.store!!.toolGroups
+        val entry = row(PolicyTags.entry("i-github")).performScrollTo().bounds.top
+        assertTrue(rule.node(PluginsTags.group(tools.last().id)).bounds.bottom <= entry)
+        assertTrue(entry < text("About").bounds.top)
+    }
 
     private fun entryShot(suffix: String, dark: Boolean) {
         rule.setHappyContent(dark) { PluginScreen(PluginsState.Loaded(StoreFixtures.snapshot()), "github", {}, {}, onPolicies = {}) }
