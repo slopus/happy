@@ -1,4 +1,8 @@
+#if canImport(CoreGraphics)
 import CoreGraphics
+#else
+import Foundation
+#endif
 import HappyCore
 import HappyLayout
 
@@ -19,7 +23,7 @@ public enum MarkTint {
         case "widgets", "widget": return (Palette.tilePurple, Palette.tilePurpleFill)
         case "handbook": return (Palette.tileGreen, Palette.tileGreenFill)
         case "memory": return (Palette.tileTeal, Palette.tileTealFill)
-        case "files": return (Palette.tileIndigo, Palette.tileIndigoFill)
+        case "files", "vault": return (Palette.tileIndigo, Palette.tileIndigoFill)
         case "surface":
             switch row.surfaceType {
             case "todo": return (Palette.tileGreen, Palette.tileGreenFill)
