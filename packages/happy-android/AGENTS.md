@@ -4714,7 +4714,7 @@ above. With it, home and the phone's drawer draw the server's layout.
   "Shared by <name>", until it is first opened (`folderSeen`, `POST
   /v0/shares/seen`). Where health says `capabilities.sidebarFolderAvatars`
   (`AgentSession.sidebarFolderAvatarsAvailable`), the hold's Rename folder is
-  Edit name and icon… instead (`editFolder`, the picker every entity has):
+  Edit instead (`editFolder`, the picker every entity has):
   the name goes as a rename does, the picture by
   `PUT|DELETE /v0/sidebar/folders/{id}/avatar`
   (`SidebarLayoutStore.setFolderAvatar`), whose answer is the whole sidebar;

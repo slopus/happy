@@ -8,8 +8,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -51,7 +49,7 @@ import java.io.File
 
 /**
  * Tab folders on home ([TabFolderRow]): one row, a tap opening its items under it a level in; a hold
- * offering Rename, Copy link, Pin or Unpin, Ungroup and Remove, never Pin as icon; an entry's hold
+ * offering Rename (Edit, where folders wear pictures), Copy link, Pin or Unpin, Ungroup and Remove, never Pin as icon; an entry's hold
  * offering Add to folder. Written as pictures too when HAPPY_SHOTS_DIR is set.
  */
 @RunWith(AndroidJUnit4::class)
@@ -126,7 +124,24 @@ class TabFoldersLayoutTest {
         val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File) ?: return
         dir.mkdirs()
         rule.waitForIdle()
-        val bitmap = rule.onAllNodes(androidx.compose.ui.test.isRoot()).let { roots -> roots[roots.fetchSemanticsNodes().lastIndex] }.captureToImage().asAndroidBitmap()
+        // Every window as it stands over the last: a menu, a dialog or a sheet is one of its own.
+        lateinit var bitmap: Bitmap
+        rule.runOnIdle {
+            val global = Class.forName("android.view.WindowManagerGlobal")
+            val instance = global.getMethod("getInstance").invoke(null)
+            @Suppress("UNCHECKED_CAST")
+            val views = (global.getDeclaredField("mViews").apply { isAccessible = true }.get(instance) as List<android.view.View>).filter { it.width > 0 && it.height > 0 }
+            bitmap = Bitmap.createBitmap(views.maxOf { it.width }, views.maxOf { it.height }, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bitmap)
+            for ((index, view) in views.withIndex()) {
+                if (index > 0 && view.width == bitmap.width) canvas.drawColor(0x52000000)
+                val at = IntArray(2).also(view::getLocationOnScreen)
+                canvas.save()
+                canvas.translate(at[0].toFloat(), at[1].toFloat())
+                view.draw(canvas)
+                canvas.restore()
+            }
+        }
         File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
@@ -215,7 +230,7 @@ class TabFoldersLayoutTest {
         rule.waitForIdle()
         rule.onNodeWithText("Rename folder").assertDoesNotExist()
         shot("android-folders-edit-menu")
-        rule.onNodeWithText("Edit name and icon…").performClick()
+        rule.onNodeWithText("Edit").performClick()
         rule.waitForIdle()
         assertEquals("Launch", edits!!.open!!.target.name)
         assertEquals(SidebarLayoutStore.NAME_MAX, edits!!.open!!.target.nameMax)
@@ -242,6 +257,19 @@ class TabFoldersLayoutTest {
         rule.runOnIdle { edits!!.run(EntityAvatarEdit(EntityIconTarget("launch", "", null), null, null)) { store.setFolderAvatar("launch", null) } }
         rule.waitForIdle()
         rule.onNodeWithText("🚀", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test fun aFolderLinksCardShowsItsNameAndPicture() {
+        val icon = com.slopus.happy.agent.EntityIcon(SidebarFolder.avatarPath("fresearch"), "t1", com.slopus.happy.agent.EntityIconLook.Emoji("🔬"))
+        val held = com.slopus.happy.ui.shares.LinkPreviews.Held(folders = mapOf("fresearch" to SidebarFolder("fresearch", "Research", emptyList(), icon = icon)))
+        rule.setHappyContent {
+            androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.shares.LocalHeldPreviews provides (held to { _ -> true })) {
+                com.slopus.happy.ui.shares.HappyLinkCard("happy://folders/fresearch")
+            }
+        }
+        rule.onNodeWithText("Research").assertExists()
+        rule.onNodeWithText("🔬", useUnmergedTree = true).assertExists()
+        shot("android-folders-link-card")
     }
 
     @Test fun ungroupingPutsItsItemsInItsPlaceForEveryone() {

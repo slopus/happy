@@ -564,7 +564,7 @@ internal fun FolderMark(row: AgentFeedRow.TabFolder, size: Dp = AgentHomeSpec.ma
 }
 
 /**
- * Edit name and icon… on [folder], anyone's who has it, as a rename is: the picker every task, Space and
+ * Edit on [folder], anyone's who has it, as a rename is: the picker every task, Space and
  * channel has, its name put as Rename folder puts it and its picture by `PUT|DELETE /v0/sidebar/folders/{id}/avatar`.
  * [row] is what it wears without a picture of its own.
  */
