@@ -4594,7 +4594,8 @@ extension TraditionalChineseText {
     public var native_policies_copyJSON: String { "拷貝 JSON" }
     public var native_policies_applying: String { "適用的原則" }
     public var native_policies_noneApply: String { "沒有適用的原則" }
-    public var native_policies_outcomes: String { "能否使用？" }
+    public var native_policies_outcomes: String { "根據原則" }
+    public var native_policies_toolsUnavailable: String { "目前無法列出此外掛程式的工具" }
     public var native_policies_tools: String { "工具" }
     public var native_policies_searchTools: String { "搜尋工具" }
     public var native_policies_noTools: String { "沒有符合的工具" }

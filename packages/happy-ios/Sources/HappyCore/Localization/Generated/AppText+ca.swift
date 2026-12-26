@@ -4594,7 +4594,8 @@ extension CatalanText {
     public var native_policies_copyJSON: String { "Copia el JSON" }
     public var native_policies_applying: String { "Polítiques que s’apliquen" }
     public var native_policies_noneApply: String { "No s’aplica cap política" }
-    public var native_policies_outcomes: String { "Es pot fer servir?" }
+    public var native_policies_outcomes: String { "Segons les polítiques" }
+    public var native_policies_toolsUnavailable: String { "Ara mateix no es poden llistar les eines d’aquest connector" }
     public var native_policies_tools: String { "Eines" }
     public var native_policies_searchTools: String { "Cerca eines" }
     public var native_policies_noTools: String { "Cap eina coincideix" }

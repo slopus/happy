@@ -4594,7 +4594,8 @@ extension RussianText {
     public var native_policies_copyJSON: String { "Скопировать JSON" }
     public var native_policies_applying: String { "Применяемые политики" }
     public var native_policies_noneApply: String { "Никакие политики не применяются" }
-    public var native_policies_outcomes: String { "Можно ли использовать?" }
+    public var native_policies_outcomes: String { "Согласно политикам" }
+    public var native_policies_toolsUnavailable: String { "Сейчас не удаётся получить список инструментов этого плагина" }
     public var native_policies_tools: String { "Инструменты" }
     public var native_policies_searchTools: String { "Поиск инструментов" }
     public var native_policies_noTools: String { "Нет подходящих инструментов" }

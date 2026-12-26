@@ -4594,7 +4594,8 @@ extension JapaneseText {
     public var native_policies_copyJSON: String { "JSONをコピー" }
     public var native_policies_applying: String { "適用されるポリシー" }
     public var native_policies_noneApply: String { "適用されるポリシーはありません" }
-    public var native_policies_outcomes: String { "使用できるか" }
+    public var native_policies_outcomes: String { "ポリシーによる判定" }
+    public var native_policies_toolsUnavailable: String { "現在、このプラグインのツールを一覧表示できません" }
     public var native_policies_tools: String { "ツール" }
     public var native_policies_searchTools: String { "ツールを検索" }
     public var native_policies_noTools: String { "一致するツールはありません" }

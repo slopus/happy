@@ -4594,7 +4594,8 @@ extension ItalianText {
     public var native_policies_copyJSON: String { "Copia JSON" }
     public var native_policies_applying: String { "Criteri applicati" }
     public var native_policies_noneApply: String { "Nessun criterio applicato" }
-    public var native_policies_outcomes: String { "Si può usare?" }
+    public var native_policies_outcomes: String { "In base ai criteri" }
+    public var native_policies_toolsUnavailable: String { "Al momento non è possibile elencare gli strumenti di questo plugin" }
     public var native_policies_tools: String { "Strumenti" }
     public var native_policies_searchTools: String { "Cerca strumenti" }
     public var native_policies_noTools: String { "Nessuno strumento corrisponde" }

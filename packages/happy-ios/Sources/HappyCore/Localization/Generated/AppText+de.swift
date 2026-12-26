@@ -4594,7 +4594,8 @@ extension GermanText {
     public var native_policies_copyJSON: String { "JSON kopieren" }
     public var native_policies_applying: String { "Geltende Richtlinien" }
     public var native_policies_noneApply: String { "Keine Richtlinien gelten" }
-    public var native_policies_outcomes: String { "Darf es genutzt werden?" }
+    public var native_policies_outcomes: String { "Laut den Richtlinien" }
+    public var native_policies_toolsUnavailable: String { "Die Tools dieses Plugins lassen sich gerade nicht auflisten" }
     public var native_policies_tools: String { "Tools" }
     public var native_policies_searchTools: String { "Tools durchsuchen" }
     public var native_policies_noTools: String { "Keine passenden Tools" }

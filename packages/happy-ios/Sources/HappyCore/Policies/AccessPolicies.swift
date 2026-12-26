@@ -78,14 +78,18 @@ public struct PolicyCategory: Equatable, Sendable {
     }
 }
 
-/// A read of the policies: what the server answered, or that it refused the
-/// person. A refusal is kept like an answer, so what was read before it goes.
+/// A read of the policies: what the server answered, that it refused the
+/// person, or that a plugin can't list its tools for the moment. Those are
+/// kept like an answer, so what was read before them goes.
 public enum PolicyAnswer<Value: PolicyDocumentRead>: Equatable, Sendable {
     case value(Value)
     case forbidden
+    case toolsUnavailable
 
     public static func read(_ value: JSONValue) -> PolicyAnswer? {
-        value["forbidden"]?.boolValue == true ? .forbidden : Value.read(value).map(PolicyAnswer.value)
+        if value["forbidden"]?.boolValue == true { return .forbidden }
+        if value["toolsUnavailable"]?.boolValue == true { return .toolsUnavailable }
+        return Value.read(value).map(PolicyAnswer.value)
     }
 
     public var value: Value? { if case .value(let value) = self { value } else { nil } }
@@ -246,11 +250,13 @@ extension AgentClient {
         return .object(fields)
     }
 
-    /// `read`, with a refusal as an answer (`PolicyAnswer.forbidden`) and nil for what isn't there.
+    /// `read`, with a refusal and a plugin that can't list its tools as
+    /// answers (`PolicyAnswer`), and nil for what isn't there.
     private static func policyAnswer(_ read: () async throws -> JSONValue?) async throws -> JSONValue? {
         do {
             return try await read()
         } catch let error as AgentClientError {
+            if case .status(502, "provider_unavailable", _) = error { return .object(["toolsUnavailable": .bool(true)]) }
             switch error.status {
             case 403: return .object(["forbidden": .bool(true)])
             case 404, 501: return nil
@@ -294,7 +300,7 @@ extension AgentClient {
         let path = "/v0/policies/applicable" + query + (tool.map { "&tool=\(Self.escape($0))" } ?? "")
         let answer = try await Self.policyAnswer { try await self.decode(JSONValue.self, "GET", path) }
         if let answer {
-            guard answer["forbidden"] == nil else { return answer }
+            guard answer["policies"] != nil else { return answer }
             return Self.filed(answer, schema: try? await schema)
         }
         let kinds = try await schema

@@ -4594,7 +4594,8 @@ extension PolishText {
     public var native_policies_copyJSON: String { "Kopiuj JSON" }
     public var native_policies_applying: String { "Obowiązujące zasady" }
     public var native_policies_noneApply: String { "Żadne zasady nie obowiązują" }
-    public var native_policies_outcomes: String { "Czy można użyć?" }
+    public var native_policies_outcomes: String { "Według zasad" }
+    public var native_policies_toolsUnavailable: String { "Nie można teraz wyświetlić listy narzędzi tej wtyczki" }
     public var native_policies_tools: String { "Narzędzia" }
     public var native_policies_searchTools: String { "Szukaj narzędzi" }
     public var native_policies_noTools: String { "Brak pasujących narzędzi" }

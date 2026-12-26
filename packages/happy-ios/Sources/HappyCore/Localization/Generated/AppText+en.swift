@@ -4594,7 +4594,8 @@ extension EnglishText {
     public var native_policies_copyJSON: String { "Copy JSON" }
     public var native_policies_applying: String { "Policies that apply" }
     public var native_policies_noneApply: String { "No policies apply" }
-    public var native_policies_outcomes: String { "Can it be used?" }
+    public var native_policies_outcomes: String { "According to policies" }
+    public var native_policies_toolsUnavailable: String { "This plugin’s tools can’t be listed right now" }
     public var native_policies_tools: String { "Tools" }
     public var native_policies_searchTools: String { "Search tools" }
     public var native_policies_noTools: String { "No tools match" }

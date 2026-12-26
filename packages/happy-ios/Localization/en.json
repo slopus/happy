@@ -6245,8 +6245,12 @@
     "note": "In place of the policies that apply, when there are none."
   },
   "native.policies.outcomes": {
-    "t": "Can it be used?",
-    "note": "Heading over whether the reader’s agents may use a tool."
+    "t": "According to policies",
+    "note": "Heading over whether the policies let the reader’s agents use a tool. Not whether the tool works."
+  },
+  "native.policies.toolsUnavailable": {
+    "t": "This plugin’s tools can’t be listed right now",
+    "note": "When a plugin can’t say its tools for the moment, so one of them can’t be checked. It is tried again by itself."
   },
   "native.policies.tools": {
     "t": "Tools",

@@ -65,6 +65,7 @@ final class PoliciesViewController: PolicyCardsViewController<PolicyList>, Analy
 /// none, and there is nothing to search.
 final class PluginPoliciesViewController: PolicyCardsViewController<ApplicablePolicies>, UISearchResultsUpdating {
     private let installationId: String
+    private let search = UISearchController(searchResultsController: nil)
 
     init(session: Session, installationId: String, name: String) {
         self.installationId = installationId
@@ -80,12 +81,6 @@ final class PluginPoliciesViewController: PolicyCardsViewController<ApplicablePo
         navigationItem.preferredSearchBarPlacement = .stacked
         if #available(iOS 26.0, *) { navigationItem.searchBarPlacementAllowsToolbarIntegration = false }
         definesPresentationContext = true
-    }
-
-    /// The field comes with the first tools.
-    override func showed() {
-        guard searchController == nil, shown?.tools.isEmpty == false else { return }
-        let search = UISearchController(searchResultsController: nil)
         search.searchResultsUpdater = self
         search.obscuresBackgroundDuringPresentation = false
         search.searchBar.placeholder = Strings.Policies.searchTools
@@ -93,6 +88,20 @@ final class PluginPoliciesViewController: PolicyCardsViewController<ApplicablePo
         search.searchBar.searchTextField.accessibilityIdentifier = "plugin-policies-search"
         searchController = search
         navigationItem.searchController = search
+    }
+
+    /// The field is there from the start, so nothing moves as the tools
+    /// come, and goes where there are none.
+    override func showed() {
+        let searches = answered ? shown?.tools.isEmpty == false : true
+        guard searches != (navigationItem.searchController != nil) else { return }
+        navigationItem.searchController = searches ? search : nil
+        // The bar keeps the field's room until it is laid out again.
+        guard let bar = navigationController?.navigationBar else { return }
+        bar.setNeedsLayout()
+        navigationController?.view.setNeedsLayout()
+        navigationController?.view.layoutIfNeeded()
+        view.setNeedsLayout()
     }
 
     func updateSearchResults(for searchController: UISearchController) { updateInput() }

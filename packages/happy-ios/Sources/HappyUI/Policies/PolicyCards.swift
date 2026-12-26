@@ -20,13 +20,13 @@ struct PolicyCardsInput<Value: PolicyDocumentRead>: Sendable {
 /// The policies' words, read on the main thread for the derivations.
 struct PolicyWords: Equatable, Sendable {
     var loading = "", empty = "", failed = "", forbidden = "", unavailable = "", hidden = "", deny = "", onUse = "", allowed = "", denied = "", off = "", notYou = ""
-    var ignored = "", applying = "", noneApply = "", outcomes = "", tools = "", noTools = ""
+    var ignored = "", applying = "", noneApply = "", outcomes = "", toolsUnavailable = "", tools = "", noTools = ""
 
     @MainActor static var current: PolicyWords {
         typealias S = Strings.Policies
         return PolicyWords(loading: S.loading, empty: S.empty, failed: S.failed, forbidden: S.forbidden, unavailable: S.unavailable, hidden: S.hidden, deny: S.deny,
                            onUse: S.onUse, allowed: S.allowed, denied: S.denied, off: S.off, notYou: S.notYou, ignored: S.ignored, applying: S.applying,
-                           noneApply: S.noneApply, outcomes: S.outcomes, tools: S.tools, noTools: S.noTools)
+                           noneApply: S.noneApply, outcomes: S.outcomes, toolsUnavailable: S.toolsUnavailable, tools: S.tools, noTools: S.noTools)
     }
 }
 
@@ -51,6 +51,7 @@ struct PolicyCards {
         switch input.state.value {
         case .value(let value): return value
         case .forbidden: page("forbidden", words.forbidden, scene: .owl)
+        case .toolsUnavailable: page("toolsUnavailable", words.toolsUnavailable, scene: .owl)
         case nil where !input.state.loaded: page("loading", words.loading, scene: .snail)
         case nil: page("failed", input.state.unavailable ? missing : words.failed, scene: .owl)
         }
@@ -94,8 +95,8 @@ struct PolicyCards {
     static func rowId(_ policy: AccessPolicy) -> String { "policy:\(policy.id)" }
     static func rowId(_ tool: ApplicablePolicies.Tool) -> String { "tool:\(tool.name)" }
 
-    /// The description whole, why the server ignores it under it, then the
-    /// marks (`HandbookRowLayout`, without its faces).
+    /// The description whole, the start of why the server ignores it (its
+    /// page has it whole), then the marks (`HandbookRowLayout`, without its faces).
     private mutating func row(_ policy: AccessPolicy, badges: [Badge], place: CardPlace) {
         let titleFont = CardFont(.regular, M.titleSize, scale: scale)
         let small = CardFont(.regular, M.subtitleSize, scale: scale)
@@ -105,7 +106,7 @@ struct PolicyCards {
         let reason = policy.ignoredReason ?? ""
         let layout = HandbookRowLayout(
             width: width, place: place, title: CardText.measurable(title, font: titleFont, maxLines: 0, scale: displayScale), titleLine: CardText.line(titleFont, scale: displayScale),
-            description: reason.isEmpty ? nil : CardText.measurable(reason, font: small, maxLines: 0, scale: displayScale),
+            description: reason.isEmpty ? nil : CardText.measurable(reason, font: small, maxLines: 2, scale: displayScale),
             badges: badges.map { CardText.measure($0.text, font: badgeFont, width: width, maxLines: 1, scale: displayScale) }, faces: 0, pending: false,
             hairline: 1 / max(1, displayScale), scale: displayScale
         )
@@ -178,6 +179,8 @@ class PolicyCardsViewController<Value: PolicyDocumentRead>: UIViewController {
     let list = CardListView()
     /// What the rows on screen show.
     private(set) var shown: Value?
+    /// The server, or what was kept of it, has said something.
+    private(set) var answered = false
     /// Set before the page loads, for one with a search field.
     var searchController: UISearchController?
     private let resource: ServerResource<Answer>
@@ -185,6 +188,7 @@ class PolicyCardsViewController<Value: PolicyDocumentRead>: UIViewController {
     private var pipeline: ApplyPipeline<PolicyCardsInput<Value>, Applied, Output>?
     private var following: Task<Void, Never>?
     private var headerWatch: Watch?
+    private var retrying: Task<Void, Never>?
     private let name: String
 
     struct Applied: Sendable {
@@ -197,6 +201,9 @@ class PolicyCardsViewController<Value: PolicyDocumentRead>: UIViewController {
     struct Output: Sendable {
         var items: [CardItem]
         var value: Value?
+        /// The read failed for now, and no event will say when it wouldn't.
+        var retries: Bool
+        var answered: Bool
         var width: CGFloat
         var replan: @Sendable (CGFloat) -> [CardItem]
     }
@@ -216,6 +223,7 @@ class PolicyCardsViewController<Value: PolicyDocumentRead>: UIViewController {
     // Not `isolated deinit` (see `Watch`).
     deinit {
         following?.cancel()
+        retrying?.cancel()
         pipeline?.cancel()
         let resource = resource
         Task { await resource.stop() }
@@ -304,7 +312,12 @@ class PolicyCardsViewController<Value: PolicyDocumentRead>: UIViewController {
         let value = input.state.value?.value
         guard order != applied.order || value != applied.value || !items.allSatisfy({ applied.items[$0.id]?.revision == $0.revision }) else { return nil }
         let state = Applied(items: Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }), order: order, counter: counter, value: value)
-        return (Output(items: items, value: value, width: input.width, replan: { width in
+        let retries = switch input.state.value {
+        case .toolsUnavailable: true
+        case nil: input.state.failed
+        case .value, .forbidden: false
+        }
+        return (Output(items: items, value: value, retries: retries, answered: input.state.loaded, width: input.width, replan: { width in
             var input = input
             input.width = width
             return rows(input)
@@ -314,9 +327,31 @@ class PolicyCardsViewController<Value: PolicyDocumentRead>: UIViewController {
     private func show(_ output: Output) -> Bool {
         guard output.width == list.contentWidth else { return false }
         shown = output.value
+        answered = output.answered
         list.apply(output.items, animated: true, replan: output.replan)
+        retry(output.retries)
         showed()
         return true
+    }
+
+    /// Reads again after a while, and again after longer ones, for as long as it fails.
+    private func retry(_ retries: Bool) {
+        guard retries else {
+            retrying?.cancel()
+            retrying = nil
+            return
+        }
+        guard retrying == nil else { return }
+        let resource = resource
+        retrying = Task {
+            var wait = Duration.seconds(5)
+            while !Task.isCancelled {
+                try? await Task.sleep(for: wait)
+                guard !Task.isCancelled else { return }
+                await resource.refresh()
+                wait = min(wait * 2, .seconds(60))
+            }
+        }
     }
 }
 #endif

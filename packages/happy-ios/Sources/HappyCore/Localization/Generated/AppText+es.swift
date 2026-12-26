@@ -4594,7 +4594,8 @@ extension SpanishText {
     public var native_policies_copyJSON: String { "Copiar JSON" }
     public var native_policies_applying: String { "Políticas que se aplican" }
     public var native_policies_noneApply: String { "No se aplica ninguna política" }
-    public var native_policies_outcomes: String { "¿Se puede usar?" }
+    public var native_policies_outcomes: String { "Según las políticas" }
+    public var native_policies_toolsUnavailable: String { "Ahora mismo no se pueden mostrar las herramientas de este plugin" }
     public var native_policies_tools: String { "Herramientas" }
     public var native_policies_searchTools: String { "Buscar herramientas" }
     public var native_policies_noTools: String { "Ninguna herramienta coincide" }

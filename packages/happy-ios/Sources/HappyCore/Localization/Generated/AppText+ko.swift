@@ -4594,7 +4594,8 @@ extension KoreanText {
     public var native_policies_copyJSON: String { "JSON 복사" }
     public var native_policies_applying: String { "적용되는 정책" }
     public var native_policies_noneApply: String { "적용되는 정책이 없습니다" }
-    public var native_policies_outcomes: String { "사용할 수 있나요?" }
+    public var native_policies_outcomes: String { "정책에 따른 결과" }
+    public var native_policies_toolsUnavailable: String { "지금은 이 플러그인의 도구 목록을 가져올 수 없습니다" }
     public var native_policies_tools: String { "도구" }
     public var native_policies_searchTools: String { "도구 검색" }
     public var native_policies_noTools: String { "일치하는 도구가 없습니다" }

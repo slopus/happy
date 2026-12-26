@@ -29,11 +29,12 @@ final class AccessPoliciesTests: XCTestCase {
         return (AgentClient(transport: server, token: "t"), server)
     }
 
-    private func value<Value>(_ json: JSONValue?, as: Value.Type) -> Value? { json.flatMap { PolicyAnswer<Value>.read($0) }?.value }
+    private func value<Value: PolicyDocumentRead>(_ json: JSONValue?, as: Value.Type) -> Value? { json.flatMap { PolicyAnswer<Value>.read($0) }?.value }
 
     func testPoliciesAreFiledInTheServersWordsAndOrderAndAnUnknownCategoryShowsAfter() async throws {
         let (client, _) = await client(["/v0/policies": (200, Self.list), "/v0/policies/schema": (200, Self.schema)])
-        let list = try XCTUnwrap(value(try await client.accessPolicies(), as: PolicyList.self))
+        let listAnswer = try await client.accessPolicies()
+        let list = try XCTUnwrap(value(listAnswer, as: PolicyList.self))
         XCTAssertEqual(list.sections.map(\.title), ["Plugins", "Computers", "moonbase", nil])
         XCTAssertEqual(list.sections.map { $0.policies.map(\.id) }, [["p1"], ["c1"], ["m1"], ["x1", "x2"]])
         XCTAssertEqual(list.ignored.map(\.ignoredReason), ["rules: must be a list", "Unknown category"])
@@ -64,7 +65,8 @@ final class AccessPoliciesTests: XCTestCase {
     func testAnOlderServersPoliciesShowWithoutJSON() async throws {
         let (client, _) = await client(["/v0/policies/schema": (200, Self.old),
             "/v0/policies": (200, #"{"policies":[{"id":"p1","targets":{"kind":"plugin","all":true},"description":"GitHub","mode":"deny","enabled":true,"rules":[]}],"canChange":true}"#)])
-        let list = try XCTUnwrap(value(try await client.accessPolicies(), as: PolicyList.self))
+        let listAnswer = try await client.accessPolicies()
+        let list = try XCTUnwrap(value(listAnswer, as: PolicyList.self))
         XCTAssertEqual(list.sections.map(\.title), ["Plugins"], "filed by its targets")
         XCTAssertNil(list.policies[0].document)
         XCTAssertNil(list.policies[0].json)
@@ -73,8 +75,9 @@ final class AccessPoliciesTests: XCTestCase {
 
     func testARefusalAnAbsenceAndAFailureAreToldApart() async throws {
         let (refused, _) = await client(["/v0/policies": (403, #"{"error":"No."}"#), "/v0/policies/p1": (403, #"{"error":"No."}"#)])
-        XCTAssertEqual(try await refused.accessPolicies().flatMap { PolicyAnswer<PolicyList>.read($0) }, .forbidden)
-        XCTAssertEqual(try await refused.accessPolicy("p1").flatMap { PolicyAnswer<PolicyPage>.read($0) }, .forbidden)
+        let (list, page) = (try await refused.accessPolicies(), try await refused.accessPolicy("p1"))
+        XCTAssertEqual(list.flatMap { PolicyAnswer<PolicyList>.read($0) }, .forbidden)
+        XCTAssertEqual(page.flatMap { PolicyAnswer<PolicyPage>.read($0) }, .forbidden)
         let (none, _) = await client([:])
         let absent = try await none.accessPolicies()
         XCTAssertNil(absent)
@@ -85,10 +88,12 @@ final class AccessPoliciesTests: XCTestCase {
     func testAPolicysPage() async throws {
         let (client, _) = await client(["/v0/policies/schema": (200, Self.schema), "/v0/policies": (200, Self.list),
                                         "/v0/policies/c1": (200, #"{"policy":{"id":"c1","category":"computer","description":"New words","document":{"k":1}},"canChange":false}"#)])
-        let page = try XCTUnwrap(value(try await client.accessPolicy("c1"), as: PolicyPage.self))
+        let pageAnswer = try await client.accessPolicy("c1")
+        let page = try XCTUnwrap(value(pageAnswer, as: PolicyPage.self))
         XCTAssertEqual(page.policy.description, "New words")
         XCTAssertEqual(page.category, "Computers")
-        let ignored = try XCTUnwrap(value(try await client.accessPolicy("x2", ignored: true), as: PolicyPage.self))
+        let ignoredAnswer = try await client.accessPolicy("x2", ignored: true)
+        let ignored = try XCTUnwrap(value(ignoredAnswer, as: PolicyPage.self))
         XCTAssertEqual(ignored.policy.ignoredReason, "Unknown category")
         XCTAssertEqual(ignored.category, "tide")
         let gone = try await client.accessPolicy("nope")
@@ -114,16 +119,64 @@ final class AccessPoliciesTests: XCTestCase {
               {"id":"later","label":"Later","status":"on_use"},{"id":"new","label":"New","status":"after_lunch"}]}
             """#),
         ])
-        let plugin = try XCTUnwrap(value(try await client.applicablePolicies(installation: "i 1"), as: ApplicablePolicies.self))
+        let pluginAnswer = try await client.applicablePolicies(installation: "i 1")
+        let plugin = try XCTUnwrap(value(pluginAnswer, as: ApplicablePolicies.self))
         XCTAssertEqual(plugin.policies.map(\.effect), [.allowed, .onUse])
         XCTAssertEqual(plugin.policies.map(\.appliesToYou), [true, false])
         XCTAssertEqual(plugin.policies[1].policy.document, .object(["code": .string("x")]))
         XCTAssertEqual(plugin.tools(matching: "MERGE").map(\.name), ["merge_pull_request", "list_merges"])
         XCTAssertEqual(plugin.tools(matching: "merge  pull").map(\.name), ["merge_pull_request"])
         XCTAssertEqual(plugin.tools(matching: " ").count, 3)
-        let tool = try XCTUnwrap(value(try await client.applicablePolicies(installation: "i 1", tool: "merge_pull_request"), as: ApplicablePolicies.self))
+        let toolAnswer = try await client.applicablePolicies(installation: "i 1", tool: "merge_pull_request")
+        let tool = try XCTUnwrap(value(toolAnswer, as: ApplicablePolicies.self))
         XCTAssertEqual(tool.outcomes.map(\.status), [.allowed, .denied, .onUse, .other("after_lunch")])
         XCTAssertEqual(tool.outcomes.map(\.message), [nil, "Ask first.", nil, nil])
+    }
+
+    /// A plugin that can't list its tools right now isn't one without the tool; another failure is none of these.
+    func testAPluginThatCantListItsToolsIsToldApart() async throws {
+        let path = "/v0/policies/applicable?kind=plugin&id=i1&tool=x"
+        let (client, server) = await client(["/v0/policies/schema": (200, Self.schema), path: (502, #"{"error":"GitHub did not answer.","code":"provider_unavailable"}"#)])
+        let answer = try await client.applicablePolicies(installation: "i1", tool: "x")
+        XCTAssertEqual(answer.flatMap { PolicyAnswer<ApplicablePolicies>.read($0) }, .toolsUnavailable)
+        await server.answer("GET \(path)", 502, "{}")
+        do { _ = try await client.applicablePolicies(installation: "i1", tool: "x"); XCTFail("a gateway's failure is no answer") } catch {}
+    }
+
+    /// What a real server answers (happy-cluster's own samples).
+    func testARealServersAnswers() async throws {
+        func sample(_ name: String) throws -> String {
+            try String(contentsOf: XCTUnwrap(Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures/Policies")), encoding: .utf8)
+        }
+        let base = "/v0/policies/applicable?kind=plugin&id=i1"
+        let (client, _) = await client([
+            "/v0/policies": (200, try sample("list")), "/v0/policies/schema": (200, try sample("schema")), base: (200, try sample("applicable-installation")),
+            base + "&tool=owner": (200, try sample("applicable-tool-owner")), base + "&tool=code": (200, try sample("applicable-tool-on-use")),
+        ])
+        let raw = try JSONValue.decode(Data(sample("list").utf8))
+        let listAnswer = try await client.accessPolicies()
+        let list = try XCTUnwrap(value(listAnswer, as: PolicyList.self))
+        XCTAssertEqual(list.policies.count, 32)
+        XCTAssertEqual(list.policies.map(\.document), raw["policies"]?.arrayValue?.map { $0["document"] }, "every document as sent")
+        XCTAssertEqual(list.sections.prefix(5).map(\.title), ["Computers", "Repositories", "Vaults", "Plugins", "Secrets"])
+        XCTAssertEqual(list.sections.flatMap(\.policies).count, 33)
+        XCTAssertNil(list.sections.last?.title)
+        XCTAssertGreaterThan(try XCTUnwrap(list.ignored.first?.ignoredReason).count, 300)
+        XCTAssertNil(list.policies[0].updatedBy, "nobody: the server's own")
+        let pluginAnswer = try await client.applicablePolicies(installation: "i1")
+        let plugin = try XCTUnwrap(value(pluginAnswer, as: ApplicablePolicies.self))
+        XCTAssertEqual(plugin.tools.map(\.name), ["list_issues", "merge_pull_request"])
+        XCTAssertFalse(plugin.policies.isEmpty)
+        let ownerAnswer = try await client.applicablePolicies(installation: "i1", tool: "owner")
+        let owner = try XCTUnwrap(value(ownerAnswer, as: ApplicablePolicies.self))
+        XCTAssertEqual(owner.outcomes, [
+            .init(id: "agents", label: "Your agents", status: .denied, message: "Ask an owner to merge."),
+            .init(id: "chief_of_staff", label: "Chief of Staff, in your own conversation", status: .allowed),
+        ])
+        let codeAnswer = try await client.applicablePolicies(installation: "i1", tool: "code")
+        let code = try XCTUnwrap(value(codeAnswer, as: ApplicablePolicies.self))
+        XCTAssertEqual(code.outcomes.map(\.status), [.onUse, .onUse])
+        XCTAssertTrue(code.policies.contains { $0.effect == .onUse })
     }
 
     /// A plugin hidden from the person is nothing, never a list read some other way.
@@ -139,7 +192,8 @@ final class AccessPoliciesTests: XCTestCase {
     func testAnOlderServersOwnListStandsIn() async throws {
         let (client, _) = await client(["/v0/policies/schema": (200, Self.old),
             "/v0/policies?kind=plugin&id=i1": (200, #"{"policies":[{"id":"p1","targets":{"kind":"plugin","ids":["i1"]},"description":"GitHub","mode":"allow","enabled":true}],"canChange":false}"#)])
-        let plugin = try XCTUnwrap(value(try await client.applicablePolicies(installation: "i1"), as: ApplicablePolicies.self))
+        let pluginAnswer = try await client.applicablePolicies(installation: "i1")
+        let plugin = try XCTUnwrap(value(pluginAnswer, as: ApplicablePolicies.self))
         XCTAssertEqual(plugin.policies.map(\.policy.description), ["GitHub"])
         XCTAssertNil(plugin.policies[0].effect)
         XCTAssertTrue(plugin.tools.isEmpty)

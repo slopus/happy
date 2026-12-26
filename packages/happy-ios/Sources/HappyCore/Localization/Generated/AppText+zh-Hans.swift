@@ -4594,7 +4594,8 @@ extension SimplifiedChineseText {
     public var native_policies_copyJSON: String { "拷贝 JSON" }
     public var native_policies_applying: String { "适用的策略" }
     public var native_policies_noneApply: String { "没有适用的策略" }
-    public var native_policies_outcomes: String { "能否使用？" }
+    public var native_policies_outcomes: String { "根据策略" }
+    public var native_policies_toolsUnavailable: String { "目前无法列出此插件的工具" }
     public var native_policies_tools: String { "工具" }
     public var native_policies_searchTools: String { "搜索工具" }
     public var native_policies_noTools: String { "没有匹配的工具" }

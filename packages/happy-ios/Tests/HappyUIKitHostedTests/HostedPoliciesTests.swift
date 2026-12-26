@@ -10,8 +10,9 @@ import XCTest
 /// happy-cluster answers `/v0/policies`; `old` is one from before a policy's
 /// `document` and `/v0/policies/applicable`.
 private actor PoliciesCloud: AgentTransport {
-    enum Kind { case current, old, refusing, empty }
+    enum Kind { case current, old, refusing, empty, sampled, busy }
     let kind: Kind
+    private var asked = 0
     init(_ kind: Kind) { self.kind = kind }
 
     private static func policy(_ id: String, _ category: String, _ description: String, mode: String = "allow", enabled: Bool = true, agent: Bool = false,
@@ -40,8 +41,20 @@ private actor PoliciesCloud: AgentTransport {
         func answer(_ status: Int, _ text: String) -> HTTP1Response { HTTP1Response(status: status, headers: ["content-type": "application/json"], body: Data(text.utf8)) }
         func ok(_ text: String) -> HTTP1Response { answer(200, text) }
         let health = #"{"ready":true,"capabilities":{"plugins":true}}"#
-        if kind == .refusing, path.hasPrefix("/v0/policies") { return answer(403, #"{"error":"You can't see policies."}"#) }
+        if kind == .refusing, path.hasPrefix("/v0/policies") { return answer(403, #"{"error":"You can't see policies.","code":"forbidden"}"#) }
         let applicable = "/v0/policies/applicable?kind=plugin&id=i1"
+        if kind == .sampled {
+            let samples = ["/v0/policies": "list", "/v0/policies/schema": "schema", applicable: "applicable-installation",
+                           applicable + "&tool=merge_pull_request": "applicable-tool-owner", applicable + "&tool=list_issues": "applicable-tool-on-use"]
+            if let name = samples[path], let url = Bundle(for: HostedPoliciesTests.self).url(forResource: name, withExtension: "json", subdirectory: "Policies") {
+                return ok(try String(contentsOf: url, encoding: .utf8))
+            }
+        }
+        if kind == .busy, path == applicable + "&tool=merge_pull_request" {
+            asked += 1
+            // Its first answers: the plugin can't list its tools.
+            if asked == 1 { return answer(502, #"{"error":"GitHub did not answer.","code":"provider_unavailable"}"#) }
+        }
         switch (method, path) {
         case ("GET", "/v0/health"): return ok(health)
         case ("GET", "/v0/bootstrap/desktop"):
@@ -62,7 +75,7 @@ private actor PoliciesCloud: AgentTransport {
         case ("GET", "/v0/policies?kind=plugin&id=i1") where isOld: return ok(#"{"policies":[\#(github),\#(merging)],"canChange":false}"#)
         case ("GET", applicable) where kind == .current:
             return ok(#"{"subject":{"kind":"plugin","id":"i1","plugin":"github","label":"GitHub","tool":null,"toolClass":null},"tools":[{"name":"get_file_contents","class":"read"},{"name":"list_pull_requests","class":"read"},{"name":"create_issue","class":"write"},{"name":"merge_pull_request","class":"destructive"},{"name":"delete_repository","class":"destructive"}],"policies":[{"policy":\#(github),"effect":"allow","appliesToYou":true},{"policy":\#(merging),"effect":"deny","appliesToYou":false},{"policy":\#(code),"effect":"on_use","appliesToYou":true}],"outcomes":[]}"#)
-        case ("GET", applicable + "&tool=merge_pull_request") where kind == .current:
+        case ("GET", applicable + "&tool=merge_pull_request") where kind == .current || kind == .busy:
             return ok(#"{"subject":{"kind":"plugin","id":"i1","plugin":"github","label":"GitHub","tool":"merge_pull_request","toolClass":"destructive"},"tools":[],"policies":[{"policy":\#(github),"effect":"allow","appliesToYou":true},{"policy":\#(merging),"effect":"deny","appliesToYou":false}],"outcomes":[{"id":"agents","label":"Your agents","status":"allowed","message":null,"policyIds":["p1"]},{"id":"chief_of_staff","label":"Your Chief of Staff","status":"denied","message":"Nobody’s agents merge pull requests on their own.","policyIds":["p2"]}]}"#)
         default: return answer(404, #"{"error":"No such policy."}"#)
         }
@@ -120,8 +133,10 @@ final class HostedPoliciesTests: XCTestCase {
         try await until("what applies") { (navigation.topViewController as? PluginPoliciesViewController)?.shown != nil }
         let applying = try XCTUnwrap(navigation.topViewController as? PluginPoliciesViewController)
         XCTAssertEqual(applying.shown?.policies.map(\.policy.id), ["p1", "p2", "p3"])
-        try await until("its search") { applying.navigationItem.searchController != nil }
+        XCTAssertNotNil(applying.navigationItem.searchController)
         try await settle()
+        XCTAssertGreaterThanOrEqual(applying.list.contentInsets.top, applying.view.safeAreaInsets.top)
+        XCTAssertTrue(applying.list.isAtTop, "the first heading is under the search field, not behind it")
         try await shootBoth(window, "5-plugin-policies")
 
         applying.open("tool:merge_pull_request")
@@ -147,6 +162,7 @@ final class HostedPoliciesTests: XCTestCase {
         try await until("read") { page.shownFacts.count == 3 }
         XCTAssertFalse(page.offersJSON)
         try await settle()
+        let plainTop = page.view.safeAreaInsets.top
         try await shootBoth(window, "7-old-policy")
         navigation.popToRootViewController(animated: false)
 
@@ -156,6 +172,8 @@ final class HostedPoliciesTests: XCTestCase {
         XCTAssertEqual(applying.shown?.policies.map(\.policy.id), ["p1", "p2"])
         XCTAssertNil(applying.navigationItem.searchController, "no tools to search")
         try await settle()
+        XCTAssertTrue(applying.list.isAtTop)
+        XCTAssertEqual(applying.view.safeAreaInsets.top, plainTop, accuracy: 1, "no room left for the field")
         try await shootBoth(window, "8-old-plugin-policies")
     }
 
@@ -171,6 +189,47 @@ final class HostedPoliciesTests: XCTestCase {
         let hidden = PluginPoliciesViewController(session: session, installationId: "someone-elses", name: "Linear")
         navigation.pushViewController(hidden, animated: false)
         try await until("hidden") { hidden.list.items.contains { $0.accessibilityLabel == "This isn’t available to you" } }
+    }
+
+    /// A real server's answers: a long reason is short in the list and whole on its page.
+    func testARealServersAnswersShow() async throws {
+        let (session, navigation, window) = try await host(.sampled)
+        let list = PoliciesViewController(session: session)
+        navigation.pushViewController(list, animated: false)
+        try await until("listed") { list.shown != nil }
+        try await shootBoth(window, "11-real-policies")
+        let ignored = try XCTUnwrap(list.shown?.ignored.first)
+        let row = try XCTUnwrap(list.list.items.first { $0.id == "policy:\(ignored.id)" })
+        XCTAssertLessThan(row.size.height, 100, "the reason is cut to two lines")
+        list.list.scroll(to: "policies:heading:ignored", animated: false)
+        try await shootBoth(window, "12-real-ignored")
+        list.open(row.id)
+        try await until("its page") { navigation.topViewController is PolicyViewController }
+        let page = try XCTUnwrap(navigation.topViewController as? PolicyViewController)
+        try await settle()
+        XCTAssertEqual(page.shownFacts.first?.last, ignored.ignoredReason)
+        XCTAssertTrue(page.offersJSON)
+        XCTAssertNil(page.shownNotice)
+        try await shootBoth(window, "13-real-ignored-policy")
+        navigation.popToRootViewController(animated: false)
+        for (tool, name) in [("merge_pull_request", "14-real-tool"), ("list_issues", "15-real-tool-on-use")] {
+            let page = ToolPoliciesViewController(session: session, installationId: "i1", tool: tool)
+            navigation.pushViewController(page, animated: false)
+            try await until(tool) { page.shown?.outcomes.count == 2 }
+            try await shootBoth(window, name)
+        }
+    }
+
+    /// A plugin that can't list its tools for now is said so, and asked again by itself.
+    func testAToolThatCantBeCheckedYetRecoversByItself() async throws {
+        let (session, navigation, window) = try await host(.busy)
+        let page = ToolPoliciesViewController(session: session, installationId: "i1", tool: "merge_pull_request")
+        navigation.pushViewController(page, animated: false)
+        let words = "This plugin’s tools can’t be listed right now"
+        try await until("said") { page.list.items.contains { $0.accessibilityLabel == words } }
+        try await shootBoth(window, "16-tools-unavailable")
+        try await until("checked", seconds: 15) { page.shown?.outcomes.isEmpty == false }
+        XCTAssertFalse(page.list.items.contains { $0.accessibilityLabel == words })
     }
 
     private func host(_ kind: PoliciesCloud.Kind) async throws -> (Session, UINavigationController, UIWindow) {

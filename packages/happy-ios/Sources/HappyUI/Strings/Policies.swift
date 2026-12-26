@@ -35,6 +35,7 @@ extension Strings {
         static var applying: String { L.native_policies_applying }
         static var noneApply: String { L.native_policies_noneApply }
         static var outcomes: String { L.native_policies_outcomes }
+        static var toolsUnavailable: String { L.native_policies_toolsUnavailable }
         static var tools: String { L.native_policies_tools }
         static var searchTools: String { L.native_policies_searchTools }
         static var noTools: String { L.native_policies_noTools }

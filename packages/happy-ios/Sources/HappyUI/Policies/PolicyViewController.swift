@@ -138,6 +138,7 @@ final class PolicyViewController: UIViewController {
             notice.text = nil
         // What it was opened with stays, but is said to be gone.
         case .forbidden: notice.text = Text.forbidden
+        case .toolsUnavailable: notice.text = nil
         case nil: notice.text = state.unavailable ? Text.gone : nil
         }
         render()

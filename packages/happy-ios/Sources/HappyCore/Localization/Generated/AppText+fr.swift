@@ -4594,7 +4594,8 @@ extension FrenchText {
     public var native_policies_copyJSON: String { "Copier le JSON" }
     public var native_policies_applying: String { "Règles qui s’appliquent" }
     public var native_policies_noneApply: String { "Aucune règle ne s’applique" }
-    public var native_policies_outcomes: String { "Utilisable ?" }
+    public var native_policies_outcomes: String { "Selon les règles" }
+    public var native_policies_toolsUnavailable: String { "Impossible de lister les outils de ce plugin pour le moment" }
     public var native_policies_tools: String { "Outils" }
     public var native_policies_searchTools: String { "Rechercher un outil" }
     public var native_policies_noTools: String { "Aucun outil correspondant" }
