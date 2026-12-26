@@ -656,8 +656,9 @@ split contract (v1, frozen 2026-11-15).
   ("This needs the <id> permission.") reads "You don’t have permission to
   do that." (`Strings.refusal`); a computer's own `403` keeps its words.
 - **Vault access.** A cloud session reads the vaults' `access` and
-  `policyVault` from `GET /v0/surfaces`, again on `surface.*` and
-  `vault.settings.updated` (`Session.vaultAccess`, `VaultAccess`); a vault
+  `policyVault` from `GET /v0/vaults`, again on every `vault.*` event but
+  a file's, folder's or version's (`Vaults.listed`, `Session.vaultAccess`,
+  `VaultAccess`); a vault
   not yet read is read-only. `none`: a lock on its row, and opening it
   says so with nothing asked of the server. Writing needs `write` and
   `content.write`; else no add, rename, move, delete, new version,
@@ -1024,7 +1025,7 @@ ported from happy-agent-client's `happyLinks.ts`.
   that address as it is drawn (`ChatLinks.kind`), and copying gives the
   message as written. One that resolves on the conversation's server opens
   in the app: an agent or workspace the bots and tasks hold its
-  conversation, an artifact its viewer, a Surface its screen
+  conversation, an artifact its viewer, a vault (or a Happy Agent's Surface) its screen
   (`SurfaceScreens`), and a link to a conversation at work carries the
   sidebar's shimmer (`ChatSheen`, desktop's `sheen`). An unresolved share
   link stays tappable and goes through instance-link routing ("not
@@ -1035,8 +1036,20 @@ ported from happy-agent-client's `happyLinks.ts`.
   them, resolved or not (`keepingLabels`), and still opens and shimmers
   where it resolves; only an empty `[]` reads as the name or placeholder.
   Links and code inside bold or italic keep that style. The bots, tasks
-  and Surfaces come from the account's bootstrap (`SyncEngine` →
+  and a Happy Agent's Surfaces come from the account's bootstrap, a
+  cluster's vaults from `GET /v0/vaults` (`SyncEngine` →
   `Store.externalDirectory`).
+- **Vaults on a cluster** (`Vaults`, `VaultItemsTests`). Each vault is its
+  own sidebar item (`vault:<id>`) and screen, and the Files page lists every
+  one the person may read. The list is `GET /v0/vaults`, kept in checkpoint
+  `vaults` and asked for only where health says `vaultsApi`; without it
+  there are none. `AgentClient.cluster` picks the routes: a Happy Agent keeps
+  its vaults under `/v0/surfaces/vault/`, and a cluster is never asked for
+  `/v0/surfaces`, nor its `surface.*` events heard. The layout may still name
+  a vault `surface:<id>`: read as `vault:<id>`, as are a copy and changes
+  kept from before (`SidebarArrangement.namingVaults`). `happy://vaults/<id>`
+  and `happy://surfaces/<id>` both open one; the first is written only where
+  health says `vaultLinks`, and web and share links keep `surfaces/<id>`.
 - **File links** (`happy://agents/<id>/files/<path>#L<n>`) are read when
   tapped (`AgentClient.linkedFile`: the agent's workspace, then
   `GET /v0/workspaces/:id/file`), then shown read-only by
