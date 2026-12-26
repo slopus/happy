@@ -5196,9 +5196,10 @@ words are `strings_plugins.xml` in every locale.
   Open goes to setup for a manager, else to the installation's page
   (`PluginInstallationScreen`: sign-ins, disconnect, remove).
   Store words are `strings_plugins.xml`, every locale.
-- **Policies:** each installation the reader may see has a Policies row under
-  the installations (`PoliciesItem`) and on its own page, on a Happy Cloud
-  server only: see "Policies" below. A feature plugin has none.
+- **Policies:** each installation the reader may see has a Policies row
+  after what agents can do (`PoliciesItem`), and on its own page after the
+  sign-ins, on a Happy Cloud server only: policies never come before the
+  tools (Steve). See "Policies" below. A feature plugin has none.
 - **Plugins made on the server** (`customPlugins`, `CustomPlugin`) are listed
   under Made by your team, after the catalog's. There is nothing to install:
   the page says what one is, whose, and opens the policies on its
@@ -5235,8 +5236,9 @@ is something else: the instructions and the security policy's text.)
 - **Descriptions first, JSON when asked:** a policy's page has Show JSON,
   closed each time it opens; no list ever shows it.
 - **Pages:** Settings › Policies (the Server group, after Teams;
-  `happy://settings/policy`), one policy's, a plugin installation's (what
-  applies, then its tools, searched) and a tool's (the server's `outcomes`,
+  `happy://settings/policy`), one policy's, a plugin installation's (its
+  tools, searched, then what applies; what applies alone where there are no
+  tools to list) and a tool's (the server's `outcomes`,
   then the policies). What applies and what happens is only ever the answer
   of `GET /v0/policies/applicable`, and isn't kept on the phone.
 - **Reading** is `rememberLive` over `KnowledgeSource`: again on

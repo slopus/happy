@@ -485,9 +485,9 @@ private fun FeaturedCard(plugin: Plugin, snapshot: PluginsSnapshot, onOpen: (Str
  * kind, setup, maker, then the plugin's own, scrolling sideways); the one
  * full-width 48 button (Install, Configure or Open; Install another once
  * there are several) with its note; its installations, the team's then
- * people's own ([Installations]), and the policies on each the reader may
- * see ([PoliciesItem]); the phone previews in one row 296 high;
- * what agents can do, each group opening onto its actions; About;
+ * people's own ([Installations]); the phone previews in one row 296 high;
+ * what agents can do, each group opening onto its actions; the policies on
+ * each installation the reader may see ([PoliciesItem]); About;
  * Information. A plugin without a store page wears its description and
  * tools instead.
  */
@@ -587,10 +587,6 @@ private fun PluginPage(
         }
         Card { Installations(plugin, snapshot, people, onInstallation) }
     }
-    if (onPolicies != null && installations.isNotEmpty() && !plugin.feature) {
-        Spacer(Modifier.height(StoreSpec.sectionGap))
-        Card { installations.forEach { PoliciesItem(it, named = installations.size > 1, onPolicies) } }
-    }
     val previews = store?.previews.orEmpty().filter { it.phone }
     if (previews.isNotEmpty()) {
         PageSection(stringResource(R.string.plugins_preview))
@@ -623,6 +619,10 @@ private fun PluginPage(
                 }
             }
         }
+    }
+    if (onPolicies != null && installations.isNotEmpty() && !plugin.feature) {
+        Spacer(Modifier.height(StoreSpec.sectionGap))
+        Card { installations.forEach { PoliciesItem(it, named = installations.size > 1, onPolicies) } }
     }
     if (store != null && store.about.isNotBlank()) {
         PageSection(stringResource(R.string.plugins_about))
