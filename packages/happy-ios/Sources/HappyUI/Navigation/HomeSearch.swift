@@ -1,73 +1,317 @@
 #if canImport(UIKit)
+import HappyLayout
 import UIKit
 
-/// UIKit owns the bottom search field, its glass, keyboard transition and
-/// cancellation. Home continues to render its own results over the list.
+/// Home's search: a field that is the first thing in home's list, scrolling
+/// with it. It says what is typed (`onBegin`, `onChange`, `onEnd`); home
+/// answers over its list (`HomeSearchResultsView`).
+///
+/// On a phone (`Form.phone`, `HomeSearchLayout`) it is a pill with its words
+/// centred that opens as Telegram's does: up into the header's row, its
+/// words to its leading edge, and a round ✕ grows beside it. The iPad's
+/// sidebar has UIKit's plain search field with Cancel beside it, and it
+/// stays where it is (`Form.sidebar`, `SidebarSearchLayout`).
 @MainActor
-final class BarSearch: NSObject, UISearchControllerDelegate, UISearchResultsUpdating, UISearchBarDelegate {
-    let controller = UISearchController(searchResultsController: nil)
-    var bar: UISearchBar { controller.searchBar }
-    private weak var host: UIViewController?
+final class HomeSearchField: UIView, UITextFieldDelegate {
+    enum Form { case phone, sidebar }
+
+    let field = HomeSearchTextField()
+    /// Closes search: the phone's ✕, or the sidebar's Cancel.
+    let close = UIButton(configuration: .glass())
+    let cancel = UIButton(configuration: .plain())
+    /// The open pill's glass, under `fill`, the resting one's: a card's own
+    /// colour, as the list's are.
+    private let glass = UIVisualEffectView(effect: nil)
+    private let fill = UIView()
+    private let glyph = UIImageView(image: .icon(.ionicons("search-outline"), size: HomeSearchLayout.Metrics.glyph).withRenderingMode(.alwaysTemplate))
+    private let label = UILabel()
+    /// The list's rows' own face, a size over the sidebar's.
+    private static let phoneFont = Fonts.ui(.regular, size: 17)
+    private let placeholder: String
+
     private(set) var isActive = false
-    var query: String { bar.text ?? "" }
+    var query: String { field.text ?? "" }
     var onBegin: (() -> Void)?
     var onChange: ((String) -> Void)?
-    var onEnd: (() -> Void)?
+    /// Whether it goes with a motion.
+    var onEnd: ((_ animated: Bool) -> Void)?
+    /// Whether search may open now.
+    var canBegin: () -> Bool = { true }
 
-    init(host: UIViewController, placeholder: String, fieldIdentifier: String) {
-        self.host = host
-        super.init()
-        controller.delegate = self
-        controller.searchResultsUpdater = self
-        controller.obscuresBackgroundDuringPresentation = false
-        controller.hidesNavigationBarDuringPresentation = false
-        controller.automaticallyShowsSearchResultsController = false
-        bar.delegate = self
-        bar.placeholder = placeholder
-        bar.searchTextField.accessibilityIdentifier = fieldIdentifier
+    var form: Form = .phone {
+        didSet { if form != oldValue { applyForm() } }
     }
 
-    func install() {
-        guard let host else { return }
-        host.definesPresentationContext = true
-        host.navigationItem.searchController = controller
-        host.navigationItem.preferredSearchBarPlacement = .integrated
-        host.navigationItem.searchBarPlacementAllowsToolbarIntegration = true
-    }
+    init(placeholder: String) {
+        self.placeholder = placeholder
+        super.init(frame: .zero)
+        glass.cornerConfiguration = .capsule()
+        glass.isUserInteractionEnabled = false
+        fill.backgroundColor = UIColor(Palette.groupedCard)
+        fill.cornerConfiguration = .capsule()
+        fill.isUserInteractionEnabled = false
+        glyph.tintColor = UIColor(Palette.textSecondary)
+        glyph.contentMode = .center
+        label.text = placeholder
+        label.font = Self.phoneFont
+        label.textColor = UIColor(Palette.textSecondary)
+        label.isAccessibilityElement = false
+        field.borderStyle = .none
+        field.returnKeyType = .search
+        field.clearButtonMode = .whileEditing
+        field.delegate = self
+        field.accessibilityIdentifier = "search-field"
+        field.accessibilityLabel = placeholder
+        field.accessibilityTraits.insert(.searchField)
+        field.addAction(UIAction { [weak self] _ in self?.changed() }, for: .editingChanged)
 
-    func begin() {
-        guard !isActive, let host, host.navigationController?.topViewController === host,
-              host.presentedViewController == nil else { return }
-        setActive(true)
-        controller.isActive = true
-        bar.becomeFirstResponder()
-    }
-
-    func end() {
-        guard isActive else { return }
-        controller.isActive = false
-        setActive(false)
-    }
-
-    private func setActive(_ active: Bool) {
-        guard active != isActive else { return }
-        isActive = active
-        if active { onBegin?() }
-        else {
-            bar.text = ""
-            onEnd?()
+        close.configuration?.image = .icon(.ionicons("close"), size: 24)
+        close.configuration?.cornerStyle = .capsule
+        close.configuration?.contentInsets = .zero
+        close.tintColor = UIColor(Palette.headerTint)
+        close.accessibilityLabel = Strings.close
+        close.accessibilityIdentifier = "search-cancel"
+        cancel.configuration?.title = Strings.Common.cancel
+        cancel.configuration?.contentInsets = .zero
+        cancel.configuration?.baseForegroundColor = UIColor(Palette.headerTint)
+        cancel.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+            var attributes = attributes
+            attributes.font = Fonts.ui(.medium, size: 16)
+            return attributes
         }
+        cancel.accessibilityIdentifier = "search-cancel"
+        for button in [close, cancel] {
+            button.addAction(UIAction { [weak self] _ in self?.end() }, for: .primaryActionTriggered)
+        }
+        for view in [glass, fill, field, glyph, label, close, cancel] { addSubview(view) }
+        applyForm()
     }
 
-    func willPresentSearchController(_ searchController: UISearchController) { setActive(true) }
-    func willDismissSearchController(_ searchController: UISearchController) { setActive(false) }
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-    func updateSearchResults(for searchController: UISearchController) {
+    private func applyForm() {
+        let phone = form == .phone
+        for view in [glass, fill, glyph, close] { view.isHidden = !phone }
+        label.isHidden = !phone || !query.isEmpty
+        cancel.isHidden = phone || !isActive
+        field.pads = phone
+        field.leftViewMode = phone ? .never : .always
+        field.placeholder = phone ? nil : placeholder
+        field.font = phone ? Self.phoneFont : Fonts.ui(.regular, size: 16)
+        field.backgroundColor = phone ? .clear : UIColor(Palette.groupedCard)
+        field.layer.cornerRadius = phone ? 0 : SidebarSearchLayout.Metrics.height / 2
+        field.layer.cornerCurve = .continuous
+        field.clipsToBounds = !phone
+    }
+
+    // MARK: The phone's
+
+    /// "Search", for the layout.
+    var placeholderSize: CGSize {
+        label.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: HomeSearchLayout.Metrics.height))
+    }
+
+    /// Everything where `layout` says, in the host's coordinates; the view
+    /// covers its whole host only to place it. Within an animation it all
+    /// goes there together.
+    func apply(_ layout: HomeSearchLayout, in bounds: CGRect) {
+        frame = bounds
+        alpha = layout.alpha
+        isUserInteractionEnabled = layout.alpha > 0.5
+        glass.frame = layout.field
+        fill.frame = layout.field
+        fill.alpha = layout.homeAlpha
+        glass.effect = isActive ? Self.openGlass : nil
+        field.frame = layout.field
+        field.layoutIfNeeded()
+        glyph.frame = layout.glyph.offsetBy(dx: layout.field.minX, dy: layout.field.minY)
+        label.frame = layout.placeholder.offsetBy(dx: layout.field.minX, dy: layout.field.minY)
+        // Full size and scaled, so its glyph grows with it.
+        close.bounds = CGRect(x: 0, y: 0, width: HomeSearchLayout.Metrics.height, height: HomeSearchLayout.Metrics.height)
+        close.center = CGPoint(x: layout.close.midX, y: layout.close.midY)
+        let scale = max(0.01, layout.closeScale)
+        close.transform = CGAffineTransform(scaleX: scale, y: scale)
+        close.alpha = layout.closeScale
+    }
+
+    private static let openGlass = UIGlassEffect(style: .regular)
+
+    // MARK: The sidebar's
+
+    /// Cancel's width while search is open, nil while it is closed.
+    var cancelWidth: CGFloat? {
+        isActive ? cancel.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: SidebarSearchLayout.Metrics.height)).width : nil
+    }
+
+    func apply(_ layout: SidebarSearchLayout, in bounds: CGRect) {
+        frame = bounds
+        field.setLayoutFrame(layout.field)
+        cancel.setLayoutFrame(layout.cancel ?? .zero)
+        alpha = layout.alpha
+        isUserInteractionEnabled = layout.alpha > 0.5
+    }
+
+    // MARK: Opening and closing
+
+    /// Opens it as a tap on it does.
+    func begin() {
+        guard !isActive, !isHidden, canBegin() else { return }
+        if !field.becomeFirstResponder() { opened() }
+    }
+
+    func textFieldShouldBeginEditing(_ textField: UITextField) -> Bool { isActive || canBegin() }
+
+    func textFieldDidBeginEditing(_ textField: UITextField) { opened() }
+
+    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+        textField.resignFirstResponder()
+        return false
+    }
+
+    private func opened() {
+        guard !isActive else { return }
+        isActive = true
+        cancel.isHidden = form == .phone
+        onBegin?()
+    }
+
+    private func changed() {
+        label.isHidden = form != .phone || !query.isEmpty
         guard isActive else { return }
         onChange?(query)
     }
 
-    func searchBarSearchButtonClicked(_ searchBar: UISearchBar) { searchBar.resignFirstResponder() }
+    /// Search closes: the query goes at once and home comes back.
+    func end(animated: Bool = true) {
+        guard isActive else { return }
+        isActive = false
+        field.text = ""
+        label.isHidden = form != .phone
+        cancel.isHidden = true
+        field.resignFirstResponder()
+        onEnd?(animated)
+    }
+
+    override func accessibilityPerformEscape() -> Bool {
+        guard isActive else { return false }
+        end()
+        return true
+    }
+
+    /// Only its controls take touches; the rest are the list's.
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        field.frame.contains(point) || [close, cancel].contains { !$0.isHidden && $0.alpha > 0.01 && $0.frame.contains(point) }
+    }
+}
+
+/// UIKit's search field, whose text the phone's pill holds clear of the
+/// magnifier it draws itself (`HomeSearchLayout.Metrics.textLeading`).
+final class HomeSearchTextField: UISearchTextField {
+    var pads = false {
+        didSet { if pads != oldValue { setNeedsLayout() } }
+    }
+
+    override func textRect(forBounds bounds: CGRect) -> CGRect { pads ? padded(bounds, trailing: HomeSearchLayout.Metrics.textTrailing) : super.textRect(forBounds: bounds) }
+
+    override func editingRect(forBounds bounds: CGRect) -> CGRect {
+        // Clear of ⓧ, which is there while there is text.
+        pads ? padded(bounds, trailing: HomeSearchLayout.Metrics.height) : super.editingRect(forBounds: bounds)
+    }
+
+    private func padded(_ bounds: CGRect, trailing: CGFloat) -> CGRect {
+        let leading = HomeSearchLayout.Metrics.textLeading
+        let rightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
+        return bounds.inset(by: UIEdgeInsets(top: 0, left: rightToLeft ? trailing : leading, bottom: 0, right: rightToLeft ? leading : trailing))
+    }
+}
+
+/// How search opens and closes: one spring for the pill, the header, the
+/// list and the results, each turned round from where it stands. The iPad's
+/// sidebar, where nothing travels, and Reduce Motion have a plain fade.
+@MainActor
+enum HomeSearchMotion {
+    static let duration: TimeInterval = 0.35
+    static let fade: TimeInterval = 0.2
+
+    static func animate(_ animated: Bool = true, travels: Bool, _ changes: @escaping () -> Void, completion: @escaping () -> Void = {}) {
+        guard animated else {
+            UIView.performWithoutAnimation(changes)
+            return completion()
+        }
+        let options: UIView.AnimationOptions = [.beginFromCurrentState, .allowUserInteraction]
+        if travels {
+            UIView.animate(springDuration: duration, bounce: 0, options: options, animations: changes) { _ in completion() }
+        } else {
+            UIView.animate(withDuration: fade, delay: 0, options: options.union(.curveEaseOut), animations: changes) { _ in completion() }
+        }
+    }
+}
+
+/// The navigation bar while home's search opens over it (Steve: the one
+/// place the standard header may go). It is never hidden, which would take
+/// its room and swipe back with it: it goes up and fades with the pill, and
+/// once it is away home's items are taken out of it, so all there is to see
+/// is nothing. A screen opened from search therefore finds a whole bar to
+/// put its own back and title in, and coming back an empty one.
+@MainActor
+final class HomeSearchHeader {
+    private unowned let host: AgentHomeViewController
+    /// Home's items are out of the bar.
+    private(set) var isAway = false
+
+    init(host: AgentHomeViewController) { self.host = host }
+
+    private var bar: UINavigationBar? { host.navigationController?.navigationBar }
+    private var isOnTop: Bool { host.navigationController?.topViewController === host }
+
+    /// Where the header's buttons start, in `view`, wherever the bar has
+    /// gone (its centre and bounds are its own, not its transform's).
+    func top(in view: UIView) -> CGFloat? {
+        guard let bar, let superview = bar.superview, view.window != nil else { return kept }
+        let top = view.convert(CGPoint(x: 0, y: bar.center.y - bar.bounds.height / 2), from: superview).y
+        kept = top
+        return top
+    }
+    private var kept: CGFloat?
+
+    /// It is open, and the bar out of sight: its items go.
+    func didLeave() {
+        guard !isAway else { return }
+        isAway = true
+        host.updateBar()
+    }
+
+    /// Search closes: the items are back, still out of sight, to come down.
+    func willReturn() {
+        guard isAway else { return }
+        isAway = false
+        host.updateBar()
+        bar?.layoutIfNeeded()
+    }
+
+    /// The bar as search has it, while home is the screen.
+    func place(lift: CGFloat, alpha: CGFloat) {
+        guard isOnTop, host.isStanding, let bar else { return }
+        bar.transform = CGAffineTransform(translationX: 0, y: lift)
+        bar.alpha = alpha
+    }
+
+    /// Home is the screen again; with search still open, its bar is out of
+    /// the field's way.
+    func homeStands() {
+        guard host.isSearching else { return }
+        didLeave()
+        bar?.alpha = 0
+    }
+
+    /// Home goes: the bar is the next screen's, whole.
+    func homeLeaves() {
+        if host.isSearching { didLeave() }
+        guard let bar else { return }
+        for key in ["transform", "opacity"] { bar.layer.removeAnimation(forKey: key) }
+        bar.transform = .identity
+        bar.alpha = 1
+    }
 }
 
 @MainActor
@@ -83,10 +327,10 @@ enum HomeToolbar {
         navigation.setToolbarHidden(hidden(next, in: navigation), animated: animated)
     }
 
-    /// None to show, or the drawer out: its floating bar would take the
+    /// None to show, home's search open over its foot, or the drawer out: its floating bar would take the
     /// touches meant for the drawer under it.
     private static func hidden(_ host: UIViewController, in navigation: UINavigationController) -> Bool {
-        host.toolbarItems?.isEmpty != false || PhoneDrawer.of(navigation)?.isOut == true
+        host.toolbarItems?.isEmpty != false || (host as? AgentHomeViewController)?.isSearching == true || PhoneDrawer.of(navigation)?.isOut == true
     }
 }
 #endif

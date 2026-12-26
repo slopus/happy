@@ -89,8 +89,10 @@ public final class AnnouncementCardView: UIView {
         }
     }
 
-    /// Fills the screen's view; the card is placed in it.
-    public func place(in bounds: CGRect, safeArea: UIEdgeInsets) {
+    /// Fills the screen's view; the card is placed in it. `opacity` is the
+    /// screen's own, where its card scrolls away under a bar.
+    public func place(in bounds: CGRect, safeArea: UIEdgeInsets, opacity: CGFloat = 1) {
+        for view in [card, close] { view.alpha = opacity }
         frame = bounds
         let layout = AnnouncementCardLayout(size: bounds.size, safeArea: LayoutInsets(safeArea), hasIcon: icon != nil, title: title.measurable, body: body.measurable)
         card.setLayoutFrame(layout.frame)
@@ -102,7 +104,7 @@ public final class AnnouncementCardView: UIView {
     }
 
     public override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        isShowing && (card.frame.contains(point) || close.frame.contains(point))
+        isShowing && card.alpha > 0.5 && (card.frame.contains(point) || close.frame.contains(point))
     }
 
     public override func accessibilityPerformEscape() -> Bool {

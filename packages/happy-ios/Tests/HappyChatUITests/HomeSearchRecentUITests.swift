@@ -1,8 +1,9 @@
 import XCTest
 
 /// Search on the grouped home (`-screen groupedHome`): focused with nothing
-/// typed it shows the conversations last active; the header stays all the
-/// while; and closing it, by its button or a pull, brings home back as it was.
+/// typed it shows the conversations last active under the header's row,
+/// which it has taken; and closing it, by its button or a pull, brings the
+/// header and home back as they were.
 @MainActor
 final class HomeSearchRecentUITests: XCTestCase {
     override func setUp() {
@@ -11,7 +12,7 @@ final class HomeSearchRecentUITests: XCTestCase {
         _ = skipsQuiescence
     }
 
-    func testEmptySearchShowsRecentAndTheHeaderStays() {
+    func testEmptySearchShowsRecentAndTheHeaderComesBack() {
         let app = XCUIApplication()
         app.launchArguments = ["-screen", "groupedHome"]
         app.launch()
@@ -21,6 +22,9 @@ final class HomeSearchRecentUITests: XCTestCase {
         let switcher = app.buttons["account-switcher"]
         XCTAssertTrue(switcher.waitForExistence(timeout: 10))
         let header = switcher.frame
+        let rest = field.frame
+        XCTAssertGreaterThan(rest.minY, header.maxY, "search isn't under the header")
+        XCTAssertLessThan(rest.maxY, app.descendants(matching: .any)["row:space:Happy"].firstMatch.frame.minY, "search isn't above the list")
 
         field.tap()
         let results = app.scrollViews["search-results-list"]
@@ -36,12 +40,18 @@ final class HomeSearchRecentUITests: XCTestCase {
             return element.frame
         }
         XCTAssertEqual(frames.map(\.minY), frames.map(\.minY).sorted(), "the recent aren't newest first")
-        // The first card stands the grouped list's 8 under the bar.
-        let bar = app.navigationBars.firstMatch.frame
-        XCTAssertEqual(frames[0].minY - bar.maxY, 8, accuracy: 1, "the results start \(frames[0].minY - bar.maxY) under the bar")
+        // The field is the header's row, ✕ beside it, and the first card
+        // stands under them: the row's 10 to the bar's foot, and the
+        // grouped list's 8.
+        let close = app.buttons["search-cancel"]
+        XCTAssertTrue(close.waitForExistence(timeout: 3))
+        sleep(1)
+        XCTAssertEqual(field.frame.midY, header.midY, accuracy: 1, "the field isn't in the header's row")
+        XCTAssertEqual(close.frame.midY, header.midY, accuracy: 1)
+        XCTAssertGreaterThanOrEqual(close.frame.minX, field.frame.maxX, "✕ is over the field")
+        XCTAssertEqual(frames[0].minY - field.frame.maxY, 18, accuracy: 2, "the results start \(frames[0].minY - field.frame.maxY) under the field")
         XCTAssertFalse(row("session", "Write the regression test").exists, "a subtask stands alone among the recent")
-        XCTAssertTrue(switcher.isHittable, "the header went with search")
-        XCTAssertEqual(switcher.frame, header, "the header moved")
+        XCTAssertFalse(switcher.exists && switcher.isHittable, "the header is still there under search")
         capture("search-recent")
 
         field.typeText("release")
@@ -49,10 +59,12 @@ final class HomeSearchRecentUITests: XCTestCase {
         XCTAssertFalse(row("space", "Fix login crash").exists, "the empty-query recents are still up")
         capture("search-typed")
 
-        app.buttons["close"].tap()
+        app.buttons["search-cancel"].tap()
         XCTAssertTrue(results.waitForNonExistence(timeout: 5), "closing left the results")
-        XCTAssertTrue(switcher.isHittable)
+        XCTAssertTrue(switcher.waitForExistence(timeout: 3) && switcher.isHittable)
+        sleep(1)
         XCTAssertEqual(switcher.frame, header)
+        XCTAssertEqual(field.frame, rest)
         capture("search-closed")
 
         // Again, closed by a pull from the top this time.
@@ -62,7 +74,10 @@ final class HomeSearchRecentUITests: XCTestCase {
         let start = results.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
         start.press(forDuration: 0.05, thenDragTo: results.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)), withVelocity: .slow, thenHoldForDuration: 0.1)
         XCTAssertTrue(results.waitForNonExistence(timeout: 5), "a full pull didn't close search")
+        XCTAssertTrue(switcher.waitForExistence(timeout: 3))
+        sleep(1)
         XCTAssertEqual(switcher.frame, header)
+        XCTAssertEqual(field.frame, rest)
         capture("search-pulled-closed")
     }
 

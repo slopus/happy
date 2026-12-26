@@ -288,8 +288,8 @@ private final class RealVaultScript {
                 bar.begin()
                 await sleep(1.5)
             }
-            bar.bar.searchTextField.text = ""
-            bar.bar.searchTextField.insertText(query)
+            bar.field.text = ""
+            bar.field.insertText(query)
         }
         await type("plan")
         // Well inside the 120 ms pause before the computer is asked.
@@ -297,7 +297,7 @@ private final class RealVaultScript {
         snap("00a-search-local")
         check("home search shows what the phone holds before the computer is asked",
               rows().contains { $0.label.lowercased().contains("plan") } && !remote(), labels())
-        check("the field shows what was typed", bar.bar.searchTextField.text == "plan", bar.bar.searchTextField.text ?? "nil")
+        check("the field shows what was typed", bar.field.text == "plan", bar.field.text ?? "nil")
         check("a conversation the phone holds draws as a result, a chat bubble before it",
               rows().contains { $0.id.hasPrefix("found:agent:") && $0.kind == .result && $0.mark == .glyph("chatbubbles-outline") }, labels())
         check("and the computer's, fused in, with the words a file matched under its name",
@@ -350,8 +350,8 @@ private final class RealVaultScript {
                 bar.begin()
                 await sleep(1.5)
             }
-            bar.bar.searchTextField.text = ""
-            bar.bar.searchTextField.insertText(query)
+            bar.field.text = ""
+            bar.field.insertText(query)
             check("\(query): the computer's results come in", await until(15) { remote() })
             await sleep(0.5)
             for row in rows() { note("\(query) ROW \(row.kind == .section ? "## " : "")\(row.label)\(row.detail.map { " — \($0)" } ?? "")  [\(row.id)]") }
@@ -360,8 +360,8 @@ private final class RealVaultScript {
         }
         for kind in ["vault_file", "message", "calendar_event"] {
             guard let query = queries.first else { break }
-            bar.bar.searchTextField.text = ""
-            bar.bar.searchTextField.insertText(kind == "vault_file" ? query : queries.last ?? query)
+            bar.field.text = ""
+            bar.field.insertText(kind == "vault_file" ? query : queries.last ?? query)
             guard await until(15, { rows().contains { $0.id.hasPrefix("found:\(kind):") } }), let row = rows().first(where: { $0.id.hasPrefix("found:\(kind):") }) else {
                 note("no \(kind) found")
                 continue
@@ -396,8 +396,8 @@ private final class RealVaultScript {
                 bar.begin()
                 await sleep(1.5)
             }
-            bar.bar.searchTextField.text = ""
-            bar.bar.searchTextField.insertText(open.query)
+            bar.field.text = ""
+            bar.field.insertText(open.query)
             guard await until(15, { results().contains { $0.label == open.title } }), let row = results().first(where: { $0.label == open.title }) else {
                 check("\(open.query): finds \(open.title)", false, results().map(\.label).joined(separator: " | "))
                 continue

@@ -8,7 +8,7 @@ final class HomeBottomActionsUITests: XCTestCase {
         _ = skipsQuiescence
     }
 
-    func testBottomSearchUsesTheKeyboardAndComposeReturnsHome() throws {
+    func testSearchOpensInTheHeaderAndComposeReturnsHome() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-fullHomeScroll", "-homeActionsOnly"]
         app.launch()
@@ -18,7 +18,7 @@ final class HomeBottomActionsUITests: XCTestCase {
         let compose = app.buttons["compose"]
         XCTAssertTrue(compose.exists)
         let window = app.windows.firstMatch
-        XCTAssertGreaterThan(field.frame.minY, window.frame.midY)
+        XCTAssertLessThan(field.frame.maxY, window.frame.midY)
         XCTAssertGreaterThan(compose.frame.minY, window.frame.midY)
         capture("home-bottom-actions")
 
@@ -26,13 +26,13 @@ final class HomeBottomActionsUITests: XCTestCase {
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
         field.typeText("Conversation 12")
-        XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY + 1)
-        XCTAssertGreaterThan(field.frame.minY, window.frame.midY)
-        XCTAssertTrue(app.buttons["account-switcher"].isHittable, "the header stays while search is open")
+        XCTAssertLessThanOrEqual(field.frame.maxY, app.navigationBars.firstMatch.frame.maxY, "the field isn't in the header's row")
+        XCTAssertFalse(app.buttons["account-switcher"].exists, "the header is still there under search")
+        XCTAssertFalse(compose.exists, "compose is left over the results")
         print("HOME_BOTTOM_ACTIONS search=\(field.frame) keyboard=\(keyboard.frame)")
-        capture("home-bottom-search-keyboard")
+        capture("home-search-keyboard")
 
-        let close = app.buttons["close"]
+        let close = app.buttons["search-cancel"]
         XCTAssertTrue(close.waitForExistence(timeout: 3))
         close.tap()
         XCTAssertTrue(compose.waitForExistence(timeout: 5))
@@ -45,7 +45,7 @@ final class HomeBottomActionsUITests: XCTestCase {
         capture("home-bottom-actions-restored")
     }
 
-    func testLastRowClearsSearchAndTheAccountMenuUsesOneLine() {
+    func testLastRowClearsComposeAndTheAccountMenuUsesOneLine() {
         let app = XCUIApplication()
         app.launchArguments = ["-fullHomeScroll", "-homeActionsOnly"]
         app.launch()
@@ -67,13 +67,14 @@ final class HomeBottomActionsUITests: XCTestCase {
         capture("home-account-menu")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.45)).tap()
 
+        let compose = app.buttons["compose"]
         let last = app.buttons["Conversation 119"]
         for _ in 0..<24 {
-            if last.exists, last.frame.maxY <= field.frame.minY - 8 { break }
+            if last.exists, last.frame.maxY <= compose.frame.minY - 4 { break }
             app.swipeUp(velocity: .fast)
         }
         XCTAssertTrue(last.exists)
-        XCTAssertLessThanOrEqual(last.frame.maxY, field.frame.minY - 8, "the entire last row must clear the floating search bar")
+        XCTAssertLessThanOrEqual(last.frame.maxY, compose.frame.minY - 4, "the entire last row must clear the floating buttons")
         capture("home-last-row-clearance")
     }
 
@@ -91,7 +92,7 @@ final class HomeBottomActionsUITests: XCTestCase {
         let layer = app.scrollViews["search-results-list"]
         XCTAssertTrue(layer.waitForExistence(timeout: 5))
         XCTAssertFalse(first.isHittable, "empty search must cover the home list")
-        XCTAssertTrue(app.buttons["account-switcher"].isHittable, "the header stays while search is open")
+        XCTAssertFalse(app.buttons["account-switcher"].exists && app.buttons["account-switcher"].isHittable, "the header is still there under search")
         capture("home-search-empty-overlay")
 
         let start = layer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))

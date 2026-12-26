@@ -141,9 +141,13 @@ final class HomeAnnouncementSlot {
         card.superview?.bringSubviewToFront(card)
     }
 
-    func place(in view: UIView) {
+    /// Under the bar, or at the head of a list that scrolls under it
+    /// (`HomeSearchLayout.head`), faded as far as `opacity` says.
+    func place(in view: UIView, top: CGFloat? = nil, opacity: CGFloat = 1) {
         if view.subviews.last !== card { view.bringSubviewToFront(card) }
-        card.place(in: view.bounds, safeArea: view.safeAreaInsets)
+        var safeArea = view.safeAreaInsets
+        if let top { safeArea.top = top }
+        card.place(in: view.bounds, safeArea: safeArea, opacity: opacity)
     }
 }
 #endif

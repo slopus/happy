@@ -8,14 +8,16 @@ import UIKit
 /// (`SidebarRows`) draws it, under the navigation bar. Nothing is
 /// typed here: compose in the bar (`compose()`) opens new work, an empty
 /// conversation whose first message makes it. Desktop's Search and Create
-/// rows aren't drawn: search and compose are the bar's.
+/// rows aren't drawn: search is a field of the host's at the head of the
+/// list (`HomeSearchField`), compose the bar's.
 ///
-/// Search is the bar's field (the host drives `beginSearch`, `search(_:)`
+/// Search is that field (the host drives `beginSearch`, `search(_:)`
 /// and `endSearch`); what answers shows in its own component over home
 /// (`HomeSearchResultsView`): the rows that answer, then the quick actions
 /// and the settings that do, as desktop's ⌘K palette lists them. Home's
-/// list is never touched by it: its rows, scroll and insets stay as they
-/// were through opening, typing and closing.
+/// rows, scroll and insets stay as they were through opening, typing and
+/// closing: the list only fades from under the results, on a phone going up
+/// with the field (`listLift`).
 final class HomeViewController: UIViewController {
     private let context: AppContext
     /// The computer this screen always shows; nil to follow the choice.
@@ -40,10 +42,12 @@ final class HomeViewController: UIViewController {
     private var networkProblem: LinkState?
     /// A new task on its way to the screen: a second tap meanwhile opens nothing more.
     private var opening = false
-    /// Search, in the bar, while it is open.
+    /// Search, while it is open.
     private var search: Search?
     /// What search finds, over home.
     let resultsView = HomeSearchResultsView()
+    /// The results hold what an empty search shows (`readyResults`).
+    private var resultsReady = false
     /// The keyboard's top in this screen; nil while it has never shown.
     private var keyboardTop: CGFloat?
 
@@ -86,14 +90,14 @@ final class HomeViewController: UIViewController {
     }
 
     /// Search ended here (a quick action took the screen): the bar's
-    /// search field closes too.
-    var onSearchEnded: (() -> Void)?
+    /// search field closes too, with a motion or not.
+    var onSearchEnded: ((_ animated: Bool) -> Void)?
 
     /// Every snapshot shown, for the screen around this one.
     var onSnapshot: ((Snapshot) -> Void)?
 
     /// Home's list moved, however it moved, for the screen around this
-    /// one: the iPad sidebar's search field rides on it.
+    /// one, or came or went: the search field rides on it.
     var onListScroll: (() -> Void)?
     /// Home's rows changed (`HomeSnapshot.rows`): the phone's drawer lists
     /// its places from them.
@@ -159,6 +163,11 @@ final class HomeViewController: UIViewController {
     /// The bar home lays its content under.
     var contentInsets = HomeContentInsets(safeArea: .zero, dock: 0) {
         didSet { if contentInsets != oldValue { view.setNeedsLayout() } }
+    }
+    /// How far up the list has gone as search opened (0 or less): the host
+    /// moves it within its own animation.
+    var listLift: CGFloat = 0 {
+        didSet { if listLift != oldValue { view.setNeedsLayout() } }
     }
     var searchContentInsets: HomeContentInsets? {
         didSet { if searchContentInsets != oldValue { view.setNeedsLayout() } }
@@ -242,14 +251,9 @@ final class HomeViewController: UIViewController {
     /// No ground as the iPad's sidebar: the system's sidebar shows there.
     private func applyGround() {
         view.backgroundColor = traitCollection.isSidebarColumn ? .clear : UIColor(Palette.groupedGround)
-        // What search finds is on the sidebar's glass too; home's list
-        // fades from under it instead (`listShowsUnderResults`).
+        // What search finds is on the sidebar's glass too.
         resultsView.backgroundColor = traitCollection.isSidebarColumn ? .clear : UIColor(Palette.groupedGround)
     }
-
-    /// What search finds covers home's list on its own ground; on the
-    /// sidebar's glass, where it has none, the list fades out under it.
-    private var listShowsUnderResults: Bool { !traitCollection.isSidebarColumn }
 
     /// The computer shown: the fixed one, the last chosen, or the first paired.
     private func agentConnectionID() -> String? {
@@ -267,6 +271,8 @@ final class HomeViewController: UIViewController {
         // Another computer's sidebar: what was searched was the last one's.
         endSearch(animated: false)
         servesSearch = nil
+        resultsReady = false
+        resultsView.clear()
         people = [:]
         peopleAsked = []
         connectionWatch?.cancel(); connectionWatch = nil
@@ -353,6 +359,7 @@ final class HomeViewController: UIViewController {
         if search != nil { showResults() }
         warmUp()
         applyChrome()
+        if !resultsReady { readyResults() }
     }
 
     private func applyChrome() {
@@ -360,7 +367,10 @@ final class HomeViewController: UIViewController {
         empty.isHidden = hasAgentConnection && snapshot.availability != .unsupported
         empty.message = !hasAgentConnection ? Strings.noAgentConnection : Strings.unsupported
         empty.showsPair = !hasAgentConnection
-        sidebar.isHidden = !empty.isHidden
+        if sidebar.isHidden == empty.isHidden {
+            sidebar.isHidden = !empty.isHidden
+            onListScroll?()
+        }
         // Only what the link can't fix on its own (a refusal, a pairing to
         // redo): a link on its way back says so in the title alone.
         let notice = snapshot.error.map { $0.isEmpty ? Strings.refused : $0 }
@@ -412,7 +422,7 @@ final class HomeViewController: UIViewController {
 
     // MARK: Search
 
-    /// What is typed in the bar's search field.
+    /// What is typed in the search field.
     func search(_ query: String) {
         guard search != nil, search?.query != query else { return }
         search?.query = query
@@ -490,23 +500,25 @@ final class HomeViewController: UIViewController {
         surfaceCatalog = nil
     }
 
-    /// The bar's field opened. Home stays exactly as it is, and so does the
-    /// header; the results fade in over home, the conversations last active
+    /// Search can open: a computer's list is up.
+    var canSearch: Bool { session != nil && !sidebar.isHidden }
+
+    /// The field opened. Home keeps its rows and its scroll; the results
+    /// fade in over it as its list fades out, the conversations last active
     /// until something is typed.
     func beginSearch() {
-        guard session != nil, search == nil, !sidebar.isHidden else { return }
+        guard canSearch, search == nil else { return }
         if servesSearch == false { servesSearch = nil }
         search = Search()
-        resultsView.clear()
         watchCatalogs()
         readSpaces()
         showResults()
         // The status bar takes the results to their top, never home under them.
         sidebar.list.scrollsToTop = false
         resultsView.isHidden = false
-        UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
+        HomeSearchMotion.animate(travels: searchTravels) {
             self.resultsView.alpha = 1
-            if !self.listShowsUnderResults { self.sidebar.alpha = 0 }
+            self.sidebar.alpha = 0
         }
     }
 
@@ -518,26 +530,32 @@ final class HomeViewController: UIViewController {
         stopCatalogs()
         spacesReading?.cancel()
         spacesReading = nil
-        let gone = { [weak self] in
+        HomeSearchMotion.animate(animated, travels: searchTravels) {
+            self.resultsView.alpha = 0
+            self.sidebar.alpha = 1
+        } completion: { [weak self] in
             // Search opened again while it faded: it stays.
             guard let self, search == nil else { return }
             resultsView.clear()
             resultsView.isHidden = true
             sidebar.list.scrollsToTop = true
+            readyResults()
         }
-        if animated {
-            UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
-                self.resultsView.alpha = 0
-                self.sidebar.alpha = 1
-            } completion: { _ in gone() }
-        } else {
-            resultsView.alpha = 0
-            sidebar.alpha = 1
-            gone()
-        }
-        onSearchEnded?()
+        onSearchEnded?(animated)
     }
 
+    /// What an empty search shows, laid out before it opens: rows are
+    /// measured off the main thread, and would come in after the results
+    /// have faded in over an empty screen. Opening brings it up to date.
+    private func readyResults() {
+        guard canSearch, search == nil else { return }
+        let recent = HappyCore.Search.recent(snapshot.allRows)
+        resultsReady = !recent.isEmpty
+        resultsView.show(recent, query: "")
+    }
+
+    /// In step with the field's own way up and down; the sidebar's stays put.
+    private var searchTravels: Bool { !traitCollection.isSidebarColumn && !UIAccessibility.isReduceMotionEnabled }
 
     /// What answers the query, in the results over home: what was found,
     /// the quick actions and the settings that answer it, each section where
@@ -828,7 +846,7 @@ final class HomeViewController: UIViewController {
         guard search != nil, view.window != nil else { return }
         // A keyboard of a screen over home's moves it only once it's back.
         let top = parent ?? self
-        guard navigationController?.topViewController === top && (top.presentedViewController == nil || top.presentedViewController is UISearchController) else {
+        guard navigationController?.topViewController === top, top.presentedViewController == nil else {
             view.setNeedsLayout()
             return
         }
@@ -849,10 +867,10 @@ final class HomeViewController: UIViewController {
         // phone is as wide as it ever was.
         let layout = HomeLayout(size: bounds.size, contentTop: contentInsets.contentTop, chromeTop: contentInsets.chromeTop, listBottom: contentInsets.listBottom, maxWidth: ContentWidth.maxWidth, sides: LayoutInsets(view.safeAreaInsets))
         resultsView.frame = layout.content
-        // The results start right at the bar's foot, with no gap of home's.
+        // The results start right at the header's foot, with no gap of home's.
         let searchInsets = searchContentInsets ?? contentInsets
         resultsView.insets = UIEdgeInsets(top: searchInsets.chromeTop, left: 0, bottom: searchInsets.listBottom, right: 0)
-        sidebar.frame = layout.content
+        sidebar.frame = layout.content.offsetBy(dx: 0, dy: listLift)
         session?.warm.layOut(width: layout.column.width, environment: traitCollection.textEnvironment)
         let insets = UIEdgeInsets(layout.listInsets)
         let indicator = UIEdgeInsets(layout.indicatorInsets)

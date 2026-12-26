@@ -1,0 +1,139 @@
+import XCTest
+
+/// Search's way up into the header and back (`-screen groupedHome`), with a
+/// finger: opened, typed in, closed, turned round half way each way, from a
+/// list read down, and with a result opened and left again. A driver films
+/// it (`simctl io recordVideo`); `HAPPY_SEARCH_DARK` has it in the dark.
+@MainActor
+final class HomeSearchOpeningUITests: XCTestCase {
+    private var app: XCUIApplication!
+    private var field: XCUIElement { app.searchFields["search-field"] }
+    private var close: XCUIElement { app.buttons["search-cancel"] }
+    private var switcher: XCUIElement { app.buttons["account-switcher"].firstMatch }
+    private var results: XCUIElement { app.scrollViews["search-results-list"] }
+
+    override func setUp() {
+        super.setUp()
+        continueAfterFailure = false
+        _ = skipsQuiescence
+        XCUIDevice.shared.orientation = .portrait
+        app = XCUIApplication()
+        app.launchArguments = ["-screen", "groupedHome"] + (ProcessInfo.processInfo.environment["HAPPY_SEARCH_DARK"] == "1" ? ["-dark"] : [])
+        app.launch()
+        XCTAssertTrue(field.waitForExistence(timeout: 20))
+        XCTAssertTrue(switcher.waitForExistence(timeout: 10))
+        // The keyboard is slow the first time it comes: not on film.
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        if app.buttons["Continue"].waitForExistence(timeout: 1) { app.buttons["Continue"].tap() }
+        sleep(1)
+        close.tap()
+        sleep(2)
+    }
+
+    override func tearDown() {
+        app.terminate()
+        super.tearDown()
+    }
+
+    private func assertHome(field rest: CGRect, header: CGRect, line: UInt = #line) {
+        XCTAssertTrue(switcher.waitForExistence(timeout: 5) && switcher.isHittable, "no header", line: line)
+        XCTAssertEqual(switcher.frame, header, line: line)
+        XCTAssertEqual(field.frame, rest, line: line)
+        XCTAssertFalse(results.exists, line: line)
+        XCTAssertTrue(app.buttons["compose"].isHittable, "no compose", line: line)
+        XCTAssertFalse(app.keyboards.firstMatch.exists, line: line)
+    }
+
+    private func assertOpen(header: CGRect, line: UInt = #line) {
+        XCTAssertTrue(results.exists, line: line)
+        XCTAssertEqual(field.frame.midY, header.midY, accuracy: 1, line: line)
+        XCTAssertEqual(close.frame.midY, header.midY, accuracy: 1, line: line)
+        XCTAssertFalse(switcher.exists && switcher.isHittable, line: line)
+    }
+
+    func testOpensTypesClosesAndTurnsRoundHalfWay() {
+        let rest = field.frame, header = switcher.frame
+        field.tap()
+        sleep(2)
+        assertOpen(header: header)
+        app.typeText("rel")
+        sleep(1)
+        XCTAssertEqual(field.value as? String, "rel")
+        close.tap()
+        sleep(2)
+        assertHome(field: rest, header: header)
+
+        // Turned round on its way up, then on its way down.
+        let pill = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: rest.minX + 60, dy: rest.midY))
+        let cross = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: rest.maxX - 20, dy: header.midY + 8))
+        pill.tap()
+        cross.tap()
+        sleep(2)
+        assertHome(field: rest, header: header)
+        pill.tap()
+        sleep(1)
+        cross.tap()
+        pill.tap()
+        sleep(2)
+        assertOpen(header: header)
+        close.tap()
+        sleep(2)
+        assertHome(field: rest, header: header)
+    }
+
+    /// Half under the bar, it goes up from there and back there.
+    func testFromAListReadDown() {
+        let header = switcher.frame
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(
+            forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).withOffset(CGVector(dx: 0, dy: -26)),
+            withVelocity: .slow, thenHoldForDuration: 0.5)
+        sleep(1)
+        let rest = field.frame
+        let row = app.descendants(matching: .any)["row:space:Happy"].firstMatch.frame
+        XCTAssertLessThan(rest.midY, header.maxY + 32, "the list wasn't read down")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: rest.midX, dy: rest.maxY - 6)).tap()
+        sleep(2)
+        assertOpen(header: header)
+        close.tap()
+        sleep(2)
+        assertHome(field: rest, header: header)
+        XCTAssertEqual(app.descendants(matching: .any)["row:space:Happy"].firstMatch.frame, row, "the list lost its place")
+    }
+
+    /// The screen a result opens has its header, whole; back, by its button
+    /// or a swipe, finds search as it was, and closing it home's header.
+    func testAResultOpensAndSearchIsThereOnComingBack() {
+        let rest = field.frame, header = switcher.frame
+        field.tap()
+        app.typeText("release")
+        let found = results.descendants(matching: .any)["row:result:Release Bot"]
+        for swipes in [false, true] {
+            XCTAssertTrue(found.waitForExistence(timeout: 5))
+            sleep(1)
+            found.tap()
+            XCTAssertTrue(app.textViews["composer"].waitForExistence(timeout: 10))
+            sleep(1)
+            let back = app.navigationBars.buttons.firstMatch
+            XCTAssertTrue(back.isHittable, "no way back in the header")
+            XCTAssertTrue(app.descendants(matching: .any)["chat-title"].isHittable, "no title in the header")
+            if swipes {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).press(
+                    forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0)
+            } else {
+                back.tap()
+            }
+            XCTAssertTrue(found.waitForExistence(timeout: 5))
+            sleep(1)
+            assertOpen(header: header)
+            XCTAssertEqual(field.value as? String, "release")
+        }
+        close.tap()
+        sleep(2)
+        assertHome(field: rest, header: header)
+        // The drawer still opens by a swipe.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).press(
+            forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0)
+        XCTAssertTrue(app.descendants(matching: .any)["drawer-list"].waitForExistence(timeout: 5), "the drawer didn't open")
+    }
+}

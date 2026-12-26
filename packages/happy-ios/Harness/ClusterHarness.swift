@@ -1633,8 +1633,7 @@ final class ClusterHarness {
                 try? await Task.sleep(for: .seconds(2))
                 home.search.begin()
                 try? await Task.sleep(for: .seconds(1))
-                home.search.bar.searchTextField.text = ""
-                home.search.bar.searchTextField.insertText(query)
+                home.search.field.insertText(query)
             }
             // `-serverprojects -moveproject <id>`: that project up one in the Projects section, as its Move up does.
             if let id = value("-moveproject", in: arguments) {
