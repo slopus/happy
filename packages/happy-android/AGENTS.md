@@ -5412,6 +5412,16 @@ way.
     and mark white at 75%, drawn through `OnFillColors`); everyone else's
     are white, #2C2C2E in the dark (`peerBubblePalette`). A deleted message
     is one line.
+  - *Reactions*: the last thing in the bubble, for everyone from its leading
+    content edge (`BubbleReactions`, `BubbleReactionSpec`): 26 high pills, no
+    outline, 4 apart, 6 under the words, 11 over the foot, wrapped at the
+    bubble's widest; the time, and an agent's foot, on their last line where
+    it fits, else under it. A person's row carries them
+    (`ConversationRow.User.reactions`, `withReactions`); the agent's come as a
+    `ReactionBar` row that `AgentBubbles.of` moves into the last of the
+    message's words' bubbles. Only a message with no bubble (a sticker,
+    pictures alone, the agent's words on the plain page, its work) keeps the
+    bar under it. `ReactionShots` (with `HAPPY_SHOTS_DIR`) draws them all.
   - *Agent chats*: every person's bubble there is this one, through the
     same code and not a copy of its numbers (`peopleRows` in
     `ConversationScreen.kt` gives every `ConversationRow.User` its

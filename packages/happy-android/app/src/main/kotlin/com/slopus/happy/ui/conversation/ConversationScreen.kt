@@ -1051,7 +1051,9 @@ private fun TranscriptList(
                 motion.entering(row.key) -> motion.enter(row.key)
                 else -> Modifier
             }
-            ConversationRowView(row, bubble, actions, moves.focusFlash(focus, row.messageId, tint).swipedToReply(swipe, row, actions.wallpaper), run = runs[row.key])
+            // The same modifier while nothing it draws changes: another row's change leaves this one uncomposed.
+            val flash = remember(focus, row.messageId, tint) { Modifier.focusFlash(focus, row.messageId, tint) }
+            ConversationRowView(row, bubble, actions, moves.then(flash).swipedToReply(swipe, row, actions.wallpaper), run = runs[row.key])
         }
         item(key = OLDER_KEY, contentType = OLDER_KEY) {
             Box(Modifier.fillMaxWidth().heightIn(min = 32.dp).testTag(ConversationScreenTags.OLDER), contentAlignment = Alignment.Center) {

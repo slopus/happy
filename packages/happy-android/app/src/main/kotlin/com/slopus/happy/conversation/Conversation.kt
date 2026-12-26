@@ -1315,7 +1315,13 @@ class Conversation(
 
     /** [messageId]'s reactions as shown. */
     fun reactionsOf(messageId: String): Reactions? =
-        state.value.rows.firstNotNullOfOrNull { row -> (row as? ConversationRow.ReactionBar)?.takeIf { it.messageId == messageId }?.reactions }
+        state.value.rows.firstNotNullOfOrNull { row ->
+            when (row) {
+                is ConversationRow.ReactionBar -> row.reactions.takeIf { row.messageId == messageId }
+                is ConversationRow.User -> row.reactions.takeIf { row.messageId == messageId }
+                else -> null
+            }
+        }
 
     /** Message [messageId] as a forward of it will read ([AgentForwards.of]); null where it can't be forwarded (any more). */
     suspend fun forward(messageId: String, nameOf: (userId: String) -> String, writer: (agentId: String) -> com.slopus.happy.messaging.MessageAgent): PendingForward? = withContext(lane) {
@@ -2963,11 +2969,11 @@ class Conversation(
         )
     }
 
-    /** [rows] with each message's reactions under it, whose side is as the screen places it ([peopleRows]): no reader or no author is the reader's own. */
+    /** [rows] with each message's reactions, whose side is as the screen places it ([peopleRows]): no reader or no author is the reader's own. */
     private fun withReactions(rows: List<ConversationRow>): List<ConversationRow> {
         val me = self()
-        return withReactionBars(rows, { id -> messages[id]?.reactions }) { row ->
-            val user = row as? ConversationRow.User ?: return@withReactionBars ReactionSide.Agent
+        return withReactions(rows, { id -> messages[id]?.reactions }) { row ->
+            val user = row as? ConversationRow.User ?: return@withReactions ReactionSide.Agent
             val author = messages[user.messageId]?.userId
             if (me == null || author == null || author == me) ReactionSide.Own else ReactionSide.Faced
         }

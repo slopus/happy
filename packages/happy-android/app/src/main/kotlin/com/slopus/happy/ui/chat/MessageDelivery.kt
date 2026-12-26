@@ -47,6 +47,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.chat.MessageDelivery
 import com.slopus.happy.ui.components.rememberReduceMotion
+import com.slopus.happy.ui.conversation.BubbleReactionSpec
+import com.slopus.happy.ui.conversation.LastReactionEnd
 import com.slopus.happy.ui.theme.happyTextStyle
 import java.util.Date
 import kotlinx.coroutines.delay
@@ -154,6 +156,7 @@ fun TrailingSlot.report(layout: TextLayoutResult, below: Float) {
  * both and the box's foot a dp under the line's; otherwise on a line of its
  * own, ending at the content's end edge (iOS `MessageStatusLayout.place`).
  * [body] reports its last line into the slot while it measures.
+ * With [reactions] under the body, the box is on their last line instead, or under it.
  */
 @Composable
 fun BubbleFoot(
@@ -173,10 +176,12 @@ fun BubbleFoot(
      */
     foot: Dp? = null,
     end: Dp = 0.dp,
+    /** The message's reactions ([com.slopus.happy.ui.conversation.BubbleReactions]). */
+    reactions: (@Composable () -> Unit)? = null,
     body: @Composable () -> Unit,
 ) {
     // The slot keeps the last line reported: a body measured again without laying its text out again doesn't report.
-    Layout(contents = listOf(body, status), modifier = modifier.onPlaced { slot.content = it }) { (bodies, statuses), constraints ->
+    Layout(contents = listOf(body, status, reactions ?: {}), modifier = modifier.onPlaced { slot.content = it }) { (bodies, statuses, reacted), constraints ->
         val open = constraints.copy(minWidth = 0, minHeight = 0)
         val content = bodies.map { it.measure(open) }
         val box = statuses.first().measure(open)
@@ -185,6 +190,27 @@ fun BubbleFoot(
         val under = trimBottom.roundToPx()
         val height = (content.sumOf { it.height } - above - under).coerceAtLeast(0)
         val available = constraints.maxWidth
+        val chips = reacted.firstOrNull()?.measure(open)
+        if (chips != null) {
+            val top = height + BubbleReactionSpec.over.roundToPx()
+            val last = chips[LastReactionEnd]
+            val after = end.roundToPx()
+            val shares = last + box.width + after <= available
+            // The time is over the bubble's foot as in any other; on a line of its own, as far under the chips as under words.
+            val under = (foot ?: 0.dp).roundToPx()
+            val h = top + chips.height + if (shares) BubbleReactionSpec.under.roundToPx() else PeerSpec.timeLine.roundToPx() + under
+            val w = maxOf(width, chips.width, (if (shares) last else 0) + box.width + after).coerceAtMost(available)
+            return@Layout layout(max(w, constraints.minWidth), max(h, constraints.minHeight)) {
+                var y = -above
+                for (p in content) {
+                    p.placeRelative(0, y)
+                    y += p.height
+                }
+                chips.placeRelative(0, top)
+                // Mirrored, the room the box keeps before the time is outside its end.
+                box.place(if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) -PeerSpec.timeGap.roundToPx() else w - box.width - after, h - under - box[androidx.compose.ui.layout.LastBaseline])
+            }
+        }
         val line = slot.line?.let { if (under == 0) it else TrailingLine(it.right, (it.below - under).coerceAtLeast(0f), it.baseline?.let { b -> (b - under).coerceAtLeast(0f) }) }
         val nudge = drop.roundToPx()
         val after = end.roundToPx()
