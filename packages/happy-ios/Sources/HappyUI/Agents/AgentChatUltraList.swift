@@ -914,7 +914,10 @@ final class AgentChatRowView: ListRowView, UIGestureRecognizerDelegate {
     /// shorter, and clips what is still to come.
     private func layoutCanvas() {
         let frame = CGRect(x: 0, y: 0, width: bounds.width, height: max(bounds.height, plan.size.height))
-        if canvas.frame != frame { canvas.frame = frame }
+        // Not by its `frame`, which a reply swipe's slide moves: setting that would put the row back mid-swipe.
+        let center = CGPoint(x: frame.midX, y: frame.midY)
+        if canvas.bounds.size != frame.size { canvas.bounds.size = frame.size }
+        if canvas.center != center { canvas.center = center }
         reveal.layout(frame)
     }
 
