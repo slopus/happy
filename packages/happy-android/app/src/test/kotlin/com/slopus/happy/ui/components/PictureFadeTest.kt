@@ -176,6 +176,7 @@ class PictureFadeTest {
         val again = MediaLibrary(directory)
         val offline = kept(again, online = false)
         rule.runOnIdle { read = null; shown = offline }
+        rule.waitForIdle()
         rule.waitUntil(5_000) { read != null }
         assertFalse(read!!.getOrThrow().downloaded)
         runBlocking { again.stop() }
