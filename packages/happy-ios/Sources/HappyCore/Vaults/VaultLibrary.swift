@@ -265,6 +265,45 @@ public actor VaultLibrary {
         changed(entry.surfaceId)
     }
 
+    // MARK: Access
+
+    /// The person can no longer read the `lost` vaults, or can read the
+    /// `gained` ones: an open screen says it isn't there, or reads it again.
+    /// What was being sent to a lost one is kept, failed, to try again.
+    func access(lost: Set<String>, gained: Set<String>) {
+        for id in lost {
+            guard let vault = vaults[id] else { continue }
+            for (key, folder) in vault.folders {
+                folder.reading?.cancel()
+                folder.keeping?.cancel()
+                vaults[id]?.folders[key]?.keeping = nil
+                vaults[id]?.folders[key]?.status = .missing
+                vaults[id]?.folders[key]?.read = true
+            }
+            vaults[id]?.entries = [:]
+            vaults[id]?.settings = nil
+            vaults[id]?.trash.items = []
+            for index in vault.uploads.indices {
+                uploadTasks[vault.uploads[index].id]?.cancel()
+                if case .failed = vault.uploads[index].phase { continue }
+                vaults[id]?.uploads[index].phase = .failed("not_found")
+            }
+            for entryId in vault.entryListeners.keys { notify(id, entryId, .removed) }
+            for key in vault.folders.keys { publish(id, folder: key) }
+            publishTrash(id)
+        }
+        for id in gained {
+            guard let vault = vaults[id] else { continue }
+            for (key, folder) in vault.folders where folder.status == .missing {
+                vaults[id]?.folders[key]?.status = .loading
+                publish(id, folder: key)
+                refresh(id, folder: key.isEmpty ? nil : key)
+            }
+            if !vault.trashListeners.isEmpty { refreshTrash(id) }
+            if !vault.settingsListeners.isEmpty { Task { await readSettings(id) } }
+        }
+    }
+
     // MARK: Folders
 
     private static func key(_ folder: String?) -> String { folder ?? "" }
@@ -326,7 +365,7 @@ public actor VaultLibrary {
                 fetched += page.items
                 cursor = page.next
             } while cursor != nil && !Task.isCancelled
-        } catch AgentClientError.status(let status, _, _) where status == 404 || (status == 403 && routes.cluster) {
+        } catch AgentClientError.status(let status, _, _) where !Task.isCancelled && (status == 404 || (status == 403 && routes.cluster)) {
             // Not there, or not the reader's: the same to them.
             vaults[surfaceId]?.folders[key]?.status = .missing
             vaults[surfaceId]?.folders[key]?.read = true
@@ -335,7 +374,8 @@ public actor VaultLibrary {
         } catch {
             return
         }
-        guard var vault = vaults[surfaceId] else { return }
+        // Lost while it was being read.
+        guard !Task.isCancelled, var vault = vaults[surfaceId] else { return }
         let touched = vault.folders[key]?.touched ?? []
         let read = Set(fetched.map(\.id))
         // What the read no longer lists left the folder, unless an event since says otherwise.
@@ -409,7 +449,7 @@ public actor VaultLibrary {
 
     private func write(_ surfaceId: String, folder key: String) async {
         vaults[surfaceId]?.folders[key]?.keeping = nil
-        guard let vault = vaults[surfaceId] else { return }
+        guard !Task.isCancelled, let vault = vaults[surfaceId], vault.folders[key]?.status == .ready else { return }
         let folder: String? = key.isEmpty ? nil : key
         let entries = VaultReducer.children(folder, in: vault.entries).filter { !$0.version.isEmpty }.sorted { $0.id < $1.id }
         await keep.write(Self.resource(surfaceId, folder: folder), .object(["entries": .array(entries.map(\.json))]))
@@ -787,6 +827,7 @@ public actor VaultLibrary {
             if let file = uploadFiles.removeValue(forKey: id) { try? FileManager.default.removeItem(at: file) }
             changed(surfaceId)
         } catch is CancellationError {
+        } catch where Task.isCancelled {
         } catch {
             if case AgentClientError.status(404, _, _) = error { staged[id] = nil }
             let reason = Self.reason(error)

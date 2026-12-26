@@ -656,9 +656,8 @@ split contract (v1, frozen 2026-11-15).
   ("This needs the <id> permission.") reads "You don’t have permission to
   do that." (`Strings.refusal`); a computer's own `403` keeps its words.
 - **Vault access.** A cloud session reads the vaults' `access` and
-  `policyVault` from `GET /v0/vaults`, again on every `vault.*` event but
-  a file's, folder's or version's (`Vaults.listed`, `Session.vaultAccess`,
-  `VaultAccess`); a vault
+  `policyVault` from the engine's vault list (`SyncEngine.vaultLists`,
+  `Session.vaultAccess`, `VaultAccess`); a vault
   not yet read is read-only. `none`: a lock on its row, and opening it
   says so with nothing asked of the server. Writing needs `write` and
   `content.write`; else no add, rename, move, delete, new version,
@@ -1050,6 +1049,12 @@ ported from happy-agent-client's `happyLinks.ts`.
   kept from before (`SidebarArrangement.namingVaults`). `happy://vaults/<id>`
   and `happy://surfaces/<id>` both open one; the first is written only where
   health says `vaultLinks`, and web and share links keep `surfaces/<id>`.
+  The engine alone reads the list: at each connect and once for a burst of
+  `Vaults.moved` events (a vault's own, `policies.changed`, `member.updated`,
+  `team.*`), as nothing says a vault was lost. A lost one leaves home, Files,
+  search and mentions, its open screens say it isn't there and its kept
+  folders go (`VaultLibrary.access`); an upload to it stays, failed. No
+  sidebar removal is sent, so it is back in its place when access returns.
 - **File links** (`happy://agents/<id>/files/<path>#L<n>`) are read when
   tapped (`AgentClient.linkedFile`: the agent's workspace, then
   `GET /v0/workspaces/:id/file`), then shown read-only by

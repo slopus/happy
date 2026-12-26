@@ -77,6 +77,17 @@ public actor SyncStorage {
         }
     }
 
+    /// Drops the folders kept of every vault but `ids` (`VaultLibrary.resource`).
+    func forgetVaults(except ids: Set<String>) throws {
+        try checkOpen()
+        try database.write { db in
+            for name in try String.fetchAll(db, sql: "SELECT name FROM checkpoint WHERE name GLOB 'vault:*'") {
+                let id = name.split(separator: ":", omittingEmptySubsequences: false).dropFirst().first.map(String.init) ?? ""
+                if !ids.contains(id) { try db.execute(sql: "DELETE FROM checkpoint WHERE name = ?", arguments: [name]) }
+            }
+        }
+    }
+
     func claimConversation(_ name: String, owner: ConversationOwner) throws {
         try checkOpen()
         // A newly created chat can receive its real agent ID later than a

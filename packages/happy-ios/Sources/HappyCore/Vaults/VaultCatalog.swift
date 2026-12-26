@@ -27,6 +27,13 @@ public enum Vaults {
         item.hasPrefix(oldItemPrefix) ? itemPrefix + item.dropFirst(oldItemPrefix.count) : item
     }
 
+    /// Whether an event of `type` may have changed which vaults the person
+    /// has: `listed`, or their access. A lost vault says nothing itself:
+    /// only the policy, the member or the team that took it away does.
+    public static func moved(_ type: String) -> Bool {
+        listed(type) || type == "policies.changed" || type == "member.updated" || type.hasPrefix("team.")
+    }
+
     /// Whether an event of `type` may have changed which vaults there are,
     /// what they are called or who may read them: any `vault.*` but those
     /// about what a vault holds.
