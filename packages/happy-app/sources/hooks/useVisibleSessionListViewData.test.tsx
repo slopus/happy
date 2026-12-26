@@ -236,4 +236,310 @@ describe('useVisibleSessionListViewData', () => {
         expect(rows[2].sideChatParentName).toBe('旧主对话');
         act(() => renderer.unmount());
     });
+
+    it('hides healthy delegated tasks whose owner is active across switched segments, nested chains, and active side chats', () => {
+        fixtures.data = [
+            {
+                type: 'active-sessions',
+                sessions: [
+                    {
+                        id: 'parent-root',
+                        executionSessionId: 'parent-exec-2',
+                        conversationSessionIds: ['parent-root', 'parent-exec-1', 'parent-exec-2'],
+                        active: true,
+                        archived: false,
+                        state: 'waiting_review',
+                        isConnected: true,
+                        delegatedChildSessionIds: ['child-from-parent-list'],
+                    },
+                    {
+                        id: 'child-running',
+                        active: true,
+                        archived: false,
+                        state: 'running',
+                        isConnected: true,
+                        executionPriority: 0,
+                        delegatedTask: { taskId: 't1', parentSessionId: 'parent-exec-1' },
+                    },
+                    {
+                        id: 'child-completed',
+                        active: true,
+                        archived: false,
+                        state: 'completed',
+                        isConnected: true,
+                        executionPriority: 1,
+                        delegatedTask: { taskId: 't2', parentSessionId: 'parent-root' },
+                    },
+                    {
+                        id: 'child-from-parent-list',
+                        active: true,
+                        archived: false,
+                        state: 'idle',
+                        isConnected: true,
+                        executionPriority: 1,
+                        delegatedTask: { taskId: 't3' },
+                    },
+                    {
+                        id: 'grandchild-running',
+                        active: true,
+                        archived: false,
+                        state: 'running',
+                        isConnected: true,
+                        executionPriority: 0,
+                        delegatedTask: { taskId: 't4', parentSessionId: 'child-running' },
+                    },
+                    {
+                        id: 'sidechat-1',
+                        name: 'Side discussion',
+                        active: true,
+                        archived: false,
+                        state: 'waiting_delegation',
+                        isConnected: true,
+                        sideChat: { version: 1, parentSessionId: 'parent-root' },
+                    },
+                    {
+                        id: 'child-of-sidechat',
+                        active: true,
+                        archived: false,
+                        state: 'running',
+                        isConnected: true,
+                        executionPriority: 0,
+                        delegatedTask: { taskId: 't5', parentSessionId: 'sidechat-1' },
+                    },
+                    {
+                        id: 'linked-independent',
+                        active: true,
+                        archived: false,
+                        state: 'running',
+                        isConnected: true,
+                    },
+                ],
+            },
+        ];
+
+        const renderer = renderVisibleRows();
+        const rows = (renderer.root.findByType(View).props.value as any)[0].sessions;
+        expect(rows.map((r: any) => r.id)).toEqual(['parent-root', 'linked-independent']);
+        expect(rows[0].sideChatCount).toBe(1);
+        act(() => renderer.unmount());
+    });
+
+    it('keeps orphan, archived-parent, application-parent, self-linked, cyclic, and malformed delegated tasks visible', () => {
+        fixtures.data = [
+            {
+                type: 'active-sessions',
+                sessions: [
+                    {
+                        id: 'app-owner',
+                        active: true,
+                        archived: false,
+                        application: { appId: 'advisor', bindingId: 'binding-1' },
+                    },
+                    {
+                        id: 'orphan-missing',
+                        active: true,
+                        archived: false,
+                        state: 'running',
+                        isConnected: true,
+                        delegatedTask: { taskId: 't-missing', parentSessionId: 'deleted-parent' },
+                    },
+                    {
+                        id: 'orphan-archived-parent',
+                        active: true,
+                        archived: false,
+                        state: 'running',
+                        isConnected: true,
+                        delegatedTask: { taskId: 't-archived', parentSessionId: 'archived-parent' },
+                    },
+                    {
+                        id: 'orphan-app-parent',
+                        active: true,
+                        archived: false,
+                        state: 'idle',
+                        isConnected: true,
+                        delegatedTask: { taskId: 't-app', parentSessionId: 'app-owner' },
+                    },
+                    {
+                        id: 'self-cycle',
+                        active: true,
+                        archived: false,
+                        state: 'idle',
+                        isConnected: true,
+                        delegatedTask: { taskId: 't-self', parentSessionId: 'self-cycle' },
+                    },
+                    {
+                        id: 'cycle-a',
+                        active: true,
+                        archived: false,
+                        state: 'idle',
+                        isConnected: true,
+                        delegatedTask: { taskId: 't-a', parentSessionId: 'cycle-b' },
+                    },
+                    {
+                        id: 'cycle-b',
+                        active: true,
+                        archived: false,
+                        state: 'idle',
+                        isConnected: true,
+                        delegatedTask: { taskId: 't-b', parentSessionId: 'cycle-a' },
+                    },
+                    {
+                        id: 'malformed-delegated',
+                        active: true,
+                        archived: false,
+                        state: 'idle',
+                        isConnected: true,
+                        delegatedTask: {},
+                    },
+                ],
+            },
+            { type: 'session', session: { id: 'archived-parent', archived: true } },
+        ];
+
+        const renderer = renderVisibleRows();
+        const rows = (renderer.root.findByType(View).props.value as any)[0].sessions;
+        expect(rows.map((r: any) => r.id)).toEqual([
+            'orphan-missing',
+            'orphan-archived-parent',
+            'orphan-app-parent',
+            'self-cycle',
+            'cycle-a',
+            'cycle-b',
+            'malformed-delegated',
+        ]);
+        act(() => renderer.unmount());
+    });
+
+    it('never silently hides delegated tasks needing human intervention or in abnormal states, and respects dismissals', () => {
+        fixtures.data = [
+            {
+                type: 'active-sessions',
+                sessions: [
+                    {
+                        id: 'parent-1',
+                        active: true,
+                        archived: false,
+                        state: 'waiting_delegation',
+                        isConnected: true,
+                        delegatedInputChildSessionIds: ['child-parent-input'],
+                        delegatedInterruptedChildSessionIds: ['child-parent-interrupted', 'child-parent-interrupted-dismissed'],
+                    },
+                    {
+                        id: 'child-permission',
+                        active: true,
+                        archived: false,
+                        state: 'permission_required',
+                        isConnected: true,
+                        executionPriority: 0,
+                        delegatedTask: { taskId: 't1', parentSessionId: 'parent-1' },
+                    },
+                    {
+                        id: 'child-delegation-input',
+                        active: true,
+                        archived: false,
+                        state: 'delegation_input',
+                        isConnected: true,
+                        executionPriority: 0,
+                        delegatedTask: { taskId: 't2', parentSessionId: 'parent-1' },
+                    },
+                    {
+                        id: 'child-decision-gate',
+                        active: true,
+                        archived: false,
+                        state: 'completed',
+                        isConnected: true,
+                        hasDecisionGate: true,
+                        delegatedTask: { taskId: 't3', parentSessionId: 'parent-1' },
+                    },
+                    {
+                        id: 'child-failed',
+                        active: true,
+                        archived: false,
+                        state: 'failed',
+                        isConnected: true,
+                        delegatedTask: { taskId: 't4', parentSessionId: 'parent-1' },
+                    },
+                    {
+                        id: 'child-failed-dismissed',
+                        active: true,
+                        archived: false,
+                        state: 'failed',
+                        failedDismissed: true,
+                        isConnected: true,
+                        delegatedTask: { taskId: 't5', parentSessionId: 'parent-1' },
+                    },
+                    {
+                        id: 'child-disconnected-mid-turn',
+                        active: false,
+                        archived: false,
+                        state: 'idle',
+                        isConnected: false,
+                        executionPriority: 0,
+                        delegatedTask: { taskId: 't6', parentSessionId: 'parent-1' },
+                    },
+                    {
+                        id: 'child-disconnected-dismissed',
+                        active: false,
+                        archived: false,
+                        state: 'idle',
+                        isConnected: false,
+                        executionPriority: 0,
+                        disconnectedDismissed: true,
+                        delegatedTask: { taskId: 't7', parentSessionId: 'parent-1' },
+                    },
+                    {
+                        id: 'child-parent-input',
+                        active: true,
+                        archived: false,
+                        state: 'idle',
+                        isConnected: true,
+                        executionPriority: 1,
+                        delegatedTask: { taskId: 't8', parentSessionId: 'parent-1' },
+                    },
+                    {
+                        id: 'child-parent-interrupted',
+                        active: false,
+                        archived: false,
+                        state: 'idle',
+                        isConnected: false,
+                        executionPriority: 1,
+                        delegatedTask: { taskId: 't9', parentSessionId: 'parent-1' },
+                    },
+                    {
+                        id: 'child-parent-interrupted-dismissed',
+                        active: false,
+                        archived: false,
+                        state: 'idle',
+                        isConnected: false,
+                        executionPriority: 1,
+                        disconnectedDismissed: true,
+                        delegatedTask: { taskId: 't10', parentSessionId: 'parent-1' },
+                    },
+                    {
+                        id: 'child-healthy-running',
+                        active: true,
+                        archived: false,
+                        state: 'running',
+                        isConnected: true,
+                        executionPriority: 0,
+                        delegatedTask: { taskId: 't11', parentSessionId: 'parent-1' },
+                    },
+                ],
+            },
+        ];
+
+        const renderer = renderVisibleRows();
+        const rows = (renderer.root.findByType(View).props.value as any)[0].sessions;
+        expect(rows.map((r: any) => r.id)).toEqual([
+            'parent-1',
+            'child-permission',
+            'child-delegation-input',
+            'child-decision-gate',
+            'child-failed',
+            'child-disconnected-mid-turn',
+            'child-parent-input',
+            'child-parent-interrupted',
+        ]);
+        act(() => renderer.unmount());
+    });
 });

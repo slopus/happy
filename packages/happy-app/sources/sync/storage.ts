@@ -38,6 +38,11 @@ import { selectAgentSpaceSessions } from '@/utils/agentSpaceIdentity';
 import { readSessionSnooze, sessionWakeTime } from './sessionSnooze';
 import { isActivityDismissedAt, readSessionActivityDismissed } from './sessionActivityDismiss';
 import { isSessionArchived } from '@/utils/sessionLifecycle';
+import {
+    getDelegatedTaskMetadata,
+    getParentDelegatedChildSummary,
+    type DelegatedTaskSessionMetadata,
+} from '@/utils/sessionDelegation';
 import { compareSessionOrder, getSessionExecutionPriority } from '@/utils/sessionOrdering';
 import { getSessionActivityTime, mergeLastMessageAt, compareSessionActivity } from '@/utils/sessionActivity';
 import { projectConversationSessions, type ConversationSessionProjection } from './conversationSession';
@@ -118,6 +123,14 @@ export interface SessionRowData {
     subtitle: string;
     application?: Metadata['application'];
     sideChat?: Metadata['sideChat'];
+    /** Normalized delegated worker ownership metadata (`metadata.delegatedTask`). */
+    delegatedTask?: DelegatedTaskSessionMetadata;
+    /** Delegated child session IDs declared on this parent's delegation snapshot. */
+    delegatedChildSessionIds?: readonly string[];
+    /** Delegated child session IDs whose task is currently waiting for human input. */
+    delegatedInputChildSessionIds?: readonly string[];
+    /** Delegated child session IDs whose task is currently interrupted. */
+    delegatedInterruptedChildSessionIds?: readonly string[];
     /** Count of unpromoted ephemeral side chats attached to this parent row. */
     sideChatCount?: number;
     /** Unpromoted ephemeral side chats tucked under this parent row, sorted oldest-first. */
@@ -167,6 +180,8 @@ export function buildSessionRowData(session: ConversationSessionProjection, unre
     );
     const runningAt = execRunningAt > 0 ? execRunningAt : session.updatedAt;
     const disconnectedDismissed = !resolved.isConnected && isActivityDismissedAt(dismissed, runningAt);
+    const delegatedTask = getDelegatedTaskMetadata(session.metadata);
+    const delegatedChildren = getParentDelegatedChildSummary(session);
 
     return {
         id: session.id,
@@ -174,6 +189,10 @@ export function buildSessionRowData(session: ConversationSessionProjection, unre
         ...(session.conversationSessionIds ? { conversationSessionIds: session.conversationSessionIds } : {}),
         application: session.metadata?.application,
         ...(session.metadata?.sideChat ? { sideChat: session.metadata.sideChat } : {}),
+        ...(delegatedTask ? { delegatedTask } : {}),
+        ...(delegatedChildren.childSessionIds ? { delegatedChildSessionIds: delegatedChildren.childSessionIds } : {}),
+        ...(delegatedChildren.inputChildSessionIds ? { delegatedInputChildSessionIds: delegatedChildren.inputChildSessionIds } : {}),
+        ...(delegatedChildren.interruptedChildSessionIds ? { delegatedInterruptedChildSessionIds: delegatedChildren.interruptedChildSessionIds } : {}),
         name: getSessionName(session),
         subtitle: getSessionSubtitle(session),
         avatarId: getSessionAvatarId(session),

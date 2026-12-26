@@ -340,6 +340,69 @@ describe('ActiveSessionsGroupCompact project expansion persistence', () => {
         act(() => renderer.unmount());
     });
 
+    it('keeps surfaced abnormal disconnected mid-turn sessions in priority until dismissed', () => {
+        const today = Date.now();
+        mocks.sessions = [
+            { ...session, id: 'parent-waiting', state: 'waiting_review', executionPriority: 0, createdAt: today },
+            {
+                ...session,
+                id: 'delegated-crashed',
+                state: 'idle',
+                isConnected: false,
+                executionPriority: 0,
+                delegatedTask: { taskId: 't1', parentSessionId: 'parent-waiting' },
+                createdAt: today,
+            },
+            {
+                ...session,
+                id: 'delegated-failed',
+                state: 'failed',
+                isConnected: true,
+                executionPriority: 1,
+                delegatedTask: { taskId: 't2', parentSessionId: 'parent-waiting' },
+                createdAt: today,
+            },
+            {
+                ...session,
+                id: 'ordinary-disconnected-idle',
+                state: 'idle',
+                isConnected: false,
+                executionPriority: 0,
+                createdAt: today,
+            },
+            { ...session, id: 'done', state: 'completed', executionPriority: 1, createdAt: today },
+        ];
+        let renderer: any;
+        act(() => { renderer = TestRenderer.create(<SessionsList desktopSections layoutMode="time" />); });
+        const keys = () => renderer.root.findByType('FlatList').props.data.map((item: any) => item.key);
+        expect(keys()).toEqual([
+            'active-start',
+            'priority-header',
+            'session-parent-waiting',
+            'session-delegated-crashed',
+            'session-delegated-failed',
+            expect.stringMatching(/^time-/),
+            'session-ordinary-disconnected-idle',
+            'session-done',
+            'active-end',
+        ]);
+
+        mocks.sessions = mocks.sessions.map(row => (
+            row.id === 'delegated-crashed'
+                ? { ...row, disconnectedDismissed: true }
+                : row.id === 'delegated-failed'
+                    ? { ...row, failedDismissed: true }
+                    : row
+        ));
+        act(() => { renderer.update(<SessionsList desktopSections layoutMode="time" />); });
+        const afterDismiss = keys();
+        const dayIndex = afterDismiss.findIndex((key: string) => key.startsWith('time-'));
+        expect(afterDismiss.slice(0, dayIndex)).toEqual(['active-start', 'priority-header', 'session-parent-waiting']);
+        expect(afterDismiss.indexOf('session-delegated-crashed')).toBeGreaterThan(dayIndex);
+        expect(afterDismiss.indexOf('session-delegated-failed')).toBeGreaterThan(dayIndex);
+        act(() => renderer.unmount());
+    });
+
     it('keeps projects expanded by default and restores a collapsed project after remount', () => {
         let renderer: any;
         act(() => { renderer = TestRenderer.create(<ActiveSessionsGroupCompact sessions={[session]} />); });

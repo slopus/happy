@@ -55,6 +55,7 @@ function statusConfig(state: SessionState, colors: ReturnType<typeof useUnistyle
 function isPrioritySession(session: SessionRowData, machinesById?: ReadonlyMap<string, Machine>) {
     if (
         (isSessionInProgress(session.state) && !( !session.isConnected && session.disconnectedDismissed ))
+        || (Boolean(session.delegatedTask) && !session.isConnected && !session.disconnectedDismissed && session.executionPriority === 0)
         || session.state === 'permission_required'
         || (session.state === 'failed' && !session.failedDismissed)
         || session.hasDecisionGate

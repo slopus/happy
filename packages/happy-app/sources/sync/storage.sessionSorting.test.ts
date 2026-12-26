@@ -45,6 +45,7 @@ vi.mock('@/components/tools/knownTools', () => ({
 
 import { storage } from './storage';
 import type { Session } from './storageTypes';
+import { projectVisibleSessionListViewData } from '@/hooks/useVisibleSessionListViewData';
 
 function session(id: string, createdAt: number, updatedAt: number, activeAt = updatedAt): Session {
     return {
@@ -244,5 +245,130 @@ describe('logical conversation sidebar projection', () => {
             { ...session('separate', 3, 30), metadata: { ...metadata, continuationOfSessionId: 'root' } },
         ]);
         expect(new Set(rows().map(row => row.id))).toEqual(new Set(['root', 'wrong', 'separate']));
+    });
+
+    it('hides healthy delegated workers from the visible sidebar while preserving priority order, linked children, orphan fallback, and attention surfacing', () => {
+        const visibleRows = () => projectVisibleSessionListViewData(storage.getState().sessionListViewData)
+            ?.flatMap(item => item.type === 'active-sessions' ? item.sessions : []) ?? [];
+
+        const reviewTask = {
+            id: 'task-review',
+            version: 1,
+            parentSessionId: 'parent-exec-2',
+            childSessionId: 'delegated-review',
+            title: '只读审查',
+            roleName: 'Reviewer',
+            status: 'running',
+            startedAt: 50,
+            updatedAt: 50,
+            resultAvailable: false,
+            agent: 'codex',
+        } as const;
+        const parentRoot: Session = {
+            ...session('parent-root', 10, 10),
+            lastUserMessageAt: 10,
+            metadata: { ...metadata, conversationActiveSessionId: 'parent-exec-2' },
+        };
+        const parentExec1: Session = {
+            ...session('parent-exec-1', 15, 15),
+            lastUserMessageAt: 15,
+            metadata: { ...metadata, conversationRootSessionId: 'parent-root', continuationOfSessionId: 'parent-root' },
+        };
+        const parentExec2: Session = {
+            ...session('parent-exec-2', 20, 40),
+            lastUserMessageAt: 20,
+            active: true,
+            presence: 'online',
+            metadata: {
+                ...metadata,
+                conversationRootSessionId: 'parent-root',
+                continuationOfSessionId: 'parent-exec-1',
+                delegationV2: { version: 2, roles: [], tasks: [reviewTask] },
+            },
+            agentState: { turnStatus: { status: 'completed', updatedAt: 40 } },
+        };
+        const delegatedChild: Session = {
+            ...session('delegated-review', 50, 60),
+            lastUserMessageAt: 60,
+            active: true,
+            presence: 'online',
+            thinking: true,
+            metadata: {
+                ...metadata,
+                parentSessionId: 'parent-exec-2',
+                delegatedTask: { taskId: 'task-review', parentSessionId: 'parent-exec-2' },
+            } as Session['metadata'],
+            agentState: { turnStatus: { status: 'running', updatedAt: 60 } },
+        };
+        const delegatedFromPrevSegment: Session = {
+            ...session('delegated-prev-segment', 18, 19),
+            lastUserMessageAt: 19,
+            active: true,
+            presence: 'online',
+            metadata: {
+                ...metadata,
+                parentSessionId: 'parent-exec-1',
+                delegatedTask: { taskId: 'task-old' },
+            } as Session['metadata'],
+            agentState: { turnStatus: { status: 'completed', updatedAt: 19 } },
+        };
+        const linkedChild: Session = {
+            ...session('linked-child', 30, 35),
+            lastUserMessageAt: 35,
+            active: true,
+            presence: 'online',
+            metadata: { ...metadata, parentSessionId: 'parent-root', linkedChildSession: true },
+            agentState: { turnStatus: { status: 'completed', updatedAt: 35 } },
+        };
+        const olderDone: Session = {
+            ...session('older-done', 5, 100),
+            lastUserMessageAt: 5,
+            agentState: { turnStatus: { status: 'completed', updatedAt: 100 } },
+        };
+
+        storage.getState().applySessions(
+            [parentRoot, parentExec1, parentExec2, delegatedChild, delegatedFromPrevSegment, linkedChild, olderDone],
+            { replace: true },
+        );
+
+        // Healthy delegated workers (including across switched parent segments) are hidden; waiting parent stays first in priority order; linked child stays visible.
+        expect(visibleRows().map(row => row.id)).toEqual(['parent-root', 'linked-child', 'older-done']);
+        expect(visibleRows()[0]).toMatchObject({ id: 'parent-root', state: 'waiting_review', executionPriority: 0 });
+
+        // Permission approval on delegated worker surfaces it immediately ahead of completed sessions.
+        storage.getState().applySessions([{
+            ...delegatedChild,
+            thinking: false,
+            agentState: {
+                turnStatus: { status: 'running', updatedAt: 70 },
+                requests: { perm1: { tool: 'Bash', arguments: {}, createdAt: 70 } },
+            },
+        }]);
+        expect(visibleRows().map(row => row.id)).toEqual(['delegated-review', 'parent-root', 'linked-child', 'older-done']);
+        expect(visibleRows()[0]).toMatchObject({ id: 'delegated-review', state: 'permission_required', executionPriority: 0 });
+
+        // Disconnecting mid-turn also keeps the delegated worker surfaced as abnormal.
+        storage.getState().applySessions([{
+            ...delegatedChild,
+            active: false,
+            presence: 80,
+            thinking: false,
+            agentState: { turnStatus: { status: 'running', updatedAt: 75 } },
+        }]);
+        expect(visibleRows().map(row => row.id)).toEqual(['delegated-review', 'parent-root', 'linked-child', 'older-done']);
+        expect(visibleRows()[0]).toMatchObject({ id: 'delegated-review', isConnected: false, executionPriority: 0 });
+
+        // Recovering to normal running hides it again while parent remains active.
+        storage.getState().applySessions([delegatedChild]);
+        expect(visibleRows().map(row => row.id)).toEqual(['parent-root', 'linked-child', 'older-done']);
+
+        // Archiving the parent triggers orphan fallback so live delegated workers are never invisible.
+        storage.getState().applySessions([{
+            ...parentExec2,
+            metadataVersion: 2,
+            metadata: { ...parentExec2.metadata!, lifecycleState: 'archived' },
+        }]);
+        expect(visibleRows().map(row => row.id)).toEqual(['delegated-review', 'linked-child', 'delegated-prev-segment', 'older-done']);
+        expect(visibleRows()[0]).toMatchObject({ id: 'delegated-review', state: 'running', executionPriority: 0 });
     });
 });
