@@ -7,7 +7,7 @@ import { SessionRowActions } from './SessionRowChrome';
 import { SessionActionsPopover } from './SessionActionsPopover';
 
 const mocks = vi.hoisted(() => ({
-    os: 'android', width: 400,
+    os: 'android', width: 400, handingOff: false,
     fullSession: vi.fn(), actions: vi.fn(), snooze: vi.fn(), handoff: vi.fn(), pin: vi.fn(), archive: vi.fn(), remove: vi.fn(), confirmRemove: vi.fn(),
     session: { id: 'session-1', metadata: {} } as any,
 }));
@@ -23,7 +23,7 @@ vi.mock('react-native-unistyles', () => {
 });
 vi.mock('@/constants/Typography', () => ({ Typography: { default: () => ({}) } }));
 vi.mock('@/components/StyledText', () => ({ Text: 'Text' }));
-vi.mock('@/components/DesktopShortcutTooltip', () => ({ DesktopShortcutTooltip: () => null }));
+vi.mock('@/components/DesktopShortcutTooltip', () => ({ ComposerTooltip: 'ComposerTooltip' }));
 vi.mock('@/sync/storage', () => ({
     useSessionExists: () => !!mocks.session,
     useSession: () => { mocks.fullSession(); return mocks.session; },
@@ -35,7 +35,7 @@ vi.mock('@/hooks/useSessionQuickActions', () => ({ useSessionQuickActions: () =>
     mocks.actions();
     return {
         canSnooze: true, openSnooze: mocks.snooze,
-        canHandoffToStewardBot: true, handingOffToStewardBot: false, handoffToStewardBot: mocks.handoff,
+        canHandoffToStewardBot: true, handingOffToStewardBot: mocks.handingOff, handoffToStewardBot: mocks.handoff,
         togglePinSession: mocks.pin, archiveSession: mocks.archive, deleteSession: mocks.remove, confirmDeleteSession: mocks.confirmRemove,
         actionItems: [{ id: 'pin', label: 'Pin', icon: 'pin', onPress: mocks.pin }],
     };
@@ -52,7 +52,7 @@ function Harness() {
 
 beforeEach(() => {
     vi.clearAllMocks();
-    mocks.os = 'android'; mocks.width = 400;
+    mocks.os = 'android'; mocks.width = 400; mocks.handingOff = false;
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 });
 afterEach(() => { if (renderer) act(() => renderer.unmount()); renderer = undefined; });
@@ -95,12 +95,41 @@ describe('session row action initialization', () => {
         act(() => renderer.update(<SessionRowActions {...props} visible />));
         act(() => host('session-row-pin-action').props.onPress({ stopPropagation() {} }));
         expect(mocks.pin).toHaveBeenCalledOnce();
-        act(() => host('session-row-handoff-steward-action').props.onPress({ stopPropagation() {} }));
+        const handoffButton = host('session-row-handoff-steward-action');
+        expect(handoffButton.props.accessibilityLabel).toBe('stewardBot.handoffTooltip');
+        expect(host('session-row-handoff-steward-action-tooltip').props).toMatchObject({
+            label: 'stewardBot.handoffTooltip',
+            visible: false,
+        });
+        act(() => handoffButton.props.onHoverIn());
+        expect(host('session-row-handoff-steward-action-tooltip').props).toMatchObject({
+            label: 'stewardBot.handoffTooltip',
+            visible: true,
+        });
+        act(() => handoffButton.props.onPress({ stopPropagation() {} }));
         expect(mocks.handoff).toHaveBeenCalledOnce();
         act(() => host('session-row-snooze-action').props.onPress({ stopPropagation() {} }));
         expect(mocks.snooze).toHaveBeenCalledOnce();
         expect(host('session-row-delete-action')).toBeDefined();
         expect(host('session-row-archive-action')).toBeDefined();
+    });
+
+    it('disables the handoff row action and switches tooltip copy while handing off to Steward Bot', () => {
+        mocks.os = 'web'; mocks.width = 1400; mocks.handingOff = true;
+        render(<SessionRowActions sessionId="session-1" statusLabel="Completed" visible
+            contextAnchor={null} onContextAnchorChange={vi.fn()} />);
+        const launchingButton = host('session-row-handoff-steward-action');
+        expect(launchingButton.props.disabled).toBe(true);
+        expect(launchingButton.props.accessibilityLabel).toBe('stewardBot.handoffLaunching');
+        expect(host('session-row-handoff-steward-action-tooltip').props).toMatchObject({
+            label: 'stewardBot.handoffLaunching',
+            visible: false,
+        });
+        act(() => launchingButton.props.onHoverIn());
+        expect(host('session-row-handoff-steward-action-tooltip').props).toMatchObject({
+            label: 'stewardBot.handoffLaunching',
+            visible: true,
+        });
     });
 });
 

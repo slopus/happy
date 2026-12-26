@@ -457,7 +457,7 @@ export const SessionInfoDropdown = React.memo(({ session, machineName, online, t
                             ) : null}
                             {onHandoffToStewardBot ? (
                                 <Pressable
-                                    accessibilityLabel={t('stewardBot.handoffAction')}
+                                    accessibilityLabel={handingOffToStewardBot ? t('stewardBot.handoffLaunching') : t('stewardBot.handoffAction')}
                                     accessibilityRole="button"
                                     disabled={handingOffToStewardBot}
                                     style={(p) => [styles.actionRow, p.pressed && styles.rowPressed, handingOffToStewardBot && { opacity: 0.5 }]}

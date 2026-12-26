@@ -154,7 +154,7 @@ export const ALL_DESKTOP_SETTINGS_ITEMS: readonly DesktopSettingsNavItem[] = [
         routeName: 'settings/steward',
         icon: 'sparkles-outline',
         getLabel: () => `${t('steward.settingsTitle')} (${t('steward.betaBadge')})`,
-        keywords: ['steward', 'copilot', 'advisor', 'memory', 'preference', '大总管', '轻建议', '决策记忆', '偏好', '统计'],
+        keywords: ['advisor', 'steward', 'copilot', 'auto-advance', 'memory', 'preference', '协作参谋', '参谋', '大总管', '轻建议', '自动推进', '决策记忆', '偏好', '统计'],
     },
     {
         id: 'custom-instructions',

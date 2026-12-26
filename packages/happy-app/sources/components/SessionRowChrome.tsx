@@ -21,7 +21,7 @@ import {
     type SessionRowPresentation,
 } from '@/utils/sessionRowPresentation';
 import { isSessionArchived } from '@/utils/sessionLifecycle';
-import { DesktopShortcutTooltip } from '@/components/DesktopShortcutTooltip';
+import { ComposerTooltip } from '@/components/DesktopShortcutTooltip';
 
 const INITIAL_INTERACTION = { focused: false, hovered: false };
 const DETAILS_CARD_GAP = 16;
@@ -387,7 +387,7 @@ function InlineSessionRowActions({ session, statusLabel, visible, onDeleteConfir
                 <SessionRowActionButton
                     disabled={quickActions.handingOffToStewardBot}
                     ionicon="paw-outline"
-                    label={t('stewardBot.handoffAction')}
+                    label={quickActions.handingOffToStewardBot ? t('stewardBot.handoffLaunching') : t('stewardBot.handoffTooltip')}
                     onPress={handleAction(quickActions.handoffToStewardBot)}
                     testID="session-row-handoff-steward-action"
                 />
@@ -491,11 +491,8 @@ const SessionRowActionButton = React.memo(function SessionRowActionButton({
                     />
                 )}
             </Pressable>
-            <DesktopShortcutTooltip
-                align="right"
-                compact
+            <ComposerTooltip
                 label={label}
-                placement="above"
                 testID={`${testID}-tooltip`}
                 visible={Platform.OS === 'web' && tooltipVisible}
             />

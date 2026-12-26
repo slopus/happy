@@ -15,6 +15,8 @@ vi.mock('@/text', () => ({
             'settings.codingAgents': '编程智能体',
             'settings.agentDefaults': '智能体默认设置',
             'delegation.settingsTitle': '委派角色',
+            'steward.settingsTitle': '协作参谋',
+            'steward.betaBadge': 'Beta',
             'settings.customInstructions': '自定义指令',
             'settingsSkills.title': 'Skills',
             'deviceEnvironment.title': '设备环境',
@@ -106,6 +108,13 @@ describe('desktopSettingsNav', () => {
 
         const defaultsMatches = searchDesktopSettings('默认', items, true);
         expect(defaultsMatches.map((m) => m.item.id)).toContain('coding-agents');
+
+        expect(searchDesktopSettings('协作参谋', items, true)[0]?.item.id).toBe('steward');
+        expect(searchDesktopSettings('advisor', items, true)[0]?.item.id).toBe('steward');
+        expect(searchDesktopSettings('steward', items, true)[0]?.item.id).toBe('steward');
+        expect(searchDesktopSettings('大总管', items, true)[0]?.item.id).toBe('steward');
+        expect(searchDesktopSettings('自动推进', items, true)[0]?.item.id).toBe('steward');
+        expect(searchDesktopSettings('auto-advance', items, true)[0]?.item.id).toBe('steward');
 
         expect(searchDesktopSettings('dev logs', items, true)).toHaveLength(0);
         const devItems = getSearchableDesktopSettingsItems(true);

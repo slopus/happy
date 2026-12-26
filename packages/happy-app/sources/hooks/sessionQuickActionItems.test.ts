@@ -164,7 +164,7 @@ it('offers fresh continuation independently of Resume and native fork eligibilit
 it('offers one-click handoff to Steward Bot only when eligible', () => {
     const onHandoff = vi.fn();
     const withHandoff = buildSessionQuickActionItems({
-        labels: { ...labels, handoffToStewardBot: '交给大总管' },
+        labels: { ...labels, handoffToStewardBot: '转大总管 Bot 接手' },
         callbacks: { ...callbacks, handoffToStewardBot: onHandoff },
         canHandoffToStewardBot: true,
         canShowResume: false,
@@ -176,12 +176,12 @@ it('offers one-click handoff to Steward Bot only when eligible', () => {
         sessionArchived: false,
     });
     const item = withHandoff.find(x => x.id === 'handoff-steward-bot');
-    expect(item).toMatchObject({ id: 'handoff-steward-bot', icon: 'paw-outline', label: '交给大总管' });
+    expect(item).toMatchObject({ id: 'handoff-steward-bot', icon: 'paw-outline', label: '转大总管 Bot 接手' });
     item!.onPress();
     expect(onHandoff).toHaveBeenCalledOnce();
 
     const withoutHandoff = buildSessionQuickActionItems({
-        labels: { ...labels, handoffToStewardBot: '交给大总管' },
+        labels: { ...labels, handoffToStewardBot: '转大总管 Bot 接手' },
         callbacks: { ...callbacks, handoffToStewardBot: onHandoff },
         canHandoffToStewardBot: false,
         canShowResume: false,
