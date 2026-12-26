@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.util.LruCache
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.connection.RequestCategory
+import com.slopus.happy.media.PictureQueue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -14,7 +15,7 @@ import okhttp3.Request
 /**
  * Pictures in documents (iOS's `DocumentViewController.picture` and
  * `DocumentObjectAttachment.pictures`): a `/v0/` path read through the
- * agent's client, an http(s) address directly, anything else not at all.
+ * agent's client in its turn ([PictureQueue]), an http(s) address directly, anything else not at all.
  * Read once, decoded no wider than the screen, and kept by address for
  * every document.
  */
@@ -31,11 +32,11 @@ object DocumentPictures {
     fun cached(url: String): DocumentPicture? = kept.get(url)
 
     /** The picture at [url], read and decoded off the main thread; null when it can't be. */
-    suspend fun load(client: AgentClient, url: String, widest: Int): DocumentPicture? {
+    suspend fun load(client: AgentClient, queue: PictureQueue, url: String, widest: Int): DocumentPicture? {
         cached(url)?.let { return it }
         val picture = withContext(Dispatchers.IO) {
             try {
-                bytes(client, url)?.let { decode(it, widest) }
+                bytes(client, queue, url)?.let { decode(it, widest) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -51,8 +52,8 @@ object DocumentPictures {
         kept.put(url, picture)
     }
 
-    private suspend fun bytes(client: AgentClient, url: String): ByteArray? = when {
-        url.startsWith("/v0/") -> client.send("GET", url, category = RequestCategory.File).body
+    private suspend fun bytes(client: AgentClient, queue: PictureQueue, url: String): ByteArray? = when {
+        url.startsWith("/v0/") -> queue.read("document$url") { client.send("GET", url, category = RequestCategory.Picture).body }
         url.startsWith("https://") || url.startsWith("http://") ->
             http.newCall(Request.Builder().url(url).build()).execute().use { response -> if (response.isSuccessful) response.body.bytes() else null }
         else -> null

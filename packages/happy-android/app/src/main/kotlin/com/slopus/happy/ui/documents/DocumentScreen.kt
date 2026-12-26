@@ -149,7 +149,7 @@ fun DocumentScreen(session: AgentSession, surfaceId: String, name: String, onBac
             onFocus = { focused = it },
             onLink = { current, done -> linking = current to done },
             peers = peers,
-            loadPicture = { url, widest -> DocumentPictures.load(session.client, url, widest) },
+            loadPicture = { url, widest -> DocumentPictures.load(session.client, session.pictureQueue, url, widest) },
         )
     }
 
@@ -252,7 +252,7 @@ internal fun DocumentEditorView(
         controller.onSelection = { onSelection(controller, hasFocus) }
         controller.onLink = onLink
         controller.loadPicture = loadPicture?.let { load ->
-            { url, done -> scope.launch(Dispatchers.Main.immediate) { if (load(url, view.resources.displayMetrics.widthPixels) != null) done() } }
+            { url, done -> scope.launch(Dispatchers.Main.immediate + controller.picturePlace(url)) { if (load(url, view.resources.displayMetrics.widthPixels) != null) done() } }
         }
         view.setOnFocusChangeListener { _, focus ->
             hasFocus = focus

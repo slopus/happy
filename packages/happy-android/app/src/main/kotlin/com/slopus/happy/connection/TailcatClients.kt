@@ -32,17 +32,37 @@ enum class RequestCategory {
     Query,
 
     /**
-     * Bytes: pictures and avatars, attachments and messages that carry
-     * images, tool-call media, artifact files; and the in-app browser's
-     * sockets, which carry whole pages.
+     * Bytes: uploads, attachments and messages that carry images,
+     * recordings, artifact files; and the in-app browser's sockets, which
+     * carry whole pages.
      */
     File,
+
+    /**
+     * A picture read to be drawn: an avatar, an icon, a chat's picture. Many
+     * small ones at once, so Happy Cloud's go over its shared connection
+     * ([CloudHttp]); over Tailcat, a file's clients.
+     */
+    Picture;
+
+    /** The category whose Tailcat clients carry this one's requests. */
+    val carrier: RequestCategory get() = when (this) {
+        Realtime, Query -> Realtime
+        File, Picture -> File
+    }
+
+    internal companion object {
+        /** A picture's whole read. */
+        const val PICTURE_MILLIS = 5 * 60_000L
+        /** How long a picture's read may bring nothing before it is given up on: it holds a place in the queue (`PictureQueue`). */
+        const val PICTURE_SILENCE_MILLIS = 30_000L
+    }
 }
 
 /**
  * One agent connection's Tailcat clients: one shared by [RequestCategory.Realtime]
  * and [RequestCategory.Query], and up to [maxFileClients] for
- * [RequestCategory.File], each made on first use. Every connect is made
+ * [RequestCategory.File] and [RequestCategory.Picture], each made on first use. Every connect is made
  * with a node key of its own, fresh each time: the agent and the DERP relay
  * tell clients apart by node key, and a relay keeps one connection per key,
  * dropping the older of two that share one.
@@ -118,7 +138,7 @@ internal class TailcatClients<C : Any>(
     suspend fun lease(category: RequestCategory): Lease {
         val slot = lock.withLock {
             if (closed) throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
-            pick(pool(category)).also { it.inFlight.incrementAndGet() }
+            pick(category.carrier).also { it.inFlight.incrementAndGet() }
         }
         try {
             return Lease(slot, client(slot))
@@ -192,7 +212,7 @@ internal class TailcatClients<C : Any>(
 
     /** Resets the main client for stream or JSON; files stay separate. */
     suspend fun reset(category: RequestCategory) {
-        val old = lock.withLock { slots.filter { it.category == pool(category) }.mapNotNull { slot -> slot.client.also { slot.client = null } } }
+        val old = lock.withLock { slots.filter { it.category == category.carrier }.mapNotNull { slot -> slot.client.also { slot.client = null } } }
         old.forEach { closeOffMain(it) }
     }
 
@@ -207,9 +227,7 @@ internal class TailcatClients<C : Any>(
     }
 
     /** How many places [category] has, connected or not. */
-    internal suspend fun count(category: RequestCategory): Int = lock.withLock { slots.count { it.category == pool(category) } }
-
-    private fun pool(category: RequestCategory): RequestCategory = if (category == RequestCategory.File) category else RequestCategory.Realtime
+    internal suspend fun count(category: RequestCategory): Int = lock.withLock { slots.count { it.category == category.carrier } }
 
     /** Connected clients only; no reservations or empty slots, and no connect as a side effect. */
     internal suspend fun connected(): List<Pair<RequestCategory, C>> = lock.withLock {

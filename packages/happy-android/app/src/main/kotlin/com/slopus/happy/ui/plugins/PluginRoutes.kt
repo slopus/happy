@@ -363,7 +363,7 @@ private suspend fun copySignInLink(context: android.content.Context, source: Plu
 /** A guide's video, read through the connection and handed to whatever plays video on the phone. */
 private suspend fun playVideo(context: android.content.Context, pictures: AgentPictures, asset: StoreAsset) {
     try {
-        val bytes = pictures.read(asset.image.path, asset.image.thumbhash)
+        val bytes = pictures.file(asset.image.path, asset.image.thumbhash)
         val file = withContext(Dispatchers.IO) {
             val directory = File(context.cacheDir, MediaFiles.DIRECTORY).apply { mkdirs() }
             File(directory, MediaFiles.safeName("plugin-guide-${asset.name}", asset.mime)).apply { writeBytes(bytes) }

@@ -91,6 +91,26 @@ class DocumentTextView(context: Context) : EditText(context) {
         onWidth?.invoke(w - totalPaddingLeft - totalPaddingRight)
     }
 
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        onShown?.invoke()
+    }
+
+    override fun onScrollChanged(left: Int, top: Int, oldLeft: Int, oldTop: Int) {
+        super.onScrollChanged(left, top, oldLeft, oldTop)
+        onShown?.invoke()
+    }
+
+    /** What part of the text shows may have changed: it was laid out or scrolled. */
+    var onShown: (() -> Unit)? = null
+
+    /** The offsets of the text on screen, by whole rows; null before it is laid out. */
+    fun shownText(): IntRange? {
+        val layout = layout ?: return null
+        val top = scrollY - totalPaddingTop
+        return layout.getLineStart(layout.getLineForVertical(top))..layout.getLineEnd(layout.getLineForVertical(top + height))
+    }
+
     /** The text's width changed: objects take it. */
     var onWidth: ((Int) -> Unit)? = null
 

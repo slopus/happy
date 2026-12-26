@@ -2106,7 +2106,7 @@ class ConversationTest {
             assertEquals("GET", method)
             assertEquals("/v0/agents/a%20b/messages/m%2F1/images/$digest", path)
             assertNull(body)
-            assertEquals(com.slopus.happy.connection.RequestCategory.File, category)
+            assertEquals(com.slopus.happy.connection.RequestCategory.Picture, category)
             TransportResponse(200, body = bytes)
         }
         assertTrue(bytes.contentEquals(api.media("a b", ref)))

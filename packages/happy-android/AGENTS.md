@@ -1097,7 +1097,7 @@ messages, then `/v0/bootstrap/desktop`; the conversation adopts that chat read
 once. Saved navigation supplies the chat ID before foreground startup. A
 late navigation starts the chat immediately without cancelling the home read.
 Only `Verified` starts outbox replay, Feed, the session-owned artifact catalog,
-git watches, and open document work. Pictures use file clients. Bootstrap
+git watches, and open document work. Pictures use file clients (Happy Cloud: its shared connection). Bootstrap
 `health` is shared by capability readers; missing health disables capabilities.
 Bootstrap `config.node` updates identity when present. Neither needs a separate
 startup health/config request. People come only from bootstrap teammates (or
@@ -3503,6 +3503,20 @@ row and column. The picture dissolves in over it in 0.2 s
 (`HappyImageLoader.FADE_MS`, iOS `ImageFade`). One from the memory cache,
 or any under Reduce Motion, replaces it at once.
 
+**The order pictures are read in** (`media/PictureQueue`, iOS's): a
+connection's avatars, icons, stickers, document and chat pictures wait in one
+queue, `AgentSession.pictureQueue`. Six are read at once, at most two of them
+for pictures not on screen; the visible go first, then in the order asked, by
+where each is when a place frees. One read is shared per picture, a waiting one
+nobody wants is dropped, and one under way that nobody wants gives its place
+only to a visible one. What is kept in memory or on disk never waits. A
+composable that reads one makes a `rememberPicturePlace()`, reads inside
+`withContext(place)` and wears `Modifier.picturePlace(place)` until the bytes
+are here; a read with no place counts as visible. A chat's kept picture waits
+there a piece at a time (`KeptMedia`), its automatic download last. Recordings
+stay out of it, a plugin guide's too (`AgentPictures.file`), as do Feed and
+artifact covers, which have `FeedCovers`' own three at a time.
+
 ### Avatars
 
 Anything without a picture wears happy-ios's shader placeholder
@@ -3869,19 +3883,19 @@ is `packages/happy-ios`. The wire keeps its own names
   this pool; HTTPS still closes every answer. Each request says its `RequestCategory`, which
   picks its client in the connection's `TailcatClients` (iOS's, same names):
   one shared main client for `Realtime` (the event stream) and `Query`
-  (the default), and up to three for `File` (pictures and avatars, attachments, messages with
-  images, tool-call media, artifact files, and the in-app browser's
-  sockets). Each client is made on first use with a node key of its own,
+  (the default), and up to three for `File` (uploads, messages with
+  images, recordings, artifact files, and the in-app browser's
+  sockets) and `Picture` (avatars, icons, chats' pictures, previews). Each client is made on first use with a node key of its own,
   fresh on every connect: the agent and the DERP relay tell clients apart by
   node key, and a relay keeps one connection per key. A file goes to the
   file client with the fewest requests in flight; another is made only while
   every one is busy. A query has 35 s, a file 15 min (any one read or write
-  still 35 s). A failure resets only the client it happened on, so a broken
+  still 35 s), a picture 5 min and given up on after 30 s with nothing. A failure resets only the client it happened on, so a broken
   file client never drops the event stream; a stack out of connections
   (`RESOURCE_LIMIT`) is busy, not gone, and is kept. A new call site that
-  moves bytes passes `RequestCategory.File` (`TailcatClientsTest` pins the
+  moves bytes passes `RequestCategory.File`, or `Picture` where it reads one to draw (`TailcatClientsTest` pins the
   existing ones). `HttpsTransport` gives each Happy Cloud team account its own
-  `CloudHttp` pool. The event stream, ordinary `/v0/` query GETs and text
+  `CloudHttp` pool. The event stream, ordinary `/v0/` query GETs, picture GETs and text
   sends with stable IDs share HTTP/2 with HTTP/1.1 fallback. Redirects,
   cookies, caches and automatic send retries are disabled. The outbox owns
   retries. A fresh probe retires the old pool without killing active calls.

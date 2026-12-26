@@ -235,6 +235,30 @@ class DocumentTextControllerTest {
         assertEquals("Kept, not asked for again", listOf(url), asked)
     }
 
+    @Test
+    fun aPictureBeingReadIsOnScreenWhereItsLineIs() {
+        controller.loadPicture = { _, _ -> }
+        fun picture(url: String) = com.slopus.happy.documents.DocumentLine(
+            com.slopus.happy.documents.DocumentBlock(DocumentEditor.newID(), "image", mapOf("url" to com.slopus.happy.documents.yjs.YAny.Str(url)), com.slopus.happy.documents.DocumentBlock.Content.None),
+        )
+        val (top, bottom) = "/v0/top-${System.nanoTime()}.png" to "/v0/bottom-${System.nanoTime()}.png"
+        fun layOut() {
+            idle()
+            view.measure(android.view.View.MeasureSpec.makeMeasureSpec(1000, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(900, android.view.View.MeasureSpec.EXACTLY))
+            view.layout(0, 0, 1000, 900)
+        }
+        type("a" + "\n".repeat(80) + "z")
+        editor.replaceLines(0 until 1, listOf(picture(top), editor.lines.first()))
+        editor.replaceLines(editor.lines.size - 1 until editor.lines.size, listOf(editor.lines.last(), picture(bottom)))
+        layOut()
+        view.scrollTo(0, 0)
+        assertTrue(controller.picturePlace(top).visible)
+        assertFalse(controller.picturePlace(bottom).visible)
+        view.scrollTo(0, view.layout.height - 900)
+        assertFalse(controller.picturePlace(top).visible)
+        assertTrue(controller.picturePlace(bottom).visible)
+    }
+
     /** A hardware key as a keyboard sends it: down, with its modifiers held. */
     private fun press(code: Int, meta: Int = 0) {
         view.dispatchKeyEvent(android.view.KeyEvent(0, 0, android.view.KeyEvent.ACTION_DOWN, code, 0, meta))

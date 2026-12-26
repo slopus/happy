@@ -38,11 +38,14 @@ import com.slopus.happy.conversation.MediaItem
 import com.slopus.happy.stickers.Sticker
 import com.slopus.happy.stickers.StickerArt
 import com.slopus.happy.stickers.stickerSize
+import com.slopus.happy.media.PicturePlace
 import com.slopus.happy.ui.components.onSeen
+import com.slopus.happy.ui.components.picturePlace
 import com.slopus.happy.ui.components.rememberReduceMotion
 import com.slopus.happy.ui.components.rememberThumbHash
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 object StickerTags {
@@ -164,6 +167,7 @@ fun StickerView(
         modifier
             .size(size)
             .testTag(StickerTags.STICKER)
+            .then(if (shown.still == null) Modifier.picturePlace(shown.place) else Modifier)
             .then(if (picture.animated && place != null) Modifier.onSeen(place) { seen = true } else Modifier)
             .drawBehind { with(shown) { draw(placeholder) } },
     )
@@ -172,6 +176,8 @@ fun StickerView(
 /** One sticker's drawing where it stands: the still it shows, the outline round it, and the play going on. */
 @Stable
 private class Shown(private val key: String, private val pixels: IntSize, private val art: StickerArt, private val density: Float, private var last: Boolean) {
+    /** Where it stands, for reading its picture in its turn. */
+    val place = PicturePlace()
     var still by mutableStateOf(art.still(key, pixels.width, pixels.height, last)?.asImageBitmap())
         private set
     private var outline by mutableStateOf(art.outline(key, pixels.width, pixels.height, last)?.asImageBitmap())
@@ -185,7 +191,7 @@ private class Shown(private val key: String, private val pixels: IntSize, privat
     private var bytes: ByteArray? = null
 
     private suspend fun bytes(picture: StickerPicture): ByteArray? = bytes ?: try {
-        picture.read(art).also { bytes = it }
+        withContext(place) { picture.read(art) }.also { bytes = it }
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
