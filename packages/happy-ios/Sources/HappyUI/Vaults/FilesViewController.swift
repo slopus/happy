@@ -59,6 +59,7 @@ final class FilesViewController: UIViewController {
         view.addSubview(list)
         HeaderBar.edge(list.edge, in: self)
         list.onSelect = { [weak self] id in self?.open(id) }
+        list.menu = { [weak self] id in self?.menu(id) }
         let pipeline = ApplyPipeline<FilesListInput, Applied, Output>(
             input: currentInput(),
             state: Applied(),
@@ -141,6 +142,23 @@ final class FilesViewController: UIViewController {
         list.apply(output.items, animated: true, replan: output.replan)
         return true
     }
+
+    /// A held vault's Rename, greyed where the person may not write to it
+    /// and for the Policy vault, which keeps its name.
+    func menu(_ id: String) -> UIMenu? {
+        guard let vault = vaults[id] else { return nil }
+        let access = vault.access != nil ? vault.vaultAccess : session.vaultAccess(vault.id)
+        return UIMenu(children: [UIAction(title: Strings.Vaults.rename, image: Glyphs.image("create-outline", size: 20), identifier: .init("vault-rename"),
+                                          attributes: access.canEditSettings(session.gate) ? [] : .disabled) { [weak self] _ in
+            guard let self else { return }
+            let actions = VaultActions(session: session, surfaceId: vault.id, vaultName: vault.name, host: self)
+            renaming = actions
+            actions.renameVault(current: vault.name)
+        }])
+    }
+
+    /// Held while a new name is asked and sent.
+    private var renaming: VaultActions?
 
     /// Opens the row `id`, as a tap on it does (and the harness).
     func open(_ id: String) {

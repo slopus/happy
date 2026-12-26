@@ -133,6 +133,8 @@ final class TeamViewController: DirectoryPageViewController {
     private var team: Team { directory.team?.team ?? known }
     /// Renaming: a custom team, for those who may manage teams.
     private var changeable: Bool { managesTeams && !team.builtIn }
+    /// Its Edit: a built-in team keeps its name, but takes a picture.
+    private var editable: Bool { managesTeams && (!team.builtIn || team.servesImage) }
     /// Who is in it, and deleting it, also need the reader to hold what it
     /// gives (docs/teams.md 3.5): unknown until the teams are read.
     private var peopleChangeable: Bool {
@@ -153,7 +155,7 @@ final class TeamViewController: DirectoryPageViewController {
         head.subtitle = team.description.isEmpty ? meta : "\(team.description)\n\(meta)"
         head.subtitleLines = 0
         var headCard = [Self.wearing(team, head, faces: faces)]
-        if changeable {
+        if editable {
             var rename = SettingsRow(id: "team-rename", title: team.servesImage ? Strings.EntityIcons.edit : Text.rename, icon: ("create-outline", .action), accessory: .none)
             if saving.contains("rename") { rename.valueView = Self.spinner() }
             else { rename.action = { [weak self] in self?.edit() } }
@@ -297,14 +299,14 @@ final class TeamViewController: DirectoryPageViewController {
     /// Its name and picture together, as anything else's Edit; its name
     /// alone on a server that keeps no pictures for teams.
     private func edit() {
-        guard changeable, saving.isEmpty else { return }
+        guard editable, saving.isEmpty else { return }
         guard team.servesImage else { return askRename() }
         entityIcons.choose(editSubject)
     }
 
     var editSubject: EntityIconActions.Subject {
         let team = team
-        return .init(target: .team(team.id), name: team.name, renamable: true, mark: team.mark ?? .glyph("people-outline"),
+        return .init(target: .team(team.id), name: team.name, renamable: changeable, mark: team.mark ?? .glyph("people-outline"),
                      markTint: (Palette.tileBlue, Palette.tileBlueFill), removable: team.imageDigest != nil,
                      rename: { [weak self] name in try await self?.save(name: name) })
     }
