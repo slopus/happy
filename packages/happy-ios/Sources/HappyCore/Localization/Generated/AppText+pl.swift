@@ -2322,7 +2322,6 @@ extension PolishText {
         Plural.polish(count, one: "Wybrano \(TextNumber.format(count, "pl"))", few: "Wybrano \(TextNumber.format(count, "pl"))", many: "Wybrano \(TextNumber.format(count, "pl"))", other: "Wybrano \(TextNumber.format(count, "pl"))")
     }
     public var native_attachMenu_preview: String { "Podgląd" }
-    public var native_attachMenu_send: String { "Wyślij" }
     public var native_attachMenu_confirmHint: String { "Dodaje je do wiadomości" }
     public var native_attachMenu_cancelSelection: String { "Anulować zaznaczenie?" }
     public var native_attachMenu_cancelSelectionYes: String { "Tak" }

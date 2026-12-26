@@ -644,6 +644,31 @@ public struct AgentInputCardLayout: Equatable, Sendable {
     /// Telegram's small disc, centred (`UploadRingLayout`).
     public static let attachmentProgress = UploadRingLayout.disc(in: CGSize(width: Metrics.attachmentSize, height: Metrics.attachmentSize))
 
+    /// What says a thumbnail is a video, in the thumbnail: a dark capsule 4
+    /// in from its bottom-left corner with a camera glyph and, once it is
+    /// known, the length after it. The parts are in the capsule's space.
+    public struct AttachmentVideoBadge: Equatable, Sendable {
+        public var frame: CGRect
+        public var icon: CGRect
+        public var length: CGRect?
+
+        /// `length` is the length's text measured.
+        public init(length text: CGSize?) {
+            let inset: CGFloat = 4, height: CGFloat = 16, padding: CGFloat = 4, gap: CGFloat = 2, glyph: CGFloat = 12
+            icon = CGRect(x: padding, y: (height - glyph) / 2, width: glyph, height: glyph)
+            var width = icon.maxX + padding
+            if let text {
+                // A length of hours stops at the thumbnail's edge.
+                let room = Metrics.attachmentSize - 2 * inset - icon.maxX - gap - padding
+                let size = CGSize(width: min(text.width.rounded(.up), room), height: min(text.height.rounded(.up), height))
+                let place = CGRect(x: icon.maxX + gap, y: ((height - size.height) / 2).rounded(.down), width: size.width, height: size.height)
+                length = place
+                width = place.maxX + padding
+            }
+            frame = CGRect(x: inset, y: Metrics.attachmentSize - inset - height, width: width, height: height)
+        }
+    }
+
     /// A thumbnail's remove button, in the thumbnail: 18pt, 6 over its
     /// top-right corner.
     public static let attachmentRemoveButton = CGRect(

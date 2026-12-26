@@ -65,25 +65,16 @@ final class HostedComposerVideoTests: XCTestCase {
         XCTAssertTrue(tile.accessibilityLabel?.contains("picked 1") == true)
         try await keep(window, "composer-plus-video-grid")
         try await Task.sleep(for: .milliseconds(500))
-        // Sent from the menu: the composer sends it, and the chat shows it.
-        try button("attach-send", in: sheet.view).sendActions(for: .touchUpInside)
-        try await wait { chat.presentedViewController == nil && card.configuration.attachments.isEmpty }
-        try await wait { self.videoTiles(chat.view) == 1 }
+        try button("attach-count", in: sheet.view).sendActions(for: .touchUpInside)
+        try await wait { chat.presentedViewController == nil && card.configuration.attachments.first?.preparing == false }
+        XCTAssertEqual(videoTiles(chat.view), 0, "the menu sent it")
+        let preview = try XCTUnwrap(subviews(card).compactMap { $0 as? AttachmentThumbnailView }.first)
+        try await wait { preview.videoBadge?.length == "0:01" }
+        try assertVideo(card, source: source)
+        try await keep(window, "composer-video-attached")
+        chat.agentInputCardDidPressSend(card)
+        try await wait { card.configuration.attachments.isEmpty && self.videoTiles(chat.view) == 1 }
         try await keep(window, "composer-video-sent")
-
-        // The same + again: the video is still first, and sends again.
-        try plus(in: card).sendActions(for: .touchUpInside)
-        try await wait { chat.presentedViewController is AttachSheetViewController }
-        let secondSheet = try XCTUnwrap(chat.presentedViewController as? AttachSheetViewController)
-        let secondGrid = try XCTUnwrap(subviews(secondSheet.view).first { $0.accessibilityIdentifier == "attach-grid" } as? UICollectionView)
-        try await wait { secondGrid.visibleCells.compactMap { $0 as? AttachGridCell }.contains { $0.itemID == asset.localIdentifier } }
-        let cell = try XCTUnwrap(secondGrid.visibleCells.compactMap { $0 as? AttachGridCell }.first { $0.itemID == asset.localIdentifier })
-        cell.check.sendActions(for: .touchUpInside)
-        try await keep(window, "composer-grid-video-picked")
-        try await Task.sleep(for: .milliseconds(500))
-        try button("attach-send", in: secondSheet.view).sendActions(for: .touchUpInside)
-        try await wait { chat.presentedViewController == nil }
-        try await wait { self.videoTiles(chat.view) == 2 }
     }
 
     private func videoTiles(_ view: UIView) -> Int {
@@ -104,7 +95,7 @@ final class HostedComposerVideoTests: XCTestCase {
             context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         }
         XCTAssertTrue(stride(from: 3, to: pixels.count, by: 4).contains { pixels[$0] > 0 },
-            "The video preview icon must draw visible pixels, not an empty missing-glyph image")
+            "The video preview must draw visible pixels, not an empty missing-glyph image")
     }
 
     private func plus(in card: AgentInputCardView) throws -> UIControl {

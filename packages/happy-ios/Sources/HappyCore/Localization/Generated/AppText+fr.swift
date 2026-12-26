@@ -2322,7 +2322,6 @@ extension FrenchText {
         Plural.french(count, one: "\(TextNumber.format(count, "fr")) sélectionné", many: "\(TextNumber.format(count, "fr")) sélectionnés", other: "\(TextNumber.format(count, "fr")) sélectionnés")
     }
     public var native_attachMenu_preview: String { "Aperçu" }
-    public var native_attachMenu_send: String { "Envoyer" }
     public var native_attachMenu_confirmHint: String { "Les ajoute au message" }
     public var native_attachMenu_cancelSelection: String { "Annuler la sélection ?" }
     public var native_attachMenu_cancelSelectionYes: String { "Oui" }

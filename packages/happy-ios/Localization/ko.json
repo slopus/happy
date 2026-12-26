@@ -936,7 +936,6 @@
     "other": "${count}개 선택됨"
   },
   "native.attachMenu.preview": "미리 보기",
-  "native.attachMenu.send": "보내기",
   "native.attachMenu.confirmHint": "메시지에 추가합니다",
   "native.attachMenu.cancelSelection": "선택을 취소하시겠습니까?",
   "native.attachMenu.cancelSelectionYes": "예",

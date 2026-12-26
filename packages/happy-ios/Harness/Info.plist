@@ -18,7 +18,7 @@
 		<true/>
 	</dict>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Allow Happy Chat Harness to show your photos and videos so you can share them in chats.</string>
+	<string>Allow Happy Chat Harness to show your photos and videos so you can share them, upload them and choose pictures.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Allow Happy Chat Harness to access your camera to scan QR codes and share photos with AI.</string>
 	<key>NSMicrophoneUsageDescription</key>

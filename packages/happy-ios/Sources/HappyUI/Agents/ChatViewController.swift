@@ -518,9 +518,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         pictures.host = { [weak self] in self }
         pictures.onChange = { [weak self] in
             guard let self else { return }
-            card.configuration.attachments = pictures.images.map {
-                AgentInputAttachmentPreview(id: $0.id, fileURL: $0.attachment.fileURL, name: $0.attachment.name, mimeType: $0.attachment.mimeType, preparing: $0.preparing)
-            }
+            card.configuration.attachments = pictures.images.map { AgentInputAttachmentPreview($0) }
             updatePrimary()
             showWriting()
         }
@@ -2041,11 +2039,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let presenter = AttachMenuPresenter(pictures: pictures, composer: .init(
             textView: { [weak self] in self?.card.textView },
             focus: { [weak self] in self?.card.focus() },
-            addControl: { [weak self] in self?.card.addControl },
-            text: { [weak self] in self?.card.text ?? "" },
-            setText: { [weak self] text in self?.card.setText(text, selection: NSRange(location: (text as NSString).length, length: 0)) },
-            send: { [weak self] in self?.send() },
-            sendsWhilePreparing: true
+            addControl: { [weak self] in self?.card.addControl }
         ))
         presenter.onSettled = { [weak self] added, keyboardWasUp in self?.settleFocus(added: added, keyboardWasUp: keyboardWasUp) }
         return presenter

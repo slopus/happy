@@ -2322,7 +2322,6 @@ extension SimplifiedChineseText {
         Plural.chinese(count, other: "已选择 \(TextNumber.format(count, "zh-Hans")) 项")
     }
     public var native_attachMenu_preview: String { "预览" }
-    public var native_attachMenu_send: String { "发送" }
     public var native_attachMenu_confirmHint: String { "将它们添加到消息中" }
     public var native_attachMenu_cancelSelection: String { "取消选择？" }
     public var native_attachMenu_cancelSelectionYes: String { "是" }

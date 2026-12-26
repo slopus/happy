@@ -74,7 +74,7 @@ private struct NoSockets: WebSocketConnector {
 
 /// The legacy chat's "+" is the agent chat's: Telegram's attach menu, the
 /// keyboard down under it and back after, the draft untouched, a photo
-/// picked in its grid sent with the draft as its caption. Sent, the picture is its
+/// picked in its grid added to the draft, which the composer sends. Sent, the picture is its
 /// own item in the outbox: its bubble is this device's copy, dimmed under
 /// the ring the bytes written fill, a quarter at a time, one apply each;
 /// its cross takes out the picture alone and the text still goes; a
@@ -223,14 +223,17 @@ final class HostedLegacyAttachTests: XCTestCase {
     /// The text a message in the outbox carries.
     private func text(_ item: OutboxRecord) -> String? { item.payload["content"]?["text"]?.stringValue }
 
-    /// A photo sent from the menu with `text` as its caption: the
+    /// A photo picked in the menu and sent with `text`: the
     /// picture's own outbox item, its ring's tile in the bubble, and the
     /// text's localId.
     private func sendPhoto(_ text: String) async throws -> (file: String, text: String, tile: ChatAttachmentView) {
         card.setText(text, selection: NSRange(location: (text as NSString).length, length: 0))
         let sheet = try await menu()
         try await pick(in: sheet)
-        try XCTUnwrap(view("attach-send", in: sheet.view) as? UIControl).sendActions(for: .touchUpInside)
+        try XCTUnwrap(view("attach-count", in: sheet.view) as? UIControl).sendActions(for: .touchUpInside)
+        // Sent at once: the composer waits for the picture itself.
+        try await wait { self.card.configuration.attachments.count == 1 }
+        card.delegate?.agentInputCardDidPressSend(card)
         var items: [OutboxRecord] = []
         let deadline = ContinuousClock.now + .seconds(15)
         while items.count < 2, ContinuousClock.now < deadline {
@@ -262,10 +265,9 @@ final class HostedLegacyAttachTests: XCTestCase {
 
     /// The legacy chat's "+" opens the attach menu with the keyboard put
     /// away; closed, the draft, its selection and the keyboard are as they
-    /// were. The caption starts as the draft and writes back to it as it is
-    /// typed; sent, the photo and the caption go out as the composer's own
-    /// send, and the composer is empty after.
-    func testThePlusOpensTheAttachMenuAndSendsAPhotoWithTheDraftAsCaption() async throws {
+    /// were. A photo picked there joins the draft and nothing goes; the
+    /// composer's own send takes both, and leaves it empty.
+    func testThePlusOpensTheAttachMenuAndAddsAPhotoToTheDraft() async throws {
         try await open()
         card.setText("A draft that stays", selection: NSRange(location: 2, length: 5))
         card.focus()
@@ -283,30 +285,32 @@ final class HostedLegacyAttachTests: XCTestCase {
         XCTAssertEqual(card.text, "A draft that stays")
         XCTAssertEqual(card.textView.selectedRange, NSRange(location: 2, length: 5))
 
-        // Picked: the caption is the draft, and typing there types here.
+        // Picked: it waits with the draft, and nothing was sent.
         let sheet = try await menu()
         try await pick(in: sheet)
-        let caption = try XCTUnwrap(view("attach-caption", in: sheet.view) as? UITextView)
-        XCTAssertEqual(caption.text, "A draft that stays")
         try await keep("legacy-attach-picked")
-        caption.text = "A draft that stays, with a photo"
-        caption.delegate?.textViewDidChange?(caption)
-        XCTAssertEqual(card.text, "A draft that stays, with a photo")
+        try XCTUnwrap(view("attach-count", in: sheet.view) as? UIControl).sendActions(for: .touchUpInside)
+        try await wait { self.presented == nil && self.card.configuration.attachments.first?.preparing == false }
+        XCTAssertEqual(card.text, "A draft that stays")
+        XCTAssertEqual(card.textView.selectedRange, NSRange(location: 2, length: 5))
+        try await wait { self.card.textView.isFirstResponder }
+        try await Task.sleep(for: .milliseconds(500))
+        var items = try await outbox()
+        XCTAssertTrue(items.isEmpty, "the menu sent")
+        try await keep("legacy-attach-staged")
 
-        try XCTUnwrap(view("attach-send", in: sheet.view) as? UIControl).sendActions(for: .touchUpInside)
-        var items: [OutboxRecord] = []
+        card.delegate?.agentInputCardDidPressSend(card)
         let deadline = ContinuousClock.now + .seconds(15)
         while items.count < 2, ContinuousClock.now < deadline {
             items = try await outbox()
             try await Task.sleep(for: .milliseconds(20))
         }
         XCTAssertEqual(items.map(\.kind), [.file, .message])
-        XCTAssertEqual(items.last.flatMap(text), "A draft that stays, with a photo")
+        XCTAssertEqual(items.last.flatMap(text), "A draft that stays")
         let store = account.store
         let picture = try await Task.detached { try store.attachment(outboxLocalId: items[0].localId) }.value
         XCTAssertEqual(picture?.mimeType, "image/jpeg")
         try await wait { self.card.text.isEmpty && self.card.configuration.attachments.isEmpty }
-        XCTAssertFalse(card.textView.isFirstResponder, "the keyboard came back after a send from the menu")
     }
 
     // MARK: Upload rings

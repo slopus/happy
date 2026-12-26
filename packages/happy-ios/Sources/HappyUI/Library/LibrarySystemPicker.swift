@@ -5,17 +5,22 @@ import UniformTypeIdentifiers
 
 /// The system's photo picker, for a library the app hasn't been let read:
 /// it runs outside the app and needs no permission, so nothing is asked,
-/// as desktop's file picker asks nothing. Its picks come back as the
-/// library sheet's do (`LibraryPicker`), in the order picked; a picker
-/// closed with nothing picked is `onCancel`.
+/// as desktop's file picker asks nothing. Its picks come back in the order
+/// picked, as soon as it is gone, each read when asked for (one in iCloud
+/// may take a while); a picker closed with nothing picked is `onCancel`.
 @MainActor
 final class LibrarySystemPicker: NSObject, PHPickerViewControllerDelegate {
+    struct Item {
+        var isVideo: Bool
+        var read: LibraryChoice
+    }
+
     var onCancel: (() -> Void)?
-    private let onPick: ([LibraryPick]) -> Void
-    /// Kept until the picks are read: the picker holds its delegate weakly.
+    private let onPick: ([Item]) -> Void
+    /// Kept until it is closed: the picker holds its delegate weakly.
     private var kept: LibrarySystemPicker?
 
-    private init(onPick: @escaping ([LibraryPick]) -> Void) {
+    private init(onPick: @escaping ([Item]) -> Void) {
         self.onPick = onPick
     }
 
@@ -23,7 +28,8 @@ final class LibrarySystemPicker: NSObject, PHPickerViewControllerDelegate {
     static func configuration(limit: Int, videos: Bool) -> PHPickerConfiguration {
         var configuration = PHPickerConfiguration()
         configuration.filter = videos ? .any(of: [.images, .videos]) : .images
-        configuration.selectionLimit = limit
+        // Its 0 is any number.
+        configuration.selectionLimit = limit == .max ? 0 : limit
         configuration.selection = .ordered
         // The original, not a transcode: pictures are converted on adding.
         configuration.preferredAssetRepresentationMode = .current
@@ -31,7 +37,7 @@ final class LibrarySystemPicker: NSObject, PHPickerViewControllerDelegate {
     }
 
     @discardableResult
-    static func present(from host: UIViewController, options: LibraryPicker.Options, onPick: @escaping ([LibraryPick]) -> Void) -> LibrarySystemPicker {
+    static func present(from host: UIViewController, options: LibraryPicker.Options, onPick: @escaping ([Item]) -> Void) -> LibrarySystemPicker {
         let chooser = LibrarySystemPicker(onPick: onPick)
         chooser.kept = chooser
         let picker = PHPickerViewController(configuration: configuration(limit: options.limit, videos: options.videos))
@@ -43,18 +49,11 @@ final class LibrarySystemPicker: NSObject, PHPickerViewControllerDelegate {
     nonisolated func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
         let providers = results.map { Provided(provider: $0.itemProvider) }
         MainActor.assumeIsolated {
-            picker.dismiss(animated: true)
-            guard !providers.isEmpty else {
-                onCancel?()
-                kept = nil
-                return
+            let items = providers.map { provided in
+                Item(isVideo: provided.isVideo, read: { await Self.read(provided) })
             }
-            Task {
-                var picks: [LibraryPick] = []
-                for item in providers {
-                    if let pick = await Self.read(item) { picks.append(pick) }
-                }
-                onPick(picks)
+            picker.dismiss(animated: true) { [self] in
+                items.isEmpty ? onCancel?() : onPick(items)
                 kept = nil
             }
         }
@@ -64,7 +63,7 @@ final class LibrarySystemPicker: NSObject, PHPickerViewControllerDelegate {
     /// inside its callback, so it is copied out there.
     nonisolated private static func read(_ item: Provided) async -> LibraryPick? {
         let provider = item.provider
-        let type: UTType = provider.hasItemConformingToTypeIdentifier(UTType.movie.identifier) ? .movie : .image
+        let type: UTType = item.isVideo ? .movie : .image
         let copy: URL? = await withCheckedContinuation { continuation in
             _ = provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { @Sendable url, _ in
                 guard let url else { return continuation.resume(returning: nil) }
@@ -82,7 +81,10 @@ final class LibrarySystemPicker: NSObject, PHPickerViewControllerDelegate {
         }
         guard let copy else { return nil }
         defer { try? FileManager.default.removeItem(at: copy.deletingLastPathComponent()) }
-        return LibraryPicker.document(copy, videos: true)
+        let named = provider.suggestedName.map { name in UTType(filenameExtension: copy.pathExtension).map { LibraryPicker.named(name, type: $0) } ?? name }
+        var pick = LibraryPicker.document(copy, videos: true)
+        pick?.name = named ?? copy.lastPathComponent
+        return pick
     }
 }
 
@@ -91,5 +93,6 @@ final class LibrarySystemPicker: NSObject, PHPickerViewControllerDelegate {
 /// Sendable.
 private struct Provided: @unchecked Sendable {
     let provider: NSItemProvider
+    var isVideo: Bool { provider.hasItemConformingToTypeIdentifier(UTType.movie.identifier) }
 }
 #endif

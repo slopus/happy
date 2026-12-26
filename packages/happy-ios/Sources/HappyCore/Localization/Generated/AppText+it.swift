@@ -2322,7 +2322,6 @@ extension ItalianText {
         Plural.italian(count, one: "\(TextNumber.format(count, "it")) selezionato", many: "\(TextNumber.format(count, "it")) selezionati", other: "\(TextNumber.format(count, "it")) selezionati")
     }
     public var native_attachMenu_preview: String { "Anteprima" }
-    public var native_attachMenu_send: String { "Invia" }
     public var native_attachMenu_confirmHint: String { "Li aggiunge al messaggio" }
     public var native_attachMenu_cancelSelection: String { "Annullare la selezione?" }
     public var native_attachMenu_cancelSelectionYes: String { "Sì" }

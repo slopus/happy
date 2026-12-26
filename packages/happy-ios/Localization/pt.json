@@ -974,7 +974,6 @@
     "other": "${count} selecionados"
   },
   "native.attachMenu.preview": "Pré-visualizar",
-  "native.attachMenu.send": "Enviar",
   "native.attachMenu.confirmHint": "Adiciona à mensagem",
   "native.attachMenu.cancelSelection": "Cancelar seleção?",
   "native.attachMenu.cancelSelectionYes": "Sim",

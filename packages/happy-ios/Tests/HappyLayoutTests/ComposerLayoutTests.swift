@@ -379,6 +379,21 @@ final class AgentInputCardLayoutTests: XCTestCase {
         XCTAssertFalse(AgentInputCardLayout.attachmentProgress.intersects(AgentInputCardLayout.attachmentRemoveButton))
     }
 
+    /// A video's camera glyph and length, in the thumbnail's bottom-left
+    /// corner, clear of the remove button.
+    func testAVideoThumbnailSaysSoInItsCorner() {
+        let known = AgentInputCardLayout.AttachmentVideoBadge(length: CGSize(width: 21.4, height: 11.9))
+        assertFrame(known.frame, rect(4, 44, 44, 16))
+        assertFrame(known.icon, rect(4, 2, 12, 12))
+        XCTAssertEqual(known.length, rect(18, 2, 22, 12))
+        XCTAssertFalse(known.frame.intersects(AgentInputCardLayout.attachmentRemoveButton))
+        let unknown = AgentInputCardLayout.AttachmentVideoBadge(length: nil)
+        assertFrame(unknown.frame, rect(4, 44, 20, 16))
+        XCTAssertNil(unknown.length)
+        let hours = AgentInputCardLayout.AttachmentVideoBadge(length: CGSize(width: 80, height: 12))
+        XCTAssertEqual(hours.frame.maxX, 60)
+    }
+
     func testBorderInsetsEverything() {
         let layout = card(border: 0.5)
         assertFrame(layout.inputContainer, rect(10.5, 8.5, 356, 44))

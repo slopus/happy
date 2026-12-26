@@ -936,7 +936,6 @@
     "other": "${count} 件選択中"
   },
   "native.attachMenu.preview": "プレビュー",
-  "native.attachMenu.send": "送信",
   "native.attachMenu.confirmHint": "メッセージに追加します",
   "native.attachMenu.cancelSelection": "選択をキャンセルしますか？",
   "native.attachMenu.cancelSelectionYes": "はい",

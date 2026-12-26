@@ -39,7 +39,6 @@ public enum ThemeTokens {
         ("Palette.attachMenuGround", Palette.attachMenuGround),
         ("Palette.attachMenuTitle", Palette.attachMenuTitle),
         ("Palette.attachMenuControl", Palette.attachMenuControl),
-        ("Palette.attachMenuCaption", Palette.attachMenuCaption),
         ("Palette.attachMenuNote", Palette.attachMenuNote),
         ("Palette.browserFailureIcon", Palette.browserFailureIcon),
         ("Palette.userMessageText", Palette.userMessageText),
