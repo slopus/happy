@@ -57,6 +57,29 @@ final class PolicyPageLayoutTests: XCTestCase {
         XCTAssertEqual(page.contentHeight, 160)
     }
 
+    func testACustomPluginsPage() {
+        let page = CustomPluginPageLayout(width: 393, title: fixed(150, 30), paragraphs: [fixed(300, 40), fixed(200, 20)], linksHeight: 48)
+        assertFrame(page.icon, rect(20, 12, 118, 118))
+        assertFrame(page.title, rect(154, 56, 219, 30))
+        assertFrame(page.paragraphs[0], rect(20, 146, 353, 40))
+        assertFrame(page.paragraphs[1], rect(20, 202, 353, 20))
+        assertFrame(page.links, rect(0, 242, 393, 48))
+        XCTAssertEqual(page.contentHeight, 314)
+        let tall = CustomPluginPageLayout(width: 393, title: fixed(219, 158), paragraphs: [], linksHeight: 48)
+        assertFrame(tall.icon, rect(20, 32, 118, 118))
+        assertFrame(tall.title, rect(154, 12, 219, 158))
+        assertFrame(tall.links, rect(0, 190, 393, 48))
+    }
+
+    /// Nothing to install: the words run to the margin.
+    func testAStoreRowWithoutAPill() {
+        let row = PluginRowLayout(width: 393, title: fixed(100, 22), tagline: fixed(281, 40), pill: nil, separator: false)
+        XCTAssertNil(row.pill)
+        assertFrame(row.title, rect(92, 12, 281, 22))
+        assertFrame(row.tagline, rect(92, 36, 281, 40))
+        assertSize(row.size, CGSize(width: 393, height: 88))
+    }
+
     func testAPluginsRowsCentreTheirWordsAndGrowWithThem() {
         let links = PluginLinksLayout(width: 393, titles: [fixed(120, 22), fixed(331, 44)], hairline: 0.5)
         assertFrame(links.rows[0].frame, rect(0, 0, 393, 48))

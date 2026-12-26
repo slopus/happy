@@ -24,7 +24,7 @@ private actor PoliciesCloud: AgentTransport {
     private var isOld: Bool { kind == .old }
     private var github: String {
         Self.policy("p1", "plugin", "Everyone’s agents may use GitHub, except to delete a repository.",
-                    document: #"{"mode":"allow","targets":{"ids":["i1"]},"rules":[{"actors":["any"],"tools":{"except":["delete_repository"]},"personal":true}]}"#, old: isOld)
+                    document: #"{"mode":"allow","limit":12345678901234567890,"ratio":1.0,"targets":{"ids":["i1"]},"rules":[{"actors":["any"],"tools":{"except":["delete_repository"]},"personal":true}]}"#, old: isOld)
     }
     private var merging: String {
         Self.policy("p2", "plugin", "Nobody’s agents merge pull requests on their own.", mode: "deny", agent: true,
@@ -60,7 +60,7 @@ private actor PoliciesCloud: AgentTransport {
         case ("GET", "/v0/bootstrap/desktop"):
             return ok(#"{"cursor":"c1","health":\#(health),"profile":{"userId":"me","name":"Kai Moreno"},"teammates":[{"id":"me","name":"Kai Moreno"},{"id":"ada","name":"Ada Lindqvist"}],"userSettings":[],"projects":[],"workspaces":[],"bots":[],"tasks":[],"taskMemberships":[],"surfaces":[]}"#)
         case ("GET", "/v0/plugins"):
-            return ok(#"{"plugins":[{"id":"github","name":"GitHub","kind":"integration","sharing":"team_only","description":"Repositories, issues and pull requests.","version":"1.0.0","tools":[],"auth":{"required":true,"methods":[]}}]}"#)
+            return ok(#"{"plugins":[{"id":"github","name":"GitHub","kind":"integration","sharing":"team_only","description":"Repositories, issues and pull requests.","version":"1.0.0","tools":[],"auth":{"required":true,"methods":[]}}],"customPlugins":[{"id":"github","installationId":"i1","name":"Office lights","description":"Turns the lights in the office on and off, and says which are on.","owner":"team","image":null},{"id":"coffee","installationId":"c2","name":"Coffee","description":"Makes a cup.","owner":"me","image":null},{"id":"old","name":"Before IDs"}]}"#)
         case ("GET", "/v0/plugins/installations"):
             return ok(#"{"installations":[{"id":"i1","plugin":"github","pluginName":"GitHub","ordinal":1,"label":null,"status":"active","reason":null,"authMethod":"app","toolPrefix":"plugin__github__","image":null,"available":true,"enabled":true,"ownerUserId":null,"presentation":null,"connectedTo":["acme"],"connectedBy":{"userId":"ada","name":"Ada Lindqvist"}}],"canManage":false,"memberInstallations":null}"#)
         case ("GET", "/v0/policies/schema"):
@@ -139,6 +139,22 @@ final class HostedPoliciesTests: XCTestCase {
         XCTAssertTrue(applying.list.isAtTop, "the first heading is under the search field, not behind it")
         try await shootBoth(window, "5-plugin-policies")
 
+        // Typed as a person types: only the tools that match, the policies away meanwhile.
+        let field = try XCTUnwrap(applying.navigationItem.searchController).searchBar.searchTextField
+        XCTAssertTrue(field.becomeFirstResponder())
+        for character in "pull" { field.insertText(String(character)) }
+        func rows() -> [String] { applying.list.items.map(\.id).filter { $0.hasPrefix("tool:") || $0.hasPrefix("policy:") } }
+        try await until("narrowed") { rows() == ["tool:list_pull_requests", "tool:merge_pull_request"] }
+        try await settle()
+        try await shootBoth(window, "17-tool-search")
+        field.insertText("xyz")
+        try await until("none match") { applying.list.items.contains { $0.accessibilityLabel == "No tools match" } }
+        try await shootBoth(window, "18-tool-search-none")
+        for _ in "pullxyz" { field.deleteBackward() }
+        try await until("all back") { rows().count == 8 }
+        applying.navigationItem.searchController?.isActive = false
+        try await settle()
+
         applying.open("tool:merge_pull_request")
         try await until("the tool") { (navigation.topViewController as? ToolPoliciesViewController)?.shown != nil }
         let tool = try XCTUnwrap(navigation.topViewController as? ToolPoliciesViewController)
@@ -147,6 +163,41 @@ final class HostedPoliciesTests: XCTestCase {
         try await shootBoth(window, "6-tool")
         tool.open("policy:p1")
         try await until("a policy") { navigation.topViewController is PolicyViewController }
+        let policy = try XCTUnwrap(navigation.topViewController as? PolicyViewController)
+        try await settle()
+        policy.setShowsJSON(true)
+        try await until("its JSON") { policy.shownJSON != nil }
+        XCTAssertTrue(try XCTUnwrap(policy.shownJSON).hasPrefix("{\n  \"mode\": \"allow\",\n  \"limit\": 12345678901234567890,\n  \"ratio\": 1.0,\n  \"targets\""), "as the server wrote it")
+        try await shootBoth(window, "19-exact-json")
+    }
+
+    /// Those made on the server: with the team's, no button, and their policies by installation.
+    func testACustomPluginsPageLeadsToItsPolicies() async throws {
+        let (session, navigation, window) = try await host(.current)
+        let store = PluginsViewController(session: session)
+        navigation.pushViewController(store, animated: false)
+        try await until("read") { session.plugins.state.catalog != nil }
+        store.show(.team)
+        XCTAssertEqual(store.shownCustom, ["Coffee", "Office lights"])
+        try await settle()
+        try await shootBoth(window, "20-custom-plugins")
+
+        let catalog = try XCTUnwrap(session.plugins.state.catalog)
+        store.open(try XCTUnwrap(catalog.custom("i1")))
+        try await until("its page") { navigation.topViewController is CustomPluginViewController }
+        let page = try XCTUnwrap(navigation.topViewController as? CustomPluginViewController)
+        try await settle()
+        XCTAssertEqual(page.shownWords, ["Turns the lights in the office on and off, and says which are on."])
+        XCTAssertEqual(page.shownLinks.map(\.title), ["Policies"])
+        try await shootBoth(window, "21-custom-plugin")
+        page.shownLinks[0].opened()
+        try await until("its policies") { (navigation.topViewController as? PluginPoliciesViewController)?.shown?.policies.count == 3 }
+
+        let own = CustomPluginViewController(session: session, plugin: try XCTUnwrap(catalog.custom("c2")))
+        navigation.pushViewController(own, animated: false)
+        try await settle()
+        XCTAssertEqual(own.shownWords, ["Makes a cup.", "Just for you. Only your agents use it."])
+        try await shootBoth(window, "22-custom-plugin-own")
     }
 
     /// Descriptions show; there is no JSON to open and no tool to check.

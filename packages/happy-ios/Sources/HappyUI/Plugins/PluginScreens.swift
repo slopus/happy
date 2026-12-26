@@ -87,6 +87,8 @@ final class PluginsViewController: UIViewController, UISearchResultsUpdating, An
 
     /// What each shelf shows, by its ID: for the tests.
     var shownShelves: [String: [String]] { Dictionary(uniqueKeysWithValues: shelves.map { ($0.id, $0.plugins.map(\.id)) }) }
+    /// The custom plugins shown, by name: for the tests.
+    var shownCustom: [String] { shelves.flatMap(\.custom).map(\.name) }
     /// The pill a plugin wears on the current tab, if listed.
     func shownAction(_ pluginId: String) -> PluginStoreAction? {
         guard let catalog = session.plugins.state.catalog, let plugin = catalog.plugin(pluginId),
@@ -228,18 +230,16 @@ final class PluginsViewController: UIViewController, UISearchResultsUpdating, An
         if let catalog {
             for shelf in shelves {
                 for (index, plugin) in shelf.plugins.enumerated() {
-                    let key = "\(shelf.id)/\(plugin.id)"
-                    kept.insert(key)
-                    let row = rowViews[key] ?? {
-                        let row = PluginRowView()
-                        scroll.addSubview(row)
-                        rowViews[key] = row
-                        return row
-                    }()
+                    let row = row("\(shelf.id)/\(plugin.id)", &kept)
                     row.show(plugin, action: catalog.action(plugin, busy: busy.contains(plugin.id)), count: catalog.installationCount(of: plugin.id),
-                             picture: art.image(plugin.image, points: PluginRowLayout.Metrics.icon, scale: scale), separator: index < shelf.plugins.count - 1)
+                             picture: art.image(plugin.image, points: PluginRowLayout.Metrics.icon, scale: scale), separator: index < shelf.rows.count - 1)
                     row.opened = { [weak self] in self?.open(plugin.id) }
                     row.pill.tapped = { [weak self] in self?.act(plugin.id) }
+                }
+                for (index, plugin) in shelf.custom.enumerated() {
+                    let row = row(shelf.key(plugin), &kept)
+                    row.show(plugin, picture: art.image(plugin.image, points: PluginRowLayout.Metrics.icon, scale: scale), separator: index < shelf.custom.count - 1)
+                    row.opened = { [weak self] in self?.open(plugin) }
                 }
             }
         }
@@ -252,12 +252,22 @@ final class PluginsViewController: UIViewController, UISearchResultsUpdating, An
         view.setNeedsLayout()
     }
 
+    /// The row kept as `key`, made the first time.
+    private func row(_ key: String, _ kept: inout Set<String>) -> PluginRowView {
+        kept.insert(key)
+        if let row = rowViews[key] { return row }
+        let row = PluginRowView()
+        scroll.addSubview(row)
+        rowViews[key] = row
+        return row
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         scroll.frame = view.bounds
         let width = scroll.readableColumn(width: view.bounds.width)
         let rows = shelves.map { shelf in
-            shelf.plugins.map { plugin in rowViews["\(shelf.id)/\(plugin.id)"]?.layout(width: width).size.height ?? 0 }
+            shelf.rows.map { rowViews[$0]?.layout(width: width).size.height ?? 0 }
         }
         let layout = PluginStoreListLayout(width: width, featured: !featured.isEmpty,
                                            shelves: zip(shelfTitles, rows).map { .init(title: .label($0.0), rows: $0.1) },
@@ -271,7 +281,7 @@ final class PluginsViewController: UIViewController, UISearchResultsUpdating, An
         }
         for (index, (label, shelf)) in zip(shelfTitles, shelves).enumerated() where index < layout.shelves.count {
             label.frame = layout.shelves[index].title
-            for (plugin, frame) in zip(shelf.plugins, layout.shelves[index].rows) { rowViews["\(shelf.id)/\(plugin.id)"]?.frame = frame }
+            for (row, frame) in zip(shelf.rows, layout.shelves[index].rows) { rowViews[row]?.frame = frame }
         }
         message.frame = layout.empty ?? .zero
         scroll.contentSize = CGSize(width: width, height: layout.contentHeight)
@@ -286,6 +296,11 @@ final class PluginsViewController: UIViewController, UISearchResultsUpdating, An
 
     private func open(_ pluginId: String, configure: Bool = false, installationId: String? = nil) {
         PluginScreens.open(pluginId: pluginId, session: session, from: self, configure: configure, installationId: installationId)
+    }
+
+    /// The page of one made on the server.
+    func open(_ plugin: CustomPlugin) {
+        navigationController?.pushViewController(CustomPluginViewController(session: session, plugin: plugin), animated: true)
     }
 
     /// What a pill does: Install installs here (and goes on to setting it
@@ -323,6 +338,12 @@ final class PluginsViewController: UIViewController, UISearchResultsUpdating, An
             }
         }
     }
+}
+
+private extension PluginShelf {
+    func key(_ plugin: CustomPlugin) -> String { "\(id)/custom:\(plugin.id)" }
+    /// Its rows' keys, top to bottom.
+    var rows: [String] { plugins.map { "\(id)/\($0.id)" } + custom.map(key) }
 }
 
 extension FieldsFormViewController.Field {

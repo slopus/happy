@@ -19,9 +19,10 @@ public struct AccessPolicy: Equatable, Sendable, Identifiable {
     /// What it is about, as the server names it.
     public var category: String
     public var description: String
-    /// Everything that decides, as the server sent it; nil from an older
-    /// server, or where the server can't read it.
-    public var document: JSONValue?
+    /// Everything that decides, as JSON text in the server's own words
+    /// (`JSONText`); nil from an older server, or where the server can't
+    /// read it.
+    public var document: String?
     /// `allow` or `deny`, for the mark alone.
     public var mode: String?
     public var enabled: Bool
@@ -30,7 +31,7 @@ public struct AccessPolicy: Equatable, Sendable, Identifiable {
     /// Why the server ignores it; nil for one that decides.
     public var ignoredReason: String?
 
-    public init(id: String, category: String, description: String, document: JSONValue? = nil, mode: String? = nil, enabled: Bool = true,
+    public init(id: String, category: String, description: String, document: String? = nil, mode: String? = nil, enabled: Bool = true,
                 updatedBy: Author? = nil, updatedAt: Double? = nil, ignoredReason: String? = nil) {
         self.id = id; self.category = category; self.description = description; self.document = document; self.mode = mode
         self.enabled = enabled; self.updatedBy = updatedBy; self.updatedAt = updatedAt; self.ignoredReason = ignoredReason
@@ -48,14 +49,11 @@ public struct AccessPolicy: Equatable, Sendable, Identifiable {
         }
         return AccessPolicy(
             id: id, category: category, description: value["description"]?.stringValue ?? "",
-            document: value["document"].flatMap { $0 == .null ? nil : $0 }, mode: value["mode"]?.stringValue,
+            document: value["document"]?.stringValue, mode: value["mode"]?.stringValue,
             enabled: value["enabled"]?.boolValue ?? true, updatedBy: author, updatedAt: value["updatedAt"]?.numberValue,
             ignoredReason: ignored ? value["reason"]?.stringValue ?? "" : nil
         )
     }
-
-    /// `document` as a person reads JSON: two spaces a level, keys sorted.
-    public var json: String? { document.map { ChatToolPresentation.pretty($0) } }
 }
 
 /// A category policies are filed under, in the server's words and order
@@ -241,7 +239,15 @@ public struct ApplicablePolicies: PolicyDocumentRead {
 }
 
 extension AgentClient {
-    private func policySchema() async throws -> JSONValue { try await decode(JSONValue.self, "GET", "/v0/policies/schema") }
+    /// What a policies route answers, each policy's `document` as its own
+    /// text (`AccessPolicy.document`).
+    private func policyJSON(_ path: String) async throws -> JSONValue {
+        let response = try await send("GET", path)
+        guard let value = try? JSONText.parse(response.body).value(keepingText: "document") else { throw AgentClientError.invalidResponse }
+        return value
+    }
+
+    private func policySchema() async throws -> JSONValue { try await policyJSON("/v0/policies/schema") }
 
     /// `answer`'s fields with the schema beside them, as one document kept on the phone.
     private static func filed(_ answer: JSONValue, schema: JSONValue?) -> JSONValue {
@@ -268,7 +274,7 @@ extension AgentClient {
     /// Every policy with the server's categories (`PolicyList`); nil from a server without policies.
     public func accessPolicies() async throws -> JSONValue? {
         async let schema = try? policySchema()
-        let answer = try await Self.policyAnswer { try await self.decode(JSONValue.self, "GET", "/v0/policies") }
+        let answer = try await Self.policyAnswer { try await self.policyJSON("/v0/policies") }
         guard let answer, answer["forbidden"] == nil else { return answer }
         return Self.filed(answer, schema: await schema)
     }
@@ -278,8 +284,8 @@ extension AgentClient {
     public func accessPolicy(_ id: String, ignored: Bool = false) async throws -> JSONValue? {
         async let schema = try? policySchema()
         let answer = try await Self.policyAnswer {
-            guard ignored else { return try await self.decode(JSONValue.self, "GET", "/v0/policies/\(Self.escape(id))") }
-            let list = try await self.decode(JSONValue.self, "GET", "/v0/policies")
+            guard ignored else { return try await self.policyJSON("/v0/policies/\(Self.escape(id))") }
+            let list = try await self.policyJSON("/v0/policies")
             func find(_ key: String) -> JSONValue? { list[key]?.arrayValue?.first { $0["id"]?.stringValue == id } }
             // Fixed since, it decides again.
             if let policy = find("policies") { return .object(["policy": policy]) }
@@ -298,14 +304,14 @@ extension AgentClient {
         let query = "?kind=plugin&id=\(Self.escape(id))"
         async let schema = Self.policyAnswer { try await self.policySchema() }
         let path = "/v0/policies/applicable" + query + (tool.map { "&tool=\(Self.escape($0))" } ?? "")
-        let answer = try await Self.policyAnswer { try await self.decode(JSONValue.self, "GET", path) }
+        let answer = try await Self.policyAnswer { try await self.policyJSON(path) }
         if let answer {
             guard answer["policies"] != nil else { return answer }
             return Self.filed(answer, schema: try? await schema)
         }
         let kinds = try await schema
         guard tool == nil, kinds?["kinds"]?.arrayValue?.contains(where: { $0["example"] != nil }) != true else { return nil }
-        let list = try await Self.policyAnswer { try await self.decode(JSONValue.self, "GET", "/v0/policies" + query) }
+        let list = try await Self.policyAnswer { try await self.policyJSON("/v0/policies" + query) }
         guard let list, list["forbidden"] == nil else { return list }
         return Self.filed(.object(["policies": list["policies"] ?? .array([])]), schema: kinds)
     }

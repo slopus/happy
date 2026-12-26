@@ -54,11 +54,65 @@ final class AccessPoliciesTests: XCTestCase {
         let kept = try JSONValue.decode(JSONEncoder().encode(try XCTUnwrap(answer)))
         for json in [answer, kept] {
             let list = try XCTUnwrap(value(json, as: PolicyList.self))
-            XCTAssertEqual(list.policies[1].document, sent)
-            XCTAssertEqual(try JSONValue.decode(Data(XCTUnwrap(list.policies[1].json).utf8)), sent, "the text shown is the whole document")
-            XCTAssertEqual(list.ignored[1].document, .object(["a": .array([.object(["b": .null])])]))
+            XCTAssertEqual(try JSONValue.decode(Data(XCTUnwrap(list.policies[1].document).utf8)), sent, "the text shown is the whole document")
+            XCTAssertEqual(list.ignored[1].document, """
+            {
+              "a": [
+                {
+                  "b": null
+                }
+              ]
+            }
+            """)
         }
-        XCTAssertTrue(try XCTUnwrap(value(answer, as: PolicyList.self)?.policies[1].json).contains("\n  \"rules\""), "indented")
+    }
+
+    /// Numbers in their own digits and keys in the server's order, from the
+    /// server and from what the phone kept, on every route.
+    func testNumbersAndTheOrderOfKeysAreTheServersOwn() async throws {
+        let sent = #"{"z":12345678901234567890,"a":1.0,"m":[-0.10,1E+2,{"document":2.50,"b":[],"a":{}}],"s":"\u00e9 \"} [1.0]","n":9007199254740993}"#
+        let shown = #"""
+        {
+          "z": 12345678901234567890,
+          "a": 1.0,
+          "m": [
+            -0.10,
+            1E+2,
+            {
+              "document": 2.50,
+              "b": [],
+              "a": {}
+            }
+          ],
+          "s": "\u00e9 \"} [1.0]",
+          "n": 9007199254740993
+        }
+        """#
+        let policy = #"{"id":"p1","category":"plugin","description":"Exact","updatedAt":1766000000000,"document":\#(sent)}"#
+        let (client, _) = await client([
+            "/v0/policies": (200, #"{"policies":[\#(policy)],"ignored":[{"id":"x1","description":"","reason":"No.","document":\#(sent)}]}"#),
+            "/v0/policies/p1": (200, #"{"policy":\#(policy)}"#), "/v0/policies/schema": (200, Self.schema),
+            "/v0/policies/applicable?kind=plugin&id=i1": (200, #"{"tools":[],"policies":[{"policy":\#(policy),"effect":"allow","appliesToYou":true}],"outcomes":[]}"#),
+        ])
+        let (list, page, ignored, applying) = (try await client.accessPolicies(), try await client.accessPolicy("p1"),
+                                              try await client.accessPolicy("x1", ignored: true), try await client.applicablePolicies(installation: "i1"))
+        for keep in [false, true] {
+            func answer(_ json: JSONValue?) throws -> JSONValue { keep ? try JSONValue.decode(XCTUnwrap(json).encoded()) : try XCTUnwrap(json) }
+            let read = try XCTUnwrap(value(answer(list), as: PolicyList.self))
+            XCTAssertEqual(read.policies[0].document, shown)
+            XCTAssertEqual(read.policies[0].updatedAt, 1_766_000_000_000)
+            XCTAssertEqual(read.ignored[0].document, shown)
+            XCTAssertEqual(try value(answer(page), as: PolicyPage.self)?.policy.document, shown)
+            XCTAssertEqual(try value(answer(ignored), as: PolicyPage.self)?.policy.document, shown)
+            XCTAssertEqual(try value(answer(applying), as: ApplicablePolicies.self)?.policies[0].policy.document, shown)
+        }
+    }
+
+    func testTextThatIsntJSONIsRefused() {
+        for text in ["", "{", "[1,]", "{\"a\"}", "{\"a\":1,}", "\"a", "01", "nul", "1 2", "{a:1}"] {
+            XCTAssertThrowsError(try JSONText.parse(Data(text.utf8)), text)
+        }
+        XCTAssertEqual(try JSONText.parse(Data(" [ 1.0 , true ] ".utf8)), .array([.token("1.0"), .token("true")]))
     }
 
     /// A server from before `document`: descriptions, and no JSON.
@@ -69,7 +123,6 @@ final class AccessPoliciesTests: XCTestCase {
         let list = try XCTUnwrap(value(listAnswer, as: PolicyList.self))
         XCTAssertEqual(list.sections.map(\.title), ["Plugins"], "filed by its targets")
         XCTAssertNil(list.policies[0].document)
-        XCTAssertNil(list.policies[0].json)
         XCTAssertTrue(list.policies[0].denies)
     }
 
@@ -123,7 +176,7 @@ final class AccessPoliciesTests: XCTestCase {
         let plugin = try XCTUnwrap(value(pluginAnswer, as: ApplicablePolicies.self))
         XCTAssertEqual(plugin.policies.map(\.effect), [.allowed, .onUse])
         XCTAssertEqual(plugin.policies.map(\.appliesToYou), [true, false])
-        XCTAssertEqual(plugin.policies[1].policy.document, .object(["code": .string("x")]))
+        XCTAssertEqual(plugin.policies[1].policy.document, "{\n  \"code\": \"x\"\n}")
         XCTAssertEqual(plugin.tools(matching: "MERGE").map(\.name), ["merge_pull_request", "list_merges"])
         XCTAssertEqual(plugin.tools(matching: "merge  pull").map(\.name), ["merge_pull_request"])
         XCTAssertEqual(plugin.tools(matching: " ").count, 3)
@@ -157,7 +210,7 @@ final class AccessPoliciesTests: XCTestCase {
         let listAnswer = try await client.accessPolicies()
         let list = try XCTUnwrap(value(listAnswer, as: PolicyList.self))
         XCTAssertEqual(list.policies.count, 32)
-        XCTAssertEqual(list.policies.map(\.document), raw["policies"]?.arrayValue?.map { $0["document"] }, "every document as sent")
+        XCTAssertEqual(try list.policies.map { try JSONValue.decode(Data(XCTUnwrap($0.document).utf8)) }, raw["policies"]?.arrayValue?.compactMap { $0["document"] }, "every document as sent")
         XCTAssertEqual(list.sections.prefix(5).map(\.title), ["Computers", "Repositories", "Vaults", "Plugins", "Secrets"])
         XCTAssertEqual(list.sections.flatMap(\.policies).count, 33)
         XCTAssertNil(list.sections.last?.title)

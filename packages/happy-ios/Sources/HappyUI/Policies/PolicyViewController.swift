@@ -2,7 +2,6 @@
 import HappyAnalytics
 import HappyCore
 import HappyLayout
-import HappyWire
 import UIKit
 
 /// One access policy, read-only: its description, its category, whether it
@@ -31,9 +30,9 @@ final class PolicyViewController: UIViewController {
     private lazy var json = makeJSONView()
 
     private(set) var showsJSON = false
-    /// The JSON as text and its height, worked out off the main thread for `key`.
+    /// The JSON's text and its height, worked out off the main thread for `key`.
     private struct Prepared { var key: Key; var text: String; var height: CGFloat }
-    private struct Key: Equatable { var document: JSONValue; var width: CGFloat; var font: CardFont; var scale: CGFloat }
+    private struct Key: Equatable { var document: String; var width: CGFloat; var font: CardFont; var scale: CGFloat }
     private var prepared: Prepared?
     private var preparing: (key: Key, task: Task<Void, Never>)?
     private var copied: Task<Void, Never>?
@@ -167,7 +166,7 @@ final class PolicyViewController: UIViewController {
         }
     }
 
-    /// Writes the JSON out and measures it off the main thread, once for
+    /// Measures the JSON off the main thread, once for
     /// a document, a width and a text size.
     private func prepare(width: CGFloat) {
         guard showsJSON, width > 0, let document = page.policy.document else { return }
@@ -176,11 +175,9 @@ final class PolicyViewController: UIViewController {
         let key = Key(document: document, width: width, font: font, scale: scale)
         guard prepared?.key != key, preparing?.key != key else { return }
         preparing?.task.cancel()
-        let policy = page.policy
         preparing = (key, Task { [weak self] in
             let made = await Task.detached(priority: .userInitiated) { () -> Prepared in
-                let text = policy.json ?? ""
-                return Prepared(key: key, text: text, height: CardText.measure(text, font: font, width: width, maxLines: 0, scale: scale).height)
+                Prepared(key: key, text: document, height: CardText.measure(document, font: font, width: width, maxLines: 0, scale: scale).height)
             }.value
             guard !Task.isCancelled, let self else { return }
             preparing = nil

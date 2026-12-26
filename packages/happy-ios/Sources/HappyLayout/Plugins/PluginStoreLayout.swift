@@ -55,15 +55,16 @@ public struct PluginRowLayout: Equatable, Sendable {
     public var icon: CGRect
     public var title: CGRect
     public var tagline: CGRect?
-    public var pill: CGRect
+    /// Nil where there is nothing to install or open; the words then run to the margin.
+    public var pill: CGRect?
     public var separator: CGRect?
 
-    public init(width: CGFloat, title: Measurable, tagline: Measurable?, pill: CGSize, separator: Bool, hairline: CGFloat = 1.0 / 3) {
+    public init(width: CGFloat, title: Measurable, tagline: Measurable?, pill: CGSize?, separator: Bool, hairline: CGFloat = 1.0 / 3) {
         typealias M = Metrics
         let width = max(0, width)
         let textX = M.margin + M.icon + M.gap
-        let pillX = width - M.margin - pill.width
-        let textWidth = max(0, pillX - M.gap - textX)
+        let pillX = width - M.margin - (pill?.width ?? 0)
+        let textWidth = max(0, pillX - (pill == nil ? 0 : M.gap) - textX)
         let titleSize = title.size(fitting: textWidth)
         let taglineSize = tagline?.size(fitting: textWidth)
         let textHeight = titleSize.height + (taglineSize.map { $0.height + M.lineGap } ?? 0)
@@ -72,7 +73,7 @@ public struct PluginRowLayout: Equatable, Sendable {
         let top = ((height - textHeight) / 2).rounded()
         self.title = CGRect(x: textX, y: top, width: textWidth, height: titleSize.height)
         self.tagline = taglineSize.map { CGRect(x: textX, y: top + titleSize.height + M.lineGap, width: textWidth, height: $0.height) }
-        self.pill = CGRect(x: pillX, y: ((height - pill.height) / 2).rounded(), width: pill.width, height: pill.height)
+        self.pill = pill.map { CGRect(x: pillX, y: ((height - $0.height) / 2).rounded(), width: $0.width, height: $0.height) }
         self.separator = separator ? CGRect(x: textX, y: height - hairline, width: max(0, width - textX), height: hairline) : nil
         size = CGSize(width: width, height: height)
     }
