@@ -3,6 +3,8 @@ package com.slopus.happy.ui.chat
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -456,14 +458,14 @@ private fun SpanTextRun(
     val links = LocalMarkdownLinks.current
     val text = remember(spans, links, inline.keys) { annotatedSpans(spans, links, inline.keys) }
     val inlineContent = remember(inline) { inline.mapKeys { "math-${it.key}" } }
-    val opened = if (inline.isEmpty()) text else rememberOpenedLines(text, inlineContent, style, room)
+    val opened = if (inline.isEmpty()) null else rememberOpenedLines(text, inlineContent, style, room)
     val layout = remember { mutableStateOf<TextLayoutResult?>(null) }
     // A link to a conversation at work shimmers (desktop's busy reference link).
     val busy = LocalBusyLinks.current?.takeIf { text.hasLinkAnnotations(0, text.length) }
     val laid = if (busy != null) layout.value else null
     val boxes = remember(text, laid, busy) { if (busy == null || laid == null) emptyList() else busyLinkBoxes(text, laid, busy) }
     Text(
-        text = opened,
+        text = opened?.text ?: text,
         inlineContent = inlineContent,
         style = style,
         color = color,
@@ -472,24 +474,34 @@ private fun SpanTextRun(
             onLayout?.invoke(it)
         },
         modifier = modifier
+            .then(if (opened == null || opened.width == 0) Modifier else Modifier.leastWidth(opened))
             .webLinkGestures(text, layout)
             .shimmerBoxes(boxes, ShimmerSpec.sheen(color, LocalLinkGround.current ?: HappyTheme.colors.surface))
             .revealText(layout),
     )
 }
 
+/**
+ * As wide as [opened] was measured at least, so its lines wrap where they did. A table's row asks how tall its cells
+ * are without that width, and would get a line more where one wraps in less: it is told the height they have in it.
+ */
+internal fun Modifier.leastWidth(opened: OpenedText): Modifier = layout { words, limits ->
+    val drawn = words.measure(limits.copy(minWidth = limits.constrainWidth(opened.width)))
+    layout(drawn.width, limits.constrainHeight(minOf(drawn.height, opened.height))) { drawn.place(0, 0) }
+}
+
 /** [text] with room for its formulas ([openTallLines]); most fit their line, and are not measured for it. */
 @Composable
-private fun rememberOpenedLines(text: AnnotatedString, inline: Map<String, InlineTextContent>, style: TextStyle, room: Float): AnnotatedString {
+private fun rememberOpenedLines(text: AnnotatedString, inline: Map<String, InlineTextContent>, style: TextStyle, room: Float): OpenedText {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer(cacheSize = 0)
     val set = LocalTextStyle.current.merge(style)
     return remember(text, inline, set, room, density, measurer) {
-        if (!set.lineHeight.isSp || with(density) { inline.values.none { it.placeholder.height.toPx() > set.lineHeight.toPx() } }) return@remember text
+        if (!set.lineHeight.isSp || with(density) { inline.values.none { it.placeholder.height.toPx() > set.lineHeight.toPx() } }) return@remember OpenedText(text)
         val placeholders = text.getStringAnnotations(0, text.length).mapNotNull { range ->
             inline[range.item]?.let { AnnotatedString.Range(it.placeholder, range.start, range.end) }
         }
-        openTallLines(text) { measurer.measure(it, set, placeholders = placeholders, constraints = Constraints(maxWidth = room.toInt())) }
+        openTallLines(text) { words, least -> measurer.measure(words, set, placeholders = placeholders, constraints = Constraints(minWidth = least, maxWidth = room.toInt())) }
     }
 }
 

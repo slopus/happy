@@ -1,14 +1,26 @@
 package com.slopus.happy.ui.chat
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.Placeholder
@@ -24,8 +36,10 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.chat.markdown.parseMessageMarkdown
@@ -56,10 +70,11 @@ class MarkdownTallMathTest {
     val rule = createComposeRule()
 
     /** Shows [source] in a narrow column, its formulas [height] ems tall and `z` [short], and answers with the layout of the text that holds them. */
-    private fun layout(source: String, height: Double, width: Int = 240, fontScale: Float = 1f, short: Double = height): TextLayoutResult {
+    private fun layout(source: String, height: Double, width: Int = 240, fontScale: Float = 1f, short: Double = height, direction: LayoutDirection = LayoutDirection.Ltr): TextLayoutResult {
         rule.setHappyContent {
             CompositionLocalProvider(
                 LocalDensity provides Density(3f, fontScale),
+                LocalLayoutDirection provides direction,
                 LocalChatMathLayout provides { _, math, _ ->
                     DisplayList(2.0, if (math.latex == "z") short else height, 0.0, listOf(DisplayItem.Line(0.0, 0.5, 2.0, 0.05, RaTeXColor.Black)))
                 },
@@ -121,9 +136,8 @@ class MarkdownTallMathTest {
         rule.setHappyContent { measurer = rememberTextMeasurer() }
         rule.waitForIdle()
         val formulas = text.indices.filter { text[it] == 'F' || text[it] == '\uFFFC' }.map { AnnotatedString.Range(Placeholder(20.sp, height.sp, PlaceholderVerticalAlign.TextCenter), it, it + 1) }
-        fun measure(words: AnnotatedString) = measurer.measure(words, MarkdownSpec.text, placeholders = formulas, constraints = Constraints(maxWidth = width), layoutDirection = direction)
-        val plain = measure(text)
-        return plain to measure(openTallLines(text, ::measure))
+        fun measure(words: AnnotatedString, least: Int) = measurer.measure(words, MarkdownSpec.text, placeholders = formulas, constraints = Constraints(minWidth = least, maxWidth = width), layoutDirection = direction)
+        return measure(text, 0) to openTallLines(text, ::measure).let { measure(it.text, it.width) }
     }
 
     /** What is in [plain]'s lines, in the same order from left to right in [open]. */
@@ -229,6 +243,53 @@ class MarkdownTallMathTest {
         // A word broken over two lines: its first part alone breaks once more.
         val open = layout("\$x\$...don't", 4.0, 72)
         assertEquals(listOf(0, 9), starts(open))
+        assertHaveRoom(open)
+    }
+
+    @Test fun `a line without a formula does not wrap in less than the text had`() {
+        // The whole text's width is more than either line needs alone, and the second would break inside its word.
+        val open = layout("\$x\$ ( here", 4.0, direction = LayoutDirection.Rtl)
+        assertEquals(listOf(0, 4), starts(open))
+        assertHaveRoom(open)
+    }
+
+    @Test fun `a row is as tall as the opened lines in it`() {
+        // Asked for its height alone, a text answers with the one it has without its least width: here, a line more.
+        val text = object : MeasurePolicy {
+            override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints) = layout(constraints.minWidth, 200) {}
+            override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) = 275
+        }
+        rule.setHappyContent {
+            Row(Modifier.width(240.dp).height(IntrinsicSize.Min)) { Layout(Modifier.leastWidth(OpenedText(AnnotatedString(""), 90, 200)).testTag("text"), text) }
+        }
+        val drawn = rule.onNodeWithTag("text").fetchSemanticsNode()
+        assertEquals(IntSize(90, 200), drawn.size)
+        assertEquals(200, drawn.layoutInfo.parentInfo!!.height)
+    }
+
+    @Test fun `lines that stay together are as tall as their formula in large text`() {
+        // Large text does not grow as much as small text does, and a formula's height is no text size.
+        val word = "\u05E9\u05DC\u05D5\u05DD"
+        val open = layout("a $word \$x\$ $word - $word 12 $word a", 4.0, fontScale = 2f)
+        val formula = open.placeholderRects.filterNotNull().single()
+        assertTrue("lines stay together", open.layoutInput.text.paragraphStyles.any { it.item.lineHeight.isSpecified })
+        assertHaveRoom(open)
+        for (line in 0 until open.lineCount) assertTrue("line $line is ${open.getLineBottom(line) - open.getLineTop(line)}, the formula ${formula.height}", open.getLineBottom(line) - open.getLineTop(line) <= formula.height + 2f)
+    }
+
+    @Test fun `opened lines of right-to-left words stay on their side`() {
+        val word = "\u05E9\u05DC\u05D5\u05DD"
+        val (plain, open) = opened(AnnotatedString("$word $word \uFFFC $word $word"), 90, 160, LayoutDirection.Rtl)
+        assertTrue("it wraps", plain.lineCount > 1)
+        assertEquals(plain.size.width, open.size.width)
+        for (line in 0 until plain.lineCount) assertEquals("line $line", plain.getLineRight(line), open.getLineRight(line), 1f)
+    }
+
+    @Test fun `letters with their direction overridden stay in order`() {
+        // Hebrew letters set from left to right: a line that starts after the character that says so stays with it.
+        val (_, open) = opened(AnnotatedString("\u202D\uFFFC \u05D0\u05D1\u202C"), 90, 65)
+        assertEquals(2, open.lineCount)
+        assertTrue("no paragraph starts at the second", open.layoutInput.text.paragraphStyles.none { it.start == open.getLineStart(1) })
         assertHaveRoom(open)
     }
 

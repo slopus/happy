@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.em
 import com.slopus.happy.chat.markdown.MessageMath
 import com.slopus.happy.chat.markdown.acceptsMessageMath
 import io.ratex.DisplayItem
@@ -105,31 +106,37 @@ internal fun mathInlineContent(
     }
 }
 
+/** A text with its lines opened, to be drawn at least as wide as [width], which makes it [height] tall, in pixels; 0 where it is as it was. */
+internal class OpenedText(val text: AnnotatedString, val width: Int = 0, val height: Int = 0)
+
 /**
  * [text] with each line that a formula sticks out of, as [measure] lays it out, as a paragraph of its own, or
  * [text] itself where none does. Compose gives every line of a paragraph one height, so a formula taller than that
  * covers the lines above and below it; a line alone in its paragraph is as tall as what is on it. Every offset stays,
  * and so does the order of the words: where a line alone would change it, or wrap once more, others stay with it, and
- * are as tall.
+ * are as tall. [measure] takes the least width too: paragraphs may need less than the whole text did, and would wrap
+ * in that, so they keep its width.
  */
-internal fun openTallLines(text: AnnotatedString, measure: (AnnotatedString) -> TextLayoutResult): AnnotatedString {
-    val layout = measure(text)
+internal fun openTallLines(text: AnnotatedString, measure: (AnnotatedString, Int) -> TextLayoutResult): OpenedText {
+    val layout = measure(text, 0)
+    val width = layout.size.width
     val tall = sortedSetOf<Int>()
     tall += tallLines(layout, layout)
-    if (tall.isEmpty()) return text
+    if (tall.isEmpty()) return OpenedText(text)
     val order = WordOrder(layout)
     for (opening in 1..MAX_OPENINGS) {
         val paragraphs = paragraphs(text, layout, tall, order) ?: break
         val opened = inParagraphs(text, layout, paragraphs)
-        val drawn = measure(opened)
+        val drawn = measure(opened, width)
         // A line that starts a paragraph sets the height of those after it, so a formula that fit may not any more:
         // its line is opened too. And a line may wrap elsewhere without the next one: that one stays with it.
         val more = tall.addAll(tallLines(layout, drawn))
         val kept = order.never.addAll(rewrapped(layout, drawn, paragraphs, tall))
-        if (!more && !kept) return opened
+        if (!more && !kept) return OpenedText(opened, width, drawn.size.height)
     }
     // No good place to part them: every line is as tall as the tallest formula.
-    return inParagraphs(text, layout, listOf(Opened(0, text.length, turned = false, tall = true)))
+    val opened = inParagraphs(text, layout, listOf(Opened(0, text.length, turned = false, tall = true)))
+    return OpenedText(opened, width, measure(opened, width).size.height)
 }
 
 /** How often lines are parted anew, and how many times over a text's letters are put in order, before all of them stay together. */
@@ -216,8 +223,10 @@ private fun inParagraphs(text: AnnotatedString, layout: TextLayoutResult, paragr
 /** Lines as tall as the tallest formula in [paragraph], which is in the middle of its own. */
 private fun tallStyle(layout: TextLayoutResult, paragraph: Opened): ParagraphStyle {
     val formulas = layout.layoutInput.placeholders.filter { it.start in paragraph.start until paragraph.end }
+    // Of the font's size, not in sp: large text grows less than small text does, and Compose has a line grow with its font.
+    val height = with(layout.layoutInput.density) { formulas.maxOf { it.item.height.toPx() } / layout.layoutInput.style.fontSize.toPx() }
     return ParagraphStyle(
-        lineHeight = formulas.map { it.item.height }.maxBy { it.value },
+        lineHeight = height.em,
         lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
     )
 }
@@ -244,6 +253,9 @@ private class WordOrder(private val layout: TextLayoutResult) {
     }
     private val whole = HashMap<Boolean, Bidi>()
 
+    /** Whether characters of the text set directions, which a paragraph after them would not have. */
+    private val directed = text.any { it in '\u202A'..'\u202E' || it in '\u2066'..'\u2069' }
+
     /** The letters put in order so far. */
     private var read = 0L
 
@@ -258,7 +270,7 @@ private class WordOrder(private val layout: TextLayoutResult) {
         if (end in never) return null
         val rtl = layout.getParagraphDirection(start) == ResolvedTextDirection.Rtl
         val set = whole.getOrPut(rtl) { bidi(0, text.size, rtl) }
-        if (set.isLeftToRight && !rtl || set.isRightToLeft && rtl) return false
+        if (!directed && (set.isLeftToRight && !rtl || set.isRightToLeft && rtl)) return false
         read += end - start
         val lines = (layout.getLineForOffset(start)..layout.getLineForOffset(end - 1))
             .map { maxOf(start, layout.getLineStart(it)) until minOf(end, layout.getLineEnd(it, visibleEnd = true)) }
