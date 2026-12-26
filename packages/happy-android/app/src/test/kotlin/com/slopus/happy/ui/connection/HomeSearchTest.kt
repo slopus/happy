@@ -151,6 +151,7 @@ class HomeSearchTest {
         var before = pill
         var results: DpRect? = null
         var middle = false
+        val density = rule.activity.resources.displayMetrics.density
         frames(40) {
             val now = pill
             assertTrue("up: $before to $now", now.top <= before.top && before.top - now.top < 24.dp)
@@ -164,12 +165,13 @@ class HomeSearchTest {
             val at = rule.node(AgentSearchTags.RESULTS).bounds
             assertEquals(results ?: at, at)
             results = at
-            val close = rule.node(AgentSearchTags.CLOSE).bounds
+            // As it is drawn, scaled: the unclipped bounds leave the scale out.
+            val close = rule.node(AgentSearchTags.CLOSE).fetchSemanticsNode().boundsInRoot
             // Scaled to nothing it has no bounds of its own.
-            if (gone > 1.dp) assertDp("the close's end", rest.right, close.right)
+            if (gone > 1.dp) assertEquals("the close's end", rest.right.value * density, close.right, 1.1f)
             if (gone > 20.dp && gone < 50.dp) {
                 middle = true
-                assertTrue("the close part grown: $close", close.width > 8.dp && close.width < 44.dp)
+                assertTrue("the close part grown: $close", close.width > 8 * density && close.width < 44 * density)
             }
             before = now
         }

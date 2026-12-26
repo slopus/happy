@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -371,7 +372,10 @@ private fun SearchPill(
             )
             if (field != null) AgentSearchField(query, field, Modifier.layoutId(Part.Field).semantics { contentDescription = words }, placeholder = "")
             if (field != null && query.isNotEmpty()) Box(Modifier.layoutId(Part.Clear), contentAlignment = Alignment.Center) {
-                BarIconButton(Ionicon.CloseCircle, stringResource(R.string.agent_search_clear), { field("") }, Modifier.testTag(AgentSearchTags.CLEAR))
+                // Quieter than the X beside it, which ends the search.
+                IconButton({ field("") }, Modifier.testTag(AgentSearchTags.CLEAR)) {
+                    Icon(Ionicon.CloseCircle, HomeSearchSpec.glyph, colors.textSecondary, contentDescription = stringResource(R.string.agent_search_clear))
+                }
             }
             if (travel != null) {
                 val close = stringResource(R.string.conversation_close)
