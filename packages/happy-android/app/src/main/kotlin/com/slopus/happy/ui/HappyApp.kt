@@ -102,6 +102,7 @@ import com.slopus.happy.ui.connection.connectAgent
 import com.slopus.happy.ui.connection.agentConnectionRoutes
 import com.slopus.happy.ui.connection.agentHomeRoutes
 import com.slopus.happy.ui.conversation.composeConversation
+import com.slopus.happy.ui.conversation.openNewTab
 import com.slopus.happy.ui.conversation.openChiefOfStaff
 import com.slopus.happy.ui.conversation.openMessage
 import com.slopus.happy.ui.conversation.conversationRoutes
@@ -251,7 +252,7 @@ fun HappyApp(
                                         if (mention != null) nav.openMessage(account.id, mention) else nav.openConversation(account.id, agentId)
                                     }
                                 },
-                                onCompose = { go.open(null) { nav.composeConversation(account.id) } },
+                                onCompose = { go.open(null) { nav.openNewTab(account.id) } },
                                 onComposeWithPicture = { go.open(null) { nav.composeConversation(account.id, attach = true) } },
                                 onSettings = { go.open(MainPanelKey.SETTINGS) { nav.navigate(SettingsRoute()) } },
                                 onSettingsRow = { row -> go.open(null) { nav.openAgentSettingsRow(account.id, row) } },

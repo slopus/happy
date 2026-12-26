@@ -4469,76 +4469,55 @@ takes its name and picture from `canRename` and its instructions from
 
 ### New Tab
 
-Every "New thread" entry is "New Tab" (`agent_search_new_task`), and the page
-is new work (`ConversationRoute` with no agent) as one plain full-width list,
-like a classic New Message (Steve, 2026-12-26; the same on iOS, not on
-desktop): `ui/conversation/NewTab.kt`, `NewTabRoutes.kt`. Top to bottom:
-Start's Thread, Channel and DM, then Go to's nine places (Spaces, Plugins,
-Automations, Widgets, Artifacts on its own tab, Activity, the
-`AgentFeedRoute`, Handbook, Memory, Files). No cards, borders or tiles, and no
-picture or note over it.
+Every "New thread" entry is "New Tab" (`agent_search_new_task`), and plain
+compose (`openNewTab`) opens it: a list that only picks what comes next and
+goes there (Steve, 2026-12-26: "it is a list where it picks and navigates to
+next screen, no inputs on this screen"; the same on iOS, not on desktop).
+`ui/conversation/NewTab.kt` draws it and `NewTabRoutes.kt` has its routes. No
+field, composer, checkmark or keyboard, nothing remembered, and opening it
+makes no draft and asks the server for nothing. Rows: Thread, Channel and DM,
+then nine places (Spaces, Plugins, Automations, Widgets, Artifacts on its own
+tab, Activity, the `AgentFeedRoute`, Handbook, Memory, Files).
 
 A row (`NewTabRow`) is edge to edge, at least 56 and growing with the font: a
 32 picture 16 in, 12 on the name (16/21) over one truncated line of what it is
-(13/18), a hairline from where the words start. The one picked ends in a
-checkmark, a Go to place in a quiet chevron; what the connection lacks stays,
-dimmed and untappable. The pictures are the app's own state animations,
-untinted (`NewTabAnimation`, as on desktop and iOS), once as the page shows
-and again on a tap, a still with animations off. From a medium window the
-list holds to the content column (`contentMaxWidth`).
+(13/18), a quiet chevron, and a hairline from where the words start. What the
+connection lacks stays, dimmed and untappable. The pictures are the app's own
+state animations, untinted (`NewTabAnimation`, as on desktop and iOS), once as
+the page shows and again on a tap, a still with animations off. The list rests
+at the header's foot, scrolls on under it, and from a medium window holds to
+the content column (`contentMaxWidth`).
 
-Thread is picked every time a page opens: the pick is that page's own
-(`rememberSaveable` in `rememberNewTab`, so a rotation or a recreated process
-keeps it), never a setting. Channel or DM puts its finder in Go to's place, as
-rows of the same list: a channel's ("+ New channel", Recent, "Create #name"),
-or a person's or a DM with people, no bots or agents ("+ New group DM",
-Recent); and shows the In: / To: row over the composer, whose room is kept
-with Thread too. A pick moves neither Start's rows nor the composer, wherever
-the list is scrolled: a finder too short for that keeps the room it takes
-(`held`). Wherever the page leads, it is replaced (popUpTo inclusive).
-The page opens with the keyboard down (Steve): nothing asks the
-composer for focus as new work starts, here or in a Happy CLI empty chat.
-An empty draft task left unsent stays in Recent as "New Tab"; opened again,
-from its row or reused by the next compose, it is the New Tab with its list
-(`ConversationRoutes`: `route.agentId == null || draft`), never a bare chat.
-A channel's or DM's words go to `ChannelRoute(send)`, which
-sends them once as its own composer would; pictures wait in its composer.
+- Thread pushes new work (`ConversationRoute(keyboard = true)`), the plain
+  empty conversation with its picture and note, home cards or private panel.
+  The keyboard comes up as it opens, once, unless home cards show
+  (`ConversationScreen(opensKeyboard)`).
+- Channel and DM push their pickers (`NewTabFinderScreen`): a search field,
+  "New channel" or "New group DM" (the existing `CreateChannelRoute` and
+  `NewDirectMessageRoute`), Recent, and for DMs the people there is none with
+  yet; no bots or agents. "Create #name" makes a public channel. One open or
+  make at a time (`NewTabPickHolder` over `PageWork`): its row spins, a
+  refusal is a toast, and a retry of a name keeps its mutation ID.
 
-The first row rests at the header's foot, never centred, and the list is one
-`verticalScroll`: longer than its room, it passes under the header, which is
-clear on the New Tab (only Back and the pill draw, `GlassBarLayout(clear)`),
-up to the top of the screen. The foot is measured, not assumed: the header's
-column (Back, the Shared/Private pill and what is pinned under them) reports
-its bottom in the window (`onGloballyPositioned`), and the scroll's first room
-is that. At the other end the list stops at the In: / To: row; under Thread,
-where that row is empty, it runs on over its room with the last row resting
-clear of it. `NewTabRoom` reads the keyboard's lift as it measures, so the
-list ends over the composer frame by frame. A drag scrolls first; only what is
-left of one down past the top hides the keyboard (`NewTabHidesKeyboard`), not
-`imeNestedScroll`, which takes a downward drag before the scroll and swallows
-it where it can't move the keyboard. Back sits on a raised round with a light
-shadow over the clear header (`ConversationBar(floating)`). The In: / To: row
-fades before it would reach the header (`NewTabSpec.shown`).
+Back from new work or a picker is the list. Somewhere to stay (a channel, a
+DM, a place, a home card's task) takes the list's place with everything over
+it (`openFromNewTab`, `openChannelInPlace`, `openConversationInPlace`), so
+Back goes to where compose was opened. A thread keeps its own page as its
+first message goes, so nothing on it restarts mid-send: the list under it is
+marked instead (`passOnBack`), and `goBack`, which the header, the system's
+Back, its gesture and a call all use, takes both off the stack.
 
-While the composer is open (focused, or holding words or pictures; its
-`onOpenChange`), Start's rows stay at the top and Go to's give way
-(`NewTabGoToFade`): they fade while shrinking to 0.96 from their
-top and sinking 8, on one critically damped spring (`GO_TO_STIFFNESS`, about
-0.25 s) that a change midway turns from where it is; hidden they take no
-touch and aren't read out, and gone they take no room, so nothing blank is
-left to scroll to. With animations off, a 150 ms fade. A finder typed in keeps
-its field and two rows of what it finds between the header and the keyboard
-(`NewTabFieldInView`, the scroll's `BringIntoViewSpec`).
+What says more than "compose" skips the list, straight to new work with the
+keyboard down (`composeConversation`): search's "New task with a picture" and
+an agent's draft (client tools). An unsent draft reopened from Recent is its
+own conversation, never the list. A Happy CLI empty chat also opens with the
+keyboard down.
 
-Two things may stand over the list, scrolling with it: the server's home cards
-(`HomeCardsRoom`), whichever is picked, and a private thread's panel (its
-self-destruct timer and what private means), whose room Channel and DM keep
-unseen.
-
-`NewTabLayoutTest` and `NewTabShortScreenTest` check all of this (`NewTabSample`
-is their page); `NewTabShots` (with `HAPPY_SHOTS_DIR`) draws it.
-`NewTabFixturesActivity` takes `--es newTab.start Channel`, `--ez newTab.private true`
-(the pill) and `--ez newTab.cards true` (home cards).
+`NewTabLayoutTest` checks the pages (`NewTabSample` is them) and
+`NewTabFlowTest` the flows and Back through the whole app; `NewTabShots` (with
+`HAPPY_SHOTS_DIR`) draws them. `NewTabFixturesActivity` takes
+`--es newTab.page list|thread|channel|dm`, `--ez newTab.private true` (the
+pill) and `--ez newTab.cards true` (home cards).
 
 A draft task with no title of its own is called "New Tab" wherever it is
 listed or titled (home's rows, the agent page, search, the bar), italic in

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -22,7 +23,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.slopus.happy.config.NewTabStart
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
@@ -34,14 +34,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-private const val SMALL = "w360dp-h640dp-xhdpi"
-
 /**
- * The New Tab's list: at rest, at its end, the composer written in, a
- * Channel picked and a DM's finder typed in, light and dark, on a phone and
- * a small one, and with a larger font; written only when HAPPY_SHOTS_DIR is
- * set, as `new-tab-*.png`. The keyboard is told as the IME's insets and a
- * grey block stands for it.
+ * The New Tab's list, its pickers and the new-thread page, written only when
+ * HAPPY_SHOTS_DIR is set, as `new-tab-*.png`. The keyboard is told as the
+ * IME's insets and a grey block stands for it.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = PHONE)
@@ -51,16 +47,17 @@ class NewTabShots {
     private val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File)
     private var keyboard by mutableIntStateOf(0)
 
-    private fun show(dark: Boolean, page: NewTabSample) {
+    private fun show(dark: Boolean = false, page: NewTabSample = NewTabSample(), content: @Composable NewTabSample.() -> Unit): NewTabSample {
         assumeTrue(dir != null)
         dir!!.mkdirs()
         rule.setHappyContent(dark) {
             Box(Modifier.fillMaxSize()) {
-                page.Page()
+                page.content()
                 if (keyboard > 0) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(keyboard.dp).background(Color(0xFF8A8F98)))
             }
         }
-        page.insets(rule, 0)
+        page.insets(rule)
+        return page
     }
 
     private fun NewTabSample.keyboard(up: Boolean) {
@@ -79,49 +76,50 @@ class NewTabShots {
         File(dir, "new-tab-$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun each(size: String, dark: Boolean) {
-        val page = NewTabSample(privateTasks = true)
-        show(dark, page)
-        val suffix = "$size-${if (dark) "dark" else "light"}"
-        save("thread-$suffix")
+    private fun list(name: String, dark: Boolean = false, end: Boolean = false) {
+        show(dark) { List() }
+        save("list-$name")
+        if (!end) return
         repeat(6) { rule.node(NewTabTags.PANEL).performTouchInput { swipeUp() } }
-        save("thread-end-$suffix")
-        rule.node(ConversationComposerTags.INPUT).performClick()
+        save("list-end-$name")
+    }
+
+    @Test fun listLight() = list("phone-light")
+    @Test fun listDark() = list("phone-dark", dark = true)
+    @Test @Config(qualifiers = SMALL) fun listSmallLight() = list("small-light", end = true)
+    @Test @Config(qualifiers = SMALL) fun listSmallDark() = list("small-dark", dark = true, end = true)
+    @Test @Config(fontScale = 1.3f) fun listLargeFont() = list("font130-light")
+    @Test @Config(qualifiers = "w1280dp-h800dp-xhdpi") fun listTablet() = list("tablet-light")
+
+    private fun thread(name: String, page: NewTabSample, up: Boolean) {
+        show(page = page) { Thread() }.keyboard(up)
+        save("thread-$name")
+    }
+
+    @Test fun thread() = thread("phone-light", NewTabSample(privateTasks = true), up = true)
+    @Test fun threadAtRest() = thread("rest-phone-light", NewTabSample(privateTasks = true), up = false)
+    @Test @Config(qualifiers = SMALL) fun threadSmall() = thread("small-light", NewTabSample(privateTasks = true), up = true)
+    @Test fun threadCards() = thread("cards-phone-light", NewTabSample(privateTasks = true, cards = true), up = false)
+
+    @Test fun channelPicker() {
+        show { Channels() }
+        save("channel-phone-light")
+    }
+
+    @Test fun channelPickerTyped() {
+        val page = show { Channels() }
+        rule.node(NewTabTags.FIELD).performClick()
         page.keyboard(up = true)
-        rule.node(ConversationComposerTags.INPUT).performTextInput("Look into the slow build")
-        save("thread-keyboard-$suffix")
-        rule.node(NewTabTags.start(NewTabStart.Channel)).performClick()
-        page.keyboard(up = false)
-        page.target = NewTabTarget.Existing("c-design", "#design", dm = false)
-        save("channel-$suffix")
-        page.target = null
-        rule.node(NewTabTags.start(NewTabStart.Dm)).performClick()
+        rule.node(NewTabTags.FIELD).performTextInput("des")
+        save("channel-typing-phone-light")
+    }
+
+    @Test fun dmPicker() {
+        val page = show { Dms() }
+        save("dm-phone-light")
         rule.node(NewTabTags.FIELD).performClick()
         page.keyboard(up = true)
         rule.node(NewTabTags.FIELD).performTextInput("ma")
-        save("dm-typing-$suffix")
-    }
-
-    @Test fun phoneLight() = each("phone", dark = false)
-    @Test fun phoneDark() = each("phone", dark = true)
-    @Test @Config(qualifiers = SMALL) fun smallLight() = each("small", dark = false)
-    @Test @Config(qualifiers = SMALL) fun smallDark() = each("small", dark = true)
-    @Test @Config(fontScale = 1.3f) fun largeFont() = each("font130", dark = false)
-
-    @Test fun privateThread() {
-        val page = NewTabSample(privateTasks = true)
-        show(dark = false, page)
-        page.choice = page.choice.copy(private = true)
-        save("private-phone-light")
-    }
-
-    @Test fun homeCards() {
-        show(dark = false, NewTabSample(cards = true))
-        save("home-cards-phone-light")
-    }
-
-    @Test @Config(qualifiers = "w1280dp-h800dp-xhdpi") fun tablet() {
-        show(dark = false, NewTabSample())
-        save("thread-tablet-light")
+        save("dm-typing-phone-light")
     }
 }

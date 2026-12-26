@@ -12,78 +12,88 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import com.slopus.happy.agent.HomeCard
-import com.slopus.happy.config.NewTabStart
 import com.slopus.happy.conversation.ConversationState
 import com.slopus.happy.conversation.NewWork
 import com.slopus.happy.conversation.WorkChoice
 import com.slopus.happy.ui.connection.PersonMark
 import com.slopus.happy.ui.layout.ProvideWindowLayout
 
-/** The New Tab page (the real [ConversationScreen]) over sample places, channels and people, and what was done on it. */
-internal class NewTabSample(private val privateTasks: Boolean = false, private val cards: Boolean = false, private val recents: Boolean = true, private val messaging: Boolean = true) {
-    var start by mutableStateOf(NewTabStart.Thread)
-    var target by mutableStateOf<NewTabTarget?>(null)
-    var choice by mutableStateOf(WorkChoice())
+/** The New Tab's pages (the list, the two pickers and new work) over sample places, channels and people, and what was opened from them. */
+internal class NewTabSample(private val messaging: Boolean = true, private val cards: Boolean = false, private val privateTasks: Boolean = false) {
     val opened = mutableListOf<String>()
+    var working by mutableStateOf<String?>(null)
+    var notice by mutableStateOf<String?>(null)
+    var choice by mutableStateOf(WorkChoice())
     private lateinit var view: View
 
-    private fun place(key: String, label: String, description: String, animation: NewTabAnimation, enabled: Boolean = true) =
-        NewTabGoTo(key, label, description, animation, enabled) { opened += key }
+    private fun place(tag: String, label: String, description: String, animation: NewTabAnimation, enabled: Boolean = true) =
+        NewTabPlace(tag, label, description, animation, enabled) { opened += tag }
 
-    private val goTo = listOf(
-        place("spaces", "Spaces", "Build and open apps", NewTabAnimation.Spaces),
-        place("plugins", "Plugins", "Add tools and skills", NewTabAnimation.Plugins),
-        place("automations", "Automations", "Run on a schedule", NewTabAnimation.Automations),
+    private val places = listOf(
+        place(NewTabTags.THREAD, "Thread", "Talk to an agent", NewTabAnimation.Thread),
+        place(NewTabTags.CHANNEL, "Channel", "Post to your team", NewTabAnimation.Channel, messaging),
+        place(NewTabTags.DM, "DM", "Message a person", NewTabAnimation.Dm, messaging),
+        place(NewTabTags.goTo("spaces"), "Spaces", "Build and open apps", NewTabAnimation.Spaces),
+        place(NewTabTags.goTo("plugins"), "Plugins", "Add tools and skills", NewTabAnimation.Plugins),
+        place(NewTabTags.goTo("automations"), "Automations", "Run on a schedule", NewTabAnimation.Automations),
         // Dimmed, where the connection has none.
-        place("widgets", "Widgets", "Glance at live info", NewTabAnimation.Widgets, enabled = false),
-        place("artifacts", "Artifacts", "Docs, pages and files", NewTabAnimation.Artifacts),
-        place("activity", "Activity", "What your agents are doing", NewTabAnimation.Activity),
-        place("handbook", "Handbook", "How work is done here", NewTabAnimation.Handbook),
-        place("memory", "Memory", "What your team remembers", NewTabAnimation.Memory),
-        place("files", "Files", "Your team’s vaults", NewTabAnimation.Files),
+        place(NewTabTags.goTo("widgets"), "Widgets", "Glance at live info", NewTabAnimation.Widgets, enabled = false),
+        place(NewTabTags.goTo("artifacts"), "Artifacts", "Docs, pages and files", NewTabAnimation.Artifacts),
+        place(NewTabTags.goTo("activity"), "Activity", "What your agents are doing", NewTabAnimation.Activity),
+        place(NewTabTags.goTo("handbook"), "Handbook", "How work is done here", NewTabAnimation.Handbook),
+        place(NewTabTags.goTo("memory"), "Memory", "What your team remembers", NewTabAnimation.Memory),
+        place(NewTabTags.goTo("files"), "Files", "Your team’s vaults", NewTabAnimation.Files),
     )
 
     private val channels = listOf("general", "design", "launch", "random", "support").map { name ->
-        NewTabItem("channel-$name", name, NewTabTarget.Existing("c-$name", "#$name", dm = false)) { NewTabChannelMark(name == "launch") }
+        NewTabItem("channel-$name", name, { opened += name }) { NewTabChannelMark(name == "launch") }
     }
     private val people = listOf("Anna", "Kirill", "Sofia", "Max", "Marina").map { name ->
-        NewTabItem("person-$name", name, NewTabTarget.Person("u-$name", name)) { PersonMark("u-$name", null, NewTabSpec.rowMark) }
+        NewTabItem("person-$name", name, { opened += name }) { PersonMark("u-$name", null, NewTabSpec.rowMark) }
     }
 
-    private fun shown() = NewTabShown(
-        start = start,
-        onStart = { start = it },
-        messaging = messaging,
-        goTo = goTo,
-        channels = NewTabFinder("Find a channel or type a new name…", "New channel", {}, if (recents) channels else emptyList(), channels) { NewTabTarget.NewChannel(it) },
-        dms = NewTabFinder("Find a person…", "New group DM", {}, if (recents) people.take(3) else emptyList(), people),
-        target = target,
-        onTarget = { target = it },
-        sending = false,
-        notice = null,
-        onSend = { _, _ -> false },
-    )
+    @Composable
+    fun List() = Window { NewTabScreen(places, onBack = { opened += "back" }) }
 
     @Composable
-    fun Page() {
-        view = LocalView.current
-        ProvideWindowLayout(Modifier.fillMaxSize()) {
-            ConversationScreen(
-                ConversationState(created = false, loaded = true, newWork = NewWork(choice, bots = false, privateTasks = privateTasks)),
-                ConversationScreenActions(onChoiceChange = { choice = it }),
-                homeCards = if (!cards) null else HomeCardsShown(
-                    listOf(
-                        HomeCard("audit", "Audit the dependencies", "Find what is out of date", HomeCard.Icon.Emoji("🔍"), "Audit"),
-                        HomeCard("triage", "Triage the inbox", "Sort what came in overnight", HomeCard.Icon.Emoji("📥"), "Triage"),
-                    ),
+    fun Channels() = Window {
+        NewTabFinderScreen(
+            "Channel",
+            NewTabFinder("Find a channel or type a new name…", "New channel", { opened += "new" }, channels) { typed ->
+                typed.takeIf { name -> channels.none { it.title == name } }?.let { NewTabItem("create-$it", "Create #$it", { opened += "create $it" }) { AddMark() } }
+            },
+            working, notice, { notice = null }, onBack = {},
+        )
+    }
+
+    @Composable
+    fun Dms() = Window {
+        NewTabFinderScreen("DM", NewTabFinder("Find a person…", "New group DM", { opened += "group" }, people.take(2), people.drop(2)), working, notice, { notice = null }, onBack = {})
+    }
+
+    @Composable
+    fun Thread() = Window {
+        ConversationScreen(
+            ConversationState(created = false, loaded = true, newWork = NewWork(choice, bots = false, privateTasks = privateTasks)),
+            ConversationScreenActions(onChoiceChange = { choice = it }),
+            homeCards = if (!cards) null else HomeCardsShown(
+                listOf(
+                    HomeCard("audit", "Audit the dependencies", "Find what is out of date", HomeCard.Icon.Emoji("🔍"), "Audit"),
+                    HomeCard("triage", "Triage the inbox", "Sort what came in overnight", HomeCard.Icon.Emoji("📥"), "Triage"),
                 ),
-                newTab = shown(),
-            )
-        }
+            ),
+            opensKeyboard = true,
+        )
+    }
+
+    @Composable
+    private fun Window(content: @Composable () -> Unit) {
+        view = LocalView.current
+        ProvideWindowLayout(Modifier.fillMaxSize()) { content() }
     }
 
     /** The window's status and gesture bars, and a keyboard [keyboard] dp high (0: down). */
-    fun insets(rule: ComposeContentTestRule, keyboard: Int) {
+    fun insets(rule: ComposeContentTestRule, keyboard: Int = 0) {
         rule.runOnUiThread {
             val density = view.resources.displayMetrics.density
             fun px(dp: Int) = (dp * density).toInt()
@@ -103,6 +113,7 @@ internal class NewTabSample(private val privateTasks: Boolean = false, private v
         const val BAR = 24
         /** Gboard's with its suggestion strip, over the gesture bar. */
         const val KEYBOARD = 300
-        val goToKeys = listOf("spaces", "plugins", "automations", "widgets", "artifacts", "activity", "handbook", "memory", "files")
+        val rows = listOf(NewTabTags.THREAD, NewTabTags.CHANNEL, NewTabTags.DM) +
+            listOf("spaces", "plugins", "automations", "widgets", "artifacts", "activity", "handbook", "memory", "files").map(NewTabTags::goTo)
     }
 }

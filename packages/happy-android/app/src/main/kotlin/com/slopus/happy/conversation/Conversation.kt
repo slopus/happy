@@ -361,7 +361,6 @@ class Conversation(
             draft = initialDraft,
             knownTitle = knownTitle,
             newWork = newTask?.let { NewWork(initialChoice.takeIf { makesBots || it.kind != WorkKind.Bot } ?: WorkChoice(), bots = makesBots, privateTasks = privateTasks()) },
-            // New work opens with the keyboard down (Steve): the composer takes focus only when tapped.
             display = initialDisplay,
         ),
     )
