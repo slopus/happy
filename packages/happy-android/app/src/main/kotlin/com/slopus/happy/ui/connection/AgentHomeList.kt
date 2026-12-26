@@ -110,6 +110,7 @@ import com.slopus.happy.ui.components.rememberReduceMotion
 import com.slopus.happy.ui.components.rememberThumbHash
 import com.slopus.happy.ui.home.BlockedDotColor
 import com.slopus.happy.ui.home.LocalHomeRowObserver
+import com.slopus.happy.ui.home.SwipeToArchive
 import com.slopus.happy.ui.home.UnreadDotColor
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
@@ -619,6 +620,10 @@ fun LazyListScope.agentHomeRows(
     onOpenAutomations: () -> Unit = {},
     onOpenWidgets: (String?) -> Unit = {},
     onOpenTeamPage: (AgentFeedRow) -> Unit = {},
+    /** A conversation row's swipe archives what its [AgentFeedRow.Conversation.archive] names; null offers no swipe. */
+    onArchive: ((AgentFeedRow.Conversation) -> Unit)? = null,
+    /** A worktree workspace row's swipe asks to archive what its [AgentFeedRow.Folder.archive] names; null offers no swipe. */
+    onArchiveWorkspace: ((AgentFeedRow.Folder) -> Unit)? = null,
 ) {
     val openers = HomeRowOpeners(onOpen, onOpenArtifacts, onOpenSurface, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging, onOpenInbox, onOpenAutomations, onOpenWidgets, onOpenTeamPage)
     items(items, key = { it.key }, contentType = { (it as? AgentHomeItem.Row)?.row?.let { row -> row::class } ?: it::class }) { item ->
@@ -651,6 +656,8 @@ fun LazyListScope.agentHomeRows(
                 onOpenAutomations = onOpenAutomations,
                 onOpenWidgets = onOpenWidgets,
                 selectedKey = selected,
+                onArchive = onArchive,
+                onArchiveWorkspace = onArchiveWorkspace,
             )
             is AgentHomeItem.Card -> LayoutWidgetCard(item, layout, motion) { onOpenWidgets(item.row.widget.id) }
             is AgentHomeItem.LayoutGap -> Spacer(
@@ -697,6 +704,8 @@ internal fun AgentHomeCardRow(
     onOpenWidgets: (String?) -> Unit = {},
     /** What the tablet's main panel shows ([MainPanelKey]), for the half of a split that opened it. */
     selectedKey: String? = null,
+    onArchive: ((AgentFeedRow.Conversation) -> Unit)? = null,
+    onArchiveWorkspace: ((AgentFeedRow.Folder) -> Unit)? = null,
 ) {
     HomeCardRow(
         place = HomeCardPlace(item.first, item.last),
@@ -717,9 +726,40 @@ internal fun AgentHomeCardRow(
             LaunchedEffect(layout, layout.carried) { held = false }
             ActionMenu(held, layout.menuOf(item.row.key, held)) { held = false }
         }
+        // In the new sidebar a swipe only takes an entry out of it, as iOS's does: nothing is left or archived.
+        val entry = layout?.keyOf(item.row.key)
+        val removeEntry: (() -> Unit)? = if (layout != null && entry != null) ({ layout.remove(entry) }) else null
         when (val row = item.row) {
-            is AgentFeedRow.Conversation -> ConversationRow(row, onOpen, onHold)
-            is AgentFeedRow.Folder -> FolderRow(row)
+            is AgentFeedRow.Conversation -> if (layout != null) SwipeToArchive(
+                enabled = removeEntry != null,
+                onArchive = { removeEntry?.invoke() },
+                modifier = Modifier.fillMaxSize(),
+                remove = true,
+                card = true,
+            ) { ConversationRow(row, onOpen, onHold) }
+            // Swiped left from the card's edge, as iOS's home does: a task uncovers Leave task, anything else Archive.
+            else SwipeToArchive(
+                enabled = onArchive != null && row.archive != null,
+                onArchive = { onArchive?.invoke(row) },
+                modifier = Modifier.fillMaxSize(),
+                leave = row.archive?.leaves == true,
+                card = true,
+            ) { ConversationRow(row, onOpen, onHold) }
+            is AgentFeedRow.Folder -> if (layout != null) SwipeToArchive(
+                enabled = removeEntry != null,
+                onArchive = { removeEntry?.invoke() },
+                modifier = Modifier.fillMaxSize(),
+                remove = true,
+                card = true,
+            ) { FolderRow(row) }
+            // Swiped left, a worktree's workspace uncovers Archive workspace, which asks before it archives (AgentHome).
+            else if (row.archive == null) FolderRow(row) else SwipeToArchive(
+                enabled = onArchiveWorkspace != null,
+                onArchive = { onArchiveWorkspace?.invoke(row) },
+                modifier = Modifier.fillMaxSize(),
+                workspace = true,
+                card = true,
+            ) { FolderRow(row) }
             // In the layout a Space's entry leaves as any other does, from its hold.
             is AgentFeedRow.OpenSpace -> if (layout != null) PlaceRow(row.title, { PlaceMark(row) }, { onOpenSpace(row.id, row.preview) }, onLongClick = hold)
             else com.slopus.happy.ui.spaces.SpaceShortcut(row, { onOpenSpace(row.id, row.preview) }) { modifier, tap ->
@@ -1273,6 +1313,9 @@ fun AgentHomeList(
     layout: HomeLayout? = null,
     onOpenAutomations: () -> Unit = {},
     onOpenWidgets: (String?) -> Unit = {},
+    onArchive: ((AgentFeedRow.Conversation) -> Unit)? = null,
+    /** A worktree workspace row's swipe asks to archive it; null offers no swipe. */
+    onArchiveWorkspace: ((AgentFeedRow.Folder) -> Unit)? = null,
 ) {
     val opened = com.slopus.happy.ui.spaces.LocalOpenedSpaces.current
     val teamPages: (AgentFeedRow) -> Unit = LocalTeamPageOpener.current ?: {}
@@ -1298,7 +1341,7 @@ fun AgentHomeList(
             contentPadding = contentPadding,
         ) {
             header?.invoke(this)
-            agentHomeRows(items, reduceMotion, onOpen, onOpenArtifacts, onOpenSurface, onHold, selected, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging = messaging, adds = adds, onOpenInbox = onOpenInbox, layout = layout, onOpenAutomations = onOpenAutomations, onOpenWidgets = onOpenWidgets, onOpenTeamPage = teamPages)
+            agentHomeRows(items, reduceMotion, onOpen, onOpenArtifacts, onOpenSurface, onHold, selected, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging = messaging, adds = adds, onOpenInbox = onOpenInbox, layout = layout, onOpenAutomations = onOpenAutomations, onOpenWidgets = onOpenWidgets, onOpenTeamPage = teamPages, onArchive = onArchive, onArchiveWorkspace = onArchiveWorkspace)
             item(key = "bottom", contentType = "bottom") { bottom() }
         }
     }
