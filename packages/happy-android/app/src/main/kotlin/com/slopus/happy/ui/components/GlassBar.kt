@@ -87,7 +87,9 @@ fun barInsetTop(): Dp {
  * the bar has no glass at all: only its controls draw, over the content.
  * [solid], the bar is the [ground] alone and the content is never recorded
  * for glass: a WebView's every frame would otherwise be drawn into the
- * glass's layers too, and the page pay for a blur of nothing.
+ * glass's layers too, and the page pay for a blur of nothing. [over] fills
+ * the screen over the bar and the content alike, and gets the bar's foot
+ * (home's search on its way into the bar).
  */
 @Composable
 fun GlassBarLayout(
@@ -99,6 +101,7 @@ fun GlassBarLayout(
     feathered: Boolean = true,
     clear: Boolean = false,
     solid: Boolean = false,
+    over: (@Composable (foot: Dp) -> Unit)? = null,
     content: @Composable (top: Dp) -> Unit,
 ) {
     val own = rememberGlassSource(ground)
@@ -117,11 +120,13 @@ fun GlassBarLayout(
         val contentPlaceables = subcompose("content") {
             Box(if (source == null && !solid) Modifier.glassSource(own) else Modifier) { content(top) }
         }.map { it.measure(constraints) }
+        val overPlaceables = over?.let { subcompose("over") { it(barHeight.toDp()) } }.orEmpty().map { it.measure(constraints) }
         val width = contentPlaceables.maxOfOrNull { it.width } ?: constraints.minWidth
         val height = contentPlaceables.maxOfOrNull { it.height } ?: constraints.minHeight
         layout(width, height) {
             contentPlaceables.forEach { it.place(0, 0) }
             barPlaceables.forEach { it.place(0, 0) }
+            overPlaceables.forEach { it.place(0, 0) }
         }
     }
 }

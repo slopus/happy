@@ -740,6 +740,10 @@ private class SearchNames(feed: AgentFeed, label: (AgentFeedRow) -> String?, sou
 object AgentSearchTags {
     const val FIELD = "agentSearch.field"
     const val CLEAR = "agentSearch.clear"
+    /** The phone's field from the list to the header ([HomeSearchOverlay]): its pill, magnifier and X. */
+    const val PILL = "agentSearch.pill"
+    const val GLYPH = "agentSearch.glyph"
+    const val CLOSE = "agentSearch.close"
     const val RESULTS = "agentSearch.results"
     const val NO_RESULTS = "agentSearch.noResults"
     fun result(key: String) = "agentSearch.result.$key"
@@ -764,7 +768,7 @@ object AgentSearchSpec {
     const val HEADING_LINE = 18
 }
 
-/** The search field that takes the header's title while searching; focused when it appears. */
+/** The search field's text, in a header's title or home's pill; focused when it appears. */
 @Composable
 fun AgentSearchField(query: String, onQueryChange: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String = stringResource(R.string.tools_names_search)) {
     val colors = HappyTheme.colors
@@ -815,6 +819,8 @@ fun AgentSearchResults(
     selected: String? = null,
     /** Room under the last result to scroll clear of what stands at the foot (the sidebar's settings and compose). */
     bottomClearance: Dp = 0.dp,
+    /** Room over the first result under a glass bar, which they scroll on beneath as home's list does. */
+    topClearance: Dp = 0.dp,
     onOpenFeed: () -> Unit = {},
     onOpenInbox: () -> Unit = {},
     onOpenPlugins: () -> Unit = {},
@@ -839,7 +845,7 @@ fun AgentSearchResults(
         LazyColumn(
             state = state,
             modifier = Modifier.fillMaxSize().nestedScroll(pull),
-            contentPadding = PaddingValues(top = AgentHomeSpec.contentTop),
+            contentPadding = PaddingValues(top = topClearance + AgentHomeSpec.contentTop),
         ) {
             items(results, key = { it.key }) { found ->
                 val tag = AgentSearchTags.result(found.key)
@@ -927,7 +933,7 @@ fun AgentSearchResults(
             }
         }
         if (query.isNotBlank() && results.isEmpty()) {
-            SearchNothingFound(stringResource(R.string.settings_nothing_found), AgentSearchTags.NO_RESULTS, Modifier.align(Alignment.TopCenter))
+            SearchNothingFound(stringResource(R.string.settings_nothing_found), AgentSearchTags.NO_RESULTS, Modifier.align(Alignment.TopCenter).padding(top = topClearance))
         }
     }
 }

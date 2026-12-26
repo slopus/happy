@@ -61,6 +61,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import com.slopus.happy.search.SearchAnswer
@@ -280,13 +281,15 @@ internal fun AgentTopBar(
  * Home while an agent connection is open: a top bar ([AgentTopBar]) with the
  * account menu (the agent's own picture) as its navigation, the agent's
  * name as its title (the link's status in its place while on its way, [BarTitle]),
- * and search and settings as its actions; on a phone with the drawer the
- * drawer's ☰ comes first and settings is the drawer's. No composer. Then the
+ * and settings as its action; on a phone with the drawer the drawer's ☰
+ * comes first and settings is the drawer's. No composer. Then the
  * conversations ([AgentHomeList]), with new chat as a floating button at
- * the bottom end, or a state page while there are none to show. Search swaps the bar for a
- * search bar of the same height, and the results fade in over home on its
- * own ground ([AgentSearchResults]), so opening and closing it moves
- * nothing and home keeps its scroll.
+ * the bottom end, or a state page while there are none to show. On a phone
+ * search is a pill heading the list, or the state page ([HomeSearchRest]):
+ * tapped, it travels up over the bar, pushing the bar's own controls off,
+ * while the list goes up with it and the results fade in over it, standing
+ * still ([HomeSearchOverlay], after Telegram). Closing is the exact
+ * reverse, and home keeps its scroll.
  */
 @Composable
 fun AgentHomeScreen(
@@ -337,6 +340,10 @@ fun AgentHomeScreen(
         query = ""
     }
     BackHandler(enabled = searching, onBack = closeSearch)
+    // On a phone search is the list's first item, which travels into the header and back ([HomeSearchOverlay]).
+    val phone = sidebar == null
+    val travel = rememberHomeSearchTravel(searching, reduceMotion)
+    val searchAway by remember(travel) { derivedStateOf { searching || travel.started } }
 
     val bannerText = noticeMessage(status, profileRequired, notice)
     val atStart = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
@@ -461,72 +468,134 @@ fun AgentHomeScreen(
             else listOf(HoldAction(discardDraft, Ionicon.TrashOutline, destructive = true) { discard(taskId) })
         }
     }
+    val searchResults: @Composable (topClearance: Dp) -> Unit = { topClearance ->
+        // What a result opens leaves the search as it was, for coming back; only the keyboard goes.
+        AgentSearchResults(
+            query = query,
+            results = results,
+            onOpenConversation = { id ->
+                focus.clearFocus()
+                actions.onOpenConversation(id)
+            },
+            onOpenArtifacts = {
+                focus.clearFocus()
+                actions.onOpenArtifacts()
+            },
+            onOpenFeed = {
+                focus.clearFocus()
+                actions.onOpenFeed()
+            },
+            onOpenInbox = {
+                focus.clearFocus()
+                actions.onOpenInbox()
+            },
+            onOpenPlugins = {
+                focus.clearFocus()
+                actions.onOpenPlugins()
+            },
+            onOpenPipelines = {
+                focus.clearFocus()
+                actions.onOpenPipelines()
+            },
+            onOpenAutomations = {
+                focus.clearFocus()
+                actions.onOpenAutomations()
+            },
+            onOpenWidgets = { widgetId ->
+                focus.clearFocus()
+                actions.onOpenWidgets(widgetId)
+            },
+            onOpenSurface = { surface ->
+                focus.clearFocus()
+                actions.onOpenSurface(surface)
+            },
+            onOpenArtifact = { artifact ->
+                focus.clearFocus()
+                actions.onOpenArtifact(artifact)
+            },
+            onOpenHit = { hit -> openHit(hit, actions)?.let { open -> { focus.clearFocus(); open() } } },
+            people = people,
+            onOpenPerson = { userId ->
+                focus.clearFocus()
+                actions.onOpenPerson?.invoke(userId)
+            },
+            onPull = { focus.clearFocus() },
+            onClose = closeSearch,
+            selected = sidebar?.selected,
+            bottomClearance = if (sidebar != null) SidebarSpec.listClearance() else 0.dp,
+            topClearance = topClearance,
+        )
+    }
     val previewBlur = with(LocalDensity.current) { MessageLiftSpec.blur.toPx() }
     Box(Modifier.fillMaxSize()) {
         GlassBarLayout(
             modifier = Modifier.fillMaxSize().chatPreviewBackdrop(chatPreview, previewBlur).background(ground),
             ground = ground,
-            // Only the list runs under the bar. The other states, and search's results hanging from the bar, are held
-            // below its foot, with no feather over them.
-            feathered = phase == HomePhase.List && !searching,
+            // Only the list runs under the bar, and the phone's search results. The other states, and the sidebar's
+            // results, are held below its foot, with no feather over them.
+            feathered = if (phone) phase == HomePhase.List || searchAway else phase == HomePhase.List && !searching,
             bar = {
-                if (searching && sidebar == null) {
-                    AgentTopBar(
-                        tag = AgentHomeTags.BAR,
-                        container = ground,
-                        navigationIcon = { BarIconButton(Ionicon.ArrowBack, stringResource(R.string.common_back), closeSearch) },
-                        title = { AgentSearchField(query, { query = it }) },
-                        actions = {
-                            if (query.isNotEmpty()) {
-                                BarIconButton(Ionicon.Close, stringResource(R.string.agent_search_clear), { query = "" }, Modifier.testTag(AgentSearchTags.CLEAR))
-                            }
-                        },
-                    )
-                } else {
+                Box(if (phone) Modifier.searchPushesOff(travel, open = searching) else Modifier) {
                     AgentTopBar(
                         tag = AgentHomeTags.BAR,
                         container = ground,
                         navigationIcon = { AgentHomeLeading(drawer, accounts, actions.onSwitchAccount, actions.onConnect) },
                         title = { BarTitle(name, link, AgentHomeTags.TITLE, AgentHomeTags.STATUS) },
                         actions = {
-                            if (sidebar == null) {
-                                BarIconButton(Ionicon.SearchOutline, stringResource(R.string.tools_names_search), { searching = true }, Modifier.testTag(AgentHomeTags.SEARCH))
-                                if (!drawer) BarIconButton(Ionicon.SettingsOutline, stringResource(R.string.settings_title), actions.onSettings, Modifier.testTag(AgentHomeTags.SETTINGS))
-                            }
+                            if (phone && !drawer) BarIconButton(Ionicon.SettingsOutline, stringResource(R.string.settings_title), actions.onSettings, Modifier.testTag(AgentHomeTags.SETTINGS))
                         },
                         inset = HomeCardSpec.inset,
                     )
                 }
             },
-        ) { barTop -> HomeAnnouncementArea(barTop, enabled = !searching) { top ->
+            over = if (phone && searchAway) {
+                { foot -> HomeSearchOverlay(travel, foot, searching, query, { query = it }, closeSearch) }
+            } else {
+                null
+            },
+        ) { barTop ->
+            // The sidebar's page never moves; the phone's goes up with its search.
+            val page = @Composable { HomeAnnouncementArea(barTop, enabled = phone || !searching) { top ->
             Box(modifier = Modifier.fillMaxSize()) {
                 val barFoot = top - GlassSpec.feather
                 // The sidebar's results start under its search field's rest; the list fades from under them.
-                val resultsTop = if (sidebar != null) top + SidebarSpec.searchTop + SidebarSpec.searchHeight + SidebarSpec.searchGap else barFoot
+                val resultsTop = top + SidebarSpec.searchTop + SidebarSpec.searchHeight + SidebarSpec.searchGap
                 val listFaded = sidebar != null && searching
                 val listAlpha by animateFloatAsState(if (listFaded) 0f else 1f, tween(AgentSearchSpec.FADE_MS, easing = EaseOut), label = "sidebarSearch")
+                // Where there is no list to head, the phone's search stands where the list's would, over the state's own room.
+                val pinnedSearch = @Composable { if (phone) HomeSearchRest(travel, { searchAway }, { searching = true }, Modifier.padding(top = top)) }
+                val stateTop = if (phone) top + HomeSearchSpec.height() - HomeSearchSpec.stateOverlap else barFoot
                 // The loader fades into what comes, and every state into the next.
                 Crossfade(phase, label = "agentHome") { shown ->
                     when (shown) {
-                        HomePhase.Loading -> LoadingIndicator(Modifier.padding(top = barFoot).testTag(AgentHomeTags.SPINNER))
+                        HomePhase.Loading -> {
+                            LoadingIndicator(Modifier.padding(top = barFoot).testTag(AgentHomeTags.SPINNER))
+                            pinnedSearch()
+                        }
                         // Removed keeps a plain glyph, as desktop's errors do.
-                        HomePhase.Unavailable -> StatePage(
-                            tag = AgentHomeTags.UNAVAILABLE,
-                            icon = Ionicon.AlertCircleOutline,
-                            title = null,
-                            body = statusMessage(status, profileRequired),
-                            action = signInAction(status, actions, profileRequired),
-                            modifier = Modifier.padding(top = barFoot),
-                        )
+                        HomePhase.Unavailable -> {
+                            StatePage(
+                                tag = AgentHomeTags.UNAVAILABLE,
+                                icon = Ionicon.AlertCircleOutline,
+                                title = null,
+                                body = statusMessage(status, profileRequired),
+                                action = signInAction(status, actions, profileRequired),
+                                modifier = Modifier.padding(top = stateTop),
+                            )
+                            pinnedSearch()
+                        }
                         // Desktop's wand beside the button that makes the first chat.
-                        HomePhase.Empty -> StatePage(
-                            tag = AgentHomeTags.EMPTY,
-                            art = if (statusMessage(status, profileRequired) == null) StateArt.Make else null,
-                            title = stringResource(R.string.agent_home_empty_title),
-                            body = statusMessage(status, profileRequired) ?: stringResource(R.string.agent_home_empty_body),
-                            action = signInAction(status, actions, profileRequired) ?: (stringResource(R.string.session_new_chat) to actions.onCompose).takeIf { actions.canCompose },
-                            modifier = Modifier.padding(top = barFoot),
-                        )
+                        HomePhase.Empty -> {
+                            StatePage(
+                                tag = AgentHomeTags.EMPTY,
+                                art = if (statusMessage(status, profileRequired) == null) StateArt.Make else null,
+                                title = stringResource(R.string.agent_home_empty_title),
+                                body = statusMessage(status, profileRequired) ?: stringResource(R.string.agent_home_empty_body),
+                                action = signInAction(status, actions, profileRequired) ?: (stringResource(R.string.session_new_chat) to actions.onCompose).takeIf { actions.canCompose },
+                                modifier = Modifier.padding(top = stateTop),
+                            )
+                            pinnedSearch()
+                        }
                         HomePhase.List -> AgentHomeList(
                             items = items,
                             state = listState,
@@ -569,6 +638,10 @@ fun AgentHomeScreen(
                                                 .graphicsLayer { alpha = if (searching) 0f else 1f },
                                         )
                                     }
+                                    // The phone's: the same first row, a pill that travels into the header when tapped.
+                                    if (phone) item(key = "search", contentType = "search") {
+                                        HomeSearchRest(travel, { searchAway }, { searching = true }, Modifier.padding(bottom = HomeSearchSpec.below))
+                                    }
                                     if (banner != null) item(key = "banner", contentType = "banner") {
                                         Banner(banner, action, if (reduceMotion) Modifier else Modifier.animateItem(BANNER_FADE_IN, BANNER_PLACEMENT, BANNER_FADE_OUT))
                                     }
@@ -586,9 +659,6 @@ fun AgentHomeScreen(
                             },
                         )
                     }
-                }
-                if (sidebar == null && feed.loaded && !searching && actions.canCompose) {
-                    ComposeFab(actions.onCompose, AgentHomeTags.COMPOSE, stringResource(R.string.agent_search_new_task), onVoice = actions.onVoice)
                 }
                 // A folder's asks: which one an entry goes into, and a folder's name.
                 if (layout != null) FolderDialogs(layout)
@@ -613,75 +683,32 @@ fun AgentHomeScreen(
                         modifier = Modifier.padding(top = top + SidebarSpec.searchTop),
                     )
                 }
-                // The results fade in over home, which stays exactly as it was under them, and fade away again.
-                AnimatedVisibility(
+                // The sidebar's results fade in over home, which stays exactly as it was under them, and fade away again.
+                if (sidebar != null) AnimatedVisibility(
                     visible = searching,
                     enter = fadeIn(tween(AgentSearchSpec.FADE_MS, easing = EaseOut)),
                     exit = fadeOut(tween(AgentSearchSpec.FADE_MS, easing = EaseOut)),
                     modifier = Modifier.padding(top = resultsTop),
                 ) {
-                    // What a result opens leaves the search as it was, for coming back; only the keyboard goes.
-                    AgentSearchResults(
-                        query = query,
-                        results = results,
-                        onOpenConversation = { id ->
-                            focus.clearFocus()
-                            actions.onOpenConversation(id)
-                        },
-                        onOpenArtifacts = {
-                            focus.clearFocus()
-                            actions.onOpenArtifacts()
-                        },
-                        onOpenFeed = {
-                            focus.clearFocus()
-                            actions.onOpenFeed()
-                        },
-                        onOpenInbox = {
-                            focus.clearFocus()
-                            actions.onOpenInbox()
-                        },
-                        onOpenPlugins = {
-                            focus.clearFocus()
-                            actions.onOpenPlugins()
-                        },
-                        onOpenPipelines = {
-                            focus.clearFocus()
-                            actions.onOpenPipelines()
-                        },
-                        onOpenAutomations = {
-                            focus.clearFocus()
-                            actions.onOpenAutomations()
-                        },
-                        onOpenWidgets = { widgetId ->
-                            focus.clearFocus()
-                            actions.onOpenWidgets(widgetId)
-                        },
-                        onOpenSurface = { surface ->
-                            focus.clearFocus()
-                            actions.onOpenSurface(surface)
-                        },
-                        onOpenArtifact = { artifact ->
-                            focus.clearFocus()
-                            actions.onOpenArtifact(artifact)
-                        },
-                        onOpenHit = { hit -> openHit(hit, actions)?.let { open -> { focus.clearFocus(); open() } } },
-                        people = people,
-                        onOpenPerson = { userId ->
-                            focus.clearFocus()
-                            actions.onOpenPerson?.invoke(userId)
-                        },
-                        onPull = { focus.clearFocus() },
-                        onClose = closeSearch,
-                        selected = sidebar?.selected,
-                        bottomClearance = if (sidebar != null) SidebarSpec.listClearance() else 0.dp,
-                    )
+                    searchResults(0.dp)
                 }
                 // The sidebar's foot stands over home and search's results alike.
                 if (sidebar != null) {
                     SidebarFootBar(if (feed.loaded && actions.canCompose) stringResource(R.string.agent_search_new_task) else null, actions.onSettings, compose, onVoice = actions.onVoice)
                 }
             }
-        } }
+            } }
+            if (!phone) {
+                page()
+            } else Box(Modifier.fillMaxSize()) {
+                HomeSearchPage(travel, foot = barTop - GlassSpec.feather, page)
+                // The foot's controls stay where they are while the results come over them.
+                if (feed.loaded && actions.canCompose && !(searching && travel.arrived)) {
+                    ComposeFab(actions.onCompose, AgentHomeTags.COMPOSE, stringResource(R.string.agent_search_new_task), onVoice = actions.onVoice)
+                }
+                if (searchAway) Box(Modifier.fillMaxSize().searchResultsFade(travel)) { searchResults(barTop) }
+            }
+        }
         // Over the bar too: the whole screen blurs under a held row's preview.
         if (preview != null) ChatPreviewOverlay(chatPreview, actions.onOpenConversation, menu = { row -> layout?.holdActions(row.key).orEmpty() + actions.holdActions(row) + draftActions(row) }, content = preview)
         // Carrying a held row closes its preview: the row goes with the finger instead.
