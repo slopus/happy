@@ -43,7 +43,9 @@ public actor MediaDownloads {
         var full = false
         var priority: Priority = .background
         var readers: [Reader] = []
-        var finished: [CheckedContinuation<Void, Error>] = []
+        var finished: [(token: UUID, continuation: CheckedContinuation<Void, Error>)] = []
+        /// `download` asked for the whole file: nobody leaving stops it.
+        var asked = false
         /// Where the last range ended: the next one follows on from it.
         var cursor = 0
         var failures = 0
@@ -107,6 +109,7 @@ public actor MediaDownloads {
         }
         let job = job(id, source: source)
         job.full = true
+        job.asked = true
         if job.failures >= Self.attempts { job.failures = 0 }
         if priority > job.priority { job.priority = priority }
         run(job)
@@ -117,6 +120,7 @@ public actor MediaDownloads {
     public func pause(_ id: String) {
         guard let job = jobs[id] else { return }
         job.full = false
+        job.asked = false
         if job.readers.isEmpty, job.finished.isEmpty {
             job.task?.cancel()
             job.task = nil
@@ -138,16 +142,47 @@ public actor MediaDownloads {
         return data
     }
 
+    /// A picture's bytes in its turn (`PictureQueue`): `data`, but a caller
+    /// cancelled to make room stops the read where nothing else wants it.
+    /// What came stays for the next.
+    public func picture(_ id: String, source: MediaSource) async throws -> Data {
+        let token = UUID()
+        try await withTaskCancellationHandler {
+            try await complete(id, source: source, token: token)
+        } onCancel: {
+            Task { await self.leave(id, token: token) }
+        }
+        return try await data(id, source: source)
+    }
+
+    private func leave(_ id: String, token: UUID) {
+        guard let job = jobs[id], let index = job.finished.firstIndex(where: { $0.token == token }) else { return }
+        job.finished.remove(at: index).continuation.resume(throwing: CancellationError())
+        guard !job.asked, job.finished.isEmpty else { return }
+        job.full = false
+        guard job.readers.isEmpty else { return }
+        job.task?.cancel()
+        waiting.removeAll { $0 == id }
+        jobs[id] = nil
+        phase(id, source: job.source)
+        startWaiting()
+    }
+
     /// Waits until the whole file is here, reading it where it isn't.
     public func complete(_ id: String, source: MediaSource, priority: Priority = .user) async throws {
+        try await complete(id, source: source, priority: priority, token: UUID())
+    }
+
+    private func complete(_ id: String, source: MediaSource, priority: Priority = .user, token: UUID) async throws {
         if store.isComplete(id) { return }
         guard !stopped else { throw MediaError.stopped }
+        try Task.checkCancellation()
         let job = job(id, source: source)
         job.full = true
         if job.failures >= Self.attempts { job.failures = 0 }
         if priority > job.priority { job.priority = priority }
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            job.finished.append(continuation)
+            job.finished.append((token, continuation))
             run(job)
             phase(id, source: source)
         }
@@ -359,7 +394,7 @@ public actor MediaDownloads {
         do {
             if !store.isComplete(job.id) { try store.finish(job.id, seal: job.source.seal) }
             for reader in job.readers { reader.continuation.resume() }
-            for waiter in job.finished { waiter.resume() }
+            for waiter in job.finished { waiter.continuation.resume() }
             phase(job.id, source: job.source)
         } catch {
             // Kept as failed, so its ring says so until a tap.
@@ -378,7 +413,7 @@ public actor MediaDownloads {
         job.full = false
         job.task = nil
         for reader in readers { reader.continuation.resume(throwing: error) }
-        for waiter in finished { waiter.resume(throwing: error) }
+        for waiter in finished { waiter.continuation.resume(throwing: error) }
         board.set(boardKey(job.id), currentPhase(job.id, source: job.source))
         startWaiting()
     }
@@ -392,7 +427,7 @@ public actor MediaDownloads {
             job.dropped = true
             job.task?.cancel()
             for reader in job.readers { reader.continuation.resume(throwing: MediaError.stopped) }
-            for waiter in job.finished { waiter.resume(throwing: MediaError.stopped) }
+            for waiter in job.finished { waiter.continuation.resume(throwing: MediaError.stopped) }
         }
         jobs.removeAll()
         waiting.removeAll()
@@ -404,7 +439,7 @@ public actor MediaDownloads {
             job.dropped = true
             job.task?.cancel()
             for reader in job.readers { reader.continuation.resume(throwing: MediaError.stopped) }
-            for waiter in job.finished { waiter.resume(throwing: MediaError.stopped) }
+            for waiter in job.finished { waiter.continuation.resume(throwing: MediaError.stopped) }
         }
         jobs.removeAll()
         waiting.removeAll()

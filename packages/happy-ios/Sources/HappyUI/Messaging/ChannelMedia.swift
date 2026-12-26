@@ -15,6 +15,7 @@ final class ChannelMedia: ChatMediaPlaying, ChatMediaSharing, ChatFileSource {
     private let channelId: String
     private let client: AgentClient
     private let library: MediaLibrary
+    private let queue: PictureQueue
     private var streams: [String: MediaStream] = [:]
     /// Where shared files are written for the share sheet; it goes with the screen.
     private let shared = FileManager.default.temporaryDirectory.appendingPathComponent("MessagingShare/\(ClientID.make())", isDirectory: true)
@@ -22,6 +23,7 @@ final class ChannelMedia: ChatMediaPlaying, ChatMediaSharing, ChatFileSource {
     init(session: Session, channelId: String) {
         self.channelId = channelId
         client = session.client
+        queue = session.images.queue
         library = session.media ?? MediaLibrary(namespace: "messaging/preview/\(session.accountID)", directory: FileManager.default.temporaryDirectory.appendingPathComponent("messaging-preview-\(ClientID.make())", isDirectory: true))
     }
 
@@ -71,9 +73,9 @@ final class ChannelMedia: ChatMediaPlaying, ChatMediaSharing, ChatFileSource {
     /// Whether `key` opens in Quick Look rather than the picture viewer.
     func isDocument(_ key: String) -> Bool { file(key)?.kind == .document }
 
-    private func picture(_ file: MessagingWire.File, variant: MessagingWire.FileVariant? = nil, pixels: Int) async -> UIImage? {
+    private func picture(_ file: MessagingWire.File, variant: MessagingWire.FileVariant? = nil, pixels: Int, place: @escaping PictureQueue.Place) async -> UIImage? {
         let (id, source) = source(file, variant)
-        guard let bytes = try? await library.downloads.data(id, source: source) else { return nil }
+        guard let bytes = await library.picture(id, source: source, queue: queue, place: place) else { return nil }
         return await Task.detached(priority: .userInitiated) { Images.decode(bytes, maxPixels: pixels) }.value
     }
 
@@ -123,17 +125,35 @@ final class ChannelMedia: ChatMediaPlaying, ChatMediaSharing, ChatFileSource {
         pictures.object(forKey: "\(key)#\(pixels)" as NSString)
     }
 
-    func image(_ key: String, pixels: Int) async -> UIImage? {
+    func image(_ key: String, pixels: Int) async -> UIImage? { await image(key, pixels: pixels, place: { .visible }) }
+
+    func isKept(_ key: String, pixels: Int) async -> Bool {
+        guard let file = file(key) else { return sentFile(key) != nil }
+        guard let variant = pictureVariant(file, pixels: pixels) else { return false }
+        let (id, _) = source(file, variant.value), store = library.store
+        return await Task.detached(priority: .userInitiated) { store.isComplete(id) }.value
+    }
+
+    private struct PictureVariant { let value: MessagingWire.FileVariant? }
+
+    /// Which of a file's pictures `pixels` takes: a video's poster, a
+    /// photo's preview, or the original (`value` nil); nil for no picture.
+    private func pictureVariant(_ file: MessagingWire.File, pixels: Int) -> PictureVariant? {
+        if file.kind == .document || (file.kind == .video && file.video?.poster == nil) { return nil }
+        if file.kind == .video { return PictureVariant(value: .poster) }
+        let preview = file.photo?.preview
+        let whole = file.kind == .photo && (preview == nil || pixels > max(preview?.width ?? 0, preview?.height ?? 0))
+        return PictureVariant(value: whole ? nil : .preview)
+    }
+
+    func image(_ key: String, pixels: Int, place: @escaping PictureQueue.Place) async -> UIImage? {
         var image: UIImage?
         if let file = file(key) {
             if file.kind == .video, file.video?.poster == nil {
                 image = await firstFrame(key, file, pixels: pixels)
             } else {
-                guard file.kind != .document else { return nil }
-                let preview = file.photo?.preview
-                let whole = file.kind == .photo && (preview == nil || pixels > max(preview?.width ?? 0, preview?.height ?? 0))
-                let variant: MessagingWire.FileVariant? = file.kind == .video ? .poster : (whole ? nil : .preview)
-                image = await picture(file, variant: variant, pixels: pixels)
+                guard let variant = pictureVariant(file, pixels: pixels) else { return nil }
+                image = await picture(file, variant: variant.value, pixels: pixels, place: place)
             }
         } else if key.hasPrefix("attachment/"), case let digest = String(key.dropFirst("attachment/".count)), !MessageForward.isPreviewDigest(digest), cardPictures.contains(digest) {
             let channelId = origins[digest] ?? channelId

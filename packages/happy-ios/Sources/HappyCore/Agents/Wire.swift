@@ -386,12 +386,24 @@ extension AgentWire {
         /// Artwork of its own in a colour: the picker re-tints it.
         public var isCustomIcon: Bool { kind == "icon" && source == "custom" }
 
+        /// Where its icon or art is read. The server's own is at the one
+        /// address all who wear it share, read once and never stale; a
+        /// custom one at `own`, told from the one before it by `v`, which
+        /// the server passes over.
+        public func iconPath(own: String) -> String {
+            // An emoji is drawn here, never read.
+            if let pick, kind != "emoji" { return pick.path }
+            guard isCustomIcon else { return own }
+            let version = OfflineFile.digest("\(thumbhash ?? "")|\(color?.lowercased() ?? "")").prefix(12)
+            return own + (own.contains("?") ? "&" : "?") + "v=\(version)"
+        }
+
         /// A task's, Space's, channel's or bot's icon as the row draws it,
         /// read from `path`: a picture over its ThumbHash, an icon on its
         /// tinted tile, art or an emoji on a neutral one. Nil for anything else.
         public static func icon(_ avatar: Avatar?, path: String) -> Row.Mark? {
             guard let avatar else { return nil }
-            if let face = avatar.face { return .icon(path: path, face: face) }
+            if let face = avatar.face { return .icon(path: avatar.iconPath(own: path), face: face) }
             return avatar.kind == "image" ? .image(path: path, thumbhash: avatar.thumbhash) : nil
         }
     }

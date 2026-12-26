@@ -18,6 +18,14 @@ public final class MediaLibrary: Sendable {
         downloads = MediaDownloads(store: store, board: board, key: { prefix + $0 })
     }
 
+    /// A picture's bytes: from this phone at once, else in its turn in `queue`.
+    @MainActor
+    public func picture(_ id: String, source: MediaSource, queue: PictureQueue, place: @escaping PictureQueue.Place) async -> Data? {
+        let (store, downloads) = (store, downloads)
+        if await Task.detached(priority: .userInitiated, operation: { store.isComplete(id) }).value { return try? await downloads.data(id, source: source) }
+        return await queue.data("media/" + key(id), place: place) { try? await downloads.picture(id, source: source) }
+    }
+
     /// The board key of one of its files.
     public func key(_ id: String) -> String { "\(namespace)|\(id)" }
 

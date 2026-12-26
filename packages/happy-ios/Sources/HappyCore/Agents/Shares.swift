@@ -200,6 +200,8 @@ public struct Automaton: Equatable, Sendable, Decodable {
     /// (`capabilities.entityAvatarsEverywhere`), and what the picker starts from.
     public var face: EntityFace?
     public var pick: EntityPick?
+    /// Where that icon or art is read (`AgentWire.Avatar.iconPath`).
+    var iconPath: String?
     /// The reader may change its picture, and its name
     /// (`capabilities.entityCanEdit`); nil from an older server.
     public var canEdit: Bool?
@@ -283,6 +285,7 @@ public struct Automaton: Equatable, Sendable, Decodable {
         let union = avatar.flatMap { try? JSONDecoder().decode(AgentWire.Avatar.self, from: JSONEncoder().encode($0)) }
         face = union?.face
         pick = union?.pick
+        iconPath = face == nil ? nil : union?.iconPath(own: EntityIconTarget.automaton(id).path)
         // An icon, art or emoji is its own face too: an emoji's has no thumbhash.
         if face != nil, self.avatar == nil { self.avatar = "" }
         let pending = (try? container.decodeIfPresent(JSONValue.self, forKey: .replyPending)) ?? nil
@@ -312,7 +315,7 @@ public struct Automaton: Equatable, Sendable, Decodable {
     /// picture, else the placeholder its ID picks.
     public var mark: Row.Mark {
         guard let path = avatarPath else { return .placeholder(seed: id) }
-        if let face { return .icon(path: path, face: face) }
+        if let face { return .icon(path: iconPath ?? path, face: face) }
         return .image(path: path, thumbhash: avatar.flatMap { $0.isEmpty ? nil : $0 })
     }
 

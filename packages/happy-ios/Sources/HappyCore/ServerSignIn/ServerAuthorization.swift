@@ -100,14 +100,10 @@ public actor ServerAuthorization {
         do {
             return try await task.value
         } catch {
-            // A network failure keeps the grant for the next try; the
-            // authorization server refusing it means signing in again.
-            if refreshing == task {
-                switch error {
-                case OAuthError.server, OAuthError.invalidResponse, OAuthError.refreshUnavailable, OAuthError.wrongAudience: signInRequired()
-                default: break
-                }
-            }
+            // A network failure or an answer that isn't OAuth's keeps the
+            // grant for the next try; the authorization server refusing it
+            // means signing in again.
+            if refreshing == task, (error as? OAuthError)?.endsSignIn == true { signInRequired() }
             throw error
         }
     }

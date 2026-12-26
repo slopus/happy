@@ -36,7 +36,7 @@ final class SessionDetailViewController: UIViewController, UIScrollViewDelegate 
     private var pendingAsk = (media: false, links: false)
     private var reader = Shared.Reader()
     private var previewing: Task<Void, Never>?
-    private lazy var loader = MediaLoader(client: session.client, agentId: agentId, library: session.media)
+    private lazy var loader = MediaLoader(client: session.client, agentId: agentId, library: session.media, queue: session.images.queue)
     private var preview: FilePreview?
     /// Four rows of media, five links; each "Show more" as many again.
     private static let mediaPage = 12

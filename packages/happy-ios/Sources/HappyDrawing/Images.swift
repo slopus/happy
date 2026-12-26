@@ -12,7 +12,8 @@ public final class Images {
     private let client: AgentClient?
     private let offline: (any PictureKeep)?
     private let cache = NSCache<NSString, UIImage>()
-    private let queue: PictureQueue
+    /// The chats' photos wait in it too (`MediaLoader`).
+    public let queue: PictureQueue
     /// Reads from disk and decodes under way, shared by who asks meanwhile.
     private var drawing: [String: Task<UIImage?, Never>] = [:]
 
@@ -28,14 +29,19 @@ public final class Images {
     /// turn (`PictureQueue`). `place` says where it is drawn, asked again
     /// while it waits. Nil once the caller is cancelled.
     public func picture(_ path: String, thumbhash: String?, pixels: Int, place: @escaping PictureQueue.Place = { .visible }) async -> UIImage? {
+        if let kept = await keptPicture(path, thumbhash: thumbhash, pixels: pixels) { return kept }
         let key = "\(pixels):\(path)#\(thumbhash ?? "")"
-        if let cached = cache.object(forKey: key as NSString) { return cached }
-        if let offline {
-            let kept = await draw(key, "kept") { offline.picture(path, thumbhash: thumbhash).flatMap { Self.decode($0, maxPixels: pixels) } }
-            if let kept { return kept }
-        }
         guard !Task.isCancelled, let data = await read(path, thumbhash: thumbhash, place: place) else { return nil }
         return await draw(key, "read") { Self.decode(data, maxPixels: pixels) }
+    }
+
+    /// A row's picture where this phone has it, in memory or on disk: what
+    /// is shown at once, as it was there all along, never faded in.
+    public func keptPicture(_ path: String, thumbhash: String?, pixels: Int) async -> UIImage? {
+        let key = "\(pixels):\(path)#\(thumbhash ?? "")"
+        if let cached = cache.object(forKey: key as NSString) { return cached }
+        guard let offline else { return nil }
+        return await draw(key, "kept") { offline.picture(path, thumbhash: thumbhash).flatMap { Self.decode($0, maxPixels: pixels) } }
     }
 
     /// `work` off the main thread, once for everyone wanting `key`, kept in memory.
@@ -165,7 +171,7 @@ public final class MarkPicture: NSObject {
             return
         }
         view.image = ThumbHashImages.image(thumbhash)
-        read(fade: true)
+        read()
     }
 
     /// Lets go of what it was reading; the view shows something else.
@@ -178,12 +184,15 @@ public final class MarkPicture: NSObject {
         shown = nil
     }
 
-    private func read(fade: Bool) {
+    private func read() {
         guard let wanted, let images else { return }
         missing = false
         let view = view
         job = Task { [weak self, weak view] in
-            let image = await images.picture(wanted.path, thumbhash: wanted.thumbhash, pixels: wanted.pixels, place: { [weak view] in Images.place(of: view) })
+            let kept = await images.keptPicture(wanted.path, thumbhash: wanted.thumbhash, pixels: wanted.pixels)
+            guard !Task.isCancelled else { return }
+            var image = kept
+            if image == nil { image = await images.picture(wanted.path, thumbhash: wanted.thumbhash, pixels: wanted.pixels, place: { [weak view] in Images.place(of: view) }) }
             guard !Task.isCancelled, let self else { return }
             job = nil
             guard let image, let view = self.view else {
@@ -192,13 +201,13 @@ public final class MarkPicture: NSObject {
                 return
             }
             shown?()
-            ImageFade.show(image, in: view, fade: fade)
+            ImageFade.show(image, in: view, fade: kept == nil)
         }
     }
 
     @objc private func retry(_ notification: Notification) {
         guard missing, job == nil, notification.object as AnyObject? === images else { return }
-        read(fade: true)
+        read()
     }
 
     private func unwatchTheme() {

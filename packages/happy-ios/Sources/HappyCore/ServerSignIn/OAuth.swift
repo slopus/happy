@@ -188,6 +188,24 @@ public enum OAuthError: Error, Equatable, Sendable {
     case crossOrigin
     /// The access token's `aud` doesn't name this server, or it isn't a JWT.
     case wrongAudience
+
+    /// Whether, from a refresh, it ends the sign-in, which erases what the
+    /// phone kept of the server. Only OAuth's own refusals do (RFC 6749
+    /// 5.2, its extensions' and OpenID Connect's), and a grant that can't
+    /// be used; anything else (a proxy's or a captive portal's page, an
+    /// error in some other shape) wasn't said of the grant: it stands.
+    var endsSignIn: Bool {
+        switch self {
+        case .server(let code, _): Self.refusals.contains(code)
+        case .refreshUnavailable, .wrongAudience: true
+        default: false
+        }
+    }
+
+    private static let refusals: Set<String> = [
+        "invalid_grant", "invalid_client", "unauthorized_client", "invalid_request", "unsupported_grant_type", "invalid_scope",
+        "invalid_target", "access_denied", "login_required", "interaction_required", "consent_required", "account_selection_required",
+    ]
 }
 
 enum OAuthURL {

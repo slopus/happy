@@ -1077,6 +1077,13 @@ final class SignedInTransportTests: XCTestCase {
             state = await auth.state
             XCTAssertEqual(state, .signedIn, "\(status)")
         }
+        // Neither is an answer in the token endpoint's place: it erases nothing.
+        for (status, body) in [(200, "<html>Welcome to the hotel</html>"), (403, "<html>Blocked</html>"), (403, #"{"error":"Forbidden"}"#), (404, ""), (400, #"{"error":"Bad Request"}"#)] {
+            http.json(acme.refreshUrl!, status: status, body)
+            await XCTAssertThrowsAsync(try await auth.bearer())
+            state = await auth.state
+            XCTAssertEqual(state, .signedIn, "\(status) \(body)")
+        }
         http.json(acme.refreshUrl!, status: 400, #"{"error":"invalid_grant"}"#)
         await XCTAssertThrowsAsync(try await auth.bearer())
         state = await auth.state

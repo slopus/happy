@@ -386,7 +386,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         }
         tappedAt = previewing ? nil : session.warm.takeTap(agentId)
         proposals = SidebarProposals(client: session.client, store: session.store)
-        media = MediaLoader(client: session.client, agentId: agentId, library: session.media)
+        media = MediaLoader(client: session.client, agentId: agentId, library: session.media, queue: session.images.queue)
         let files = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("Agents", isDirectory: true)
         pictures = ComposerImagePicker(staging: ComposerAttachmentStaging(filesDirectory: files), maxFileBytes: AttachmentRules.maxFileBytes,
                                        maxPhotoBytes: AttachmentRules.maxImageBytes)

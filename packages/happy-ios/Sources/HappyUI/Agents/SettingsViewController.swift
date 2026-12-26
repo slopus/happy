@@ -1264,7 +1264,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         guard isTop, let profile = shown, let session = Session.session(for: profile.id, context: context),
               let account = context.account.agentConnections.accounts.first(where: { $0.id == profile.id }) else { return }
         let path = EntityIconTarget.server.path
-        let mark: Row.Mark = account.face.map { .icon(path: path, face: $0) }
+        let mark: Row.Mark = account.face.map { .icon(path: account.pick?.path ?? path, face: $0) }
             ?? (account.thumbhash != nil ? .image(path: path, thumbhash: account.thumbhash) : .placeholder(seed: context.account.agentConnections.placeholderSeed(for: profile.id) ?? profile.id))
         let connections = context.account.agentConnections
         let id = profile.id

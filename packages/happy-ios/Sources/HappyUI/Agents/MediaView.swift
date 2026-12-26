@@ -18,6 +18,11 @@ protocol ChatMediaProviding: AnyObject {
 protocol ChatMediaSource: AnyObject {
     func cachedImage(_ key: String, pixels: Int) -> UIImage?
     func image(_ key: String, pixels: Int) async -> UIImage?
+    /// The same, in its turn among the server's pictures by where it is
+    /// drawn (`PictureQueue`), for a source that reads them so.
+    func image(_ key: String, pixels: Int, place: @escaping PictureQueue.Place) async -> UIImage?
+    /// Whether its whole file is on this phone: it is shown without a fade.
+    func isKept(_ key: String, pixels: Int) async -> Bool
     /// The download behind a key, where the source keeps its media on this
     /// phone (`MediaLibrary`); nil for one it doesn't.
     func download(_ key: String) -> ChatDownload?
@@ -28,6 +33,8 @@ protocol ChatMediaSource: AnyObject {
 }
 
 extension ChatMediaSource {
+    func image(_ key: String, pixels: Int, place: @escaping PictureQueue.Place) async -> UIImage? { await image(key, pixels: pixels) }
+    func isKept(_ key: String, pixels: Int) async -> Bool { false }
     func stickerData(_ key: String) async -> Data? { nil }
     func download(_ key: String) -> ChatDownload? { nil }
     func publishDownload(_ key: String) {}
@@ -365,7 +372,8 @@ final class ChatMediaView: UIView, UploadRingTile, DownloadShowing {
             return
         }
         task = Task { @MainActor [weak self] in
-            let image = await source.image(media.key, pixels: pixels)
+            let kept = await source.isKept(media.key, pixels: pixels)
+            let image = await source.image(media.key, pixels: pixels, place: { [weak self] in Images.place(of: self) })
             guard !Task.isCancelled, let self, self.media == media else { return }
             self.task = nil
             // A video's length is known once its first frame is.
@@ -388,7 +396,7 @@ final class ChatMediaView: UIView, UploadRingTile, DownloadShowing {
                 if self.picture.image == nil, !waiting { self.setFailed(true) }
                 return
             }
-            self.show(image, pixels: pixels, fade: true)
+            self.show(image, pixels: pixels, fade: !kept)
         }
     }
 

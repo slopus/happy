@@ -146,10 +146,31 @@ final class EntityIconTests: XCTestCase {
         let avatar = try JSONDecoder().decode(AgentWire.Avatar.self, from: Data(json.utf8))
         XCTAssertTrue(avatar.isOwn)
         XCTAssertEqual(avatar.builtIn, EntityIcon(name: "rocket", color: "#ff8800"))
-        XCTAssertEqual(AgentWire.Avatar.icon(avatar, path: "/v0/tasks/t1/avatar"), .icon(path: "/v0/tasks/t1/avatar", face: EntityFace(color: "#ff8800")))
+        XCTAssertEqual(AgentWire.Avatar.icon(avatar, path: "/v0/tasks/t1/avatar"), .icon(path: "/v0/entity-icons/rocket.png?color=%23ff8800", face: EntityFace(color: "#ff8800")))
         XCTAssertEqual(AgentWire.Avatar.icon(AgentWire.Avatar(thumbhash: Self.hash, kind: "image"), path: "/x"), .image(path: "/x", thumbhash: Self.hash))
         XCTAssertNil(AgentWire.Avatar(kind: "image").builtIn)
         XCTAssertNil(AgentWire.Avatar.icon(AgentWire.Avatar(kind: "sticker"), path: "/x"))
+    }
+
+    /// The server's own icon is one address for all who wear it; a custom
+    /// one stays at its wearer's, and changes with its artwork or colour.
+    func testAnIconIsReadWhereAllWhoWearItReadIt() throws {
+        let rocket = AgentWire.Avatar(kind: "icon", source: "catalog", name: "rocket", color: "#1A73E8")
+        XCTAssertEqual(AgentWire.Avatar.icon(rocket, path: "/v0/tasks/t1/avatar"), AgentWire.Avatar.icon(rocket, path: "/v0/bots/b1/avatar"))
+        func custom(_ hash: String, _ color: String) -> String {
+            AgentWire.Avatar(thumbhash: hash, kind: "icon", source: "custom", color: color).iconPath(own: "/v0/tasks/t1/avatar")
+        }
+        XCTAssertTrue(custom("a", "#1a73e8").hasPrefix("/v0/tasks/t1/avatar?v="))
+        XCTAssertEqual(custom("a", "#1a73e8"), custom("a", "#1A73E8"))
+        XCTAssertNotEqual(custom("a", "#1a73e8"), custom("b", "#1a73e8"))
+        XCTAssertNotEqual(custom("a", "#1a73e8"), custom("a", "#d93025"))
+        XCTAssertTrue(EntityIcon.sized(custom("a", "#1a73e8"), pixels: 60).hasSuffix("&size=64"))
+        // An artifact keeps where its icon is, through the phone's copy too.
+        let artifact = try XCTUnwrap(ArtifactSummary(json: .object(["id": .string("r1"), "type": .string("markdown"),
+            "avatar": .object(["kind": .string("icon"), "source": .string("custom"), "color": .string("#1a73e8"), "thumbhash": .string("a")])])))
+        let kept = try JSONDecoder().decode(ArtifactSummary.self, from: JSONEncoder().encode(artifact))
+        guard case .icon(let path, _)? = kept.faceMark else { return XCTFail("no icon") }
+        XCTAssertTrue(path.hasPrefix("/v0/artifacts/r1/image?v="), path)
     }
 
     /// An icon with a dark tone asks for `theme=dark` in dark mode; art and
@@ -157,14 +178,14 @@ final class EntityIconTests: XCTestCase {
     func testArtEmojiAndDarkTones() throws {
         let icon = try JSONDecoder().decode(AgentWire.Avatar.self, from: Data(##"{"kind":"icon","name":"rocket","color":"#1A73E8","darkColor":"#8AB4F8"}"##.utf8))
         XCTAssertEqual(icon.face, EntityFace(color: "#1a73e8", darkColor: "#8ab4f8"))
-        XCTAssertEqual(AgentWire.Avatar.icon(icon, path: "/x"), .icon(path: "/x", face: EntityFace(color: "#1a73e8", darkColor: "#8ab4f8")))
+        XCTAssertEqual(AgentWire.Avatar.icon(icon, path: "/x"), .icon(path: "/v0/entity-icons/rocket.png?color=%231a73e8", face: EntityFace(color: "#1a73e8", darkColor: "#8ab4f8")))
         XCTAssertEqual(EntityIcon.themed("/x?size=64", dark: true), "/x?size=64&theme=dark")
         XCTAssertEqual(EntityIcon.themed("/x", dark: false), "/x")
 
         let art = try JSONDecoder().decode(AgentWire.Avatar.self, from: Data(##"{"kind":"art","name":"sunrise","thumbhash":"x"}"##.utf8))
         XCTAssertTrue(art.isOwn)
         XCTAssertEqual(art.pick, .art("sunrise"))
-        XCTAssertEqual(AgentWire.Avatar.icon(art, path: "/x"), .icon(path: "/x", face: .neutral))
+        XCTAssertEqual(AgentWire.Avatar.icon(art, path: "/x"), .icon(path: "/v0/entity-icons/art/sunrise.png", face: .neutral))
         let emoji = try JSONDecoder().decode(AgentWire.Avatar.self, from: Data(##"{"kind":"emoji","emoji":"🏳️‍🌈"}"##.utf8))
         XCTAssertEqual(emoji.pick, .emoji("🏳️‍🌈"))
         // Drawn as text, on the neutral tile.
@@ -239,7 +260,7 @@ final class EntityIconTests: XCTestCase {
         XCTAssertEqual(plain.mark, .placeholder(seed: "a2"))
         let artifact = try XCTUnwrap(ArtifactSummary(json: .object(["id": .string("r1"), "type": .string("markdown"), "title": .string("Notes"),
                                                                     "avatar": .object(["kind": .string("art"), "name": .string("sunrise")])])))
-        XCTAssertEqual(artifact.faceMark, .icon(path: "/v0/artifacts/r1/image", face: .neutral))
+        XCTAssertEqual(artifact.faceMark, .icon(path: "/v0/entity-icons/art/sunrise.png", face: .neutral))
         XCTAssertEqual(artifact.pick, .art("sunrise"))
     }
 

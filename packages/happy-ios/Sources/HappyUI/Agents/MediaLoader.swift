@@ -22,6 +22,8 @@ final class MediaLoader: NSObject, ChatMediaSource, ChatMediaSharing {
     var agentId: String
     /// Where its files are kept; nil only where the system gives no folder.
     let library: MediaLibrary?
+    /// The order its pictures are read in, among the server's others.
+    private let queue: PictureQueue
     private var tools: [String: Media] = [:]
     private var sent: [String: Data] = [:]
     /// The attachment each picture on its way becomes, once hashed.
@@ -43,8 +45,9 @@ final class MediaLoader: NSObject, ChatMediaSource, ChatMediaSharing {
     private var failsUntilRetry = ProcessInfo.processInfo.environment["HAPPY_MEDIA_FAIL_UNTIL_RETRY"] == "1"
     #endif
 
-    init(client: AgentClient, agentId: String, library: MediaLibrary?) {
+    init(client: AgentClient, agentId: String, library: MediaLibrary?, queue: PictureQueue = PictureQueue()) {
         self.client = client
+        self.queue = queue
         self.agentId = agentId
         self.library = library
         images.totalCostLimit = 48 * 1024 * 1024
@@ -185,7 +188,15 @@ final class MediaLoader: NSObject, ChatMediaSource, ChatMediaSharing {
         return kept.image
     }
 
-    func image(_ key: String, pixels: Int) async -> UIImage? {
+    func image(_ key: String, pixels: Int) async -> UIImage? { await image(key, pixels: pixels, place: { .visible }) }
+
+    func isKept(_ key: String, pixels: Int) async -> Bool {
+        guard let library, let media = tools[key], !media.isVideo else { return sent[key] != nil || local[key] != nil }
+        let id = resourceID(media)
+        return await Task.detached(priority: .userInitiated) { library.store.isComplete(id) }.value
+    }
+
+    func image(_ key: String, pixels: Int, place: @escaping PictureQueue.Place) async -> UIImage? {
         if let cached = cachedImage(key, pixels: pixels) { return cached }
         let image: UIImage?
         // A picture on its way is kept under the attachment it becomes
@@ -199,7 +210,7 @@ final class MediaLoader: NSObject, ChatMediaSource, ChatMediaSharing {
             image = await Self.picture(file, pixels: pixels)
             if attachment == nil, !file.isVideo { attachment = await Task.detached(priority: .utility) { try? Attachments.id(file: file.file) }.value }
         } else if let media = tools[key] {
-            image = media.isVideo ? await poster(media, pixels: pixels) : await picture(media, pixels: pixels)
+            image = media.isVideo ? await poster(media, pixels: pixels) : await picture(media, pixels: pixels, place: place)
         } else {
             image = nil
         }
@@ -233,7 +244,7 @@ final class MediaLoader: NSObject, ChatMediaSource, ChatMediaSharing {
 
     /// A tool's picture from the library: read first where the rules or a
     /// tap allow; nil, with its ring showing the arrow, where neither does.
-    private func picture(_ media: Media, pixels: Int) async -> UIImage? {
+    private func picture(_ media: Media, pixels: Int, place: @escaping PictureQueue.Place) async -> UIImage? {
         #if DEBUG
         if failsUntilRetry { return nil }
         #endif
@@ -247,7 +258,7 @@ final class MediaLoader: NSObject, ChatMediaSource, ChatMediaSharing {
         if !allowed {
             guard await library.downloads.phase(id, source: source).isComplete else { return nil }
         }
-        guard let data = try? await library.downloads.data(id, source: source, priority: .user) else { return nil }
+        guard let data = await library.picture(id, source: source, queue: queue, place: place) else { return nil }
         return await Task.detached(priority: .userInitiated) { Images.decode(data, maxPixels: pixels) }.value
     }
 

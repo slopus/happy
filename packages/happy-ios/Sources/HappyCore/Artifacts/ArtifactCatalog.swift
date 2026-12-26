@@ -147,6 +147,9 @@ public struct ArtifactSummary: Codable, Equatable, Sendable, Identifiable {
     /// stands on its tile, and what the picker starts from.
     public var face: EntityFace? = nil
     public var pick: EntityPick? = nil
+    /// Where that icon or art is read (`AgentWire.Avatar.iconPath`); nil
+    /// from a list kept before it was.
+    public var iconPath: String? = nil
     /// The reader may change its name and avatar
     /// (`capabilities.entityCanEdit`); nil from an older server.
     public var canEdit: Bool? = nil
@@ -187,24 +190,24 @@ public struct ArtifactSummary: Codable, Equatable, Sendable, Identifiable {
         summary = Self.summary(json["summary"])
         background = Self.background(json["background"])
         image = Self.image(json["image"])
-        (face, pick) = Self.avatar(json["avatar"])
+        (face, pick, iconPath) = Self.avatar(json["avatar"], id: id)
         canEdit = json["canEdit"]?.boolValue
         version = json["version"]?.stringValue
     }
 
     /// An `avatar` union's icon, art or emoji: how it stands on its tile
     /// and what the picker starts from (`capabilities.entityAvatarsEverywhere`).
-    static func avatar(_ json: JSONValue?) -> (EntityFace?, EntityPick?) {
+    static func avatar(_ json: JSONValue?, id: String) -> (EntityFace?, EntityPick?, String?) {
         guard let json, json.objectValue != nil,
-              let avatar = try? JSONDecoder().decode(AgentWire.Avatar.self, from: JSONEncoder().encode(json)) else { return (nil, nil) }
-        return (avatar.face, avatar.pick)
+              let avatar = try? JSONDecoder().decode(AgentWire.Avatar.self, from: JSONEncoder().encode(json)) else { return (nil, nil, nil) }
+        return (avatar.face, avatar.pick, avatar.face.map { _ in avatar.iconPath(own: EntityIconTarget.artifact(id).path) })
     }
 
     /// Where its icon, art or emoji is read, drawn on its tile: nil for a
     /// picture or nothing.
     public var faceMark: Row.Mark? {
         guard let face, !deleted else { return nil }
-        return .icon(path: EntityIconTarget.artifact(id).path, face: face)
+        return .icon(path: iconPath ?? pick?.path ?? EntityIconTarget.artifact(id).path, face: face)
     }
 
     /// The types people and agents keep editing in place, whose content is
@@ -342,7 +345,7 @@ public enum ArtifactCatalog {
             if changes["summary"] != nil { artifact.summary = ArtifactSummary.summary(changes["summary"]) }
             if changes["background"] != nil { artifact.background = ArtifactSummary.background(changes["background"]) }
             if changes["image"] != nil { artifact.image = ArtifactSummary.image(changes["image"]) }
-            if changes["avatar"] != nil || payload["avatar"] != nil { (artifact.face, artifact.pick) = ArtifactSummary.avatar(changes["avatar"] ?? payload["avatar"]) }
+            if changes["avatar"] != nil || payload["avatar"] != nil { (artifact.face, artifact.pick, artifact.iconPath) = ArtifactSummary.avatar(changes["avatar"] ?? payload["avatar"], id: artifact.id) }
             if let version = payload["version"]?.stringValue { artifact.version = version }
             guard artifact != next[index] else { return .none }
             next[index] = artifact

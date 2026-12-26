@@ -168,6 +168,54 @@ final class MediaStoreTests: XCTestCase {
         XCTAssertEqual(server.requests, [])
     }
 
+    /// A photo scrolled away gives up its place: its read stops, and the
+    /// next one goes on. One somebody else wants, or asked for, goes on.
+    func testAPictureNobodyWaitsForStopsUnlessItWasAskedFor() async throws {
+        let bytes = mediaBytes(64)
+        for asked in [false, true] {
+            let id = "photo\(asked)"
+            let gate = Gate()
+            let source = MediaSource(length: 64) { _ in
+                await gate.wait()
+                return MediaPiece(offset: 0, data: bytes, total: 64)
+            }
+            let store = MediaStore(directory: directory)
+            let downloads = MediaDownloads(store: store, board: DownloadBoard())
+            if asked { await downloads.download(id, source: source) }
+            let tile = Task { try await downloads.picture(id, source: source) }
+            for _ in 0..<200 where await gate.waiting == 0 { try await Task.sleep(for: .milliseconds(5)) }
+            tile.cancel()
+            let left = await tile.result
+            XCTAssertThrowsError(try left.get())
+            let running = await downloads.isRunning(id)
+            XCTAssertEqual(running, asked)
+            await gate.open()
+            let data = try await downloads.picture(id, source: source)
+            XCTAssertEqual(data, bytes)
+        }
+    }
+
+    private actor Gate {
+        private(set) var waiting = 0
+        private var opened = false
+        private var held: [CheckedContinuation<Void, Never>] = []
+        func wait() async {
+            guard !opened else { return }
+            waiting += 1
+            await withCheckedContinuation { held.append($0) }
+        }
+        func open() { opened = true; held.forEach { $0.resume() }; held = [] }
+    }
+
+    func testAPhotoOnThisPhoneNeverWaitsInTheQueue() async throws {
+        let library = MediaLibrary(namespace: "t", directory: directory, board: DownloadBoard())
+        try library.store.keep("here", data: mediaBytes(64))
+        let queue = PictureQueue(limit: 0, offscreenLimit: 0)
+        let source = MediaSource(length: 64) { _ in throw MediaError.invalidResponse }
+        let data = await library.picture("here", source: source, queue: queue, place: { .visible })
+        XCTAssertEqual(data, mediaBytes(64))
+    }
+
     func testUsageCountsEveryKeptByteAndClearingEmptiesIt() throws {
         let store = MediaStore(directory: directory)
         try store.keep("a", data: Data(count: 10_000))
