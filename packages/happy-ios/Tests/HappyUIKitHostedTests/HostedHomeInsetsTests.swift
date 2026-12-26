@@ -78,10 +78,12 @@ final class HostedHomeInsetsTests: XCTestCase {
         defer { withExtendedLifetime(app.coordinator) {} }
         let sidebar = try XCTUnwrap(app.sidebar)
         let loaded = sidebar.contentInsets
-        XCTAssertEqual(loaded.top, app.navigation.navigationBar.frame.maxY + 12, "rows start 12 under the bar")
         let first = try XCTUnwrap(app.frame(of: "space:0"))
-        let field = try XCTUnwrap(app.field)
-        XCTAssertGreaterThanOrEqual(loaded.bottom, app.window.bounds.height - field.minY, "the list ends above the search field")
+        let pill = try XCTUnwrap(app.field)
+        XCTAssertEqual(pill.minY, app.navigation.navigationBar.frame.maxY + HomeSearchLayout.Metrics.top, "search is first under the bar")
+        XCTAssertGreaterThanOrEqual(loaded.top, pill.maxY + HomeSearchLayout.Metrics.gap, "rows start under search")
+        let microphone = try XCTUnwrap(app.microphone)
+        XCTAssertGreaterThanOrEqual(loaded.bottom, app.window.bounds.height - microphone.minY, "the list ends above the toolbar's buttons")
         capture(app.window, "computer-1-loaded")
 
         for scrolled in [false, true] {
@@ -90,7 +92,7 @@ final class HostedHomeInsetsTests: XCTestCase {
                 if scrolled { try await scrollToEnd(sidebar) } else { sidebar.setContentOffsetY(-loaded.top); try await Task.sleep(for: .milliseconds(100)) }
                 let last = app.frame(of: Self.rows.last!.id) ?? .null
                 if scrolled {
-                    XCTAssertLessThanOrEqual(last.maxY, field.minY, "\(leg): the last row is under the search field before leaving")
+                    XCTAssertLessThanOrEqual(last.maxY, microphone.minY, "\(leg): the last row is under the toolbar before leaving")
                 } else {
                     XCTAssertEqual(app.frame(of: "space:0"), first, leg)
                 }
@@ -106,8 +108,8 @@ final class HostedHomeInsetsTests: XCTestCase {
                 if scrolled {
                     let after = try XCTUnwrap(app.frame(of: Self.rows.last!.id), leg)
                     XCTAssertEqual(after.minY, last.minY, accuracy: 0.5, "\(leg): the list moved")
-                    let field = try XCTUnwrap(app.field, leg)
-                    XCTAssertLessThanOrEqual(after.maxY, field.minY, "\(leg): the last row went under the search field")
+                    let microphone = try XCTUnwrap(app.microphone, leg)
+                    XCTAssertLessThanOrEqual(after.maxY, microphone.minY, "\(leg): the last row went under the toolbar")
                     if way == .back { capture(app.window, "computer-2-end-after-back") }
                 } else {
                     XCTAssertEqual(app.frame(of: "space:0"), first, "\(leg): the first row isn't where it first showed")
@@ -129,7 +131,7 @@ final class HostedHomeInsetsTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertEqual(sidebar.contentInsets, loaded)
         let last = try XCTUnwrap(app.frame(of: Self.rows.last!.id))
-        XCTAssertLessThanOrEqual(last.maxY, try XCTUnwrap(app.field).minY)
+        XCTAssertLessThanOrEqual(last.maxY, try XCTUnwrap(app.microphone).minY)
         capture(app.window, "computer-2-end-after-back")
         sidebar.setContentOffsetY(-loaded.top)
         try await Task.sleep(for: .milliseconds(200))
@@ -309,12 +311,16 @@ struct HomeApp {
         return view.convert(view.box, to: window)
     }
 
-    /// The toolbar's search field, in the window, while it shows.
+    /// The toolbar's microphone, in the window, while it shows.
+    var microphone: CGRect? {
+        guard let button = subview(RecordButton.self, in: window), button.bounds.height > 0 else { return nil }
+        return button.convert(button.bounds, to: window)
+    }
+
+    /// Search's pill, at the head of the list.
     var field: CGRect? {
-        guard let home = root as? AgentHomeViewController else { return nil }
-        let field = home.search.bar.searchTextField
-        guard field.window != nil, field.bounds.height > 0 else { return nil }
-        return field.convert(field.bounds, to: window)
+        guard let home = root as? AgentHomeViewController, home.search.field.window != nil else { return nil }
+        return home.search.field.convert(home.search.field.bounds, to: window)
     }
 
     /// A computer's home, its list `HostedHomeInsetsTests.rows`.

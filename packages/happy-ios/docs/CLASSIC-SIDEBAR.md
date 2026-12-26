@@ -79,10 +79,10 @@ list's first row (`SidebarList.notice`), never a card over it: it slides
 down from above with the rows it pushes and rises back into the bar as it
 goes, and read further down, the rows on screen stay where they are.
 
-The list's room under the bar and above the toolbar's search field is read
+The list's room under the bar and above the toolbar's buttons is read
 only while home stands on top of the stack (`HomeListRoom`). Coming or going,
 UIKit lays home out with its toolbar on its way, and no layout follows the
-toolbar's return; read then, the list used to end under the search field
+toolbar's return; read then, the list used to end under the buttons
 after any way back.
 
 A hold on a conversation's row shows its preview. There is no menu.

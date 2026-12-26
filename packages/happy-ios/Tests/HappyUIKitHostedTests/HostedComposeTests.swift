@@ -690,11 +690,11 @@ final class HostedComposeTests: XCTestCase {
         XCTAssertEqual(home.navigationItem.rightBarButtonItems?.compactMap(\.accessibilityIdentifier), trailing)
         XCTAssertTrue(home.toolbarItems?.contains { $0.accessibilityIdentifier == "compose" } == true)
         XCTAssertFalse(navigation.isToolbarHidden)
-        // iOS 26 moves the field into its floating toolbar; the owning
-        // UISearchBar and UIToolbar wrappers can have zero frames.
-        let field = home.search.bar.searchTextField
-        let toolbarFrame = field.convert(field.bounds, to: window)
-        XCTAssertGreaterThan(toolbarFrame.minY, window.bounds.midY)
+        // Search heads the list, under the header.
+        let field = home.search.field
+        let rest = field.convert(field.bounds, to: window)
+        XCTAssertGreaterThanOrEqual(rest.minY, navigation.navigationBar.frame.maxY)
+        XCTAssertLessThan(rest.maxY, navigation.navigationBar.frame.maxY + 80)
         let selector = try XCTUnwrap(home.navigationItem.accountSwitcher)
         let name = try XCTUnwrap(Self.subview(StyledLabel.self, in: selector))
         XCTAssertEqual(name.string, "Personal MacBook Pro")
@@ -704,14 +704,16 @@ final class HostedComposeTests: XCTestCase {
         keep(window, "main-home")
 
         home.search.begin()
-        try await until { home.search.isActive && home.search.bar.searchTextField.isFirstResponder }
+        try await until { home.search.isActive && home.search.field.isFirstResponder }
         try await Task.sleep(for: .milliseconds(400))
         let fieldFrame = field.convert(field.bounds, to: window)
-        XCTAssertGreaterThan(fieldFrame.minY, navigation.navigationBar.frame.maxY + 80, "active search remains below the header")
-        keep(window, "main-home-bottom-search")
+        XCTAssertLessThan(fieldFrame.minY, rest.minY - 40, "open search is on the header's row")
+        XCTAssertLessThan(fieldFrame.width, rest.width, "✕ beside it")
+        keep(window, "main-home-search")
         home.search.end()
-        try await until { !home.search.isActive && !home.search.bar.searchTextField.isFirstResponder }
+        try await until { !home.search.isActive && !home.search.field.isFirstResponder }
         try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(field.convert(field.bounds, to: window), rest)
 
         // Compose opens the New Tab page; its Thread, new work over it.
         home.compose()

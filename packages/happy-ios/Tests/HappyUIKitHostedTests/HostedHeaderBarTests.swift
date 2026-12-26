@@ -31,8 +31,8 @@ private struct HeaderUnreachable: AgentTransport {
 
 /// Home, chat and settings under a running window: the bar is UIKit's,
 /// clear, its items in `HeaderBar.Trailing`'s order with the switcher alone
-/// at the left; and search opens, finds and closes over home without home's
-/// list moving at all. With `HAPPY_PREVIEW_DIR` set, it writes what it saw.
+/// at the left; and search opens over the bar, finds, and closes, with
+/// the bar and home's list back as they were. With `HAPPY_PREVIEW_DIR` set, it writes what it saw.
 @MainActor
 final class HostedHeaderBarTests: XCTestCase {
     override func setUp() {
@@ -90,8 +90,9 @@ final class HostedHeaderBarTests: XCTestCase {
         var frame: CGRect
     }
 
-    private func state(_ sidebar: SidebarList) -> ListState {
-        ListState(ids: sidebar.rows.map(\.id), offset: sidebar.contentOffsetY, inset: sidebar.contentInsets, frame: sidebar.frame)
+    private func state(_ sidebar: SidebarList, lift: CGFloat = 0) -> ListState {
+        // Its own place, less what it is lifted by while search is open.
+        ListState(ids: sidebar.rows.map(\.id), offset: sidebar.contentOffsetY, inset: sidebar.contentInsets, frame: sidebar.frame.offsetBy(dx: 0, dy: -lift))
     }
 
     /// An iPhone's ☰ (its drawer's) at the left and the switcher the
@@ -100,7 +101,7 @@ final class HostedHeaderBarTests: XCTestCase {
         let (window, _, home, _) = try await agentHome(style: .light)
         defer { window.isHidden = true }
         let item = home.navigationItem
-        XCTAssertTrue(item.searchController === home.search.controller)
+        XCTAssertNil(item.searchController, "search is in the list")
         let phone = UIDevice.current.userInterfaceIdiom == .phone
         let left = item.leftBarButtonItems?.map { $0.customView?.accessibilityIdentifier ?? $0.accessibilityIdentifier } ?? []
         XCTAssertEqual(left, phone ? ["drawer-menu"] : ["account-switcher"])
@@ -138,7 +139,7 @@ final class HostedHeaderBarTests: XCTestCase {
         XCTAssertEqual(home.navigationItem.accountSwitcher?.accessibilityIdentifier, "account-switcher")
     }
 
-    func testSearchOpensFindsAndClosesWithoutMovingHome() async throws {
+    func testSearchOpensOverTheHeaderFindsAndGivesHomeBack() async throws {
         for (style, name) in [(UIUserInterfaceStyle.light, "light"), (.dark, "dark")] {
             let (window, navigation, home, sidebar) = try await agentHome(style: style)
             defer { window.isHidden = true }
@@ -153,12 +154,21 @@ final class HostedHeaderBarTests: XCTestCase {
             home.search.begin()
             try await Task.sleep(for: .milliseconds(600))
             XCTAssertTrue(home.search.isActive)
-            // The header stays as it was: account and settings (an
-            // iPhone's call, its settings the drawer's), while search is open.
+            // The field has the header's row: the bar is up and out of sight
+            // with nothing in it, never hidden, and the toolbar is away.
             let outermost = UIDevice.current.userInterfaceIdiom == .phone ? "voice-call" : "settings"
-            XCTAssertEqual(home.navigationItem.accountSwitcher?.accessibilityIdentifier, "account-switcher")
-            XCTAssertEqual(home.navigationItem.rightBarButtonItems?.first?.accessibilityIdentifier, outermost)
-            XCTAssertEqual(state(sidebar), before, "opening search moved home")
+            let bar = navigation.navigationBar
+            XCTAssertEqual(bar.alpha, 0)
+            XCTAssertLessThan(bar.transform.ty, 0)
+            XCTAssertFalse(navigation.isNavigationBarHidden)
+            XCTAssertTrue(navigation.isToolbarHidden)
+            XCTAssertEqual(home.navigationItem.rightBarButtonItems ?? [], [])
+            let field = home.search.field.convert(home.search.field.bounds, to: window)
+            let lift = sidebar.frame.minY
+            XCTAssertLessThan(lift, 0, "the list goes up as it fades")
+            XCTAssertEqual(sidebar.alpha, 0)
+            XCTAssertEqual(field.minY, bar.center.y - bar.bounds.height / 2, accuracy: 0.5, "the field isn't on the header's row")
+            XCTAssertEqual(state(sidebar, lift: lift), before, "opening search moved home")
             let results = try XCTUnwrap(Self.subview(HomeSearchResultsView.self, in: home.view))
             XCTAssertTrue(results.showsResults, "empty search also covers home")
             keep(window, "search-open-\(name)")
@@ -167,19 +177,19 @@ final class HostedHeaderBarTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(300))
             XCTAssertTrue(results.showsResults)
             XCTAssertTrue(results.list.rows.contains { $0.kind == .result }, "the settings quick action answers")
-            XCTAssertEqual(state(sidebar), before, "results replaced or moved home")
+            XCTAssertEqual(state(sidebar, lift: lift), before, "results replaced or moved home")
             keep(window, "search-results-\(name)")
 
             type("zzzz-nothing", into: home.search)
             try await Task.sleep(for: .milliseconds(300))
             XCTAssertTrue(results.showsResults)
-            XCTAssertEqual(state(sidebar), before)
+            XCTAssertEqual(state(sidebar, lift: lift), before)
             keep(window, "search-nothing-\(name)")
 
             type("", into: home.search)
             try await Task.sleep(for: .milliseconds(200))
             XCTAssertTrue(results.showsResults)
-            XCTAssertEqual(state(sidebar), before)
+            XCTAssertEqual(state(sidebar, lift: lift), before)
 
             // A result opens its screen; back, the search is still there.
             type("settings", into: home.search)
@@ -190,21 +200,75 @@ final class HostedHeaderBarTests: XCTestCase {
             results.list.tap(row, at: CGPoint(x: row.box.midX, y: row.box.midY))
             try await settle(navigation)
             XCTAssertTrue(navigation.topViewController is SettingsViewController)
+            XCTAssertEqual(bar.alpha, 1, "the pushed screen has no header")
+            XCTAssertEqual(bar.transform, .identity)
             navigation.popViewController(animated: true)
             try await settle(navigation)
             XCTAssertTrue(navigation.topViewController === home)
             XCTAssertTrue(home.search.isActive)
-            XCTAssertEqual(state(sidebar), before)
+            XCTAssertEqual(home.search.query, "settings")
+            XCTAssertEqual(bar.alpha, 0)
+            XCTAssertEqual(state(sidebar, lift: lift), before)
 
             home.search.end()
             try await Task.sleep(for: .milliseconds(600))
             XCTAssertFalse(home.search.isActive)
             XCTAssertFalse(results.showsResults)
+            XCTAssertEqual(bar.alpha, 1)
+            XCTAssertEqual(bar.transform, .identity)
+            XCTAssertFalse(navigation.isToolbarHidden)
             XCTAssertEqual(home.navigationItem.accountSwitcher?.accessibilityIdentifier, "account-switcher")
             XCTAssertEqual(home.navigationItem.rightBarButtonItems?.first?.accessibilityIdentifier, outermost)
             XCTAssertEqual(state(sidebar), before, "closing search moved home")
             keep(window, "search-closed-\(name)")
         }
+    }
+
+    /// Closed on its way open, and opened on its way closed: the pill and
+    /// the header turn round from where they are, with no jump.
+    func testSearchTurnsRoundHalfWay() async throws {
+        let (window, navigation, home, sidebar) = try await agentHome(style: .light)
+        defer { window.isHidden = true }
+        let before = state(sidebar)
+        // The first keyboard is slow to come: not part of this.
+        home.search.begin()
+        try await Task.sleep(for: .seconds(1))
+        home.search.end()
+        try await Task.sleep(for: .seconds(1))
+        let field = home.search.field, bar = navigation.navigationBar
+        func place() -> CGFloat { field.layer.presentation().map { $0.frame.minY } ?? field.frame.minY }
+        let rest = place()
+        home.search.begin()
+        try await Task.sleep(for: .seconds(1))
+        let open = place()
+        home.search.end()
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertLessThan(open, rest - 40)
+
+        var seen: [(time: CFTimeInterval, field: CGFloat, bar: CGFloat)] = []
+        let watch = TickRecorder { _ in seen.append((CACurrentMediaTime(), place(), CGFloat(bar.layer.presentation()?.opacity ?? bar.layer.opacity))) }
+        var turns: [CGFloat] = []
+        for _ in 0..<3 {
+            home.search.begin()
+            try await until { place() < rest - (rest - open) * 0.4 }
+            turns.append(place())
+            home.search.end()
+            try await until { place() > open + (rest - open) * 0.8 }
+        }
+        try await Task.sleep(for: .milliseconds(600))
+        watch.stop()
+        for turn in turns { XCTAssertGreaterThan(turn, open + 2, "it was open before it was turned round") }
+        // The spring's own fastest, 2 / its response, over a late frame.
+        for (one, two) in zip(seen, seen.dropFirst()) {
+            let most = (rest - open) * CGFloat(max(two.time - one.time, 1 / 60.0)) * 14 + 1
+            XCTAssertLessThan(abs(two.field - one.field), most, "the pill jumped from \(one.field) to \(two.field)")
+        }
+        XCTAssertEqual(place(), rest, accuracy: 0.5)
+        XCTAssertEqual(bar.alpha, 1)
+        XCTAssertEqual(bar.transform, .identity)
+        XCTAssertEqual(home.navigationItem.accountSwitcher?.accessibilityIdentifier, "account-switcher")
+        XCTAssertFalse(navigation.isToolbarHidden)
+        XCTAssertEqual(state(sidebar), before)
     }
 
     func testChatAndSettingsHaveTheClearBar() async throws {
@@ -343,9 +407,9 @@ final class HostedHeaderBarTests: XCTestCase {
         XCTAssertEqual(bar.standardAppearance, bar.scrollEdgeAppearance, "no change between the edge and scrolled", file: file, line: line)
     }
 
-    private func type(_ text: String, into search: BarSearch) {
-        search.bar.text = text
-        search.updateSearchResults(for: search.controller)
+    private func type(_ text: String, into search: HomeSearchField) {
+        search.field.text = text
+        search.field.sendActions(for: .editingChanged)
     }
 
     private func settle(_ navigation: UINavigationController) async throws {

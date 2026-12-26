@@ -147,10 +147,10 @@ final class UITests: XCTestCase {
     /// Pairing, the sidebar in desktop's order, and folding a section.
     func testSidebar() {
         home()
-        // Search is the header's button and Create the dock: neither is a row.
+        // Search is a field over the rows and Create the toolbar: neither is a row.
         XCTAssertFalse(row("search", "Search").exists)
         XCTAssertFalse(row("create", "Create").exists)
-        XCTAssertTrue(app.buttons["search"].exists)
+        XCTAssertTrue(app.searchFields["search-field"].exists)
         pause(2)
         capture("sidebar")
         let sections = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "row:section:"))
@@ -609,9 +609,9 @@ final class UITests: XCTestCase {
         XCTAssertFalse(before.isEmpty)
         capture("search-before")
 
-        let field = app.textFields["search-field"]
-        app.buttons["search"].tap()
-        XCTAssertTrue(field.waitForExistence(timeout: 3), "search didn't open in the header")
+        let field = app.searchFields["search-field"]
+        field.tap()
+        XCTAssertTrue(app.buttons["search-cancel"].waitForExistence(timeout: 3), "search didn't open")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "no keyboard")
         XCTAssertTrue(until(3) { field.value(forKey: "hasKeyboardFocus") as? Bool == true }, "the caret isn't in the field")
         // The keyboard's first-run tip, on a fresh simulator.
@@ -689,9 +689,9 @@ final class UITests: XCTestCase {
         XCTAssertEqual(field.value as? String, "theme")
         XCTAssertTrue(theme.exists)
 
-        // Cancel: the field folds back, the list as it was.
+        // ✕: the field goes back to the list's head, the list as it was.
         app.buttons["search-cancel"].tap()
-        XCTAssertTrue(until(3) { !field.exists || !field.isHittable }, "the field stayed")
+        XCTAssertTrue(until(3) { !self.app.buttons["search-cancel"].isHittable }, "search stayed open")
         XCTAssertTrue(until(3) { !self.app.keyboards.firstMatch.exists }, "the keyboard stayed")
         pause(1.5)
         capture("search-restored")
@@ -1502,7 +1502,7 @@ final class UITests: XCTestCase {
             )
             pause(1.5)
         }
-        func atHome() -> Bool { app.buttons["search"].firstMatch.exists && !app.textViews["composer"].exists }
+        func atHome() -> Bool { app.searchFields["search-field"].firstMatch.exists && !app.textViews["composer"].exists }
         for (label, from) in [("edge", CGFloat(0.005)), ("content", CGFloat(0.3))] {
             // Settings, the control.
             app.buttons["settings"].firstMatch.tap()
@@ -1542,7 +1542,7 @@ final class UITests: XCTestCase {
         composer.tap()
         composer.typeText("Swipe verification draft")
         app.buttons["Back"].tap()
-        XCTAssertTrue(app.buttons["search"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.searchFields["search-field"].firstMatch.waitForExistence(timeout: 5))
         func probe() -> [String: String] {
             let value = app.descendants(matching: .any)["transcript"].value as? String ?? ""
             return Dictionary(value.split(separator: " ").compactMap { token -> (String, String)? in
@@ -1628,7 +1628,7 @@ final class UITests: XCTestCase {
                         }
                     }
                     drag(to: 0.95, hold: 0.1)
-                    XCTAssertTrue(app.buttons["search"].firstMatch.waitForExistence(timeout: 4), "\(label): full swipe did not return home")
+                    XCTAssertTrue(app.searchFields["search-field"].firstMatch.waitForExistence(timeout: 4), "\(label): full swipe did not return home")
                     XCTAssertFalse(composer.exists, "\(label): full swipe left chat mounted")
                     print("HAPPY_NATIVE_POP \(label) completed")
                 }

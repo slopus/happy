@@ -21,12 +21,13 @@ final class HomeBottomActionsUITests: XCTestCase {
         XCTAssertLessThan(field.frame.maxY, window.frame.midY)
         XCTAssertGreaterThan(compose.frame.minY, window.frame.midY)
         capture("home-bottom-actions")
+        let header = app.navigationBars.firstMatch.frame
 
         field.tap()
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
         field.typeText("Conversation 12")
-        XCTAssertLessThanOrEqual(field.frame.maxY, app.navigationBars.firstMatch.frame.maxY, "the field isn't in the header's row")
+        XCTAssertLessThanOrEqual(field.frame.maxY, header.maxY, "the field isn't in the header's row")
         XCTAssertFalse(app.buttons["account-switcher"].exists, "the header is still there under search")
         XCTAssertFalse(compose.exists, "compose is left over the results")
         print("HOME_BOTTOM_ACTIONS search=\(field.frame) keyboard=\(keyboard.frame)")

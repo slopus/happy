@@ -53,16 +53,18 @@ rewritten) are `SplitRule`, `MainPanelLayout` and `SplitStack` in
 
 On a phone, and in a narrow window's one stack, home keeps the phone's
 chrome: the switcher and settings (and Happy CLI's filter) in the header,
-search and compose in the bottom toolbar. As the sidebar
+search at the head of a computer's list, opening over the header
+(`HomeSearchLayout`), and compose in the bottom toolbar. As the sidebar
 (`Sources/HappyUI/Tablet/SidebarChrome.swift`, laid out by
 `SidebarChromeLayout`):
 
 - **The header holds the account switcher and the call** (once a computer
   is linked), and Happy CLI's filter menu. Settings moves to the foot.
-- **Search is a field at the top of the list** (`SidebarSearchField`,
-  `SidebarSearchLayout`), as Telegram's chat list keeps its own: it
-  scrolls with the rows and fades as it passes under the bar. Typing does
-  what the phone's bar field does (`HomeViewController.beginSearch`,
+- **Search is a field at the top of the list** (`HomeSearchField` in
+  its `.sidebar` form, `SidebarSearchLayout`), as Telegram's chat list
+  keeps its own: it scrolls with the rows and fades as it passes under the
+  bar. It is the phone's field, plainer, and stays where it is as it opens.
+  Typing does what the phone's does (`HomeViewController.beginSearch`,
   `search(_:)`, `endSearch`). While it is open the field stays at its rest
   with Cancel beside it, and home's list fades from under the results,
   which have no ground of their own on the sidebar's glass. Happy CLI's

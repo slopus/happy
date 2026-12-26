@@ -274,7 +274,7 @@ final class HostedSidebarChromeTests: XCTestCase {
         XCTAssertEqual(agentHome.navigationItem.rightBarButtonItems?.compactMap(\.accessibilityIdentifier), ["voice-call"], "the call alone beside the switcher")
         XCTAssertTrue(app.shell.sidebar.isToolbarHidden)
 
-        let search = agentHome.sidebarSearch
+        let search = agentHome.search
         XCTAssertFalse(search.isHidden)
         let width = agentHome.view.bounds.width
         let rest = SidebarSearchLayout(width: width, chromeTop: home.contentInsets.chromeTop, scrolled: 0, pinned: false, cancelWidth: nil)
@@ -374,8 +374,8 @@ final class HostedSidebarChromeTests: XCTestCase {
 
     // MARK: Narrow
 
-    /// Narrowed to one stack, home is the phone's again: search and
-    /// compose in the toolbar, settings in the header, no bar at the foot;
+    /// Narrowed to one stack, home is the phone's again: its search
+    /// pill, compose in the toolbar, settings in the header, no bar at the foot;
     /// widened, the sidebar's.
     func testNarrowedAnAgentsHomeIsThePhonesAgain() async throws {
         let app = try await agentApp()
@@ -385,18 +385,18 @@ final class HostedSidebarChromeTests: XCTestCase {
         try await resize(app, width: 700)
         try await until("collapsed") { !shell.isExpanded }
         XCTAssertFalse(agentHome.traitCollection.isSidebarColumn)
-        XCTAssertTrue(agentHome.navigationItem.searchController === agentHome.search.controller, "search back in the bar")
+        XCTAssertEqual(agentHome.search.form, .phone, "the phone's pill")
         XCTAssertEqual(agentHome.navigationItem.rightBarButtonItems?.compactMap(\.accessibilityIdentifier), ["settings", "voice-call"])
         XCTAssertTrue(agentHome.toolbarItems?.contains { $0.accessibilityIdentifier == "compose" } == true)
         XCTAssertTrue(agentHome.bottomBar.isHidden)
-        XCTAssertTrue(agentHome.sidebarSearch.isHidden)
+        XCTAssertFalse(agentHome.search.isHidden)
 
         try await resize(app, width: wide)
         try await until("expanded") { shell.isExpanded }
         XCTAssertTrue(agentHome.traitCollection.isSidebarColumn)
-        XCTAssertNil(agentHome.navigationItem.searchController)
+        XCTAssertEqual(agentHome.search.form, .sidebar)
         XCTAssertFalse(agentHome.bottomBar.isHidden)
-        XCTAssertFalse(agentHome.sidebarSearch.isHidden)
+        XCTAssertFalse(agentHome.search.isHidden)
         withExtendedLifetime(app.coordinator) {}
     }
 

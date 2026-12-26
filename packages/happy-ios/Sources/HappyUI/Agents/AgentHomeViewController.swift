@@ -88,6 +88,8 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
             guard let self, let toolbar = navigationController?.toolbar, let layout = recordingLayout(in: toolbar) else { return nil }
             return RecordBar(frame: toolbar.convert(layout.bar, to: nil), cornerRadius: layout.bar.height / 2, ground: .host)
         }
+        // A cancel's bin plays over the list, on glass as wide as the bar's end.
+        button.binSpot = { RecordBinSpot(ground: RecordToolbarLayout.Metrics.glass) }
         button.onRecording = { [weak self] recording in self?.morphToolbar(recording: recording) }
         button.multilingual = { [weak self] in self?.context.account.localSettings.multilingualDictation ?? true }
         button.onResult = { [weak self] result in
@@ -628,6 +630,14 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         }
     }
 
+    /// The microphone's glass in the toolbar, from its middle: the toolbar
+    /// grows its buttons in as it comes, which their frames would follow.
+    private var microphoneGlass: CGRect {
+        let middle = record.convert(CGPoint(x: record.bounds.midX, y: record.bounds.midY), to: view)
+        let side = RecordToolbarLayout.Metrics.glass
+        return CGRect(x: middle.x.rounded() - side / 2, y: middle.y.rounded() - side / 2, width: side, height: side)
+    }
+
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
         // UIKit doesn't always lay home out after the toolbar's return.
@@ -644,7 +654,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
             bottomBar.apply(bar, in: view.bounds)
             control = bar.bar
         } else {
-            control = record.window != nil && record.window == view.window ? record.convert(record.bounds, to: view) : nil
+            control = record.window != nil && record.window == view.window ? microphoneGlass : nil
         }
         // While search is open the toolbar is away and the header on its
         // way: the room is the one home stood with.
