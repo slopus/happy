@@ -353,7 +353,8 @@ private fun HeaderCard(call: Block.ToolCall, state: ToolCallScreenState) {
         Spacer(Modifier.width(8.dp))
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             StatusPill(call.status)
-            val time = Modifier.testTag(ToolCallTags.TIME)
+            // Ends where the pill's words do, not at its edge.
+            val time = Modifier.padding(end = ToolCallSpec.pillPadding).testTag(ToolCallTags.TIME)
             if (call.running && state.startedAt != null) {
                 ToolClock(state.startedAt, colors.textSecondary, time)
             } else if (!call.running && state.tookMs != null && state.tookMs >= 1_000) {
