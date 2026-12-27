@@ -9,6 +9,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -174,15 +176,30 @@ class VaultTabTest {
         rule.onNodeWithText("Contracts").assertExists()
     }
 
-    @Test fun holdingItOffersWhatAnyTabHasAndNoRename() {
+    private fun held(): AgentSession {
         val session = cluster(FakeAgent(Wire.bootstrap(capabilities = mapOf("vaults" to true, "vaultsApi" to true))))
-        rule.waitUntil(10_000) { session.vaultList.value["v1"] != null && session.permissions.value.gated }
+        rule.waitUntil(10_000) { session.vaultList.value["v1"] != null && session.permissions.value.gated && session.permissions.value.canWrite }
+        return session
+    }
+
+    /** One the person only reads: its Edit is greyed. */
+    @Test fun aReadOnlyVaultsEditIsGreyed() {
+        val session = held()
+        rule.setHappyContent { Home(session) }
+        rule.onNodeWithText("Contracts").performTouchInput { longClick() }
+        rule.onNodeWithText("Pin").assertExists()
+        rule.onNodeWithText("Edit").assertIsNotEnabled()
+    }
+
+    @Test fun holdingItOffersWhatAnyTabHasAndItsEdit() {
+        val session = held()
         rule.setHappyContent { Home(session) }
         // The one the person writes in, which is pinned.
         rule.onNodeWithText("Design files").performTouchInput { longClick() }
         rule.waitForIdle()
         rule.onNodeWithText("Unpin").assertExists()
-        for (gone in listOf("Edit", "Rename", "Leave")) rule.onNodeWithText(gone).assertDoesNotExist()
+        rule.onNodeWithText("Edit").assertIsEnabled()
+        rule.onNodeWithText("Leave").assertDoesNotExist()
         shot("vault-row-menu")
     }
 
@@ -233,8 +250,8 @@ class VaultTabTest {
         shot("vault-tab")
         rule.node(VaultFolderTags.MORE).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Sort by").assertExists()
-        for (gone in listOf("Edit", "Rename", "Leave", "Chat", "Nobody has joined")) rule.onNodeWithText(gone).assertDoesNotExist()
+        rule.node(VaultFolderTags.EDIT).assertIsEnabled()
+        for (gone in listOf("Leave", "Chat", "Nobody has joined")) rule.onNodeWithText(gone).assertDoesNotExist()
         shot("vault-tab-menu")
         assertEquals(emptyList<String>(), agent.calls.filter { "/v0/surfaces" in it })
     }
@@ -264,11 +281,8 @@ class VaultTabTest {
     }
 
     @Test fun filesOnlyListsTheVaultsAndEachOpensItsOwnTab() {
-        rule.setHappyContent { FilesScreen(vaults.vaults, {}, { opened += it.id }, onEdit = null) }
+        rule.setHappyContent { FilesScreen(vaults.vaults, {}, { opened += it.id }, onEdit = {}) }
         shot("files-page")
-        rule.onNodeWithText("Design files").performTouchInput { longClick() }
-        rule.onNodeWithText("Edit").assertDoesNotExist()
-        opened.clear()
         rule.onNodeWithText("Contracts").performClick()
         assertEquals(listOf<Any>("v2"), opened)
     }

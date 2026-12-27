@@ -3601,7 +3601,7 @@ thing whose picture can't change opens the picker without Upload and Remove
   `HomeLayout.entryActions` (`EntryEdits`). A Space's row says neither whether
   it is the person's nor its version, so it is read as it is held
   (`SpaceEdits`). A split's hold is the pair's, and has none.
-- Open screens: a Space's window (`space.edit`), a local daemon's vault's ⋮ (and its held row
+- Open screens: a Space's window (`space.edit`), a vault's ⋮ (and its held row
   in Files), an artifact's ⋮, a channel's details, a conversation's details
   (`AgentPageState.editable`; without a sidebar row it is named and pictured by
   its bot, task or automaton), a computer's page (name only, `PATCH
@@ -3609,10 +3609,8 @@ thing whose picture can't change opens the picker without Upload and Remove
 - A Space is always called by its own title: a rename makes no version, so a
   version keeps the title it was made with. A `spaces.changed` has `/v0/shares`
   read again too.
-- A Happy Cloud vault has no Edit: no app offers renaming one (Steve,
-  2026-12-26), and Edit held nothing else (`vaultEdit` is null there). A rename
-  an earlier version left waiting is still sent, without a version. A local
-  daemon's vault keeps its Edit (`AgentSession.renameVault`).
+- A Happy Cloud vault is renamed without a version, a local daemon's with one
+  (`AgentSession.renameVault`).
 - `task.created` leaves out `canEdit` and `canArchive`: `AgentCatalog` keeps
   what it held, else gives both for the person's own task; a new bot's event
   that says neither has the bot read again.
@@ -4161,7 +4159,8 @@ model, two wires, chosen by `client.cloud`:
   and lists of the older kind. That code is for local connections alone; keep
   it as it is and add nothing to it. Chat and system monitor Surfaces stay
   retired there (`SurfaceType.shown`, `SurfaceNotAvailable`).
-- **Both** read `AgentSession.vaultList` (`VaultList`, `Vault`), open with `openVault`, and take `VaultClient.base` for a
+- **Both** read `AgentSession.vaultList` (`VaultList`, `Vault`), rename with
+  `renameVault`, open with `openVault`, and take `VaultClient.base` for a
   vault's own routes.
 - **Links.** `happy://vaults/<id>[/files/<path>]` and the older
   `happy://surfaces/<id>…` are both read, always; IDs didn't change.
