@@ -692,7 +692,7 @@ final class SidebarList: UIView {
             guard list.items.indices.contains(index), let top = prepared.top(at: index),
                   list.items[index].identity == prepared.row(at: index).map({ prepared.entries[$0].row.id }) ?? SidebarNoticeItem.id,
                   let view = list.loadedItemView(at: index), let container = view.superview else { continue }
-            return host.convert(CGPoint(x: 0, y: view.center.y - view.bounds.height / 2), from: container).y - top
+            return host.convert(CGPoint(x: 0, y: view.layer.position.y - view.layer.anchorPoint.y * view.bounds.height), from: container).y - top
         }
         return nil
     }

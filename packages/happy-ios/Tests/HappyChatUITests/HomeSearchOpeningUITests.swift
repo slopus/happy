@@ -101,6 +101,23 @@ final class HomeSearchOpeningUITests: XCTestCase {
         XCTAssertEqual(app.descendants(matching: .any)["row:space:Happy"].firstMatch.frame, row, "the list lost its place")
     }
 
+    /// The pill is the list's as a row is: a drag that starts on it moves
+    /// the list and opens nothing.
+    func testADragOnThePillMovesTheList() {
+        let rest = field.frame, row = app.descendants(matching: .any)["row:space:Happy"].firstMatch, first = row.frame
+        let pill = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: rest.midX, dy: rest.midY))
+        pill.press(forDuration: 0.05, thenDragTo: pill.withOffset(CGVector(dx: 0, dy: -26)), withVelocity: .slow, thenHoldForDuration: 0.5)
+        sleep(1)
+        XCTAssertLessThan(field.frame.minY, rest.minY - 5, "the list didn't move")
+        XCTAssertEqual(row.frame.minY - field.frame.minY, first.minY - rest.minY, accuracy: 0.5, "search left the rows")
+        XCTAssertFalse(results.exists, "the drag opened search")
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "search-scrolled"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     /// The screen a result opens has its header, whole; back, by its button
     /// or a swipe, finds search as it was, and closing it home's header.
     func testAResultOpensAndSearchIsThereOnComingBack() {

@@ -738,7 +738,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         placeRailCompose()
         var searchInsets = room.insets
         if traitCollection.isSidebarColumn {
-            announcement?.place(in: view)
+            announcement?.place(over: view)
             // The list starts under the field; what search finds, under
             // the field held at its rest.
             let rest = SidebarSearchLayout(width: view.bounds.width, chromeTop: insets.chromeTop, scrolled: 0, pinned: true, cancelWidth: nil)
