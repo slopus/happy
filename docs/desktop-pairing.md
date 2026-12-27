@@ -2,7 +2,7 @@
 
 On first launch or when adding an account, tap **Scan QR code** and point the camera at the code on your computer. If you received an invitation by email, open its link on the phone instead. Happy reads the code or link to decide which connection to open. You don't need to pick a server type first.
 
-For setup from scratch, choose **⋯ → Set up a server**. This opens the existing Self Hosted and Happy Cloud choices, with Happy CLI recovery and server settings in that screen's menu. Back returns to **Connect to Happy**.
+For setup from scratch, choose **⋯ → Set up a server**. This opens the existing Self Hosted and Happy Cloud choices, with Happy CLI recovery and server settings in that screen's menu. Back returns to the gallery with its single **Scan QR code** button.
 
 ## Scanner compatibility on iOS and Android
 

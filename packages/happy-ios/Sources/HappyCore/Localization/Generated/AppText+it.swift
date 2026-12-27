@@ -507,8 +507,6 @@ extension ItalianText {
         "Impossibile avviare l’attività. \(reason) Il testo e gli allegati sono ancora qui."
     }
     public var newWork_taskNote: String { "Un’attività è un singolo lavoro, grande o piccolo. Può estendersi su più progetti e affidare delle parti a sottoattività." }
-    public var onboarding_connectBody: String { "Scansiona il codice QR sul computer o apri un link di invito su questo telefono." }
-    public var onboarding_connectTitle: String { "Connettiti a Happy" }
     public var onboarding_createAccount: String { "Crea account" }
     public var onboarding_drawerEmpty: String { "Qui non c'è ancora nulla. La tua attività, i plugin e altro appariranno qui quando avrai completato la configurazione iniziale." }
     public var onboarding_getHelp: String { "Ottieni aiuto" }

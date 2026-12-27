@@ -507,8 +507,6 @@ extension FrenchText {
         "Impossible de démarrer la tâche. \(reason) Votre texte et vos pièces jointes sont toujours là."
     }
     public var newWork_taskNote: String { "Une tâche est un travail, petit ou grand. Elle peut s’étendre à plusieurs projets et confier des parties à des sous-tâches." }
-    public var onboarding_connectBody: String { "Scannez le code QR sur votre ordinateur ou ouvrez un lien d’invitation sur ce téléphone." }
-    public var onboarding_connectTitle: String { "Se connecter à Happy" }
     public var onboarding_createAccount: String { "Créer un compte" }
     public var onboarding_drawerEmpty: String { "Rien pour l’instant. Votre activité, vos plugins et plus encore apparaîtront ici une fois la prise en main terminée." }
     public var onboarding_getHelp: String { "Obtenir de l’aide" }
