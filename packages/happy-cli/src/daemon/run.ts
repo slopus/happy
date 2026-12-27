@@ -59,9 +59,8 @@ import { runManagedScript } from './automations/managedScriptRunner';
 
 import { ApiClient } from '@/api/api';
 import { TrackedSession, SessionEncryptionData } from './types';
-import { CHAT_ATTACHMENT_MCP_NAME, createChatAttachmentLaunches, type ChatAttachmentLaunch, type ChatAttachmentLaunchBinding } from './chatAttachmentLaunch';
+import { CHAT_ATTACHMENT_MCP_NAME, createChatAttachmentLaunches, stageOnOwnPc, type ChatAttachmentLaunch, type ChatAttachmentLaunchBinding } from './chatAttachmentLaunch';
 import { createChatAttachmentExecutions } from './chatAttachmentExecutions';
-import { createFasooAttachmentApproval } from './fasooAttachmentApproval';
 import { MachineMetadata, DaemonState, Metadata, Machine, Session, SPAWN_SESSION_KEY_CAPABILITY } from '@/api/types';
 import {
   type RecoverSessionOptions,
@@ -2074,7 +2073,6 @@ export async function startDaemon(): Promise<void> {
     let publishAgentBrowserCapability: (() => void) | undefined;
     let browserNativeDeviceSigner: BrowserNativeDeviceSigner | undefined;
     let stageChatAttachmentLaunch: ((input: ChatAttachmentLaunch) => Promise<string | null>) | undefined;
-    let approveChatAttachmentRead: ReturnType<typeof createFasooAttachmentApproval> | undefined;
     let personalDesktopLogin: DesktopBrowserLoginDescriptor | undefined;
     const personalBrowserWatch = browserTaskBroker || process.env.HAPPY_BROWSER_TASK_RUNTIME_URL ? undefined : watchPersonalBrowserRuntime({
       desktopLogin: () => personalDesktopLogin,
@@ -4965,8 +4963,6 @@ export async function startDaemon(): Promise<void> {
       getSetupTokenAccountSwitch: () => setupTokenAccountSwitch,
       stageChatAttachmentLaunch: input => stageChatAttachmentLaunch?.(input) ?? Promise.resolve(null),
       readChatAttachmentExecution: chatAttachmentExecutions.read,
-      rememberChatAttachmentUpload: chatAttachmentExecutions.rememberUpload,
-      approveChatAttachmentRead: input => approveChatAttachmentRead?.(input) ?? Promise.resolve(null),
       getChildren: getCurrentChildren,
       stopSession,
       spawnSession: requestEnvironments.rememberSpawn(spawnSessionAdmitted),
@@ -5202,18 +5198,8 @@ export async function startDaemon(): Promise<void> {
     if (deviceKeys && deviceEnrollment) {
       const enrollment = deviceEnrollment;
       browserNativeDeviceSigner = createBrowserNativeDeviceProof({ keys: deviceKeys, pin: companyId => enrollment.orgPin(companyId) });
-      if (process.platform === 'win32' && autoConfirmOrigin) {
-        stageChatAttachmentLaunch = async input => {
-          const eligible = await machineTypeMarker.read() === 'dedicated' && !!await enrollment.orgPin(input.companyId);
-          return eligible ? chatAttachmentLaunches.stage(input) : null;
-        };
-        approveChatAttachmentRead = createFasooAttachmentApproval({
-          machineId, studioOrigin: autoConfirmOrigin, bearer: () => credentials.token,
-          proof: createBrowserNativeDeviceProof({ keys: deviceKeys, pin: companyId => enrollment.orgPin(companyId), proofKind: 'fasoo-native-device-proof' }),
-          readExecution: input => chatAttachmentExecutions.readForApproval(input.sessionId, input.executionId, input.documentSha256, input),
-        });
-      }
     }
+    if (process.platform === 'win32') stageChatAttachmentLaunch = stageOnOwnPc(chatAttachmentLaunches, machineTypeMarker.read);
     const apiMachine = contextWorkspace
       ? api.machineSyncClient(machine, deviceKeys, deviceEnrollment ?? undefined, initialDaemonState,
         createFilesystemWriteAdmission({ home: configuration.happyHomeDir }), admitSubprocess, reserveLegacyDispatch)

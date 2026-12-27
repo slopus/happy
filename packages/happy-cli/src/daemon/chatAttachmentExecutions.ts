@@ -20,7 +20,7 @@ export function createChatAttachmentExecutions(deps: {
     isAlive: (session: TrackedSession) => boolean
     credentialRevision: (session: TrackedSession) => string
 }) {
-    const records = new WeakMap<TrackedSession, { evidence: ChatAttachmentExecution; revision: string; uploadedWords: Set<string>; launch?: ChatAttachmentLaunchBinding } | null>()
+    const records = new WeakMap<TrackedSession, { evidence: ChatAttachmentExecution; revision: string } | null>()
     const revoke = (session: TrackedSession) => { records.set(session, null) }
 
     function liveChild(sessionId: string): TrackedSession | null {
@@ -56,29 +56,12 @@ export function createChatAttachmentExecutions(deps: {
             }
             records.set(session, {
                 evidence: { version: 2, sessionId, executionId: randomUUID(), agent, appliedAiAuthSource, workspaceRoot, ...(launch && { launchRef: launch.ref }) },
-                launch,
                 revision: deps.credentialRevision(session),
-                uploadedWords: new Set(),
             })
         },
         read(sessionId: string): ChatAttachmentExecution | null {
             const record = currentRecord(sessionId)
             return record ? { ...record.evidence } : null
-        },
-        rememberUpload(sessionId: string, executionId: string, documentSha256: string): boolean {
-            const record = currentRecord(sessionId)
-            if (!record || record.evidence.executionId !== executionId) return false
-            if (!record.uploadedWords.has(documentSha256) && record.uploadedWords.size >= 512) return false
-            record.uploadedWords.add(documentSha256)
-            return true
-        },
-        readForApproval(sessionId: string, executionId: string, documentSha256: string,
-            scope?: Omit<ChatAttachmentLaunchBinding, 'ref'>): ChatAttachmentExecution | null {
-            const record = currentRecord(sessionId)
-            if (scope && (scope.companyId !== record?.launch?.companyId || scope.targetKind !== record.launch?.targetKind
-                || scope.targetId !== record.launch?.targetId)) return null
-            return record?.evidence.executionId === executionId && record.uploadedWords.has(documentSha256)
-                ? { ...record.evidence } : null
         },
         revoke,
     }

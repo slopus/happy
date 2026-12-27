@@ -41,7 +41,6 @@ import type { AppWarmTurnTake } from './appWarmTurnGrants';
 import { chatAttachmentLaunchSchema, type ChatAttachmentLaunch } from './chatAttachmentLaunch';
 import type { ChatAttachmentExecution } from './chatAttachmentExecutions';
 import { chatAttachmentUploads } from '@/modules/common/chatAttachmentUploads';
-import { fasooApprovalRequest, type FasooApprovalRequest } from './fasooAttachmentApproval';
 
 /**
  * The only control-server paths a managed runtime may serve, and even these
@@ -158,8 +157,6 @@ export function startDaemonControlServer({
   takeAppWarmTurnGrant,
   stageChatAttachmentLaunch,
   readChatAttachmentExecution,
-  rememberChatAttachmentUpload,
-  approveChatAttachmentRead,
 }: {
   admitSubprocess?: (roots: readonly string[]) => Promise<void>;
   /**
@@ -169,8 +166,6 @@ export function startDaemonControlServer({
   takeAppWarmTurnGrant?: (sessionId: string, launchToken: string) => AppWarmTurnTake;
   stageChatAttachmentLaunch?: (input: ChatAttachmentLaunch) => Promise<string | null>;
   readChatAttachmentExecution?: (sessionId: string) => ChatAttachmentExecution | null;
-  rememberChatAttachmentUpload?: (sessionId: string, executionId: string, documentSha256: string) => boolean;
-  approveChatAttachmentRead?: (input: FasooApprovalRequest) => Promise<{ payload: string; signature: string } | null>;
   /** aplus terminal-survive-runner-restart — terminal workers for the direct terminal route. */
   terminalWorkers?: TerminalWorkerHost;
   reserveLegacyDispatch?: TerminalOpenAdmissionInput['reserveLegacyDispatch'];
@@ -731,17 +726,8 @@ export function startDaemonControlServer({
         if (!execution || execution.executionId !== executionId) return reply.code(404).send();
         const documentSha256 = await chatAttachmentUploads.read(execution.workspaceRoot, relativePath);
         if (!documentSha256 || readChatAttachmentExecution(sessionId)?.executionId !== executionId) return reply.code(404).send();
-        if (rememberChatAttachmentUpload && !rememberChatAttachmentUpload(sessionId, executionId, documentSha256)) return reply.code(404).send();
         return { version: 1, documentSha256 };
       });
-      if (approveChatAttachmentRead) {
-        typed.post('/chat-attachment/approve', { bodyLimit: 8192, schema: { body: fasooApprovalRequest } }, async (request, reply) => {
-          reply.header('Cache-Control', 'no-store');
-          if (request.headers.origin !== undefined) return reply.code(403).send();
-          const approval = await approveChatAttachmentRead(request.body);
-          return approval ? { version: 1, approval } : reply.code(403).send();
-        });
-      }
     }
 
     // List all tracked sessions

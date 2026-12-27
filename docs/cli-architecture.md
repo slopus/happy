@@ -173,7 +173,10 @@ execution received the Desktop attachment reader at launch. The reply contains
 only the session ID, an execution ID and the applied authentication source.
 A child replacement, account change or exit retires the record. The daemon does
 not restore these records from disk. Desktop must check organization policy,
-attachment registration and the native reader's approval separately.
+attachment registration and the native reader's approval separately. Desktop
+main requests that approval from Studio with the signed-in person's login. The
+daemon neither signs nor forwards it, and needs no organization device
+approval; it only refuses to hand the reader to a PC registered as shared.
 
 Revisit this contract if an authentication route can change without a new child
 or a daemon-managed credential update.

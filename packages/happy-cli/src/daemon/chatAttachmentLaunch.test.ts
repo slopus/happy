@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CHAT_ATTACHMENT_MCP_NAME, chatAttachmentLaunchSchema, createChatAttachmentLaunches } from './chatAttachmentLaunch'
+import { CHAT_ATTACHMENT_MCP_NAME, chatAttachmentLaunchSchema, createChatAttachmentLaunches, stageOnOwnPc } from './chatAttachmentLaunch'
 import { consumeLaunchMcpServersSeed, prepareLaunchMcpServers, type LaunchMcpRequest } from '@/aplus/launchMcpServers'
 import { blockedLaunchMcpServers } from '@/integrationPolicy/identity'
 
@@ -24,6 +24,14 @@ describe('Windows chat attachment MCP handoff', () => {
             expect(chatAttachmentLaunchSchema.safeParse({ ...scope, url: bad, authorization }).success).toBe(false)
         }
         expect(chatAttachmentLaunchSchema.safeParse({ ...scope, url, authorization: authorization + '\n' }).success).toBe(false)
+    })
+
+    it('stages on a PC without any device approval, and only refuses a PC several people share', async () => {
+        const launch = { ...scope, url, authorization }
+        for (const type of ['dedicated', null] as const) {
+            expect(await stageOnOwnPc(createChatAttachmentLaunches(), async () => type)(launch)).toEqual(expect.any(String))
+        }
+        expect(await stageOnOwnPc(createChatAttachmentLaunches(), async () => 'shared')(launch)).toBeNull()
     })
 
     it('redeems a prepared server only for the same agent and conversation and only once', () => {

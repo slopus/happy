@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { LaunchMcpRequest } from '@/aplus/launchMcpServers'
+import type { MachineType } from './machineTypeMarker'
 
 export const CHAT_ATTACHMENT_MCP_NAME = 'saycode-chat-attachment'
 /**
@@ -62,4 +63,15 @@ export function createChatAttachmentLaunches(now = Date.now) {
             return { servers, dropped: [...request.dropped, { name: CHAT_ATTACHMENT_MCP_NAME, reason: 'invalid' }] }
         },
     }
+}
+
+/**
+ * Desktop and Studio check the person, their PC and their conversation. This PC only keeps the reader away from a PC
+ * several people share; it asks for no organization device approval, so an installed inspector works at once.
+ */
+export function stageOnOwnPc(
+    launches: Pick<ReturnType<typeof createChatAttachmentLaunches>, 'stage'>,
+    readMachineType: () => Promise<MachineType | null>,
+) {
+    return async (launch: ChatAttachmentLaunch) => await readMachineType() === 'shared' ? null : launches.stage(launch)
 }

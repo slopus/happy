@@ -6,10 +6,7 @@ import type { DeviceOrgPin } from './deviceOrgPinStore'
 export type BrowserNativeDeviceRequest = { studioOrigin: string; machineId: string; workspaceId: string; path: string; body: string }
 export type BrowserNativeDeviceSigner = (request: BrowserNativeDeviceRequest) => Promise<string>
 /** The pin provider validates the current locally confirmed approval on every request. No key leaves the daemon. */
-export function createBrowserNativeDeviceProof(deps: {
-    keys: DeviceKeys; pin(companyId: string): Promise<DeviceOrgPin | null>; now?: () => number;
-    proofKind?: 'browser-native-device-proof' | 'fasoo-native-device-proof';
-}): BrowserNativeDeviceSigner {
+export function createBrowserNativeDeviceProof(deps: { keys: DeviceKeys; pin(companyId: string): Promise<DeviceOrgPin | null>; now?: () => number }): BrowserNativeDeviceSigner {
     return async request => {
         const pin = await deps.pin(request.workspaceId), approval = pin?.approval.body
         if (!approval || approval.kind !== 'device-approval' || approval.companyId !== request.workspaceId ||
@@ -18,7 +15,7 @@ export function createBrowserNativeDeviceProof(deps: {
             throw new Error('NATIVE_DEVICE_APPROVAL_REQUIRED')
         }
         const issuedAtMs = (deps.now ?? Date.now)()
-        const body = { kind: deps.proofKind ?? 'browser-native-device-proof', version: 1, audience: new URL(request.studioOrigin).origin,
+        const body = { kind: 'browser-native-device-proof', version: 1, audience: new URL(request.studioOrigin).origin,
             machineId: request.machineId, companyId: request.workspaceId, approvalId: approval.approvalId,
             method: 'POST', path: request.path, bodySha256: createHash('sha256').update(request.body).digest('hex'),
             issuedAtMs, expiresAtMs: issuedAtMs + 60_000, nonce: randomUUID() }
