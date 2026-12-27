@@ -12,10 +12,10 @@ import org.junit.runner.RunWith
 class WelcomeAssignmentTest {
     @get:Rule val files = TemporaryFolder()
 
-    @Test fun bothDrawsPersistOnlyTheirVariantAndNeverDrawAgainOnRelaunch() {
+    @Test fun allDrawsPersistOnlyTheirVariantAndNeverDrawAgainOnRelaunch() {
         for (variant in WelcomeVariant.entries) {
             val installation = files.newFolder()
-            assertEquals(variant, welcomeAssignment(installation) { variant == WelcomeVariant.QrFirst })
+            assertEquals(variant, welcomeAssignment(installation) { variant })
             assertEquals(variant.wire, installation.listFiles()!!.single().readText())
             assertEquals(variant, welcomeAssignment(installation) { error("Redrew an existing assignment") })
         }

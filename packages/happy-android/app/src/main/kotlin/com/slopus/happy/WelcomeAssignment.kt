@@ -7,15 +7,14 @@ import com.slopus.happy.analytics.WelcomeVariant
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
-import kotlin.random.Random
 
-/** One coin flip per install. Read off the UI thread while building the application graph. */
-internal fun welcomeAssignment(noBackupDir: File, draw: () -> Boolean = Random::nextBoolean): WelcomeVariant {
+/** One uniform draw per install. Read off the UI thread while building the application graph. */
+internal fun welcomeAssignment(noBackupDir: File, draw: () -> WelcomeVariant = { WelcomeVariant.entries.random() }): WelcomeVariant {
     val file = AtomicFile(File(noBackupDir, "welcome-variant"))
     return try {
         val saved = try { file.readText() } catch (_: FileNotFoundException) { null }
         WelcomeVariant.entries.firstOrNull { it.wire == saved } ?: run {
-            val variant = if (draw()) WelcomeVariant.QrFirst else WelcomeVariant.Classic
+            val variant = draw()
             file.writeText(variant.wire)
             variant
         }

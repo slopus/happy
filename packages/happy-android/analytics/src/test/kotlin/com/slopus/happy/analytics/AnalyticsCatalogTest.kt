@@ -27,18 +27,19 @@ class AnalyticsCatalogTest {
         val event = catalog.getValue("events").jsonObject.getValue("onboarding_step_viewed").jsonObject
         val properties = fields(event.getValue("properties").jsonObject)
         assertEquals(properties, AnalyticsSchema.events.getValue("onboarding_step_viewed"))
-        assertEquals(Field(Rule.OneOf(setOf("classic", "qr_first")), optional = true), properties.getValue("welcome_variant"))
+        assertEquals(Field(Rule.OneOf(WelcomeVariant.entries.map { it.wire }.toSet()), optional = true), properties.getValue("welcome_variant"))
     }
 
     @Test fun onlyAnAssignedWelcomeHasAVariant() {
-        assertEquals(setOf("classic", "qr_first"), WelcomeVariant.entries.map { it.wire }.toSet())
+        assertEquals(setOf("classic", "qr_first", "auth_first", "auth_menu", "auth_required"), WelcomeVariant.entries.map { it.wire }.toSet())
         for (surface in listOf(OnboardingSurface.FirstLaunch, OnboardingSurface.AddAccount)) {
             val setup = AnalyticsEvent.OnboardingStepViewed(OnboardingStep.Welcome, surface)
             assertTrue("welcome_variant" !in setup.properties)
             for (variant in WelcomeVariant.entries) {
-                val root = setup.copy(welcomeVariant = variant)
+                val entry = if (variant.wire.startsWith("auth_")) OnboardingStep.SignIn else OnboardingStep.Welcome
+                val root = setup.copy(step = entry, welcomeVariant = variant)
                 assertEquals(variant.wire, root.properties["welcome_variant"])
-                for (step in OnboardingStep.entries - OnboardingStep.Welcome) {
+                for (step in OnboardingStep.entries - entry) {
                     assertTrue("welcome_variant" !in root.copy(step = step).properties)
                 }
             }
@@ -268,7 +269,7 @@ class AnalyticsCatalogTest {
             }
             SignInProvider.entries.forEach { add(AnalyticsEvent.SignInCompleted(SignedInWith.HappyCloud, isNewAccount = null, OnboardingSurface.SignInAgain, it)) }
             OnboardingStep.entries.forEach { step -> OnboardingSurface.entries.forEach { add(AnalyticsEvent.OnboardingStepViewed(step, it)) } }
-            WelcomeVariant.entries.forEach { add(AnalyticsEvent.OnboardingStepViewed(OnboardingStep.Welcome, OnboardingSurface.FirstLaunch, welcomeVariant = it)) }
+            WelcomeVariant.entries.forEach { add(AnalyticsEvent.OnboardingStepViewed(it.entryStep, OnboardingSurface.FirstLaunch, welcomeVariant = it)) }
             // v14: the signup chat.
             OnboardingSurface.entries.forEach { surface ->
                 ChatPrompt.entries.forEach { prompt ->

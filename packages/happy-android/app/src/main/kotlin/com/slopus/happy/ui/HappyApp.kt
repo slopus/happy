@@ -395,6 +395,9 @@ fun HappyApp(
                 DeepLinkEffect(
                     nav, signedIn = signedIn, onOpenSession = { id -> nav.navigate(SessionRoute(id)) }, openConnection = agent, onHappyLink = happyLinks::take,
                     cloudInvites = graph.cloudAccount != null,
+                    requiredAccount = graph.cloudAccount?.takeIf {
+                        graph.welcomeVariant == com.slopus.happy.analytics.WelcomeVariant.AuthRequired
+                    },
                     onCloudServers = graph.cloudAccount?.let { account -> { nav.openCloudServers(account) } },
                     onCloudServer = { name -> nav.openNamedCloudServer(graph, name) },
                     // A terminal link while no Happy account is open: the one it goes to opens, as from home's account menu.
