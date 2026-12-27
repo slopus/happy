@@ -1181,8 +1181,10 @@ Compare the share of installs that connect within 24 hours of first seeing their
 entry screen. Count a pairing, Cloud server join or successful creation, Cloud
 phone sign-in by QR, team server sign-in, or relay account recovery once per
 install. A provider login by itself leaves the phone at the QR step. The
-`cloud_sign_ins` column measures account sign-ins separately. A phone signed in by
-Cloud QR can contribute to both columns. Restrict entry events to the production
+`account_sign_ins` column measures Happy account sign-ins separately. The
+existing sign-in method `happy_cloud` identifies the account service. It says
+nothing about the kind of connection chosen later. A phone signed in by Cloud
+QR can contribute to both columns. Restrict entry events to the production
 versions in the experiment when comparing releases. Standard Android builds can
 include internal testers. Review each platform separately. Add is a separate
 population and is excluded here.
@@ -1202,7 +1204,7 @@ WITH exposed AS (
     HAVING min(timestamp) <= now() - INTERVAL 24 HOUR
 ), outcomes AS (
     SELECT distinct_id, properties.os AS platform, timestamp AS happened_at,
-           event = 'sign_in_completed' AND properties.method = 'happy_cloud' AS cloud_login,
+           event = 'sign_in_completed' AND properties.method = 'happy_cloud' AS account_login,
            event IN ('mobile_pairing_completed', 'cloud_server_joined')
              OR (event = 'cloud_server_created' AND properties.result = 'ok')
              OR (event = 'sign_in_completed' AND (properties.method IN ('computer_code', 'team_server', 'happy_relay_restore')
@@ -1212,13 +1214,13 @@ WITH exposed AS (
       AND properties.os IN ('ios', 'android') AND properties.flavor = 'standard'
 ), per_install AS (
     SELECT e.platform AS platform, e.variant AS variant, e.distinct_id AS install,
-           countIf(o.cloud_login AND o.happened_at >= e.shown_at AND o.happened_at < e.shown_at + INTERVAL 24 HOUR) AS logins,
+           countIf(o.account_login AND o.happened_at >= e.shown_at AND o.happened_at < e.shown_at + INTERVAL 24 HOUR) AS logins,
            countIf(o.connected AND o.happened_at >= e.shown_at AND o.happened_at < e.shown_at + INTERVAL 24 HOUR) AS connections
     FROM exposed AS e
     LEFT JOIN outcomes AS o ON o.distinct_id = e.distinct_id AND o.platform = e.platform
     GROUP BY e.platform, e.variant, e.distinct_id
 )
-SELECT platform, variant, count() AS installs, countIf(logins > 0) AS cloud_sign_ins,
+SELECT platform, variant, count() AS installs, countIf(logins > 0) AS account_sign_ins,
        countIf(connections > 0) AS connected_installs,
        round(100.0 * connected_installs / nullIf(installs, 0), 2) AS connection_pct
 FROM per_install
