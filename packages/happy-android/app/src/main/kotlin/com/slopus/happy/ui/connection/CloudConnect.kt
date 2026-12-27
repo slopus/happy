@@ -377,7 +377,7 @@ private fun CloudInviteEntry(graph: AppGraph, account: CloudAccount, nav: NavHos
         onJoin = { flow.join(signIn) },
         onRetry = flow::load,
         onOtherAccount = {
-            account.signOut()
+            account.leavePicker()
             flow.signInAgain(signIn)
         },
         onBack = { nav.popBackStack() },
@@ -739,7 +739,7 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
      */
     suspend fun joinForChat(server: CloudServer): String? {
         val address = server.origin ?: server.url
-        fun here() = HappyCloud.connection(graph.agentConnections.accounts.value, address, graph.openAgentId.value)?.takeIf { !it.waitlisted && !it.signInRequired }
+        fun here() = graph.agentConnections.accounts.value.firstOrNull { it.server == address && it.membership == account.membership(server.id) }?.takeIf { !it.waitlisted && !it.signInRequired }
         here()?.let { return it.id }
         val admitted = ask(server).result as? Result.Admitted ?: return null
         if (admitted.access != Access.Active) return null
@@ -757,7 +757,7 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
         // with the name the account has, else one made from the email, and the person can change it in Settings.
         (end as? ServerSignInState.NeedsName)?.takeIf { !it.failed }?.let { asking ->
             val name = asking.suggested?.trim()?.takeIf { it.isNotEmpty() }
-                ?: nameFromEmail(asking.email ?: graph.cloudLastSignIn.label.value?.email)
+                ?: nameFromEmail(asking.email ?: account.selected?.email)
             if (name != null) {
                 flow.submitName(name)
                 end = ended()
@@ -843,7 +843,7 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
 
     override fun enter(server: CloudServer, pass: CloudPass): SignInSteps {
         val address = server.origin ?: server.url
-        val existing = HappyCloud.connection(graph.agentConnections.accounts.value, address, graph.openAgentId.value)
+        val existing = graph.agentConnections.accounts.value.firstOrNull { it.server == address && it.membership == account.membership(server.id) }
         // Kept on its waitlist here: this sign-in takes that connection over, and is the server's join.
         val waited = existing?.takeIf { it.waitlisted }
         graph.cloudOnboardingMarks.keepTitle(address, server.shownTitle(graph.string(R.string.cloud_server_private_title)))
@@ -877,7 +877,7 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
 
     override fun signOut() {
         // A session that ended on its own is signed out already, and says so on the welcome.
-        if (account.state.value == CloudAccountState.SignedIn) account.signOut()
+        if (account.state.value == CloudAccountState.SignedIn) account.leavePicker()
     }
 }
 
@@ -918,6 +918,18 @@ internal fun createFormShows(screen: CloudFlowScreen, held: Boolean): Boolean = 
  */
 @Composable
 internal fun CloudFlowPage(graph: AppGraph, account: CloudAccount, nav: NavHostController, entry: NavBackStackEntry) {
+    val ready by account.ready.collectAsStateWithLifecycle()
+    val locked by account.locked.collectAsStateWithLifecycle()
+    if (!ready || locked) {
+        val scope = rememberCoroutineScope()
+        CloudFrame(
+            title = stringResource(if (locked) R.string.account_unlock_failed_title else R.string.cloud_accounts),
+            onBack = { nav.popBackStack() },
+            body = if (locked) stringResource(R.string.account_unlock_failed_body) else null,
+            primary = if (locked) CloudAction(stringResource(R.string.common_retry), { scope.launch { account.restore() } }) else null,
+        ) { if (!ready) Spinner() }
+        return
+    }
     val context = LocalContext.current.applicationContext
     val network = viewModel(entry) { CloudFlowDriver(AppCloudFlowNetwork(graph, account, context)) }.let { it to it.network as? AppCloudFlowNetwork }
     val driver = network.first
@@ -927,7 +939,10 @@ internal fun CloudFlowPage(graph: AppGraph, account: CloudAccount, nav: NavHostC
     val note by driver.note.collectAsStateWithLifecycle()
     LifecycleResumeEffect(driver) {
         // A session that is over signs out here: the welcome, not a list that would refuse.
-        if (!driver.flow.value.screen.shown) driver.send(Event.Opened(account.signedIn()))
+        if (!driver.flow.value.screen.shown) {
+            if (account.profiles.value.isNotEmpty()) account.leavePicker()
+            driver.send(Event.Opened(account.signedIn()))
+        }
         // Back on top, or back from the browser, where an invite may have added a server: the list, read again.
         driver.send(Event.Tick)
         onPauseOrDispose {}
@@ -936,7 +951,7 @@ internal fun CloudFlowPage(graph: AppGraph, account: CloudAccount, nav: NavHostC
     LaunchedEffect(signIn) {
         // Begun for an invite: back to its Join screen, which accepts it. Begun for a server's sign-in that waits on the
         // account: back to it, which goes on with the account's token.
-        if (signIn != null && driver.flow.value.screen == Screen.SignedOut) {
+        if (signIn != null && account.signIn.value == signIn && driver.flow.value.screen == Screen.SignedOut) {
             val waiting = graph.serverSignIn.value?.state?.value is ServerSignInState.AccountRequired
             if (!nav.popBackStack<CloudInviteRoute>(inclusive = false) && !(waiting && nav.popBackStack<ServerSignInRoute>(inclusive = false))) driver.send(Event.SignedIn)
         }
@@ -1035,27 +1050,51 @@ private fun CloudServers(graph: AppGraph, account: CloudAccount, nav: NavHostCon
     val accounts by graph.agentConnections.accounts.collectAsStateWithLifecycle()
     val remembered by graph.cloudLastSignIn.label.collectAsStateWithLifecycle()
     val welcome = screen == Screen.SignedOut
+    val profiles by account.profiles.collectAsStateWithLifecycle()
+    var adding by rememberSaveable(welcome) { mutableStateOf(false) }
+    val hasAccounts = welcome && profiles.isNotEmpty()
+    if (hasAccounts && !adding && state != CloudAccountState.SignedIn) {
+        CloudAccounts(
+            profiles, busy = state == CloudAccountState.Finishing, failed = state is CloudAccountState.Failed,
+            onChoose = { profile ->
+                when {
+                    profile.signedIn -> account.choose(profile.me.id)
+                    profile.hasKey -> scope.launch { account.signInAnonymously(profile.me.id) }
+                    else -> adding = true
+                }
+            },
+            onAdd = { adding = true },
+            onRemove = { id, delete -> graph.signOutCloud(id, delete).await() },
+            onBack = { driver.send(Event.Back) },
+        )
+        return
+    }
+    val back = { if (hasAccounts && adding) { account.reset(); adding = false } else driver.send(Event.Back) }
+    BackHandler(enabled = hasAccounts && adding, onBack = back)
     CloudStepShown(graph, account, if (welcome) OnboardingStep.SignIn else if (screen == Screen.LoadFailed || home != null) OnboardingStep.Servers else null)
     CloudScreen(
         // The welcome draws the account's own sign-in as it goes; landed, it spins until the flow has the list to read.
         state = if (welcome) state.takeUnless { it == CloudAccountState.SignedIn } ?: CloudAccountState.Finishing else CloudAccountState.SignedIn,
         servers = home?.servers,
         failure = if (screen == Screen.LoadFailed) note?.cloud ?: CloudException.Reason.Failed else null,
-        here = accounts.filter { !it.signInRequired }.mapNotNull { it.server }.toSet(),
+        here = home?.servers.orEmpty().filter { item ->
+            accounts.any { !it.signInRequired && it.server == item.origin && it.membership == account.membership(item.id) }
+        }.mapNotNull { it.origin }.toSet(),
         joins = server?.let { mapOf(it.id to CloudJoin.Joining) }.orEmpty(),
         image = account::image,
         onOpenBrowser = { openBrowser(it) },
         onSignInWithGoogle = { scope.launch { if (!account.signInWithGoogle { nonce -> google.credential(context, nonce) }) openBrowser(CloudProvider.Google, continuingGoogle = true) } },
         onEmail = { nav.navigate(CloudEmailRoute) { launchSingleTop = true } },
         signInWithPassword = account::signInWithPassword,
+        onAnonymous = { scope.launch { account.signInAnonymously() } },
         onReload = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Retry); driver.send(Event.Retry) },
         onJoinServer = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.ServersOpen); driver.send(Event.ServerTapped(it)) },
         onOpenServer = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.ServersOpen); driver.send(Event.ServerTapped(it)) },
         onSignOut = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.ServersSignOut); driver.send(Event.AnotherAccount) },
         onCreate = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.ServersCreate); driver.send(Event.CreateTapped) },
-        onBack = { driver.send(Event.Back) },
+        onBack = back,
         remembered = remembered,
-        email = remembered?.email,
+        email = account.selected?.let { it.email ?: it.username ?: it.name },
     )
 }
 

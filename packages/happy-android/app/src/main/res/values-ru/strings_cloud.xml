@@ -136,4 +136,12 @@
     <string name="cloud_server_onboarding_title">Новый сервер</string>
     <string name="cloud_server_onboarding_subtitle">Нужна настройка</string>
     <string name="cloud_server_continue_label">Продолжить настройку %1$s</string>
+    <string name="cloud_accounts">Аккаунты Happy</string>
+    <string name="cloud_continue_anonymous">Продолжить анонимно</string>
+    <string name="cloud_anonymous">Анонимный аккаунт</string>
+    <string name="cloud_anonymous_warning">Happy сохраняет закрытый ключ на этом устройстве. Если вы потеряете ключ, то потеряете доступ к аккаунту.</string>
+    <string name="cloud_account_sign_out">Выйти</string>
+    <string name="cloud_account_sign_out_warning">Серверы этого аккаунта будут удалены с устройства. Другие аккаунты не изменятся.</string>
+    <string name="cloud_anonymous_remove">Удалить анонимный аккаунт</string>
+    <string name="cloud_anonymous_delete_warning">Закрытый ключ будет удалён с этого устройства. Если это единственная копия, вы навсегда потеряете доступ к аккаунту.</string>
 </resources>

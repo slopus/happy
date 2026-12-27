@@ -140,4 +140,12 @@
     <string name="cloud_server_onboarding_title">New server</string>
     <string name="cloud_server_onboarding_subtitle">Needs onboarding</string>
     <string name="cloud_server_continue_label">Continue setting up %1$s</string>
+    <string name="cloud_accounts">Happy accounts</string>
+    <string name="cloud_continue_anonymous">Continue anonymously</string>
+    <string name="cloud_anonymous">Anonymous account</string>
+    <string name="cloud_anonymous_warning">Happy saves a private key on this device. If you lose the key, you’ll lose access to this account.</string>
+    <string name="cloud_account_sign_out">Sign out</string>
+    <string name="cloud_account_sign_out_warning">This removes this account’s servers from this device. Other accounts won’t change.</string>
+    <string name="cloud_anonymous_remove">Remove anonymous account</string>
+    <string name="cloud_anonymous_delete_warning">This deletes the private key on this device. If it’s your only copy, you’ll permanently lose access to this account.</string>
 </resources>

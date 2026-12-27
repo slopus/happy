@@ -136,4 +136,12 @@
     <string name="cloud_server_onboarding_title">新伺服器</string>
     <string name="cloud_server_onboarding_subtitle">需要完成設定</string>
     <string name="cloud_server_continue_label">繼續設定 %1$s</string>
+    <string name="cloud_accounts">Happy 帳號</string>
+    <string name="cloud_continue_anonymous">以匿名方式繼續</string>
+    <string name="cloud_anonymous">匿名帳號</string>
+    <string name="cloud_anonymous_warning">Happy 會在此裝置上儲存私密金鑰。若遺失金鑰，你將無法再存取此帳號。</string>
+    <string name="cloud_account_sign_out">登出</string>
+    <string name="cloud_account_sign_out_warning">這會從此裝置移除此帳號的伺服器，不影響其他帳號。</string>
+    <string name="cloud_anonymous_remove">移除匿名帳號</string>
+    <string name="cloud_anonymous_delete_warning">這會刪除此裝置上的私密金鑰。若這是唯一的副本，你將永久失去此帳號的存取權。</string>
 </resources>

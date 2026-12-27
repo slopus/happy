@@ -145,6 +145,7 @@ data class OAuthCredential(
     val resource: String? = null,
     /** Who signed in: `GET /v0/authentication`'s `userId`, once the member has a profile. */
     val userId: String? = null,
+    val membership: CloudMembership? = null,
 ) {
     val canRefresh: Boolean get() = refreshUrl != null && refreshToken != null
     override fun toString() = "OAuthCredential(methodId=$methodId, clientId=$clientId, canRefresh=$canRefresh)"
