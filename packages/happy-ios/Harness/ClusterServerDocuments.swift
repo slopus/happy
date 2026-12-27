@@ -20,11 +20,14 @@ import UIKit
 /// `-resize <width> <seconds> [<width> <seconds>…]`: an iPad's window made that wide, that long after it
 /// opened (0 for the whole screen), as a drag of its edge does. `-long`: "Launch plan" is many screens long.
 /// `-documentsoff`: the same server with the flag off.
+/// `-withvault`: a vault beside them ("Launch files"), in the sidebar and in search, with two files that open.
+/// `-loses vault|<agent> <path part> <seconds>`: the person loses it that long after the server is first asked for a path with that in it.
 actor ClusterServerDocuments {
     static let served = ProcessInfo.processInfo.arguments.contains("-serverdocuments")
     static let off = ProcessInfo.processInfo.arguments.contains("-documentsoff")
     static let shared = ClusterServerDocuments()
-    static let items = ["docplan", "listlaunch", "docnotes", "offsite"].map { "task:task-" + $0 }
+    static let withVault = ProcessInfo.processInfo.arguments.contains("-withvault")
+    static let items = (withVault ? ["vault:launchfiles"] : []) + ["docplan", "listlaunch", "docnotes", "offsite"].map { "task:task-" + $0 }
     static let now = 1_798_000_000_000.0
 
     private struct Held {
@@ -164,7 +167,7 @@ actor ClusterServerDocuments {
         let ids = held.keys.sorted()
         return bootstrap.replacingOccurrences(of: #""tasks":["#, with: #""tasks":["# + ids.map { Self.text(task($0)) + "," }.joined())
             .replacingOccurrences(of: #""taskMemberships":["#, with: #""taskMemberships":["# + ids.map { #"{"taskId":"task-\#($0)"},"# }.joined())
-            .replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"taskDrafts":true,"entityAvatars":true,"entityIcons":true,"entityArt":true,"entityEmoji":true,"entityCanEdit":true,"#)
+            .replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"search":true,"taskDrafts":true,"entityAvatars":true,"entityIcons":true,"entityArt":true,"entityEmoji":true,"entityCanEdit":true,"#)
     }
 
     private func updated(_ id: String, _ changes: [String: JSONValue]) -> [(type: String, payload: String)] {
@@ -188,6 +191,70 @@ actor ClusterServerDocuments {
         }
         writes = access != "read"
         return [(type: "policies.changed", payload: "{}")]
+    }
+
+    // MARK: Its vault
+
+    private var holdsVault = withVault
+    private var loses = value("-loses")
+    private static let files = [
+        (id: "announcement", name: "Announcement.md", type: "text/markdown", text: "# We are live\n\nDocuments and todo lists are here for everyone.\n"),
+        (id: "timeline", name: "Timeline.txt", type: "text/plain", text: "Monday: rehearsal\nTuesday: launch\n"),
+    ]
+
+    /// What `-loses` takes away once `path` is asked for, and when; once.
+    func losing(_ path: String) -> (seconds: Double, events: @Sendable () async -> [(type: String, payload: String)])? {
+        guard let what = loses, let part = Self.value("-loses", 2), path.contains(part), let seconds = Self.value("-loses", 3).flatMap(Double.init) else { return nil }
+        loses = nil
+        return (seconds, { what == "vault" ? await self.loseVault() : await self.change(what, to: "none") })
+    }
+
+    private func loseVault() -> [(type: String, payload: String)] {
+        holdsVault = false
+        return [(type: "policies.changed", payload: "{}")]
+    }
+
+    private static func item(_ file: (id: String, name: String, type: String, text: String)) -> JSONValue {
+        let by = JSONValue.object(["userId": .string("steve"), "agentId": .null])
+        return .object(["id": .string(file.id), "vaultId": .string("launchfiles"), "parentId": .null, "name": .string(file.name), "kind": .string("file"), "latestVersion": .number(1),
+                        "size": .number(Double(file.text.utf8.count)), "sha256": .null, "mediaType": .string(file.type), "artifact": .null, "createdAt": .number(now), "createdBy": by,
+                        "updatedAt": .number(now), "updatedBy": by, "deletedAt": .null, "version": .string("v1")])
+    }
+
+    /// `/v0/vaults/launchfiles` and what is in it; the list of vaults with it.
+    private func vault(_ route: String) -> HTTP1Response? {
+        func ok(_ value: JSONValue, _ status: Int = 200) -> HTTP1Response { HTTP1Response(status: status, headers: ["content-type": "application/json"], body: Data(Self.text(value).utf8)) }
+        let one = JSONValue.object(["id": .string("launchfiles"), "name": .string("Launch files"), "access": .string("write")])
+        if route == "/v0/vaults" {
+            let files = JSONValue.object(["id": .string("files"), "name": .string("Files"), "access": .string("write"), "defaultVault": .bool(true)])
+            return ok(.object(["vaults": .array([files] + (holdsVault ? [one] : []))]))
+        }
+        let path = "/v0/vaults/launchfiles"
+        guard route.hasPrefix(path) else { return nil }
+        guard holdsVault else { return ok(.object(["code": .string("forbidden"), "error": .string("No policy allows it.")]), 403) }
+        switch route.dropFirst(path.count) {
+        case "": return ok(.object(["vault": one]))
+        case "/items": return ok(.object(["items": .array(Self.files.map(Self.item)), "nextPageCursor": .null]))
+        case let rest:
+            let parts = rest.split(separator: "/")
+            guard parts.count >= 2, parts[0] == "files", let file = Self.files.first(where: { $0.id == parts[1] }) else { return ok(.object(["code": .string("not_found"), "error": .string("Not found")]), 404) }
+            if parts.last == "content" { return HTTP1Response(status: 200, headers: ["content-type": file.type], body: Data(file.text.utf8)) }
+            return ok(.object(["file": Self.item(file), "path": .string(file.name), "ancestors": .array([]), "inTrash": .bool(false)]))
+        }
+    }
+
+    /// The vault and its files a search for `asked` finds.
+    private func vaultFound(_ asked: String, from rank: Int) -> [JSONValue] {
+        guard holdsVault, !asked.isEmpty else { return [] }
+        var found: [JSONValue] = []
+        func add(_ type: String, _ key: String, _ more: [String: JSONValue]) {
+            found.append(.object(["type": .string(type), "key": .string(key), "rank": .number(Double(rank + found.count + 1)), "vaultId": .string("launchfiles")].merging(more) { $1 }))
+        }
+        if "launch files".contains(asked) { add("vault", "vault:launchfiles", ["name": .string("Launch files")]) }
+        for file in Self.files where (file.name + file.text).lowercased().contains(asked) {
+            add("vault_file", "vault_file:" + file.id, ["fileId": .string(file.id), "name": .string(file.name), "path": .string(file.name), "kind": .string("file")])
+        }
+        return found
     }
 
     /// The plain task's agent turns it into `kind`.
@@ -228,6 +295,7 @@ actor ClusterServerDocuments {
             let kinds = ServerDocument.Kind.allCases.map { JSONValue.object(["kind": .string($0.wire), "format": .number(1)]) }
             return ok(.object(["config": .object(["taskContentKinds": .array(Self.off ? [] : kinds), "featureFlags": .array(Self.off ? [] : [.string(ServerDocument.featureFlag)])])]))
         }
+        if Self.withVault, method == "GET", let answer = vault(route) { return (answer, []) }
         if method == "POST", route == "/v0/search" {
             let asked = sent?["q"]?.stringValue?.lowercased() ?? ""
             var found: [JSONValue] = []
@@ -236,6 +304,9 @@ actor ClusterServerDocuments {
                 if let about = about(id) { result["about"] = about }
                 found.append(.object(result))
             }
+            // Vaults only where the phone asks for them.
+            let types = sent?["types"]?.arrayValue ?? []
+            found += vaultFound(asked, from: found.count).filter { $0["type"].map(types.contains) == true }
             return ok(.object(["results": .array(found), "truncated": .bool(false), "partial": .bool(false)]))
         }
         if method == "POST", route == "/v0/tasks", let wire = sent?["about"]?["kind"]?.stringValue, let kind = ServerDocument.Kind(wire: wire, format: 1) {

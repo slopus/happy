@@ -984,6 +984,12 @@ actor ClusterServer: AgentTransport {
         let sent = body.flatMap { try? JSONValue.decode($0) }
         if let answer = await ClusterServerDocuments.shared.answer(method, path, sent: sent) {
             publish(answer.events)
+            if let losing = await ClusterServerDocuments.shared.losing(path) {
+                Task {
+                    try? await Task.sleep(for: .seconds(losing.seconds))
+                    self.publish(await losing.events())
+                }
+            }
             // `-named <seconds>`: the server names it that long after it was made.
             if method == "POST", path == "/v0/tasks", let wait = ClusterServerDocuments.value("-named").flatMap(Double.init) {
                 Task {
@@ -1128,7 +1134,7 @@ actor ClusterServer: AgentTransport {
             }
             if ClusterServerDocuments.served {
                 if !bootstrap.contains(#""capabilities":{"#) {
-                    bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"privateTasks":true}}}"#
+                    bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true,"privateTasks":true}}}"#
                 }
                 bootstrap = await ClusterServerDocuments.shared.added(to: bootstrap)
             }

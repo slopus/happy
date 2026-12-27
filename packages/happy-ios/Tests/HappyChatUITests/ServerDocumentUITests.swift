@@ -328,4 +328,110 @@ final class ServerDocumentUITests: XCTestCase {
             app.terminate()
         }
     }
+
+    // MARK: Beside a vault
+
+    private func row(_ app: XCUIApplication, _ name: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'row:' AND label CONTAINS %@", name)).firstMatch
+    }
+
+    private func labelled(_ app: XCUIApplication, _ words: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", words, words)).firstMatch
+    }
+
+    private func openVault(_ app: XCUIApplication) {
+        let vault = row(app, "Launch files")
+        XCTAssertTrue(vault.waitForExistence(timeout: 60), "its row in the sidebar")
+        sleep(1)
+        vault.tap()
+        XCTAssertTrue(any(app, "vault-list").waitForExistence(timeout: 20), "the vault")
+        XCTAssertTrue(labelled(app, "Announcement").waitForExistence(timeout: 20), "its files")
+    }
+
+    func testAVaultAndItsFilesOpenBesideTheDocuments() {
+        let app = launch(["-withvault"])
+        openVault(app)
+        shot("vault")
+        labelled(app, "Timeline").tap()
+        XCTAssertTrue(any(app, "vault-preview-text").waitForExistence(timeout: 20), "its lines")
+        sleep(1)
+        shot("vault-text")
+        back(app)
+        XCTAssertTrue(labelled(app, "Announcement").waitForExistence(timeout: 10))
+        sleep(1)
+        labelled(app, "Announcement").tap()
+        XCTAssertTrue(labelled(app, "Documents and todo lists are here").waitForExistence(timeout: 20), "Markdown, read")
+        shot("vault-markdown")
+        back(app)
+        back(app)
+        let document = row(app, "Launch plan")
+        XCTAssertTrue(document.waitForExistence(timeout: 10), "home")
+        sleep(1)
+        document.tap()
+        XCTAssertTrue(any(app, "document.text").waitForExistence(timeout: 20), "a document from the same sidebar")
+    }
+
+    /// Its files go from the screen and it from the sidebar; the documents stay.
+    func testLosingAnOpenVaultTakesItAwayAndLeavesTheDocuments() {
+        let app = launch(["-withvault", "-loses", "vault", "launchfiles/items", "5"])
+        openVault(app)
+        XCTAssertTrue(labelled(app, "Announcement").waitForNonExistence(timeout: 30), "its files are gone")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'This folder isn’t here'")).firstMatch.waitForExistence(timeout: 5), "it says so")
+        shot("vault-lost")
+        back(app)
+        XCTAssertTrue(row(app, "Launch plan").waitForExistence(timeout: 10))
+        XCTAssertTrue(row(app, "Launch files").waitForNonExistence(timeout: 10), "off the sidebar")
+        sleep(1)
+        row(app, "Launch plan").tap()
+        XCTAssertTrue(any(app, "document.text").waitForExistence(timeout: 20), "a document still opens")
+        shot("vault-lost-document-open")
+    }
+
+    func testLosingTheVaultOfAnOpenFileTakesItsWordsAway() {
+        for name in ["Timeline", "Announcement"] {
+            let app = launch(["-withvault", "-loses", "vault", "/content", "6"])
+            openVault(app)
+            labelled(app, name).tap()
+            // The lines say nothing to accessibility: they are there, or not.
+            let words = name == "Timeline" ? any(app, "vault-preview-text") : labelled(app, "Documents and todo lists are here")
+            XCTAssertTrue(words.waitForExistence(timeout: 20), name)
+            XCTAssertTrue(words.waitForNonExistence(timeout: 30), "\(name): its words are gone")
+            XCTAssertTrue(app.staticTexts["This item isn’t in the vault anymore."].waitForExistence(timeout: 5), name)
+            shot("vault-file-lost-\(name)")
+            app.terminate()
+        }
+    }
+
+    /// Each is lost alone: the open one stays as it is.
+    func testLosingOneLeavesTheOtherOpen() {
+        var app = launch(["-withvault", "-open", "document:docplan", "-loses", "vault", "docplan/state", "3"])
+        let page = any(app, "document.text")
+        XCTAssertTrue(page.waitForExistence(timeout: 60))
+        sleep(8)
+        XCTAssertTrue(page.exists, "the document stays")
+        XCTAssertFalse(app.staticTexts["No longer available"].exists)
+        back(app)
+        XCTAssertTrue(row(app, "Launch plan").waitForExistence(timeout: 10))
+        XCTAssertFalse(row(app, "Launch files").exists, "the vault was lost")
+        app.terminate()
+
+        app = launch(["-withvault", "-loses", "docplan", "/content", "3"])
+        openVault(app)
+        labelled(app, "Timeline").tap()
+        XCTAssertTrue(any(app, "vault-preview-text").waitForExistence(timeout: 20))
+        sleep(8)
+        XCTAssertTrue(any(app, "vault-preview-text").exists, "the file stays")
+        back(app)
+        back(app)
+        XCTAssertTrue(row(app, "Launch files").waitForExistence(timeout: 10))
+        XCTAssertFalse(row(app, "Launch plan").exists, "the document was lost")
+    }
+
+    func testSearchShowsDocumentsListsAndTheVaultWithItsFiles() {
+        let app = launch(["-withvault", "-find", "launch"])
+        for name in ["Launch plan", "Launch checklist", "Launch files", "Timeline"] { XCTAssertTrue(labelled(app, name).waitForExistence(timeout: 30), name) }
+        shot("search-both")
+        labelled(app, "Timeline").tap()
+        XCTAssertTrue(any(app, "vault-preview-text").waitForExistence(timeout: 20), "the file it found")
+    }
 }

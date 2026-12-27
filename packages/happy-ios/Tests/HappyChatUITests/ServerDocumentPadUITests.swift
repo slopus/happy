@@ -123,4 +123,21 @@ final class ServerDocumentPadUITests: XCTestCase {
         XCTAssertTrue(any(app, "server-document-sidebar-panel").waitForNonExistence(timeout: 5))
         shot("pad-lost")
     }
+
+    /// The main panel says what it lost; the sidebar beside it still opens a document.
+    func testLosingAnOpenVaultLeavesTheDocumentsBesideIt() {
+        let app = launch(["-withvault", "-loses", "vault", "launchfiles/items", "6"])
+        func row(_ name: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'row:' AND label CONTAINS %@", name)).firstMatch }
+        XCTAssertTrue(row("Launch files").waitForExistence(timeout: 60))
+        sleep(1)
+        row("Launch files").tap()
+        let file = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Announcement'")).firstMatch
+        XCTAssertTrue(file.waitForExistence(timeout: 20))
+        shot("pad-vault")
+        XCTAssertTrue(file.waitForNonExistence(timeout: 30), "its files are gone")
+        XCTAssertTrue(row("Launch files").waitForNonExistence(timeout: 10), "off the sidebar")
+        shot("pad-vault-lost")
+        row("Launch plan").tap()
+        XCTAssertTrue(any(app, "document.text").waitForExistence(timeout: 20))
+    }
 }
