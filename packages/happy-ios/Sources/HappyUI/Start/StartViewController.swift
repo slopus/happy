@@ -272,6 +272,7 @@ final class StartViewController: UIViewController {
 
     func setUpServer() {
         guard role == .connect else { return }
+        Analytics.shared.controlUsed(.open, on: .welcome)
         navigationController?.pushViewController(StartViewController(context: context, role: .setup(.computer)), animated: true)
     }
 
