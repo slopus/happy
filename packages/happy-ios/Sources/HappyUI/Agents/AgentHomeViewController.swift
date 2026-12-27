@@ -470,6 +470,13 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     private var isCompactRail: Bool {
         usesDrawer && hasVerticalBar && !traitCollection.isSidebarColumn && !showsSignedOut && HomeRail.isCompact(size: view.bounds.size)
     }
+    /// Search opens beside the bar, not over it: its buttons stay.
+    var keepsBarInSearch: Bool { hasVerticalBar && !traitCollection.isSidebarColumn }
+    /// The title's own, for a bar that stays while search is open.
+    var titleAlpha: CGFloat {
+        get { switcher?.view.alpha ?? 1 }
+        set { if let view = switcher?.view, view.alpha != newValue { view.alpha = newValue } }
+    }
     /// As the bar last had it: folding and opening change it.
     private var shownCompactRail = false
     private lazy var searchItem = HeaderBar.searchItem { [weak self] in self?.search.begin() }
@@ -526,7 +533,11 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     /// Whether the bar shows the spaces menu.
     private var shownSpaces = false
     /// Alone at the left, on the bar's glass, which morphs into Back.
-    private lazy var menuItem = HeaderBar.menuItem { [weak self] in self?.drawer?.open() }
+    private lazy var menuItem = HeaderBar.menuItem { [weak self] in
+        // Up a vertical bar it is there while search is open.
+        self?.endSearch()
+        self?.drawer?.open()
+    }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)

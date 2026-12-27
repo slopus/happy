@@ -200,7 +200,9 @@ final class AccountSwitcher: NSObject {
 
     func layout() {
         guard let controller, let navigation = controller.navigationController else { return }
+        button.screen = navigation.view
         if isTitle {
+            button.centreOnContent()
             button.maximumWidth = AccountSwitcherLayout.centredWidth(
                 barWidth: navigation.navigationBar.bounds.width,
                 safeArea: LayoutInsets(navigation.navigationBar.safeAreaInsets),
@@ -495,6 +497,12 @@ final class AccountSwitcherButton: UIButton {
         didSet { if centresOnContent != oldValue { centreOnContent() } }
     }
 
+    /// The navigation's view, as wide as the screen: beside a vertical bar
+    /// the title's own bar is narrower, and its middle isn't the content's.
+    weak var screen: UIView? {
+        didSet { if screen !== oldValue { centreOnContent() } }
+    }
+
     override var center: CGPoint {
         didSet { if center != oldValue { centreOnContent() } }
     }
@@ -504,12 +512,8 @@ final class AccountSwitcherButton: UIButton {
         centreOnContent()
     }
 
-    private func centreOnContent() {
-        var ancestor = superview
-        while let view = ancestor, !(view is UINavigationBar) { ancestor = view.superview }
-        // The screen's own sides: beside a vertical bar the navigation bar is
-        // not as wide as the screen, and its middle isn't the content's.
-        guard centresOnContent, let bar = ancestor, let screen = bar.superview, let superview else {
+    fileprivate func centreOnContent() {
+        guard centresOnContent, let screen, let superview, isDescendant(of: screen) else {
             if transform != .identity { transform = .identity }
             return
         }
