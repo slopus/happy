@@ -817,6 +817,8 @@ public actor Conversation {
     /// before the model thinks, so that time stands in only for a call
     /// already running when its message was read.
     private var callStarts: [String: Double] = [:]
+    /// How long each call seen to end here took, by call ID, in ms.
+    private var callTimes: [String: Double] = [:]
     /// When each run began and ended, and why it ended (`run.*` metadata).
     struct RunTime: Codable, Equatable, Sendable {
         var startedAt: Double?
@@ -1767,8 +1769,12 @@ public actor Conversation {
             let runId = payload["runId"]?.stringValue
             if let runId { streamRuns[id] = runId }
             let calls = Self.runningCalls(transcript[message: id], all: true)
+            let running = Self.runningCalls(transcript[message: id])
             streams.apply(change, to: &transcript, now: Self.now())
             for call in Self.runningCalls(transcript[message: id]).subtracting(calls) where callStarts[call] == nil { callStarts[call] = Self.now() }
+            if let message = transcript[message: id] {
+                for call in running.subtracting(Self.runningCalls(message)) { callTimes[call] = max(0, Self.now() - (callStarts[call] ?? message.createdAt)) }
+            }
             switch change {
             case .created, .updated:
                 attachmentCleanup.insert(id)
@@ -3511,7 +3517,7 @@ public actor Conversation {
                     }
                 }
                 func tool() -> ChatItem.Tool {
-                    ChatItem.Tool(name: name, status: status, presentation: presentation, callId: id, arguments: arguments, result: result, review: review, startedAt: callStarts[id] ?? message.createdAt)
+                    ChatItem.Tool(name: name, status: status, presentation: presentation, callId: id, arguments: arguments, result: result, review: review, startedAt: callStarts[id] ?? message.createdAt, tookMs: callTimes[id])
                 }
                 if let added = call.shows {
                     shown.merge(added) { _, new in new }

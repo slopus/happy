@@ -1759,6 +1759,10 @@ class ConversationTest {
         advanceUntilIdle()
         assertNull(tool("old").startedAt)
         assertEquals("it never starts over", 1000L, tool("new").startedAt)
+        assertEquals(1000L, chat.toolCall("new")?.startedAt)
+        assertNull(chat.toolCall("new")?.tookMs)
+        assertNull(chat.toolCall("old")?.startedAt)
+        assertEquals("one seen to end keeps how long it took", 995L, chat.toolCall("old")?.tookMs)
     }
 
     @Test fun `working line follows the agent's status`() = runTest {

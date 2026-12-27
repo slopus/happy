@@ -396,6 +396,8 @@ class Conversation(
      * running when its message was read.
      */
     private val callStarts = HashMap<String, Long>()
+    /** How long each call seen to end here took, by call ID. */
+    private val callTimes = HashMap<String, Long>()
     /**
      * Each message against its stream ([MessageStream]): the `seq` its copy holds, the deltas held
      * past a gap, a finished run, a deletion. The copy shown is [messages]'; a message with no entry
@@ -1400,7 +1402,7 @@ class Conversation(
                 // One that fails the protocol's check is its placeholder; one with no ID to place it by comes with history.
                 val message = Message.decode(payload["message"], "").takeIf { it.id.isNotEmpty() } ?: return reconcileSoon()
                 val seq = payload["seq"].num?.toInt()
-                val calls = messages[message.id]?.content.orEmpty().mapNotNullTo(HashSet()) { (it as? Block.ToolCall)?.id }
+                val calls = messages[message.id]?.content.orEmpty().filterIsInstance<Block.ToolCall>().filter { it.id != null }.associate { it.id to it.running }
                 val after = follow(message.id, when (event.type) {
                     "message.created" -> MessageStream.Event.Created(message)
                     "message.updated" -> MessageStream.Event.Updated(message, seq)
@@ -1409,7 +1411,9 @@ class Conversation(
                 // Deleted: it stays gone until its own `message.created`.
                 if (after is MessageStream.Deleted) return
                 for (block in messages[message.id]?.content.orEmpty()) {
-                    if (block is Block.ToolCall && block.running && block.id != null && block.id !in calls) callStarts.putIfAbsent(block.id, now())
+                    if (block !is Block.ToolCall || block.id == null) continue
+                    if (block.running && block.id !in calls) callStarts.putIfAbsent(block.id, now())
+                    if (!block.running && calls[block.id] == true) callTimes[block.id] = maxOf(0, now() - (callStarts[block.id] ?: message.createdAt))
                 }
                 confirmed(message.id)
                 uploads.clear(message.id)
@@ -2785,10 +2789,14 @@ class Conversation(
     suspend fun toolCall(callId: String): LocatedCall? = withContext(lane) {
         fun inMessage(id: String) = (messages[id]?.content?.firstOrNull { it is Block.ToolCall && it.id == callId } as? Block.ToolCall)
         runs.forEachIndexed { index, (runId, ids) ->
-            for (id in ids) inMessage(id)?.let { return@withContext LocatedCall(it, runId, runs.getOrNull(index + 1)?.first) }
+            for (id in ids) inMessage(id)?.let { return@withContext LocatedCall(it, runId, runs.getOrNull(index + 1)?.first, startedAt(it, id), callTimes[callId]) }
         }
         pending.firstNotNullOfOrNull(::inMessage)?.let { LocatedCall(it, null, null) }
     }
+
+    /** When [call], in message [messageId], began: null once it is over. */
+    private fun startedAt(call: Block.ToolCall, messageId: String): Long? =
+        if (call.running) callStarts[call.id] ?: messages[messageId]?.createdAt?.takeIf { it > 0 } else null
 
     /** The tool call [callId] read whole from history, its raw data included; [located] finds its run at once. */
     suspend fun fullToolCall(callId: String, located: LocatedCall? = null): Block.ToolCall? =

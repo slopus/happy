@@ -26,6 +26,14 @@ final class ToolDetailLayoutTests: XCTestCase {
         XCTAssertEqual(layout.size, CGSize(width: 320, height: 68))
     }
 
+    func testTheTimeStandsUnderThePillsEnd() {
+        let layout = ToolDetailHeaderLayout(width: 390, title: .fixed(width: 120, height: 20), subtitle: .fixed(width: 80, height: 16), pillText: CGSize(width: 60, height: 16), time: CGSize(width: 50, height: 20))
+        XCTAssertEqual(layout.pill, rect(296, 14, 80, 24))
+        XCTAssertEqual(layout.time, rect(326, 40, 50, 20))
+        XCTAssertEqual(layout.tile, rect(14, 19, 36, 36))
+        XCTAssertEqual(layout.size, CGSize(width: 390, height: 74))
+    }
+
     func testAShortValueSitsAtTheRowsEnd() {
         let layout = ToolFieldLayout(width: 300, label: .fixed(width: 60, height: 18), value: .fixed(width: 100, height: 18), inline: true, oneLine: 100)
         XCTAssertFalse(layout.stacked)
