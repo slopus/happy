@@ -7,8 +7,7 @@ extension CloudDirectory.Entry {
         if let username = me.username, !username.isEmpty { return "@" + username }
         if let email = me.email, !email.isEmpty { return email }
         if let name = me.name, !name.isEmpty { return name }
-        let title = hasKey || me.anonymous == true ? Strings.CloudDirectory.anonymousAccount : HappyCloud.name
-        return "\(title) · \(id.prefix(6))"
+        return "\(HappyCloud.name) · \(me.id.suffix(8))"
     }
 }
 
@@ -42,11 +41,7 @@ enum CloudAccountMenu {
                 present(entry, context: context, from: controller)
             }
             choose.accessibilityIdentifier = "cloud-account-servers"
-            var actions: [UIMenuElement] = [choose]
-            if entry.session != nil || !entry.hasKey || connections.accounts.contains(where: { connections.membership(for: $0.id)?.accountID == entry.id }) {
-                actions.append(removal(entry, includingKey: false, context: context, from: controller))
-            }
-            if entry.hasKey { actions.append(removal(entry, includingKey: true, context: context, from: controller)) }
+            let actions = [choose, removal(entry, context: context, from: controller)]
             let menu = UIMenu(title: entry.label, image: UIImage(systemName: selected == entry.id ? "checkmark.circle.fill" : "person.circle"), children: actions)
             menu.subtitle = entry.session == nil ? Strings.ServerSignIn.needsSignIn : nil
             return menu
@@ -66,23 +61,10 @@ enum CloudAccountMenu {
             guard welcome.signingIn == nil else { return }
             if let session {
                 Task { await CloudScreens.signedIn(session, method: nil, context: context, from: controller) }
-            } else if let entry, entry.hasKey {
-                welcome.signInAnonymously(existing: entry)
             }
             return
         }
-        if let entry, entry.session == nil, entry.hasKey, let directory = context.account.cloudDirectory {
-            Task {
-                do {
-                    let signedIn = try await directory.anonymous(existing: entry)
-                    guard controller.viewIfLoaded?.window != nil else { await signedIn.signOut(); return }
-                    _ = try await directory.keep(signedIn) { controller.viewIfLoaded?.window != nil }
-                    show(signedIn, context: context, from: controller)
-                } catch { showFailure(error, from: controller) }
-            }
-        } else {
-            show(session, context: context, from: controller)
-        }
+        show(session, context: context, from: controller)
     }
 
     private static func show(_ session: CloudAccount?, context: AppContext, from controller: UIViewController) {
@@ -94,19 +76,19 @@ enum CloudAccountMenu {
         }
     }
 
-    private static func removal(_ entry: CloudDirectory.Entry, includingKey: Bool, context: AppContext, from controller: UIViewController) -> UIAction {
-        let title = includingKey ? Strings.CloudDirectory.removeKey : Strings.CloudDirectory.signOut
-        let action = UIAction(title: title, image: UIImage(systemName: includingKey ? "trash" : "rectangle.portrait.and.arrow.right"),
+    private static func removal(_ entry: CloudDirectory.Entry, context: AppContext, from controller: UIViewController) -> UIAction {
+        let title = Strings.CloudDirectory.signOut
+        let action = UIAction(title: title, image: UIImage(systemName: "rectangle.portrait.and.arrow.right"),
                               attributes: .destructive) { [weak controller] _ in
             guard let controller else { return }
-            let message = includingKey ? Strings.CloudDirectory.removeKeyWarning : Strings.CloudDirectory.signOutWarning
+            let message = Strings.CloudDirectory.signOutWarning
             let confirm = UIAlertController(title: entry.label, message: message, preferredStyle: .alert)
             confirm.addAction(UIAlertAction(title: Strings.cancel, style: .cancel))
             confirm.addAction(UIAlertAction(title: title, style: .destructive) { _ in
                 Task {
                     do {
                         let current = entry.session != nil && CloudScreens.account === entry.session
-                        try await context.account.signOutCloud(entry, includingKey: includingKey)
+                        try await context.account.signOutCloud(entry)
                         if current, CloudScreens.account === entry.session {
                             CloudScreens.account = nil
                             if controller is CloudFlowScreen, CloudScreens.isShown(controller) {
@@ -118,7 +100,7 @@ enum CloudAccountMenu {
             })
             controller.present(confirm, animated: true)
         }
-        action.accessibilityIdentifier = includingKey ? "cloud-account-remove-key" : "cloud-account-sign-out"
+        action.accessibilityIdentifier = "cloud-account-sign-out"
         return action
     }
 

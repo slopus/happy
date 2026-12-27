@@ -2614,15 +2614,10 @@ extension JapaneseText {
     public var native_chat_label_processes: String { "プロセス" }
     public var native_chat_label_tasks: String { "タスク" }
     public var native_tools_commandNoOutput: String { "［コマンドは出力なしで完了しました］" }
-    public var native_cloudConnect_anonymous: String { "匿名で続ける" }
-    public var native_cloudConnect_anonymousAccount: String { "匿名アカウント" }
-    public var native_cloudConnect_anonymousWarning: String { "Happy はこのデバイスに秘密鍵を保存します。鍵を紛失すると、このアカウントにアクセスできなくなります。" }
     public var native_cloudConnect_accounts: String { "Happy アカウント" }
     public var native_cloudConnect_addAccount: String { "アカウントを追加" }
     public var native_cloudConnect_signOut: String { "サインアウト" }
     public var native_cloudConnect_signOutWarning: String { "このアカウントのサーバーをこのデバイスから削除します。他のアカウントには影響しません。" }
-    public var native_cloudConnect_removeKey: String { "匿名アカウントを削除" }
-    public var native_cloudConnect_removeKeyWarning: String { "このデバイスの秘密鍵を削除します。他にコピーがない場合、このアカウントには二度とアクセスできなくなります。" }
     public var native_cloudConnect_appleFailed: String { "Apple でサインインできませんでした。もう一度お試しいただくか、別のサインイン方法を選んでください。" }
     public var native_cloudConnect_text: String { "Happy がホストする、エージェント向けの堅牢で高性能なコントロールプレーンです。" }
     public var native_cloudConnect_text_2: String { "チーム向けに設計" }

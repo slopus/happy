@@ -2614,15 +2614,10 @@ extension SimplifiedChineseText {
     public var native_chat_label_processes: String { "进程" }
     public var native_chat_label_tasks: String { "任务" }
     public var native_tools_commandNoOutput: String { "[命令已完成，无输出]" }
-    public var native_cloudConnect_anonymous: String { "匿名继续" }
-    public var native_cloudConnect_anonymousAccount: String { "匿名账号" }
-    public var native_cloudConnect_anonymousWarning: String { "Happy 会在此设备上保存一把私钥。如果丢失私钥，你将无法访问此账号。" }
     public var native_cloudConnect_accounts: String { "Happy 账号" }
     public var native_cloudConnect_addAccount: String { "添加账号" }
     public var native_cloudConnect_signOut: String { "退出登录" }
     public var native_cloudConnect_signOutWarning: String { "此账号的服务器将从此设备移除。其他账号不受影响。" }
-    public var native_cloudConnect_removeKey: String { "移除匿名账号" }
-    public var native_cloudConnect_removeKeyWarning: String { "此设备上的私钥将被删除。如果这是唯一的副本，你将永久失去此账号的访问权限。" }
     public var native_cloudConnect_appleFailed: String { "无法使用 Apple 登录。请重试或选择其他登录方式。" }
     public var native_cloudConnect_text: String { "由 Happy 托管、安全加固的高性能智能体控制平面。" }
     public var native_cloudConnect_text_2: String { "为团队而生" }

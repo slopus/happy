@@ -2347,15 +2347,10 @@
     "t": "[Command completed with no output]",
     "note": "CommandView.tsx (not in en.ts)"
   },
-  "native.cloudConnect.anonymous": "Continue anonymously",
-  "native.cloudConnect.anonymousAccount": "Anonymous account",
-  "native.cloudConnect.anonymousWarning": "Happy saves a private key on this device. If you lose the key, you’ll lose access to this account.",
   "native.cloudConnect.accounts": "Happy accounts",
   "native.cloudConnect.addAccount": "Add account",
   "native.cloudConnect.signOut": "Sign out",
   "native.cloudConnect.signOutWarning": "This removes this account’s servers from this device. Other accounts won’t change.",
-  "native.cloudConnect.removeKey": "Remove anonymous account",
-  "native.cloudConnect.removeKeyWarning": "This deletes the private key on this device. If it’s your only copy, you’ll permanently lose access to this account.",
   "native.cloudConnect.appleFailed": "Couldn’t sign in with Apple. Try again or choose another sign-in method.",
   "native.cloudConnect.text": {
     "t": "A hardened, high-performance control plane for your agents, hosted by Happy.",

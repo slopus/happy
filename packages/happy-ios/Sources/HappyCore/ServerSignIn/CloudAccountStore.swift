@@ -13,36 +13,17 @@ actor CloudAccountStore {
         var me: CloudMe
         var revision: UUID
         var refreshToken: String?
-        var seed: Data?
         var added: Date
-    }
-
-    struct Proof: Encodable, Sendable {
-        let publicKey: String
-        let nonce: String
-        let timestamp: Int64
-        let signature: String
-    }
-
-    /// Binds the returned session to exactly the key used on that attempt.
-    struct Source: Sendable {
-        let publicKey: String
-        let existing: Version?
     }
 
     private let backend: any AccountKeychainBackend
     private let service: String
-    private let issuer: String
-    private let random: any RandomSource
     private let now: @Sendable () -> Date
-    private static let pending = "pending-key"
 
-    init(backend: any AccountKeychainBackend, issuer: String = HappyCloud.accounts, random: any RandomSource = SystemRandom(), now: @escaping @Sendable () -> Date = Date.init) {
+    init(backend: any AccountKeychainBackend, now: @escaping @Sendable () -> Date = Date.init) {
         self.backend = backend
-        self.random = random
         self.now = now
-        self.issuer = issuer
-        service = "happy-ios:cloud-sessions:" + Self.digest(issuer + "\n" + HappyCloud.api)
+        service = "happy-ios:cloud-sessions:" + Self.digest(HappyCloud.accounts + "\n" + HappyCloud.api)
     }
 
     private static func digest(_ value: String) -> String { Base64.encodeURL(Hashing.sha256(Data(value.utf8))) }
@@ -72,47 +53,11 @@ actor CloudAccountStore {
         }
     }
 
-    /// A new key is durable *before* the first request. An interrupted
-    /// creation resumes with the same pending key on the next explicit tap.
-    func proof(for existing: Version?) throws -> (Proof, Source) {
-        let seed: Data
-        if let existing {
-            guard let saved = try current(existing).seed else { throw CloudAccountError.signInRequired }
-            seed = saved
-        } else if let pending = try backend.copyData(query(Self.pending)) {
-            seed = pending
-        } else {
-            seed = random.bytes(32)
-            guard try backend.add(query(Self.pending), data: seed, accessibility: .afterFirstUnlockThisDeviceOnly) == .added else {
-                throw CloudAccountError.invalidResponse
-            }
-        }
-        let key = try SigningKeyPair(seed: seed)
-        let publicKey = Base64.encodeURL(key.publicKey)
-        let nonce = Base64.encodeURL(random.bytes(32))
-        let timestamp = Int64(now().timeIntervalSince1970)
-        let text = ["happy-anonymous-auth:v1", issuer, publicKey, String(timestamp), nonce].joined(separator: "\n")
-        let signature = try key.sign(Data(text.utf8))
-        return (Proof(publicKey: publicKey, nonce: nonce, timestamp: timestamp, signature: Base64.encodeURL(signature)),
-                Source(publicKey: publicKey, existing: existing))
-    }
-
-    func install(_ me: CloudMe, token: String, source: Source?) throws -> Version {
+    func install(_ me: CloudMe, token: String) throws -> Version {
         guard !me.id.isEmpty, !token.isEmpty else { throw CloudAccountError.invalidResponse }
         let id = id(me), prior = try read(id)
-        var seed = prior?.seed
-        if let source {
-            if let existing = source.existing {
-                guard existing.id == id, existing.revision == prior?.revision else { throw CloudAccountError.signInRequired }
-            } else {
-                seed = try backend.copyData(query(Self.pending))
-            }
-            guard me.anonymous != false, let seed, prior?.seed == nil || prior?.seed == seed,
-                  try Base64.encodeURL(SigningKeyPair(seed: seed).publicKey) == source.publicKey else { throw CloudAccountError.invalidResponse }
-        }
-        let record = Record(me: me, revision: UUID(), refreshToken: token, seed: seed, added: prior?.added ?? now())
+        let record = Record(me: me, revision: UUID(), refreshToken: token, added: prior?.added ?? now())
         try save(record)
-        if let source, source.existing == nil { try backend.removeAccount(query(Self.pending)) }
         return Version(id: id, revision: record.revision)
     }
 
@@ -125,19 +70,13 @@ actor CloudAccountStore {
         try save(record)
     }
 
-    func remove(_ version: Version, includingKey: Bool) throws -> Bool {
-        var record = try current(version)
-        if !includingKey, record.seed != nil {
-            record.refreshToken = nil
-            try save(record)
-            return true
-        }
+    func remove(_ version: Version) throws {
+        _ = try current(version)
         try backend.removeAccount(query(version.id))
-        return false
     }
 
     func restore(http: any HTTPTransport, expired: @escaping CloudAccount.Expired) throws -> [CloudDirectory.Entry] {
-        let records = try backend.accounts(service: service).filter { $0 != Self.pending }.compactMap { id -> Record? in
+        let records = try backend.accounts(service: service).compactMap { id -> Record? in
             do { return try read(id) } catch is DecodingError { return nil } catch CloudAccountError.invalidResponse { return nil }
         }
         return records.sorted { $0.added < $1.added }.map { record in
@@ -145,7 +84,7 @@ actor CloudAccountStore {
             let session = record.refreshToken.map { token in
                 CloudAccount(restoring: token, store: self, version: version, http: http, now: now, expired: expired)
             }
-            return CloudDirectory.Entry(version: version, me: record.me, hasKey: record.seed != nil, session: session)
+            return CloudDirectory.Entry(version: version, me: record.me, session: session)
         }
     }
 }

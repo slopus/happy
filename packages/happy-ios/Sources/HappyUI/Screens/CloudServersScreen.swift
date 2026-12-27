@@ -614,7 +614,6 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
     let google = CloudProviderButton(.google, title: Strings.CloudConnect.google, identifier: "cloud-google")
     let github = CloudProviderButton(.github, title: Strings.CloudConnect.github, identifier: "cloud-github")
     let email = CloudProviderButton(.email, title: Strings.CloudEmail.action, identifier: "cloud-email")
-    let anonymous = CloudProviderButton(.anonymous, title: Strings.CloudDirectory.anonymous, identifier: "cloud-anonymous")
     /// The last sign-in this phone keeps (`CloudLastSignIn`): "Last used"
     /// on its way's pill, and, after an email sign-in, the email step
     /// filled in with its address.
@@ -633,7 +632,7 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
     /// none is.
     private(set) var signingIn: CloudSignInProvider? {
         didSet {
-            for button in [appleButton, google, github, email, anonymous] {
+            for button in [appleButton, google, github, email] {
                 button.isBusy = button.provider == signingIn
                 button.isEnabled = signingIn == nil
             }
@@ -686,16 +685,9 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
             let email = last?.method == .email ? last?.email : nil
             CloudScreens.pushTyping(CloudEmailViewController(context: context, http: http, email: email), on: navigationController)
         }
-        anonymous.onTap = { [weak self] in
-            guard let self, signingIn == nil else { return }
-            let alert = UIAlertController(title: Strings.CloudDirectory.anonymousAccount, message: Strings.CloudDirectory.anonymousWarning, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: Strings.cancel, style: .cancel))
-            alert.addAction(UIAlertAction(title: Strings.CloudConnect.continueAction, style: .default) { [weak self] _ in self?.signInAnonymously() })
-            present(alert, animated: true)
-        }
         gallery.onArtTap = { [weak self] in self?.logoTapped(at: Date()) }
         lastUsed.accessibilityIdentifier = "cloud-last-used"
-        for subview in [gallery, appleButton, google, github, email, anonymous, lastUsed] as [UIView] { scroll.addSubview(subview) }
+        for subview in [gallery, appleButton, google, github, email, lastUsed] as [UIView] { scroll.addSubview(subview) }
         reference.install(in: view)
         showLast()
     }
@@ -736,7 +728,6 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
             google: buttons[1].sizeThatFits(.zero),
             secondary: buttons[2].sizeThatFits(.zero),
             tertiary: buttons[3].sizeThatFits(.zero),
-            anonymous: buttons[4].sizeThatFits(.zero),
             slides: slides,
             dots: dots,
             startGallery: reference.layout(size: size, safeArea: safeArea).gallery.minY
@@ -751,8 +742,7 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
         private let buttons = [CloudProviderButton(.apple, title: Strings.CloudConnect.apple, identifier: ""),
                                CloudProviderButton(.google, title: Strings.CloudConnect.google, identifier: ""),
                                CloudProviderButton(.github, title: Strings.CloudConnect.github, identifier: ""),
-                               CloudProviderButton(.email, title: Strings.CloudEmail.action, identifier: ""),
-                               CloudProviderButton(.anonymous, title: Strings.CloudDirectory.anonymous, identifier: "")]
+                               CloudProviderButton(.email, title: Strings.CloudEmail.action, identifier: "")]
 
         func install(in view: UIView) {
             start.install(in: view)
@@ -810,7 +800,7 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
         if let bar = navigationController?.navigationBar, !bar.isHidden {
             insets.top = max(0, insets.top - bar.frame.height)
         }
-        let layout = Self.layout(size: view.bounds.size, safeArea: LayoutInsets(insets), buttons: [appleButton, google, github, email, anonymous],
+        let layout = Self.layout(size: view.bounds.size, safeArea: LayoutInsets(insets), buttons: [appleButton, google, github, email],
                                  slides: gallery.slides, dots: gallery.dotsSize, reference: reference)
         scroll.frame = view.bounds
         scroll.contentSize = CGSize(width: view.bounds.width, height: insets.top + layout.start.contentHeight + insets.bottom)
@@ -820,7 +810,6 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
         google.setLayoutFrame(layout.google)
         github.setLayoutFrame(layout.secondary)
         email.setLayoutFrame(layout.tertiary)
-        anonymous.setLayoutFrame(layout.anonymous)
         if let method = last?.method {
             lastUsed.setLayoutFrame(CloudWelcomeLayout.badge(lastUsed.sizeThatFits(.zero), on: pill(method).frame))
         }
@@ -833,15 +822,6 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
         let signIn = CloudTestSignInViewController(context: context)
         signIn.http = http
         CloudScreens.pushTyping(signIn, on: navigationController)
-    }
-
-    func signInAnonymously(existing: CloudDirectory.Entry? = nil) {
-        Task {
-            await signIn(with: .anonymous) {
-                guard let directory = self.context.account.cloudDirectory else { throw CloudAccountError.signInRequired }
-                return try await directory.anonymous(existing: existing)
-            }
-        }
     }
 
     private func signInWithApple() async {
@@ -1769,12 +1749,7 @@ final class CloudProviderButton: UIControl {
 
     init(_ provider: CloudSignInProvider, title: String, identifier: String) {
         self.provider = provider
-        if provider == .anonymous {
-            let image = UIImageView(image: UIImage(systemName: "person.crop.circle"))
-            image.tintColor = StartViewController.Colors.text
-            image.contentMode = .scaleAspectFit
-            mark = image
-        } else if let drawn = provider.mark {
+        if let drawn = provider.mark {
             mark = CloudProviderMarkView(drawn)
         } else {
             // "Logo - SIWA - Left-aligned - Black - Medium.pdf", unaltered,
@@ -1867,7 +1842,7 @@ final class CloudProviderButton: UIControl {
             glass.cornerConfiguration = .corners(radius: .fixed(Double(bounds.height / 2)))
         }
         let layout = CloudProviderButtonLayout(size: bounds.size, label: labelSize, endMargin: provider.endMargin)
-        mark.setLayoutFrame(provider == .apple ? layout.logo : layout.mark)
+        mark.setLayoutFrame(provider.mark == nil ? layout.logo : layout.mark)
         spinner.setLayoutFrame(layout.mark)
         label.setLayoutFrame(layout.label)
     }
@@ -1909,13 +1884,12 @@ final class CloudBadgeView: UIView {
 
 extension CloudSignInProvider {
     /// The way as the phone keeps it (`CloudLastSignIn`).
-    var method: CloudLastSignIn.Method? {
+    var method: CloudLastSignIn.Method {
         switch self {
         case .apple: .apple
         case .google: .google
         case .github: .github
         case .email: .email
-        case .anonymous: nil
         }
     }
 }

@@ -152,7 +152,6 @@ public actor CloudAccount {
     }
     typealias Expired = @MainActor @Sendable (CloudAccountStore.Version) -> Void
     private var binding: (store: CloudAccountStore, version: CloudAccountStore.Version, expired: Expired)?
-    private var source: CloudAccountStore.Source?
     private var needsSave = false
     private let http: any HTTPTransport
     private let tokens: OAuthTokenClient
@@ -178,9 +177,9 @@ public actor CloudAccount {
 
     func keep(_ me: CloudMe, in store: CloudAccountStore, expired: @escaping Expired) async throws -> CloudDirectory.Entry {
         guard !ended, binding == nil, let token = grant.refreshToken else { throw CloudAccountError.invalidResponse }
-        let version = try await store.install(me, token: token, source: source)
+        let version = try await store.install(me, token: token)
         binding = (store, version, expired)
-        return CloudDirectory.Entry(version: version, me: me, hasKey: source != nil, session: self)
+        return CloudDirectory.Entry(version: version, me: me, session: self)
     }
 
     /// Whether the session is still worth using, with a minute to spare
@@ -211,21 +210,6 @@ public actor CloudAccount {
     private static func start(answer: HTTPResponse, http: any HTTPTransport, now: @escaping @Sendable () -> Date) async throws -> CloudAccount {
         try await start(identity: try IdentityToken.accept(answer.body, clientId: clientId), http: http, now: now)
     }
-
-    /// No private key leaves the account store. The one-use identity token
-    /// follows the same exchange as every other provider.
-    static func anonymous(proof: CloudAccountStore.Proof, source: CloudAccountStore.Source, http: any HTTPTransport,
-                          now: @escaping @Sendable () -> Date) async throws -> CloudAccount {
-        let url = try OAuthURL.secure(HappyCloud.accounts + "/v2/auth/anonymous")
-        let response = try await http.send(HTTPRequest(method: "POST", url: url,
-            headers: ["Accept": "application/json", "Content-Type": "application/json"], body: try JSONEncoder().encode(proof)))
-        try checkIdentityAnswer(response)
-        let account = try await start(answer: response, http: http, now: now)
-        await account.signed(with: source)
-        return account
-    }
-
-    private func signed(with source: CloudAccountStore.Source) { self.source = source }
 
     /// Signs in with an identity token the phone got natively
     /// (`POST /v2/auth/native`): Apple's, with the raw nonce its hash was
@@ -261,7 +245,7 @@ public actor CloudAccount {
         let response = try await http.send(HTTPRequest(method: "POST", url: URL(string: HappyCloud.accounts + "/v2/auth/email/start")!,
                                                        headers: ["Accept": "application/json", "Content-Type": "application/json"],
                                                        body: try JSONEncoder().encode(["email": email])))
-        try checkIdentityAnswer(response)
+        try checkEmailAnswer(response)
     }
 
     /// Signs in with the code `startEmailSignIn` sent to `email`
@@ -271,14 +255,14 @@ public actor CloudAccount {
         let response = try await http.send(HTTPRequest(method: "POST", url: URL(string: HappyCloud.accounts + "/v2/auth/email/verify")!,
                                                        headers: ["Accept": "application/json", "Content-Type": "application/json"],
                                                        body: try JSONEncoder().encode(["email": email, "code": code])))
-        try checkIdentityAnswer(response)
+        try checkEmailAnswer(response)
         return try await start(answer: response, http: http, now: now)
     }
 
     /// A refused email step: `429 rate_limited` with when to ask again,
     /// else `{ code, error }` (`invalid_email`, `invalid_code`,
     /// `unsupported_provider`, `unavailable`).
-    private static func checkIdentityAnswer(_ response: HTTPResponse) throws {
+    private static func checkEmailAnswer(_ response: HTTPResponse) throws {
         if response.status == 429 {
             struct Failure: Decodable { let error: String? }
             let message = (try? JSONDecoder().decode(Failure.self, from: response.body))?.error
@@ -448,21 +432,20 @@ public actor CloudAccount {
 
     /// One request under the session. An access token about to run out is
     /// refreshed first; a 401 refreshes it once and repeats the request. The
-    /// API refusing the refresh, a second 401, or the session running out
-    /// ends the account; a refresh that fails on the network keeps it.
+    /// API explicitly rejecting the refresh grant ends the saved session.
+    /// A gateway error or a resource 401 cannot discard the refresh token.
     func send(_ method: String, url: URL, body: Data? = nil, accept: String = "application/json", headers extra: [String: String] = [:],
                       refuse: (HTTPResponse) -> any Error = { refusal($0) }) async throws -> HTTPResponse {
         guard OAuthOrigin(url.absoluteString) == OAuthOrigin(HappyCloud.api), url.user == nil, url.password == nil else {
             throw OAuthError.crossOrigin
         }
         try await renew()
-        var used = access.token
+        let used = access.token
         var response = try await send(method, url: url, body: body, accept: accept, headers: extra, token: used)
         if response.status == 401 {
             try await refresh(after: used)
-            used = access.token
-            response = try await send(method, url: url, body: body, accept: accept, headers: extra, token: used)
-            if response.status == 401, access.token == used { await expire() }
+            response = try await send(method, url: url, body: body, accept: accept, headers: extra, token: access.token)
+            if response.status == 401, binding != nil { throw Self.refusal(response, endsPass: false) }
         }
         guard (200..<300).contains(response.status) else { throw refuse(response) }
         return response
@@ -524,12 +507,17 @@ public actor CloudAccount {
         if !needsSave {
             let result: (OAuthAccess, OAuthGrant)
             do { result = try await tokens.refresh(grant) }
-            catch OAuthError.network { throw OAuthError.network }
-            catch is CancellationError { throw CancellationError() }
-            catch OAuthError.server(let code, _) where code == "temporarily_unavailable" || code == "server_error" { throw OAuthError.network }
-            catch {
+            catch OAuthError.server("invalid_grant", _) {
                 await expire()
                 throw CloudAccountError.signInRequired
+            } catch OAuthError.refreshUnavailable {
+                throw CloudAccountError.signInRequired
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                // A malformed response or transient provider error does not
+                // prove revocation. Never send or commit a rejected token.
+                throw OAuthError.network
             }
             guard !ended else { throw CloudAccountError.signInRequired }
             (access, grant) = result

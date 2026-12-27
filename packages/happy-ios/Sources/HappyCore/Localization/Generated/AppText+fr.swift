@@ -2614,15 +2614,10 @@ extension FrenchText {
     public var native_chat_label_processes: String { "processus" }
     public var native_chat_label_tasks: String { "tâches" }
     public var native_tools_commandNoOutput: String { "[Commande terminée sans sortie]" }
-    public var native_cloudConnect_anonymous: String { "Continuer anonymement" }
-    public var native_cloudConnect_anonymousAccount: String { "Compte anonyme" }
-    public var native_cloudConnect_anonymousWarning: String { "Happy enregistre une clé privée sur cet appareil. Si vous la perdez, vous perdrez l’accès à ce compte." }
     public var native_cloudConnect_accounts: String { "Comptes Happy" }
     public var native_cloudConnect_addAccount: String { "Ajouter un compte" }
     public var native_cloudConnect_signOut: String { "Se déconnecter" }
     public var native_cloudConnect_signOutWarning: String { "Les serveurs de ce compte seront retirés de cet appareil. Les autres comptes resteront inchangés." }
-    public var native_cloudConnect_removeKey: String { "Retirer le compte anonyme" }
-    public var native_cloudConnect_removeKeyWarning: String { "La clé privée de cet appareil sera supprimée. Si c’est votre seule copie, vous perdrez définitivement l’accès à ce compte." }
     public var native_cloudConnect_appleFailed: String { "Impossible de se connecter avec Apple. Réessayez ou choisissez une autre méthode de connexion." }
     public var native_cloudConnect_text: String { "Un plan de contrôle renforcé et très performant pour vos agents, hébergé par Happy." }
     public var native_cloudConnect_text_2: String { "Conçu pour les équipes" }

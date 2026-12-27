@@ -1152,11 +1152,11 @@ public final class AccountController {
 
     /// Only connections explicitly bound to this directory account go.
     /// Remove the open one last so handoff goes straight to a survivor.
-    public func signOutCloud(_ entry: CloudDirectory.Entry, includingKey: Bool = false) async throws {
+    public func signOutCloud(_ entry: CloudDirectory.Entry) async throws {
         guard let cloudDirectory, !busy else { throw AccountSwitchError.operationInProgress }
         busy = true
         defer { finishOperation() }
-        try await cloudDirectory.remove(entry, includingKey: includingKey)
+        try await cloudDirectory.remove(entry)
         let owned = agentConnections.accounts.map(\.id).filter { agentConnections.membership(for: $0)?.accountID == entry.id }
         let active = agentConnections.activeID
         for id in owned where id != active { _ = disconnect(id) }

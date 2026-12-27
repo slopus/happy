@@ -1,5 +1,4 @@
 import Foundation
-import HappyCrypto
 import HappyWire
 import XCTest
 @testable import HappyCore
@@ -16,12 +15,11 @@ final class CloudDirectoryTests: XCTestCase {
         return directory
     }
 
-    private func offer(_ id: String, anonymous: Bool = false, token: String = "refresh") {
+    private func offer(_ id: String, token: String = "refresh") {
         let identity = #"{"id_token":"\#(jwt(id, aud: "happy"))","expires_in":300}"#
-        http.onRaw("POST /v2/auth/anonymous", identity)
         http.onRaw("POST /v2/auth/password", identity)
         http.onRaw("POST /v1/session", tokens(token))
-        http.onRaw("GET /v1/me", #"{"account":{"id":"\#(id)","anonymous":\#(anonymous),"username":null}}"#)
+        http.onRaw("GET /v1/me", #"{"account":{"id":"\#(id)","username":null}}"#)
     }
 
     private func tokens(_ refresh: String) -> String {
@@ -40,74 +38,12 @@ final class CloudDirectoryTests: XCTestCase {
         return try await directory.keep(account)
     }
 
-    func testAnonymousInteroperabilityVector() async throws {
-        let store = CloudAccountStore(backend: keychain, issuer: "https://auth.example.test", random: FixedRandom(Data(0..<64)),
-                                      now: { Date(timeIntervalSince1970: 1_800_000_000) })
-        let (proof, _) = try await store.proof(for: nil)
-        XCTAssertEqual(proof.publicKey, "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg")
-        XCTAssertEqual(proof.nonce, "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8")
-        let expected = "happy-anonymous-auth:v1\nhttps://auth.example.test\n\(proof.publicKey)\n1800000000\n\(proof.nonce)"
-        // CryptoKit may randomize signatures. Both must verify over exactly the same bytes.
-        for signature in [proof.signature, "C7rFu4-CtIz4x7uwQrcazRqDkhRnNCzhCxF0RAYHXcnHKJajVxQ98nrIvTySsG-9VuFHowokwQ6gRyJ_Xr0ZBw"] {
-            XCTAssertTrue(try SigningKeyPair.verify(signature: XCTUnwrap(Base64.decodeURL(signature)), message: Data(expected.utf8),
-                                                    publicKey: XCTUnwrap(Base64.decodeURL(proof.publicKey))))
-        }
-    }
-
-    func testAnonymousProofAndManualReuseAfterLogout() async throws {
-        let first = directory()
-        offer("one", anonymous: true)
-        let session = try await first.anonymous()
-        let entry = try await first.keep(session)
-        XCTAssertTrue(entry.hasKey)
-        let item = try saved(entry)
-        XCTAssertEqual(item.accessibility, .afterFirstUnlockThisDeviceOnly)
-        let record = try XCTUnwrap(JSONSerialization.jsonObject(with: item.data) as? [String: Any])
-        XCTAssertNotNil(record["seed"])
-        XCTAssertNil(record["access_token"])
-        XCTAssertFalse(String(decoding: item.data, as: UTF8.self).contains("eyJ"))
-        try await first.remove(entry, includingKey: false)
-        let second = directory()
-        try await second.restore()
-        let kept = try XCTUnwrap(second.entries.first)
-        XCTAssertNil(kept.session)
-        XCTAssertTrue(kept.hasKey)
-        XCTAssertEqual(http.requests("POST /v2/auth/anonymous").count, 1)
-        let again = try await second.anonymous(existing: kept)
-        let renewed = try await second.keep(again)
-        XCTAssertEqual(renewed.id, entry.id)
-        let proofs = try http.requests("POST /v2/auth/anonymous").map { request in
-            XCTAssertEqual(request.url.absoluteString, HappyCloud.accounts + "/v2/auth/anonymous")
-            let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.body)) as? [String: Any])
-            XCTAssertEqual(Set(body.keys), ["timestamp", "publicKey", "nonce", "signature"])
-            let pub = try XCTUnwrap(body["publicKey"] as? String)
-            let nonce = try XCTUnwrap(body["nonce"] as? String)
-            let signature = try XCTUnwrap(body["signature"] as? String)
-            let timestamp = try XCTUnwrap(body["timestamp"] as? Int)
-            XCTAssertEqual(Double(timestamp), Date().timeIntervalSince1970, accuracy: 10)
-            XCTAssertEqual(Base64.decodeURL(nonce)?.count, 32)
-            XCTAssertEqual(pub.count, 43)
-            XCTAssertEqual(nonce.count, 43)
-            XCTAssertEqual(signature.count, 86)
-            let message = "happy-anonymous-auth:v1\n\(HappyCloud.accounts)\n\(pub)\n\(timestamp)\n\(nonce)"
-            XCTAssertTrue(try SigningKeyPair.verify(signature: XCTUnwrap(Base64.decodeURL(signature)), message: Data(message.utf8),
-                                                    publicKey: XCTUnwrap(Base64.decodeURL(pub))))
-            return (pub, nonce)
-        }
-        XCTAssertEqual(proofs.count, 2)
-        XCTAssertEqual(proofs.first?.0, proofs.last?.0)
-        XCTAssertNotEqual(proofs.first?.1, proofs.last?.1)
-        try await second.remove(renewed, includingKey: true)
-        let empty = directory()
-        try await empty.restore()
-        XCTAssertTrue(empty.entries.isEmpty)
-        do { _ = try await second.anonymous(existing: kept); XCTFail("Removed key was silently replaced") } catch {}
-        XCTAssertEqual(http.requests("POST /v2/auth/anonymous").count, 2)
-    }
-
     func testSessionRotationIsSingleFlightDurableAndFenced() async throws {
         let first = directory()
         let original = try await signIn("one", on: first)
+        let stored = try saved(original)
+        XCTAssertEqual(stored.accessibility, .afterFirstUnlockThisDeviceOnly)
+        XCTAssertFalse(String(decoding: stored.data, as: UTF8.self).contains(jwt("refresh-one", aud: api + "/")))
         let second = directory()
         try await second.restore()
         let session = try XCTUnwrap(second.entries.first?.session)
@@ -128,9 +64,12 @@ final class CloudDirectoryTests: XCTestCase {
         let third = directory()
         try await third.restore()
         let restored = try XCTUnwrap(third.entries.first?.session)
-        http.onRaw("POST /token", "", status: 503)
-        do { _ = try await restored.home(); XCTFail("Transient failure expected") } catch OAuthError.network {}
-        XCTAssertEqual(try saved(original).data, data)
+        for status in [503, 429, 502, 200, 403] {
+            http.onRaw("POST /token", "unexpected response", status: status)
+            do { _ = try await restored.home(); XCTFail("Transient failure expected") } catch OAuthError.network {}
+            XCTAssertEqual(try saved(original).data, data)
+            XCTAssertTrue(third.entries.first?.session === restored)
+        }
         http.onRaw("POST /token", tokens("next"))
         _ = try await restored.home()
         XCTAssertTrue(String(decoding: try XCTUnwrap(http.requests("POST /token").last?.body), as: UTF8.self).contains("refresh_token=rotated"))
@@ -158,7 +97,7 @@ final class CloudDirectoryTests: XCTestCase {
         try await wait { try String(decoding: self.saved(original).data, as: UTF8.self).contains("resumed") }
         XCTAssertEqual(http.requests("POST /token").count, 2)
         XCTAssertTrue(http.requests("GET /v1/servers").isEmpty)
-        try await restored.remove(XCTUnwrap(restored.entries.first), includingKey: false)
+        try await restored.remove(XCTUnwrap(restored.entries.first))
         try await wait { !self.http.requests("POST /revoke").isEmpty }
         let revoke = try XCTUnwrap(http.requests("POST /revoke").first)
         XCTAssertEqual(revoke.url.absoluteString, api + "/revoke")
@@ -178,7 +117,7 @@ final class CloudDirectoryTests: XCTestCase {
         http.onRaw("POST /token", tokens("late"))
         let flight = Task { try await session.renew() }
         await requested.wait()
-        try await restored.remove(entry, includingKey: false)
+        try await restored.remove(entry)
         await release.open()
         do { try await flight.value; XCTFail("Signed-out session was renewed") } catch {}
         let checked = directory()

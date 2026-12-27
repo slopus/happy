@@ -2614,15 +2614,10 @@ extension EnglishText {
     public var native_chat_label_processes: String { "processes" }
     public var native_chat_label_tasks: String { "tasks" }
     public var native_tools_commandNoOutput: String { "[Command completed with no output]" }
-    public var native_cloudConnect_anonymous: String { "Continue anonymously" }
-    public var native_cloudConnect_anonymousAccount: String { "Anonymous account" }
-    public var native_cloudConnect_anonymousWarning: String { "Happy saves a private key on this device. If you lose the key, you’ll lose access to this account." }
     public var native_cloudConnect_accounts: String { "Happy accounts" }
     public var native_cloudConnect_addAccount: String { "Add account" }
     public var native_cloudConnect_signOut: String { "Sign out" }
     public var native_cloudConnect_signOutWarning: String { "This removes this account’s servers from this device. Other accounts won’t change." }
-    public var native_cloudConnect_removeKey: String { "Remove anonymous account" }
-    public var native_cloudConnect_removeKeyWarning: String { "This deletes the private key on this device. If it’s your only copy, you’ll permanently lose access to this account." }
     public var native_cloudConnect_appleFailed: String { "Couldn’t sign in with Apple. Try again or choose another sign-in method." }
     public var native_cloudConnect_text: String { "A hardened, high-performance control plane for your agents, hosted by Happy." }
     public var native_cloudConnect_text_2: String { "Built for teams" }

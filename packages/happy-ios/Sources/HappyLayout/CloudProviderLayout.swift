@@ -5,13 +5,13 @@ import CoreGraphics
 
 /// One of Happy Cloud's sign-ins, in the welcome's order.
 public enum CloudSignInProvider: CaseIterable, Sendable {
-    case apple, google, github, email, anonymous
+    case apple, google, github, email
 
     /// Nil for Apple's, whose logo is Apple's own file
     /// (`CloudProviderButtonLayout.logo`), never a redrawn one.
     public var mark: CloudProviderMark? {
         switch self {
-        case .apple, .anonymous: nil
+        case .apple: nil
         case .google: CloudProviderMark.google
         case .github: CloudProviderMark.github
         case .email: CloudProviderMark.email

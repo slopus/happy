@@ -232,16 +232,10 @@ split contract (v1, frozen 2026-11-15).
     welcome shows, the switch off too, so a test account's server signs in
     again with it. Operators make these accounts;
     see the cloud's TESTAUTH.md.
-  - **Continue anonymously** explains what losing the private key means.
-    `CloudAccountStore` saves a random 32-byte Ed25519 seed to this device's
-    Keychain before signing. `POST /v2/auth/anonymous` takes the public key,
-    timestamp, fresh nonce and signature. The identity token goes through
-    the same `/v1/session` exchange as for every provider. Retrying an
-    interrupted creation reuses its pending key.
   - `CloudDirectory` registers the session with `/v1/me` before opening
     the picker. The API deployment and directory ID identify one Keychain
-    item. It holds the rotating refresh token, display profile and any
-    anonymous private key with AfterFirstUnlockThisDeviceOnly protection.
+    item. It holds the rotating refresh token and display profile with
+    AfterFirstUnlockThisDeviceOnly protection.
     API access tokens stay in memory. No credential URL is restored.
   - `CloudAccount` refreshes at the API's `/token` on restore, foreground,
     a minute before expiry, or once on a 401. Concurrent calls share the
@@ -611,8 +605,7 @@ split contract (v1, frozen 2026-11-15).
   and in the server picker. Leaving a picker or choosing another account
   ends only that connect attempt. Explicit Sign out removes this account's
   connections and revokes the session at the API (`POST /revoke`, best
-  effort). An anonymous key remains available for explicit sign-in. Remove
-  anonymous account requires separate confirmation and deletes the key.
+  effort).
 - **Removing a cloud server** drops it on the phone and revokes its
   session at the API: `POST https://api.<base>/revoke` (RFC 7009) with its
   refresh token and `client_id`, best effort
