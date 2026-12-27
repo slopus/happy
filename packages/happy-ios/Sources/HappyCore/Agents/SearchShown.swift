@@ -68,9 +68,13 @@ extension Search {
         /// `project` results are its projects, shown; off, they are passed over.
         public var serverProjects: Bool
 
+        /// A Happy Cluster's results: its vaults have no apps, so every file goes by its whole name.
+        public var cluster: Bool
+
         public init(surfaces: [String: AgentWire.Surface] = [:], artifacts: [String: String] = [:], conversations: [String: String] = [:], channels: [String: Row] = [:], people: [String: String] = [:], timeZone: TimeZone = .current, locale: Locale = AppLocalization.locale,
-                    v2: Bool = false, serverProjects: Bool = false) {
+                    v2: Bool = false, serverProjects: Bool = false, cluster: Bool = false) {
             self.serverProjects = serverProjects
+            self.cluster = cluster
             self.surfaces = surfaces
             self.artifacts = artifacts
             self.conversations = conversations
@@ -178,9 +182,10 @@ extension Search {
             guard SurfaceKinds.shown("vault") else { return nil }
             let folder = result.type == "vault_folder"
             guard let surfaceId = result.vault, let itemId = folder ? result.folderId : result.fileId else { return nil }
-            let path = (result.path ?? "").split(separator: "/", omittingEmptySubsequences: false).map { VaultEntry.shownName(String($0)) }.joined(separator: "/")
-            shown = Shown(title: VaultEntry.shownName(result.name ?? ""), detail: joined([surfaceName, path]),
-                          glyph: folder ? "folder-outline" : result.kind == "artifact" ? "globe-outline" : "doc",
+            let named = { (name: String) in names.cluster ? name : VaultEntry.shownName(name) }
+            let path = (result.path ?? "").split(separator: "/", omittingEmptySubsequences: false).map { named(String($0)) }.joined(separator: "/")
+            shown = Shown(title: named(result.name ?? ""), detail: joined([surfaceName, path]),
+                          glyph: folder ? "folder-outline" : result.kind == "artifact" && !names.cluster ? "globe-outline" : "doc",
                           opens: .vaultItem(surfaceId: surfaceId, itemId: itemId, folder: folder, vaultName: surfaceName))
             if !folder { shown.snippet = snippet(result) }
         case "document":

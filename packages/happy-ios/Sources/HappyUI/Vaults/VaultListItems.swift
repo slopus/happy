@@ -37,6 +37,7 @@ enum VaultListItems {
         case .folder: return (.ionicons("folder"), Palette.tileBlue, Palette.tileBlueFill)
         case .artifact: return (.ionicons("globe-outline"), Palette.tileTeal, Palette.tileTealFill)
         case .file: return tile(mediaType: entry.mediaType ?? "", name: entry.name)
+        case .bundle: return tile(mediaType: "application/zip", name: entry.name)
         }
     }
 
@@ -63,7 +64,7 @@ enum VaultListItems {
         switch entry.kind {
         case .folder: return time
         case .artifact: return "\(time) · \(Strings.Vaults.app)"
-        case .file: return "\(time) · \(size(entry.size ?? 0))"
+        case .file, .bundle: return "\(time) · \(size(entry.size ?? 0))"
         }
     }
 
@@ -152,7 +153,7 @@ enum VaultListItems {
         let failed = if case .failed = upload.phase { true } else { false }
         let layout = VaultUploadRowLayout(
             width: input.width, maxWidth: input.maxWidth, place: place, leading: CGSize(width: M.tile, height: M.tile),
-            title: CardText.measurable(VaultEntry.shownName(upload.name), font: titleFont, maxLines: 1, scale: input.displayScale),
+            title: CardText.measurable(upload.shownName, font: titleFont, maxLines: 1, scale: input.displayScale),
             subtitle: CardText.measurable(status, font: small, maxLines: 2, scale: input.displayScale),
             fraction: upload.fraction, titleLine: CardText.line(titleFont, scale: input.displayScale), hairline: 1 / max(1, input.displayScale), scale: input.displayScale
         )
@@ -163,13 +164,13 @@ enum VaultListItems {
             drawing.marks.append(.tile(frame, radius: M.tileRadius, look.fill))
             drawing.icon(look.icon, size: M.tileGlyph, look.ink, in: frame)
         }
-        drawing.text(VaultEntry.shownName(upload.name), titleFont, Palette.text, layout.row.title)
+        drawing.text(upload.shownName, titleFont, Palette.text, layout.row.title)
         drawing.text(status, small, failed ? Palette.textDestructive : Palette.settingsSecondary, layout.subtitle, wraps: true)
         drawing.marks.append(.tile(layout.track, radius: layout.track.height / 2, Palette.groupedSeparator))
         if layout.fill.width > 0 { drawing.marks.append(.tile(layout.fill, radius: layout.fill.height / 2, failed ? Palette.textDestructive : Palette.textLink)) }
         drawing.rule(layout.row.separator)
         var item = CardItem(id: uploadID(upload.id), kind: .row, size: layout.row.size, card: layout.row.card, place: place, drawing: drawing, opens: failed)
-        item.accessibilityLabel = VaultEntry.shownName(upload.name)
+        item.accessibilityLabel = upload.shownName
         item.accessibilityValue = status
         return item
     }

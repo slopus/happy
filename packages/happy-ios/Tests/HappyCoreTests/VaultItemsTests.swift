@@ -386,6 +386,21 @@ final class VaultItemsTests: XCTestCase {
         XCTAssertFalse(asked.contains { $0.method == "POST" && $0.path.hasPrefix("/v0/sidebar/") }, "the server keeps its place")
     }
 
+    /// Every read of a `.artifact` a cluster still holds, its Trash
+    /// included, is a file; a Happy Agent's is its app.
+    func testAnArtifactIsAFileOnAClusterAndAnAppOnAHappyAgent() async throws {
+        for cloud in [true, false] {
+            let expected: VaultEntry.Kind = cloud ? .bundle : .artifact
+            let client = AgentClient(transport: VaultItemsServer(holdsApp: true), token: "t", signsIn: cloud, cluster: cloud)
+            let listed = try await client.vaultEntries("v1", parentId: nil, pageCursor: nil).items
+            XCTAssertEqual(listed.map(\.kind), [expected])
+            let read = try await client.vaultEntry("v1", "f1", folder: false).entry
+            XCTAssertEqual(read.kind, expected)
+            let trashed = try await client.vaultTrash("v1", pageCursor: nil).items
+            XCTAssertEqual(trashed.map(\.entry.kind), [expected])
+        }
+    }
+
     // MARK: Fixtures
 
     private static func json(_ text: String) throws -> JSONValue { try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)) }
@@ -425,7 +440,14 @@ private actor VaultItemsServer: AgentTransport {
     private let items: Int
     private var streams: [AsyncThrowingStream<Data, Error>.Continuation] = []
 
-    init(capabilities: String = VaultItemsServer.all, down: Bool = false, items: Int = 200) {
+    /// Its file is a `.artifact`, there from before.
+    private let holdsApp: Bool
+    private var file: String {
+        holdsApp ? Self.file.replacingOccurrences(of: "design.md", with: "Site.artifact").replacingOccurrences(of: #""kind":"file""#, with: #""kind":"artifact""#) : Self.file
+    }
+
+    init(capabilities: String = VaultItemsServer.all, down: Bool = false, items: Int = 200, holdsApp: Bool = false) {
+        self.holdsApp = holdsApp
         self.capabilities = capabilities
         self.down = down
         self.items = items
@@ -460,6 +482,9 @@ private actor VaultItemsServer: AgentTransport {
         case ("POST", let route) where route.hasPrefix("/v0/sidebar/"): return json(Self.sidebar)
         case (_, "/v0/vaults"): return json(#"{"vaults":\#(vaults),"cursor":"c"}"#)
         case (_, "/v0/surfaces"): return json(#"{"surfaces":[{"id":"v1","type":"vault","name":"Designs"},{"id":"s1","type":"document","name":"Shared notes"}]}"#)
+        case ("GET", let route) where holdsApp && route.hasSuffix("/trash"): return json(#"{"items":[{"item":\#(file),"path":"/Site.artifact"}],"nextPageCursor":null}"#)
+        case ("GET", let route) where holdsApp && route.hasSuffix("/files/f1"): return json(#"{"file":\#(file),"path":"/Site.artifact","ancestors":[],"inTrash":false}"#)
+        case (_, let route) where holdsApp && route.hasSuffix("/items"): return json(#"{"items":[\#(file)],"nextPageCursor":null}"#)
         case (_, let route) where route.hasSuffix("/items"):
             // A cluster refuses a vault it doesn't list for the person.
             if route == "/v0/vaults/v1/items", !vaults.contains(#""v1""#) { return json(#"{"code":"forbidden","error":"No."}"#, status: 403) }

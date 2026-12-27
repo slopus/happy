@@ -72,6 +72,9 @@ public struct VaultEntry: Codable, Equatable, Hashable, Sendable, Identifiable {
         case folder
         case file
         case artifact
+        /// A `.artifact` on a cluster, which has no apps in its vaults: one
+        /// made before is a file like any other, whose bytes are its zip.
+        case bundle
     }
 
     public var id: String
@@ -172,12 +175,27 @@ public struct VaultEntry: Codable, Equatable, Hashable, Sendable, Identifiable {
 
     public var isFolder: Bool { kind == .folder }
 
+    /// The entry as a cluster's: an app it still lists is a file there.
+    var onCluster: VaultEntry {
+        guard kind == .artifact else { return self }
+        var entry = self
+        entry.kind = .bundle
+        return entry
+    }
+
+    /// Whether it can be given a new version: a cluster takes no change to
+    /// what a `.artifact` holds, a restored version included.
+    public var takesVersions: Bool { kind != .folder && kind != .bundle }
+
+    /// The name its bytes are saved under: a `.artifact` of a cluster's is a zip.
+    public var fileName: String { kind == .bundle ? name + ".zip" : name }
+
     /// Every app's stored name ends in this, and nothing else's.
     public static let artifactSuffix = ".artifact"
 
     /// The name people see: an app's without its `.artifact`, which its
     /// icon and live preview already tell apart.
-    public var shownName: String { Self.shownName(name) }
+    public var shownName: String { kind == .artifact ? Self.shownName(name) : name }
 
     public static func shownName(_ name: String) -> String {
         kind(named: name) == .artifact ? String(name.dropLast(artifactSuffix.count)) : name
@@ -188,8 +206,8 @@ public struct VaultEntry: Codable, Equatable, Hashable, Sendable, Identifiable {
         kind(named: typed) == .artifact ? typed : typed + artifactSuffix
     }
 
-    /// What an upload named `name` becomes: an app when it ends in
-    /// `.artifact`, whatever the case, else a file.
+    /// What an upload named `name` becomes on a Happy Agent: an app when it
+    /// ends in `.artifact`, whatever the case, else a file.
     public static func kind(named name: String) -> Kind {
         name.lowercased().hasSuffix(artifactSuffix) && name.count > artifactSuffix.count ? .artifact : .file
     }

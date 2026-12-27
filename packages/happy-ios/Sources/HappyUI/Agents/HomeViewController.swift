@@ -797,7 +797,7 @@ final class HomeViewController: UIViewController {
         }
         let names = Dictionary(teammates.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         return HappyCore.Search.Names(surfaces: named, artifacts: titles, conversations: conversations, channels: channels, people: names, v2: session?.home.serves("searchV2") == true,
-                                      serverProjects: session?.home.serverProjects != nil)
+                                      serverProjects: session?.home.serverProjects != nil, cluster: session?.isCloud == true)
     }
 
     /// A sidebar row's glyph among the results, as the computer's result
