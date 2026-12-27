@@ -97,8 +97,10 @@ final class HomeViewController: UIViewController {
     var onSnapshot: ((Snapshot) -> Void)?
 
     /// Home's list moved, however it moved, for the screen around this
-    /// one, or came or went: the search field rides on it.
+    /// one.
     var onListScroll: (() -> Void)?
+    /// The list came, or gave way to the empty state.
+    var onListShown: (() -> Void)?
     /// Home's rows changed (`HomeSnapshot.rows`): the phone's drawer lists
     /// its places from them.
     var onRows: (([Row]) -> Void)?
@@ -369,7 +371,7 @@ final class HomeViewController: UIViewController {
         empty.showsPair = !hasAgentConnection
         if sidebar.isHidden == empty.isHidden {
             sidebar.isHidden = !empty.isHidden
-            onListScroll?()
+            onListShown?()
         }
         // Only what the link can't fix on its own (a refusal, a pairing to
         // redo): a link on its way back says so in the title alone.

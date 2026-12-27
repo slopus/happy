@@ -2,8 +2,9 @@
 import HappyLayout
 import UIKit
 
-/// Home's search: a field that is the first thing in home's list, scrolling
-/// with it. It says what is typed (`onBegin`, `onChange`, `onEnd`); home
+/// Home's search: a field that is the first thing in home's list, inside
+/// what scrolls (`SidebarList.head`) until it opens, when home takes it out
+/// over its own view (`onWillBegin`). It says what is typed (`onBegin`, `onChange`, `onEnd`); home
 /// answers over its list (`HomeSearchResultsView`).
 ///
 /// On a phone (`Form.phone`, `HomeSearchLayout`) it is a pill with its words
@@ -25,12 +26,17 @@ final class HomeSearchField: UIView, UITextFieldDelegate {
     private let fill = UIView()
     private let glyph = UIImageView(image: .icon(.ionicons("search-outline"), size: HomeSearchLayout.Metrics.glyph).withRenderingMode(.alwaysTemplate))
     private let label = UILabel()
+    /// Closed, a tap opens it and a drag is the list's, as on a row: the
+    /// text field itself would keep the finger.
+    private lazy var tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
     /// The list's rows' own face, a size over the sidebar's.
     private static let phoneFont = Fonts.ui(.regular, size: 17)
     private let placeholder: String
 
     private(set) var isActive = false
     var query: String { field.text ?? "" }
+    /// It is about to open, and isn't being edited yet.
+    var onWillBegin: (() -> Void)?
     var onBegin: (() -> Void)?
     var onChange: ((String) -> Void)?
     /// Whether it goes with a motion.
@@ -84,6 +90,7 @@ final class HomeSearchField: UIView, UITextFieldDelegate {
             button.addAction(UIAction { [weak self] _ in self?.end() }, for: .primaryActionTriggered)
         }
         for view in [glass, fill, field, glyph, label, close, cancel] { addSubview(view) }
+        addGestureRecognizer(tap)
         applyForm()
     }
 
@@ -158,10 +165,18 @@ final class HomeSearchField: UIView, UITextFieldDelegate {
     /// Opens it as a tap on it does.
     func begin() {
         guard !isActive, !isHidden, canBegin() else { return }
+        onWillBegin?()
         if !field.becomeFirstResponder() { opened() }
     }
 
-    func textFieldShouldBeginEditing(_ textField: UITextField) -> Bool { isActive || canBegin() }
+    @objc private func tapped() { begin() }
+
+    func textFieldShouldBeginEditing(_ textField: UITextField) -> Bool {
+        if isActive { return true }
+        guard canBegin() else { return false }
+        onWillBegin?()
+        return true
+    }
 
     func textFieldDidBeginEditing(_ textField: UITextField) { opened() }
 
@@ -173,6 +188,7 @@ final class HomeSearchField: UIView, UITextFieldDelegate {
     private func opened() {
         guard !isActive else { return }
         isActive = true
+        tap.isEnabled = false
         cancel.isHidden = form == .phone
         onBegin?()
     }
@@ -187,6 +203,7 @@ final class HomeSearchField: UIView, UITextFieldDelegate {
     func end(animated: Bool = true) {
         guard isActive else { return }
         isActive = false
+        tap.isEnabled = true
         field.text = ""
         label.isHidden = form != .phone
         cancel.isHidden = true
@@ -198,6 +215,11 @@ final class HomeSearchField: UIView, UITextFieldDelegate {
         guard isActive else { return false }
         end()
         return true
+    }
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        return hit != nil && !isActive && field.frame.contains(point) ? self : hit
     }
 
     /// Only its controls take touches; the rest are the list's.

@@ -287,7 +287,7 @@ final class HostedSidebarChromeTests: XCTestCase {
         // Read down, it goes with the rows, under the bar.
         home.homeList.setContentOffsetY(-home.homeList.contentInsets.top + 60)
         try await until("the field rode up") { self.frame(search.field, in: agentHome.view).minY < rest.field.minY - 30 }
-        XCTAssertLessThan(search.alpha, 1)
+        XCTAssertTrue(search.isDescendant(of: home.homeList.list), "the field is in the list")
         home.homeList.setContentOffsetY(-home.homeList.contentInsets.top)
         try await until("back at rest") { self.frame(search.field, in: agentHome.view) == rest.field }
 

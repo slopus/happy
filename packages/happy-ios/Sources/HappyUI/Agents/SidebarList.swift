@@ -238,7 +238,6 @@ final class SidebarList: UIView {
         super.init(frame: frame)
         list.accessibilityIdentifier = "home-list"
         list.onScroll = { [weak self] _ in self?.scrolled() }
-        list.onScrollInput = { [weak self] _ in self?.joinCommits() }
         list.onVisibleWindowChanged = { [weak self] in
             self?.mirror()
             self?.hideCarried()
@@ -265,6 +264,7 @@ final class SidebarList: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         resizeList()
+        placeHead()
         update()
     }
 
@@ -649,6 +649,7 @@ final class SidebarList: UIView {
     /// The edge follows the list, so the bar's shade and the indicator read
     /// its place.
     private func mirror() {
+        placeHead()
         let offset = contentOffsetY
         guard abs(edge.contentOffset.y - offset) > 0.01 else { return }
         edge.contentOffset.y = offset
@@ -657,12 +658,44 @@ final class SidebarList: UIView {
         onMove?()
     }
 
-    /// The finger's move and what follows it (the pill) reach the screen in
-    /// one frame: the list commits its new place on its own, before it says
-    /// it moved, unless the run loop's transaction is already open. A change
-    /// to any layer opens it.
-    private func joinCommits() { commitOpener.opacity = commitOpener.opacity == 1 ? 0 : 1 }
-    private let commitOpener = CALayer()
+    // MARK: Head
+
+    /// What stands over the rows and scrolls with them (home's search, its
+    /// announcement), in the room the top inset leaves. It is inside what
+    /// UltraList moves, as the rows are: a glide or a bounce is an animation
+    /// the render server plays on that layer, which nothing outside it that
+    /// is moved from the main thread can keep step with. As large as this
+    /// view, and in its coordinates while the list rests at its top.
+    private(set) lazy var head: UIView = {
+        let head = SidebarListHead()
+        list.scrollGestureHostView.addSubview(head)
+        self.placedHead = head
+        placeHead()
+        return head
+    }()
+    private weak var placedHead: UIView?
+
+    /// The head's place in the scrolled layer. It changes when the list
+    /// lays its window out from another origin, never as it scrolls.
+    private func placeHead() {
+        guard let head = placedHead, let top = contentTopInHost else { return }
+        let frame = CGRect(origin: CGPoint(x: -band.minX, y: top - contentInsets.top), size: bounds.size)
+        if head.frame != frame { head.frame = frame }
+    }
+
+    /// Where the content starts in the scrolled layer; nil while the list
+    /// is still taking other rows than those worked out last.
+    private var contentTopInHost: CGFloat? {
+        let host = list.scrollGestureHostView
+        guard let prepared, !list.loadedIndexRange.isEmpty else { return host.bounds.minY + contentInsets.top }
+        for index in list.loadedIndexRange {
+            guard list.items.indices.contains(index), let top = prepared.top(at: index),
+                  list.items[index].identity == prepared.row(at: index).map({ prepared.entries[$0].row.id }) ?? SidebarNoticeItem.id,
+                  let view = list.loadedItemView(at: index), let container = view.superview else { continue }
+            return host.convert(CGPoint(x: 0, y: view.center.y - view.bounds.height / 2), from: container).y - top
+        }
+        return nil
+    }
 
     /// While the list moves under a finger or glides, the indicator shows.
     private func flashIndicator(force: Bool) {
@@ -1360,6 +1393,15 @@ final class SidebarListEdge: UIScrollView {
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+}
+
+/// What stands over the list's rows (`SidebarList.head`): only its views
+/// take touches, the rest are the rows'.
+private final class SidebarListHead: UIView {
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        return hit === self ? nil : hit
+    }
 }
 
 /// One row of home's list: its slot's size and drawing, and the row it shows.

@@ -102,6 +102,7 @@ final class HomeAnnouncementSlot {
     init(in view: UIView, context: AppContext) {
         self.context = context
         view.addSubview(card)
+        card.onRoomChange = { [weak view] in view?.setNeedsLayout() }
         // Happy Cloud's mark in liquid metal, as its welcome shows it.
         let cloud = LiquidMetalView(mark: .cloud)
         cloud.fallbackColor = UIColor(Palette.text)
@@ -141,13 +142,14 @@ final class HomeAnnouncementSlot {
         card.superview?.bringSubviewToFront(card)
     }
 
-    /// Under the bar, or at the head of a list that scrolls under it
-    /// (`HomeSearchLayout.head`), faded as far as `opacity` says.
-    func place(in view: UIView, top: CGFloat? = nil, opacity: CGFloat = 1) {
-        if view.subviews.last !== card { view.bringSubviewToFront(card) }
+    /// Under the bar, or from `top` in `host`, `view`'s own size: a list's
+    /// head, which scrolls it.
+    func place(over view: UIView, in host: UIView? = nil, top: CGFloat? = nil) {
+        let host = host ?? view
+        if host.subviews.last !== card { host.addSubview(card) }
         var safeArea = view.safeAreaInsets
         if let top { safeArea.top = top }
-        card.place(in: view.bounds, safeArea: safeArea, opacity: opacity)
+        card.place(in: view.bounds, safeArea: safeArea)
     }
 }
 #endif

@@ -173,15 +173,4 @@ final class HomeSearchLayoutTests: XCTestCase {
         XCTAssertEqual(tight.glyph.minX, 14)
         XCTAssertEqual(tight.placeholder, CGRect(x: 40, y: 7, width: 114, height: 30))
     }
-
-    /// An announcement's card is under the pill and rides with the list.
-    func testTheListsHeadGoesWithIt() {
-        XCTAssertEqual(layout(progress: 0).head, 168)
-        XCTAssertEqual(layout(progress: 0).headAlpha(room: 100), 1)
-        XCTAssertEqual(layout(scrolled: 102, progress: 0).head, 66)
-        XCTAssertEqual(layout(scrolled: 102, progress: 0).headAlpha(room: 100), 0.5)
-        XCTAssertEqual(layout(scrolled: 300, progress: 0).headAlpha(room: 100), 0)
-        XCTAssertEqual(layout(progress: 1).head, 110)
-        XCTAssertEqual(layout(progress: 1).headAlpha(room: 100), 0)
-    }
 }

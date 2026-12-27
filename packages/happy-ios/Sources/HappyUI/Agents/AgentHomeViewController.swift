@@ -148,6 +148,9 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     /// there, and cleared as it starts back.
     private var searchIsUp = false
     private var headerWaits = false
+    /// Counts search's openings and closings: one turned round says it is
+    /// done late, and is not heard.
+    private var searchMoves = 0
     /// What the title says of the link (`Session.watchHeader`). Not
     /// private, so a test can flip it.
     var headerState: Strings.HeaderStatus.State = .online {
@@ -185,17 +188,23 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         v2.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(v2.view)
         v2.didMove(toParent: self)
-        view.addSubview(search)
+        v2.homeList.head.addSubview(search)
         view.addSubview(bottomBar)
         announcement = HomeAnnouncementSlot(in: view, context: context)
         navigationItem.largeTitleDisplayMode = .never
         HeaderBar.edge(v2.list, in: self)
         search.canBegin = { [weak self] in self?.canSearch == true }
+        search.onWillBegin = { [weak self] in self?.raiseSearch() }
         search.onBegin = { [weak self] in self?.searchBegan() }
         search.onChange = { [weak self] query in self?.searched(query) }
         search.onEnd = { [weak self] animated in self?.searchEnded(animated: animated) }
         v2.onSearchEnded = { [weak self] animated in self?.search.end(animated: animated) }
-        v2.onListScroll = { [weak self] in self?.placeSearch() }
+        // At rest it is in the list, and goes with it by itself.
+        v2.onListScroll = { [weak self] in
+            guard let self, !searchRides else { return }
+            placeSearch()
+        }
+        v2.onListShown = { [weak self] in self?.placeSearch() }
         v2.onArrangement = { [weak self] in self?.arrangementChanged() }
         switcher = AccountSwitcher(context: context, controller: self)
         headerWatch = Session.session(for: id, context: context)?.watchHeader { [weak self] in self?.headerState = $0 }
@@ -265,6 +274,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     /// The pill, the header and the list go up together, the results fade
     /// in and the foot's controls go, from wherever a close had them.
     private func searchBegan() {
+        raiseSearch()
         fadeRailCompose(in: false)
         // Home's list and its room are laid out first, so nothing of theirs
         // moves with it.
@@ -282,11 +292,44 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         view.setNeedsLayout()
     }
 
+    /// The field is in the list, and scrolls as its rows do.
+    private var searchRides: Bool { search.superview === v2.homeList.head }
+
+    /// Out of the list and over home, standing where it stood: open, it
+    /// stays while the list goes.
+    private func raiseSearch() {
+        guard searchRides else { return }
+        UIView.performWithoutAnimation {
+            view.insertSubview(search, belowSubview: bottomBar)
+            placeSearch()
+        }
+    }
+
+    /// Closed and still: back into the list.
+    private func landSearch() {
+        guard !search.isActive, !searchRides else { return }
+        UIView.performWithoutAnimation {
+            v2.homeList.head.addSubview(search)
+            placeSearch()
+        }
+    }
+
     /// Everything to where search, open or closed, has it.
     private func moveSearch(animated: Bool) {
         updateEdge()
-        guard !traitCollection.isSidebarColumn else { return placeSearch() }
+        searchMoves += 1
+        let move = searchMoves
         let open = search.isActive
+        guard !traitCollection.isSidebarColumn else {
+            placeSearch()
+            guard !open else { return }
+            // Over the list until that has faded back in under it.
+            guard animated else { return landSearch() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + HomeSearchMotion.fade) { [weak self] in
+                if let self, searchMoves == move { landSearch() }
+            }
+            return
+        }
         searchIsUp = open
         let travels = !UIAccessibility.isReduceMotionEnabled
         if !open { searchHeader.willReturn() }
@@ -312,8 +355,8 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
             ghost?.alpha = 0
         } completion: { [weak self] in
             ghost?.removeFromSuperview()
-            guard let self, open, search.isActive else { return }
-            searchHeader.didLeave()
+            guard let self, searchMoves == move else { return }
+            if open { searchHeader.didLeave() } else { landSearch() }
         }
         guard ghost != nil else { return }
         // From nothing, whatever it showed a moment ago: over the animation
@@ -725,21 +768,22 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         )
     }
 
-    /// The field where the list has taken it, or open: on a phone in the
-    /// header's row, the header and the list gone up with it; as the
+    /// The field in its place in the list, which takes it along; or, out of
+    /// it, where the list has taken it, or open: on a phone in the header's row, the header and the list gone up with it; as the
     /// sidebar's at its rest. Hidden where there is no list to search.
     private func placeSearch() {
         let list = v2.homeList
+        let scrolled = searchRides ? 0 : listScrolled
         search.isHidden = showsSignedOut || (list.isHidden && !search.isActive)
         guard !traitCollection.isSidebarColumn else {
             v2.listLift = 0
             search.apply(SidebarSearchLayout(
-                width: view.bounds.width, chromeTop: v2.contentInsets.chromeTop, scrolled: listScrolled,
+                width: view.bounds.width, chromeTop: v2.contentInsets.chromeTop, scrolled: scrolled,
                 pinned: search.isActive, cancelWidth: search.cancelWidth
             ), in: view.bounds)
             return
         }
-        let layout = searchLayout(chromeTop: v2.contentInsets.chromeTop, scrolled: listScrolled)
+        let layout = searchLayout(chromeTop: v2.contentInsets.chromeTop, scrolled: scrolled)
         // Less motion: the header and the list only fade.
         let lift = UIAccessibility.isReduceMotionEnabled ? 0 : layout.lift
         search.apply(layout, in: view.bounds)
@@ -752,11 +796,13 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     /// How far home's list is read down from its rest.
     private var listScrolled: CGFloat { v2.homeList.contentOffsetY + v2.homeList.contentInsets.top }
 
-    /// The announcement's card, under the pill at the list's head.
+    /// The announcement's card, under the pill in the list, which it
+    /// scrolls and fades with; with no list, where that would start.
     private func placeAnnouncement() {
         guard let announcement else { return }
-        let layout = searchLayout(chromeTop: v2.contentInsets.chromeTop, scrolled: listScrolled)
-        announcement.place(in: view, top: layout.head, opacity: layout.headAlpha(room: announcement.card.room))
+        let list = v2.homeList
+        let layout = searchLayout(chromeTop: v2.contentInsets.chromeTop, scrolled: 0)
+        announcement.place(over: view, in: list.isHidden ? view : list.head, top: layout.listTop)
     }
 
     /// The bar's compose: new work, over home.

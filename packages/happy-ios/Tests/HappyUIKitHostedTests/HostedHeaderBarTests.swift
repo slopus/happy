@@ -224,6 +224,53 @@ final class HostedHeaderBarTests: XCTestCase {
         }
     }
 
+    /// The pill is in what the list scrolls, as the rows are: while the
+    /// list glides, played by the render server, it is as far from them on
+    /// screen as at rest in every frame. Open, it is out over home; closed,
+    /// it is in the list again, where that was left.
+    func testSearchGlidesWithTheRows() async throws {
+        let (window, _, home, sidebar) = try await agentHome(style: .light)
+        defer { window.isHidden = true }
+        let scrolled = sidebar.list.scrollGestureHostView, search = home.search
+        XCTAssertTrue(search.isDescendant(of: scrolled))
+        func top(_ view: UIView) -> CGFloat? {
+            guard view.window != nil, let layer = view.layer.presentation(), let screen = window.layer.presentation() else { return nil }
+            return layer.convert(layer.bounds, to: screen).minY
+        }
+        let row = try XCTUnwrap(sidebar.view(for: "space:happy"))
+        let rest = try XCTUnwrap(top(search.field)), gap = try XCTUnwrap(top(row)) - rest
+        var seen: [(pill: CGFloat, gap: CGFloat)] = []
+        let watch = TickRecorder { _ in
+            guard let row = sidebar.view(for: "space:happy"), let pill = top(search.field), let first = top(row) else { return }
+            seen.append((pill, first - pill))
+        }
+        let start = -sidebar.contentInsets.top
+        for offset in [start + 90, start] {
+            sidebar.setContentOffsetY(offset, animated: true)
+            try await Task.sleep(for: .milliseconds(700))
+        }
+        watch.stop()
+        XCTAssertGreaterThan(seen.filter { $0.pill < rest - 2 && $0.pill > rest - 88 }.count, 4, "no glide was seen")
+        for one in seen { XCTAssertEqual(one.gap, gap, accuracy: 0.5, "at \(one.pill) the pill left the rows") }
+        XCTAssertEqual(try XCTUnwrap(top(search.field)), rest, accuracy: 0.5)
+
+        // Far down and back, the rows at the top having been let go of.
+        sidebar.setContentOffsetY(start + 1200)
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertLessThan(try XCTUnwrap(top(search.field)), 0)
+        sidebar.setContentOffsetY(start + 20)
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(try XCTUnwrap(top(search.field)), rest - 20, accuracy: 0.5)
+
+        search.begin()
+        XCTAssertFalse(search.isDescendant(of: scrolled), "open, the list has it no more")
+        XCTAssertTrue(search.field.isFirstResponder)
+        try await Task.sleep(for: .seconds(1))
+        search.end()
+        try await until { search.isDescendant(of: scrolled) }
+        XCTAssertEqual(try XCTUnwrap(top(search.field)), rest - 20, accuracy: 0.5)
+    }
+
     /// Closed on its way open, and opened on its way closed: the pill and
     /// the header turn round from where they are, with no jump.
     func testSearchTurnsRoundHalfWay() async throws {

@@ -17,9 +17,11 @@ import CoreGraphics
 /// `progress` is how open search is. Every frame, offset and opacity runs
 /// straight from where it is closed to where it is open, so one spring
 /// drives them all, and turned round half way they go back from where they
-/// stand. Closed, the pill stands where the list has taken it: `scrolled`
-/// is how far the list is read down from its rest (negative under a pull),
-/// and the pill fades as it goes under the bar. It goes no further than
+/// stand. Closed, the pill is in the list, which scrolls it (`SidebarList.head`),
+/// and is laid out as at its rest. On its way open or shut it is over the
+/// list, and starts from and goes back to where the list has its place:
+/// `scrolled` is how far the list is read down from its rest (negative under
+/// a pull), and the pill fades as that goes under the bar. It goes no further than
 /// out of sight there, so a list read far down still opens and shuts from
 /// just under the bar.
 ///
@@ -67,10 +69,6 @@ public struct HomeSearchLayout: Equatable, Sendable {
     /// Where the list starts, whatever search does.
     public var listTop: CGFloat
     public var resultsTop: CGFloat
-    /// The list's top as it stands, scrolled and lifted: what rides at its
-    /// head over it (an announcement's card) starts here.
-    public var head: CGFloat
-    private var chromeTop: CGFloat
 
     /// - Parameters:
     ///   - column: where the list's cards are laid out, their side inset
@@ -99,8 +97,6 @@ public struct HomeSearchLayout: Equatable, Sendable {
         let y = between(closedY, headerTop)
         lift = (headerTop - closedY) * progress
         homeAlpha = 1 - progress
-        head = listTop - scrolled + lift
-        self.chromeTop = chromeTop
         alpha = between(restsInList ? min(1, max(0, (closedY + M.height - chromeTop) / M.height)) : 0, 1)
 
         let left = column.minX + M.side
@@ -135,12 +131,5 @@ public struct HomeSearchLayout: Equatable, Sendable {
         let inside = CGRect(x: 0, y: 0, width: pill, height: M.height)
         glyph = mirrored(glyphFrame, in: inside)
         placeholder = mirrored(labelFrame, in: inside)
-    }
-
-    /// A card `room` tall at the list's head: it fades under the bar as the
-    /// pill does, and with the list as search opens.
-    public func headAlpha(room: CGFloat) -> CGFloat {
-        guard room > 0 else { return homeAlpha }
-        return min(1, max(0, (head + room - chromeTop) / room)) * homeAlpha
     }
 }
