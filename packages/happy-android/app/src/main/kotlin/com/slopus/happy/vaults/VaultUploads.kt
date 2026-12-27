@@ -9,12 +9,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -123,21 +123,20 @@ class VaultUploads(
      * and one that failed so goes again now its vault is back. True when one failed just now.
      */
     internal suspend fun access(readable: Set<String>): Boolean {
-        var failed = false
-        for (task in tasksFlow.value) {
-            if (task.vaultId in readable) {
-                if (!task.lost) continue
-                val source = synchronized(this) { denied -= task.id; sources[task.id] } ?: continue
-                set(task.id) { it.copy(status = Status.Waiting, problem = null, refused = false, lost = false) }
-                run(task.id, source)
-            } else if (!task.lost && (!task.refused || synchronized(this) { task.id in denied })) {
-                val job = synchronized(this) { choices.remove(task.id); jobs.remove(task.id) }
-                job?.cancelAndJoin()
-                set(task.id) { it.copy(status = Status.Failed, problem = Problem.Forbidden, refused = true, lost = true, taken = null) }
-                failed = failed || tasksFlow.value.any { it.id == task.id }
-            }
+        val (allowed, barred) = tasksFlow.value.partition { it.vaultId in readable }
+        for (task in allowed) {
+            if (!task.lost) continue
+            val source = synchronized(this) { denied -= task.id; sources[task.id] } ?: continue
+            set(task.id) { it.copy(status = Status.Waiting, problem = null, refused = false, lost = false) }
+            run(task.id, source)
         }
-        return failed
+        val losing = barred.filter { !it.lost && (!it.refused || synchronized(this) { it.id in denied }) }.map { it.id }.toSet()
+        // All at once, so one that stops doesn't give its turn to the next.
+        val stopping = synchronized(this) { losing.onEach(choices::remove).mapNotNull(jobs::remove) }
+        stopping.forEach { it.cancel() }
+        stopping.joinAll()
+        losing.forEach { id -> set(id) { it.copy(status = Status.Failed, problem = Problem.Forbidden, refused = true, lost = true, taken = null) } }
+        return tasksFlow.value.any { it.id in losing }
     }
 
     private fun start(task: Task, source: VaultUploadSource): String {
