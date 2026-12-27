@@ -557,6 +557,7 @@ extension RussianText {
     public var onboarding_restoreTitle: String { "Восстановление аккаунта" }
     public var onboarding_restoreUseKey: String { "Использовать секретный ключ" }
     public var onboarding_scanButton: String { "Сканировать QR-код" }
+    public var onboarding_scanHint: String { "В Happy Desktop выберите «Привязка телефона» или выполните npx happy в терминале." }
     public var onboarding_scanStep: String { "Отсканируйте QR-код" }
     public var onboarding_secretKeyBody: String { "Вставьте секретный ключ. Он есть в Happy › Настройки › Аккаунт на другом устройстве." }
     public var onboarding_secretKeyTitle: String { "Секретный ключ" }

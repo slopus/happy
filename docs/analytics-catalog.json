@@ -1,5 +1,5 @@
 {
-  "version": 15,
+  "version": 16,
   "about": "Happy product analytics catalog shared by Happy Desktop, happy-ios and happy-android. Every event and property a client may send. Values are closed enums, counts, booleans, versions, the model rule, app_crashed's code identifiers (class_name, frame_list, signal), or the identity values the identity section defines (happy_identity, connection_hash); nothing else may leave a client. Clients send only the events listed for them. Optional properties may be omitted; nullable properties may be null.",
   "types": {
     "count": "integer 0..1000000",
@@ -1962,6 +1962,14 @@
           "enum": "onboarding_surface",
           "optional": true,
           "note": "getting-in steps only"
+        },
+        "welcome_variant": {
+          "enum": [
+            "classic",
+            "qr_first"
+          ],
+          "optional": true,
+          "note": "Mobile only, on the root welcome screen shown on first launch or Add. Omit on setup opened from the menu, other steps and direct link destinations."
         },
         "interview_avatar": {
           "enum": [
