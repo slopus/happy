@@ -2,6 +2,8 @@ package com.slopus.happy.ui.start
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -9,6 +11,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.AppGraph
@@ -23,6 +27,7 @@ import com.slopus.happy.testing.FakeHappyServer
 import com.slopus.happy.testing.SoftwareKeys
 import com.slopus.happy.ui.HappyApp
 import com.slopus.happy.ui.PHONE
+import com.slopus.happy.ui.bounds
 import com.slopus.happy.ui.connect.DeepLinks
 import com.slopus.happy.ui.connect.TerminalScreenTags
 import com.slopus.happy.ui.connect.parseDeepLink
@@ -97,9 +102,40 @@ class AuthWelcomeTest {
 
     private fun waitFor(tag: String) = rule.waitUntilAtLeastOneExists(hasTestTag(tag), 15_000)
 
+    private fun swipeThroughStandardGallery(variant: WelcomeVariant) {
+        launch(variant)
+        waitFor(CloudTags.EMAIL_SIGN_IN)
+        val controls = listOf(CloudTags.GOOGLE, CloudTags.PRIMARY, CloudTags.SECONDARY, CloudTags.EMAIL_SIGN_IN) +
+            if (variant == WelcomeVariant.AuthFirst) listOf(CloudTags.SKIP_ACCOUNT) else emptyList()
+        val bounds = controls.associateWith { rule.node(it).assertIsDisplayed().bounds }
+        val dots = rule.node(StartGalleryTags.DOTS).bounds
+        rule.node(StartGalleryTags.dot(4)).assertDoesNotExist()
+        assertEquals(4, StartSlides.size)
+        StartSlides.forEachIndexed { page, slide ->
+            if (page > 0) rule.node(StartGalleryTags.PAGER).performTouchInput { swipeLeft() }
+            rule.node(StartGalleryTags.dot(page)).assertIsSelected()
+            rule.node(StartGalleryTags.art(page)).assertIsDisplayed()
+            rule.node(StartGalleryTags.title(page)).assertTextEquals(graph.string(slide.title))
+            rule.node(StartGalleryTags.body(page)).assertTextEquals(graph.string(slide.body))
+            assertEquals(dots, rule.node(StartGalleryTags.DOTS).bounds)
+            bounds.forEach { (tag, at) -> assertEquals(at, rule.node(tag).assertIsDisplayed().bounds) }
+        }
+        rule.mainClock.autoAdvance = false
+        rule.mainClock.advanceTimeBy(StartGallerySpec.ADVANCE_MILLIS + 1_000)
+        rule.node(StartGalleryTags.dot(0)).assertIsSelected()
+        rule.mainClock.autoAdvance = true
+    }
+
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun compactWelcomeKeepsVisibleSkipUnderTheStandardSlides() = swipeThroughStandardGallery(WelcomeVariant.AuthFirst)
+
+    @Test fun menuWelcomeKeepsTheStandardSlides() = swipeThroughStandardGallery(WelcomeVariant.AuthMenu)
+
+    @Test fun requiredWelcomeKeepsTheStandardSlides() = swipeThroughStandardGallery(WelcomeVariant.AuthRequired)
+
     private fun signIn() {
         waitFor(CloudTags.EMAIL_SIGN_IN)
-        rule.onNodeWithText("Welcome to Happy").assertIsDisplayed()
+        rule.node(StartGalleryTags.GALLERY).assertIsDisplayed()
         rule.node(CloudTags.SLIDES).assertDoesNotExist()
         rule.onNodeWithText("Happy Cloud", substring = true).assertDoesNotExist()
         rule.node(CloudTags.EMAIL_SIGN_IN).performClick()
