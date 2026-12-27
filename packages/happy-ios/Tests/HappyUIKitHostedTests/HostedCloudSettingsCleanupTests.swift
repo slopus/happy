@@ -11,8 +11,11 @@ private struct CleanupTransport: AgentTransport {
         if path == "/v0/permissions" {
             return HTTP1Response(status: 200, body: Data(#"{"granted":[],"permissions":[{"id":"policy.edit"}]}"#.utf8))
         }
-        if path == "/v0/surfaces" {
-            return HTTP1Response(status: 200, body: Data(#"{"surfaces":[{"id":"policy","type":"vault","name":"Instructions","access":"write","policyVault":true}]}"#.utf8))
+        if path == "/v0/health" {
+            return HTTP1Response(status: 200, body: Data(#"{"ready":true,"capabilities":{"vaultsApi":true}}"#.utf8))
+        }
+        if path == "/v0/vaults" {
+            return HTTP1Response(status: 200, body: Data(#"{"vaults":[{"id":"policy","name":"Instructions","access":"write","policyVault":true}]}"#.utf8))
         }
         return HTTP1Response(status: 404)
     }
