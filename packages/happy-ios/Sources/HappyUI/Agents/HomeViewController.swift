@@ -1139,34 +1139,36 @@ final class HomeViewController: UIViewController {
         return items.isEmpty ? nil : items
     }
 
-    /// A folder's menu: Edit (its name and picture, where the server keeps
-    /// folders' pictures, else its name alone), copy its link, share it with people
-    /// where the server shares folders, pin or unpin it (only ever among a
-    /// list's rows, never as an icon), ungroup it for everyone, or take it
-    /// out of this space.
+    /// A folder's menu, in every row's order: where it stands (pin or unpin
+    /// it, only ever among a list's rows, never as an icon; ungroup it for
+    /// everyone; take it out of this space), then sharing it with people
+    /// where the server shares folders and copying its link, then Edit (its
+    /// name and picture where the server keeps folders' pictures, else its
+    /// name alone).
     private func folderMenu(_ row: Row, folderId: String, store: SidebarArrangementStore) -> [[MenuItem]] {
         typealias S = Strings.SidebarArrangement
         let item = SidebarArrangement.folderItem(folderId)
-        var place = iconMenu(row).first
-            ?? [MenuItem(title: S.renameFolder, icon: "pencil-outline") { [weak self] in self?.renameFolder(folderId, name: row.label) }]
-        if let session, let link = CopyLinkItem.link(.reference(.init(kind: .folder, id: folderId)), in: session) {
-            place.append(MenuItem(title: Strings.InstanceLinks.copyLink, icon: "link-outline") { CopyLinkItem.copy(link) })
-        }
+        let place = [
+            row.arranged?.widgetId != nil
+                ? MenuItem(title: S.unpin, icon: "pin-off") { Task { await store.itemUnpin(item) } }
+                : MenuItem(title: S.pin, icon: "pin") { Task { await store.itemPin(item, kind: .list) } },
+            MenuItem(title: S.ungroup, icon: "albums-outline") { Task { await store.folderDelete(folderId) } },
+            MenuItem(title: S.remove, icon: "close-circle-outline", destructive: true) { Task { await store.itemRemove(item) } },
+        ]
+        var share: [MenuItem] = []
         // Anyone who has it standing may let people in: it stands on top of their recents, new.
         if let session, session.home.serves(Shares.capability), agentHome.serves(SidebarArrangementStore.folderSharesCapability) {
-            place.append(MenuItem(title: S.shareFolder, icon: "person-add-outline") { [weak self, weak session] in
+            share.append(MenuItem(title: S.shareFolder, icon: "person-add-outline") { [weak self, weak session] in
                 guard let self, let session, let host = parent ?? navigationController?.topViewController else { return }
                 ShareActions.present(.folder(folderId), title: row.label, session: session, from: host)
             })
         }
-        if row.arranged?.widgetId != nil {
-            place.append(MenuItem(title: S.unpin, icon: "pin-off") { Task { await store.itemUnpin(item) } })
-        } else {
-            place.append(MenuItem(title: S.pin, icon: "pin") { Task { await store.itemPin(item, kind: .list) } })
+        if let session, let link = CopyLinkItem.link(.reference(.init(kind: .folder, id: folderId)), in: session) {
+            share.append(MenuItem(title: Strings.InstanceLinks.copyLink, icon: "link-outline") { CopyLinkItem.copy(link) })
         }
-        place.append(MenuItem(title: S.ungroup, icon: "albums-outline") { Task { await store.folderDelete(folderId) } })
-        place.append(MenuItem(title: S.remove, icon: "close-circle-outline", destructive: true) { Task { await store.itemRemove(item) } })
-        return [place]
+        let edit = iconMenu(row).first
+            ?? [MenuItem(title: S.renameFolder, icon: "pencil-outline") { [weak self] in self?.renameFolder(folderId, name: row.label) }]
+        return [place, share, edit].filter { !$0.isEmpty }
     }
 
     /// An item's folder choices, where the server keeps folders: out of the

@@ -181,6 +181,11 @@ public actor OfflineFile {
         }
     }
 
+    public nonisolated func dropPicture(_ path: String) {
+        let folder = pictureURL(path, thumbhash: nil).deletingLastPathComponent()
+        gate.write { try? FileManager.default.removeItem(at: folder) }
+    }
+
     /// `pictures/<path's digest>/<hash's digest>`: short, safe names, one
     /// folder per path.
     nonisolated func pictureURL(_ path: String, thumbhash: String?) -> URL {

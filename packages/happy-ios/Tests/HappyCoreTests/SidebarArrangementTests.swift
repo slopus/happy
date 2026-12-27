@@ -133,9 +133,9 @@ final class SidebarArrangementTests: XCTestCase {
         XCTAssertEqual(EntityIconTarget.sidebarFolder("x").path, path)
         for none in [nil, .null, "odd", .object(["kind": "hologram"])] as [JSONValue?] { XCTAssertNil(try folder(none).mark) }
         XCTAssertEqual(try folder(.object(["kind": "image", "thumbhash": "a+b", "source": "user"])).mark, .image(path: path + "?v=a%2Bb", thumbhash: "a+b"))
-        XCTAssertEqual(try folder(.object(["kind": "emoji", "emoji": "🚀"])).mark, .icon(path: path, face: EntityFace(emoji: "🚀")))
+        XCTAssertEqual(try folder(.object(["kind": "emoji", "emoji": "🚀"])).mark, .icon(path: EntityEmoji.path("🚀"), face: EntityFace(emoji: "🚀")))
         let icon = try folder(.object(["kind": "icon", "source": "catalog", "name": "rocket", "color": "#1a73e8", "darkColor": "#8ab4f8"]))
-        XCTAssertEqual(icon.mark, .icon(path: path + "?v=rocket%20%231a73e8", face: EntityFace(color: "#1a73e8", darkColor: "#8ab4f8")))
+        XCTAssertEqual(icon.mark, .icon(path: EntityIcon(name: "rocket", color: "#1a73e8").path, face: EntityFace(color: "#1a73e8", darkColor: "#8ab4f8")))
         XCTAssertEqual(icon.avatar?.pick, .icon(EntityIcon(name: "rocket", color: "#1a73e8")))
         XCTAssertNotEqual(try folder(.object(["kind": "art", "name": "ocean"])).mark, try folder(.object(["kind": "art", "name": "sunrise"])).mark)
         XCTAssertEqual(try folder(.object(["kind": "emoji", "emoji": "🚀"])).name, "Launch")

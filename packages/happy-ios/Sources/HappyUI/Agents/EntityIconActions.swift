@@ -7,7 +7,9 @@ import UIKit
 /// Edit name and icon… for a task, a Space, a channel, a bot or a folder: one item
 /// in its menu, opening one picker for its name, a picture of its own and,
 /// where the server has icons for it, its icons and colours; Remove is in
-/// the picker. Nothing is drawn changed before the server answers: a
+/// the picker. A folder's change shows at once and goes out behind the
+/// sidebar's others, whatever the server says or knows of it yet
+/// (`SidebarArrangementStore`). The rest is not drawn changed before the server answers: a
 /// channel's answer goes to the messaging list at once, a task's comes
 /// back as `task.updated`, a bot's as its bot changed, and a Space's screen
 /// reads its list again (`changed`). A refusal is said in an alert naming
@@ -241,7 +243,7 @@ final class EntityIconActions {
     /// A sidebar folder's Edit: its name, renamed as the sidebar's other
     /// changes are, and its picture, for anyone who has it; nil where the
     /// server keeps no folder's picture. One the server has not named yet
-    /// is renamed only.
+    /// takes both, sent once it has.
     static func folderSubject(_ row: Row, session: Session) -> Subject? {
         guard session.home.serves(SidebarArrangementStore.folderAvatarsCapability),
               let id = row.targetId, let folder = session.home.arrangement?.folders.first(where: { $0.id == id }) else { return nil }
@@ -249,7 +251,6 @@ final class EntityIconActions {
         return everywhere(Subject(target: .sidebarFolder(id), name: folder.name, renamable: true, mark: row.mark, markTint: MarkTint.of(row),
                                   pick: folder.avatar?.pick, removable: folder.avatar?.isOwn == true,
                                   customColor: folder.avatar?.isCustomIcon == true ? folder.avatar?.iconColor : nil,
-                                  editable: !SidebarArrangementStore.isLocal(id),
                                   rename: { name in await store.folderRename(id, name: name) }), session: session)
     }
 
@@ -377,6 +378,20 @@ final class EntityIconActions {
                 return false
             }
         }
+        if case .sidebarFolder(let id) = subject.target {
+            // Shown at once; a refusal puts it back and is said over home.
+            let store = session.engine.arrangement
+            if let pick {
+                let dark: String? = if case .icon(let icon) = pick { catalog?.darkColor(icon.color) } else { nil }
+                await store.folderPick(id, pick, darkColor: dark)
+            } else if let retint {
+                await store.folderRetint(id, color: retint, darkColor: catalog?.darkColor(retint))
+            } else {
+                await store.folderPhoto(id, jpeg: jpeg)
+            }
+            changed?(subject.target)
+            return true
+        }
         do {
             let answer = if let pick { try await session.client.setEntityPick(subject.target, pick) }
                          else if let retint { try await session.client.retintEntityIcon(subject.target, color: retint) }
@@ -387,8 +402,6 @@ final class EntityIconActions {
             }
             // A project's list is read again, before its `projects.changed`.
             if case .project = subject.target { await session.engine.refreshServerProjects() }
-            // A folder's answer is the sidebar, drawn at once, before its `sidebar.updated`.
-            if case .sidebarFolder = subject.target { await session.engine.arrangement.answered(answer) }
             // An artifact's answer goes to the list at once, before its event.
             if case .artifact = subject.target, let value = answer["artifact"], let artifact = ArtifactSummary(json: value) {
                 await session.engine.artifacts.add(artifact)

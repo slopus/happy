@@ -138,7 +138,7 @@ final class SidebarArrangementRowsTests: XCTestCase {
         for collapsed in [Set<String>(), ["f"]] {
             let made = SidebarArrangementRows.make(drawn, space: folderSpace, folders: [own], collapsed: collapsed)
             let marked = SidebarArrangementRows.marking(made, shared: ["folder:f": .init(byUserId: "anna", at: 1, new: true)])
-            XCTAssertEqual(marked.first { $0.id == "folder:f" }?.mark, .icon(path: "/v0/sidebar/folders/f/avatar", face: EntityFace(emoji: "🚀")))
+            XCTAssertEqual(marked.first { $0.id == "folder:f" }?.mark, .icon(path: EntityEmoji.path("🚀"), face: EntityFace(emoji: "🚀")))
             XCTAssertEqual(marked.first { $0.id == "folder:f" }?.isNew, true)
         }
 

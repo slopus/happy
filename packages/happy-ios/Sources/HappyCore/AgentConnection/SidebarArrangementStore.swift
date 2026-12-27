@@ -17,7 +17,12 @@ extension AgentClient: SidebarArrangementRoutes {
     }
 
     public func changeSidebarArrangement(_ request: SidebarArrangement.Request) async throws -> JSONValue {
-        try await decode(JSONValue.self, request.method, request.path, json: request.body)
+        guard let jpeg = request.jpeg else {
+            return try await decode(JSONValue.self, request.method, request.path, json: request.body == .null ? nil : request.body)
+        }
+        let response = try await send(request.method, request.path, raw: jpeg, headers: ["Content-Type": "image/jpeg"], category: .file)
+        guard let answer = try? JSONValue.decode(response.body) else { throw AgentClientError.invalidResponse }
+        return answer
     }
 }
 
@@ -103,6 +108,8 @@ public actor SidebarArrangementStore {
 
     private let routes: any SidebarArrangementRoutes
     private let keep: (any MessagingKeep)?
+    /// Where a folder's new photo is drawn from until the server has it.
+    private let pictures: (any PictureKeep)?
     private let makeID: @Sendable () -> String
     private let sleep: Sleep
     private var confirmed: SidebarArrangement?
@@ -129,10 +136,11 @@ public actor SidebarArrangementStore {
     /// The real wait, stored once (`AsyncDefaultArgumentTests`).
     public static let taskSleep: Sleep = { try await Task.sleep(for: $0) }
 
-    public init(routes: any SidebarArrangementRoutes, keep: (any MessagingKeep)?, makeID: @escaping @Sendable () -> String = ClientID.make,
+    public init(routes: any SidebarArrangementRoutes, keep: (any MessagingKeep)?, pictures: (any PictureKeep)? = nil, makeID: @escaping @Sendable () -> String = ClientID.make,
                 sleep: @escaping Sleep = SidebarArrangementStore.taskSleep) {
         self.routes = routes
         self.keep = keep
+        self.pictures = pictures
         self.makeID = makeID
         self.sleep = sleep
     }
@@ -286,6 +294,7 @@ public actor SidebarArrangementStore {
                 queue.removeFirst()
                 save()
                 publish()
+                forget(head)
                 continue
             }
             let request = head.op.request(mutationId: head.mutationId)
@@ -300,6 +309,7 @@ public actor SidebarArrangementStore {
                 say(Self.message(error))
                 save()
                 publish()
+                forget(head)
                 load()
             } catch {
                 // Not heard: the same change, under the same mutation ID, a little later.
@@ -315,7 +325,13 @@ public actor SidebarArrangementStore {
 
     private func settle(_ head: Queued, answer: JSONValue) {
         guard queue.first == head else { return }
-        if let read = SidebarArrangement.read(answer) { adopt(read) }
+        if let read = SidebarArrangement.read(answer) {
+            // The photo just sent is the one the folder now wears: drawn from here, not read back.
+            if case .folderFace(_, let id, .photo(let jpeg, _)) = head.op, case .image(let path, let thumbhash)? = read.folder(id)?.mark {
+                pictures?.keepPicture(jpeg, path: path, thumbhash: thumbhash)
+            }
+            adopt(read)
+        }
         // A creation answers with what the server named it; later changes follow it.
         switch head.op {
         case .spaceCreate(let local, _):
@@ -337,6 +353,12 @@ public actor SidebarArrangementStore {
         queue = queue.map { Queued(op: $0.op.renamed(idOf), mutationId: $0.mutationId) }
         save()
         publish()
+        forget(head)
+    }
+
+    /// A settled change's photo is kept under its own path no longer.
+    private func forget(_ settled: Queued) {
+        if case .folderFace(_, _, .photo(_, let path)) = settled.op { pictures?.dropPicture(path) }
     }
 
     private func idOf(_ id: String) -> String { named[id] ?? id }
@@ -416,6 +438,8 @@ public actor SidebarArrangementStore {
     @discardableResult
     private func enqueue(_ op: SidebarArrangement.Op) -> Bool {
         guard confirmed != nil else { return false }
+        // Asked from a menu or a sheet opened before the server named the thing.
+        let op = op.renamed(idOf)
         let shown = shown
         guard shown.applying(op) != shown else { return false }
         queue.append(Queued(op: op, mutationId: makeID()))
@@ -563,15 +587,6 @@ public actor SidebarArrangementStore {
 
     // MARK: Folders
 
-    /// A folder's picture was set or taken away (`PUT`/`DELETE
-    /// …/folders/:id/avatar`): the whole sidebar it answered, drawn at once,
-    /// before its `sidebar.updated`.
-    public func answered(_ answer: JSONValue) {
-        guard running, let read = SidebarArrangement.read(answer) else { return }
-        adopt(read)
-        publish()
-    }
-
     /// A folder holding `items`, in that order, where the first one stands
     /// in the shown space; nil for one that can't be made. The ID it is
     /// shown under until the server names it.
@@ -586,6 +601,29 @@ public actor SidebarArrangementStore {
     public func folderRename(_ folderId: String, name: String) {
         guard let name = Self.cleaned(name) else { return }
         enqueue(.folderRename(spaceId: shownSpace.id, folderId: folderId, name: name))
+    }
+
+    /// Gives a folder an icon, art or an emoji (an icon's `darkColor` as the
+    /// catalog has it), for everyone who has it.
+    public func folderPick(_ folderId: String, _ pick: EntityPick, darkColor: String? = nil) {
+        enqueue(.folderFace(spaceId: shownSpace.id, folderId: folderId, face: .pick(pick, darkColor: darkColor)))
+    }
+
+    /// Draws the custom icon a folder wears in another colour.
+    public func folderRetint(_ folderId: String, color: String, darkColor: String? = nil) {
+        enqueue(.folderFace(spaceId: shownSpace.id, folderId: folderId, face: .retint(color: color, darkColor: darkColor)))
+    }
+
+    /// Gives a folder a photo, or takes its picture away for nil.
+    public func folderPhoto(_ folderId: String, jpeg: Data?) {
+        guard let jpeg else {
+            enqueue(.folderFace(spaceId: shownSpace.id, folderId: folderId, face: .none))
+            return
+        }
+        // Never a server's path: it is only ever read from this phone.
+        let path = "/local/folder-photo/" + makeID()
+        pictures?.keepPicture(jpeg, path: path, thumbhash: nil)
+        if !enqueue(.folderFace(spaceId: shownSpace.id, folderId: folderId, face: .photo(jpeg: jpeg, path: path))) { pictures?.dropPicture(path) }
     }
 
     /// Into a folder, or to `place` within it: out of its own place in the
@@ -606,6 +644,7 @@ public actor SidebarArrangementStore {
 
     /// Folds or unfolds a folder on this phone; nil turns it over.
     public func folderFold(_ folderId: String, collapsed fold: Bool? = nil) {
+        let folderId = idOf(folderId)
         let fold = fold ?? !collapsed.contains(folderId)
         guard fold != collapsed.contains(folderId) else { return }
         if fold { collapsed.insert(folderId) } else { collapsed.remove(folderId) }
@@ -616,6 +655,7 @@ public actor SidebarArrangementStore {
     /// A folder's link opened: shown unfolded, in the space it stands in
     /// (the shown one first), or joined on top of the shown space's recents.
     public func folderOpen(_ folderId: String) {
+        let folderId = idOf(folderId)
         let item = SidebarArrangement.folderItem(folderId)
         if !shownSpace.places(item), let space = state.spaces.first(where: { $0.places(item) }) {
             spaceActivate(space.id)

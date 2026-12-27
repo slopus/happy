@@ -444,7 +444,7 @@ public actor SyncEngine {
         lookups = FeedLookups(routes: client, keep: keep)
         messaging = MessagingLibrary(routes: client, keep: keep, attachmentDirectory: directory?.appendingPathComponent("messaging-uploads", isDirectory: true))
         calls = HappyCallsStore(routes: client, mediaOpen: HappyCallMediaFactory.open)
-        arrangement = SidebarArrangementStore(routes: client, keep: keep)
+        arrangement = SidebarArrangementStore(routes: client, keep: keep, pictures: offline)
         widgets = WidgetLibrary(routes: client)
         stickers = StickerLibrary(routes: client, keep: keep)
         forward.engine = self

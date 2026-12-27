@@ -13,6 +13,8 @@ import UIKit
 /// pictures, whose folders are only renamed.
 /// `-open folderedit -holdrow <folder>` opens its Edit; `-pick <name>` and
 /// `-tab icons|art|emoji` tap a tile in it, `-done` its Done.
+/// `-unsavedfolder`: `folderedit` opens on a folder just made here, called
+/// `-holdrow`'s name, which the server never gets round to answering.
 /// `-open hold -holdrow <row> -holdpick <item>` picks an item of the held
 /// row's menu, such as Add to folder.
 enum ClusterSidebarFolders {
@@ -61,6 +63,8 @@ enum ClusterSidebarFolders {
 
     /// `/v0/sidebar/folders/:id` and its picture; `sidebar` is what a change answers.
     static func answer(_ method: String, _ path: String, sent: JSONValue?, sidebar: () -> String) -> HTTP1Response? {
+        // Busy for good: the folder stays the phone's own.
+        if served, method == "POST", path == "/v0/sidebar/folders" { return HTTP1Response(status: 503, headers: [:], body: Data()) }
         let parts = (path.split(separator: "?", maxSplits: 1).first ?? "").split(separator: "/").map(String.init)
         guard served, parts.count >= 4, parts[..<3] == ["v0", "sidebar", "folders"], let at = folders.firstIndex(where: { $0.id == parts[3] }) else { return nil }
         switch (method, parts.count > 4 ? parts[4] : "") {
@@ -83,6 +87,10 @@ enum ClusterSidebarFolders {
     /// The Edit of the folder named `name`, as its menu opens it.
     @MainActor static func edit(_ name: String, session: Session, host: UIViewController, arguments: [String]) async {
         session.link.want(.online)
+        if arguments.contains("-unsavedfolder") {
+            await session.engine.arrangement.folderCreate(name: name)
+            for _ in 0..<40 where session.home.arranged?.contains(where: { $0.label == name }) != true { try? await Task.sleep(for: .milliseconds(50)) }
+        }
         guard let row = session.home.arranged?.first(where: { $0.label == name }), let subject = EntityIconActions.subject(row, session: session) else { return }
         let actions = EntityIconActions(session: session, controller: host)
         ClusterEntityIcons.keep(actions)

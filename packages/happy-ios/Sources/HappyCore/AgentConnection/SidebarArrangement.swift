@@ -90,6 +90,10 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
         /// Its own picture, icon, art or emoji, the shared entity avatar
         /// (`capabilities.sidebarFolderAvatars`); nil for none.
         public var avatar: AgentWire.Avatar?
+        /// How `avatar` is drawn until the server has it, where the server
+        /// can't be asked for it yet: a photo from this phone, an icon in a
+        /// new colour. Never the server's.
+        var pendingMark: Row.Mark?
 
         public init(id: String, name: String, items: [String] = [], createdBy: String = "", revision: Int = 0, shared: Bool = false,
                     avatar: AgentWire.Avatar? = nil) {
@@ -105,11 +109,16 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
         /// The item the folder stands as.
         public var item: String { SidebarArrangement.folderItem(id) }
 
-        /// Its own picture as its row draws it, nil for none. The path says
-        /// which one it is, so another one in its place is a new mark, read
-        /// anew: an icon or art has nothing else to tell it by.
+        /// Its own picture as its row draws it, nil for none. One of the
+        /// server's icons, art or an emoji is read where the picker reads
+        /// it, the same picture whether or not the server has the change
+        /// (or the folder) yet, so nothing is drawn anew when it answers.
+        /// The rest is the folder's own route, whose path says which one it
+        /// is, so another one in its place is a new mark, read anew.
         public var mark: Row.Mark? {
+            if let pendingMark { return pendingMark }
             guard let avatar else { return nil }
+            if let pick = avatar.pick, let face = avatar.face { return .icon(path: pick.path, face: face) }
             let which = [avatar.name, avatar.color, avatar.thumbhash].compactMap { $0 }.joined(separator: " ")
             return AgentWire.Avatar.icon(avatar, path: EntityIconTarget.sidebarFolder(id).path + (which.isEmpty ? "" : "?v=" + AgentClient.escape(which)))
         }
@@ -122,6 +131,18 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
             return Folder(id: id, name: name, items: items, createdBy: value["createdBy"]?.stringValue ?? "",
                           revision: Int(value["revision"]?.numberValue ?? 0), shared: value["shared"]?.boolValue ?? false, avatar: avatar)
         }
+    }
+
+    /// What a folder is given to wear (`PUT`/`DELETE …/folders/:id/avatar`).
+    public enum FolderFace: Equatable, Sendable, Codable {
+        /// One of the server's icons, art or an emoji; an icon's dark tone
+        /// as the server's catalog has it, drawn until it answers.
+        case pick(EntityPick, darkColor: String?)
+        /// The custom icon it wears, in another colour.
+        case retint(color: String, darkColor: String?)
+        /// A photo, and the path it is kept under on this phone (`PictureKeep`).
+        case photo(jpeg: Data, path: String)
+        case none
     }
 
     private static let folderPrefix = "folder:"
@@ -393,6 +414,8 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
         case folderCreate(spaceId: String, folderId: String, name: String?, items: [String])
         /// For everyone who has it.
         case folderRename(spaceId: String, folderId: String, name: String)
+        /// Its picture, for everyone who has it.
+        case folderFace(spaceId: String, folderId: String, face: FolderFace)
         /// Into the folder, or within it: `.stays` keeps one already in where
         /// it is and puts a new one last. It leaves its own place in the
         /// space, and any other folder.
@@ -427,7 +450,8 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
             case .spaceCreate(let id, _), .spaceRename(let id, _), .spaceMove(let id, _), .spaceRemove(let id),
                  .widgetCreate(let id, _, _), .widgetMove(let id, _, _), .widgetRemove(let id, _),
                  .itemMove(let id, _, _, _), .itemRemove(let id, _), .itemOpen(let id, _), .splitRemove(let id, _),
-                 .folderCreate(let id, _, _, _), .folderRename(let id, _, _), .folderItemMove(let id, _, _, _), .folderItemRemove(let id, _, _),
+                 .folderCreate(let id, _, _, _), .folderRename(let id, _, _), .folderFace(let id, _, _),
+                 .folderItemMove(let id, _, _, _), .folderItemRemove(let id, _, _),
                  .folderDelete(let id, _): id
             }
         }
@@ -460,6 +484,7 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
             case .splitRemove(let space, let split): .splitRemove(spaceId: idOf(space), splitId: split)
             case .folderCreate(let space, let folder, let name, let items): .folderCreate(spaceId: idOf(space), folderId: folder, name: name, items: items)
             case .folderRename(let space, let folder, let name): .folderRename(spaceId: idOf(space), folderId: idOf(folder), name: name)
+            case .folderFace(let space, let folder, let face): .folderFace(spaceId: idOf(space), folderId: idOf(folder), face: face)
             case .folderItemMove(let space, let folder, let item, let after): .folderItemMove(spaceId: idOf(space), folderId: idOf(folder), item: item, after: after)
             case .folderItemRemove(let space, let folder, let item): .folderItemRemove(spaceId: idOf(space), folderId: idOf(folder), item: item)
             case .folderDelete(let space, let folder): .folderDelete(spaceId: idOf(space), folderId: idOf(folder))
@@ -478,7 +503,7 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
             case .widgetMove(let space, let widget, let after): [space, widget] + (after.map { [$0] } ?? [])
             case .widgetRemove(let space, let widget): [space, widget]
             case .itemMove(let space, let item, let widget, _): [space] + (widget.map { [$0] } ?? []) + Self.names(item: item)
-            case .folderRename(let space, let folder, _), .folderItemMove(let space, let folder, _, _), .folderItemRemove(let space, let folder, _),
+            case .folderRename(let space, let folder, _), .folderFace(let space, let folder, _), .folderItemMove(let space, let folder, _, _), .folderItemRemove(let space, let folder, _),
                  .folderDelete(let space, let folder): [space, folder]
             }
         }
@@ -522,6 +547,15 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
                 return Request(method: "POST", path: "/v0/sidebar/folders", body: body(fields))
             case .folderRename(_, let id, let name):
                 return Request(method: "PATCH", path: folder(id), body: body(["name": .string(name)]))
+            case .folderFace(_, let id, let face):
+                // Set whole, so an attempt made twice changes nothing: no mutation ID.
+                let path = EntityIconTarget.sidebarFolder(id).path
+                switch face {
+                case .pick(let pick, _): return Request(method: "PUT", path: path, body: pick.body)
+                case .retint(let color, _): return Request(method: "PUT", path: path, body: .object(["kind": .string("icon"), "color": .string(color.lowercased())]))
+                case .photo(let jpeg, _): return Request(method: "PUT", path: path, body: .null, jpeg: jpeg)
+                case .none: return Request(method: "DELETE", path: path, body: .null)
+                }
             case .folderItemMove(let spaceId, let id, let item, let after):
                 var fields: [String: JSONValue] = ["spaceId": .string(spaceId), "item": .string(item)]
                 after.write(into: &fields)
@@ -538,7 +572,10 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
     public struct Request: Equatable, Sendable {
         public var method: String
         public var path: String
+        /// Null for none.
         public var body: JSONValue
+        /// A picture sent as the body, in place of `body`.
+        public var jpeg: Data? = nil
     }
 
     /// The person visited `key` (`task:<id>`, `nav:plugins`, `artifact:<id>` …),
@@ -698,6 +735,32 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
             guard let at = folders.firstIndex(where: { $0.id == id }), folders[at].name != name else { return self }
             var copy = self
             copy.folders[at].name = name
+            return copy
+        case .folderFace(_, let id, let face):
+            guard let at = folders.firstIndex(where: { $0.id == id }) else { return self }
+            var folder = folders[at]
+            switch face {
+            case .pick(let pick, let darkColor):
+                folder.avatar = switch pick {
+                case .icon(let icon): .init(kind: "icon", source: "catalog", name: icon.name, color: icon.color, darkColor: darkColor)
+                case .art(let name): .init(kind: "art", name: name)
+                case .emoji(let emoji): .init(kind: "emoji", emoji: emoji)
+                }
+                folder.pendingMark = nil
+            case .retint(let color, let darkColor):
+                guard folder.avatar?.isCustomIcon == true, case .icon(let path, _)? = folder.mark else { return self }
+                folder.avatar?.color = color.lowercased()
+                folder.avatar?.darkColor = darkColor
+                folder.pendingMark = .icon(path: path, face: EntityFace(color: color, darkColor: darkColor))
+            case .photo(_, let path):
+                folder.avatar = .init(kind: "image", source: "user")
+                folder.pendingMark = .image(path: path, thumbhash: nil)
+            case .none:
+                (folder.avatar, folder.pendingMark) = (nil, nil)
+            }
+            guard folder != folders[at] else { return self }
+            var copy = self
+            copy.folders[at] = folder
             return copy
         case .folderItemMove(let spaceId, let id, let item, let after):
             guard let at = folders.firstIndex(where: { $0.id == id }), Self.folds(item) else { return self }

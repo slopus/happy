@@ -268,30 +268,123 @@ final class SidebarArrangementStoreTests: XCTestCase {
         XCTAssertEqual(kept.collapsed, ["f9"])
     }
 
-    /// A folder's new picture shows from the change's own answer, from
-    /// `sidebar.updated` for everyone else, and never from an older answer.
-    func testAFoldersPictureArrivesWithTheAnswerAndLive() async {
-        func sidebar(_ revision: Int, _ emoji: String?) -> JSONValue {
-            guard case .object(var fields) = SidebarArrangementTests.sidebar(revision: revision) else { return .null }
-            fields["folders"] = .array([.object(["id": "x", "name": "Launch", "items": .array([]), "revision": .number(Double(revision)),
-                                                 "avatar": emoji.map { .object(["kind": "emoji", "emoji": .string($0)]) } ?? .null])])
-            return .object(fields)
-        }
-        let server = Server(layout: sidebar(3, nil))
+    /// The sidebar with one folder, `x` or as named, wearing `avatar`.
+    private static func pictured(_ revision: Int, _ avatar: JSONValue, id: String = "x") -> JSONValue {
+        guard case .object(var fields) = SidebarArrangementTests.sidebar(revision: revision), case .array(var entries) = fields["entries"] else { return .null }
+        entries.append(["spaceId": "home", "item": .string("folder:" + id), "widgetId": .null, "orderKey": "0"])
+        fields["entries"] = .array(entries)
+        fields["folders"] = .array([.object(["id": .string(id), "name": "Launch", "items": .array([]), "revision": .number(Double(revision)), "avatar": avatar])])
+        fields["folderId"] = .string(id)
+        return .object(fields)
+    }
+
+    final class Pictures: PictureKeep, @unchecked Sendable {
+        private let lock = NSLock()
+        private var held: [String: Data] = [:]
+        var paths: [String] { lock.withLock { held.keys.sorted() } }
+        func picture(_ path: String, thumbhash: String?) -> Data? { lock.withLock { held[path] } }
+        func keepPicture(_ data: Data, path: String, thumbhash: String?) { lock.withLock { held[path] = data } }
+        func dropPicture(_ path: String) { lock.withLock { held[path] = nil } }
+    }
+
+    /// Someone else's change arrives live, and an older read changes nothing.
+    func testAFoldersPictureArrivesLive() async {
+        let server = Server(layout: Self.pictured(3, .null))
         let store = store(server)
         await store.start()
         await eventually { await store.current.loaded }
-        var shown = await store.current.folders.first?.avatar
-        XCTAssertNil(shown)
-        await store.answered(sidebar(5, "🚀"))
-        shown = await store.current.folders.first?.avatar
-        XCTAssertEqual(shown?.emoji, "🚀")
-        await store.answered(sidebar(4, "🐢"))
-        shown = await store.current.folders.first?.avatar
-        XCTAssertEqual(shown?.emoji, "🚀", "an older answer changes nothing")
-        await server.set(layout: sidebar(6, "🎨"))
+        await server.set(layout: Self.pictured(6, ["kind": "emoji", "emoji": "🎨"]))
         await store.receive(.object(["type": "sidebar.updated", "payload": .object(["revision": 6])]))
         await eventually { await store.current.folders.first?.avatar?.emoji == "🎨" }
+        await store.finish()
+    }
+
+    /// A folder the server has not heard of takes a picture at once, offline
+    /// too: sent after its creation, to the folder the server named, and
+    /// drawn the same before and after. A sheet still open on the ID it was
+    /// made under changes the same folder.
+    func testANewFolderTakesAPictureBeforeTheServerHasIt() async {
+        let rocket = EntityPick.icon(EntityIcon(name: "rocket", color: "#1a73e8"))
+        let icon: JSONValue = ["kind": "icon", "source": "catalog", "name": "rocket", "color": "#1a73e8", "darkColor": "#8ab4f8"]
+        let server = Server(layout: sidebar) { request in
+            switch (request.method, request.path) {
+            case ("POST", "/v0/sidebar/folders"): Self.pictured(4, .null, id: "f9")
+            case ("PUT", _) where request.body["kind"] == "icon": Self.pictured(5, icon, id: "f9")
+            default: Self.pictured(6, ["kind": "emoji", "emoji": "🎨"], id: "f9")
+            }
+        }
+        let keep = Keep(), ids = IDs()
+        let first = store(server, keep: keep, ids: ids)
+        await first.start()
+        await eventually { await first.current.loaded }
+        let local = await first.folderCreate(name: "Launch") ?? ""
+        XCTAssertTrue(SidebarArrangementStore.isLocal(local))
+        await first.folderPick(local, rocket, darkColor: "#8ab4f8")
+        let before = await first.current.folders.first?.mark
+        XCTAssertEqual(before, .icon(path: rocket.path, face: EntityFace(color: "#1a73e8", darkColor: "#8ab4f8")))
+        let none = await server.sent
+        XCTAssertEqual(none, [])
+        // Kept over a launch, still unsent.
+        await first.finish()
+        let store = store(server, keep: keep, ids: ids)
+        await store.start()
+        await eventually { await store.current.folders.first?.avatar?.name == "rocket" }
+        await store.setOnline(true)
+        await eventually { await store.queued.isEmpty }
+        var sent = await server.sent
+        XCTAssertEqual(sent.map(\.path), ["/v0/sidebar/folders", "/v0/sidebar/folders/f9/avatar"])
+        XCTAssertEqual(sent.last?.body, rocket.body)
+        let after = await store.current.folders.first
+        XCTAssertEqual(after?.id, "f9")
+        XCTAssertEqual(after?.mark, before, "nothing is drawn anew")
+        await store.folderPick(local, .emoji("🎨"))
+        let emoji = await store.current.folders.first?.avatar?.emoji
+        XCTAssertEqual(emoji, "🎨")
+        await eventually { await store.queued.isEmpty }
+        sent = await server.sent
+        XCTAssertEqual(sent.last?.path, "/v0/sidebar/folders/f9/avatar")
+        await store.finish()
+    }
+
+    /// A photo shows from this phone until the server has it, then from what
+    /// was sent, under the path the server serves it at.
+    func testAFoldersPhotoShowsAtOnceAndIsNotReadBack() async throws {
+        let server = Server(layout: Self.pictured(3, .null)) { _ in Self.pictured(4, ["kind": "image", "thumbhash": "abc", "source": "user"]) }
+        await server.fail([URLError(.timedOut)])
+        let pictures = Pictures(), ids = IDs()
+        let store = SidebarArrangementStore(routes: server, keep: nil, pictures: pictures, makeID: { ids.make() }, sleep: { _ in await Task.yield() })
+        await store.start()
+        await eventually { await store.current.loaded }
+        let jpeg = Data([1, 2, 3])
+        await store.folderPhoto("x", jpeg: jpeg)
+        guard case .image(let path, nil)? = await store.current.folders.first?.mark else { return XCTFail("no photo") }
+        XCTAssertEqual(pictures.picture(path, thumbhash: nil), jpeg)
+        await store.setOnline(true)
+        await eventually { await store.queued.isEmpty }
+        let sent = await server.sent
+        XCTAssertEqual(sent.map(\.jpeg), [jpeg, jpeg], "tried again")
+        guard case .image(let served, "abc")? = await store.current.folders.first?.mark else { return XCTFail("not the server's") }
+        await eventually { pictures.paths == [served] }
+        XCTAssertEqual(pictures.picture(served, thumbhash: "abc"), jpeg)
+        await store.finish()
+    }
+
+    /// A picture the server refuses goes, the one before shows again, and why is said.
+    func testARefusedFolderPictureIsPutBack() async {
+        let server = Server(layout: Self.pictured(3, ["kind": "emoji", "emoji": "🎨"]))
+        await server.fail([AgentClientError.status(400, code: nil, message: "No.")])
+        let store = store(server)
+        await store.start()
+        await eventually { await store.current.loaded }
+        await store.folderPhoto("x", jpeg: nil)
+        let removed = await store.current.folders.first
+        XCTAssertNil(removed?.mark)
+        await store.setOnline(true)
+        await eventually { await store.queued.isEmpty }
+        let state = await store.current
+        XCTAssertEqual(state.folders.first?.avatar?.emoji, "🎨")
+        let sent = await server.sent
+        XCTAssertEqual(sent.map(\.method), ["DELETE"])
         await store.finish()
     }
 
