@@ -63,7 +63,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -199,7 +198,6 @@ class ContentLiveScreensTest {
         val id = runBlocking { ann.session.createContent(ContentKind.Document, ids()) }
         show(id, fresh = true)
         until("the title") { says("Untitled document") && shows(DocumentScreenTags.TEXT) }
-        assertFalse("a draft keeps no room for others' faces", shows(com.slopus.happy.ui.viewers.ViewersTags.SLOT))
         rule.node(ContentTags.TITLE).assertIsFocused()
         runBlocking {
             // Written on another of her devices, as far as this page knows.
@@ -212,7 +210,6 @@ class ContentLiveScreensTest {
         }
         until("its words share it") { ann.shown(id)?.draft == false && bob.shown(id) != null }
         until("shown as saved") { says("Saved") && !shows(ContentTags.PRIVACY) }
-        until("others' faces have their place") { shows(com.slopus.happy.ui.viewers.ViewersTags.SLOT) }
         assertEquals(null, ann.shown(id)!!.title)
         val at = rule.node(ContentTags.TITLE).bounds
         val words = rule.node(DocumentScreenTags.TEXT).bounds

@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
@@ -44,11 +45,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -82,7 +86,7 @@ import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
 import com.slopus.happy.ui.todos.TodoListContent
 import com.slopus.happy.ui.todos.rememberTodoActions
-import com.slopus.happy.ui.viewers.ViewersHold
+import com.slopus.happy.ui.viewers.ViewersRoom
 import com.slopus.happy.ui.viewers.ViewersSlot
 import com.slopus.happy.viewers.ViewerTarget
 import kotlinx.coroutines.CancellationException
@@ -108,6 +112,8 @@ internal class ContentPage(
     val takesFocus: Boolean,
     /** What is said under the title in place of the kind's own; null while the person writes. */
     val label: String?,
+    /** What the title and others' faces share of the bar. */
+    val room: ViewersRoom,
     /** The bar's picture and title, over what the kind says under them. */
     val heading: @Composable (subtitle: String?) -> Unit,
     /** The bar's end, but for who else is on the page. */
@@ -137,10 +143,12 @@ internal fun ContentScreen(session: AgentSession, content: ContentTask, fresh: B
     // Typed over once: coming back to the page doesn't take the title up again.
     var naming by rememberSaveable { mutableStateOf(fresh) }
     val takesFocus = remember { !naming && !sidebar.open }
+    val room = remember { ViewersRoom() }
     val page = ContentPage(
         session, content, content.kind.title(content.title), takesFocus,
         label = if (content.writes) null else stringResource(R.string.content_view_only),
-        heading = { subtitle -> ContentHeading(content, naming, subtitle, onNamed = { naming = false }, onPicture = edit, onTitle = { session.retitle(content, it) }) },
+        room = room,
+        heading = { subtitle -> ContentHeading(content, naming, subtitle, room, onNamed = { naming = false }, onPicture = edit, onTitle = { session.retitle(content, it) }) },
         actions = { ContentActions(session, content, edit, places, sidebar) },
         places = places,
     )
@@ -155,7 +163,7 @@ internal fun DocumentContent(page: ContentPage) = DocumentScreen(
     library = page.session.ownDocuments,
     viewing = ViewerTarget.agent(page.content.agentId),
     editable = page.content.writes,
-    alone = page.content.alone,
+    room = page.room,
     heading = page.heading,
     label = page.label,
     onGone = { page.session.contents?.refused(page.content.agentId) },
@@ -169,8 +177,7 @@ internal fun TodoListTaskContent(page: ContentPage) {
     val todos by remember(session, id) { session.todoLists.states(id) }.collectAsStateWithLifecycle(TodoListState())
     val actions = rememberTodoActions(session, id, page.places.open, session.todoLists) { todo -> TaskTodoRoute(page.places.connectionId, id, todo.id, todo.heading ?: todo.text) }
     PlaceScaffold(page.title, page.places.onBack, tag = ContentTags.SCREEN, heading = { page.heading(page.label) }, actions = {
-        // Nobody else can open a draft or a private one: its title has the room others' faces would.
-        if (page.content.alone) ViewersHold(session.viewers, ViewerTarget.agent(id)) else ViewersSlot(session, ViewerTarget.agent(id))
+        ViewersSlot(session, ViewerTarget.agent(id), room = page.room)
         page.actions()
     }, wallpaper = true) { TodoListContent(todos, actions, readOnly = !page.content.writes, rings = page.content.writes, underBar = true, takesFocus = page.takesFocus) }
 }
@@ -179,10 +186,12 @@ internal fun TodoListTaskContent(page: ContentPage) {
  * The bar's picture and title. Where the person writes, a tap on the picture
  * opens Edit name and icon… ([onPicture]) and the title is a field
  * ([TitleField]); a published private one has a lock before it, as its
- * conversation's has. [naming] a new one, the field has the keyboard.
+ * conversation's has. [naming] a new one, the field has the keyboard. The
+ * title has all the bar's [room], and as others' faces come only its end
+ * gives way, or, while it is edited, once it no longer is.
  */
 @Composable
-internal fun ContentHeading(content: ContentTask, naming: Boolean, subtitle: String?, onNamed: () -> Unit, onPicture: (() -> Unit)?, onTitle: (String) -> Unit) {
+internal fun ContentHeading(content: ContentTask, naming: Boolean, subtitle: String?, room: ViewersRoom, onNamed: () -> Unit, onPicture: (() -> Unit)?, onTitle: (String) -> Unit) {
     val colors = HappyTheme.colors
     val editWords = stringResource(R.string.entity_icon_edit)
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -194,8 +203,8 @@ internal fun ContentHeading(content: ContentTask, naming: Boolean, subtitle: Str
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ContentSpec.lockGap)) {
                 if (content.private && !content.draft) com.slopus.happy.ui.components.Icon(Ionicon.LockClosed, ContentSpec.lock, colors.text, Modifier.testTag(ContentTags.LOCK))
-                if (content.writes && content.taskId != null) TitleField(content, naming, onNamed, onTitle)
-                else ContentTitle(content, Modifier.testTag(ContentTags.TITLE))
+                if (content.writes && content.taskId != null) TitleField(content, naming, room, onNamed, onTitle)
+                else ContentTitle(content, room, Modifier.testTag(ContentTags.TITLE))
             }
             if (subtitle != null) {
                 Text(subtitle, style = happyTextStyle(fontSize = 12, lineHeight = 16), color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(ContentTags.LABEL))
@@ -206,14 +215,25 @@ internal fun ContentHeading(content: ContentTask, naming: Boolean, subtitle: Str
 
 /** The title as words, or in its place what one without a name is called: italic and secondary, as a new thread's is. */
 @Composable
-private fun ContentTitle(content: ContentTask, modifier: Modifier = Modifier) {
+private fun ContentTitle(content: ContentTask, room: ViewersRoom, modifier: Modifier = Modifier) {
     val unnamed = content.title == null
     val style = LocalTextStyle.current.placeholder(unnamed)
-    // What stands in for a name is made to fit beside a draft's buttons, never cut.
+    // What stands in for a name is made to fit beside a draft's buttons, never cut by them.
     Text(
         content.kind.title(content.title), modifier, placeholderColor(unnamed, HappyTheme.colors.text), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        autoSize = if (unnamed) TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = style.fontSize) else null,
+        autoSize = if (unnamed) remember(room, style.fontSize) { SizeWithoutFaces(room, TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = style.fontSize)) } else null,
     )
+}
+
+/** The size [size] picks for the room there is with nobody else there, so faces that come cut a title's end and never shrink it. */
+private class SizeWithoutFaces(private val room: ViewersRoom, private val size: TextAutoSize) : TextAutoSize {
+    override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit {
+        val whole = if (constraints.hasBoundedWidth) constraints.copy(maxWidth = constraints.maxWidth + room.width.roundToPx()) else constraints
+        return with(size) { getFontSize(whole, text) }
+    }
+
+    override fun equals(other: Any?) = other is SizeWithoutFaces && other.room === room && other.size == size
+    override fun hashCode() = 31 * room.hashCode() + size.hashCode()
 }
 
 /**
@@ -223,7 +243,7 @@ private fun ContentTitle(content: ContentTask, modifier: Modifier = Modifier) {
  * the field, which it leaves there; once the person has typed, theirs stays.
  */
 @Composable
-private fun TitleField(content: ContentTask, naming: Boolean, onNamed: () -> Unit, onTitle: (String) -> Unit) {
+private fun TitleField(content: ContentTask, naming: Boolean, room: ViewersRoom, onNamed: () -> Unit, onTitle: (String) -> Unit) {
     val colors = HappyTheme.colors
     val focus = LocalFocusManager.current
     val requester = remember { FocusRequester() }
@@ -255,7 +275,7 @@ private fun TitleField(content: ContentTask, naming: Boolean, onNamed: () -> Uni
         }
     }
     // The page closed, or the right to write went, while they typed.
-    DisposableEffect(Unit) { onDispose { commit() } }
+    DisposableEffect(room) { onDispose { commit(); room.held = false } }
     val label = stringResource(R.string.content_title)
     BasicTextField(
         value = field,
@@ -273,6 +293,7 @@ private fun TitleField(content: ContentTask, naming: Boolean, onNamed: () -> Uni
         modifier = Modifier.fillMaxWidth().focusRequester(requester)
             .onFocusChanged { state ->
                 focused = state.isFocused
+                room.held = state.isFocused
                 if (!state.isFocused) commit()
             }
             .semantics { contentDescription = label }
@@ -281,8 +302,8 @@ private fun TitleField(content: ContentTask, naming: Boolean, onNamed: () -> Uni
             Box(contentAlignment = Alignment.CenterStart) {
                 // At rest it reads as a title does, from its start and cut with an ellipsis; a field cuts through a letter.
                 val rests = !focused && field.text.isNotEmpty()
-                if (field.text.isEmpty()) ContentTitle(content.copy(title = null))
-                else if (rests) ContentTitle(content.copy(title = field.text), Modifier.clearAndSetSemantics {})
+                if (field.text.isEmpty()) ContentTitle(content.copy(title = null), room)
+                else if (rests) ContentTitle(content.copy(title = field.text), room, Modifier.clearAndSetSemantics {})
                 Box(if (rests) Modifier.alpha(0f) else Modifier) { words() }
             }
         },

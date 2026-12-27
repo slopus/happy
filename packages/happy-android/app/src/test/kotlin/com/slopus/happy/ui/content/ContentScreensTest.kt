@@ -51,6 +51,13 @@ import com.slopus.happy.ui.layout.WindowLayout
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import com.slopus.happy.conversation.AgentInfo
+import com.slopus.happy.conversation.Block
+import com.slopus.happy.conversation.ConversationRow
+import com.slopus.happy.conversation.ConversationRowBuilder
+import com.slopus.happy.conversation.Message
+import com.slopus.happy.conversation.Presentation
+import com.slopus.happy.ui.chat.MessageTags
+import com.slopus.happy.ui.conversation.AgentBubbleTags
 import com.slopus.happy.conversation.ConversationState
 import com.slopus.happy.ui.conversation.ConversationScreen
 import com.slopus.happy.ui.conversation.ConversationScreenActions
@@ -196,14 +203,17 @@ class ContentScreensTest {
 
     private fun open(id: String, message: String? = null, fresh: Boolean = false) = ConversationRoute("c", id, messageId = message, keyboard = fresh)
 
+    private var rows = emptyList<ConversationRow>()
+
     /** The conversation's own screen, which keeps the words in its composer itself. */
     @Composable
     private fun Chat(agentId: String, place: com.slopus.happy.ui.conversation.ConversationPlace) = Box(Modifier.testTag("chat $agentId")) {
         ConversationScreen(
-            ConversationState(created = true, loaded = true, agent = AgentInfo(agentId, "w1", null, "Trip", "idle", null, null, 1, 1, 0, 2)),
+            ConversationState(created = true, loaded = true, rows = rows, agent = AgentInfo(agentId, "w1", null, "Trip", "idle", null, null, 1, 1, 0, 2)),
             ConversationScreenActions(onBack = place.onBack),
             about = place.content?.let { contentAbout(it) },
             beside = place.beside,
+            bubbles = rows.isNotEmpty(),
         )
     }
 
@@ -452,6 +462,32 @@ class ContentScreensTest {
     }
     @Test fun aTaskThatBecomesAListKeepsWhatWasTyped() = turns(beside = false)
     @Test @Config(qualifiers = TABLET) fun aTaskThatBecomesAListOnATabletKeepsWhatWasTyped() = turns(beside = true)
+
+    /** Its chat is laid out as any other: every bubble where the same conversation had it as an ordinary task's, on the composer's edges. */
+    private fun linesUp(beside: Boolean) {
+        val long = "The login page loops back to itself after sign-in, so nobody gets past it. Can you find out why it does that, and write it down here?"
+        rows = listOf(
+            Message("m1", "user", 1_000, listOf(Block.Text(long))),
+            Message("m2", "agent", 2_000, listOf(Block.Text(long), Block.ToolCall("c1", "exec_command", "completed", Presentation.Command("grep -rn redirect sources/auth", null)))),
+        ).flatMap { ConversationRowBuilder.build(it, "t", null, false) }.asReversed()
+        server.put(null, "t", "Trip")
+        connect()
+        host(open("t"))
+        val tags = listOf(ConversationComposerTags.PILL, MessageTags.USER_BUBBLE, AgentBubbleTags.WORDS, AgentBubbleTags.WORK)
+        until("the conversation") { tags.all(::shows) }
+        val ordinary = tags.map { rule.node(it).bounds }
+        server.become("t", doc)
+        until("it turned") { shows(ContentTags.SIDEBAR_COLUMN) && (!beside || shows(DocumentScreenTags.TEXT)) }
+        val (pill, own, words, work) = tags.map { rule.node(it).bounds }
+        if (!beside) assertEquals("where they were", ordinary, listOf(pill, own, words, work))
+        assertDp("the agent's words", pill.left, words.left)
+        assertDp("its work", pill.left, work.left)
+        assertDp("the reader's own", pill.right, own.right)
+        assertTrue("words stop short of the far side", words.right <= pill.right - 24.dp + 0.5.dp && own.left >= pill.left + 24.dp - 0.5.dp)
+        shot(if (beside) "chat-edges-tablet" else "chat-edges-phone")
+    }
+    @Test fun itsChatLinesUpWithItsComposer() = linesUp(beside = false)
+    @Test @Config(qualifiers = TABLET) fun itsChatLinesUpWithItsComposerOnATablet() = linesUp(beside = true)
 
     // The sidebar.
 

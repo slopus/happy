@@ -51,7 +51,7 @@ class TodoWallpaperTest {
     private fun Page(state: TodoListState, reads: Boolean) {
         val content = ContentTask(ContentKind.TodoList, "l", "task-l", "Offsite", writes = !reads)
         PlaceScaffold("Offsite", {}, ContentTags.SCREEN, wallpaper = true, heading = {
-            ContentHeading(content, naming = false, subtitle = if (reads) "View only" else null, onNamed = {}, onPicture = {}, onTitle = {})
+            ContentHeading(content, naming = false, subtitle = if (reads) "View only" else null, room = com.slopus.happy.ui.viewers.ViewersRoom(), onNamed = {}, onPicture = {}, onTitle = {})
         }) { TodoListContent(state, actions, readOnly = reads, rings = !reads, underBar = true, compute = Dispatchers.Unconfined) }
     }
 

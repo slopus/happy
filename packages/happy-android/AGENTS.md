@@ -4977,7 +4977,10 @@ untouched, and neither's ID is ever asked on the other's routes.
 - **Name.** Null until it has one; "Untitled document" / "Untitled list" is a
   placeholder, never sent. An untouched title saves nothing. The name the
   server gives it shows live without touching the keyboard, and what the
-  person typed wins (`TitleField`).
+  person typed wins (`TitleField`). The title has all
+  the bar's free room (`ViewersRoom`): as viewers' faces come, where a whole
+  `ViewersSlot` has them, only its end shortens; while it is edited they wait.
+  Every other bar keeps the fixed slot.
 - **Drafts.** One from New Tab is its creator's until its first title, content
   or message, by the server. `createContent` returns to the empty draft of the
   same kind; New task never does. Opening one writes nothing: the editor's own
