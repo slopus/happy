@@ -507,6 +507,8 @@ extension TraditionalChineseText {
         "無法啟動任務。\(reason)你的文字和附件仍保留在這裡。"
     }
     public var newWork_taskNote: String { "任務是一項工作，可大可小。它可以跨多個專案，並把部分工作交給子任務。" }
+    public var onboarding_connectBody: String { "掃描電腦上顯示的 QR 碼，或在這支手機上開啟邀請連結。" }
+    public var onboarding_connectTitle: String { "連接到 Happy" }
     public var onboarding_createAccount: String { "建立帳戶" }
     public var onboarding_drawerEmpty: String { "這裡暫時還沒有內容。完成新手引導後，你的動態、外掛程式等將顯示在這裡。" }
     public var onboarding_getHelp: String { "取得協助" }
@@ -560,6 +562,7 @@ extension TraditionalChineseText {
     public var onboarding_scanStep: String { "掃描 QR 碼" }
     public var onboarding_secretKeyBody: String { "貼上你的金鑰。它位於另一部裝置的 Happy › 設定 › 帳戶 中。" }
     public var onboarding_secretKeyTitle: String { "金鑰" }
+    public var onboarding_setUpServer: String { "設定伺服器" }
     public var onboarding_settingsServer: String { "伺服器" }
     public var onboarding_settingsServerDefault: String { "預設" }
     public var onboarding_settingsTitle: String { "設定" }
