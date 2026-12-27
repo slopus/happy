@@ -17,6 +17,7 @@ class ContextFilesTest {
     private class Server(vararg val answers: TransportResponse) : Transport {
         val requests = mutableListOf<String>()
         val ranges = mutableListOf<String?>()
+        val validators = mutableListOf<String?>()
         override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
             assertEquals("GET", method)
             assertEquals("device-token", credential)
@@ -24,6 +25,7 @@ class ContextFilesTest {
             assertEquals(if ("/file-tree?" in path) RequestCategory.Query else RequestCategory.File, category)
             requests += path
             ranges += headers["Range"]
+            validators += headers["If-Range"]
             return answers[requests.lastIndex]
         }
 
@@ -44,15 +46,41 @@ class ContextFilesTest {
 
     @Test fun `raw ranges use the open agent and never send a computer`() = runBlocking {
         val server = Server(
-            TransportResponse(206, mapOf("content-range" to "bytes 0-1/4"), byteArrayOf(0, 1)),
-            TransportResponse(206, mapOf("content-range" to "bytes 2-3/4"), byteArrayOf(-1, 4)),
+            TransportResponse(206, mapOf("content-range" to "bytes 0-1/4", "etag" to "\"first\""), byteArrayOf(0, 1)),
+            TransportResponse(206, mapOf("content-range" to "bytes 2-3/4", "etag" to "\"first\""), byteArrayOf(-1, 4)),
         )
         val out = ByteArrayOutputStream()
         val path = ContextFiles.link("/context/folder/a%20b+%26%2520.pdf")!!
         ContextFiles(server.client(), "child").download(path, out)
         assertArrayEquals(byteArrayOf(0, 1, -1, 4), out.toByteArray())
         assertEquals(List(2) { "/v0/agents/child/file?path=%2Fcontext%2Ffolder%2Fa%20b%2B%26%2520.pdf&download=true" }, server.requests)
-        assertEquals(listOf("bytes=0-4194303", "bytes=2-4194305"), server.ranges)
+        assertEquals(listOf("bytes=0-4194303", "bytes=2-3"), server.ranges)
+        assertEquals(listOf(null, "\"first\""), server.validators)
+    }
+
+    @Test fun `a replacement of the same length is never appended, even if the server ignores If-Range`() = runBlocking {
+        val first = TransportResponse(206, mapOf("content-range" to "bytes 0-1/4", "etag" to "\"first\""), byteArrayOf(0, 1))
+        for (changed in listOf(
+            TransportResponse(200, mapOf("etag" to "\"new\""), byteArrayOf(4, 5, 6, 7)),
+            TransportResponse(206, mapOf("content-range" to "bytes 2-3/4", "etag" to "\"new\""), byteArrayOf(6, 7)),
+            TransportResponse(416, mapOf("content-range" to "bytes */0")),
+        )) {
+            val server = Server(first, changed)
+            val out = ByteArrayOutputStream()
+            assertTrue(runCatching { ContextFiles(server.client(), "child").download("/context/a", out) }.isFailure)
+            assertEquals(listOf(null, "\"first\""), server.validators)
+            assertArrayEquals(byteArrayOf(0, 1), out.toByteArray())
+        }
+    }
+
+    @Test fun `only an initially empty file is a successful 416, or a zero byte 200`() = runBlocking {
+        for (empty in listOf(TransportResponse(416, mapOf("content-range" to "bytes */0")), TransportResponse(200))) {
+            val out = ByteArrayOutputStream()
+            ContextFiles(Server(empty).client(), "task").download("/context/empty.txt", out)
+            assertEquals(0, out.size())
+        }
+        val refused = Server(TransportResponse(416, mapOf("content-range" to "bytes */1")))
+        assertTrue(runCatching { ContextFiles(refused.client(), "task").download("/context/a", ByteArrayOutputStream()) }.exceptionOrNull() is AgentApiException)
     }
 
     @Test fun `browse the root and page a folder, ignoring paths outside it`() = runBlocking {
