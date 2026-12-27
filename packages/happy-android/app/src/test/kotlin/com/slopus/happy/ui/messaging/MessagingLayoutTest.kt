@@ -621,9 +621,9 @@ class MessagingLayoutTest {
                 val list = edges.first { it.first.startsWith("m8 ") }
                 assertTrue("a list is as wide as its longest item (${list.third - list.second})", list.third - list.second < 160f)
                 // The time takes no room from the words: they stay on their two lines, and the time
-                // stands after the second, which has room for it.
+                // stands after the second, which has room for it; right to left, English ends where the time goes, so it is under them.
                 val bubble = inMessage("m5", MessageTags.USER_BUBBLE).bounds
-                assertDp("the wrapped message keeps its two lines, the time on the second", 59, bubble.height)
+                assertDp("the wrapped message keeps its two lines, the time clear of them", if (mirrored) 75 else 59, bubble.height)
                 if (!mirrored) {
                     // The hug: from the words' ink to the bubble's edges, over the two lines.
                     val shot = rule.onRoot().captureToImage().asAndroidBitmap()
