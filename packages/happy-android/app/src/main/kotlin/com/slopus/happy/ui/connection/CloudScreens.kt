@@ -184,6 +184,8 @@ import com.slopus.happy.ui.onboarding.OnboardingContentSpec
 import com.slopus.happy.ui.onboarding.cappedScale
 import com.slopus.happy.ui.start.GrainGradient
 import com.slopus.happy.ui.start.StartGallery
+import com.slopus.happy.ui.start.HappySlideMark
+import com.slopus.happy.ui.start.SlideWordsRoom
 import com.slopus.happy.ui.start.StartSlide
 import com.slopus.happy.ui.start.StartGallerySpec
 import com.slopus.happy.ui.start.StartSpec
@@ -194,6 +196,7 @@ import com.slopus.happy.ui.components.PageProgressIndicator as CircularProgressI
 import kotlin.math.pow
 
 object CloudTags {
+    const val SKIP_ACCOUNT = "cloud.skipAccount"
     /** [CloudFrame]'s scene over the title. */
     const val ART = "cloud.art"
     const val PRIMARY = "cloud.primary"
@@ -1250,10 +1253,10 @@ internal fun CloudStepBar(ink: Color, onBack: (() -> Unit)?, leadingClose: Cloud
 
 /** A step's ⋮ holding Get help alone, its alert with it. */
 @Composable
-internal fun GetHelpMenu(ink: Color) {
+internal fun GetHelpMenu(ink: Color, beforeHelp: List<CloudAction> = emptyList()) {
     var help by remember { mutableStateOf(false) }
     if (help) GetHelpAlert(onDismiss = { help = false })
-    CloudBarMenu(listOf(CloudAction(stringResource(R.string.onboarding_get_help), { help = true }, icon = Ionicon.HelpCircleOutline, control = com.slopus.happy.analytics.Control.Help)), ink)
+    CloudBarMenu(beforeHelp + CloudAction(stringResource(R.string.onboarding_get_help), { help = true }, icon = Ionicon.HelpCircleOutline, control = com.slopus.happy.analytics.Control.Help), ink)
 }
 
 /**
@@ -1377,14 +1380,17 @@ private fun BarControl(icon: Ionicon, description: String, tint: Color, onClick:
  * saved with the screen, and gone once it leaves.
  */
 @Composable
-private fun CloudWelcome(
+internal fun CloudWelcome(
     state: CloudAccountState,
     onSignIn: (CloudProvider) -> Unit,
     onSignInWithGoogle: () -> Unit,
     onEmail: () -> Unit,
     signInWithPassword: suspend (login: String, password: String) -> PasswordSignIn,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     remembered: CloudLastSignIn.Label? = null,
+    onClose: (() -> Unit)? = null,
+    skip: AuthSkip? = null,
+    onSkip: (() -> Unit)? = null,
 ) {
     var unlocked by remember { mutableStateOf(false) }
     val presses = remember { ArrayDeque<Long>() }
@@ -1410,7 +1416,14 @@ private fun CloudWelcome(
     val email = CloudAction(stringResource(R.string.cloud_sign_in_email), onEmail, enabled = !out, control = com.slopus.happy.analytics.Control.SignInEmail)
     if (!unlocked) {
         val colors = HappyTheme.colors
-        val note = when (state) {
+        val note = if (skip != null) when (state) {
+            is CloudAccountState.SignedOut -> if (state.expired) stringResource(R.string.provider_accounts_sign_in_again) to null else null
+            is CloudAccountState.Failed -> when (state.reason) {
+                ServerAuthException.Reason.Unreachable, ServerAuthException.Reason.TimedOut -> networkProblem(R.string.network_unknown, state.failure)
+                else -> stringResource(R.string.provider_accounts_sign_in_again)
+            } to colors.textDestructive
+            else -> null
+        } else when (state) {
             is CloudAccountState.SignedOut -> if (state.expired) stringResource(R.string.cloud_session_expired) to null else null
             // Out of reach is the network's, said of Happy Cloud and not a server address.
             is CloudAccountState.Failed -> (if (state.reason == ServerAuthException.Reason.Unreachable) networkProblem(R.string.cloud_unreachable, state.failure, cloud = true) else stringResource(failureText(state.reason))) to colors.textDestructive
@@ -1418,6 +1431,9 @@ private fun CloudWelcome(
         }
         CloudDeck(
             note = note,
+            onClose = onClose,
+            skip = skip,
+            onSkip = onSkip?.takeUnless { out },
             buttons = listOf(
                 CloudProviderButton(CloudMark.Google, google, CloudTags.GOOGLE, remembered?.method == CloudLastSignIn.Method.Google),
                 CloudProviderButton(CloudMark.Apple, apple, CloudTags.PRIMARY, remembered?.method == CloudLastSignIn.Method.Apple),
@@ -1464,7 +1480,7 @@ private fun CloudWelcome(
             control = com.slopus.happy.analytics.Control.SignInTestAccount,
         ),
         secondary = github,
-        onBack = onBack,
+        onBack = onBack ?: { unlocked = false },
     ) {
         CloudField(login, { login = it; outcome = null }, stringResource(R.string.cloud_test_login), CloudTags.LOGIN, !busy, KeyboardType.Ascii, ImeAction.Next)
         CloudField(password, { password = it; outcome = null }, stringResource(R.string.cloud_test_password), CloudTags.PASSWORD, !busy, KeyboardType.Password, ImeAction.Done, PasswordVisualTransformation(), onIme = { if (canSignIn) signIn() })
@@ -1542,20 +1558,34 @@ private fun CloudDeck(
     note: Pair<String, Color?>?,
     buttons: List<CloudProviderButton>,
     onArtPress: (Long) -> Unit,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
+    onClose: (() -> Unit)?,
+    skip: AuthSkip?,
+    onSkip: (() -> Unit)?,
 ) {
     val dark = HappyTheme.colors.dark
     val text = if (dark) StartSpec.darkText else StartSpec.lightText
+    val skipTitle = stringResource(R.string.onboarding_continue_without_account)
     Box(Modifier.fillMaxSize()) {
         GrainGradient(palette = if (dark) StartSpec.darkPalette else StartSpec.lightPalette, modifier = Modifier.fillMaxSize())
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
             val viewport = constraints.maxHeight
-            val art = StartGallerySpec.artFor(maxWidth, maxHeight)
-            val compact = maxHeight < StartGallerySpec.compactHeight
+            // Leave the extra skip pill in view even on short phones. The ordinary Cloud flow
+            // retains its existing measurements, and larger type can still scroll.
+            val short = skip != null && maxHeight < 736.dp
+            val art = if (short) StartGallerySpec.artCompact else StartGallerySpec.artFor(maxWidth, maxHeight)
+            val compact = short || maxHeight < StartGallerySpec.compactHeight
             Layout(
                 contents = listOf(
                     {
-                        StartGallery(
+                        if (skip != null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.size(art), contentAlignment = Alignment.Center) { HappySlideMark(art, text) }
+                            Spacer(Modifier.height(if (compact) StartGallerySpec.artGapCompact else StartGallerySpec.artGap))
+                            SlideWordsRoom(
+                                listOf(StartSlide(StartSlide.Art.Logo, R.string.onboarding_sign_up_title, R.string.onboarding_sign_up_body)),
+                                own = 0, textColor = text, secondaryColor = text.copy(alpha = StartSpec.SECONDARY_ALPHA),
+                            )
+                        } else StartGallery(
                             textColor = text,
                             secondaryColor = text.copy(alpha = StartSpec.SECONDARY_ALPHA),
                             dotColor = if (dark) StartSpec.darkDot else StartSpec.lightDot,
@@ -1568,7 +1598,7 @@ private fun CloudDeck(
                         )
                     },
                     // Measured, never placed: the first screen's group, for where its slides are.
-                    { Box(Modifier.clearAndSetSemantics {}) { StartActions(StartWay.SelfHosted, {}, false, {}, {}, text, tagged = false) } },
+                    { Box(Modifier.clearAndSetSemantics {}) { if (skip == null) StartActions(StartWay.SelfHosted, {}, false, {}, {}, text, tagged = false) } },
                     {
                         // Across the window, so a note over the buttons never moves them.
                         Column(Modifier.fillMaxWidth().padding(bottom = StartSpec.cloudBottomPadding), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1576,7 +1606,18 @@ private fun CloudDeck(
                                 Box(Modifier.padding(horizontal = CloudSpec.sidePadding).widthIn(max = CloudSpec.columnMaxWidth)) { NotePill(note.first, note.second) }
                                 Spacer(Modifier.height(CloudSpec.noteGap))
                             }
-                            CloudProviderButtons(buttons)
+                            CloudProviderButtons(buttons, if (short) 8.dp else CloudProviderSpec.gap) {
+                                if (skip == AuthSkip.Button) {
+                                    RoundButton(
+                                        title = skipTitle,
+                                        onClick = { onSkip?.invoke() },
+                                        enabled = onSkip != null,
+                                        wraps = true,
+                                        display = RoundButtonDisplay.Inverted,
+                                        modifier = Modifier.fillMaxWidth().testTag(CloudTags.SKIP_ACCOUNT),
+                                    )
+                                }
+                            }
                         }
                     },
                 ),
@@ -1589,7 +1630,7 @@ private fun CloudDeck(
                 val actions = group.single().measure(loose)
                 val top = (StartSpec.controlsPadding + StartSpec.control + StartGallerySpec.margin).roundToPx()
                 val margin = StartGallerySpec.margin.roundToPx()
-                val first = welcomeSlidesTop(viewport, slides.height, reference.height)
+                val first = welcomeSlidesTop(viewport, slides.height, if (skip == null) reference.height else actions.height)
                 val height = maxOf(viewport, top + slides.height + margin + actions.height)
                 val y = first.coerceIn(top, height - actions.height - margin - slides.height)
                 layout(width, height) {
@@ -1598,8 +1639,12 @@ private fun CloudDeck(
                 }
             }
         }
-        // Every Cloud step's bar: back, and the ⋮ with Get help alone.
-        CloudStepBar(ink = text, onBack = onBack, end = null)
+        val close = onClose?.let { CloudAction(stringResource(R.string.start_close), it, tag = com.slopus.happy.ui.start.StartTags.CLOSE) }
+        CloudStepBar(ink = text, onBack = onBack, leadingClose = close) { ink ->
+            if (skip == AuthSkip.Menu && onSkip != null) {
+                GetHelpMenu(ink, beforeHelp = listOf(CloudAction(skipTitle, onSkip, icon = Ionicon.ArrowForward)))
+            } else GetHelpMenu(ink)
+        }
     }
 }
 
@@ -1663,7 +1708,7 @@ object CloudProviderSpec {
  * takes its mark's place, in its ink, and the words stay where they are.
  */
 @Composable
-private fun CloudProviderButtons(buttons: List<CloudProviderButton>) {
+private fun CloudProviderButtons(buttons: List<CloudProviderButton>, gap: Dp, after: @Composable () -> Unit) {
     val style = happyTextStyle(fontSize = RoundButtonSize.Large.fontSize, lineHeight = RoundButtonSize.Large.lineHeight, weight = FontWeight.SemiBold)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -1672,8 +1717,9 @@ private fun CloudProviderButtons(buttons: List<CloudProviderButton>) {
     val width = maxOf(CloudProviderSpec.minWidth, content + CloudProviderSpec.minInset * 2)
     // On whole pixels, so a mark and the spinner in its place land on the same ones.
     val start = with(density) { ((width - content) / 2).roundToPx().toDp() }
-    Column(Modifier.widthIn(max = width).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(CloudProviderSpec.gap)) {
+    Column(Modifier.widthIn(max = width).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
         buttons.forEach { CloudProviderPill(it, start, style) }
+        after()
     }
 }
 
@@ -2160,11 +2206,12 @@ fun CloudEmailScreen(
     onSend: () -> Unit,
     onBack: () -> Unit,
     onDismiss: () -> Unit = {},
+    signup: Boolean = false,
 ) {
     val canSend = CloudEmail.plausible(email) && wait <= 0 && !busy
     CloudFrame(
         title = stringResource(R.string.cloud_email_title),
-        body = stringResource(R.string.cloud_email_detail),
+        body = stringResource(if (signup) R.string.onboarding_sign_up_email_body else R.string.cloud_email_detail),
         art = R.raw.state_closed_lock,
         primary = CloudAction(
             if (wait > 0) stringResource(R.string.cloud_email_wait, CloudEmail.countdown(wait)) else stringResource(R.string.cloud_email_send),
@@ -2173,7 +2220,7 @@ fun CloudEmailScreen(
             loading = busy,
             control = com.slopus.happy.analytics.Control.EmailSendCode,
         ),
-        notice = emailNotice(outcome, onDismiss),
+        notice = emailNotice(outcome, onDismiss, signup),
         onBack = onBack,
     ) {
         CloudField(email, onEmail, stringResource(R.string.cloud_email_placeholder), CloudTags.EMAIL, !busy, KeyboardType.Email, ImeAction.Done, autofill = ContentType.EmailAddress, onIme = { if (canSend) onSend() })
@@ -2218,6 +2265,7 @@ fun CloudEmailCodeScreen(
     onChangeEmail: () -> Unit,
     onBack: () -> Unit,
     onDismiss: () -> Unit = {},
+    signup: Boolean = false,
 ) {
     val resendIn = maxOf(wait, resendWait)
     val canVerify = code.length == CloudEmail.CODE_LENGTH && wait <= 0 && !busy
@@ -2239,7 +2287,7 @@ fun CloudEmailCodeScreen(
             enabled = resendIn <= 0 && !busy,
         ),
         tertiary = CloudAction(stringResource(R.string.cloud_email_change), onChangeEmail, enabled = !busy, control = com.slopus.happy.analytics.Control.EmailCodeChangeEmail),
-        notice = emailNotice(outcome, onDismiss),
+        notice = emailNotice(outcome, onDismiss, signup),
         onBack = onBack,
     ) {
         CloudField(
@@ -2263,15 +2311,15 @@ fun CloudEmailCodeScreen(
  * it gave some, shown as they came.
  */
 @Composable
-private fun emailNotice(outcome: EmailSignIn?, onClose: () -> Unit): CloudNotice? {
+private fun emailNotice(outcome: EmailSignIn?, onClose: () -> Unit, signup: Boolean): CloudNotice? {
     val text = when (outcome) {
         EmailSignIn.Sent -> return CloudNotice(stringResource(R.string.cloud_email_resent), onClose, ToastTone.Notice)
         EmailSignIn.InvalidEmail -> stringResource(R.string.cloud_email_invalid)
         EmailSignIn.InvalidCode -> stringResource(R.string.cloud_email_code_wrong)
         EmailSignIn.Unavailable -> stringResource(R.string.cloud_email_unavailable)
-        is EmailSignIn.Unsupported -> outcome.message ?: stringResource(R.string.cloud_email_unsupported)
-        is EmailSignIn.RateLimited -> outcome.message ?: stringResource(R.string.cloud_email_rate_limited)
-        is EmailSignIn.Failed -> cloudFailureMessage(outcome.reason)
+        is EmailSignIn.Unsupported -> outcome.message?.takeUnless { signup } ?: stringResource(R.string.cloud_email_unsupported)
+        is EmailSignIn.RateLimited -> outcome.message?.takeUnless { signup } ?: stringResource(R.string.cloud_email_rate_limited)
+        is EmailSignIn.Failed -> if (signup) stringResource(R.string.cloud_email_unavailable) else cloudFailureMessage(outcome.reason)
         EmailSignIn.SignedIn, null -> return null
     }
     return CloudNotice(text, onClose)

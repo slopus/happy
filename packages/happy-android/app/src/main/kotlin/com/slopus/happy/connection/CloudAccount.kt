@@ -604,10 +604,14 @@ class CloudAccount(
      */
     fun signedIn(): Boolean {
         if (mutableState.value != CloudAccountState.SignedIn) return false
-        if (session?.let { fresh(it.access) || (it.refreshToken != null && now() < it.liveUntil) } == true) return true
+        if (hasValidSession()) return true
         expire()
         return false
     }
+
+    /** Readable while composing the welcome without mutating an expired session. */
+    internal fun hasValidSession(): Boolean = mutableState.value == CloudAccountState.SignedIn &&
+        session?.let { fresh(it.access) || (it.refreshToken != null && now() < it.liveUntil) } == true
 
     /**
      * "Sign out of Happy Cloud": the session is revoked at [api] (best
