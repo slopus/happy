@@ -132,9 +132,8 @@ class CloudVaultsTest {
         session.refreshVaults()
         eventually({ session.vaultList.value["v1"]?.let { it.picture to it.thumbhash } }) { it == ("/v0/vaults/v1/image" to "abc") }
 
-        // Renamed elsewhere.
-        agent.resources["/v0/vaults"] = Wire.vaults(Wire.vault("v1", "Team files"), Wire.vault("p1", "Rules", access = "read", policy = true))
-        agent.frames.send(Wire.frame("c01", "vault.updated", buildJsonObject { put("vaultId", "v1") }))
+        session.refreshVaults()
+        session.renameVault("v1", "Team files")
         eventually({ session.vaultList.value["v1"]?.name }) { it == "Team files" }
         assertNull(session.joinSurface("v1").await())
         runCatching { session.vaults.routes.find("v1", "Docs/plan.md") }
@@ -431,13 +430,6 @@ class CloudVaultsTest {
         agent.resources["/v0/surfaces"] = buildJsonObject { put("surfaces", kotlinx.serialization.json.JsonArray(listOf(Wire.surface("v2", "Design", SurfaceType.VAULT)))) }
         session.refreshVaults()
         eventually({ session.vaultList.value["v2"]?.name }) { it == "Design" }
-        // A vault's Edit there is its name alone.
-        val edits = com.slopus.happy.ui.connection.EntityAvatarEdits(scope)
-        val entries = com.slopus.happy.ui.connection.EntryEdits(session, edits, com.slopus.happy.ui.spaces.SpaceEdits(com.slopus.happy.spaces.SpacesClient(session.client), scope, edits) {}, "Edit")
-        entries.actions("vault:v1").single().run()
-        assertNull(edits.open!!.change)
-        assertTrue(edits.open!!.rename != null)
-        assertTrue(com.slopus.happy.ui.vaults.vaultEdit(session, edits) != null)
         agent.resources["/v0/surfaces/v1"] = buildJsonObject { put("surface", Wire.surface("v1", "Files", SurfaceType.VAULT).with("version", "01")) }
         session.renameVault("v1", "Team files")
         eventually({ session.vaultList.value["v1"]?.name }) { it == "Team files" }

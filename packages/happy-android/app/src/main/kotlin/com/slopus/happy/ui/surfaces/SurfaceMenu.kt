@@ -33,7 +33,7 @@ import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.conversation.ConversationRoute
 import com.slopus.happy.ui.theme.HappyTheme
-import com.slopus.happy.ui.vaults.vaultEdit
+import com.slopus.happy.ui.vaults.editVault
 import com.slopus.happy.ui.vaults.vaultEditable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -89,7 +89,7 @@ fun SurfaceMenu(
         if (surface.type == SurfaceType.VAULT) {
             HappyMenuItem(
                 stringResource(R.string.entity_icon_edit),
-                onClick = { close(); vault?.let { vaultEdit(session, edits)?.invoke(it) } },
+                onClick = { close(); vault?.let { editVault(session, edits, it) } },
                 enabled = vault?.let { vaultEditable(it, writes) } == true,
                 modifier = Modifier.testTag("surface.edit"),
                 leading = { Icon(Ionicon.CreateOutline, 20.dp, HappyTheme.colors.text) },

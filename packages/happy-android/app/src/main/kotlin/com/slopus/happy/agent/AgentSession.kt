@@ -1613,13 +1613,12 @@ class AgentSession internal constructor(
         (intents.enqueueAndAttempt(Intent.RENAME, id, buildJsonObject { put("kind", kind); put("title", title) }).verdict as? IntentOutbox.Verdict.Refused)?.reason
 
     /**
-     * Names a local daemon's vault (Happy Cloud's are renamed by no app; [deliver] sends one an earlier version kept), tried at once: every screen wears the name when the server has taken it, and a refusal
+     * Names a vault, tried at once: every screen wears the name when the server has taken it, and a refusal
      * (`content.write`, the vault's `manage` policy, the Policy vault) throws.
      */
     suspend fun renameVault(id: String, name: String) {
-        check(!client.cloud) { "A Happy Cloud vault is not renamed here" }
         renameVaultAt(AgentClient.escape(id), name, AgentClient.newId())
-        catalogLock.withLock { catalogState.update { it.withName("surface", id, name) } }
+        catalogLock.withLock { catalogState.update { it.withName(if (client.cloud) "vault" else "surface", id, name) } }
     }
 
     /** After a snapshot: the reads past its first page (§3.3). */

@@ -60,7 +60,7 @@ object FilesTags {
  * they are read), one card of rows, each its vault's mark, its
  * name and what the reader may do in it (View only, No access, the Policy
  * vault). A row opens the vault's own page, its folders and files with
- * their previews ([onOpen]); held, a local daemon's offers Edit, its name ([onEdit]; none on Happy Cloud), greyed where it isn't the
+ * their previews ([onOpen]); held, it offers Edit, its name ([onEdit]), greyed where it isn't the
  * reader's to change ([editable]).
  */
 @Composable
@@ -148,7 +148,7 @@ fun FilesPage(graph: AppGraph, connectionId: String, onBack: () -> Unit, onOpen:
     val edits = com.slopus.happy.ui.connection.rememberEntityAvatarEdits(session)
     FilesScreen(
         if (vaults.loaded) vaults.vaults else null, onBack, onOpen,
-        onEdit = vaultEdit(session, edits),
+        onEdit = { editVault(session, edits, it) },
         editable = { vaultEditable(it, writes) },
     )
 }
