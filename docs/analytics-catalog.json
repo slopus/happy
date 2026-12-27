@@ -1969,7 +1969,11 @@
             "qr_first"
           ],
           "optional": true,
-          "note": "Mobile only, on the root welcome screen shown on first launch or Add. Omit on setup opened from the menu, other steps and direct link destinations."
+          "clients": [
+            "ios",
+            "android"
+          ],
+          "note": "On the root welcome screen shown on first launch or Add. Omit on setup opened from the menu, other steps and direct link destinations."
         },
         "interview_avatar": {
           "enum": [
