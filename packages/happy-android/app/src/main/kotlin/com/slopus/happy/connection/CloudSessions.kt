@@ -1,7 +1,6 @@
 package com.slopus.happy.connection
 
 import com.slopus.happy.auth.ExpoSecureStore
-import com.slopus.happy.crypto.Sodium
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,10 +14,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import java.security.MessageDigest
 import java.util.Base64
 
@@ -27,30 +22,29 @@ import java.util.Base64
 data class CloudMembership(val deployment: String, val accountId: String, val serverId: String)
 
 /** All that the picker gets to see of a stored login. */
-data class CloudProfile(val me: CloudMe, val signedIn: Boolean, val hasKey: Boolean)
+data class CloudProfile(val me: CloudMe, val signedIn: Boolean)
 
 /** A process's session. A new sign-in gets a new object, even for the same account. */
 internal class CloudSession(val me: CloudMe?, val method: CloudLastSignIn.Method?, access: AccessToken?, refresh: String?) {
     @Volatile var access = access
     @Volatile var refresh = refresh
+    @Volatile var renewedAt: Long? = null
     val rotating = Mutex()
     var renewal: Job? = null
 }
 
 /**
- * One Keystore-sealed directory per trusted pair of origins. The pending key is committed *before* the first proof
- * goes out. A lost answer, a crash or a failed session exchange reuses it. Moving it into a login is one commit.
- * Access tokens, requests and timers never enter this representation.
+ * One Keystore-sealed directory per trusted pair of origins. Access tokens, requests and timers never enter this representation.
  */
 @Serializable
-private class Directory(val deployment: String, val logins: List<Login> = emptyList(), val pendingKey: String? = null) {
-    fun replacing(id: String, login: Login?, pending: String? = pendingKey) =
-        Directory(deployment, logins.filterNot { it.me.id == id } + listOfNotNull(login), pending)
+private class Directory(val deployment: String, val logins: List<Login> = emptyList()) {
+    fun replacing(id: String, login: Login?) =
+        Directory(deployment, logins.filterNot { it.me.id == id } + listOfNotNull(login))
 }
 
 @Serializable
-private class Login(val me: CloudMe, val method: String?, val refresh: String?, val seed: String?) {
-    fun rotated(token: String?) = Login(me, method, token, seed)
+private class Login(val me: CloudMe, val method: String?, val refresh: String?) {
+    fun rotated(token: String?) = Login(me, method, token)
     fun open(access: AccessToken? = null) = CloudSession(me, CloudLastSignIn.Method.of(method), access, refresh)
 }
 
@@ -107,7 +101,7 @@ internal class CloudSessions(
     }
 
     private fun publish() {
-        rows.value = directory.logins.map { CloudProfile(it.me, live.containsKey(it.me.id), it.seed != null) }
+        rows.value = directory.logins.map { CloudProfile(it.me, live.containsKey(it.me.id)) }
     }
 
     private fun save(next: Directory) {
@@ -120,25 +114,15 @@ internal class CloudSessions(
         directory = next
     }
 
-    /** Null [id] explicitly creates a new account. A known id must always have its own key. */
-    suspend fun anonymousKey(id: String?): String = withContext(Dispatchers.IO) {
-        changes.withLock {
-            if (store == null || !loaded.value || failed.value) throw CloudException(CloudException.Reason.Failed)
-            if (id != null) directory.logins.firstOrNull { it.me.id == id }?.seed ?: throw CloudException(CloudException.Reason.Failed)
-            else directory.pendingKey ?: CloudAccount.nonce().also { save(Directory(deployment, directory.logins, it)) }
-        }
-    }
-
-    suspend fun add(me: CloudMe, method: CloudLastSignIn.Method?, access: AccessToken, refresh: String, seed: String?, current: () -> Boolean): CloudSession =
+    suspend fun add(me: CloudMe, method: CloudLastSignIn.Method?, access: AccessToken, refresh: String, current: () -> Boolean): CloudSession =
         withContext(Dispatchers.IO) {
             changes.withLock {
                 if (!current()) throw CloudException(CloudException.Reason.SignInRequired)
-                val existing = directory.logins.firstOrNull { it.me.id == me.id }
-                if (seed != null && seed != directory.pendingKey && seed != existing?.seed) throw CloudException(CloudException.Reason.Failed)
-                val login = Login(me, method?.id, refresh, seed ?: existing?.seed)
-                save(directory.replacing(me.id, login, directory.pendingKey?.takeUnless { it == seed }))
+                val login = Login(me, method?.id, refresh)
+                save(directory.replacing(me.id, login))
                 live[me.id]?.renewal?.cancel()
                 login.open(access).also {
+                    it.renewedAt = now()
                     live = live + (me.id to it)
                     schedule(it)
                     publish()
@@ -146,14 +130,13 @@ internal class CloudSessions(
             }
         }
 
-    /** Invalidate only the exact login that was refused. An anonymous key survives until explicitly removed. */
-    suspend fun remove(id: String, deleteKey: Boolean, refused: CloudSession? = null): String? = withContext(Dispatchers.IO) {
+    /** Invalidate only the exact login that was refused. */
+    suspend fun remove(id: String, refused: CloudSession? = null): String? = withContext(Dispatchers.IO) {
         changes.withLock {
             val active = live[id]
             if (refused != null && active !== refused) return@withLock null
             val old = directory.logins.firstOrNull { it.me.id == id } ?: return@withLock null
-            val keep = refused != null || (old.seed != null && !deleteKey)
-            save(directory.replacing(id, if (keep) old.rotated(null) else null))
+            save(directory.replacing(id, if (refused != null) old.rotated(null) else null))
             active?.renewal?.cancel()
             live = live - id
             publish()
@@ -201,6 +184,7 @@ internal class CloudSessions(
                     if (!current()) throw CloudException(CloudException.Reason.SignInRequired)
                     // Keep the newly minted refresh in memory even if the Keystore is temporarily busy.
                     login.refresh = next.refreshToken
+                    login.renewedAt = now()
                     if (id != null) {
                         val old = directory.logins.first { it.me.id == id }
                         save(directory.replacing(id, old.rotated(next.refreshToken)))
@@ -211,7 +195,7 @@ internal class CloudSessions(
                 }
             } catch (e: ServerAuthException) {
                 if (e.reason != ServerAuthException.Reason.Unreachable) {
-                    if (id != null) remove(id, deleteKey = false, refused = login) else expired(login)
+                    if (id != null) remove(id, refused = login) else expired(login)
                     throw CloudException(CloudException.Reason.SignInRequired).initCause(e)
                 }
                 changes.withLock { if (id != null && current()) schedule(login, RETRY) }
@@ -228,23 +212,5 @@ internal class CloudSessions(
         private const val MARGIN = 120_000L
         private const val RETRY = 15_000L
         private fun base64(bytes: ByteArray): String = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
-
-        fun proof(issuer: AgentOrigin, encodedSeed: String, seconds: Long): JsonObject {
-            val seed = Base64.getUrlDecoder().decode(encodedSeed)
-            val keys = try { Sodium.signSeedKeypair(seed) } finally { seed.fill(0) }
-            return try {
-                val publicKey = base64(keys.publicKey)
-                val nonce = CloudAccount.nonce()
-                val message = "happy-anonymous-auth:v1\n${issuer.value.trimEnd('/')}\n$publicKey\n$seconds\n$nonce"
-                buildJsonObject {
-                    put("publicKey", publicKey)
-                    put("timestamp", seconds)
-                    put("nonce", nonce)
-                    put("signature", base64(Sodium.signDetached(message.encodeToByteArray(), keys.secretKey)))
-                }
-            } finally {
-                keys.secretKey.fill(0)
-            }
-        }
     }
 }

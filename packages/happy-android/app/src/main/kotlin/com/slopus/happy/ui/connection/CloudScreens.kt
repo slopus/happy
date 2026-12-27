@@ -973,12 +973,11 @@ fun CloudScreen(
     remembered: CloudLastSignIn.Label? = null,
     /** Who is signed in (`GET /v1/me`), over the ⋮'s items; none until it is read. */
     email: String? = null,
-    onAnonymous: (() -> Unit)? = null,
 ) {
     when (state) {
         // Signed out, waiting for the Auth Tab, finishing, or why it failed: all the welcome, the one pressed spinning while it's out.
         is CloudAccountState.SignedOut, CloudAccountState.InBrowser, CloudAccountState.Finishing, is CloudAccountState.Failed ->
-            CloudWelcome(state, onOpenBrowser, onSignInWithGoogle, onEmail, signInWithPassword, onBack, remembered, onAnonymous)
+            CloudWelcome(state, onOpenBrowser, onSignInWithGoogle, onEmail, signInWithPassword, onBack, remembered)
         CloudAccountState.SignedIn -> YourServers(
             servers, failure, here, joins, image, email,
             onOpenServer, onJoinServer, onSignOut, onCreate, onReload,
@@ -1386,7 +1385,6 @@ private fun CloudWelcome(
     signInWithPassword: suspend (login: String, password: String) -> PasswordSignIn,
     onBack: () -> Unit,
     remembered: CloudLastSignIn.Label? = null,
-    onAnonymous: (() -> Unit)?,
 ) {
     var unlocked by remember { mutableStateOf(false) }
     val presses = remember { ArrayDeque<Long>() }
@@ -1418,22 +1416,13 @@ private fun CloudWelcome(
             is CloudAccountState.Failed -> (if (state.reason == ServerAuthException.Reason.Unreachable) networkProblem(R.string.cloud_unreachable, state.failure, cloud = true) else stringResource(failureText(state.reason))) to colors.textDestructive
             else -> null
         }
-        var confirm by rememberSaveable { mutableStateOf(false) }
-        if (confirm && onAnonymous != null) AccountConfirmation(
-            stringResource(R.string.cloud_anonymous), stringResource(R.string.cloud_anonymous_warning),
-            stringResource(R.string.common_continue), dismiss = { confirm = false },
-            accept = { confirm = false; pressed = null; onAnonymous() },
-        )
         CloudDeck(
             note = note,
-            buttons = listOfNotNull(
+            buttons = listOf(
                 CloudProviderButton(CloudMark.Google, google, CloudTags.GOOGLE, remembered?.method == CloudLastSignIn.Method.Google),
                 CloudProviderButton(CloudMark.Apple, apple, CloudTags.PRIMARY, remembered?.method == CloudLastSignIn.Method.Apple),
                 CloudProviderButton(CloudMark.GitHub, github, CloudTags.SECONDARY, remembered?.method == CloudLastSignIn.Method.GitHub),
                 CloudProviderButton(CloudMark.Email, email, CloudTags.EMAIL_SIGN_IN, remembered?.method == CloudLastSignIn.Method.Email),
-                if (onAnonymous != null) CloudProviderButton(CloudMark.Anonymous,
-                    CloudAction(stringResource(R.string.cloud_continue_anonymous), { confirm = true }, enabled = !out, loading = out && pressed == null),
-                    "cloud.anonymous") else null,
             ),
             onArtPress = remember {
                 { at: Long ->
@@ -1631,7 +1620,6 @@ private enum class CloudMark(@DrawableRes val drawable: Int, val inked: Boolean,
     Google(R.drawable.google_g, inked = false),
     GitHub(R.drawable.cloud_mark_github, inked = true, scale = 0.96f),
     Email(R.drawable.cloud_mark_email, inked = true),
-    Anonymous(0, inked = true),
 }
 
 /**
@@ -1743,10 +1731,6 @@ private fun CloudProviderPill(button: CloudProviderButton, start: Dp, style: Tex
             Box(Modifier.size(CloudProviderSpec.mark).testTag(CloudTags.MARK), contentAlignment = Alignment.Center) {
                 if (action.loading) {
                     CircularProgressIndicator(modifier = Modifier.size(CloudProviderSpec.mark).testTag(CloudTags.BUSY), color = ink, strokeWidth = 2.dp)
-                    return@Box
-                }
-                if (mark == CloudMark.Anonymous) {
-                    Icon(Ionicon.KeyOutline, CloudProviderSpec.mark, ink)
                     return@Box
                 }
                 Image(

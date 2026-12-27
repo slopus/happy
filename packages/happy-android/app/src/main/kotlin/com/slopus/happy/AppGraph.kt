@@ -566,9 +566,9 @@ class AppGraph(
     }
 
     /** Complete the entire removal even if switching the active server takes the originating screen away. */
-    internal fun signOutCloud(id: String, deleteKey: Boolean) = scope.async {
+    internal fun signOutCloud(id: String) = scope.async {
         val account = cloudAccount ?: return@async
-        account.signOut(id, deleteKey)
+        account.signOut(id)
         whileSwitching {
             agentConnections.accounts.value.filter { account.belongsTo(it.membership, id) }
                 .sortedBy { it.id == openAgentId.value }

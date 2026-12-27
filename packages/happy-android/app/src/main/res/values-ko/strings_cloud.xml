@@ -133,11 +133,6 @@
     <string name="cloud_server_onboarding_subtitle">설정 필요</string>
     <string name="cloud_server_continue_label">%1$s 설정 계속하기</string>
     <string name="cloud_accounts">Happy 계정</string>
-    <string name="cloud_continue_anonymous">익명으로 계속</string>
-    <string name="cloud_anonymous">익명 계정</string>
-    <string name="cloud_anonymous_warning">Happy는 이 기기에 개인 키를 저장합니다. 키를 잃어버리면 이 계정에 접근할 수 없습니다.</string>
     <string name="cloud_account_sign_out">로그아웃</string>
     <string name="cloud_account_sign_out_warning">이 기기에서 이 계정의 서버를 삭제합니다. 다른 계정은 변경되지 않습니다.</string>
-    <string name="cloud_anonymous_remove">익명 계정 삭제</string>
-    <string name="cloud_anonymous_delete_warning">이 기기에서 개인 키를 삭제합니다. 다른 사본이 없으면 이 계정에 영구적으로 접근할 수 없게 됩니다.</string>
 </resources>

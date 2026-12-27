@@ -133,7 +133,7 @@ val LocalCloudConnect: ProvidableCompositionLocal<(() -> Unit)?> = compositionLo
 fun rememberCloudConnect(graph: AppGraph, nav: NavHostController): (() -> Unit)? {
     val account = graph.cloudAccount ?: return null
     return remember(account, nav) {
-        { nav.navigate(CloudRoute) { launchSingleTop = true } }
+        { account.leavePicker(); nav.navigate(CloudRoute) { launchSingleTop = true } }
     }
 }
 
@@ -368,7 +368,7 @@ private fun CloudInviteEntry(graph: AppGraph, account: CloudAccount, nav: NavHos
         nav.popBackStack<CloudInviteRoute>(inclusive = true)
         nav.joinCloudServer(graph, joined.server, joined.signIn)
     }
-    val signIn = { nav.navigate(CloudRoute) { launchSingleTop = true } }
+    val signIn = { account.leavePicker(); nav.navigate(CloudRoute) { launchSingleTop = true } }
     OnboardingStepShown(OnboardingStep.Invite, surface = { graph.signInSurface() }, account = { AnalyticsAccount.HappyCloud(null, null, null) })
     CloudInviteScreen(
         step = step,
@@ -940,7 +940,6 @@ internal fun CloudFlowPage(graph: AppGraph, account: CloudAccount, nav: NavHostC
     LifecycleResumeEffect(driver) {
         // A session that is over signs out here: the welcome, not a list that would refuse.
         if (!driver.flow.value.screen.shown) {
-            if (account.profiles.value.isNotEmpty()) account.leavePicker()
             driver.send(Event.Opened(account.signedIn()))
         }
         // Back on top, or back from the browser, where an invite may have added a server: the list, read again.
@@ -1059,12 +1058,11 @@ private fun CloudServers(graph: AppGraph, account: CloudAccount, nav: NavHostCon
             onChoose = { profile ->
                 when {
                     profile.signedIn -> account.choose(profile.me.id)
-                    profile.hasKey -> scope.launch { account.signInAnonymously(profile.me.id) }
                     else -> adding = true
                 }
             },
             onAdd = { adding = true },
-            onRemove = { id, delete -> graph.signOutCloud(id, delete).await() },
+            onRemove = { id -> graph.signOutCloud(id).await() },
             onBack = { driver.send(Event.Back) },
         )
         return
@@ -1086,7 +1084,6 @@ private fun CloudServers(graph: AppGraph, account: CloudAccount, nav: NavHostCon
         onSignInWithGoogle = { scope.launch { if (!account.signInWithGoogle { nonce -> google.credential(context, nonce) }) openBrowser(CloudProvider.Google, continuingGoogle = true) } },
         onEmail = { nav.navigate(CloudEmailRoute) { launchSingleTop = true } },
         signInWithPassword = account::signInWithPassword,
-        onAnonymous = { scope.launch { account.signInAnonymously() } },
         onReload = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Retry); driver.send(Event.Retry) },
         onJoinServer = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.ServersOpen); driver.send(Event.ServerTapped(it)) },
         onOpenServer = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.ServersOpen); driver.send(Event.ServerTapped(it)) },

@@ -137,11 +137,6 @@
     <string name="cloud_server_onboarding_subtitle">需要完成设置</string>
     <string name="cloud_server_continue_label">继续设置 %1$s</string>
     <string name="cloud_accounts">Happy 账户</string>
-    <string name="cloud_continue_anonymous">匿名继续</string>
-    <string name="cloud_anonymous">匿名账户</string>
-    <string name="cloud_anonymous_warning">Happy 会将私钥保存在此设备上。如果丢失私钥，你将无法再访问此账户。</string>
     <string name="cloud_account_sign_out">退出登录</string>
     <string name="cloud_account_sign_out_warning">此账户的服务器将从此设备上移除。其他账户不受影响。</string>
-    <string name="cloud_anonymous_remove">移除匿名账户</string>
-    <string name="cloud_anonymous_delete_warning">这会删除此设备上的私钥。如果这是唯一的副本，你将永久失去对此账户的访问权限。</string>
 </resources>

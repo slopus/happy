@@ -137,11 +137,6 @@
     <string name="cloud_server_onboarding_subtitle">Precisa de configuração</string>
     <string name="cloud_server_continue_label">Continuar configurando %1$s</string>
     <string name="cloud_accounts">Contas do Happy</string>
-    <string name="cloud_continue_anonymous">Continuar anonimamente</string>
-    <string name="cloud_anonymous">Conta anônima</string>
-    <string name="cloud_anonymous_warning">O Happy salva uma chave privada neste dispositivo. Se você perder a chave, perderá o acesso a esta conta.</string>
     <string name="cloud_account_sign_out">Sair</string>
     <string name="cloud_account_sign_out_warning">Os servidores desta conta serão removidos deste dispositivo. As outras contas não serão alteradas.</string>
-    <string name="cloud_anonymous_remove">Remover conta anônima</string>
-    <string name="cloud_anonymous_delete_warning">A chave privada será excluída deste dispositivo. Se for sua única cópia, você perderá o acesso a esta conta para sempre.</string>
 </resources>

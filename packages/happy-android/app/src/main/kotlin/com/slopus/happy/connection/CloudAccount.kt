@@ -86,7 +86,6 @@ data class CloudMe(
     val id: String,
     val name: String?,
     val email: String?,
-    val anonymous: Boolean = false,
     val username: String? = null,
 )
 
@@ -253,7 +252,7 @@ class CloudAccount(
     private class Session(val grant: CloudSession, val signIn: Long)
 
     private val sessions = CloudSessions(scope, store, origin, api, now, rotate = { token ->
-        auth.refresh(OAuthCredential(method.id, CLIENT_ID, tokenUrl, token, "${api.value}/"), api)
+        auth.refresh(OAuthCredential(method.id, CLIENT_ID, tokenUrl, token, "${api.value}/"), api, account = true)
     }, expired = ::expired)
     val profiles get() = sessions.profiles
     val ready get() = sessions.ready
@@ -371,7 +370,7 @@ class CloudAccount(
         val way = methods[attempt]
         mutableState.value = CloudAccountState.Finishing
         scope.launch {
-            mutableState.value = try {
+            val result = try {
                 startSession(auth.identity(pending, uri), attempt)
             } catch (e: CancellationException) {
                 throw e
@@ -379,7 +378,11 @@ class CloudAccount(
                 CloudAccountState.Failed(e.reason, e.failure)
             } catch (e: Exception) {
                 CloudAccountState.Failed(ServerAuthException.Reason.Unreachable, NetworkFailure.of(e))
-            }.also { told(it, way) }
+            }
+            if (attempts.get() == attempt) {
+                mutableState.value = result
+                told(result, way)
+            }
         }
     }
 
@@ -439,15 +442,18 @@ class CloudAccount(
             val nonce = nonce()
             val got = credential(nonce)
             if (got == GoogleCredential.Cancelled) report?.cancelled?.invoke(ended, CloudLastSignIn.Method.Google)
-            mutableState.value = when (got) {
+            val result = when (got) {
                 is GoogleCredential.Token -> signInNatively(CloudProvider.Google, got.idToken, nonce, attempt)
                 GoogleCredential.Cancelled, GoogleCredential.Unavailable -> CloudAccountState.SignedOut()
                 GoogleCredential.Failed -> CloudAccountState.Failed(ServerAuthException.Reason.Denied)
-            }.also { told(it, CloudLastSignIn.Method.Google) }
+            }
+            if (attempts.get() != attempt) return true
+            mutableState.value = result
+            told(result, CloudLastSignIn.Method.Google)
             return got != GoogleCredential.Unavailable
         } finally {
             // Left before an answer (the screen went): not waiting any more.
-            if (mutableState.value == CloudAccountState.Finishing) {
+            if (attempts.get() == attempt && mutableState.value == CloudAccountState.Finishing) {
                 report?.cancelled?.invoke(ended, CloudLastSignIn.Method.Google)
                 mutableState.value = CloudAccountState.SignedOut()
             }
@@ -481,7 +487,7 @@ class CloudAccount(
      * the sign-in's number, taken as it began ([signInMark]), and the
      * session's [signIn].
      */
-    private suspend fun startSession(idToken: String, attempt: Long, seed: String? = null, expected: String? = null): CloudAccountState {
+    private suspend fun startSession(idToken: String, attempt: Long): CloudAccountState {
         val (status, root) = try {
             send("POST", api, "/v1/session", JsonObject(mapOf("id_token" to JsonPrimitive(idToken))), token = null)
         } catch (e: CloudException) {
@@ -497,12 +503,11 @@ class CloudAccount(
                 val refresh = field("refresh_token")?.takeIf { it.isNotBlank() } ?: return CloudAccountState.Failed(ServerAuthException.Reason.InvalidToken)
                 val method = methods.remove(attempt)
                 val grant = try {
-                    if (store == null) CloudSession(null, method, access, refresh) else {
+                    if (store == null) CloudSession(null, method, access, refresh).also { it.renewedAt = now() } else {
                         val me = send("GET", api, "/v1/me", null, token)
                         if (me.status != 200) throw CloudException(CloudException.Reason.Unreachable)
-                        val identity = readMe(me.body, anonymous = seed != null)
-                        if (expected != null && identity.id != expected) throw CloudException(CloudException.Reason.Failed)
-                        sessions.add(identity, method, access, refresh, seed) { attempts.get() == attempt }
+                        val identity = readMe(me.body)
+                        sessions.add(identity, method, access, refresh) { attempts.get() == attempt }
                     }
                 } catch (e: CloudException) {
                     revoke(refresh, CLIENT_ID)
@@ -517,30 +522,6 @@ class CloudAccount(
             status == 401 -> CloudAccountState.Failed(ServerAuthException.Reason.Rejected)
             status >= 500 || status == 429 -> CloudAccountState.Failed(ServerAuthException.Reason.Unreachable)
             else -> CloudAccountState.Failed(ServerAuthException.Reason.Denied)
-        }
-    }
-
-    /** Only an explicit tap can sign with an existing anonymous key or create one. */
-    suspend fun signInAnonymously(id: String? = null) {
-        val attempt = attempts.incrementAndGet()
-        mutableState.value = CloudAccountState.Finishing
-        try {
-            val seed = sessions.anonymousKey(id)
-            val proof = withContext(Dispatchers.Default) { CloudSessions.proof(origin, seed, now() / 1000) }
-            val answer = send("POST", origin, "/v2/auth/anonymous", proof, null)
-            val result = when (answer.status) {
-                200 -> startSession(ServerAuthClient.identityToken(answer.body, CLIENT_ID), attempt, seed, id)
-                401 -> CloudAccountState.Failed(ServerAuthException.Reason.Rejected)
-                429, in 500..599 -> CloudAccountState.Failed(ServerAuthException.Reason.Unreachable)
-                else -> CloudAccountState.Failed(ServerAuthException.Reason.Denied)
-            }
-            if (attempts.get() == attempt) mutableState.value = result
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            if (attempts.get() == attempt) mutableState.value = CloudAccountState.Failed(ServerAuthException.Reason.Unreachable)
-        } finally {
-            if (attempts.get() == attempt && mutableState.value == CloudAccountState.Finishing) reset()
         }
     }
 
@@ -609,6 +590,7 @@ class CloudAccount(
         if (state is CloudAccountState.Failed) {
             return if (state.reason == ServerAuthException.Reason.Unreachable) CloudException.Reason.Unreachable else CloudException.Reason.Failed
         }
+        if (attempts.get() != attempt) return CloudException.Reason.SignInRequired
         mutableState.value = state
         return null
     }
@@ -666,7 +648,17 @@ class CloudAccount(
         if (mutableState.value != CloudAccountState.SignedIn) mutableState.value = CloudAccountState.SignedOut()
     }
 
-    fun signedIn() = session != null && mutableState.value == CloudAccountState.SignedIn
+    fun signedIn(): Boolean {
+        val grant = session?.grant ?: return false
+        if (mutableState.value != CloudAccountState.SignedIn) return false
+        // The idle window restarts at each rotation. A restored token is checked by the API immediately.
+        if (grant.renewedAt?.let { now() - it >= 30L * 24 * 3_600_000 } == true) {
+            expired(grant)
+            grant.me?.let { scope.launch { sessions.remove(it.id, refused = grant) } }
+            return false
+        }
+        return true
+    }
 
     /** Ends only the picker. The app continues rotating every saved account. */
     @Synchronized
@@ -684,9 +676,9 @@ class CloudAccount(
         else grant?.refresh?.let { revoke(it, CLIENT_ID) }
     }
 
-    suspend fun signOut(id: String, deleteKey: Boolean = false) {
-        sessions.remove(id, deleteKey)?.let { revoke(it, CLIENT_ID) }
-        if (session == null) mutableState.value = CloudAccountState.SignedOut()
+    suspend fun signOut(id: String) {
+        sessions.remove(id)?.let { revoke(it, CLIENT_ID) }
+        if (session == null && mutableState.value is CloudAccountState.SignedOut) mutableState.value = CloudAccountState.SignedOut()
     }
 
     @Synchronized
@@ -700,16 +692,15 @@ class CloudAccount(
 
     private suspend fun expire(signIn: Long) {
         val grant = session?.takeIf { it.signIn == signIn }?.grant ?: return
-        if (grant.me != null) sessions.remove(grant.me.id, deleteKey = false, refused = grant) else expired(grant)
+        if (grant.me != null) sessions.remove(grant.me.id, refused = grant) else expired(grant)
     }
 
     suspend fun me(): CloudMe = readMe(call("GET", "/v1/me").second)
 
-    private fun readMe(body: JsonObject?, anonymous: Boolean = false): CloudMe {
+    private fun readMe(body: JsonObject?): CloudMe {
         val account = body?.get("account") as? JsonObject ?: throw CloudException(CloudException.Reason.Failed)
         fun text(key: String) = (account[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
-        return CloudMe(text("id") ?: throw CloudException(CloudException.Reason.Failed), text("name"), text("email"),
-            (account["anonymous"] as? JsonPrimitive)?.booleanOrNull ?: anonymous, text("username"))
+        return CloudMe(text("id") ?: throw CloudException(CloudException.Reason.Failed), text("name"), text("email"), text("username"))
     }
 
     /**
@@ -811,8 +802,9 @@ class CloudAccount(
     suspend fun serverToken(origin: AgentOrigin, id: String? = null, signIn: Long? = null): Pair<OAuthGrant, OAuthCredential> {
         val pinned = signIn ?: this.signIn.value ?: throw ServerAuthException(ServerAuthException.Reason.SignInRequired)
         val server: String
+        val owner: CloudMe?
         val body = try {
-            session(pinned)
+            owner = session(pinned).grant.me
             server = id ?: servers().firstOrNull { it.origin == origin.value }?.id ?: throw CloudException(CloudException.Reason.NotFound)
             call("POST", "/v1/servers/${java.net.URLEncoder.encode(server, "UTF-8")}/token", JsonObject(emptyMap()), pinned).second.also { session(pinned) }
         } catch (e: CloudException) {
@@ -831,7 +823,8 @@ class CloudAccount(
         if (!ServerAuthClient.audienceIs(access, origin)) throw ServerAuthException(ServerAuthException.Reason.WrongAudience)
         val refresh = text("refresh_token")
         return OAuthGrant(AccessToken(access, expiresIn?.let { now() + it * 1000 }), refresh) to
-            OAuthCredential(methodId = method.id, clientId = method.clientId, refreshUrl = tokenUrl, refreshToken = refresh, resource = "${origin.value}/", membership = membership(server))
+            OAuthCredential(methodId = method.id, clientId = method.clientId, refreshUrl = tokenUrl, refreshToken = refresh, resource = "${origin.value}/",
+                membership = owner?.let { CloudMembership(sessions.deployment, it.id, server) })
     }
 
     /** A server session [api] issued for [origin] outside [serverToken] (a computer signing this phone in): refreshed as that one is. */
@@ -878,10 +871,12 @@ class CloudAccount(
      * only to [api], so a URL anywhere else isn't asked.
      */
     suspend fun image(url: String): ByteArray? {
-        synchronized(images) { images.get(url) }?.let { return it }
+        val owner = signIn.value ?: return null
+        val key = "$owner:$url"
+        synchronized(images) { images.get(key) }?.let { return it }
         val target = url.toHttpUrlOrNull()?.takeIf { it.scheme == "https" && it.host == api.host && it.port == api.port } ?: return null
         val bytes = try {
-            val (used, signIn) = bearer()
+            val (used, signIn) = bearer(owner)
             var answer = fetch(target.toString(), used.value)
             if (answer.first == 401) answer = fetch(target.toString(), renew(used, signIn))
             if (answer.first == 401) expire(signIn)
@@ -889,7 +884,7 @@ class CloudAccount(
         } catch (_: CloudException) {
             null
         } ?: return null
-        synchronized(images) { images.put(url, bytes) }
+        synchronized(images) { images.put(key, bytes) }
         return bytes
     }
 

@@ -506,9 +506,12 @@ internal suspend fun scannedComputerServers(graph: AppGraph): ComputerServers {
     }
     val kept = kept()
     val open = graph.openAgentId.value
+    // Before the first directory-linked sign-in, keep the legacy QR chooser's ambiguity rules. Once
+    // a server has an owner here, its onboarding chat is offered only on the matching membership.
+    val linked = saved().filter { it.membership != null }.map { it.server }.toSet()
     fun belongs(connection: AgentConnection, chat: com.slopus.happy.connection.CloudServer) =
-        connection.server == chat.origin && connection.membership == account?.membership(chat.id)
-    val chosen = if (chats?.size == 1) kept.firstOrNull { belongs(it, chats.single()) }?.id
+        connection.server == chat.origin && (chat.origin !in linked || connection.membership == account?.membership(chat.id))
+    val chosen = if (chats?.size == 1) HappyCloud.connection(kept.filter { belongs(it, chats.single()) }, chats.single().origin ?: chats.single().url, open)?.id
         else computerServerId(kept, open, chats?.map { it.origin ?: it.url })
     val saved = (kept + saved()).distinctBy { it.id }
     val names = saved.map { it.id }.zip(signInNames(saved.map { connection ->

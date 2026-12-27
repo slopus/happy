@@ -34,6 +34,7 @@ import com.slopus.happy.R
 import com.slopus.happy.connection.CloudProfile
 import com.slopus.happy.ui.components.HappyDropdownMenu
 import com.slopus.happy.ui.components.HappyMenuItem
+import com.slopus.happy.ui.components.HappyMenuSection
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.theme.HappyTheme
@@ -49,18 +50,23 @@ internal fun CloudAccounts(
     failed: Boolean,
     onChoose: (CloudProfile) -> Unit,
     onAdd: () -> Unit,
-    onRemove: suspend (id: String, deleteKey: Boolean) -> Unit,
+    onRemove: suspend (id: String) -> Unit,
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
     var error by remember(failed) { mutableStateOf(failed) }
-    var confirm by remember { mutableStateOf<Pair<CloudProfile, Boolean>?>(null) }
+    var confirm by remember { mutableStateOf<CloudProfile?>(null) }
     val enabled = !busy && !saving
     val colors = HappyTheme.colors
-    val anonymous = stringResource(R.string.cloud_anonymous)
     fun label(profile: CloudProfile): String = with(profile.me) {
-        username?.let { "@$it" } ?: email ?: name ?: if (profile.hasKey) anonymous else id
+        val label = username?.let { "@$it" } ?: email ?: name
+        val suffix = id.takeLast(8)
+        when {
+            label == null -> id
+            profiles.count { it.me.name == name } > 1 && username == null && email == null -> "$label · $suffix"
+            else -> label
+        }
     }
     CloudFrame(
         title = stringResource(R.string.cloud_accounts),
@@ -71,8 +77,10 @@ internal fun CloudAccounts(
         profiles.forEach { profile -> key(profile.me.id) {
             val description = stringResource(R.string.start_more)
             val title = label(profile)
-            val detail = if (!profile.signedIn) stringResource(R.string.team_server_sign_in_again)
-                else profile.me.email?.takeUnless { it == title } ?: profile.me.id.takeLast(8)
+            val detail = when {
+                !profile.signedIn -> stringResource(R.string.team_server_sign_in_again)
+                else -> profile.me.email?.takeUnless { it == title } ?: profile.me.id.takeLast(8)
+            }
             Row(
                 Modifier.padding(vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(colors.surface.copy(alpha = 0.78f)),
                 verticalAlignment = Alignment.CenterVertically,
@@ -92,13 +100,10 @@ internal fun CloudAccounts(
                         contentAlignment = Alignment.Center,
                     ) { Icon(Ionicon.EllipsisVertical, 20.dp, colors.text) }
                     HappyDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                        if (profile.signedIn || !profile.hasKey) HappyMenuItem(
+                        HappyMenuSection(title)
+                        HappyMenuItem(
                             label = stringResource(R.string.cloud_account_sign_out),
-                            onClick = { open = false; confirm = profile to false },
-                        )
-                        if (profile.hasKey) HappyMenuItem(
-                            label = stringResource(R.string.cloud_anonymous_remove),
-                            onClick = { open = false; confirm = profile to true },
+                            onClick = { open = false; confirm = profile },
                         )
                     }
                 }
@@ -106,18 +111,18 @@ internal fun CloudAccounts(
         } }
         if (!enabled) Spinner()
     }
-    confirm?.let { (profile, delete) ->
+    confirm?.let { profile ->
         AccountConfirmation(
             title = label(profile),
-            message = stringResource(if (delete) R.string.cloud_anonymous_delete_warning else R.string.cloud_account_sign_out_warning),
-            action = stringResource(if (delete) R.string.cloud_anonymous_remove else R.string.cloud_account_sign_out),
+            message = stringResource(R.string.cloud_account_sign_out_warning),
+            action = stringResource(R.string.cloud_account_sign_out),
             dismiss = { confirm = null },
             accept = {
                 confirm = null
                 saving = true
                 scope.launch {
                     try {
-                        onRemove(profile.me.id, delete)
+                        onRemove(profile.me.id)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
@@ -133,7 +138,7 @@ internal fun CloudAccounts(
 
 /** Native Material confirmation. Destructive actions are always named and require an explicit tap. */
 @Composable
-internal fun AccountConfirmation(title: String, message: String, action: String, dismiss: () -> Unit, accept: () -> Unit) {
+private fun AccountConfirmation(title: String, message: String, action: String, dismiss: () -> Unit, accept: () -> Unit) {
     AlertDialog(
         onDismissRequest = dismiss,
         title = { Text(title) },
