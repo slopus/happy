@@ -26,12 +26,19 @@ final class ToolDetailLayoutTests: XCTestCase {
         XCTAssertEqual(layout.size, CGSize(width: 320, height: 68))
     }
 
-    func testTheTimeStandsUnderThePillsEnd() {
+    func testTheTimeEndsWhereThePillsWordsDo() {
         let layout = ToolDetailHeaderLayout(width: 390, title: .fixed(width: 120, height: 20), subtitle: .fixed(width: 80, height: 16), pillText: CGSize(width: 60, height: 16), time: CGSize(width: 50, height: 20))
         XCTAssertEqual(layout.pill, rect(296, 14, 80, 24))
-        XCTAssertEqual(layout.time, rect(326, 40, 50, 20))
+        XCTAssertEqual(layout.pillText, rect(306, 18, 60, 16))
+        XCTAssertEqual(layout.time, rect(316, 40, 50, 20))
         XCTAssertEqual(layout.tile, rect(14, 19, 36, 36))
         XCTAssertEqual(layout.size, CGSize(width: 390, height: 74))
+    }
+
+    func testATimeWiderThanThePillKeepsTheTitleClear() {
+        let layout = ToolDetailHeaderLayout(width: 390, title: Measurable { CGSize(width: $0, height: 20) }, subtitle: nil, pillText: CGSize(width: 30, height: 16), time: CGSize(width: 60, height: 20))
+        XCTAssertEqual(layout.time, rect(306, 40, 60, 20))
+        XCTAssertEqual(layout.title.maxX, 294)
     }
 
     func testAShortValueSitsAtTheRowsEnd() {

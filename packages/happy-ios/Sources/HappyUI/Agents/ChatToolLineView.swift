@@ -345,15 +345,13 @@ struct ChatToolClock: @unchecked Sendable {
 
 /// Draws a `ChatToolClock`, ticking as each of the call's seconds turns
 /// over while it is on screen.
-final class ChatToolClockLabel: UILabel {
+/// Drawn as any other text of a row is, so the time a call took stands
+/// exactly where its clock did.
+final class ChatToolClockLabel: ChatTextView {
     var clock: ChatToolClock? {
         didSet {
             isHidden = clock == nil
-            if let clock {
-                font = ChatTextStyles.toolCount.font(in: clock.text)
-                textColor = UIColor(clock.ink)
-            }
-            if clock?.since != oldValue?.since { restart() }
+            if clock?.since != oldValue?.since { restart() } else { tick() }
         }
     }
 
@@ -361,7 +359,7 @@ final class ChatToolClockLabel: UILabel {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        textAlignment = .right
+        contentMode = .redraw
         isAccessibilityElement = false
         isHidden = true
     }
@@ -390,7 +388,17 @@ final class ChatToolClockLabel: UILabel {
     }
 
     private func tick() {
-        text = clock?.words(at: Date().timeIntervalSince1970 * 1000)
+        layout = clock.flatMap { clock in
+            clock.words(at: Date().timeIntervalSince1970 * 1000).map {
+                ChatTextLayout(unwrapped: ChatTextStyles.toolCount.string($0, color: clock.ink, in: clock.text))
+            }
+        }
+    }
+
+    /// At the frame's end.
+    override func draw(_ rect: CGRect) {
+        guard let layout else { return }
+        layout.draw(at: CGPoint(x: bounds.width - layout.size.width, y: 0))
     }
 }
 #endif

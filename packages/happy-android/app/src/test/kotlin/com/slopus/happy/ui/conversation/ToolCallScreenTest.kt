@@ -136,7 +136,7 @@ class ToolCallScreenTest {
             val pill = rule.node(ToolCallTags.STATUS).bounds
             val time = rule.node(ToolCallTags.TIME).bounds
             assertDp("2 under the pill", pill.bottom + 2.dp, time.top)
-            assertDp("at its end", pill.right, time.right)
+            assertDp("ending where its words do", pill.right - ToolCallSpec.pillPadding, time.right)
         }
         check()
         shot("time-running")
