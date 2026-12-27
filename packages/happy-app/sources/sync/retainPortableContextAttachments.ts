@@ -1,4 +1,4 @@
-import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
+import { projectFileHash } from './projectFileHash';
 import type { PortableContextArchive } from '@slopus/happy-wire';
 import { apiSocket } from './apiSocket';
 
@@ -23,7 +23,9 @@ type RetainInput = { sourceSessionId: string; ref: string };
 type RetainOutput = { sourceSessionId?: unknown; ref?: unknown; retainedRef?: unknown };
 
 async function verifyRetainedEntry(targetId: string, input: RetainInput, output: RetainOutput, assertCurrent: () => void): Promise<string> {
-    const hash = await digestStringAsync(CryptoDigestAlgorithm.SHA256, `${input.sourceSessionId}\0${input.ref}`);
+    // Keep the server's NUL separator as a byte. Android's JNI string bridge
+    // would truncate this input before the attachment reference.
+    const hash = await projectFileHash(new TextEncoder().encode(`${input.sourceSessionId}\0${input.ref}`));
     assertCurrent();
     const expectedRef = `sessions/${targetId}/attachments/retained-${hash}`;
     if (output?.sourceSessionId !== input.sourceSessionId || output?.ref !== input.ref || output?.retainedRef !== expectedRef) {

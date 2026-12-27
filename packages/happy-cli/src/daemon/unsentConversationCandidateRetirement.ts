@@ -6,7 +6,7 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { z } from 'zod';
 import { portableNativeSourceIdentity } from '@slopus/happy-wire';
 import { assertConversationLaunchIdle, type ConversationLaunchSnapshot, type ConversationReadyCandidateBinding } from './conversationSessionLaunch';
-import { NativeProcessTreeIdentityError, sameNativeProcessTree, type NativeProcessTree } from './nativeProcessTree';
+import { extendsNativeProcessTree, NativeProcessTreeIdentityError, sameNativeProcessTree, type NativeProcessTree } from './nativeProcessTree';
 import type { SessionEncryptionData, TrackedSession } from './types';
 
 export type UnsentConversationCandidateRetirementInput = {
@@ -166,21 +166,33 @@ export async function retireUnsentConversationCandidate(input: UnsentConversatio
             throw new Error('The encrypted candidate runtime identity was not confirmed.');
         }
         await verifyCurrent();
-        if (!proof) {
-            const tree = treeSchema.parse(await input.captureProcessTree(hostPid));
-            if (tree.rootPid !== hostPid) throw new Error('The captured candidate host changed.');
-            proof = { version: 1, scope, keySha256, tree, phase: 'captured' }; await save(proof);
+        const tree = treeSchema.parse(await input.captureProcessTree(hostPid));
+        if (tree.rootPid !== hostPid) throw new Error('The captured candidate host changed.');
+        const changed = () => new Error('The candidate process subtree changed before retirement; cancellation is pending.');
+        if (!proof || !sameNativeProcessTree(proof.tree, tree)) {
+            if (proof && !extendsNativeProcessTree(proof.tree, tree)) throw changed();
+            await verifyCurrent();
+            proof = { version: 1, scope, keySha256, tree, phase: 'captured' };
+            await save(proof);
         }
-        await verifyCurrent();
-        const latest = treeSchema.parse(await input.captureProcessTree(hostPid));
-        checkRetained();
-        if (!sameNativeProcessTree(proof.tree, latest)) throw new Error('The candidate process subtree changed before retirement; cancellation is pending.');
+        const verifyTree = async () => {
+            await verifyCurrent();
+            const current = treeSchema.parse(await input.captureProcessTree(hostPid));
+            checkRetained();
+            if (!sameNativeProcessTree(tree, current)) throw changed();
+        };
+        await verifyTree();
         proof.phase = 'stop-requested'; await save(proof);
-        await verifyCurrent();
-        const immediatelyBeforeStop = treeSchema.parse(await input.captureProcessTree(hostPid));
-        checkRetained();
-        if (!sameNativeProcessTree(proof.tree, immediatelyBeforeStop)) throw new Error('The candidate process subtree changed before retirement; cancellation is pending.');
-        await verifyCurrent();
+        try {
+            await verifyTree();
+            await verifyCurrent();
+        } catch (error) {
+            // This invocation still knows no RPC was sent. A crash or any
+            // uncertainty *after* dispatch must remain observation-only.
+            proof.phase = 'captured';
+            await save(proof);
+            throw error;
+        }
         const acknowledged = z.object({ success: z.literal(true) }).safeParse(
             await input.callSessionRpc(owner.id, encryption, 'killSession', {}));
         if (!acknowledged.success) throw new Error('The candidate shutdown was not acknowledged; only recorded lifetime observation may resume.');

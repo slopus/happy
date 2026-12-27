@@ -53,6 +53,17 @@ export function sameNativeProcessTree(a: NativeProcessTree, b: NativeProcessTree
     return a.rootPid === b.rootPid && JSON.stringify(comparable(a)) === JSON.stringify(comparable(b));
 }
 
+// Only a new, authenticated pre-stop attempt may adopt additional descendants.
+// Retain every previously captured lifetime, process group and parent edge.
+export function extendsNativeProcessTree(previous: NativeProcessTree, current: NativeProcessTree): boolean {
+    if (current.processes.length <= previous.processes.length) return false;
+    const known = new Set(previous.processes.map(row => row.pid));
+    const retained = current.processes.filter(row => known.has(row.pid));
+    if (!sameNativeProcessTree(previous, { rootPid: current.rootPid, processes: retained })) return false;
+    const owned = descendants(new Set([current.rootPid]), current.processes);
+    return owned.size === current.processes.length && !current.processes.some(row => row.pid === current.rootPid && owned.has(row.ppid));
+}
+
 export function nativeProcessTreeHasExited(tree: NativeProcessTree, table: string): boolean {
     const rows = parse(table); const original = new Map(tree.processes.map(row => [row.pid, row]));
     const root = original.get(tree.rootPid); if (!root) throw new Error('Captured candidate host evidence is missing.');

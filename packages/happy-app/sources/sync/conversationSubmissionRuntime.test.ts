@@ -529,6 +529,37 @@ describe('durable conversation submission through the real App adapter and spawn
         expect(mocks.spawn).toHaveBeenCalledTimes(2);
     });
 
+    it('unlocks a failed pre-dispatch switch on reload after external cancellation without replaying either draft', async () => {
+        const handoff = await import('./sessionContextHandoff');
+        const blocked = deferred<void>();
+        vi.spyOn(handoff, 'attachSessionContinuationContext').mockImplementationOnce(async () => {
+            await blocked.promise;
+            throw new Error('portable-context-attachment-retention-unconfirmed');
+        });
+        const original = await runtime();
+        const { staging, recovery } = await submit(original, { ...args(), agent: 'antigravity', permissionMode: 'bypassPermissions' });
+        await vi.waitFor(() => expect(handoff.attachSessionContinuationContext).toHaveBeenCalledOnce());
+        await original.appendPendingConversationSubmission('root', { prompt: 'Next unsent input' }, {});
+        const followerId = original.getConversationSubmissions()[0].followers[0].recoveryId;
+        blocked.resolve();
+        await vi.waitFor(() => expect(staging.messageStagingQueue.copyManualRecovery(followerId)?.status).toBe('failed'));
+        expect(original.getPendingConversationSubmission('root')?.status).toBe('failed');
+        expect(mocks.state.sessions.root.metadata.conversationSwitch.targetSessionId).toBeUndefined();
+        original.clearConversationSubmissions(); mocks.held.clear(); vi.resetModules();
+        delete mocks.state.sessions.root.metadata.conversationSwitch;
+        const reloaded = await runtime();
+        await reloaded.initializeConversationSubmissions();
+        await vi.waitFor(() => expect(reloaded.getConversationSubmissions()[0].settled).toBe(true));
+        expect(reloaded.getPendingConversationSubmission('source')).toBeUndefined();
+        const { messageStagingQueue } = await import('./messageStagingQueueRuntime');
+        expect(messageStagingQueue.copyManualRecovery(recovery.id)?.text).toBe(args().prompt);
+        expect(messageStagingQueue.copyManualRecovery(followerId)?.text).toBe('Next unsent input');
+        expect(mocks.spawn).toHaveBeenCalledOnce();
+        expect(mocks.seal).not.toHaveBeenCalled();
+        expect(mocks.dispatch).not.toHaveBeenCalled();
+        expect(mocks.deliver).not.toHaveBeenCalled();
+    });
+
     it('retires an exactly cancelled failed job after root release while retaining first and following drafts for a new request', async () => {
         const ack = deferred<any>(); mocks.dispatch.mockReturnValueOnce(ack.promise);
         const value = await runtime(); const { staging, recovery } = await submit(value);

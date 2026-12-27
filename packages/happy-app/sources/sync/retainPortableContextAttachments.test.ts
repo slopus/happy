@@ -3,7 +3,13 @@ import { createHash } from 'node:crypto';
 import type { PortableContextArchive } from '@slopus/happy-wire';
 const mock = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock('./apiSocket', () => ({ apiSocket: mock }));
-vi.mock('expo-crypto', () => ({ CryptoDigestAlgorithm: { SHA256: 'SHA256' }, digestStringAsync: async (_: string, value: string) => createHash('sha256').update(value).digest('hex') }));
+// Exercise the native adapter. Android's NewStringUTF drops everything after a raw NUL.
+vi.mock('./projectFileHash', () => import('./projectFileHash.native'));
+vi.mock('expo-crypto', () => ({
+    CryptoDigestAlgorithm: { SHA256: 'SHA256' },
+    digestStringAsync: async (_: string, value: string) => createHash('sha256').update(value.split('\0')[0]).digest('hex'),
+    digest: async (_: string, bytes: ArrayBufferView) => createHash('sha256').update(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)).digest(),
+}));
 import { retainPortableContextAttachments } from './retainPortableContextAttachments';
 const retainedRef = (source: string, ref: string) => `sessions/target/attachments/retained-${createHash('sha256').update(source + String.fromCharCode(0) + ref).digest('hex')}`;
 function archive(count = 1): PortableContextArchive {
@@ -16,6 +22,16 @@ beforeEach(() => { vi.clearAllMocks(); mock.request.mockImplementation(async (_u
     const inputs = JSON.parse(options.body).attachments;
     return new Response(JSON.stringify({ attachments: inputs.map((a: any) => ({ ...a, retainedRef: retainedRef(a.sourceSessionId, a.ref) })) }));
 }); });
+it('binds the entire attachment path past the native string boundary and rejects a truncated receipt', async () => {
+    const result = await retainPortableContextAttachments('target', archive(2), () => {});
+    const [a, b] = result.snapshot.items[0].attachments!;
+    expect(a.storage?.ref).toBe(retainedRef('source', a.ref));
+    expect(b.storage?.ref).toBe(retainedRef('source', b.ref));
+    expect(a.storage?.ref).not.toBe(b.storage?.ref);
+    const truncated = 'sessions/target/attachments/retained-' + createHash('sha256').update('source').digest('hex');
+    mock.request.mockResolvedValueOnce(Response.json({ attachments: [{ sourceSessionId: 'source', ref: a.ref, retainedRef: truncated }] }));
+    await expect(retainPortableContextAttachments('target', archive(), () => {})).rejects.toThrow('retention-unconfirmed');
+});
 it('keeps provenance and key; confirms every bounded batch before binding storage', async () => {
     const value = archive(101), result = await retainPortableContextAttachments('target', value, () => {});
     expect(mock.request).toHaveBeenCalledTimes(2);

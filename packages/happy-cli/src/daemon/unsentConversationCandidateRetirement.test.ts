@@ -212,6 +212,48 @@ process.send({result:encode(message.method==='delegation-context'?{agent:'codex'
         expect(f.captureProcessTree).toHaveBeenCalledTimes(2);
         expect(f.callSessionRpc.mock.calls.some(([, , method]) => method === 'killSession')).toBe(false);
     });
+    it.each([2, 3])('allows a fresh authenticated retry after AGY grows its tree at capture %i', async at => {
+        const f = await fixture();
+        f.owner.metadata.flavor = f.retained.happySessionMetadataFromLocalWebhook!.flavor = 'antigravity';
+        const input = { ...f.input, binding: { ...f.input.binding, targetAgent: 'antigravity' as const } };
+        f.callSessionRpc.mockImplementation(async (_id, _key, method) => method === 'delegation-context'
+            ? { agent: 'antigravity', hostPid: 4001 } : { success: true });
+        const grown = structuredClone(f.tree);
+        grown.processes.push({ pid: 4003, ppid: 4002, pgid: 4002, startedAt: 'Sun Nov 29 01:00:03 2026' },
+            { pid: 4004, ppid: 4003, pgid: 4002, startedAt: 'Sun Nov 29 01:00:04 2026' });
+        let reads = 0;
+        f.captureProcessTree.mockImplementation(async () => structuredClone(++reads < at ? f.tree : grown));
+        await expect(retireUnsentConversationCandidate(input)).rejects.toThrow('subtree changed');
+        expect(JSON.parse(await readFile(f.path, 'utf8')).payload.phase).toBe('captured');
+        expect(f.callSessionRpc.mock.calls.map(call => call[2])).toEqual(['delegation-context']);
+        await retireUnsentConversationCandidate(input);
+        expect(f.callSessionRpc.mock.calls.map(call => call[2])).toEqual(['delegation-context', 'delegation-context', 'killSession']);
+        expect(f.awaitProcessTreeExit).toHaveBeenCalledWith(grown);
+        expect(JSON.parse(await readFile(f.path, 'utf8')).payload).toMatchObject({ phase: 'exited', tree: grown });
+    });
+    it.each(['reused-root', 'reused-child', 'missing', 'reparented', 'group', 'orphan', 'cycle', 'late-input'] as const)(
+        'keeps the candidate protected against %s on recapture', async change => {
+            const f = await fixture(true);
+            const next = structuredClone(f.tree);
+            next.processes.push({ pid: 4003, ppid: 4002, pgid: 4002, startedAt: 'Sun Nov 29 01:00:03 2026' });
+            f.captureProcessTree.mockResolvedValueOnce(f.tree).mockResolvedValueOnce(next);
+            await expect(retireUnsentConversationCandidate(f.input)).rejects.toThrow('subtree changed');
+            if (change === 'reused-root') next.processes[0].startedAt = 'Sun Nov 29 01:00:01 2026';
+            if (change === 'reused-child') next.processes[1].startedAt = 'Sun Nov 29 01:00:02 2026';
+            if (change === 'missing') { next.processes[2].ppid = 4001; next.processes.splice(1, 1); }
+            if (change === 'reparented') next.processes[1].ppid = 4003;
+            if (change === 'group') next.processes[1].pgid = 4001;
+            if (change === 'orphan') next.processes[2].ppid = 9012;
+            if (change === 'cycle') next.processes[2].ppid = 4003;
+            f.captureProcessTree.mockImplementation(async () => {
+                if (change === 'late-input') f.deliver();
+                return structuredClone(next);
+            });
+            await expect(retireUnsentConversationCandidate(f.input)).rejects.toThrow();
+            expect(f.callSessionRpc.mock.calls.map(call => call[2])).toEqual(['delegation-context', 'delegation-context']);
+            expect(f.awaitProcessTreeExit).not.toHaveBeenCalled();
+            expect(JSON.parse(await readFile(f.path, 'utf8')).payload).toMatchObject({ phase: 'captured', tree: f.tree });
+        });
     it.each(['ack', 'exit'] as const)('recovers observation after lost %s and daemon restart without a second stop', async failure => {
         const f = await fixture();
         if (failure === 'ack') f.callSessionRpc.mockImplementation(async (_id, _key, method) => {
