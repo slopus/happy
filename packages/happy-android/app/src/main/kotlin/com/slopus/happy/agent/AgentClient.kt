@@ -36,6 +36,8 @@ class AgentApiException(val status: Int, val code: String?, override val message
     /** The error body, for codes that carry more (a `409`'s current resource). */
     var body: JsonElement? = null
         internal set
+    /** A 416 can describe an empty file in this header even with no response body. */
+    internal var contentRange: String? = null
 }
 
 /**
@@ -431,7 +433,10 @@ class AgentClient private constructor(
             val said = code?.takeIf { SERVER_CODE.matches(it) }?.let { " ($it)" }.orEmpty()
             serverErrorState.value = "$method answered ${response.status}$said"
         }
-        throw AgentApiException(response.status, code, error).also { it.body = failure }
+        throw AgentApiException(response.status, code, error).also {
+            it.body = failure
+            it.contentRange = response.headers["content-range"]
+        }
     }
 }
 
