@@ -64,6 +64,26 @@ class WorkspaceFilesLayoutTest {
         WorkspaceFiles.Entry("README.md", "README.md", directory = false, size = 2048),
     )
 
+    @Test fun taskFolderTitleHidesOnlyTheStorageRoot() {
+        val root = ContextRoute("connection", "task", "/context", directory = true)
+        val pages = FolderPages { path, _ ->
+            assertEquals("/context", path)
+            WorkspaceFiles.Page(listOf(WorkspaceFiles.Entry("Charts", "$path/Charts", true, 0)), null)
+        }
+        show { FolderEntry(pages, root.path, root.title(), onBack = {}, onOpen = {}) }
+        rule.onNodeWithText("Files", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("Charts", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("context", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test fun taskFilePreviewPreservesNamesAndDropsOnlyTheStoragePrefix() {
+        val file = ContextRoute("connection", "task", "/context/context/Report one.txt")
+        show { FileScreen(FileLoad.Loaded("Notes", null), file.path, {}, title = file.title(), displayPath = file.displayPath) }
+        rule.onNodeWithText("Report one.txt", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("context/Report one.txt", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText(file.path, useUnmergedTree = true).assertDoesNotExist()
+    }
+
     @Test
     fun aRowIsTelegramsDocumentRow() {
         val opened = ArrayList<String>()
