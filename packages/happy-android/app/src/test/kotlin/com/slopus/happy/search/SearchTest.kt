@@ -146,11 +146,11 @@ class SearchTest {
     /** searchV2 (§4): every type is named, so tasks come as tasks, and the app's own pages first, in the daemon's provider order. */
     @Test
     fun searchV2NamesEveryType() {
-        val types = (SearchClient.request("launch", 20, v2 = true)["types"] as kotlinx.serialization.json.JsonArray).map { (it as kotlinx.serialization.json.JsonPrimitive).content }
+        val types = (SearchClient.request("launch", v2 = true)["types"] as kotlinx.serialization.json.JsonArray).map { (it as kotlinx.serialization.json.JsonPrimitive).content }
         assertTrue(types.containsAll(listOf("message", "agent", "task", "bot", "automaton", "channel")))
         assertEquals("page", types.first())
         assertFalse("folder" in types)
-        assertNull(SearchClient.request("launch", 20, v2 = false)["types"])
+        assertNull(SearchClient.request("launch", v2 = false)["types"])
         // A page of an artifact, as an older cluster said it, is no page of the app's and doesn't read.
         assertNull(SearchHit.parse(Json.parseToJsonElement("""{"type":"page","key":"page:a1","rank":1,"artifactId":"a1","title":"Plan","parentId":null}""")))
         val task = SearchHit.parse(Json.parseToJsonElement("""{"type":"task","key":"task:t1","rank":1,"taskId":"t1","agentId":"ag1","title":"Plan","joined":true,"left":false,"archived":false,"draft":true,"inFolder":true}"""))
@@ -162,5 +162,35 @@ class SearchTest {
         assertNull(said.agentId)
         assertEquals("c1", said.channelId)
         assertEquals("u2", said.authorUserId)
+    }
+
+    /** A narrowed scope names desktop's own types for it, and asks for fifty; everything asks as it always did. */
+    @Test
+    fun aNarrowedScopeAsksForItsOwnTypes() = runBlocking {
+        val daemon = SearchDaemon("""{"results":[]}""")
+        val client = SearchClient(AgentClient(daemon, "t"))
+        suspend fun asked(v2: Boolean, scope: SearchScope): String {
+            client.search("launch", v2, scope)
+            return daemon.bodies.last()!!
+        }
+        fun body(limit: Int, types: String) = """{"q":"launch","limit":$limit,"types":[$types]}"""
+        assertEquals(body(50, """"channel","message""""), asked(true, SearchScope.Channels))
+        assertEquals(body(50, """"user""""), asked(true, SearchScope.People))
+        assertEquals(body(50, """"agent","task","bot","automaton","message""""), asked(true, SearchScope.Agents))
+        assertEquals(body(50, """"artifact","document","todo","calendar_event""""), asked(true, SearchScope.Artifacts))
+        assertEquals(body(20, (SearchHit.TYPES + SearchHit.V2_TYPES).joinToString(",") { "\"$it\"" }), asked(true, SearchScope.Everything))
+        // Without searchV2 no type is named, whatever the scope: the phone keeps what is the scope's.
+        assertEquals("""{"q":"launch","limit":50}""", asked(false, SearchScope.Channels))
+        assertEquals("""{"q":"launch","limit":20}""", asked(false, SearchScope.Everything))
+        assertEquals(listOf("Everything", "Channels", "People", "Agents", "Artifacts"), SearchScope.entries.map { it.name })
+    }
+
+    /** A message is its channel's or its agent's by where it was said. */
+    @Test
+    fun aMessageBelongsToWhereItWasSaid() {
+        assertEquals(SearchScope.Channels, SearchScope.of(SearchHit.Message("m", 1, channelId = "c1", messageId = "m1")))
+        assertEquals(SearchScope.Agents, SearchScope.of(SearchHit.Message("m", 1, agentId = "a1", messageId = "m1")))
+        assertNull(SearchScope.of(SearchHit.Message("m", 1, messageId = "m1")))
+        assertNull(SearchScope.of(SearchHit.Page("page:files", 1, "files", "Files")))
     }
 }

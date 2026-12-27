@@ -67,6 +67,7 @@ import androidx.compose.runtime.produceState
 import com.slopus.happy.search.SearchAnswer
 import com.slopus.happy.search.SearchClient
 import com.slopus.happy.search.SearchHit
+import com.slopus.happy.search.SearchScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -288,7 +289,8 @@ internal fun AgentTopBar(
  * search is a pill heading the list, or the state page ([HomeSearchRest]):
  * tapped, it travels up over the bar, pushing the bar's own controls off,
  * while the list goes up with it and the results fade in over it, standing
- * still ([HomeSearchOverlay], after Telegram). Closing is the exact
+ * still ([HomeSearchOverlay], after Telegram), what it looks in heading
+ * them ([SearchScopeRow]). Closing is the exact
  * reverse, and home keeps its scroll.
  */
 @Composable
@@ -312,9 +314,9 @@ fun AgentHomeScreen(
     searchSources: suspend (read: Map<String, JsonObject>) -> AgentSearchSources = { AgentSearchSources.None },
     /** What search reads from the computer as it opens that the phone hasn't kept ([AgentSearchSources.reads]). */
     searchReads: suspend () -> Map<String, JsonObject> = { emptyMap() },
-    /** Search's daemon half for a query ([AgentSession.search]); null, or answering null, searches the phone alone. */
-    search: (suspend (String) -> SearchAnswer?)? = null,
-    /** The team members read so far ([com.slopus.happy.agent.TeamDirectory]), whose pictures search's People wear. */
+    /** Search's daemon half for a query in a scope ([AgentSession.search]); null, or answering null, searches the phone alone. */
+    search: (suspend (String, SearchScope) -> SearchAnswer?)? = null,
+    /** The team members read so far ([com.slopus.happy.agent.TeamDirectory]), whom search's People scope lists and whose pictures they wear. */
     people: Map<String, TeamUser> = emptyMap(),
     /** The new sidebar's layout (docs/sidebar-layout.md) where the server keeps one: home is drawn and arranged from it. */
     layout: HomeLayout? = null,
@@ -333,11 +335,14 @@ fun AgentHomeScreen(
     }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    // What it looks in: everything, until the person narrows it, and again once it closes.
+    var scope by rememberSaveable { mutableStateOf(SearchScope.Everything) }
     val focus = LocalFocusManager.current
     val closeSearch = {
         focus.clearFocus()
         searching = false
         query = ""
+        scope = SearchScope.Everything
     }
     BackHandler(enabled = searching, onBack = closeSearch)
     // A folder a link opened is shown where it stands in the list, so search gives way to it.
@@ -386,8 +391,9 @@ fun AgentHomeScreen(
     val sources by produceState(AgentSearchSources.None, searching, feed, read) {
         if (searching) value = searchSources(read)
     }
-    // The daemon's half, asked a moment after the typing stops; a new query cancels the one in flight.
-    val remote by produceState<SearchAnswer?>(null, searching, query, search) {
+    // The daemon's half, asked a moment after the typing stops; a new query or scope cancels the one in flight. It is
+    // kept with the scope it was asked for: until the next one comes, this is still the last one's.
+    val remote by produceState<Pair<SearchScope, SearchAnswer>?>(null, searching, query, scope, search) {
         val asked = query.trim()
         if (!searching || asked.isEmpty() || search == null) {
             value = null
@@ -395,7 +401,7 @@ fun AgentHomeScreen(
         }
         delay(SEARCH_DEBOUNCE_MS)
         value = try {
-            search(asked)
+            search(asked, scope)?.let { scope to it }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -403,7 +409,7 @@ fun AgentHomeScreen(
             null
         }
     }
-    val results = remember(feed, query, searchEntries, sources, remote) {
+    val results = remember(feed, query, scope, searchEntries, sources, remote, people) {
         val label = { row: AgentFeedRow ->
             when (row) {
                 is AgentFeedRow.Conversation -> row.title ?: untitled
@@ -435,14 +441,14 @@ fun AgentHomeScreen(
                 is AgentFeedRow.Section -> null
             }
         }
-        // Only the answer to what is typed now joins in; an earlier query's would bring in what no longer answers.
-        val answer = remote?.takeIf { it.query == query.trim().take(SearchClient.MAX_QUERY) }?.let { found ->
+        // Only the answer to what is typed now, in this scope, joins in; an earlier one's would bring in what no longer answers.
+        val answer = remote?.takeIf { it.first == scope }?.second?.takeIf { it.query == query.trim().take(SearchClient.MAX_QUERY) }?.let { found ->
             // A server's projects are found only while its `projects` flag is on; a Space, or the Spaces catalog, only where Spaces are.
             found.copy(hits = found.hits.filterNot { ((it is SearchHit.Space || (it as? SearchHit.Page)?.pageId == "spaces") && !feed.spaces) || (it is SearchHit.ServerProject && !feed.serverProjects) })
         }
         // The Spaces catalog has no home row, but a New Tab's Go to opens it, so search finds it too.
         val places = if (feed.spaces) listOf(AgentSearchEntry("spaces", spacesTitle, Ionicon.LayersOutline, actions.onOpenSpaces)) else emptyList()
-        agentSearchResults(feed, query, label, words, searchEntries.first, searchEntries.second, sources, answer, people = actions.onOpenPerson != null, cloud = actions.cloudSettingsAvailable, places = places)
+        agentSearchResults(feed, query, label, words, searchEntries.first, searchEntries.second, sources, answer, people = actions.onOpenPerson != null, cloud = actions.cloudSettingsAvailable, places = places, scope = scope, team = people.values)
     }
 
     // One ground under the bar and the page, the chat's own (surface), light and dark; the cards sit on it, as on iOS.
@@ -471,7 +477,11 @@ fun AgentHomeScreen(
             else listOf(HoldAction(discardDraft, Ionicon.TrashOutline, destructive = true) { discard(taskId) })
         }
     }
-    val searchResults: @Composable (topClearance: Dp) -> Unit = { topClearance ->
+    // Out of reach once search is on its way back.
+    val scopeRow: @Composable (Modifier) -> Unit = { modifier -> SearchScopeRow(scope, { scope = it }, modifier, enabled = searching) }
+    val scopeHeight = SearchScopeSpec.height()
+    // [fieldFoot], what the search field over them takes; its sections are right under it.
+    val searchResults: @Composable (fieldFoot: Dp) -> Unit = { fieldFoot ->
         // What a result opens leaves the search as it was, for coming back; only the keyboard goes.
         AgentSearchResults(
             query = query,
@@ -526,7 +536,12 @@ fun AgentHomeScreen(
             onClose = closeSearch,
             selected = sidebar?.selected,
             bottomClearance = if (sidebar != null) SidebarSpec.listClearance() else 0.dp,
-            topClearance = topClearance,
+            topInset = fieldFoot + scopeHeight,
+            scope = scope,
+            onOpenChannel = { channelId ->
+                focus.clearFocus()
+                actions.messaging?.onOpen?.invoke(channelId)
+            },
         )
     }
     val previewBlur = with(LocalDensity.current) { MessageLiftSpec.blur.toPx() }
@@ -552,7 +567,13 @@ fun AgentHomeScreen(
                 }
             },
             over = if (phone && searchAway) {
-                { foot -> HomeSearchOverlay(travel, foot, searching, query, { query = it }, { searching = true }, closeSearch) }
+                { foot ->
+                    Box(Modifier.fillMaxSize()) {
+                        // Over the bar's glass, which would soften them, and with the results as they come and go.
+                        scopeRow(Modifier.padding(top = foot).searchResultsFade(travel))
+                        HomeSearchOverlay(travel, foot, searching, query, { query = it }, { searching = true }, closeSearch)
+                    }
+                }
             } else {
                 null
             },
@@ -561,8 +582,8 @@ fun AgentHomeScreen(
             val page = @Composable { HomeAnnouncementArea(barTop, enabled = phone || !searching) { top ->
             Box(modifier = Modifier.fillMaxSize()) {
                 val barFoot = top - GlassSpec.feather
-                // The sidebar's results start under its search field's rest; the list fades from under them.
-                val resultsTop = top + SidebarSpec.searchTop + SidebarSpec.searchHeight + SidebarSpec.searchGap
+                // The sidebar's sections and results start at its search field's foot; the list fades from under them.
+                val resultsTop = top + SidebarSpec.searchTop + SidebarSpec.searchHeight
                 val listFaded = sidebar != null && searching
                 val listAlpha by animateFloatAsState(if (listFaded) 0f else 1f, tween(AgentSearchSpec.FADE_MS, easing = EaseOut), label = "sidebarSearch")
                 // Where there is no list to head, the phone's search stands where the list's would, over the state's own room.
@@ -693,7 +714,10 @@ fun AgentHomeScreen(
                     exit = fadeOut(tween(AgentSearchSpec.FADE_MS, easing = EaseOut)),
                     modifier = Modifier.padding(top = resultsTop),
                 ) {
-                    searchResults(0.dp)
+                    Box(Modifier.fillMaxSize()) {
+                        searchResults(0.dp)
+                        scopeRow(Modifier)
+                    }
                 }
                 // The sidebar's foot stands over home and search's results alike.
                 if (sidebar != null) {
@@ -709,7 +733,7 @@ fun AgentHomeScreen(
                 if (feed.loaded && actions.canCompose && !(searching && travel.arrived)) {
                     ComposeFab(actions.onCompose, AgentHomeTags.COMPOSE, stringResource(R.string.agent_search_new_task), onVoice = actions.onVoice)
                 }
-                if (searchAway) Box(Modifier.fillMaxSize().searchResultsFade(travel)) { searchResults(barTop) }
+                if (searchAway) Box(Modifier.fillMaxSize().searchResultsFade(travel)) { searchResults(barTop - GlassSpec.feather) }
             }
         }
         // Over the bar too: the whole screen blurs under a held row's preview.
@@ -1486,18 +1510,24 @@ private fun SignedInAgentHome(
                 { read ->
                     val extras = searchExtras
                     withContext(Dispatchers.IO) { AgentSearchSources.read(session.catalog.value, { key -> session.cachedResource(key) ?: read[key] }) }
-                        .copy(spaces = extras.first, automata = extras.second)
+                        .copy(spaces = extras.first, automata = extras.second, channels = searchChannels(session.messaging?.list?.value, session.catalog.value.userId, session.people.value))
                 }
             },
             searchReads = remember(session) {
                 { withContext(Dispatchers.IO) { AgentSearchSources.reads(session::cachedResource) { path -> session.client.decode<JsonObject>("GET", path) } } }
             },
-            search = remember(session) { { query -> session.search(query) } },
+            search = remember(session) { { query, scope -> session.search(query, scope) } },
             people = people,
             layout = layout,
         )
     }
 }
+
+/** What search's Channels scope lists: every channel and DM in [list] that isn't archived, hidden ones too, with [people]'s names. */
+internal fun searchChannels(list: com.slopus.happy.messaging.MessagingList?, me: String?, people: Map<String, TeamUser>): List<AgentSearchSources.Channel> =
+    list?.channels.orEmpty().filter { it.channel.archivedAt == null }.map { joined ->
+        AgentSearchSources.Channel(AgentFeed.channelRow(joined, me, people), joined.channel.topic, joined.channel.lastMessageAt ?: joined.channel.createdAt)
+    }
 
 /**
  * What search finds beyond the catalog ([AgentSearchSources.spaces], [AgentSearchSources.automata]):

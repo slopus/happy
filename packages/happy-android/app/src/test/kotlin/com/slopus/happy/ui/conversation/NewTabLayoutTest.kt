@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -38,6 +39,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 internal const val SMALL = "w360dp-h640dp-xhdpi"
+/** A narrow foldable's cover (Z Fold5), and a flip phone's (Z Flip's Flex Window), shorter than it is anywhere else. */
+internal const val COVER = "w344dp-h748dp-xhdpi"
+internal const val FLIP = "w360dp-h380dp-xhdpi"
 
 /** The New Tab (NewTab.kt): a list that only picks, its two pickers, and the new-thread page it opens. */
 @RunWith(AndroidJUnit4::class)
@@ -191,4 +195,26 @@ class NewTabLayoutTest {
 
     @Test @Config(qualifiers = SMALL, fontScale = 1.3f)
     fun `on a small phone with a larger font too`() = assertTimerInReach()
+
+    /** New Task on a small screen, its keyboard up and down, Shared and Private: all of it between the bar and the composer. */
+    private fun assertClear(keyboard: Int = NewTabSample.KEYBOARD) {
+        val page = NewTabSample(privateTasks = true)
+        rule.setHappyContent { page.Thread() }
+        for (up in listOf(0, keyboard)) for (private in listOf(false, true)) {
+            page.insets(rule, up)
+            page.choice = page.choice.copy(private = private)
+            rule.waitForIdle()
+            val (bar, composer) = rule.node(ConversationScreenTags.BAR).bounds.bottom to rule.node(ConversationComposerTags.PILL).bounds.top
+            for (tag in listOf(NewWorkTags.art(if (private) StateArt.Private else StateArt.Action), if (private) PrivateTaskTags.TIMER else NewWorkTags.NOTE, PrivateTaskTags.NOTE)) {
+                val node = rule.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().firstOrNull { it.layoutInfo.isPlaced } ?: continue
+                val at = rule.node(tag).bounds
+                assertTrue("$tag at $at, between $bar and $composer (keyboard $up, private $private): ${node.id}", at.top >= bar - TOLERANCE && at.bottom <= composer + TOLERANCE)
+            }
+        }
+    }
+
+    @Test @Config(qualifiers = SMALL) fun `new work stays clear of the bar and the composer on a small phone`() = assertClear()
+    @Test @Config(qualifiers = SMALL, fontScale = 2f) fun `with large text too`() = assertClear()
+    @Test @Config(qualifiers = COVER) fun `and on a foldable's cover`() = assertClear()
+    @Test @Config(qualifiers = FLIP) fun `and on a flip phone's`() = assertClear(keyboard = 200)
 }

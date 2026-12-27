@@ -491,12 +491,12 @@ class AgentHomeLayoutTest {
 
         rule.node(AgentHomeTags.SEARCH).performClick()
         rule.waitForIdle()
-        // They run on under the bar as home's list does, their first row clear of its feather.
-        val clear = bar.bottom + com.slopus.happy.ui.components.GlassSpec.feather
+        // They start under what search looks in, a finger's 48 right under the bar.
+        val clear = bar.bottom + 48.dp
 
         rule.node(AgentSearchTags.FIELD).performTextInput("number 3")
         rule.waitForIdle()
-        // A found row, the grouped list's 8 under the bar, says what it is under its title, as desktop's palette does.
+        // A found row, the grouped list's 8 under them, says what it is under its title, as desktop's palette does.
         val found = rule.node(AgentSearchTags.result("agent:at3")).bounds
         assertBox("a found row", found, 0.dp, clear + 8.dp, 411.dp, 66.dp)
         rule.node(AgentSearchTags.FIELD).performTextReplacement("zzzz")
@@ -567,8 +567,8 @@ class AgentHomeLayoutTest {
         show(feed())
         rule.node(AgentHomeTags.SEARCH).performClick()
         rule.waitForIdle()
-        // They run on under the bar, which keeps its touches: the pull starts below it.
-        val below = rule.node(com.slopus.happy.ui.components.GlassBarTags.BAR).bounds.bottom + 8.dp
+        // The bar and the scopes under it keep their touches: the pull starts below them.
+        val below = rule.node(SearchScopeTags.ROW).bounds.bottom + 8.dp
         rule.node(AgentSearchTags.RESULTS).performTouchInput { swipeDown(startY = below.toPx(), endY = (below + 40.dp).toPx(), durationMillis = 1_000) }
         rule.waitForIdle()
         rule.node(AgentSearchTags.FIELD).assertExists()
@@ -590,7 +590,7 @@ class AgentHomeLayoutTest {
         rule.node(AgentSearchTags.FIELD).performTextInput("jumps")
         rule.waitForIdle()
         val chat = rule.node(AgentSearchTags.result("agent:aw1")).bounds
-        assertBox("the chat, the card's only row", chat, 0.dp, rule.node(com.slopus.happy.ui.components.GlassBarTags.BAR).bounds.bottom + 32.dp, 411.dp, 66.dp)
+        assertBox("the chat, the card's only row", chat, 0.dp, rule.node(com.slopus.happy.ui.components.GlassBarTags.BAR).bounds.bottom + 48.dp + 8.dp, 411.dp, 66.dp)
         rule.onNodeWithText("happy / fix-scroll").assertExists()
         rule.onAllNodesWithTag(AgentSearchTags.result("project:p1"), useUnmergedTree = true).assertCountEquals(0)
         rule.onAllNodesWithTag(AgentSearchTags.result("agent:ap1"), useUnmergedTree = true).assertCountEquals(0)
@@ -687,7 +687,7 @@ class AgentHomeLayoutTest {
         }
         // The daemon answers only when let.
         val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
-        val search: suspend (String) -> com.slopus.happy.search.SearchAnswer? = { query ->
+        val search: suspend (String, com.slopus.happy.search.SearchScope) -> com.slopus.happy.search.SearchAnswer? = { query, _ ->
             asked += query
             gate.await()
             answer(query)

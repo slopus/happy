@@ -103,6 +103,22 @@ class NewTabShots {
     @Test fun threadPrivate() = privateThread("private-phone-light")
     @Test @Config(qualifiers = SMALL) fun threadPrivateSmall() = privateThread("private-small-light")
     @Test @Config(qualifiers = SMALL, fontScale = 1.3f) fun threadPrivateSmallLargeFont() = privateThread("private-small-font130-light")
+    /** New Task on the small screens there are, its keyboard up and down, Shared and Private. */
+    private fun smallScreens(name: String, keyboard: Int = NewTabSample.KEYBOARD) {
+        val page = show(page = NewTabSample(privateTasks = true)) { Thread() }
+        for (up in listOf(false, true)) for (private in listOf(false, true)) {
+            this.keyboard = if (up) keyboard else 0
+            page.insets(rule, this.keyboard)
+            page.choice = page.choice.copy(private = private)
+            save("new-task-$name-${if (up) "keyboard" else "rest"}-${if (private) "private" else "shared"}")
+        }
+    }
+
+    @Test @Config(qualifiers = SMALL) fun smallPhone() = smallScreens("phone-360x640")
+    @Test @Config(qualifiers = COVER) fun smallCover() = smallScreens("cover-344x748")
+    @Test @Config(qualifiers = FLIP) fun smallFlipCover() = smallScreens("cover-360x380", keyboard = 200)
+    @Test @Config(qualifiers = SMALL, fontScale = 1.3f) fun smallPhoneLargeFont() = smallScreens("phone-360x640-font130")
+
     @Test fun threadCards() = thread("cards-phone-light", NewTabSample(privateTasks = true, cards = true), up = false)
 
     @Test fun channelPicker() {
