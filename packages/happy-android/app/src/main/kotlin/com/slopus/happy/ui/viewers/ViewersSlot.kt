@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -21,8 +22,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -87,7 +91,7 @@ import kotlin.math.abs
 
 /**
  * The header's viewers. A [width] slot, the same with 0 or 50 people, so
- * the title never moves: up to [SHOWN] faces at the end, [step] apart, each
+ * the title never moves (but where it has a [ViewersRoom]): up to [SHOWN] faces at the end, [step] apart, each
  * on a [gap] of the bar's ground,
  * then a `+N`. Here: the face in a ring of the person's colour that
  * breathes on the RenderThread, a green dot, popping in on a spring as they
@@ -107,6 +111,12 @@ object ViewersSpec {
     val dot = 8.dp
     val menuFace = 28.dp
     const val FADE_MILLIS = 300
+
+    /** How many cells [people] take: a face each, or [SHOWN] and the count of the rest. */
+    fun cells(people: Int): Int = minOf(people, SHOWN + 1)
+
+    /** How wide the cells of [people] are, side by side. */
+    fun width(people: Int): Dp = if (people == 0) 0.dp else step * (cells(people) - 1) + cell
 
     private val ringColors = listOf(0xFFFF5A5F, 0xFFFF9F1C, 0xFFF7B32B, 0xFF2EC4B6, 0xFF3A86FF, 0xFF8338EC, 0xFFFF006E, 0xFF06D6A0, 0xFF00B4D8, 0xFFFB5607).map(::Color)
 
@@ -129,18 +139,18 @@ object ViewersTags {
  * serves viewers, shows who else is on it. Put it in the header's actions.
  */
 @Composable
-fun ViewersSlot(session: AgentSession, target: ViewerTarget, editors: List<ViewersEditor> = emptyList()) =
-    ViewersSlot(session.viewers, session.team.users, session.pictures, target, editors)
+fun ViewersSlot(session: AgentSession, target: ViewerTarget, editors: List<ViewersEditor> = emptyList(), room: ViewersRoom? = null) =
+    ViewersSlot(session.viewers, session.team.users, session.pictures, target, editors, room)
 
 @Composable
-internal fun ViewersSlot(viewers: Viewers, users: StateFlow<Map<String, TeamUser>>, pictures: AgentPictures?, target: ViewerTarget, editors: List<ViewersEditor> = emptyList()) {
+internal fun ViewersSlot(viewers: Viewers, users: StateFlow<Map<String, TeamUser>>, pictures: AgentPictures?, target: ViewerTarget, editors: List<ViewersEditor> = emptyList(), room: ViewersRoom? = null) {
     ViewersHold(viewers, target)
     val availability by viewers.availability.collectAsStateWithLifecycle()
     if (availability != ViewersAvailability.Served) return
     val lists by viewers.lists.collectAsStateWithLifecycle()
     val people by users.collectAsStateWithLifecycle()
     CompositionLocalProvider(LocalAgentPictures provides pictures) {
-        ViewersRow(lists[target], people, editors = editors)
+        ViewersRow(lists[target], people, editors = editors, room = room)
     }
 }
 
@@ -153,13 +163,28 @@ internal fun ViewersHold(viewers: Viewers, target: ViewerTarget) {
     }
 }
 
+/**
+ * A bar whose title takes the room the faces leave: given one, the slot is
+ * as wide as the faces in it, none with nobody there, and each face is where
+ * a whole slot has it. Only the title's end moves.
+ */
+@Stable
+class ViewersRoom {
+    /** The title is being edited: whoever comes waits until it isn't, rather than narrow it under the cursor. */
+    var held by mutableStateOf(false)
+    /** What the faces take of the bar. */
+    var width by mutableStateOf(0.dp)
+        internal set
+}
+
 /** Someone with a document open in an editor, in their cursor's colour (`DocumentPeer`); listed when the slot is tapped. */
 @Immutable
 data class ViewersEditor(val name: String, val color: Color)
 
 /**
  * [ViewersSlot]'s drawing: [viewers] in the route's order, null until the
- * first answer; [editors] join the tapped list; [clock] is epoch ms.
+ * first answer; [editors] join the tapped list; [clock] is epoch ms. With a
+ * [room] it is as wide as its faces.
  */
 @Composable
 fun ViewersRow(
@@ -168,6 +193,7 @@ fun ViewersRow(
     modifier: Modifier = Modifier,
     editors: List<ViewersEditor> = emptyList(),
     clock: () -> Long = System::currentTimeMillis,
+    room: ViewersRoom? = null,
 ) {
     // Tiers move with time alone: redrawn when the next badge or tier changes and on coming back, not on a tick.
     val resumed by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
@@ -182,10 +208,18 @@ fun ViewersRow(
     val first = remember { FirstList() }
     if (first.here == null && viewers != null) first.here = viewers.filter { it.here }.map { it.userId }.toSet()
     var open by remember { mutableStateOf(false) }
-    val list = viewers.orEmpty()
+    val settled = remember { SettledList() }
+    val held = room?.held == true
+    if (!held) settled.viewers = viewers.orEmpty()
+    val list = viewers.orEmpty().takeUnless { held && ViewersSpec.cells(it.size) > ViewersSpec.cells(settled.viewers.size) } ?: settled.viewers
+    val width = if (room == null) ViewersSpec.width else ViewersSpec.width(settled.viewers.size)
+    if (room != null) {
+        SideEffect { room.width = width }
+        DisposableEffect(room) { onDispose { room.width = 0.dp } }
+    }
     val shown = list.take(ViewersSpec.SHOWN)
     val more = list.size - shown.size
-    val cells = shown.size + if (more > 0) 1 else 0
+    val cells = ViewersSpec.cells(list.size)
     val density = LocalDensity.current
     val step = with(density) { ViewersSpec.step.toPx() }
     // Every cell sits at the slot's start and moves by its translation alone, so the slot's layout never changes.
@@ -194,14 +228,17 @@ fun ViewersRow(
     val heard = peersHere(list.filter { it.here }.map { people[it.userId]?.name?.takeIf(String::isNotEmpty) ?: someone }).ifEmpty { stringResource(R.string.viewers_title) }
     Box(
         modifier
-            .size(ViewersSpec.width, ViewersSpec.target)
+            .size(width, ViewersSpec.target)
             .testTag(ViewersTags.SLOT)
             .then(
                 if (list.isEmpty() && editors.isEmpty()) Modifier
                 else Modifier
                     .clickable(role = Role.Button, onClickLabel = stringResource(R.string.viewers_show)) { open = true }
                     .semantics(mergeDescendants = true) { contentDescription = heard },
-            ),
+            )
+            // The cells are laid out in a whole slot at this one's end, however wide this one is.
+            .wrapContentWidth(Alignment.End, unbounded = true)
+            .width(ViewersSpec.width),
         contentAlignment = Alignment.CenterStart,
     ) {
         shown.forEachIndexed { index, viewer ->
@@ -242,6 +279,9 @@ fun ViewersRow(
 }
 
 private class FirstList { var here: Set<String>? = null }
+
+/** Who was there when [ViewersRoom.held] began, or is. */
+private class SettledList { var viewers = emptyList<Viewer>() }
 
 private object ViewersText {
     val badge = TextStyle(fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold)

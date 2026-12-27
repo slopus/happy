@@ -44,9 +44,6 @@ data class ContentTask(
     /** Its creator's alone until its first name, content or message, which publishes it. */
     val draft: Boolean = false,
 ) {
-    /** Nobody but the person can open it. */
-    val alone: Boolean get() = draft || private
-
     companion object {
         const val MAX_TITLE = 100
 
