@@ -105,7 +105,7 @@ fun GenUiMessageBlock(
                 val read = load
                 if (picture == null || callId == null || read == null) null else runCatching { read(mediaRef(callId, picture)) }.getOrNull()
             },
-            key = { file -> pictures[file]?.let { "$callId/${it.index}" } },
+            key = { file -> if (callId == null || load == null) null else pictures[file]?.let { "$callId/${it.index}" } },
             mark = { key -> results?.mark(key) },
             usesLocalSave = { action -> action is Action.ClusterSecret && results?.on != true },
             repeatChoice = { action -> results?.on == true && (action is Action.Plugin || action is Action.ClusterSecret) },

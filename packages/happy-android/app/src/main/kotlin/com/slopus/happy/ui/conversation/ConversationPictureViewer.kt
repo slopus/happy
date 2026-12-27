@@ -355,7 +355,8 @@ fun PictureViewer(
                 pageSpacing = PictureViewing.PAGE_GAP.dp,
                 beyondViewportPageCount = 1,
                 userScrollEnabled = pages,
-                key = { items[it].key },
+                // A Gen UI gallery can show the same file at several positions.
+                key = { "$it:${items[it].key}" },
             ) { page ->
                 val item = items[page]
                 val current = pager.currentPage == page

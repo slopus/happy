@@ -92,13 +92,26 @@ internal fun ImageView(key: String, e: Element.Image, modifier: Modifier) {
         e.role == ImageRole.Tile -> modifier.fillMaxWidth().aspectRatio(e.shape.ratio())
         else -> modifier.fillMaxWidth().aspectRatio(e.shape.ratio()).clip(RoundedCornerShape(12.dp))
     }
-    e.viewer?.let { viewer -> m = m.clickable(role = Role.Image) { scope.host.onView(key, viewer) } }
-    var failed by remember(e.file) { mutableStateOf(false) }
-    val model by produceState(scope.host.cached(e.file), e.file, scope.host) { if (value == null) value = scope.host.load(e.file) ?: NoPicture }
+    // A live card may replace the bytes at the same media/<n>. Never open the previous model under its new key.
+    val mediaKey = scope.host.key(e.file)
+    var failed by remember(e.file, mediaKey) { mutableStateOf(false) }
+    val model by androidx.compose.runtime.key(e.file, mediaKey) {
+        produceState(scope.host.cached(e.file), scope.host) { if (value == null) value = scope.host.load(e.file) ?: NoPicture }
+    }
+    e.viewer?.let { viewer ->
+        val target = scope.document.viewers[viewer.group]?.getOrNull(viewer.index)
+        val open = scope.host.onView
+        if (target != null && (open != null || scope.host.key(target.file) != null)) {
+            m = m.clickable(role = Role.Image) {
+                if (open != null) open(key, viewer)
+                else scope.preview = GenUiPreview.open(scope, viewer, e.file, model as? ByteArray)
+            }
+        }
+    }
     Box(m, contentAlignment = Alignment.Center) {
         RemoteImage(
             model = model?.takeIf { it != NoPicture },
-            cacheKey = scope.host.key(e.file),
+            cacheKey = mediaKey,
             contentDescription = e.alt,
             modifier = Modifier.matchParentSize(),
             background = colors.surfaceHighest,
