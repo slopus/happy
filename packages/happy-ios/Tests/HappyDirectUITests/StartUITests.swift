@@ -172,7 +172,8 @@ final class StartUITests: XCTestCase {
         let hintFrame = hint.frame
         XCTAssertTrue(hint.label.contains("Happy Desktop"))
         XCTAssertTrue(hint.label.contains("happy.engineering"))
-        XCTAssertGreaterThanOrEqual(hintFrame.height, 59)
+        XCTAssertTrue(hint.label.replacingOccurrences(of: "\u{00A0}", with: " ").contains("Link Mobile App"))
+        XCTAssertFalse(hint.label.contains("npx"))
         XCTAssertGreaterThanOrEqual(frame.minY - hintFrame.maxY, 14)
         XCTAssertGreaterThanOrEqual(hintFrame.minY, app.pageIndicators["start-dots"].frame.maxY)
         XCTAssertEqual(hintFrame.midX, frame.midX, accuracy: 1)
