@@ -6634,7 +6634,6 @@ extension PolishText {
     public var native_files_empty: String { "Brak skarbców" }
     public var native_files_emptyDetail: String { "Tutaj pojawiają się skarbce, w których zespół trzyma pliki." }
     public var native_files_readOnly: String { "Tylko do odczytu" }
-    public var native_files_policy: String { "Zasady" }
     public var native_newTab_handbookDetail: String { "Przeczytaj, jak tu pracujemy" }
     public var native_newTab_memoryDetail: String { "Zobacz, co pamięta zespół" }
     public var native_newTab_filesDetail: String { "Przeglądaj skarbce zespołu" }

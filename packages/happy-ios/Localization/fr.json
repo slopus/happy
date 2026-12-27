@@ -4652,7 +4652,6 @@
   "native.files.empty": "Aucun coffre pour l’instant",
   "native.files.emptyDetail": "Les coffres où votre équipe conserve ses fichiers apparaissent ici.",
   "native.files.readOnly": "Lecture seule",
-  "native.files.policy": "Politiques",
   "native.newTab.handbookDetail": "Découvrez comment on travaille ici",
   "native.newTab.memoryDetail": "Voyez ce que votre équipe a retenu",
   "native.newTab.filesDetail": "Parcourez les coffres de votre équipe",

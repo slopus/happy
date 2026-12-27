@@ -39,7 +39,7 @@ final class VaultPreviewViewController: UIViewController, QLPreviewControllerDat
     private var following: Task<Void, Never>?
     private var gone = false
     /// The folder the file is in, nil at the root; `.none` where that isn't
-    /// known (opened from search). For the Policy vault's own documents.
+    /// known (opened from search). For the file's link.
     private let folder: VaultEntry??
     private var accessWatch: Watch?
     private var access: VaultAccess { session.vaultAccess(surfaceId) }
@@ -168,9 +168,8 @@ final class VaultPreviewViewController: UIViewController, QLPreviewControllerDat
             ]
         }
         guard entry.deletedAt == nil, writable else { return [history] }
-        let fixed = access.isProtected(entry, in: folder ?? nil, parentKnown: folder != nil)
         var items: [UIMenuElement] = [history]
-        var edits: [UIMenuElement] = fixed ? [] : [
+        var edits: [UIMenuElement] = [
             UIAction(title: Strings.Vaults.rename, image: Glyphs.image("create-outline", size: 20)) { [weak self] _ in self?.actions.rename(entry) },
             UIAction(title: Strings.Vaults.move, image: Glyphs.image("folder-outline", size: 20)) { [weak self] _ in self?.actions.move(entry) },
         ]
@@ -178,7 +177,6 @@ final class VaultPreviewViewController: UIViewController, QLPreviewControllerDat
             edits.append(UIAction(title: Strings.Vaults.uploadNewVersion, image: Glyphs.image("arrow-up-outline", size: 20)) { [weak self] _ in self?.actions.chooseNewVersion(of: entry) })
         }
         items.append(UIMenu(options: .displayInline, children: edits))
-        guard !fixed else { return items }
         items.append(UIMenu(options: .displayInline, children: [
             UIAction(title: Strings.Vaults.delete, image: Glyphs.image("trash-outline", size: 20), attributes: .destructive) { [weak self] _ in
                 guard let self else { return }

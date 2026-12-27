@@ -6634,7 +6634,6 @@ extension JapaneseText {
     public var native_files_empty: String { "ボールトはまだありません" }
     public var native_files_emptyDetail: String { "チームがファイルを保管しているボールトがここに表示されます。" }
     public var native_files_readOnly: String { "読み取り専用" }
-    public var native_files_policy: String { "ポリシー" }
     public var native_newTab_handbookDetail: String { "ここでの仕事の進め方を読む" }
     public var native_newTab_memoryDetail: String { "チームが覚えていることを見る" }
     public var native_newTab_filesDetail: String { "チームのボールトを見る" }

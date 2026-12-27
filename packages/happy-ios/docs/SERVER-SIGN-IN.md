@@ -655,15 +655,14 @@ split contract (v1, frozen 2026-11-15).
   agent's asks also need `bots.manage`. The permission table's `403 forbidden`
   ("This needs the <id> permission.") reads "You don’t have permission to
   do that." (`Strings.refusal`); a computer's own `403` keeps its words.
-- **Vault access.** A cloud session reads the vaults' `access` and
-  `policyVault` from the engine's vault list (`SyncEngine.vaultLists`,
+- **Vault access.** A cloud session reads the vaults' `access`
+  from the engine's vault list (`SyncEngine.vaultLists`,
   `Session.vaultAccess`, `VaultAccess`); a vault
   not yet read is read-only. `none`: a lock on its row, and opening it
   says so with nothing asked of the server. Writing needs `write` and
   `content.write`; else no add, rename, move, delete, new version,
-  restore, pin or retention. The Policy vault's root `Global` and
-  `Security` and their `AGENTS.md` and `SECURITY.md` are never renamed,
-  moved or deleted, and its retention isn't offered. The phone never
+  restore, pin or retention. No vault is
+  special: the server's `policyVault` isn't read. The phone never
   reads or edits `accessPolicy` or teams.
 - **Profiles.** Someone's profile says whether they are an owner and
   lists the custom teams they are in, by name, nested ones included

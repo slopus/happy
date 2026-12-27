@@ -84,11 +84,9 @@ public enum Files {
     /// The sidebar's item for the Files page.
     public static let navItem = "nav:files"
 
-    /// The vaults in `surfaces` the reader may open, by name: the team's
-    /// first, the Policy vault last.
+    /// The vaults in `surfaces` the reader may open, by name.
     public static func vaults(_ surfaces: [AgentWire.Surface]) -> [AgentWire.Surface] {
         surfaces.filter { $0.type == "vault" && $0.access != "none" }.sorted {
-            if ($0.policyVault == true) != ($1.policyVault == true) { return $1.policyVault == true }
             let order = $0.name.localizedStandardCompare($1.name)
             return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
         }

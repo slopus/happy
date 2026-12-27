@@ -4704,7 +4704,6 @@
   "native.files.empty": "Brak skarbców",
   "native.files.emptyDetail": "Tutaj pojawiają się skarbce, w których zespół trzyma pliki.",
   "native.files.readOnly": "Tylko do odczytu",
-  "native.files.policy": "Zasady",
   "native.newTab.handbookDetail": "Przeczytaj, jak tu pracujemy",
   "native.newTab.memoryDetail": "Zobacz, co pamięta zespół",
   "native.newTab.filesDetail": "Przeglądaj skarbce zespołu",

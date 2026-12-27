@@ -506,17 +506,16 @@ public enum Rows {
         switch space.target.kind {
         case "surface":
             let surface = places.surface(space.target.id)
-            return .glyph(surfaceGlyph(surface?.type, access: surface?.access, policyVault: surface?.policyVault))
+            return .glyph(surfaceGlyph(surface?.type, access: surface?.access))
         case "task", "bot", "agent": return .placeholder(seed: space.target.id)
         default: return .glyph("agents")
         }
     }
 
     /// The glyph desktop's Create menu gives each kind of Surface; a vault
-    /// the person's role may not open, or the server's Policy vault, wears
-    /// a lock. The mark says nothing about whether its documents can be edited.
-    public static func surfaceGlyph(_ type: String?, access: String? = nil, policyVault: Bool? = nil) -> String {
-        if type == "vault", access == VaultAccess.Level.none.rawValue || policyVault == true { return lockGlyph }
+    /// the person's role may not open wears a lock.
+    public static func surfaceGlyph(_ type: String?, access: String? = nil) -> String {
+        if type == "vault", access == VaultAccess.Level.none.rawValue { return lockGlyph }
         return switch type {
         case "todo": "tasks"
         case "calendar": "calendar"

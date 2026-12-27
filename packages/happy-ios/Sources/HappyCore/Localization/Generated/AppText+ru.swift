@@ -6634,7 +6634,6 @@ extension RussianText {
     public var native_files_empty: String { "Хранилищ пока нет" }
     public var native_files_emptyDetail: String { "Здесь появляются хранилища, где ваша команда держит файлы." }
     public var native_files_readOnly: String { "Только чтение" }
-    public var native_files_policy: String { "Политики" }
     public var native_newTab_handbookDetail: String { "Узнайте, как здесь работают" }
     public var native_newTab_memoryDetail: String { "Посмотрите, что помнит команда" }
     public var native_newTab_filesDetail: String { "Просматривайте хранилища команды" }

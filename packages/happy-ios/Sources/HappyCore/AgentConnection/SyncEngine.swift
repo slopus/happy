@@ -1939,7 +1939,7 @@ public actor SyncEngine {
         guard let desktop else { return }
         let owners = (desktop.bots ?? []) + (desktop.tasks ?? [])
         let listed = cloud ? (vaultsHeld ?? []).map(\.record)
-            : (desktop.surfaces ?? []).map { AgentWire.Surface(id: $0.id, type: $0.type, name: $0.name, access: $0.access, policyVault: $0.policyVault) }
+            : (desktop.surfaces ?? []).map { AgentWire.Surface(id: $0.id, type: $0.type, name: $0.name, access: $0.access) }
         guard shared?.owners != owners || shared?.listed != listed else { return }
         shared = (owners, listed)
         let encoder = JSONEncoder()
@@ -2171,7 +2171,7 @@ public actor SyncEngine {
             } else if item.hasPrefix("surface:"), let surface = surfaces[id], let desktop {
                 // As home draws one the person is in: its chat, or what it was kept for.
                 let row = SidebarRows.surfaceRow(surface, desktop: desktop)
-                things[item] = .surface(AgentWire.Surface(id: surface.id, type: surface.type, name: surface.name, access: surface.access, policyVault: surface.policyVault),
+                things[item] = .surface(AgentWire.Surface(id: surface.id, type: surface.type, name: surface.name, access: surface.access),
                                         agentId: row.agentId, artifactId: row.artifactId)
             }
         }

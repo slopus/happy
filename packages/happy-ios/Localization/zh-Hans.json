@@ -4481,7 +4481,6 @@
   "native.files.empty": "还没有保管库",
   "native.files.emptyDetail": "团队存放文件的保管库会显示在这里。",
   "native.files.readOnly": "只读",
-  "native.files.policy": "策略",
   "native.newTab.handbookDetail": "了解这里的工作方式",
   "native.newTab.memoryDetail": "查看团队记住的内容",
   "native.newTab.filesDetail": "浏览团队的保管库",

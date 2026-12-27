@@ -6634,7 +6634,6 @@ extension CatalanText {
     public var native_files_empty: String { "Encara no hi ha caixes fortes" }
     public var native_files_emptyDetail: String { "Aquí apareixen les caixes fortes on el teu equip desa fitxers." }
     public var native_files_readOnly: String { "Només lectura" }
-    public var native_files_policy: String { "Polítiques" }
     public var native_newTab_handbookDetail: String { "Llegeix com es treballa aquí" }
     public var native_newTab_memoryDetail: String { "Mira què recorda el teu equip" }
     public var native_newTab_filesDetail: String { "Explora les caixes fortes del teu equip" }

@@ -6634,7 +6634,6 @@ extension GermanText {
     public var native_files_empty: String { "Noch keine Tresore" }
     public var native_files_emptyDetail: String { "Die Tresore, in denen dein Team Dateien aufbewahrt, erscheinen hier." }
     public var native_files_readOnly: String { "Nur lesen" }
-    public var native_files_policy: String { "Richtlinien" }
     public var native_newTab_handbookDetail: String { "Lies, wie hier gearbeitet wird" }
     public var native_newTab_memoryDetail: String { "Sieh, was dein Team weiß" }
     public var native_newTab_filesDetail: String { "Durchsuche die Tresore deines Teams" }

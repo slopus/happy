@@ -4551,7 +4551,6 @@
   "native.files.empty": "Noch keine Tresore",
   "native.files.emptyDetail": "Die Tresore, in denen dein Team Dateien aufbewahrt, erscheinen hier.",
   "native.files.readOnly": "Nur lesen",
-  "native.files.policy": "Richtlinien",
   "native.newTab.handbookDetail": "Lies, wie hier gearbeitet wird",
   "native.newTab.memoryDetail": "Sieh, was dein Team weiß",
   "native.newTab.filesDetail": "Durchsuche die Tresore deines Teams",

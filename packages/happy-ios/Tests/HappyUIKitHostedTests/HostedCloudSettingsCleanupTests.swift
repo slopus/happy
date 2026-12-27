@@ -309,8 +309,9 @@ final class HostedCloudSettingsCleanupTests: XCTestCase {
 
     /// A vault is renamed from its row's menu, its own screen's and the
     /// Files page's, through a cluster's `/v0/vaults/:id` or a Happy
-    /// Agent's Surface. Whoever may only read it can't, nor anyone the
-    /// Policy vault: greyed in the first and last, absent from its screen's.
+    /// Agent's Surface. Whoever may only read it can't: greyed in
+    /// the first and last, absent from its screen's. The one an older server
+    /// calls its Policy vault is like any other.
     func testAVaultIsRenamedFromEachOfItsMenus() async throws {
         try XCTSkipUnless(SurfaceKinds.vaultsEnabled, "vaults are hidden")
         for server in [HappyCloud.server(named: "settings-test"), nil] {
@@ -320,7 +321,7 @@ final class HostedCloudSettingsCleanupTests: XCTestCase {
             let home = HomeViewController(context: context, computer: id)
             _ = try await host(home)
             let session = try XCTUnwrap(Session.session(for: id, context: context))
-            if cloud { try await until { session.vaultAccess("designs").canEditSettings(session.gate) } }
+            if cloud { try await until { session.vaultAccess("designs").canWrite(session.gate) } }
 
             func held(_ vaultId: String) throws -> MenuItem {
                 var row = Row(id: "row", nodeId: "row", kind: .space, label: "Designs", mark: .glyph("vault"), targetKind: cloud ? "vault" : "surface")
@@ -362,10 +363,10 @@ final class HostedCloudSettingsCleanupTests: XCTestCase {
             // Its screen, open all along, follows a rename made elsewhere.
             try await until { vault.title == "Three" }
 
-            for closed in ["shared", "policy"] {
-                XCTAssertTrue(try held(closed).disabled, closed)
-                XCTAssertNil(Self.rename(in: VaultViewController(session: session, surfaceId: closed, vaultName: closed).moreItems()), closed)
-                XCTAssertEqual(Self.rename(in: files.menu("vault:\(closed)")?.children ?? [])?.attributes.contains(.disabled), true, closed)
+            for (other, closed) in [("shared", true), ("policy", false)] {
+                XCTAssertEqual(try held(other).disabled, closed, other)
+                XCTAssertEqual(Self.rename(in: VaultViewController(session: session, surfaceId: other, vaultName: other).moreItems()) == nil, closed, other)
+                XCTAssertEqual(Self.rename(in: files.menu("vault:\(other)")?.children ?? [])?.attributes.contains(.disabled), closed, other)
             }
         }
     }
@@ -388,7 +389,7 @@ final class HostedCloudSettingsCleanupTests: XCTestCase {
         unsafeBitCast(handler as AnyObject, to: Handler.self)(save)
     }
 
-    func testLocalSearchKeepsThePolicyVaultLock() async throws {
+    func testLocalSearchShowsThePolicyVaultAsAnyOther() async throws {
         try XCTSkipUnless(SurfaceKinds.vaultsEnabled, "vaults are hidden")
         let (context, id) = try await rig(server: HappyCloud.server(named: "settings-test"))
         let home = HomeViewController(context: context, computer: id)
@@ -397,7 +398,7 @@ final class HostedCloudSettingsCleanupTests: XCTestCase {
         home.search("Instructions")
         let results = try XCTUnwrap(home.view.subviews.compactMap { $0 as? HomeSearchResultsView }.first)
         try await until { results.list.shownRows.contains { $0.label == "Instructions" } }
-        XCTAssertEqual(results.list.shownRows.first { $0.label == "Instructions" }?.mark, .glyph(Rows.lockGlyph))
+        XCTAssertEqual(results.list.shownRows.first { $0.label == "Instructions" }?.mark, .glyph("vault"))
     }
 }
 #endif
