@@ -61,7 +61,7 @@ describe('Claude runner adapter of the organization gate', () => {
         vi.stubEnv('HAPPY_AI_AUTH_SOURCE', 'personal-endpoint');
         try {
             gate.onRequirements({ kind: 'response', status: 'ok', requirements: doc({ 'ai.models': { kind: 'allowedSet', values: ['claude:claude-sonnet-5-5'], default: null, source: 'organization' } }) });
-            expect(adapter().checkTurn(mode({ orgModel: { requested: 'claude-sonnet-5-5', origin: 'explicit' } }))).toMatchObject({ kind: 'refuse' });
+            expect(adapter().checkTurn(mode({ orgModel: { requested: 'claude-sonnet-5-5', origin: 'explicit' } }))).toMatchObject({ kind: 'refuse', message: expect.stringContaining('개인 LLM 서버') });
         } finally { vi.unstubAllEnvs(); }
     });
 

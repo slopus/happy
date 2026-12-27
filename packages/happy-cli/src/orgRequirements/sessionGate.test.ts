@@ -138,6 +138,29 @@ describe('session gate assembly', () => {
         expect(personal.gate.restrictsModels()).toBe(true);
         expect(personal.gate.checkTurn(turn)).toMatchObject({ kind: 'refuse' });
     });
+
+    it('leaves a personal endpoint outside the model list once an administrator allowed it, under every other requirement', async () => {
+        const requirements = { ...doc({
+            'ai.models': { kind: 'allowedSet', values: ['claude:claude-opus-5-5'], default: null, source: 'member' },
+            'permissions.mode': { kind: 'ceiling', max: 'default' },
+        }), personalEndpointsExempt: true };
+        const fetchMock = stubStudio({});
+        fetchMock.mockImplementation(async () => new Response(JSON.stringify({ mcpServers: {}, requirementsStatus: 'ok', requirements }), { status: 200 }));
+        const input = { agent: 'claude' as const, credentials: { token: 't' }, machineId: 'm' };
+        const binding = JSON.stringify({ endpointId: 'ep', generation: 1, issuer: 'https://studio.test', ownerUserId: 'a', machineId: 'm', name: '우리 집 서버', model: 'qwen', workspace: { personalChatId: 'chat' } });
+        const gateFor = async (sessionId: string, env: NodeJS.ProcessEnv) => {
+            const created = createSessionOrgRequirementsGate({ ...input, session: { ...session(), sessionId }, env })!;
+            await created.lookup();
+            return created.gate;
+        };
+        const personal = await gateFor('personal', { HAPPY_AI_AUTH_SOURCE: 'personal-endpoint', HAPPY_AI_AUTH_PERSONAL_ENDPOINT_BINDING: binding });
+        const turn = { permissionMode: 'bypassPermissions', model: 'qwen', modelOrigin: 'explicit' as const };
+        expect(personal.restrictsModels()).toBe(false);
+        expect(personal.checkTurn(turn)).toMatchObject({ kind: 'run', permissionMode: 'default', modeClamped: true });
+        // The exemption is for the person's own server only: an ordinary session, and one that merely names the source, keep the list.
+        expect((await gateFor('ordinary', {})).checkTurn(turn)).toMatchObject({ kind: 'refuse' });
+        expect((await gateFor('unbound', { HAPPY_AI_AUTH_SOURCE: 'personal-endpoint' })).checkTurn(turn)).toMatchObject({ kind: 'refuse' });
+    });
 });
 
 describe('runtimes without a ceiling or tool-rule gate (R10.7)', () => {

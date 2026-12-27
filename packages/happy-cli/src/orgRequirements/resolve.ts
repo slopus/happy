@@ -33,6 +33,8 @@ export interface OrgRequirementsDocument {
     revision: number;
     modelPolicyUpdatedAt: number | null;
     issuedAt: number;
+    /** `ai.models` does not judge a person's own LLM server (happy-wire `OrgRequirementsV1Schema`). */
+    personalEndpointsExempt?: true;
     items: Record<string, OrgRequirementItem>;
 }
 
@@ -121,7 +123,7 @@ export function parseOrgRequirements(value: unknown, previous?: OrgRequirementsD
     const envelope = OrgRequirementsEnvelopeSchema.safeParse(value);
     if (!envelope.success || !isRevision(envelope.data.revision)) throw new OrgRequirementsDocumentError();
     const { companyId, revision, modelPolicyUpdatedAt, issuedAt } = envelope.data;
-    const raw = (value as { items: Record<string, unknown> }).items;
+    const { items: raw, personalEndpointsExempt } = value as { items: Record<string, unknown>; personalEndpointsExempt?: unknown };
     const items: Record<string, OrgRequirementItem> = {};
     const issues: ParsedOrgRequirements['issues'] = [];
     for (const key of Object.keys(raw)) {
@@ -140,7 +142,9 @@ export function parseOrgRequirements(value: unknown, previous?: OrgRequirementsD
         if (kept) items[key] = kept;
         issues.push({ key, reason: kept ? 'invalid_item_kept_previous' : 'invalid_item' });
     }
-    return { document: { schemaVersion: 1, companyId, revision, modelPolicyUpdatedAt, issuedAt, items }, issues };
+    // Anything but `true` keeps the list: a garbled exemption must neither open it nor drop the document.
+    const exempt = personalEndpointsExempt === true ? { personalEndpointsExempt: true as const } : {};
+    return { document: { schemaVersion: 1, companyId, revision, modelPolicyUpdatedAt, issuedAt, ...exempt, items }, issues };
 }
 
 // ---------------------------------------------------------------------------------------------

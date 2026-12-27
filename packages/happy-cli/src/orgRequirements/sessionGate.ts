@@ -16,7 +16,8 @@ import type { WorkMachineMcpProof } from '@/aplus/workMachineMcpProof';
 import { configuration } from '@/configuration';
 import { orgEndpointMarker } from '@/daemon/orgEndpointSessionMarker';
 import { lessonStateRoot } from '@/memory/lessonSessionHost';
-import { ORG_ENDPOINT_BINDING_ENV } from '@/utils/childEnv';
+import { personalEndpointMarker } from '@/daemon/personalLlmEndpoint';
+import { ORG_ENDPOINT_BINDING_ENV, PERSONAL_ENDPOINT_BINDING_ENV } from '@/utils/childEnv';
 import { consumeOrgScopeHint, createOrgRequirementsGate, isOrgRequirementsEnabled, orgAccountKey, type OrgRequirementsGate } from './gate';
 import type { OrgAgent } from './resolve';
 import type { OrgRequirementsFetchOutcome } from './snapshot';
@@ -56,6 +57,11 @@ export function createLiteRuntimeTurnGate(org: SessionOrgRequirements | null): (
     };
 }
 
+/** The daemon writes the binding; a broken one is no proof that this session runs on the person's own server. */
+function isPersonalEndpointBinding(raw: string | undefined): boolean {
+    try { return personalEndpointMarker(raw) !== undefined; } catch { return false; }
+}
+
 export function createSessionOrgRequirementsGate(input: {
     agent: OrgAgent;
     /** Supplied only after the platform-plan session key exchange succeeded. */
@@ -88,6 +94,7 @@ export function createSessionOrgRequirementsGate(input: {
         // Written by the daemon from a synced binding; a requested or inherited value is scrubbed (utils/childEnv.ts).
         // Only a model binding names a selected model Studio authorized; a manual tier endpoint keeps `ai.models`.
         endpointBound: env.HAPPY_AI_AUTH_SOURCE === 'org-endpoint' && orgEndpointMarker(env[ORG_ENDPOINT_BINDING_ENV])?.selectedModel !== undefined,
+        personalEndpoint: env.HAPPY_AI_AUTH_SOURCE === 'personal-endpoint' && isPersonalEndpointBinding(env[PERSONAL_ENDPOINT_BINDING_ENV]),
         happyHomeDir: lessonStateRoot(env) ?? configuration.happyHomeDir,
         serverUrl: configuration.serverUrl,
         accountKey: orgAccountKey(credentials),

@@ -1,11 +1,29 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { assertPersonalEndpointWorkspace, buildPersonalEndpointEnvironment, parsePersonalEndpointSelection } from './personalLlmEndpoint'
+import { assertPersonalEndpointWorkspace, buildPersonalEndpointEnvironment, callPersonalEndpointBroker, parsePersonalEndpointSelection } from './personalLlmEndpoint'
 import { verifyAiAuthSelection } from './sessionEnv'
 import { foldModelToOrgEndpoint } from '@/claude/utils/orgEndpointModel'
 import { orgEndpointLocalModeRefusal } from '@/claude/utils/orgEndpointLocalMode'
 const selection = { kind: 'personal-endpoint', issuer: 'https://studio.example.test', ownerUserId: 'a', endpointId: 'ep', generation: 1, ticket: 'a'.repeat(43) } as const
 const relay = { version: 1, leaseId: 'lease', baseUrl: 'http://127.0.0.1:1234/inference/lease', relayToken: 'relay-secret-long-value', model: 'local-model', modelTiers: {}, maxContextTokens: 32768, apiTimeoutMs: 30000, workspace: { projectId: 'project' }, purpose: 'start' }
 describe('personal endpoint launches', () => {
+  it.each([
+    ['PERSONAL_ENDPOINT_PUBLIC_DENIED', 'PERSONAL_ENDPOINT_PUBLIC_DENIED'],
+    ['PERSONAL_ENDPOINT_POLICY_DENIED', 'PERSONAL_ENDPOINT_POLICY_DENIED'],
+    ['secret detail', 'PERSONAL_ENDPOINT_BROKER_UNAVAILABLE'],
+  ])('passes on why the organization refused, and nothing else (%s)', async (answered, reported) => {
+    const home = mkdtempSync(join(tmpdir(), 'broker-')), server = createServer((_req, res) => { res.writeHead(403); res.end(JSON.stringify({ error: answered })) })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    try {
+      mkdirSync(join(home, '.aplus'))
+      writeFileSync(join(home, '.aplus', 'personal-llm-endpoint-bridge.json'), JSON.stringify({ version: 1, port: (server.address() as AddressInfo).port, secret: 'a'.repeat(64) }))
+      await expect(callPersonalEndpointBroker({ operation: 'acquire' }, home)).rejects.toThrow(new Error(reported))
+    } finally { server.closeAllConnections(); server.close(); rmSync(home, { recursive: true, force: true }) }
+  })
   it('accepts only closed scoped selections and rejects missing/unknown credential data', () => {
     expect(parsePersonalEndpointSelection(selection)).toEqual(selection)
     expect(() => parsePersonalEndpointSelection({ ...selection, token: 'secret' })).toThrow()

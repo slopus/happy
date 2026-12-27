@@ -30,6 +30,18 @@ describe('organization requirements snapshot', () => {
         now: () => clock,
     });
 
+    it('applies and stores a personal endpoint exemption that changed without a new revision', () => {
+        const items = { 'ai.models': { kind: 'allowedSet', values: ['claude:claude-opus-5-5'], default: null, source: 'organization' } };
+        const snapshot = make(), changes: Array<boolean | undefined> = [];
+        snapshot.onChange(() => changes.push(snapshot.current()?.personalEndpointsExempt));
+        for (const exempt of [undefined, true, true, undefined]) snapshot.ingest(ok({ ...doc('c1', 1, items), personalEndpointsExempt: exempt }));
+        expect(changes).toEqual([undefined, true, undefined]);
+        snapshot.ingest(ok({ ...doc('c1', 1, items), personalEndpointsExempt: true }));
+        const later = make();
+        later.ingest({ kind: 'failed' });
+        expect(later.current()?.personalEndpointsExempt).toBe(true);
+    });
+
     it('is outside any organization until something says otherwise', () => {
         const snapshot = make();
         expect(snapshot.current()).toBeNull();
