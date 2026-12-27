@@ -163,6 +163,8 @@ public enum ChatLinks {
     public enum Kind: Equatable, Sendable {
         /// An address on the web.
         case web
+        /// A read-only file in this conversation's task.
+        case contextFile(ContextFile)
         /// What the conversation's installation holds: it opens in the app,
         /// `busy` while its agent works.
         case here(HappyLink, busy: Bool)
@@ -197,6 +199,9 @@ public enum ChatLinks {
 
     /// Where `url` goes in a conversation whose links `references` read.
     public static func kind(_ url: String, references: References) -> Kind {
+        if let agentId = references.contextAgentId, url.hasPrefix("/") {
+            return ContextFile(url, agentId: agentId).map(Kind.contextFile) ?? .words
+        }
         guard let link = happyLink(url) else {
             return LegacyMarkdown.isHTTPLink(url) && !HappyLink.isHappyURL(url) ? .web : .words
         }
@@ -231,7 +236,7 @@ public enum ChatLinks {
         case .here(let link, _):
             guard case .settings(let page) = link.target else { return true }
             return SettingsLinkPlace.place(page, server: server) != nil
-        case .elsewhere, .channel: return true
+        case .contextFile, .elsewhere, .channel: return true
         case .web, .mention, .words: return false
         }
     }

@@ -181,6 +181,8 @@ public struct References: Equatable, Sendable {
     /// The Happy Cloud server the conversation is on, by name: a server web
     /// link naming another one reads as its words.
     public var server: String?
+    /// Only the signed-in agent chat can resolve a task-relative `/context` link.
+    public var contextAgentId: String?
     /// File links (canonical URLs) found not to open here: their words.
     public var closedFiles: Set<String> = []
     /// The agents whose work runs now, by ID: a link to one shimmers.

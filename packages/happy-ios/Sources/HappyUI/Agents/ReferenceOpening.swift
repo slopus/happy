@@ -9,16 +9,21 @@ extension UIViewController {
     /// (a file through `file`, when given); anything else goes through
     /// instance-link routing, which opens it on its connection or says it
     /// can't. False for a link that is no Happy link.
-    func openHappyLink(_ text: String, references: References, rows: [Row], session: Session, file: ((HappyLink.File) -> Void)? = nil) -> Bool {
+    func openHappyLink(_ text: String, references: References, rows: [Row], session: Session,
+                       file: ((HappyLink.File) -> Void)? = nil, contextFile: ((ContextFile) -> Void)? = nil) -> Bool {
         // A Happy Cloud invite, in either form, is neither this
         // installation's link nor a page for the browser: its invite.
         if let invite = CloudInviteLink(text) {
             openCloudInvite(invite)
             return true
         }
-        guard let link = ChatLinks.happyLink(text) else { return HappyLink.isHappyURL(text) }
+        let link: HappyLink
         switch ChatLinks.kind(text, references: references) {
-        case .here(_, _):
+        case .contextFile(let file):
+            contextFile?(file)
+            return true
+        case .here(let local, _):
+            link = local
             switch link.target {
             case .reference(let named) where named.kind == .space:
                 present(SpaceViewController(session: session, id: named.id, preview: named.preview), animated: true)
@@ -49,15 +54,19 @@ extension UIViewController {
             return true
         case .mention:
             // A person a shared link names: their profile, where the server has them.
-            if !HappyLink.isHappyURL(text), case .reference(let named) = link.target, named.kind == .user, UserProfileViewController.offered(session) {
+            if !HappyLink.isHappyURL(text), let link = ChatLinks.happyLink(text), case .reference(let named) = link.target, named.kind == .user, UserProfileViewController.offered(session) {
                 let name = references.users[named.id] ?? ""
                 navigationController?.pushViewController(UserProfileViewController(session: session, user: TeamUser(id: named.id, name: name)), animated: true)
             }
             return true
         case .words:
-            return true
-        case .elsewhere, .web:
-            break
+            // An invalid task path must never fall through to a browser or computer.
+            if references.contextAgentId != nil, text.hasPrefix("/") { return true }
+            return HappyLink.isHappyURL(text) || ChatLinks.happyLink(text) != nil
+        case .elsewhere(let remote):
+            link = remote
+        case .web:
+            return false
         }
         // A server web link names its server: routed as written.
         if link.server != nil { openHappyLink(text); return true }
