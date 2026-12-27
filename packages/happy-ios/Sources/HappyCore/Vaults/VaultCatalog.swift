@@ -124,6 +124,12 @@ extension AgentClient {
         return list
     }
 
+    /// Renames a vault for everyone who has it.
+    public func renameVault(_ vaultId: String, name: String, mutationId: String = ClientID.make()) async throws {
+        guard cluster else { return try await renameSurface(vaultId, name: name, mutationId: mutationId) }
+        _ = try await send("PATCH", "/v0/vaults/\(Self.escape(vaultId))", json: .object(["name": .string(name), "mutationId": .string(mutationId)]))
+    }
+
     /// A cluster's vaults, or a Happy Agent's Surfaces: what search, links
     /// and the Files page name; nil where there are none to list.
     public func catalog() async throws -> [AgentWire.Surface]? {

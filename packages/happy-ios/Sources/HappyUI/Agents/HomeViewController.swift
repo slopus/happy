@@ -1413,8 +1413,7 @@ final class HomeViewController: UIViewController {
     /// channel's, a bot's (the Chief of Staff's too) and, where the server
     /// gives every kind an avatar (`entityAvatarsEverywhere`), a shared
     /// automaton's and an artifact's; a Space's, open or shared with the
-    /// person; and, on a Happy Agent, a vault's name (a cluster's vault is
-    /// never renamed here). Greyed, never hidden, for whoever may
+    /// person; and a vault's name. Greyed, never hidden, for whoever may
     /// not change it (a channel's non-admins, a bot the person may not
     /// rename, a role that may not write); the server refuses the rest and
     /// says why.
@@ -1437,7 +1436,7 @@ final class HomeViewController: UIViewController {
                 Task { await entityIcons?.editSpace(id) }
             }]]
         }
-        if let id = row.targetId, row.isSurface, row.surfaceType == "vault", !session.isCloud {
+        if let id = row.targetId, row.isSurface, row.surfaceType == "vault" {
             let editable = session.vaultAccess(id).canEditSettings(session.gate)
             return [[MenuItem(title: Strings.Vaults.rename, icon: "create-outline", disabled: !editable) { [weak self] in
                 guard editable, let self, let host = parent ?? navigationController?.topViewController else { return }

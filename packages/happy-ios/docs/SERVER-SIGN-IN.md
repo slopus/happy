@@ -1055,8 +1055,8 @@ ported from happy-agent-client's `happyLinks.ts`.
   search and mentions, its open screens say it isn't there and its kept
   folders go (`VaultLibrary.access`); an upload to it stays, failed. No
   sidebar removal is sent, so it is back in its place when access returns.
-  No menu renames a cluster's vault; a name changed elsewhere shows, an
-  open vault's title included. Files and folders in it are renamed as ever.
+  A rename is `PATCH /v0/vaults/:id`; a name changed elsewhere shows, an
+  open vault's title included.
 - **File links** (`happy://agents/<id>/files/<path>#L<n>`) are read when
   tapped (`AgentClient.linkedFile`: the agent's workspace, then
   `GET /v0/workspaces/:id/file`), then shown read-only by
