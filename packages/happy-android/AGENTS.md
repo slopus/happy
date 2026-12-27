@@ -400,8 +400,8 @@ win:
   go to a computer whose Happy Agent makes them and answers
   (`MachineTarget`, `NewSessionServices.setKind`), moved off an offline
   one unless the person picked it. Short of room (the keyboard up, the
-  composer grown) it moves as Happy Agent's new work does: nothing closes
-  or shrinks; it stands 12 over the composer and runs up under the bar,
+  composer grown) nothing closes
+  or shrinks, unlike Happy Agent's new work: it stands 12 over the composer and runs up under the bar,
   picture first. The bar has no glass while a chat is being started
   (`GlassBarLayout(clear = true)`): only Back draws there, so the picture
   stays seen as it slides under it (Kirill). Nothing of it shows until the account's computers are
@@ -754,6 +754,23 @@ win:
     match's words take that line, on the phone's row too when both found
     it. The phone's own rows wear home's marks and open as home opens
     them; home's own pages draw as home draws them.
+  - What it looks in (`ui/connection/SearchScopes.kt`, `search/SearchScope`):
+    desktop's palette tabs, in its order and words, one row right under the
+    open field that scrolls sideways: Everything, Channels, People, Agents,
+    Artifacts. All above is Everything. A narrowed scope (`scopedResults`,
+    desktop's `scopedSections`) is one card of its own kind: at most 50 of
+    the phone's, then up to 50 more of the daemon's under them, so an answer
+    moves nothing; no quick actions, settings, pages or Spaces. Nothing
+    typed, it lists what the phone holds: every channel and DM joined, hidden
+    ones too (`searchChannels`), the team, home's conversations and the
+    automata, the kept artifacts. With `searchV2` the ask names only the
+    scope's `types`; without, none, and `SearchScope.of` keeps what is the
+    scope's: a message is its channel's (Channels) or its agent's (Agents).
+    An answer is kept with the scope and the query it was asked for and
+    shows for no other. Picking one keeps the query and the keyboard; closing
+    search goes back to Everything. The row is drawn over the bar's glass and
+    fades with the results (`searchResultsFade`). `SearchScopesTest` pins it,
+    `SearchScopeShots` writes it.
   What a result opens leaves the search for coming back; new work, X, Cancel
   or back, and a pull down from the results' top end it.
   The Happy CLI home has no search, as on iOS.
@@ -4526,9 +4543,11 @@ the content column (`contentMaxWidth`).
   empty conversation with its picture and note, home cards or private panel.
   The keyboard comes up as it opens, once, unless home cards show
   (`ConversationScreen(opensKeyboard)`).
-  Short of room a private thread's timer never goes under the bar: only the
-  picture does, and the words under the timer are cut
-  (`NewWorkRoom(holdsTop)`, wherever there is no Task | Bot).
+  Short of room (a small screen, the keyboard up) nothing of it runs under the
+  bar or the composer (`NewWorkRoom`, `newWorkPlaces`): the room Shared keeps
+  empty for Private is given up, then the picture shrinks from 128 to 48, then
+  it goes, and only then are the last words cut. A room under a row and its
+  margin (56) shows none of it. With room for all, it is centred as ever.
 - Channel and DM push their pickers (`NewTabFinderScreen`): a search field,
   "New channel" or "New group DM" (the existing `CreateChannelRoute` and
   `NewDirectMessageRoute`), Recent, and for DMs the people there is none with

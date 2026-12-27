@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_scope_label">Suchen in</string>
+    <string name="search_scope_everything">Alles</string>
+    <string name="search_scope_channels">Kanäle</string>
+    <string name="search_scope_people">Personen</string>
+    <string name="search_scope_agents">Agenten</string>
+    <string name="search_scope_artifacts">Artefakte</string>
+</resources>

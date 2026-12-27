@@ -262,14 +262,15 @@ class SearchClient(private val client: AgentClient) {
     /**
      * [query]'s results, at most [limit]; null where the daemon has no search (an older one's `404`).
      * With [v2] (`capabilities.searchV2`) every type is named, as the contract asks, so a task comes
-     * as a `task` and not as its conversation.
+     * as a `task` and not as its conversation; a narrowed [scope] names only its own. Without it no
+     * type is, and what isn't the scope's is left out as it is shown.
      */
-    suspend fun search(query: String, limit: Int = DEFAULT_LIMIT, v2: Boolean = false): SearchAnswer? {
+    suspend fun search(query: String, v2: Boolean = false, scope: SearchScope = SearchScope.Everything): SearchAnswer? {
         val q = query.trim().take(MAX_QUERY)
         if (q.isEmpty()) return SearchAnswer(q, emptyList())
         val response = try {
             // A query in the body, never in a URL; searching changes nothing.
-            client.send("POST", "/v0/search", request(q, limit, v2))
+            client.send("POST", "/v0/search", request(q, v2, scope))
         } catch (e: AgentApiException) {
             if (e.status == 404) return null
             throw e
@@ -286,12 +287,15 @@ class SearchClient(private val client: AgentClient) {
 
     companion object {
         const val DEFAULT_LIMIT = 20
+
+        /** What a narrowed scope asks for: desktop's limit, as one chat may answer with many of its messages. */
+        const val SCOPE_LIMIT = 50
         const val MAX_QUERY = 256
 
-        fun request(query: String, limit: Int, v2: Boolean): JsonObject = JsonObject(buildMap {
+        fun request(query: String, v2: Boolean, scope: SearchScope = SearchScope.Everything): JsonObject = JsonObject(buildMap {
             put("q", JsonPrimitive(query))
-            put("limit", JsonPrimitive(limit))
-            if (v2) put("types", JsonArray((SearchHit.TYPES + SearchHit.V2_TYPES).map(::JsonPrimitive)))
+            put("limit", JsonPrimitive(if (scope == SearchScope.Everything) DEFAULT_LIMIT else SCOPE_LIMIT))
+            if (v2) put("types", JsonArray(scope.types.map(::JsonPrimitive)))
         })
     }
 }
