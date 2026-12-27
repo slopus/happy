@@ -294,16 +294,19 @@ win:
   for explicit approval as a **new** Happy CLI account, even when a
   different account is open. Only Accept creates it. A tapped external
   link keeps the saved-account rules under “Deep links” below.
-- **Sign in first** uses the same Cloud provider UI and real sign-in callbacks
-  as the server picker. `auth_first` shows Continue without an account as a
+- **Sign up for Happy** shows the Happy mark and the existing sign-in providers.
+  It uses the account service without starting the Cloud server flow. Its
+  email, verification and retry messages are for a Happy account. Explicit
+  Cloud sign-in keeps its own gallery. `auth_first` shows Continue without an account as a
   button, `auth_menu` shows it only under ⋮ and `auth_required` omits it.
   Skip, successful authentication and an existing valid Cloud session lead
   to the same QR screen. Scanning waits for a tap. Back after Skip returns
   to sign-in. Add keeps Close. With Cloud unavailable these entries open QR.
   The required entry keeps signed-out terminal, agent, computer sign-in and
   restore links in the in-memory inbox until authenticated. A newer link
-  replaces a waiting one. Cloud invites and phone sign-in retain their own
-  approval paths. The app keeps the session without opening a server.
+  replaces a waiting one and leaving Add discards its waiting link. Cloud
+  invites and phone sign-in retain their own approval paths. The account
+  service keeps the session in memory without opening a server.
 - **Set up a server** (`ServerSetupRoute`) pushes the original `StartScreen`.
   Back returns to the QR screen. The classic welcome opens this same layout
   directly, with no Back on first launch and ✕ on Add. Its ⋮ offers Enter link manually, Restore
@@ -1628,8 +1631,9 @@ page: `OnboardingSteps`; the scanner and link prompt from Start, Add and
 Pair my computer are `pair` as they open). Only the assigned welcome on
 first launch or Add carries `welcome_variant`, once per arrival. Classic
 and QR first tag `welcome`. The provider entries tag `sign_in` only while
-displayed. A link or session bypassing the welcome, the subsequent QR
-screen, nested setup and other steps omit it. Model and effort ride on
+displayed. The subsequent QR page records a normal `welcome` step. A link
+or session bypassing the signup, the subsequent QR screen, nested setup and
+other steps omit the variant. Model and effort ride on
 `message_sent`. Each event goes once its step worked (or failed, for the
 `*_failed`/`_error` ones). The "fires" rules are `AnalyticsRules.kt`:
 `error_shown`'s throttle, `chat_failure_shown`'s fresh-and-unseen check,

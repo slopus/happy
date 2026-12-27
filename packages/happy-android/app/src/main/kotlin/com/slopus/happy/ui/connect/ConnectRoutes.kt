@@ -11,6 +11,8 @@ import com.slopus.happy.ui.guest.GuestChatEntry
 import com.slopus.happy.ui.guest.GuestChatRoute
 import com.slopus.happy.ui.page
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -29,6 +31,9 @@ import com.slopus.happy.auth.TERMINAL_URL_PREFIX
 import com.slopus.happy.connection.CloudAccount
 import com.slopus.happy.ui.connection.CloudEmailCodeRoute
 import com.slopus.happy.ui.connection.CloudEmailRoute
+import com.slopus.happy.ui.connection.ConnectRoute
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.slopus.happy.ui.HomeRoute
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -126,12 +131,29 @@ fun DeepLinkEffect(
     val scanSwitch = LocalAddFlow.current?.scanSwitch
     // The invite screen hears of the back stack as it changes, from the moment there is one.
     if (cloudInvites) CloudInviteWatch(nav)
-    val gate = requiredAccount?.takeIf { pending?.requiresWelcomeSignIn() == true }
+    val pairing = pending?.takeIf { requiredAccount != null && it.requiresWelcomeSignIn() }
+    // Bind a held offer to the Add that received it. Leaving Add must discard the offer,
+    // even if a different account remains signed in on the screen underneath.
+    val addEntry = remember(nav, pairing) {
+        pairing?.let { runCatching { nav.getBackStackEntry<ConnectRoute>() }.getOrNull() }
+    }
+    if (addEntry != null && pairing != null) DisposableEffect(addEntry, pairing) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_DESTROY) DeepLinks.consume(pairing)
+        }
+        addEntry.lifecycle.addObserver(observer)
+        onDispose { addEntry.lifecycle.removeObserver(observer) }
+    }
+    val gate = requiredAccount?.takeIf { pairing != null && (addEntry != null || (!signedIn && openConnection == null)) }
     val accountState = gate?.state?.collectAsStateWithLifecycle()?.value
     LaunchedEffect(pending, signedIn, cloudInvites, gate, accountState) {
         val link = pending ?: return@LaunchedEffect
         // Leave the original link only in the existing in-memory inbox. A newer offer supersedes it.
         if (gate != null) {
+            if (addEntry?.lifecycle?.currentState == Lifecycle.State.DESTROYED) {
+                DeepLinks.consume(link)
+                return@LaunchedEffect
+            }
             if (!gate.signedIn()) return@LaunchedEffect
             // Email verification pops both email pages once it has installed the session.
             nav.currentBackStackEntryFlow.first { !it.destination.hasRoute<CloudEmailCodeRoute>() && !it.destination.hasRoute<CloudEmailRoute>() }

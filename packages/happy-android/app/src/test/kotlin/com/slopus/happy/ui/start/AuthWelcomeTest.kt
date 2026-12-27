@@ -99,11 +99,17 @@ class AuthWelcomeTest {
 
     private fun signIn() {
         waitFor(CloudTags.EMAIL_SIGN_IN)
+        rule.onNodeWithText("Sign up for Happy").assertIsDisplayed()
+        rule.node(CloudTags.SLIDES).assertDoesNotExist()
+        rule.onNodeWithText("Happy Cloud", substring = true).assertDoesNotExist()
         rule.node(CloudTags.EMAIL_SIGN_IN).performClick()
         waitFor(CloudTags.EMAIL)
+        rule.onNodeWithText("sign in or create your Happy account", substring = true).assertExists()
+        rule.onNodeWithText("Happy Cloud", substring = true).assertDoesNotExist()
         rule.node(CloudTags.EMAIL).performTextInput("ada@example.org")
         rule.node(CloudTags.EMAIL).performImeAction()
         waitFor(CloudTags.EMAIL_CODE)
+        rule.onNodeWithText("Happy Cloud", substring = true).assertDoesNotExist()
         rule.node(CloudTags.EMAIL_CODE).performTextInput("123456")
         rule.waitUntil(10_000) { account.state.value == CloudAccountState.SignedIn }
     }
@@ -147,6 +153,32 @@ class AuthWelcomeTest {
         waitFor(AccountMenuTags.BUTTON)
         assertEquals(before, graph.auth.state.value)
         assertFalse(account.signedIn())
+    }
+
+    @Test fun closingRequiredAddDiscardsItsPendingTerminal() {
+        launch(WelcomeVariant.AuthRequired, adding = true)
+        waitFor(CloudTags.EMAIL_SIGN_IN)
+        val before = graph.auth.state.value
+        DeepLinks.offer(checkNotNull(parseDeepLink(terminal)))
+        rule.waitForIdle()
+        assertNotNull(DeepLinks.pending.value)
+        rule.node(TerminalScreenTags.ACCEPT).assertDoesNotExist()
+        rule.node(StartTags.CLOSE).performClick()
+        waitFor(AccountMenuTags.BUTTON)
+        rule.waitUntil(10_000) { DeepLinks.pending.value == null }
+        rule.node(TerminalScreenTags.ACCEPT).assertDoesNotExist()
+        assertEquals(before, graph.auth.state.value)
+    }
+
+    @Test fun onlyTheOptionalAssignmentThatRecordedASkipCanRestoreIt() {
+        for (variant in WelcomeVariant.entries) {
+            for (previous in WelcomeVariant.entries) {
+                val optional = variant == WelcomeVariant.AuthFirst || variant == WelcomeVariant.AuthMenu
+                assertEquals(optional && previous == variant, canSkipWelcome(variant, previous))
+            }
+            val direct = variant == WelcomeVariant.Classic || variant == WelcomeVariant.QrFirst
+            assertEquals(if (direct) variant else null, variant.welcomeExposure())
+        }
     }
 
     @Test fun emailVerificationKeepsSessionAndStopsOnQr() {

@@ -112,7 +112,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Continue with email: the address, then [CloudEmailCodeRoute] for the code mailed to it. */
 @Serializable data object CloudEmailRoute
 
-@Serializable data class CloudEmailCodeRoute(val email: String)
+@Serializable data class CloudEmailCodeRoute(val email: String, val signup: Boolean = false)
 
 /** An earlier build's name form page, kept so its saved back stacks restore: it gives way to [CloudRoute]. Never change it. */
 @Serializable data class CloudCreateRoute(val first: Boolean = false, val waitlist: Boolean = false)
@@ -178,11 +178,16 @@ fun NavGraphBuilder.cloudRoutes(graph: AppGraph, nav: NavHostController) {
     page<CloudInviteRoute> { entry -> CloudInviteEntry(graph, account, nav, entry) }
     page<CloudEmailRoute> {
         CloudStepShown(graph, account, OnboardingStep.Email)
-        CloudEmailStart(account, nav, graph.cloudLastSignIn.label.value?.email)
+        val signup = rememberSaveable {
+            val from = nav.previousBackStackEntry?.destination
+            from?.hasRoute<com.slopus.happy.ui.StartRoute>() == true || from?.hasRoute<ConnectRoute>() == true
+        }
+        CloudEmailStart(account, nav, graph.cloudLastSignIn.label.value?.email, signup)
     }
     page<CloudEmailCodeRoute> { entry ->
         CloudStepShown(graph, account, OnboardingStep.EmailCode)
-        CloudEmailCode(account, nav, entry.toRoute<CloudEmailCodeRoute>().email)
+        val code = entry.toRoute<CloudEmailCodeRoute>()
+        CloudEmailCode(account, nav, code.email, code.signup)
     }
     page<CloudMembersRoute> { entry -> com.slopus.happy.ui.shares.SettingsPageShare("members") { CloudMembers(graph, nav, entry.toRoute<CloudMembersRoute>().connectionId) } }
     page<CloudTeamsRoute> { entry -> CloudTeams(graph, nav, entry.toRoute<CloudTeamsRoute>().connectionId, entry) }
@@ -391,7 +396,7 @@ private fun CloudInviteEntry(graph: AppGraph, account: CloudAccount, nav: NavHos
  * opens its code step. A 429 holds Send code for its `Retry-After`.
  */
 @Composable
-private fun CloudEmailStart(account: CloudAccount, nav: NavHostController, remembered: String? = null) {
+private fun CloudEmailStart(account: CloudAccount, nav: NavHostController, remembered: String?, signup: Boolean) {
     // The last sign-in's email, filled in; Forget on the welcome drops it.
     var email by rememberSaveable { mutableStateOf(remembered.orEmpty()) }
     var busy by remember { mutableStateOf(false) }
@@ -400,6 +405,7 @@ private fun CloudEmailStart(account: CloudAccount, nav: NavHostController, remem
     val wait = secondsUntil(waitUntil)
     val scope = rememberCoroutineScope()
     CloudEmailScreen(
+        signup = signup,
         email = email,
         busy = busy,
         outcome = outcome,
@@ -412,7 +418,7 @@ private fun CloudEmailStart(account: CloudAccount, nav: NavHostController, remem
             scope.launch {
                 try {
                     when (val answer = account.startEmail(address)) {
-                        EmailSignIn.Sent -> nav.navigate(CloudEmailCodeRoute(address)) { launchSingleTop = true }
+                        EmailSignIn.Sent -> nav.navigate(CloudEmailCodeRoute(address, signup)) { launchSingleTop = true }
                         else -> {
                             if (answer is EmailSignIn.RateLimited) waitUntil = SystemClock.elapsedRealtime() + answer.seconds * 1000
                             outcome = answer
@@ -459,7 +465,7 @@ private class EmailAttempt(private val account: CloudAccount) : ViewModel() {
  * it is closed, or the person types or presses again.
  */
 @Composable
-private fun CloudEmailCode(account: CloudAccount, nav: NavHostController, email: String) {
+private fun CloudEmailCode(account: CloudAccount, nav: NavHostController, email: String, signup: Boolean) {
     val attempt = viewModel { EmailAttempt(account) }
     var code by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -496,6 +502,7 @@ private fun CloudEmailCode(account: CloudAccount, nav: NavHostController, email:
     }
     val verify = { if (!busy && wait <= 0 && code.length == CloudEmail.CODE_LENGTH) ask { attempt.verify(email, code) } }
     CloudEmailCodeScreen(
+        signup = signup,
         email = email,
         code = code,
         busy = busy,

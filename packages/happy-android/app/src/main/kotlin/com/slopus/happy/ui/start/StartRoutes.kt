@@ -55,7 +55,8 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
         WelcomeVariant.AuthRequired -> AuthSkip.Required
     }
     val account = graph.cloudAccount
-    var skipped by rememberSaveable { mutableStateOf(false) }
+    var skippedVariant by rememberSaveable { mutableStateOf<WelcomeVariant?>(null) }
+    val skipped = canSkipWelcome(variant, skippedVariant)
     val pending by DeepLinks.pending.collectAsStateWithLifecycle()
     if (skip != null && account != null) {
         val state by account.state.collectAsStateWithLifecycle()
@@ -74,15 +75,14 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
             }
             WelcomeProviders(graph, account, nav, skip, onClose) {
                 Analytics.control(Control.Skip)
-                skipped = true
+                skippedVariant = variant
             }
             return
         }
-        BackHandler(enabled = skipped && !signedIn) { skipped = false }
+        BackHandler(enabled = skipped && !signedIn) { skippedVariant = null }
     }
     // The follow-up QR is a state of the same page, never a second experiment exposure.
-    if (skip != null) OnboardingStepShown(null, surface = { graph.signInSurface() })
-    else if (pending == null) OnboardingStepShown(OnboardingStep.Welcome, surface = { graph.signInSurface() }, welcomeVariant = variant)
+    if (pending == null) OnboardingStepShown(OnboardingStep.Welcome, surface = { graph.signInSurface() }, welcomeVariant = variant.welcomeExposure())
     if (variant == WelcomeVariant.Classic) {
         ClassicWelcome(graph, nav, add, onClose = onClose)
         return
@@ -101,6 +101,12 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
         onClose = onClose,
     )
 }
+
+internal fun canSkipWelcome(variant: WelcomeVariant, skipped: WelcomeVariant?): Boolean =
+    variant == skipped && (variant == WelcomeVariant.AuthFirst || variant == WelcomeVariant.AuthMenu)
+
+/** The QR following sign-in is a normal Welcome arrival, without a second experiment exposure. */
+internal fun WelcomeVariant.welcomeExposure(): WelcomeVariant? = takeIf { it.entryStep == OnboardingStep.Welcome }
 
 // Read at the tap: a phone whose only account can't be used is adding one, even with no ✕.
 private fun AppGraph.startSurface() =

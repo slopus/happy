@@ -282,12 +282,7 @@ fun StartGallery(
 private fun SlideArt(art: StartSlide.Art, side: Dp, tint: Color, plays: Int, showing: Boolean, onReplay: (Int) -> Unit, modifier: Modifier) {
     Box(modifier.size(side), contentAlignment = Alignment.Center) {
         when (art) {
-            StartSlide.Art.Logo -> Image(
-                painter = painterResource(R.drawable.logo_black),
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(tint),
-                modifier = Modifier.size(side * StartGallerySpec.ART_FILL),
-            )
+            StartSlide.Art.Logo -> HappySlideMark(side, tint)
             // 1.3 the art's square, centred on it (iOS cloudScale): the cloud is wide, so it spills only sideways and nothing under it moves.
             StartSlide.Art.Cloud -> LiquidMetalMark(
                 Modifier.wrapContentSize(unbounded = true).requiredSize(side * StartGallerySpec.CLOUD_SCALE),
@@ -297,6 +292,16 @@ private fun SlideArt(art: StartSlide.Art, side: Dp, tint: Color, plays: Int, sho
             is StartSlide.Art.Scene -> SceneAnimation(art.raw, plays, onReplay, size = side)
         }
     }
+}
+
+@Composable
+internal fun HappySlideMark(side: Dp, tint: Color) {
+    Image(
+        painter = painterResource(R.drawable.logo_black),
+        contentDescription = null,
+        colorFilter = ColorFilter.tint(tint),
+        modifier = Modifier.size(side * StartGallerySpec.ART_FILL),
+    )
 }
 
 /**

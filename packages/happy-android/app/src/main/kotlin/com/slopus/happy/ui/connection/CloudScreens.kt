@@ -184,6 +184,8 @@ import com.slopus.happy.ui.onboarding.OnboardingContentSpec
 import com.slopus.happy.ui.onboarding.cappedScale
 import com.slopus.happy.ui.start.GrainGradient
 import com.slopus.happy.ui.start.StartGallery
+import com.slopus.happy.ui.start.HappySlideMark
+import com.slopus.happy.ui.start.SlideWordsRoom
 import com.slopus.happy.ui.start.StartSlide
 import com.slopus.happy.ui.start.StartGallerySpec
 import com.slopus.happy.ui.start.StartSpec
@@ -1387,7 +1389,7 @@ internal fun CloudWelcome(
     onBack: (() -> Unit)?,
     remembered: CloudLastSignIn.Label? = null,
     onClose: (() -> Unit)? = null,
-    skip: AuthSkip = AuthSkip.Required,
+    skip: AuthSkip? = null,
     onSkip: (() -> Unit)? = null,
 ) {
     var unlocked by remember { mutableStateOf(false) }
@@ -1414,7 +1416,14 @@ internal fun CloudWelcome(
     val email = CloudAction(stringResource(R.string.cloud_sign_in_email), onEmail, enabled = !out, control = com.slopus.happy.analytics.Control.SignInEmail)
     if (!unlocked) {
         val colors = HappyTheme.colors
-        val note = when (state) {
+        val note = if (skip != null) when (state) {
+            is CloudAccountState.SignedOut -> if (state.expired) stringResource(R.string.provider_accounts_sign_in_again) to null else null
+            is CloudAccountState.Failed -> when (state.reason) {
+                ServerAuthException.Reason.Unreachable, ServerAuthException.Reason.TimedOut -> networkProblem(R.string.network_unknown, state.failure)
+                else -> stringResource(R.string.provider_accounts_sign_in_again)
+            } to colors.textDestructive
+            else -> null
+        } else when (state) {
             is CloudAccountState.SignedOut -> if (state.expired) stringResource(R.string.cloud_session_expired) to null else null
             // Out of reach is the network's, said of Happy Cloud and not a server address.
             is CloudAccountState.Failed -> (if (state.reason == ServerAuthException.Reason.Unreachable) networkProblem(R.string.cloud_unreachable, state.failure, cloud = true) else stringResource(failureText(state.reason))) to colors.textDestructive
@@ -1551,7 +1560,7 @@ private fun CloudDeck(
     onArtPress: (Long) -> Unit,
     onBack: (() -> Unit)?,
     onClose: (() -> Unit)?,
-    skip: AuthSkip,
+    skip: AuthSkip?,
     onSkip: (() -> Unit)?,
 ) {
     val dark = HappyTheme.colors.dark
@@ -1563,13 +1572,20 @@ private fun CloudDeck(
             val viewport = constraints.maxHeight
             // Leave the extra skip pill in view even on short phones. The ordinary Cloud flow
             // retains its existing measurements, and larger type can still scroll.
-            val short = onBack == null && maxHeight < 736.dp
+            val short = skip != null && maxHeight < 736.dp
             val art = if (short) StartGallerySpec.artCompact else StartGallerySpec.artFor(maxWidth, maxHeight)
             val compact = short || maxHeight < StartGallerySpec.compactHeight
             Layout(
                 contents = listOf(
                     {
-                        StartGallery(
+                        if (skip != null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.size(art), contentAlignment = Alignment.Center) { HappySlideMark(art, text) }
+                            Spacer(Modifier.height(if (compact) StartGallerySpec.artGapCompact else StartGallerySpec.artGap))
+                            SlideWordsRoom(
+                                listOf(StartSlide(StartSlide.Art.Logo, R.string.onboarding_sign_up_title, R.string.onboarding_sign_up_body)),
+                                own = 0, textColor = text, secondaryColor = text.copy(alpha = StartSpec.SECONDARY_ALPHA),
+                            )
+                        } else StartGallery(
                             textColor = text,
                             secondaryColor = text.copy(alpha = StartSpec.SECONDARY_ALPHA),
                             dotColor = if (dark) StartSpec.darkDot else StartSpec.lightDot,
@@ -1582,7 +1598,7 @@ private fun CloudDeck(
                         )
                     },
                     // Measured, never placed: the first screen's group, for where its slides are.
-                    { Box(Modifier.clearAndSetSemantics {}) { StartActions(StartWay.SelfHosted, {}, false, {}, {}, text, tagged = false) } },
+                    { Box(Modifier.clearAndSetSemantics {}) { if (skip == null) StartActions(StartWay.SelfHosted, {}, false, {}, {}, text, tagged = false) } },
                     {
                         // Across the window, so a note over the buttons never moves them.
                         Column(Modifier.fillMaxWidth().padding(bottom = StartSpec.cloudBottomPadding), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1614,7 +1630,7 @@ private fun CloudDeck(
                 val actions = group.single().measure(loose)
                 val top = (StartSpec.controlsPadding + StartSpec.control + StartGallerySpec.margin).roundToPx()
                 val margin = StartGallerySpec.margin.roundToPx()
-                val first = welcomeSlidesTop(viewport, slides.height, reference.height)
+                val first = welcomeSlidesTop(viewport, slides.height, if (skip == null) reference.height else actions.height)
                 val height = maxOf(viewport, top + slides.height + margin + actions.height)
                 val y = first.coerceIn(top, height - actions.height - margin - slides.height)
                 layout(width, height) {
@@ -2190,11 +2206,12 @@ fun CloudEmailScreen(
     onSend: () -> Unit,
     onBack: () -> Unit,
     onDismiss: () -> Unit = {},
+    signup: Boolean = false,
 ) {
     val canSend = CloudEmail.plausible(email) && wait <= 0 && !busy
     CloudFrame(
         title = stringResource(R.string.cloud_email_title),
-        body = stringResource(R.string.cloud_email_detail),
+        body = stringResource(if (signup) R.string.onboarding_sign_up_email_body else R.string.cloud_email_detail),
         art = R.raw.state_closed_lock,
         primary = CloudAction(
             if (wait > 0) stringResource(R.string.cloud_email_wait, CloudEmail.countdown(wait)) else stringResource(R.string.cloud_email_send),
@@ -2203,7 +2220,7 @@ fun CloudEmailScreen(
             loading = busy,
             control = com.slopus.happy.analytics.Control.EmailSendCode,
         ),
-        notice = emailNotice(outcome, onDismiss),
+        notice = emailNotice(outcome, onDismiss, signup),
         onBack = onBack,
     ) {
         CloudField(email, onEmail, stringResource(R.string.cloud_email_placeholder), CloudTags.EMAIL, !busy, KeyboardType.Email, ImeAction.Done, autofill = ContentType.EmailAddress, onIme = { if (canSend) onSend() })
@@ -2248,6 +2265,7 @@ fun CloudEmailCodeScreen(
     onChangeEmail: () -> Unit,
     onBack: () -> Unit,
     onDismiss: () -> Unit = {},
+    signup: Boolean = false,
 ) {
     val resendIn = maxOf(wait, resendWait)
     val canVerify = code.length == CloudEmail.CODE_LENGTH && wait <= 0 && !busy
@@ -2269,7 +2287,7 @@ fun CloudEmailCodeScreen(
             enabled = resendIn <= 0 && !busy,
         ),
         tertiary = CloudAction(stringResource(R.string.cloud_email_change), onChangeEmail, enabled = !busy, control = com.slopus.happy.analytics.Control.EmailCodeChangeEmail),
-        notice = emailNotice(outcome, onDismiss),
+        notice = emailNotice(outcome, onDismiss, signup),
         onBack = onBack,
     ) {
         CloudField(
@@ -2293,15 +2311,15 @@ fun CloudEmailCodeScreen(
  * it gave some, shown as they came.
  */
 @Composable
-private fun emailNotice(outcome: EmailSignIn?, onClose: () -> Unit): CloudNotice? {
+private fun emailNotice(outcome: EmailSignIn?, onClose: () -> Unit, signup: Boolean): CloudNotice? {
     val text = when (outcome) {
         EmailSignIn.Sent -> return CloudNotice(stringResource(R.string.cloud_email_resent), onClose, ToastTone.Notice)
         EmailSignIn.InvalidEmail -> stringResource(R.string.cloud_email_invalid)
         EmailSignIn.InvalidCode -> stringResource(R.string.cloud_email_code_wrong)
         EmailSignIn.Unavailable -> stringResource(R.string.cloud_email_unavailable)
-        is EmailSignIn.Unsupported -> outcome.message ?: stringResource(R.string.cloud_email_unsupported)
-        is EmailSignIn.RateLimited -> outcome.message ?: stringResource(R.string.cloud_email_rate_limited)
-        is EmailSignIn.Failed -> cloudFailureMessage(outcome.reason)
+        is EmailSignIn.Unsupported -> outcome.message?.takeUnless { signup } ?: stringResource(R.string.cloud_email_unsupported)
+        is EmailSignIn.RateLimited -> outcome.message?.takeUnless { signup } ?: stringResource(R.string.cloud_email_rate_limited)
+        is EmailSignIn.Failed -> if (signup) stringResource(R.string.cloud_email_unavailable) else cloudFailureMessage(outcome.reason)
         EmailSignIn.SignedIn, null -> return null
     }
     return CloudNotice(text, onClose)
