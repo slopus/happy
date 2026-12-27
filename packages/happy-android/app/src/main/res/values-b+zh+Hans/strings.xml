@@ -822,7 +822,7 @@
     <string name="onboarding_open_body">这是电脑上设置的最后一步，二维码会显示在那里。</string>
     <string name="onboarding_scan_step">扫描二维码</string>
     <string name="onboarding_set_up_server">设置服务器</string>
-    <string name="onboarding_scan_hint">在 Happy Desktop 中选择“关联手机 App”，或在终端中运行 npx\u00A0happy。</string>
+    <string name="onboarding_scan_hint">从 happy.engineering 下载 Happy Desktop，选择“关联手机 App”。\n也可以在终端中运行 npx\u00A0happy。</string>
     <string name="onboarding_scan_button">扫描二维码</string>
     <string name="onboarding_paste_link">无法扫描二维码？改为粘贴链接</string>
     <string name="onboarding_paste_link_title">粘贴链接</string>
