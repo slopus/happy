@@ -91,7 +91,7 @@ final class StartUITests: XCTestCase {
             app.launchArguments = ["-HappyWelcomeVariant", variant]
             app.launch()
             XCTAssertTrue(app.buttons["cloud-apple"].waitForExistence(timeout: 20))
-            XCTAssertTrue(app.staticTexts["Sign up for Happy"].exists)
+            XCTAssertTrue(app.staticTexts["Welcome to Happy"].exists)
             XCTAssertTrue(app.staticTexts["Next, scan a QR code to connect your computer or server."].exists)
             XCTAssertFalse(app.staticTexts["Happy Cloud"].exists)
             XCTAssertFalse(app.pageIndicators["start-dots"].exists)
@@ -104,9 +104,9 @@ final class StartUITests: XCTestCase {
             if variant == "auth_first" {
                 app.buttons["cloud-email"].tap()
                 XCTAssertTrue(app.textFields["cloud-email-address"].waitForExistence(timeout: 5))
-                XCTAssertTrue(app.staticTexts["We’ll email you a code to sign in or create your Happy account."].exists)
+                XCTAssertTrue(app.staticTexts["We’ll email you a code to continue."].exists)
                 pause(0.8)
-                capture("signup-email")
+                capture("welcome-email")
                 app.navigationBars.buttons.element(boundBy: 0).tap()
                 XCTAssertTrue(skip.waitForExistence(timeout: 5))
             }

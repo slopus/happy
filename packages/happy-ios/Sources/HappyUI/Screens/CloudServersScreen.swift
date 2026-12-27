@@ -633,7 +633,7 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
     init(context: AppContext, expired: Bool = false, entry: WelcomeVariant? = nil) {
         self.entry = entry
         if entry != nil {
-            gallery = StartGalleryView(slides: [.init(art: .logo, title: L.onboarding_signUpTitle, body: L.onboarding_signUpBody)])
+            gallery = StartGalleryView(slides: [.init(art: .logo, title: L.onboarding_welcomeTitle, body: L.onboarding_welcomeBody)])
         } else {
             gallery = StartGalleryView(slides: Self.slides, interval: StartGalleryView.cloudInterval)
         }
@@ -647,7 +647,7 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.accessibilityIdentifier = entry == nil ? "cloud-welcome" : "happy-signup"
+        view.accessibilityIdentifier = entry == nil ? "cloud-welcome" : "happy-welcome"
         navigationItem.rightBarButtonItem = StartMenu.helpButton(from: self, identifier: "cloud-welcome-more")
         if entry?.signIn == .menu {
             let action = UIAction(title: L.onboarding_continueWithoutAccount, image: UIImage(systemName: "arrow.forward")) { [weak self] _ in
