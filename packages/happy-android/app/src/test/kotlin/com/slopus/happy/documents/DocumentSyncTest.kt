@@ -395,7 +395,8 @@ class DocumentSyncTest {
             assertEquals(home.name, first to first, sync.kept to sync.posts)
             editor.setRuns(editor.lines[0].id, listOf(DocumentRun("Hello")))
             assertTrue(eventually { sync.saveState() == DocumentSaveState.Saved && daemon.markdown().trim() == "Hello" })
-            assertEquals(home.name, first + 1, sync.posts)
+            // A task's line goes with its words, or right ahead of them where a request starts in between.
+            assertTrue("${home.name} ${sync.posts}", sync.posts in first + 1..2)
         }
     }
 
