@@ -39,7 +39,7 @@ public protocol VaultRoutes: Sendable {
     func vaultVersions(_ surfaceId: String, _ fileId: String, pageCursor: String?) async throws -> VaultPage<VaultVersion>
     func vaultVersion(_ surfaceId: String, _ fileId: String, number: Int?) async throws -> VaultVersion
     func vaultActivity(_ surfaceId: String, _ entryId: String, folder: Bool, pageCursor: String?) async throws -> VaultPage<VaultActivity>
-    /// A folder, or a file from an upload (an app when `name` ends in `.artifact`).
+    /// A folder, or a file from an upload (on a Happy Agent an app when `name` ends in `.artifact`).
     func createVaultEntry(_ surfaceId: String, id: String, parentId: String?, name: String, folder: Bool, uploadId: String?, mutationId: String) async throws -> VaultEntry
     func updateVaultEntry(_ surfaceId: String, _ entryId: String, folder: Bool, name: String?, parent: VaultParent?, ifMatch: String, mutationId: String) async throws -> VaultEntry
     func deleteVaultEntry(_ surfaceId: String, _ entryId: String, folder: Bool, ifMatch: String, mutationId: String) async throws -> VaultEntry
@@ -101,19 +101,24 @@ extension AgentClient: VaultRoutes {
         (json?.arrayValue ?? []).compactMap { try? decode(T.self, $0) }
     }
 
+    /// An entry as this server's: a cluster's vaults have no apps (`VaultEntry.Kind.bundle`).
+    private func own(_ entry: VaultEntry) -> VaultEntry { cluster ? entry.onCluster : entry }
+
+    private func entry(_ json: JSONValue?) throws -> VaultEntry { own(try Self.decode(VaultEntry.self, json)) }
+
     private static func body(_ fields: [String: JSONValue?]) -> JSONValue {
         .object(fields.compactMapValues { $0 })
     }
 
     public func vaultEntries(_ surfaceId: String, parentId: String?, pageCursor: String?) async throws -> VaultPage<VaultEntry> {
         let answer = try await json("GET", vaultPath(surfaceId, "/items") + Self.query([("parentId", parentId), ("limit", "500"), ("pageCursor", pageCursor)]))
-        return VaultPage(items: Self.list(VaultEntry.self, answer["items"]), next: answer["nextPageCursor"]?.stringValue)
+        return VaultPage(items: Self.list(VaultEntry.self, answer["items"]).map(own), next: answer["nextPageCursor"]?.stringValue)
     }
 
     public func vaultEntry(_ surfaceId: String, _ entryId: String, folder: Bool) async throws -> VaultLocation {
         let answer = try await json("GET", itemPath(surfaceId, entryId, folder: folder))
         return VaultLocation(
-            entry: try Self.decode(VaultEntry.self, answer[Self.key(folder: folder)]),
+            entry: try entry(answer[Self.key(folder: folder)]),
             path: answer["path"]?.stringValue ?? "",
             ancestors: Self.list(VaultLocation.Ancestor.self, answer["ancestors"]),
             inTrash: answer["inTrash"]?.boolValue ?? false
@@ -122,7 +127,12 @@ extension AgentClient: VaultRoutes {
 
     public func vaultTrash(_ surfaceId: String, pageCursor: String?) async throws -> VaultPage<VaultTrashItem> {
         let answer = try await json("GET", vaultPath(surfaceId, "/trash") + Self.query([("limit", "500"), ("pageCursor", pageCursor)]))
-        return VaultPage(items: Self.list(VaultTrashItem.self, answer["items"]), next: answer["nextPageCursor"]?.stringValue)
+        let items = Self.list(VaultTrashItem.self, answer["items"]).map { item in
+            var item = item
+            item.entry = own(item.entry)
+            return item
+        }
+        return VaultPage(items: items, next: answer["nextPageCursor"]?.stringValue)
     }
 
     public func vaultVersions(_ surfaceId: String, _ fileId: String, pageCursor: String?) async throws -> VaultPage<VaultVersion> {
@@ -146,7 +156,7 @@ extension AgentClient: VaultRoutes {
             "uploadId": folder ? nil : uploadId.map(JSONValue.string), "mutationId": .string(mutationId),
         ])
         let answer = try await json("POST", vaultPath(surfaceId, folder ? "/folders" : "/files"), body: body)
-        return try Self.decode(VaultEntry.self, answer[Self.key(folder: folder)])
+        return try entry(answer[Self.key(folder: folder)])
     }
 
     public func updateVaultEntry(_ surfaceId: String, _ entryId: String, folder: Bool, name: String?, parent: VaultParent?, ifMatch: String, mutationId: String) async throws -> VaultEntry {
@@ -154,12 +164,12 @@ extension AgentClient: VaultRoutes {
             "name": name.map(JSONValue.string), "parentId": parent.map { $0.id.map(JSONValue.string) ?? .null }, "mutationId": .string(mutationId),
         ])
         let answer = try await json("PATCH", itemPath(surfaceId, entryId, folder: folder), body: body, headers: ["If-Match": ifMatch])
-        return try Self.decode(VaultEntry.self, answer[Self.key(folder: folder)])
+        return try entry(answer[Self.key(folder: folder)])
     }
 
     public func deleteVaultEntry(_ surfaceId: String, _ entryId: String, folder: Bool, ifMatch: String, mutationId: String) async throws -> VaultEntry {
         let answer = try await json("POST", itemPath(surfaceId, entryId, folder: folder, "/delete"), body: .object(["mutationId": .string(mutationId)]), headers: ["If-Match": ifMatch])
-        return try Self.decode(VaultEntry.self, answer[Self.key(folder: folder)])
+        return try entry(answer[Self.key(folder: folder)])
     }
 
     public func restoreVaultEntry(_ surfaceId: String, _ entryId: String, folder: Bool, parent: VaultParent?, name: String?, ifMatch: String, mutationId: String) async throws -> VaultEntry {
@@ -167,7 +177,7 @@ extension AgentClient: VaultRoutes {
             "parentId": parent.map { $0.id.map(JSONValue.string) ?? .null }, "name": name.map(JSONValue.string), "mutationId": .string(mutationId),
         ])
         let answer = try await json("POST", itemPath(surfaceId, entryId, folder: folder, "/restore"), body: body, headers: ["If-Match": ifMatch])
-        return try Self.decode(VaultEntry.self, answer[Self.key(folder: folder)])
+        return try entry(answer[Self.key(folder: folder)])
     }
 
     public func createVaultVersion(_ surfaceId: String, _ fileId: String, uploadId: String?, fromVersion: Int?, operationId: String, ifMatch: String, mutationId: String) async throws -> (entry: VaultEntry, version: VaultVersion?) {
@@ -177,7 +187,7 @@ extension AgentClient: VaultRoutes {
         ])
         let answer = try await json("POST", filePath(surfaceId, fileId, "/versions"), body: body, headers: ["If-Match": ifMatch])
         let version: VaultVersion? = answer["version"] == .null || answer["version"] == nil ? nil : try Self.decode(VaultVersion.self, answer["version"])
-        return (try Self.decode(VaultEntry.self, answer["file"]), version)
+        return (try entry(answer["file"]), version)
     }
 
     public func pinVaultVersion(_ surfaceId: String, _ fileId: String, number: Int, pinned: Bool, mutationId: String) async throws -> VaultVersion {
@@ -236,7 +246,8 @@ extension AgentClient: VaultRoutes {
         folderId.map { itemPath(surfaceId, $0, folder: true, "/zip") } ?? vaultPath(surfaceId, "/zip")
     }
 
-    /// An artifact version as its `.artifact` file.
+    /// An artifact version as its `.artifact` file, a zip: the only way a
+    /// cluster serves one whole, as it has no content of its own.
     public func vaultArtifactZipPath(_ surfaceId: String, _ fileId: String, version: Int) -> String {
         filePath(surfaceId, fileId, "/versions/\(version)/zip")
     }

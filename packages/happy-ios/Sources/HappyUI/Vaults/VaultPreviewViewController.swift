@@ -7,7 +7,7 @@ import QuickLook
 import UIKit
 
 /// One vault entry's version, previewed by what it holds
-/// (`VaultPreviewKind`): an app as its live page, Markdown, pictures and
+/// (`VaultPreviewKind`): a Happy Agent's app as its live page, Markdown, pictures and
 /// recordings in the artifact viewer (`ArtifactViewController.Vault`),
 /// text and code as coloured lines, a 3D model in the model viewer
 /// (`ModelViewController`), anything else read whole into Quick Look,
@@ -125,7 +125,7 @@ final class VaultPreviewViewController: UIViewController, QLPreviewControllerDat
         // Share, Save and Copy, as every file's bar has them; an app goes as its `.artifact` bundle.
         let share = MediaExport.barItem(host: self, identifier: "vault-preview-share", offered: { [weak self] in
             guard let self else { return nil }
-            return MediaExportAction.offered(mimeType: entry.kind == .file ? entry.mediaType : "application/zip", name: entry.name)
+            return MediaExportAction.offered(mimeType: entry.kind == .file ? entry.mediaType : "application/zip", name: entry.fileName)
         }) { [weak self] in
             guard let self else { return nil }
             return await actions.file(entry, version: pinnedVersion)
@@ -161,7 +161,7 @@ final class VaultPreviewViewController: UIViewController, QLPreviewControllerDat
         let entry = entry
         let history = UIAction(title: Strings.Vaults.history, image: Glyphs.image("time-outline", size: 20)) { [weak self] _ in self?.openHistory() }
         if let number = pinnedVersion {
-            guard number != entry.latestVersion, entry.deletedAt == nil, writable else { return [history] }
+            guard number != entry.latestVersion, entry.deletedAt == nil, writable, entry.takesVersions else { return [history] }
             return [
                 UIAction(title: Strings.Vaults.restoreVersion, image: Glyphs.image("return-up-back-outline", size: 20)) { [weak self] _ in self?.restoreVersion(number) },
                 history,
@@ -174,7 +174,7 @@ final class VaultPreviewViewController: UIViewController, QLPreviewControllerDat
             UIAction(title: Strings.Vaults.rename, image: Glyphs.image("create-outline", size: 20)) { [weak self] _ in self?.actions.rename(entry) },
             UIAction(title: Strings.Vaults.move, image: Glyphs.image("folder-outline", size: 20)) { [weak self] _ in self?.actions.move(entry) },
         ]
-        if !entry.isFolder {
+        if entry.takesVersions {
             edits.append(UIAction(title: Strings.Vaults.uploadNewVersion, image: Glyphs.image("arrow-up-outline", size: 20)) { [weak self] _ in self?.actions.chooseNewVersion(of: entry) })
         }
         items.append(UIMenu(options: .displayInline, children: edits))
@@ -358,9 +358,10 @@ final class VaultPreviewViewController: UIViewController, QLPreviewControllerDat
     private func download(_ number: Int) async throws -> URL {
         if let quickLook { return quickLook }
         let folder = FilePreview.root.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let target = folder.appendingPathComponent(entry.name.isEmpty ? "file" : entry.name)
-        let path = session.client.vaultContentPath(surfaceId, entry.id, version: number)
+        let target = folder.appendingPathComponent(entry.name.isEmpty ? "file" : entry.fileName)
         let client = session.client
+        let path = entry.kind == .bundle ? client.vaultArtifactZipPath(surfaceId, entry.id, version: number)
+            : client.vaultContentPath(surfaceId, entry.id, version: number)
         let name = entry.name
         // The model viewer says it is opening itself.
         if child == nil {

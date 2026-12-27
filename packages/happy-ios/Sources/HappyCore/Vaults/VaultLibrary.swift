@@ -45,6 +45,9 @@ public struct VaultUploadState: Equatable, Sendable, Identifiable {
     public var sent: Int
     public var phase: Phase
 
+    /// The name people see (`VaultEntry.shownName`).
+    public var shownName: String { kind == .artifact ? VaultEntry.shownName(name) : name }
+
     public var fraction: Double { total > 0 ? min(1, Double(sent) / Double(total)) : 1 }
 }
 
@@ -237,6 +240,7 @@ public actor VaultLibrary {
         case .ignored:
             return
         case .applied(let id):
+            if routes.cluster, let entry = vault.entries[id] { vault.entries[id] = entry.onCluster }
             for key in vault.folders.keys where vault.folders[key]?.reading != nil { vault.folders[key]?.touched.insert(id) }
             vaults[surfaceId] = vault
             if let entry = vault.entries[id] { notify(surfaceId, id, .entry(entry)) }
@@ -332,7 +336,7 @@ public actor VaultLibrary {
         guard vaults[surfaceId]?.folders[key] == nil else { return }
         vaults[surfaceId]?.folders[key] = Folder()
         guard let kept = await keep.read(Self.resource(surfaceId, folder: folder)) else { return }
-        let entries = (kept["entries"]?.arrayValue ?? []).compactMap(VaultEntry.init(json:))
+        let entries = (kept["entries"]?.arrayValue ?? []).compactMap(VaultEntry.init(json:)).map { routes.cluster ? $0.onCluster : $0 }
         for entry in entries { VaultReducer.accept(entry, into: &vaults[surfaceId, default: Vault()].entries) }
         if vaults[surfaceId]?.folders[key]?.status == .loading { vaults[surfaceId]?.folders[key]?.status = .ready }
         publish(surfaceId, folder: key)

@@ -1057,6 +1057,10 @@ ported from happy-agent-client's `happyLinks.ts`.
   sidebar removal is sent, so it is back in its place when access returns.
   A rename is `PATCH /v0/vaults/:id`; a name changed elsewhere shows, an
   open vault's title included.
+  Vaults have no apps: a `<name>.artifact` made before is a file by its whole
+  name (`VaultEntry.Kind.bundle`), renamed, moved, deleted, restored and saved
+  as its zip, never opened as a page nor given a version, and the server's
+  refusal of a new one shows as any failed upload's. A Happy Agent's stay apps.
 - **File links** (`happy://agents/<id>/files/<path>#L<n>`) are read when
   tapped (`AgentClient.linkedFile`: the agent's workspace, then
   `GET /v0/workspaces/:id/file`), then shown read-only by

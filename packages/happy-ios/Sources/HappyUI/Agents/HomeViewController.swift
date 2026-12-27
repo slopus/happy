@@ -699,7 +699,7 @@ final class HomeViewController: UIViewController {
             if let agentId = row.agentId, conversations[agentId] == nil { conversations[agentId] = row.label }
         }
         return HappyCore.Search.Names(surfaces: named, artifacts: titles, conversations: conversations, v2: session?.home.serves("searchV2") == true,
-                                      serverProjects: session?.home.serverProjects != nil)
+                                      serverProjects: session?.home.serverProjects != nil, cluster: session?.isCloud == true)
     }
 
     /// A sidebar row's glyph among the results, as the computer's result
