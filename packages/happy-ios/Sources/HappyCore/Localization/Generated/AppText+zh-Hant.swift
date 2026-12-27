@@ -557,7 +557,7 @@ extension TraditionalChineseText {
     public var onboarding_restoreTitle: String { "恢復帳戶" }
     public var onboarding_restoreUseKey: String { "改用金鑰" }
     public var onboarding_scanButton: String { "掃描 QR 碼" }
-    public var onboarding_scanHint: String { "從 happy.engineering 下載 Happy Desktop，選擇「連結手機 App」。\n也可以在終端機中執行 npx happy。" }
+    public var onboarding_scanHint: String { "從 happy.engineering 下載 Happy Desktop，選擇「連結手機 App」。" }
     public var onboarding_scanStep: String { "掃描 QR 碼" }
     public var onboarding_secretKeyBody: String { "貼上你的金鑰。它位於另一部裝置的 Happy › 設定 › 帳戶 中。" }
     public var onboarding_secretKeyTitle: String { "金鑰" }

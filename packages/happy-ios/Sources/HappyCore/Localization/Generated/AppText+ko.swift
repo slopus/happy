@@ -557,7 +557,7 @@ extension KoreanText {
     public var onboarding_restoreTitle: String { "계정 복원" }
     public var onboarding_restoreUseKey: String { "대신 비밀 키 사용" }
     public var onboarding_scanButton: String { "QR 코드 스캔" }
-    public var onboarding_scanHint: String { "happy.engineering에서 Happy Desktop을 다운로드하고 ‘모바일 앱 연결’을 선택하세요.\n또는 터미널에서 npx happy를 실행하세요." }
+    public var onboarding_scanHint: String { "happy.engineering에서 Happy Desktop을 다운로드하고 ‘모바일 앱 연결’을 선택하세요." }
     public var onboarding_scanStep: String { "QR 코드 스캔" }
     public var onboarding_secretKeyBody: String { "비밀 키를 붙여넣으세요. 다른 기기의 Happy › 설정 › 계정에서 확인할 수 있습니다." }
     public var onboarding_secretKeyTitle: String { "비밀 키" }

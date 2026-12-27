@@ -557,7 +557,7 @@ extension JapaneseText {
     public var onboarding_restoreTitle: String { "アカウントを復元" }
     public var onboarding_restoreUseKey: String { "代わりにシークレットキーを使う" }
     public var onboarding_scanButton: String { "QR コードをスキャン" }
-    public var onboarding_scanHint: String { "happy.engineering から Happy Desktop を入手し、「モバイルアプリをリンク」を選びます。\nまたはターミナルで npx happy を実行します。" }
+    public var onboarding_scanHint: String { "happy.engineering から Happy Desktop を入手し、「モバイルアプリをリンク」を選びます。" }
     public var onboarding_scanStep: String { "QR コードをスキャン" }
     public var onboarding_secretKeyBody: String { "シークレットキーを貼り付けてください。もう一台のデバイスの Happy › 設定 › アカウント にあります。" }
     public var onboarding_secretKeyTitle: String { "シークレットキー" }
