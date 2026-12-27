@@ -340,6 +340,9 @@ fun AgentHomeScreen(
         query = ""
     }
     BackHandler(enabled = searching, onBack = closeSearch)
+    // A folder a link opened is shown where it stands in the list, so search gives way to it.
+    val revealingFolder = layout?.state?.revealing
+    LaunchedEffect(revealingFolder) { if (revealingFolder != null && searching) closeSearch() }
     // On a phone search is the list's first item, which travels into the header and back ([HomeSearchOverlay]).
     val phone = sidebar == null
     val travel = rememberHomeSearchTravel(searching, reduceMotion)
