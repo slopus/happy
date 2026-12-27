@@ -99,12 +99,12 @@ class AuthWelcomeTest {
 
     private fun signIn() {
         waitFor(CloudTags.EMAIL_SIGN_IN)
-        rule.onNodeWithText("Sign up for Happy").assertIsDisplayed()
+        rule.onNodeWithText("Welcome to Happy").assertIsDisplayed()
         rule.node(CloudTags.SLIDES).assertDoesNotExist()
         rule.onNodeWithText("Happy Cloud", substring = true).assertDoesNotExist()
         rule.node(CloudTags.EMAIL_SIGN_IN).performClick()
         waitFor(CloudTags.EMAIL)
-        rule.onNodeWithText("sign in or create your Happy account", substring = true).assertExists()
+        rule.onNodeWithText("email you a code to continue", substring = true).assertExists()
         rule.onNodeWithText("Happy Cloud", substring = true).assertDoesNotExist()
         rule.node(CloudTags.EMAIL).performTextInput("ada@example.org")
         rule.node(CloudTags.EMAIL).performImeAction()

@@ -1582,7 +1582,7 @@ private fun CloudDeck(
                             Box(Modifier.size(art), contentAlignment = Alignment.Center) { HappySlideMark(art, text) }
                             Spacer(Modifier.height(if (compact) StartGallerySpec.artGapCompact else StartGallerySpec.artGap))
                             SlideWordsRoom(
-                                listOf(StartSlide(StartSlide.Art.Logo, R.string.onboarding_sign_up_title, R.string.onboarding_sign_up_body)),
+                                listOf(StartSlide(StartSlide.Art.Logo, R.string.onboarding_welcome_title, R.string.onboarding_welcome_body)),
                                 own = 0, textColor = text, secondaryColor = text.copy(alpha = StartSpec.SECONDARY_ALPHA),
                             )
                         } else StartGallery(
@@ -2206,12 +2206,12 @@ fun CloudEmailScreen(
     onSend: () -> Unit,
     onBack: () -> Unit,
     onDismiss: () -> Unit = {},
-    signup: Boolean = false,
+    fromWelcome: Boolean = false,
 ) {
     val canSend = CloudEmail.plausible(email) && wait <= 0 && !busy
     CloudFrame(
         title = stringResource(R.string.cloud_email_title),
-        body = stringResource(if (signup) R.string.onboarding_sign_up_email_body else R.string.cloud_email_detail),
+        body = stringResource(if (fromWelcome) R.string.onboarding_welcome_email_body else R.string.cloud_email_detail),
         art = R.raw.state_closed_lock,
         primary = CloudAction(
             if (wait > 0) stringResource(R.string.cloud_email_wait, CloudEmail.countdown(wait)) else stringResource(R.string.cloud_email_send),
@@ -2220,7 +2220,7 @@ fun CloudEmailScreen(
             loading = busy,
             control = com.slopus.happy.analytics.Control.EmailSendCode,
         ),
-        notice = emailNotice(outcome, onDismiss, signup),
+        notice = emailNotice(outcome, onDismiss, fromWelcome),
         onBack = onBack,
     ) {
         CloudField(email, onEmail, stringResource(R.string.cloud_email_placeholder), CloudTags.EMAIL, !busy, KeyboardType.Email, ImeAction.Done, autofill = ContentType.EmailAddress, onIme = { if (canSend) onSend() })
@@ -2265,7 +2265,7 @@ fun CloudEmailCodeScreen(
     onChangeEmail: () -> Unit,
     onBack: () -> Unit,
     onDismiss: () -> Unit = {},
-    signup: Boolean = false,
+    fromWelcome: Boolean = false,
 ) {
     val resendIn = maxOf(wait, resendWait)
     val canVerify = code.length == CloudEmail.CODE_LENGTH && wait <= 0 && !busy
@@ -2287,7 +2287,7 @@ fun CloudEmailCodeScreen(
             enabled = resendIn <= 0 && !busy,
         ),
         tertiary = CloudAction(stringResource(R.string.cloud_email_change), onChangeEmail, enabled = !busy, control = com.slopus.happy.analytics.Control.EmailCodeChangeEmail),
-        notice = emailNotice(outcome, onDismiss, signup),
+        notice = emailNotice(outcome, onDismiss, fromWelcome),
         onBack = onBack,
     ) {
         CloudField(
@@ -2311,15 +2311,15 @@ fun CloudEmailCodeScreen(
  * it gave some, shown as they came.
  */
 @Composable
-private fun emailNotice(outcome: EmailSignIn?, onClose: () -> Unit, signup: Boolean): CloudNotice? {
+private fun emailNotice(outcome: EmailSignIn?, onClose: () -> Unit, fromWelcome: Boolean): CloudNotice? {
     val text = when (outcome) {
         EmailSignIn.Sent -> return CloudNotice(stringResource(R.string.cloud_email_resent), onClose, ToastTone.Notice)
         EmailSignIn.InvalidEmail -> stringResource(R.string.cloud_email_invalid)
         EmailSignIn.InvalidCode -> stringResource(R.string.cloud_email_code_wrong)
         EmailSignIn.Unavailable -> stringResource(R.string.cloud_email_unavailable)
-        is EmailSignIn.Unsupported -> outcome.message?.takeUnless { signup } ?: stringResource(R.string.cloud_email_unsupported)
-        is EmailSignIn.RateLimited -> outcome.message?.takeUnless { signup } ?: stringResource(R.string.cloud_email_rate_limited)
-        is EmailSignIn.Failed -> if (signup) stringResource(R.string.cloud_email_unavailable) else cloudFailureMessage(outcome.reason)
+        is EmailSignIn.Unsupported -> outcome.message?.takeUnless { fromWelcome } ?: stringResource(R.string.cloud_email_unsupported)
+        is EmailSignIn.RateLimited -> outcome.message?.takeUnless { fromWelcome } ?: stringResource(R.string.cloud_email_rate_limited)
+        is EmailSignIn.Failed -> if (fromWelcome) stringResource(R.string.cloud_email_unavailable) else cloudFailureMessage(outcome.reason)
         EmailSignIn.SignedIn, null -> return null
     }
     return CloudNotice(text, onClose)
