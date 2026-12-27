@@ -9,7 +9,7 @@ import { Typography } from '@/constants/Typography';
 import { multiplyColorOpacity } from '@/utils/colorOpacity';
 import { useWebPopoverDismiss } from '@/hooks/useWebPopoverDismiss';
 import { GoalBoardButton as Button } from './GoalBoardButton';
-import { buildLibraryProjectMatches, normalizeArchivePath, treeWorkspaceCopy, type WorkspaceLibraryTab } from './projectTreeWorkspaceModel.web';
+import { buildLibraryProjectMatches, normalizeArchivePath, treeWorkspaceCopy, type WorkspaceLibraryTab } from './projectTreeWorkspaceModel';
 
 export type ActionMenuRect = {
     x: number;

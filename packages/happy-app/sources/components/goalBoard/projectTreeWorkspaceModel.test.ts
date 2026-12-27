@@ -86,7 +86,7 @@ import {
     treeWorkspaceCopy,
     TREE_DEFAULT_FALLBACK_ACTIVE_COUNT,
     TREE_ULTRA_WIDE_MIN_WIDTH,
-} from './projectTreeWorkspaceModel.web';
+} from './projectTreeWorkspaceModel';
 
 function makeProject(id: string, features: Array<{ path: string; title: string }> = [], hasDirect = true): GoalProject {
     return {

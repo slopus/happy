@@ -12,7 +12,7 @@ import { formatLastSeen } from '@/utils/sessionUtils';
 import { ComposerTooltip } from '@/components/DesktopShortcutTooltip';
 import { GoalBoardButton as Button } from './GoalBoardButton';
 import { ProjectSurfaces } from './ProjectSurfaces';
-import { taskHistoryKey } from './useActiveWorkspaceBoards.web';
+import { taskHistoryKey } from './useActiveWorkspaceBoards';
 import type { ActionMenuRect } from './ProjectTreeManageDialogs.web';
 import {
     buildExternalWorkspaceSearchHits,
@@ -40,7 +40,7 @@ import {
     type WorkspaceExternalSearchHit,
     type WorkspaceProjectGroup,
     type WorkspaceStatusFilter,
-} from './projectTreeWorkspaceModel.web';
+} from './projectTreeWorkspaceModel';
 
 export { ProjectWorkspaceLibraryModal } from './ProjectTreeManageDialogs.web';
 

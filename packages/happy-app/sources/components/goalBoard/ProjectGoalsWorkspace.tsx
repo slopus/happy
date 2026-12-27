@@ -60,6 +60,7 @@ import { ProjectSessionMonitor, GlobalSessionEntry, ProjectSessionSummary, Proje
 import { ProjectGalleryLoading } from './ProjectGallery';
 import { ProjectLibrary } from './ProjectLibrary';
 import { ProjectFeatureLibrary } from './ProjectFeatureLibrary';
+import { MobileGoalWorkspace } from './MobileGoalWorkspace';
 import { ProjectSavedFile } from './ProjectSavedFile';
 import type { ProjectLibraryEntry } from '@/sync/projectLibrary';
 import { canCreateProjectConversation, canConfirmProjectDeliverable, openProjectGoalConversation } from '@/sync/projectGoals';
@@ -206,6 +207,7 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
         return draft === 'claude' ? 'claude' : draft === 'antigravity' ? 'antigravity' : 'codex';
     });
     const [mobileStewardOpen, setMobileStewardOpen] = React.useState(false);
+    const [mobileStewardTarget, setMobileStewardTarget] = React.useState<{ scopePath: string; title: string; engineeringPath?: string } | null>(null);
     const [mobileStewardProfile, setMobileStewardProfile] = React.useState<ProjectStewardTemplateModalProps['initialProfile']>(undefined);
     const [mobileStewardProfileLoading, setMobileStewardProfileLoading] = React.useState(false);
     const [mobileStewardProfileError, setMobileStewardProfileError] = React.useState<string | null>(null);
@@ -218,6 +220,7 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
     React.useEffect(() => {
         mobileStewardLoadSeqRef.current++;
         setMobileStewardOpen(false);
+        setMobileStewardTarget(null);
         setMobileStewardProfile(undefined);
         setMobileStewardProfileLoading(false);
         setMobileStewardProfileError(null);
@@ -252,11 +255,17 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
         guardMobileBotLeave(() => setMobileBotPanelOpen(false));
     }, [guardMobileBotLeave]);
     const alive = React.useRef(true);
-    const openMobileStewardTemplates = React.useCallback((targetPath?: string) => {
+    const openMobileStewardTemplates = React.useCallback((targetPath?: string, targetTitle?: string) => {
         const seq = ++mobileStewardLoadSeqRef.current;
         setMobileStewardError(null);
         setMobileStewardProfileError(null);
         setMobileStewardProfile(undefined);
+        if (targetPath && targetTitle) {
+            const matchedProj = data.projects.find(p => p.projectPath === targetPath);
+            setMobileStewardTarget({ scopePath: targetPath, title: targetTitle, engineeringPath: matchedProj?.engineeringPath });
+        } else {
+            setMobileStewardTarget(null);
+        }
         setMobileStewardOpen(true);
         if (targetPath && machineId) {
             setMobileStewardProfileLoading(true);
@@ -286,7 +295,7 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
         } else {
             setMobileStewardProfileLoading(false);
         }
-    }, [machineId]);
+    }, [machineId, data.projects]);
     const focused = React.useRef(true);
     const focusEpoch = React.useRef(0);
     useFocusEffect(React.useCallback(() => {
@@ -512,11 +521,15 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
                     : undefined,
         readOnly ? t('projectGoals.realArchive') : undefined,
     ].filter(Boolean).join(' · ') || undefined;
+    const mobileRootWorkspace = mobile && !canvasOpen && !params.author && !params.project && !params.feature && !params.task && !task && !feature && !project && !(!machineId && data.status === 'offline');
+    const mobileStewardEffectivePath = mobileStewardTarget?.scopePath ?? feature?.featurePath ?? project?.projectPath;
+    const mobileStewardEffectiveTitle = mobileStewardTarget?.title ?? feature?.title ?? project?.title ?? '';
+    const mobileStewardEffectiveEng = mobileStewardTarget?.engineeringPath ?? project?.engineeringPath;
     return <ProjectConversationNavigationProvider project={project} machineId={machineId} agent={agent} offline={data.offline} selectedId={params.conversation ?? params.author} locationKey={location}
         revision={JSON.stringify([(selectedMachine?.daemonState as { goalProjectRevision?: string } | null)?.goalProjectRevision, scopeRefresh])}
         onSelect={({ scopePath, taskId, sessionId }) => go({ project: project?.projectPath, feature: !taskId && scopePath === project?.projectPath ? undefined : scopePath, task: taskId, conversation: sessionId })}>
         <ProjectSessionMonitor knownScopes={data.projects.flatMap(entry => [{ machineId, path: entry.projectPath, title: entry.title }, ...entry.features.map(feature => ({ machineId, path: feature.featurePath, title: feature.title }))])} scope={feature ? { machineId, path: feature.featurePath, title: feature.title } : project ? { machineId, path: project.projectPath, title: project.title } : undefined}><ProjectWorkspaceWidthProvider><ProjectSurfaces.Provider value={photo && !reduced ? projectSurfaces(theme.colors) : null}><View style={[styles.page, !mobile && { backgroundColor: readingSurface }, mobile && { paddingTop: safeArea.top, paddingBottom: safeArea.bottom }]} testID="project-goals-workspace">
-        {mobile && <View style={[styles.mobileHeader, { backgroundColor: surface }]}>
+        {mobile && !mobileRootWorkspace && <View style={[styles.mobileHeader, { backgroundColor: surface }]}>
             <Button variant="icon" label={t(canvasOpen ? 'projectCanvas.backToProject' : 'common.back')} onPress={() => { if (canvasOpen) { closeCanvas(); return; } if (taskBackView) { Keyboard.dismiss(); navigate({ view: taskBackView, file: undefined }); } else navigation.back(project); }} testID="project-navigation-back"><Ionicons name="chevron-back" size={22} color={theme.colors.text} /></Button>
             <View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={1} style={styles.mobileTitle}>{task?.title || feature?.title || project?.title || t('projectGoals.allProjects')}</Text>
                 {!!(task || feature) && <Text numberOfLines={1} style={styles.meta}>{[project?.title, task ? feature?.title : undefined].filter(Boolean).join(' / ')}</Text>}</View>
@@ -585,9 +598,33 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
                 </View>
             </View>
         </RNModal>}
-        {mobile && (data.stale || data.offline) && <Text accessibilityLiveRegion="polite" style={[styles.meta, { paddingHorizontal: 16 }]}>{t(data.offline ? 'projectGoals.offlineArchive' : 'projectGoals.refreshing')}</Text>}
-        {(data.error || actionError || cardAction.error) && <View style={styles.errorBar} accessibilityRole="alert"><Text style={styles.error}>{data.error || actionError || cardAction.error}</Text></View>}
-        {!machineId && data.status === 'offline' ? <Empty text={t('projectGoals.noMachine')} /> : scopeDesktop && !canvasOpen ? <ProjectTreeWorkspace
+        {mobile && !mobileRootWorkspace && (data.stale || data.offline) && <Text accessibilityLiveRegion="polite" style={[styles.meta, { paddingHorizontal: 16 }]}>{t(data.offline ? 'projectGoals.offlineArchive' : 'projectGoals.refreshing')}</Text>}
+        {!mobileRootWorkspace && (data.error || actionError || cardAction.error) && <View style={styles.errorBar} accessibilityRole="alert"><Text style={styles.error}>{data.error || actionError || cardAction.error}</Text></View>}
+        {!machineId && data.status === 'offline' ? <Empty text={t('projectGoals.noMachine')} /> : mobileRootWorkspace ? <MobileGoalWorkspace
+            machineId={machineId}
+            projects={data.projects}
+            loading={!data.contentLoaded && (data.status === 'loading' || data.status === 'connecting')}
+            offline={data.offline}
+            readOnly={readOnly}
+            agent={agent}
+            revision={JSON.stringify([(selectedMachine?.daemonState as { goalProjectRevision?: string } | null)?.goalProjectRevision, scopeRefresh])}
+            dataStatusLabel={desktopDataStatusLabel}
+            errorMessage={data.error || actionError || cardAction.error}
+            surface={surface}
+            bottomInset={safeArea.bottom}
+            onBack={() => navigation.back(project)}
+            onOpenTopMenu={() => setMoreOpen(true)}
+            onOpenTask={({ projectPath, featurePath, taskId, conversationId }) => go({
+                project: projectPath,
+                feature: featurePath,
+                task: taskId,
+                ...(conversationId ? { conversation: conversationId, view: 'chat' } : {}),
+            })}
+            onOpenSession={sessionId => router.push(`/session/${encodeURIComponent(sessionId)}` as any)}
+            onOpenStewardTemplates={(scopePath, title) => openMobileStewardTemplates(scopePath, title)}
+            onRefreshCatalog={async () => { setScopeRefresh(value => value + 1); await data.refreshCatalog(); }}
+            onBoardUpdated={data.syncBoard}
+        /> : scopeDesktop && !canvasOpen ? <ProjectTreeWorkspace
             machineId={machineId}
             machines={desktopMachines}
             onSelectMachine={nextMachineId => guardDesktopStewardLeave(() => navigate({ machine: nextMachineId, project: undefined, feature: undefined, task: undefined, conversation: undefined, author: undefined }))}
@@ -644,7 +681,7 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
                 <CatalogHeading githubUrl={project?.githubUrl} title={feature ? feature.title : params.feature ? t('projectGoals.loadingTasks') : project ? project.title : t('projectGoals.allProjects')} subtitle={feature ? `${tasks.length} ${t('projectGoals.tasks')}` : project ? project.summary || t('projectGoals.subprojects') : t('projectGoals.galleryDescription')} query={query} setQuery={setQuery} />
                 {params.task && feature && !task && <Text style={styles.error}>{t('projectGoals.taskMissing')}</Text>}
                 {!data.contentLoaded && (data.status === 'loading' || data.status === 'connecting') ? <ProjectLoading kind={scopeDesktop ? params.feature ? 'tasks' : params.project ? 'features' : 'projects' : 'projects'} /> : feature ? <TaskCards globalCard={!mobile ? <GlobalConversationCard selected={!!params.conversation || !!params.author} busy={busy} onPress={() => { void openGlobalConversation(); }} /> : undefined} machineId={machineId} featurePath={feature.featurePath} onRefresh={data.refresh} onDelivery={target => setDeliveryTasks([target])} tasks={tasks} query={query} status={statusFilter} setStatus={setStatusFilter} onSelect={selectTaskCard} mobile={mobile} actionLabel={target => { const cached = readProjectCache(projectCacheKey('history', machineId, feature!.featurePath, target.id), projectHistorySchema); const known = data.board?.sessions[target.id] ?? cached?.value.sessions; return t(known ? known.length ? 'projectGoals.continueChat' : 'projectGoals.openChat' : 'projectGoals.chooseChat'); }} onAction={target => { if (mobile) void cardAction.continueTask(target); else void openCardConversation(target); }} offline={data.offline} busy={busy || cardAction.busy} hideExecution />
-                    : project ? <ProjectFeatureLibrary machineId={machineId} entries={[...(project.direct ? [project.direct] : []), ...project.features]} query={query} projectPath={project.projectPath} onSelect={chooseFeature} />
+                    : project ? <ProjectFeatureLibrary machineId={machineId} entries={[...(project.direct ? [project.direct] : []), ...project.features]} query={query} projectPath={project.projectPath} onSelect={chooseFeature} compactList={mobile} />
                         : <ProjectLibrary key={machineId} machineId={machineId} projects={data.projects} loaded={data.loaded} query={query} onSelect={chooseProject} onOpenItem={item => {
                             if (item.kind === 'file') setSavedFile(item);
                             else go({ project: item.parentProjectPath, feature: item.projectPath, task: undefined });
@@ -655,29 +692,30 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
         {savedFile && <ProjectSavedFile key={savedFile.projectPath} machineId={machineId} item={savedFile} onClose={() => setSavedFile(null)} />}
         {reviewOpen && <ProjectRetrospective key={scope} machineId={machineId} featurePaths={feature ? [feature.featurePath] : [...new Set([...(project?.features.map(item => item.featurePath) ?? []), ...(project?.direct ? [project.direct.featurePath] : [])])]} disabled={readOnly || data.offline || busy} onClose={() => setReviewOpen(false)} onStart={startRetrospective} onSaved={data.refresh} onOpenTask={item => { setReviewOpen(false); go({ feature: item.featurePath, task: item.task.id }); }} />}
         {deliveryTarget && !!deliveryTarget.tasks.length && <ProjectDeliveryEditor key={JSON.stringify([accountKey(), machineId, deliveryTarget.featurePath])} machineId={machineId} featurePath={deliveryTarget.featurePath} tasks={deliveryTarget.tasks} onClose={() => setDeliveryTarget(null)} onSaved={data.refresh} onDiscuss={target => { setDeliveryTarget(null); if (mobile) void cardAction.continueTask(target); else void openCardConversation(target); }} />}
-        {mobile && (feature || project) && (
+        {mobile && !!mobileStewardEffectivePath && (
             <ProjectStewardTemplateModal
                 visible={mobileStewardOpen}
-                scopeTitle={feature?.title ?? project?.title ?? ''}
-                scopePath={feature?.featurePath ?? project?.projectPath ?? ''}
-                initialEngineeringPath={project?.engineeringPath}
+                scopeTitle={mobileStewardEffectiveTitle}
+                scopePath={mobileStewardEffectivePath}
+                initialEngineeringPath={mobileStewardEffectiveEng}
                 initialProfile={mobileStewardProfile}
                 profileLoading={mobileStewardProfileLoading}
                 profileLoadError={mobileStewardProfileError}
-                onRetryProfileLoad={() => openMobileStewardTemplates(feature?.featurePath ?? project?.projectPath)}
+                onRetryProfileLoad={() => openMobileStewardTemplates(mobileStewardEffectivePath, mobileStewardTarget?.title)}
                 defaultAgent={agent}
                 busy={busy}
                 error={mobileStewardError}
                 onClose={() => {
                     mobileStewardLoadSeqRef.current++;
                     setMobileStewardOpen(false);
+                    setMobileStewardTarget(null);
                     setMobileStewardProfile(undefined);
                     setMobileStewardProfileLoading(false);
                     setMobileStewardProfileError(null);
                     setMobileStewardError(null);
                 }}
                 onLaunch={async (request: ProjectStewardLaunchRequest) => {
-                    const targetScope = feature?.featurePath ?? project?.projectPath;
+                    const targetScope = mobileStewardEffectivePath;
                     if (!targetScope || mobileStewardLockRef.current || busy || !machineId || readOnly || data.offline) return;
                     const owner = accountKey();
                     const requestedScope = scope;
@@ -713,9 +751,10 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
                         if (!alive.current || !accountRuntimeCurrent() || accountKey() !== owner) return;
                         const key = projectCacheKey('history', machineId, targetScope);
                         const prev = readProjectCache(key, projectHistorySchema)?.value.sessions ?? [];
-                        const linked: GoalTaskSession = { sessionId: result.sessionId, title: feature?.title ?? project?.title ?? '', directory: targetScope, updatedAt: Date.now(), executed: true };
+                        const linked: GoalTaskSession = { sessionId: result.sessionId, title: mobileStewardEffectiveTitle, directory: targetScope, updatedAt: Date.now(), executed: true };
                         writeProjectCache(key, { sessions: [linked, ...prev.filter(s => s.sessionId !== linked.sessionId)] });
                         setMobileStewardOpen(false);
+                        setMobileStewardTarget(null);
                         if (
                             !focused.current
                             || focusEpoch.current !== requestedFocusEpoch
@@ -725,7 +764,7 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
                         ) {
                             return;
                         }
-                        navigate({ author: result.sessionId, conversation: undefined, task: undefined });
+                        navigate({ ...(mobileStewardTarget ? { project: mobileStewardTarget.scopePath } : {}), author: result.sessionId, conversation: undefined, task: undefined });
                     } catch (err) {
                         if (!settled) {
                             settleStewardAttempt(attemptKey, activeAttempt, 'uncertain');

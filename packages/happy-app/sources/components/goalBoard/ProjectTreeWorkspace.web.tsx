@@ -117,7 +117,7 @@ import {
     type GoalConfirmDialogState,
     type GoalFormDialogState,
 } from './ProjectTreeManageDialogs.web';
-import { taskHistoryKey, useActiveWorkspaceBoards } from './useActiveWorkspaceBoards.web';
+import { taskHistoryKey, useActiveWorkspaceBoards } from './useActiveWorkspaceBoards';
 import {
     buildChildrenByParent,
     buildGlobalTreeSessions,
@@ -142,7 +142,7 @@ import {
     type WorkspaceLibraryTab,
     type WorkspaceProjectGroup,
     type WorkspaceStatusFilter,
-} from './projectTreeWorkspaceModel.web';
+} from './projectTreeWorkspaceModel';
 import type { ProjectTreeWorkspaceProps } from './ProjectTreeWorkspace';
 
 const requestId = () => `goal-tree-${Date.now()}-${Math.random().toString(36).slice(2)}`;

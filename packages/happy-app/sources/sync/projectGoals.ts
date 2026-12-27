@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
     goalOutputRecognition,
     GoalArchiveStateResponseSchema,
+    GoalAssociationCatalogResponseSchema,
     GoalManageArchiveResponseSchema,
     GoalManageCreateResponseSchema,
     GoalManageEmptyTrashResponseSchema,
@@ -308,4 +309,35 @@ export async function purgeGoalItem(machineId: string, input: GoalManagePurgeReq
 
 export async function emptyGoalTrash(machineId: string) {
     return GoalManageEmptyTrashResponseSchema.parse(await projectGoalRequest(machineId, 'goalManageEmptyTrash', {}));
+}
+
+export async function loadGoalAssociationCatalog(
+    machineId: string,
+    input: { query?: string; projectPath?: string; featurePath?: string; limit?: number; cursor?: string },
+) {
+    if (isReadOnlyProjectPreview()) {
+        return { success: true as const, items: [], revision: '', complete: false, warnings: [] };
+    }
+    const machine = storage.getState().machines?.[machineId];
+    if (!machine?.active || machine.metadata?.goalAssociations !== 1) {
+        return { success: true as const, items: [], revision: '', complete: false, warnings: [] };
+    }
+    const daemonGeneration = machine.daemonState?.startedAt;
+    try {
+        const response = await projectGoalRequest(machineId, 'goalAssociationCatalog', input);
+        const now = storage.getState().machines?.[machineId];
+        if (!now?.active || now.metadata?.goalAssociations !== 1 || now.daemonState?.startedAt !== daemonGeneration) {
+            return { success: true as const, items: [], revision: '', complete: false, warnings: [] };
+        }
+        const parsed = GoalAssociationCatalogResponseSchema.parse(response);
+        if (!parsed.success) {
+            throw new Error(parsed.error);
+        }
+        return parsed;
+    } catch (error) {
+        if (error instanceof Error && error.message === t('projectGoals.unsupported')) {
+            return { success: true as const, items: [], revision: '', complete: false, warnings: [] };
+        }
+        throw error;
+    }
 }
