@@ -11,6 +11,8 @@
     <string name="new_tab_thread_description">Parla amb un agent</string>
     <string name="new_tab_channel_description">Publica per al teu equip</string>
     <string name="new_tab_dm_description">Escriu a una persona</string>
+    <string name="new_tab_document_description">Escriviu una pàgina plegats</string>
+    <string name="new_tab_todo_list_description">Completeu tasques plegats</string>
     <string name="new_tab_spaces_description">Crea i obre apps</string>
     <string name="new_tab_plugins_description">Afegeix eines i habilitats</string>
     <string name="new_tab_automations_description">Executa segons una programació</string>

@@ -265,6 +265,8 @@ sealed interface AgentFeedRow {
         val mentions: Int = 0,
         /** The GenUI forms waiting here (the server's summary); its top label goes under the title. */
         val forms: com.slopus.happy.forms.PendingSummary? = null,
+        /** What the task has as its content, where this app shows it: its mark, and what it is called before it has a name. */
+        val content: com.slopus.happy.content.ContentKind? = null,
     ) : AgentFeedRow {
         override val key get() = "agent-$agentId"
 
@@ -378,6 +380,9 @@ data class AgentFeed(
     companion object {
         val Empty = AgentFeed()
 
+        /** The name of a task with content; null while it has none of its own yet, whatever the server calls it meanwhile. */
+        fun contentTitle(name: String?): String? = name?.takeIf { it.isNotBlank() && it != AgentCatalog.DRAFT_NAME }
+
         /** Home's row for a channel or direct message [me] is in, with [users]' names and faces. */
         fun channelRow(joined: com.slopus.happy.messaging.JoinedChannel, me: String?, users: Map<String, TeamUser>): AgentFeedRow {
             val read = joined.read
@@ -453,6 +458,8 @@ data class AgentFeed(
             shared: List<com.slopus.happy.shares.SharedEntry> = emptyList(),
             /** A Happy Cloud server's projects in the person's order: their section after Recent; null where the server shows none. */
             serverProjects: List<com.slopus.happy.serverprojects.ServerProject>? = null,
+            /** The server's tasks have content (its `documents` flag); off, one that does is the plain task it is. */
+            contents: Boolean = false,
         ): AgentFeed {
             if (!catalog.loaded) return Empty
             val removed = intents.removed
@@ -470,6 +477,7 @@ data class AgentFeed(
                 botId: String? = null, canRename: Boolean = false, mentions: Int? = null, ownIcon: Boolean = false, icon: EntityIcon? = null,
                 /** A bot muted on the desktop: listed, its subtasks too, without activity or unread (iOS SidebarRows' `muted`). */
                 muted: Boolean = false,
+                content: com.slopus.happy.content.ContentKind? = null,
             ): Boolean {
                 if (agentId in removed) return false
                 val agent = catalog.agents[agentId] ?: return false
@@ -478,7 +486,7 @@ data class AgentFeed(
                 val at = rows.size
                 rows += AgentFeedRow.Conversation(
                     agentId = agentId,
-                    title = title?.takeIf { it.isNotBlank() } ?: wire.title?.takeIf { it.isNotBlank() },
+                    title = if (content != null) contentTitle(title) else title?.takeIf { it.isNotBlank() } ?: wire.title?.takeIf { it.isNotBlank() },
                     kind = kind,
                     depth = depth,
                     picture = picture,
@@ -504,6 +512,7 @@ data class AgentFeed(
                     ownIcon = ownIcon,
                     icon = icon,
                     mentions = if (muted) 0 else mentions ?: reads[agentId]?.mentions ?: 0,
+                    content = content,
                 )
                 var delegating = false
                 if (hideSubtasks) {
@@ -589,6 +598,7 @@ data class AgentFeed(
                     taskId = id, ownIcon = icon != null, icon = icon,
                     draft = (task["draft"] as? JsonPrimitive)?.content == "true",
                     mentions = id?.let(taskMentions::get) ?: 0,
+                    content = if (contents) catalog.contentOf(agentId, task) else null,
                 )
             }
             fun channelRow(joined: com.slopus.happy.messaging.JoinedChannel): AgentFeedRow = channelRow(joined, catalog.userId, users)

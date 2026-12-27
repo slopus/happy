@@ -101,7 +101,7 @@ class MemoryIntentStorage : IntentStorage {
 }
 
 /** Kept in [file] beside the connection's catalog, written whole and swapped in, off the main thread. */
-class FileIntentStorage(private val file: File) : IntentStorage {
+class FileIntentStorage(private val file: File, private val seal: com.slopus.happy.data.WriteSeal = com.slopus.happy.data.WriteSeal()) : IntentStorage {
     private val serializer = ListSerializer(Intent.serializer())
 
     override suspend fun load(): List<Intent> = withContext(Dispatchers.IO) {
@@ -109,9 +109,14 @@ class FileIntentStorage(private val file: File) : IntentStorage {
     }
 
     override suspend fun save(intents: List<Intent>) = withContext(Dispatchers.IO) {
+        seal.write { write(intents) }
+        Unit
+    }
+
+    private fun write(intents: List<Intent>) {
         if (intents.isEmpty()) {
             file.delete()
-            return@withContext
+            return
         }
         file.parentFile?.mkdirs()
         val next = File(file.parentFile, file.name + ".tmp")
@@ -120,7 +125,6 @@ class FileIntentStorage(private val file: File) : IntentStorage {
             file.delete()
             next.renameTo(file)
         }
-        Unit
     }
 }
 

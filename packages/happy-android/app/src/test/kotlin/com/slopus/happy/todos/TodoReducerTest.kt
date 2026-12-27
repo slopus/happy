@@ -72,8 +72,8 @@ class TodoReducerTest {
         )
         for (kind in kinds) {
             val original = op("t1", kind)
-            val intent = Intent("i1", original.intentKind, "t1", original.value, 5)
-            assertEquals(original, TodoOp.of(intent))
+            val intent = Intent("i1", original.intentKind(TodoHome.Artifact), "t1", original.value, 5)
+            assertEquals(original, TodoOp.of(intent, TodoHome.Artifact))
         }
         assertNull(TodoOp.of(Intent("i2", "read", "a", JsonObject(emptyMap()), 1)))
     }

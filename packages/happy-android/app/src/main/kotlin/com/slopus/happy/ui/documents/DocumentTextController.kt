@@ -66,7 +66,9 @@ class DocumentTextController(
             textView.isFocusableInTouchMode = value
             textView.isCursorVisible = value
             textView.showSoftInputOnFocus = value
+            if (value && installed && lines.isEmpty()) ensureALine()
         }
+    private var installed = false
 
     /** The selection changed, or the text under it: the bar and presence follow. */
     var onSelection: (() -> Unit)? = null
@@ -111,7 +113,9 @@ class DocumentTextController(
         editor.onLinesChange = { linesChanged(it) }
         apply { textView.setText(built, android.widget.TextView.BufferType.EDITABLE) }
         mirror(editor.lines)
-        if (text.isEmpty()) ensureALine()
+        installed = true
+        // Someone who only reads writes nothing, not even an empty document's first line.
+        if (text.isEmpty() && editable) ensureALine()
         textView.setSelection(minOf(selection, maxOf(0, text.length - 1)))
         drawCursors()
         loadPictures(lines.indices)
@@ -143,7 +147,7 @@ class DocumentTextController(
     /** A document with no blocks still has a line to type in. */
     private fun ensureALine() {
         val line = DocumentLine(DocumentBlock(DocumentEditor.newID(), "paragraph", content = DocumentBlock.Content.Inline(emptyList())))
-        editor.replaceLines(0 until lines.size, listOf(line))
+        editor.startLine(line)
     }
 
     // Others' carets

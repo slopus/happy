@@ -53,6 +53,8 @@ data class WireAgent(
     val archivedAt: Long? = null,
     /** Set while its cleanup runs before it is archived (API.md, "Archiving"); null once archived, or with no cleanup. */
     val archivingAt: Long? = null,
+    /** What its task's content is, as sent ([com.slopus.happy.content.ContentKind]); anything here, or nothing, is an agent all the same. */
+    val about: JsonElement? = null,
 ) {
     val visible: Boolean get() = userVisible ?: (parentAgentId == null)
     /** Archived, or being archived: either way out of every list ([isArchived]). */

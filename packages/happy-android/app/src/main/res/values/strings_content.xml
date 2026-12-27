@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  A Happy Cloud server's tasks that are a document or a todo list (`about`):
+  their pages and the conversation beside them. Not the artifacts of those
+  kinds, whose words are in strings_artifacts. The content_ask_* are sent to
+  the agent as the person's own message. Translated in values-*/
+  (AndroidStringsTranslatedTest); keep every language in step.
+-->
+<resources>
+    <string name="content_kind_document">Document</string>
+    <string name="content_kind_todo_list">Todo list</string>
+    <string name="content_untitled_document">Untitled document</string>
+    <string name="content_untitled_todo_list">Untitled list</string>
+    <string name="content_title">Title</string>
+    <string name="content_view_only">View only</string>
+    <string name="content_lost_title">“%1$s” is no longer available</string>
+    <string name="content_lost_body">It was deleted, or you no longer have access to it.</string>
+    <string name="content_create_failed">Couldn\'t create it</string>
+    <string name="content_unsaved_title">Changes not saved</string>
+    <string name="content_unsaved_body">Your latest changes to “%1$s” were not saved. The server didn\'t accept them.</string>
+    <string name="content_unsaved_copy">Copy my text</string>
+    <string name="content_title_failed">Couldn\'t change the title</string>
+    <string name="content_sidebar_open">Open sidebar</string>
+    <string name="content_sidebar_close">Close sidebar</string>
+    <string name="content_chat_document">Ask about this document, or have the agent change it.</string>
+    <string name="content_chat_document_reader">Ask the agent about this document.</string>
+    <string name="content_chat_todo_list">Ask about this list, or have the agent change it.</string>
+    <string name="content_chat_todo_list_reader">Ask the agent about this list.</string>
+    <string name="content_ask_document_summary">Summarize this document</string>
+    <string name="content_ask_document_improve">Improve the writing</string>
+    <string name="content_ask_document_continue">Continue writing where it ends</string>
+    <string name="content_ask_document_points">What are the key points?</string>
+    <string name="content_ask_document_open">What does it leave open?</string>
+    <string name="content_ask_todo_next">What should be done first?</string>
+    <string name="content_ask_todo_tidy">Tidy up this list</string>
+    <string name="content_ask_todo_split">Split big todos into smaller ones</string>
+    <string name="content_ask_todo_summary">Summarize this list</string>
+    <string name="content_ask_todo_done">What has been done so far?</string>
+</resources>

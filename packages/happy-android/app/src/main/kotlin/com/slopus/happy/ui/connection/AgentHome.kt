@@ -3,6 +3,7 @@ package com.slopus.happy.ui.connection
 import com.slopus.happy.ui.conversation.shareRole
 import com.slopus.happy.ui.home.HomeAnnouncementArea
 
+import com.slopus.happy.ui.content.title
 import com.slopus.happy.ui.conversation.refusalText
 import androidx.compose.ui.platform.LocalResources
 import com.slopus.happy.ui.call.voiceTouch
@@ -409,10 +410,12 @@ fun AgentHomeScreen(
             null
         }
     }
-    val results = remember(feed, query, scope, searchEntries, sources, remote, people) {
+    // One without a name is found by what it is called meanwhile.
+    val unnamed = com.slopus.happy.content.ContentKind.entries.associateWith { it.title(null) }
+    val results = remember(feed, query, scope, searchEntries, sources, remote, people, unnamed) {
         val label = { row: AgentFeedRow ->
             when (row) {
-                is AgentFeedRow.Conversation -> row.title ?: untitled
+                is AgentFeedRow.Conversation -> row.title ?: row.content?.let(unnamed::get) ?: untitled
                 is AgentFeedRow.Folder -> row.name
                 is AgentFeedRow.Surface -> row.name
                 is AgentFeedRow.Vault -> row.name

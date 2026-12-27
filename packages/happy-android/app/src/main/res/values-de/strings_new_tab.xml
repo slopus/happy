@@ -16,6 +16,8 @@
     <string name="new_tab_thread_description">Mit einem Agenten sprechen</string>
     <string name="new_tab_channel_description">An dein Team posten</string>
     <string name="new_tab_dm_description">Einer Person schreiben</string>
+    <string name="new_tab_document_description">Gemeinsam eine Seite schreiben</string>
+    <string name="new_tab_todo_list_description">Aufgaben gemeinsam abhaken</string>
     <string name="new_tab_spaces_description">Apps bauen und öffnen</string>
     <string name="new_tab_plugins_description">Tools und Skills hinzufügen</string>
     <string name="new_tab_automations_description">Nach Zeitplan ausführen</string>

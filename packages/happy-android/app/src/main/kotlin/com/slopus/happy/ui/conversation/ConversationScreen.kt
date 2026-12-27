@@ -208,6 +208,8 @@ class ConversationScreenActions(
     val onToggleTurn: (String) -> Unit = {},
     /** Opens a person's long message whole, or cuts it back, by its row's key. */
     val onToggleMessage: (String) -> Unit = {},
+    /** Sends one of the empty chat's suggestions ([ConversationAbout.suggestions]). */
+    val onSuggestion: (String) -> Unit = {},
     /** Opens a tool call on its own screen, by its id. */
     val onOpenTool: ((String) -> Unit)? = null,
     /** Opens the run a pipeline's result tells of. */
@@ -337,6 +339,10 @@ fun ConversationScreen(
     deciding: Boolean = false,
     /** While [deciding], the answer isn't coming on its own: a page that says so in the spinner's place, whose Retry asks again. */
     onDecide: (() -> Unit)? = null,
+    /** What the chat is about, where its task has content: its name heads the bar, and its words the empty chat. */
+    about: ConversationAbout? = null,
+    /** It is the sidebar beside what it is about: a column with no back, shut from there. */
+    beside: Boolean = false,
 ) {
     RecomposeProbe.mark(ConversationScreenTags.PROBE_SCREEN)
     val colors = HappyTheme.colors
@@ -581,14 +587,14 @@ fun ConversationScreen(
                     Column {
                         ConversationBar(
                             // An existing chat is never "New chat", not even before it's read: blank until then.
-                            title = automaton?.automaton?.name?.takeIf { it.isNotBlank() } ?: state.title?.takeIf { it.isNotBlank() } ?: when {
+                            title = about?.title?.takeIf { it.isNotBlank() } ?: automaton?.automaton?.name?.takeIf { it.isNotBlank() } ?: state.title?.takeIf { it.isNotBlank() } ?: when {
                                 // A draft's placeholder, never its title: italic and secondary ([placeholder]).
                                 draft -> stringResource(R.string.agent_search_new_task)
                                 !state.created -> stringResource(R.string.session_new_chat)
                                 state.loaded -> stringResource(R.string.conversation_untitled)
                                 else -> ""
                             },
-                            placeholder = draft && state.title.isNullOrBlank(),
+                            placeholder = about?.unnamed ?: (draft && state.title.isNullOrBlank()),
                             status = BarStatus(
                                 linkWords ?: working ?: stringResource(if (draft) R.string.pins_draft else R.string.status_online),
                                 dot.takeUnless { draft && linkWords == null && working == null },
@@ -596,7 +602,7 @@ fun ConversationScreen(
                                 shimmer = linkWords == null && running,
                                 spins = linkWords != null,
                             ),
-                            onBack = actions.onBack,
+                            onBack = actions.onBack.takeUnless { beside },
                             // The title opens the agent's page, as iOS's header capsule and Telegram's do.
                             // An automaton's page is its canvas: nothing of the agent behind it opens from here.
                             onDetails = actions.onDetails.takeIf { automaton == null && !deciding },
@@ -639,7 +645,14 @@ fun ConversationScreen(
                                 modifier = Modifier.padding(top = barFoot).keyboardPadding(keyboard, dockHeight),
                             )
                             // New work is asked in the middle instead. Read live: fading out under the first message, it says nothing.
-                            TranscriptPhase.Empty -> if (state.created && state.rows.isEmpty() && state.newWork == null) {
+                            TranscriptPhase.Empty -> if (about != null && state.created && state.rows.isEmpty()) {
+                                ConversationAboutEmpty(
+                                    about,
+                                    // Offered only where the person can send.
+                                    onPick = if (roleCanSend && state.canSend) ({ words -> actions.onSuggestion(words) }) else null,
+                                    modifier = Modifier.padding(top = barFoot).keyboardPadding(keyboard, dockHeight),
+                                )
+                            } else if (state.created && state.rows.isEmpty() && state.newWork == null) {
                                 StatePage(
                                     title = null,
                                     body = stringResource(R.string.conversation_empty),

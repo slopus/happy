@@ -11,6 +11,8 @@
     <string name="new_tab_thread_description">与智能体对话</string>
     <string name="new_tab_channel_description">发布给团队</string>
     <string name="new_tab_dm_description">给某人发消息</string>
+    <string name="new_tab_document_description">一起撰写页面</string>
+    <string name="new_tab_todo_list_description">一起完成待办事项</string>
     <string name="new_tab_spaces_description">构建并打开应用</string>
     <string name="new_tab_plugins_description">添加工具和技能</string>
     <string name="new_tab_automations_description">按计划运行</string>

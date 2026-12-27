@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="content_kind_document">문서</string>
+    <string name="content_kind_todo_list">할 일 목록</string>
+    <string name="content_untitled_document">제목 없는 문서</string>
+    <string name="content_untitled_todo_list">제목 없는 목록</string>
+    <string name="content_title">제목</string>
+    <string name="content_view_only">보기 전용</string>
+    <string name="content_lost_title">“%1$s”을(를) 더 이상 사용할 수 없어요</string>
+    <string name="content_lost_body">삭제되었거나 더 이상 접근할 수 없어요.</string>
+    <string name="content_create_failed">만들지 못했어요</string>
+    <string name="content_unsaved_title">변경 사항이 저장되지 않음</string>
+    <string name="content_unsaved_body">“%1$s”의 최근 변경 사항이 저장되지 않았어요. 서버가 받아들이지 않았어요.</string>
+    <string name="content_unsaved_copy">내 텍스트 복사</string>
+    <string name="content_title_failed">제목을 변경하지 못했어요</string>
+    <string name="content_sidebar_open">사이드바 열기</string>
+    <string name="content_sidebar_close">사이드바 닫기</string>
+    <string name="content_chat_document">이 문서에 대해 묻거나 에이전트에게 변경을 요청하세요.</string>
+    <string name="content_chat_document_reader">이 문서에 대해 에이전트에게 물어보세요.</string>
+    <string name="content_chat_todo_list">이 목록에 대해 묻거나 에이전트에게 변경을 요청하세요.</string>
+    <string name="content_chat_todo_list_reader">이 목록에 대해 에이전트에게 물어보세요.</string>
+    <string name="content_ask_document_summary">이 문서를 요약해 줘</string>
+    <string name="content_ask_document_improve">글을 다듬어 줘</string>
+    <string name="content_ask_document_continue">끝난 부분부터 이어서 써 줘</string>
+    <string name="content_ask_document_points">핵심 내용이 뭐야?</string>
+    <string name="content_ask_document_open">아직 해결되지 않은 점이 뭐야?</string>
+    <string name="content_ask_todo_next">무엇을 먼저 해야 해?</string>
+    <string name="content_ask_todo_tidy">이 목록을 정리해 줘</string>
+    <string name="content_ask_todo_split">큰 할 일을 작게 나눠 줘</string>
+    <string name="content_ask_todo_summary">이 목록을 요약해 줘</string>
+    <string name="content_ask_todo_done">지금까지 무엇이 끝났어?</string>
+</resources>

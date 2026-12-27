@@ -11,6 +11,8 @@
     <string name="new_tab_thread_description">エージェントと話す</string>
     <string name="new_tab_channel_description">チームに投稿</string>
     <string name="new_tab_dm_description">人にメッセージ</string>
+    <string name="new_tab_document_description">みんなで1つのページを書く</string>
+    <string name="new_tab_todo_list_description">みんなでタスクを片付ける</string>
     <string name="new_tab_spaces_description">アプリを作って開く</string>
     <string name="new_tab_plugins_description">ツールとスキルを追加</string>
     <string name="new_tab_automations_description">スケジュールで実行</string>

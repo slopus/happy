@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import com.slopus.happy.agent.HomeCard
+import com.slopus.happy.content.ContentKind
 import com.slopus.happy.conversation.ConversationState
 import com.slopus.happy.conversation.NewWork
 import com.slopus.happy.conversation.WorkChoice
@@ -33,6 +34,8 @@ internal class NewTabSample(private val messaging: Boolean = true, private val c
         place(NewTabTags.THREAD, "Thread", "Talk to an agent", NewTabAnimation.Thread),
         place(NewTabTags.CHANNEL, "Channel", "Post to your team", NewTabAnimation.Channel, messaging),
         place(NewTabTags.DM, "DM", "Message a person", NewTabAnimation.Dm, messaging),
+        place(NewTabTags.make(ContentKind.Document), "Document", "Write a page together", NewTabAnimation.Document),
+        place(NewTabTags.make(ContentKind.TodoList), "Todo list", "Tick things off together", NewTabAnimation.TodoList),
         place(NewTabTags.goTo("spaces"), "Spaces", "Build and open apps", NewTabAnimation.Spaces),
         place(NewTabTags.goTo("plugins"), "Plugins", "Add tools and skills", NewTabAnimation.Plugins),
         place(NewTabTags.goTo("automations"), "Automations", "Run on a schedule", NewTabAnimation.Automations),
@@ -113,7 +116,7 @@ internal class NewTabSample(private val messaging: Boolean = true, private val c
         const val BAR = 24
         /** Gboard's with its suggestion strip, over the gesture bar. */
         const val KEYBOARD = 300
-        val rows = listOf(NewTabTags.THREAD, NewTabTags.CHANNEL, NewTabTags.DM) +
+        val rows = listOf(NewTabTags.THREAD, NewTabTags.CHANNEL, NewTabTags.DM, NewTabTags.make(ContentKind.Document), NewTabTags.make(ContentKind.TodoList)) +
             listOf("spaces", "plugins", "automations", "widgets", "artifacts", "activity", "handbook", "memory", "files").map(NewTabTags::goTo)
     }
 }

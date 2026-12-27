@@ -65,6 +65,8 @@ object NewTabTags {
     const val THREAD = "newTab.start.Thread"
     const val CHANNEL = "newTab.start.Channel"
     const val DM = "newTab.start.Dm"
+    /** One that makes a task with content of [kind]. */
+    fun make(kind: com.slopus.happy.content.ContentKind) = "newTab.start.${kind.name}"
     fun goTo(key: String) = "newTab.goTo.$key"
     /** A picker's rows, under its search field. */
     const val FINDER = "newTab.finder"
@@ -122,10 +124,11 @@ class NewTabPlace(
 )
 
 /**
- * The New Tab: a plain list that only picks what comes next, Thread, Channel
- * and DM and then the app's sections, each tap opening the next page. No
- * field, no composer and no keyboard. It rests at the header's foot, scrolls
- * on under it, and holds to the content column on a tablet.
+ * The New Tab: a plain list that only picks what comes next, Thread, Channel,
+ * DM and each kind of content the server makes, and then the
+ * app's sections, each tap opening the next page. No field, no composer and no
+ * keyboard. It rests at the header's foot, scrolls on under it, and holds to
+ * the content column on a tablet.
  */
 @Composable
 fun NewTabScreen(places: List<NewTabPlace>, onBack: () -> Unit) {

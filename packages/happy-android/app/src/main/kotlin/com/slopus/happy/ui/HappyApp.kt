@@ -346,6 +346,8 @@ fun HappyApp(
                     com.slopus.happy.ui.pipelines.PipelinesOffEffect(graph, nav, agent)
                     // Every page that can be a sidebar item is visited as it opens, whichever way it was opened.
                     com.slopus.happy.ui.connection.SidebarVisitsEffect(nav, agent?.let { graph.agentSessions.session(it) })
+                    // What shows a document or todo list the person can no longer read closes, and what wasn't saved is said.
+                    com.slopus.happy.ui.content.ContentEffects(nav, agent?.let { graph.agentSessions.session(it) })
                     val start: Any = if (open == OpenAccount.None) StartRoute else HomeRoute
                     val motion = com.slopus.happy.ui.gates.coveredMotion(rememberNavMotion(), onboarding)
                     RetainedNavHost(nav, start, motion, modifier = Modifier.backdrop(nav)) {

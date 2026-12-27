@@ -83,6 +83,7 @@ import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.connection.server
 import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.ui.artifacts.artifactRoutes
+import com.slopus.happy.ui.content.contentRoutes
 import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.ui.spaces.spaceRoutes
 import com.slopus.happy.ui.knowledge.knowledgeRoutes
@@ -155,6 +156,7 @@ fun NavGraphBuilder.agentConnectionRoutes(graph: AppGraph, nav: NavHostControlle
     surfaceRoutes(graph, nav)
     vaultRoutes(graph, nav)
     systemMonitorRoutes(graph, nav)
+    contentRoutes(graph, nav)
 }
 
 /**

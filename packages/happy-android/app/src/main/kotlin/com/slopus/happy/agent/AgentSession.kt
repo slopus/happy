@@ -189,6 +189,9 @@ class AgentSession internal constructor(
         )
     }
 
+    /** Shut as the session closes ([close]): nothing it kept is written again. */
+    private val seal = com.slopus.happy.data.WriteSeal()
+
     // Empty until the kept catalog is read off the main thread (init), then live.
     private val catalogState = MutableStateFlow(AgentCatalog())
     private val catalogLock = Mutex()
@@ -471,7 +474,7 @@ class AgentSession internal constructor(
      */
     val intents = IntentOutbox(
         scope,
-        cacheFile?.let { FileIntentStorage(File(it.parentFile, it.nameWithoutExtension + ".intents.json")) } ?: MemoryIntentStorage(),
+        cacheFile?.let { FileIntentStorage(File(it.parentFile, it.nameWithoutExtension + ".intents.json"), seal) } ?: MemoryIntentStorage(),
     )
 
     /**
@@ -1179,6 +1182,165 @@ class AgentSession internal constructor(
             null
         }
 
+    /** What the server refused of the changes made here to its tasks' content, until the person is told ([com.slopus.happy.content.UnsavedEdits]). */
+    val unsavedEdits: com.slopus.happy.content.UnsavedEditsBoard = com.slopus.happy.content.UnsavedEditsBoard { agentId ->
+        contents?.titleOf(agentId).orEmpty()
+    }
+
+    /** The tasks of a Happy Cloud server that have content ([com.slopus.happy.content.ContentTasks]); null on any other. */
+    val contents: com.slopus.happy.content.ContentTasks? = if (!client.cloud) null else com.slopus.happy.content.ContentTasks(
+        scope, events, cloudConfig, catalogState,
+        kept = { withContext(Dispatchers.IO) { cachedResource(CONTENTS) } },
+        keep = { value -> withContext(Dispatchers.IO) { keepResource(CONTENTS, value) } },
+        readable = ::readsAgent,
+        reread = { reread(AgentCatalog.Stale(AgentCatalog.Stale.SNAPSHOT, "")) },
+        forget = { agentId, kind ->
+            // The one place a kind says what of it this phone keeps.
+            when (kind) {
+                com.slopus.happy.content.ContentKind.Document -> ownDocuments.forget(agentId)
+                com.slopus.happy.content.ContentKind.TodoList -> todoLists.forget(agentId)
+                null -> Unit
+            }
+            forgetTask(agentId)
+        },
+    )
+
+    /** Whether the server's tasks have content; none show any while it is off. */
+    private val contentsOn: Flow<Boolean> = (contents?.offer ?: MutableStateFlow(null)).map { it?.on == true }.distinctUntilChanged()
+
+    /** Whether the person may read [agentId], as the server says now; one they may is in the catalog as it stands. */
+    private suspend fun readsAgent(agentId: String): Boolean {
+        val agent = try {
+            client.decode<JsonObject>("GET", "/v0/agents/${AgentClient.escape(agentId)}")["agent"] as? JsonObject
+        } catch (e: AgentApiException) {
+            if (e.status == 404 || e.status == 403) return false
+            throw e
+        } ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
+        // One this phone doesn't hold stays out of its catalog, unless its page asks ([meetContent]).
+        catalogLock.withLock { catalogState.update { if (agentId in it.agents) it.withAgent(agent) else it } }
+        return true
+    }
+
+    /** Reads [agentId], one this phone hasn't met, for the content its task may have. One that can't be read says nothing. */
+    internal suspend fun meetContent(agentId: String) {
+        if (contents?.on != true || agentId in catalogState.value.agents) return
+        try {
+            val agent = client.decode<JsonObject>("GET", "/v0/agents/${AgentClient.escape(agentId)}")["agent"] as? JsonObject ?: return
+            if (com.slopus.happy.content.ContentKind.of(agent["about"]) == null) return
+            catalogLock.withLock { catalogState.update { it.withAgent(agent) } }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+    }
+
+    /** What [agentId]'s page shows now ([contentShown]). */
+    private fun shownNow(agentId: String, catalog: AgentCatalog, pending: List<Intent>, permissions: ServerPermissions, offer: com.slopus.happy.content.ContentOffer?, readOnly: Set<String>): com.slopus.happy.content.ContentShown {
+        val task = com.slopus.happy.content.ContentTask.of(catalog, agentId, IntentOverlay.of(pending), TaskAccess.brought(pending).keys, permissions.canWrite && agentId !in readOnly)
+        return when {
+            offer?.on == true && task != null -> com.slopus.happy.content.ContentShown.Content(task)
+            // One that may have content, or one never met where they have it: not known yet.
+            offer == null && task != null -> com.slopus.happy.content.ContentShown.Asking
+            offer?.on == true && agentId !in catalog.agents && catalog.taskOf(agentId) == null -> com.slopus.happy.content.ContentShown.Asking
+            else -> com.slopus.happy.content.ContentShown.Plain
+        }
+    }
+
+    fun contentShownNow(agentId: String): com.slopus.happy.content.ContentShown {
+        val contents = contents ?: return com.slopus.happy.content.ContentShown.Plain
+        return shownNow(agentId, catalogState.value, intents.pending.value, permissions.value, contents.offer.value, contents.readOnly.value)
+    }
+
+    /** What [agentId]'s page shows, live: its conversation, or its task's content with the conversation beside it. */
+    fun contentShown(agentId: String): Flow<com.slopus.happy.content.ContentShown> {
+        val contents = contents ?: return flowOf(com.slopus.happy.content.ContentShown.Plain)
+        return combine(catalogWithIntents, permissions, contents.offer, contents.readOnly) { (catalog, pending), permissions, offer, readOnly ->
+            shownNow(agentId, catalog, pending, permissions, offer, readOnly)
+        }.distinctUntilChanged().flowOn(Dispatchers.Default)
+    }
+
+    /**
+     * Makes a task with an empty [kind] as its content, under [ids], a draft of the person's own, and answers its agent.
+     * The empty one of that [kind] they left behind is that one again, as New Tab's thread is. A lost answer asked
+     * again under the same IDs makes no second.
+     */
+    suspend fun createContent(kind: com.slopus.happy.content.ContentKind, ids: com.slopus.happy.conversation.NewTask): String {
+        catalogState.value.emptyDraftAgent(kind)?.let { return it }
+        val answer = client.decode<JsonObject>("POST", "/v0/tasks", buildJsonObject {
+            put("id", ids.taskId)
+            put("agentId", ids.agentId)
+            put("mutationId", ids.mutationId)
+            put("draft", true)
+            put("about", buildJsonObject { put("kind", kind.wire) })
+        })
+        val task = answer["task"] as? JsonObject
+        val agentId = (task?.get("agent") as? JsonObject)?.string("id") ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
+        catalogLock.withLock { catalogState.update { it.withTask(task, answer["membership"] as? JsonObject) } }
+        return agentId
+    }
+
+    /** Makes a draft task private, or shared again; a published one is private for good. */
+    suspend fun setTaskPrivate(taskId: String, private: Boolean) {
+        val answer = client.decode<JsonObject>("PATCH", "/v0/tasks/${AgentClient.escape(taskId)}", buildJsonObject { put("private", private) })
+        (answer["task"] as? JsonObject)?.let { task -> catalogLock.withLock { catalogState.update { it.withTask(task) } } }
+    }
+
+    /** Names the task of [content] [title], which outlives the page it was typed on; one that doesn't take is said ([com.slopus.happy.content.ContentTasks.titleRefused]). */
+    fun retitle(content: com.slopus.happy.content.ContentTask, title: String) {
+        val taskId = content.taskId ?: return
+        // Undispatched, so two names go in the order they were typed.
+        scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            renameNow("task", taskId, title)?.let { contents?.titleRefused(com.slopus.happy.content.TitleRefused(content.agentId, title, it)) }
+        }
+    }
+
+    /** Chats no longer the person's to read: whoever still holds one writes nothing of it back ([keepChat], [upsertAgent]). */
+    private val goneChats = HashSet<String>()
+
+    /** [agentId]'s newest history kept on this phone, unless it is no longer theirs. */
+    internal fun keepChat(agentId: String, value: JsonObject) { synchronized(goneChats) { if (agentId !in goneChats) keepResource(CHAT + agentId, value) } }
+    internal fun keptChat(agentId: String): JsonObject? = synchronized(goneChats) { if (agentId in goneChats) null else cachedResource(CHAT + agentId) }
+
+    /** [agentId]'s task is no longer the person's: it leaves this phone with everything under it, what was read of it, what waited to be sent and its alerts. Answers the agents that went. */
+    private suspend fun forgetTask(agentId: String): Set<String> {
+        val gone = catalogLock.withLock {
+            val gone = catalogState.value.withoutAgentTask(agentId).second
+            // First, so an answer read before this and handled after it changes nothing.
+            synchronized(goneChats) { goneChats += gone }
+            catalogState.update { it.withoutAgentTask(agentId).first }
+            gone
+        }
+        withContext(Dispatchers.IO) { synchronized(goneChats) { gone.forEach { if (it in goneChats) resourceFile(CHAT + it)?.delete() } } }
+        cloudOutbox?.let { box ->
+            try {
+                box.load()
+                box.pending.value.filter { it.agentId in gone }.forEach { box.remove(it.agentId, it.id) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Never delivered either: the server refuses it.
+            }
+        }
+        for (id in gone) {
+            messaging?.drafts?.let { drafts ->
+                val key = com.slopus.happy.messaging.MessagingSource.agentDraft(id)
+                drafts.answer(key, null)
+                drafts.forward(key, null)
+            }
+            clearPushes(id, emptyList())
+        }
+        return gone
+    }
+
+    init {
+        // Theirs again: its chat is kept as any other's.
+        if (contents != null) scope.launch {
+            catalogState.collect {
+                catalogLock.withLock { synchronized(goneChats) { if (goneChats.isNotEmpty()) catalogState.value.agents.let { now -> goneChats.removeAll { it in now } } } }
+            }
+        }
+    }
+
     /**
      * The catalog with the intents on their way, as one: a delivered intent
      * leaves the catalog before the outbox, so the outbox is read first and
@@ -1198,9 +1360,9 @@ class AgentSession internal constructor(
         combine(
             combine(people, widgets.state.map { it != null }.distinctUntilChanged(), combine(handbookAvailable, memoryAvailable, vaultsAvailability.available, ::Triple), ::Triple),
             combine(pluginsAvailable, pipelinesAvailable, automataAvailable, ::Triple), combine(messaging?.list ?: MutableStateFlow(null), spacesAvailable, inboxUnread, ::Triple),
-            combine(sharedEntries, serverProjects?.ordered ?: MutableStateFlow(null), ::Pair),
-        ) { (users, widgets, team), (plugins, pipelines, automations), (channels, spaces, inbox), (shared, projects) ->
-            FeedExtras(users, plugins, pipelines, automations, channels, spaces, inbox, shared, widgets, team.first, team.second, team.third, projects)
+            combine(sharedEntries, serverProjects?.ordered ?: MutableStateFlow(null), contentsOn, ::Triple),
+        ) { (users, widgets, team), (plugins, pipelines, automations), (channels, spaces, inbox), (shared, projects, contents) ->
+            FeedExtras(users, plugins, pipelines, automations, channels, spaces, inbox, shared, widgets, team.first, team.second, team.third, projects, contents)
         },
     ) { (current, subtasksHidden), (git, tasks), feedUnread, extras ->
         val (catalog, pending) = current
@@ -1212,6 +1374,7 @@ class AgentSession internal constructor(
             inboxUnread = extras.inbox,
             shared = extras.shared,
             serverProjects = extras.serverProjects,
+            contents = extras.contents,
         )
     }
         // The forms waiting in each conversation, beside its title; none while the server raises none.
@@ -1474,6 +1637,16 @@ class AgentSession internal constructor(
      */
     val todos: com.slopus.happy.todos.TodoLibrary = com.slopus.happy.todos.connectionTodos(this, client, scope)
 
+    /** The todos of the server's tasks that are todo lists ([contents]), by their agents' IDs, as [todos] keeps an artifact's. */
+    val todoLists: com.slopus.happy.todos.TodoLibrary = com.slopus.happy.todos.connectionTodoLists(
+        this, client, scope, served = { contents?.on == true },
+    ) { agentId, text -> refusedContent(com.slopus.happy.content.ContentKind.TodoList, agentId, text) }
+
+    private fun refusedContent(kind: com.slopus.happy.content.ContentKind, agentId: String, text: String) {
+        unsavedEdits.add(kind, agentId, text)
+        contents?.refused(agentId)
+    }
+
     /** The connection's vaults: their routes, live events and the uploads in flight, which outlive the screen that started them. */
     val vaults: com.slopus.happy.vaults.Vaults by lazy {
         com.slopus.happy.vaults.Vaults(
@@ -1495,7 +1668,13 @@ class AgentSession internal constructor(
      * (iOS's `SyncEngine.documents`), kept beside the catalog in
      * `<connection>.documents/`; their live frames come off this session's stream.
      */
-    val documents = DocumentLibrary(client, cacheFile?.let { File(it.parentFile, it.nameWithoutExtension + ".documents") }, scope)
+    val documents = DocumentLibrary(client, cacheFile?.let { File(it.parentFile, it.nameWithoutExtension + ".documents") }, scope, seal)
+
+    /** What the server's tasks that are documents hold ([contents]), by their agents' IDs, as [documents] keeps an artifact's, in a folder of their own. */
+    val ownDocuments: DocumentLibrary = DocumentLibrary(
+        client, cacheFile?.let { File(it.parentFile, it.nameWithoutExtension + ".owndocuments") }, scope, seal,
+        com.slopus.happy.documents.DocumentHome.Own, served = { contents?.on == true },
+    ) { agentId, text -> refusedContent(com.slopus.happy.content.ContentKind.Document, agentId, text) }
 
     /** Who else is on the conversations and Surfaces this phone shows. */
     val viewers = Viewers(scope, AgentViewersBackend(client, deviceKind = { if (deviceIsTablet()) "tablet" else "phone" }))
@@ -1531,10 +1710,10 @@ class AgentSession internal constructor(
         .distinctUntilChanged()
         .map { it?.let(AgentCatalog::decodeAgent) }
 
-    /** A conversation the chat read on its own (bootstrap, a send's answer): home sees it at once. */
+    /** A conversation the chat read on its own (bootstrap, a send's answer): home sees it at once. One read before it was lost ([goneChats]) doesn't come back by it. */
     fun upsertAgent(agent: WireAgent) {
         val element = AgentClient.json.encodeToJsonElement(WireAgent.serializer(), agent) as JsonObject
-        catalogState.update { it.withAgent(element) }
+        catalogState.update { if (synchronized(goneChats) { agent.id in goneChats }) it else it.withAgent(element) }
     }
 
     /** A task as `POST /v0/tasks` answered (`task`, and its `membership`): home lists it before `task.created` comes. */
@@ -2262,10 +2441,12 @@ class AgentSession internal constructor(
         withContext(kotlinx.coroutines.NonCancellable) { conversationJob.join() }
         chatStarting.value = false
         // Open documents keep what they hold and say goodbye, briefly: a lost link must not hold the close up.
-        withContext(kotlinx.coroutines.NonCancellable) { kotlinx.coroutines.withTimeoutOrNull(2_000) { documents.stop() } }
+        withContext(kotlinx.coroutines.NonCancellable) { kotlinx.coroutines.withTimeoutOrNull(2_000) { documents.stop(); ownDocuments.stop() } }
         messaging?.clearAttachmentDrafts()
         withContext(kotlinx.coroutines.NonCancellable) { kotlinx.coroutines.withTimeoutOrNull(2_000) { calls?.closeLeaving() } }
         scope.cancel()
+        // Whoever closed it may delete what it kept: a write still under way ends first, and no later one brings a file back.
+        withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { seal.close() }
         pictureQueue.close()
         withContext(kotlinx.coroutines.NonCancellable) {
             media?.stop()
@@ -2463,6 +2644,7 @@ class AgentSession internal constructor(
                 snapshotWindows.removeAll { it === window }
                 catalogState.update { it.withBootstrap(bootstrap, window, client.cloud) }
             }
+            contents?.settled()
             scope.launch { completeSnapshot(bootstrap) }
             if (client.cloud && vaults) scope.launch { rereadVaults() }
             feedLibrary.bootstrap(bootstrap.feedUnread, bootstrap.cursor, bootstrap.health?.let(com.slopus.happy.feed.FeedCapabilities::of))
@@ -2523,6 +2705,7 @@ class AgentSession internal constructor(
                     // Live document frames go to their documents, never to the journal.
                     if (DocumentStreams.isDocumentFrame(frame.event)) {
                         documents.frame(frame.event, frame.data)
+                        ownDocuments.frame(frame.event, frame.data)
                         continue
                     }
                     if (frame.event == Viewers.FRAME) {
@@ -2534,6 +2717,7 @@ class AgentSession internal constructor(
                         greeting?.cancel()
                         Timing.mark("link.hello")
                         documents.streams.opened(event.data)
+                        ownDocuments.streams.opened(event.data)
                         val hello = AgentHello.of(event)
                         feedLibrary.hello(continues = hello.resumed && !hello.gap)
                         val wasVerified = phaseState.value == SyncPhase.Verified
@@ -2610,6 +2794,7 @@ class AgentSession internal constructor(
             greeting?.cancel()
             secondary?.cancel()
             documents.closed()
+            ownDocuments.closed()
             viewers.closed()
             clientTools?.closed()
             feedLibrary.disconnected()
@@ -2630,6 +2815,7 @@ class AgentSession internal constructor(
         readGit(ids)
         awaitChatReads()
         documents.resumeUnsent()
+        ownDocuments.resumeUnsent()
         watchGit(ids)
     }
 
@@ -2908,10 +3094,12 @@ class AgentSession internal constructor(
         DiskThread.check()
         val file = resourceFile(key) ?: return false
         return try {
-            file.parentFile?.mkdirs()
-            val temp = File(file.path + ".tmp")
-            temp.writeText(value.toString())
-            temp.renameTo(file).also { if (!it) temp.delete() }
+            seal.write {
+                file.parentFile?.mkdirs()
+                val temp = File(file.path + ".tmp")
+                temp.writeText(value.toString())
+                temp.renameTo(file).also { if (!it) temp.delete() }
+            } ?: false
         } catch (_: Exception) {
             false
         }
@@ -2934,10 +3122,12 @@ class AgentSession internal constructor(
         DiskThread.check()
         val file = cacheFile ?: return
         try {
-            file.parentFile?.mkdirs()
-            val temp = File(file.path + ".tmp")
-            temp.writeText(AgentClient.json.encodeToString(AgentCatalog.serializer(), catalog))
-            if (!temp.renameTo(file)) temp.delete()
+            seal.write {
+                file.parentFile?.mkdirs()
+                val temp = File(file.path + ".tmp")
+                temp.writeText(AgentClient.json.encodeToString(AgentCatalog.serializer(), catalog))
+                if (!temp.renameTo(file)) temp.delete()
+            }
         } catch (_: Exception) {
             // Offline home misses this change; the next one writes it.
         }
@@ -2946,6 +3136,10 @@ class AgentSession internal constructor(
     private companion object {
         /** Where the connection keeps whether it has pipelines. */
         const val SHARED_WORDS = "shared-words"
+        /** A conversation's newest history, before its agent's ID. */
+        const val CHAT = "conversation"
+        /** What [contents] knows, beside the catalog. */
+        const val CONTENTS = "contents"
         const val SHARED_LINKS = "shared-links"
         const val PIPELINES_AVAILABLE = "pipelines-available"
         const val BILLING_AVAILABLE = "billing-available"
@@ -3008,6 +3202,7 @@ private data class FeedExtras(
     val memory: Boolean = false,
     val files: Boolean = false,
     val serverProjects: List<com.slopus.happy.serverprojects.ServerProject>? = null,
+    val contents: Boolean = false,
 )
 
 /** `completed` of a computer's onboarding answer when it is a JSON boolean; null when it isn't there or is anything else. */

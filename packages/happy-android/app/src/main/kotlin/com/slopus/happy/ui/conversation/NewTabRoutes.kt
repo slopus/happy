@@ -23,6 +23,7 @@ import com.slopus.happy.R
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.agent.AgentSession
+import com.slopus.happy.content.ContentKind
 import com.slopus.happy.messaging.ChannelNames
 import com.slopus.happy.messaging.ChannelVisibility
 import com.slopus.happy.messaging.MessagingSource
@@ -33,6 +34,8 @@ import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.connection.PersonMark
 import com.slopus.happy.ui.connection.RowTile
 import com.slopus.happy.ui.connection.TileMark
+import com.slopus.happy.ui.content.look
+import com.slopus.happy.ui.content.rememberContentCreation
 import com.slopus.happy.ui.feed.AgentFeedRoute
 import com.slopus.happy.ui.knowledge.HandbookRoute
 import com.slopus.happy.ui.knowledge.MemoryRoute
@@ -105,7 +108,7 @@ private fun NavHostController.goBackFrom(entry: NavBackStackEntry) {
     if (currentBackStackEntry === entry) popBackStack()
 }
 
-/** The list's rows for [session]: Thread, Channel and DM, then the sections as home's drawer opens them, dimmed where the connection has no such place. */
+/** The list's rows for [session]: Thread, Channel, DM and each kind of content the server makes, then the sections as home's drawer opens them, dimmed where the connection has no such place. */
 @Composable
 private fun newTabPlaces(nav: NavHostController, entry: NavBackStackEntry, session: AgentSession, connectionId: String): List<NewTabPlace> {
     val source = session.messaging
@@ -113,6 +116,13 @@ private fun newTabPlaces(nav: NavHostController, entry: NavBackStackEntry, sessi
     val messaging = source != null && list?.available != false
     val feed by session.feed.collectAsStateWithLifecycle()
     val spaces by session.spacesAvailable.collectAsStateWithLifecycle()
+    val permissions by session.permissions.collectAsStateWithLifecycle()
+    // A tap makes one and opens it, its title to type; one refused says so over the list.
+    val create = rememberContentCreation(session) { agentId ->
+        if (nav.currentBackStackEntry === entry) nav.openFromNewTab(ConversationRoute(connectionId, agentId, keyboard = true))
+    }
+    // The kinds the server makes and this app can show, in the server's order.
+    val offer by remember(session) { session.contents?.offer ?: MutableStateFlow(null) }.collectAsStateWithLifecycle()
 
     // One page per visit, however fast its row is tapped.
     fun next(route: Any): () -> Unit = { if (nav.currentBackStackEntry === entry) nav.navigate(route) }
@@ -121,6 +131,12 @@ private fun newTabPlaces(nav: NavHostController, entry: NavBackStackEntry, sessi
     @Composable
     fun goTo(key: String, label: Int, description: Int, animation: NewTabAnimation, enabled: Boolean, route: Any) =
         NewTabPlace(NewTabTags.goTo(key), stringResource(label), stringResource(description), animation, enabled, leave(route))
+    @Composable
+    fun make(kind: ContentKind) = kind.look.let { look ->
+        NewTabPlace(NewTabTags.make(kind), stringResource(look.word), stringResource(look.description), look.animation, permissions.canWrite) {
+            if (nav.currentBackStackEntry === entry) create(kind)
+        }
+    }
     return listOf(
         NewTabPlace(
             NewTabTags.THREAD, stringResource(R.string.new_tab_thread), stringResource(R.string.new_tab_thread_description), NewTabAnimation.Thread, true,
@@ -134,6 +150,7 @@ private fun newTabPlaces(nav: NavHostController, entry: NavBackStackEntry, sessi
             NewTabTags.DM, stringResource(R.string.new_tab_dm), stringResource(R.string.new_tab_dm_description), NewTabAnimation.Dm, messaging,
             next(NewTabDmRoute(connectionId)),
         ),
+    ) + offer?.kinds.orEmpty().map { make(it) } + listOf(
         goTo("spaces", R.string.spaces_title, R.string.new_tab_spaces_description, NewTabAnimation.Spaces, spaces, AgentArtifactsRoute(connectionId, spaces = true)),
         goTo("plugins", R.string.plugins_title, R.string.new_tab_plugins_description, NewTabAnimation.Plugins, AgentFeedRow.Plugins in feed.rows, PluginsRoute(connectionId)),
         goTo("automations", R.string.automations_title, R.string.new_tab_automations_description, NewTabAnimation.Automations, AgentFeedRow.Automations in feed.rows, AutomationsRoute(connectionId)),

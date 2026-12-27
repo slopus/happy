@@ -4482,6 +4482,9 @@ voice call's `CallTool`s are another feature.
 
 ### Documents, todo lists and calendars are artifacts
 
+(A Happy Cloud server also has documents and todo lists that are not: see
+"Documents and todo lists that are tasks".)
+
 happy-agent API.md, "Collaborative artifacts" (desktop 52d4dab55): a
 `rich_document`, `todo` or `calendar` artifact (`CollaborativeType`;
 `document` stays the uploaded file, "File") opens in its live editor, not
@@ -4606,8 +4609,9 @@ next screen, no inputs on this screen"; the same on iOS, not on desktop).
 `ui/conversation/NewTab.kt` draws it and `NewTabRoutes.kt` has its routes. No
 field, composer, checkmark or keyboard, nothing remembered, and opening it
 makes no draft and asks the server for nothing. Rows: Thread, Channel and DM,
-then nine places (Spaces, Plugins, Automations, Widgets, Artifacts on its own
-tab, Activity, the `AgentFeedRoute`, Handbook, Memory, Files).
+then Document and Todo list where the server has them (below), then nine
+places (Spaces, Plugins, Automations, Widgets, Artifacts on its own tab,
+Activity, the `AgentFeedRoute`, Handbook, Memory, Files).
 
 A row (`NewTabRow`) is edge to edge, at least 56 and growing with the font: a
 32 picture 16 in, 12 on the name (16/21) over one truncated line of what it is
@@ -4627,6 +4631,12 @@ the content column (`contentMaxWidth`).
   empty for Private is given up, then the picture shrinks from 128 to 48, then
   it goes, and only then are the last words cut. A room under a row and its
   margin (56) shows none of it. With room for all, it is centred as ever.
+- Document and Todo list make one with a tap, one however fast
+  (`rememberContentCreation`, home's too), and open it in the list's place,
+  its title to type. Refused, the list stays and says so, and a retry asks
+  under the same IDs, so a lost answer never makes two. The rows are the kinds
+  the server offers that the app knows, in its order (`ContentTasks.offer`),
+  dimmed for someone who may not write.
 - Channel and DM push their pickers (`NewTabFinderScreen`): a search field,
   "New channel" or "New group DM" (the existing `CreateChannelRoute` and
   `NewDirectMessageRoute`), Recent, and for DMs the people there is none with
@@ -4936,6 +4946,61 @@ out. It is the one place; never add a per-tap or per-screen open call.
   channel's, a bot's, a conversation's details) are no visit. The one switch
   the stack doesn't see, Artifacts' Recent/Spaces chips, visits
   `nav:artifacts` / `nav:spaces` itself (`ArtifactsScreen.onPicked`).
+
+### Documents and todo lists that are tasks
+
+Steve, 2026-12-27: "creating a doc === create a task. Moreover task can
+transform itself to a document or todo. But only once", and "it is either
+private or shared for now remove all sharing". On a Happy Cloud server a
+document or todo list is an ordinary task with content (happy-cluster's
+docs/documents.md). Its ID is its agent's; its name, picture, owner, privacy,
+menu, row, link, mentions and pushes are the task's, and nothing of them is
+written a second time. The task and its agent say so in
+`about: { kind, id, format }`. The `rich_document` and `todo` artifacts stay
+untouched, and neither's ID is ever asked on the other's routes.
+
+- **Kinds.** `ContentKind` is the one list of what this app can show and in
+  which `format`; `ContentLook` how each looks and its page. Never compare with
+  a kind elsewhere. An unknown kind or format is the plain task it is, never an
+  error and never dropped. Another kind is an entry in both and its own
+  module; there is no generic content layer, and don't build one (Steve).
+- **When shown.** `ContentTasks.offer`: `GET /v0/config`'s `featureFlags` hold
+  `documents`, and `taskContentKinds` lists what New Tab makes, in its order.
+  Off, a task with content is a plain conversation. No list, no rows.
+- **Page.** `ContentPageEntry`, in the conversation's own route, shows the
+  conversation alone, or the content with it in the right sidebar
+  (`ContentWithSidebar`: beside where `ContentSidebarSpec.fits`, else over it,
+  back returns). The chat is one place in the composition, so a task that gets
+  content while on screen turns in place, once, its sidebar open and its unsent
+  words kept. A message link, a prefill or a reply opens the sidebar. An agent
+  this phone hasn't met is read first (`meetContent`).
+- **Name.** Null until it has one; "Untitled document" / "Untitled list" is a
+  placeholder, never sent. An untouched title saves nothing. The name the
+  server gives it shows live without touching the keyboard, and what the
+  person typed wins (`TitleField`).
+- **Drafts.** One from New Tab is its creator's until its first title, content
+  or message, by the server. `createContent` returns to the empty draft of the
+  same kind; New task never does. Opening one writes nothing: the editor's own
+  first line waits for the first real change (`DocumentEditor.startLine`).
+- **Writing.** The task's `canEdit` and the person's role (`ContentTask.writes`);
+  a 403 from a content route turns it off too. Someone who only reads has no
+  fields, ticks, drag or cursor, and "View only", live.
+- **Editors.** The artifacts' own (`DocumentScreen`, `TodoListContent`), their
+  routes and frames chosen by `DocumentHome` / `TodoHome`. A todo list lies on
+  the channels' wallpaper ("Let's use same bg as in chats"), still under the
+  list, its cards filled (`LocalCardGround`); documents and the old artifacts
+  keep the plain page.
+- **Loss.** Made private, a policy, or gone: `ContentTasks` settles it by
+  asking for the agent, and only an answer that it isn't theirs is a loss.
+  Then the content, conversation, unsent work and alerts leave the phone at
+  once, and nothing under way writes them back (`forgetTask`, `goneChats`).
+  `ContentEffects` closes its pages and says so. Keep the tests for it.
+- **Refused edits** (403 or 404) stop, and `UnsavedEditsAlert` says so with
+  the words to copy.
+- **Tests.** `FakeContentServer` answers as happy-cluster does;
+  `ContentScreensTest`, `ContentTasksTest`, `ContentCatalogTest` and
+  `NewTabFlowTest` run over it. `ContentLiveTest` runs two members' phones on
+  a real local happy-cluster, and is skipped without `HAPPY_LIVE_CLUSTER`.
 
 ### Happy Cloud projects (prototype)
 

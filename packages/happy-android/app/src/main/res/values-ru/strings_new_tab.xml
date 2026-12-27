@@ -11,6 +11,8 @@
     <string name="new_tab_thread_description">Поговорить с агентом</string>
     <string name="new_tab_channel_description">Написать команде</string>
     <string name="new_tab_dm_description">Написать человеку</string>
+    <string name="new_tab_document_description">Писать страницу вместе</string>
+    <string name="new_tab_todo_list_description">Отмечать дела вместе</string>
     <string name="new_tab_spaces_description">Создавайте и открывайте приложения</string>
     <string name="new_tab_plugins_description">Добавьте инструменты и навыки</string>
     <string name="new_tab_automations_description">Запуск по расписанию</string>
