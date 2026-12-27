@@ -462,11 +462,13 @@ Definitions:
   its type), settings, account_add (Start opened over an account), team
   members, team invites, teams, computers, model providers, plugins and
   vault. There is no handbook screen on iOS.
-- Getting in: `onboarding_way_chosen` from Start (Pair my computer is
-  `my_computer`; Sign up, on the toggle's Happy Cloud, `happy_cloud`),
-  `scan_code` from Scan QR code under it and its ⋯'s Enter link, and
-  `happy_cloud` from Continue on this phone on Open Happy on your
-  computer. That screen's Scan QR code and Enter link choose no way of
+- Getting in: **Scan QR code** on the first screen or Add records
+  `onboarding_way_chosen` with `scan_code`. **⋯ → Set up a server**
+  opens the previous choices without committing to a way. There, Pair my
+  computer records `my_computer`, Happy Cloud records `happy_cloud`, and
+  Scan QR code or Enter link records `scan_code`. Continue on this phone
+  on Open Happy on your computer records `happy_cloud`. That screen's
+  Scan QR code and Enter link choose no way of
   their own: they are the `pair` step of the way already chosen. `onboarding_step_viewed` from each step's `viewDidAppear`,
   once per arrival: the same screen showing the same step again before
   its `viewDidDisappear` (an edge swipe let go of halfway, a sheet over
@@ -735,10 +737,12 @@ can stay or go:
   opens, never dropped as a repeat) and the invites sheet (`team_invites`)
   are no pages, so they tell as they show. Arrivals are kept only while
   analytics is on, and forgotten as it goes off. Android has no Handbook.
-- Onboarding and accounts: `onboarding_way_chosen` from Start's Start
-  (Happy Cloud, or Self Hosted's Pair my computer, `my_computer`; Start
-  as Add is `add_account`), and its Scan QR code or ⋮'s Enter link
-  manually (`scan_code`), its surface read as the person chooses.
+- Onboarding and accounts: **Scan QR code** on the first screen or Add
+  records `onboarding_way_chosen` with `scan_code`. **⋮ → Set up a server**
+  opens the previous choices. Choosing Happy Cloud records `happy_cloud`,
+  Pair my computer records `my_computer`, and Scan QR code or Enter link
+  manually records `scan_code`. The app reads the surface as the person
+  chooses, including `add_account` when adding another account.
   `onboarding_step_viewed` (`OnboardingSteps`): `ScreenViewsEffect`'s
   listener says which page is on top, and that page, while resumed, which
   step it shows now (`OnboardingStepShown`, keyed by its back stack entry),
