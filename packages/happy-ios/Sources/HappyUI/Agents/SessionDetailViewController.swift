@@ -435,7 +435,7 @@ final class SessionDetailViewController: UIViewController, UIScrollViewDelegate 
         var shownSections = permissionChoice?().map { [ProfileSection(id: "controls", rows: [Self.permissionRow($0) { [weak self] in self?.permissionChoice?() } relaid: { [weak self] in self?.view.setNeedsLayout() }])] } ?? []
         if let workspaceId = row?.workspaceId { shownSections.append(ProfileSection(id: "workspace", rows: [changesRow(workspaceId)])) }
         if let folder = session.client.contextFolder(agentId: agentId, role: linkRole) {
-            let files = SettingsRow(id: "task-files", title: Strings.Files.title, icon: ("folder-outline", .blue), value: folder.path, accessory: .chevron, action: { [weak self] in
+            let files = SettingsRow(id: "task-files", title: Strings.Files.title, icon: ("folder-outline", .blue), accessory: .chevron, action: { [weak self] in
                 guard let self else { return }
                 navigationController?.pushViewController(ContextFolderViewController(client: session.client, folder: folder), animated: true)
             })
