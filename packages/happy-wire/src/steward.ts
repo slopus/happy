@@ -101,7 +101,7 @@ export const StewardConfigSchema = z.object({
     routing: StewardRoutingSchema.optional(),
     enabled: z.boolean().default(true),
     mode: StewardModeSchema.default('hint'),
-    talkativeness: StewardTalkativenessSchema.default('quiet'),
+    talkativeness: StewardTalkativenessSchema.default('chatty'),
     autoAdvanceMaxSteps: z.number().int().min(1).max(30).default(DEFAULT_STEWARD_AUTO_ADVANCE_MAX_STEPS),
     engine: StewardEngineSchema.default('codex'),
     model: z.string().trim().min(1).max(128).default('default'),
@@ -113,7 +113,7 @@ export type StewardConfig = z.infer<typeof StewardConfigSchema>;
 export const DEFAULT_STEWARD_CONFIG: StewardConfig = {
     enabled: true,
     mode: 'hint',
-    talkativeness: 'quiet',
+    talkativeness: 'chatty',
     autoAdvanceMaxSteps: DEFAULT_STEWARD_AUTO_ADVANCE_MAX_STEPS,
     engine: 'codex',
     model: 'default',

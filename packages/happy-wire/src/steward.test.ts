@@ -11,12 +11,12 @@ import {
 } from './steward';
 
 describe('steward wire schemas', () => {
-    it('provides Beta-enabled defaults with quiet talkativeness and the native Codex model and effort', () => {
+    it('provides Beta-enabled defaults with chatty talkativeness and the native Codex model and effort', () => {
         const parsed = StewardConfigSchema.parse({});
         expect(parsed).toEqual(DEFAULT_STEWARD_CONFIG);
         expect(parsed.enabled).toBe(true);
         expect(parsed.mode).toBe('hint');
-        expect(parsed.talkativeness).toBe('quiet');
+        expect(parsed.talkativeness).toBe('chatty');
         expect(parsed.engine).toBe('codex');
         expect(parsed.model).toBe('default');
         expect(parsed.effort).toBe('default');

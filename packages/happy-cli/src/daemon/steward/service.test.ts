@@ -32,7 +32,7 @@ describe('createStewardService', () => {
         expect(stateRes.success).toBe(true);
         if (!stateRes.success) throw new Error('unexpected');
         expect(stateRes.state?.config.enabled).toBe(true);
-        expect(stateRes.state?.config.talkativeness).toBe('quiet');
+        expect(stateRes.state?.config.talkativeness).toBe('chatty');
         expect(stateRes.state?.config.engine).toBe('codex');
         expect(stateRes.state?.config.model).toBe('default');
         expect(stateRes.state?.config.effort).toBe('default');
@@ -1213,7 +1213,7 @@ describe('confirmed model assignments', () => {
     });
     it('supports v2 commentary, tightens sidechat to active detours with prefill, and keeps × dismiss from writing negative memory', async () => {
         const dir = await makeTempDir();
-        // Legacy state file without `talkativeness` loads cleanly and defaults to quiet.
+        // Legacy state file without `talkativeness` loads cleanly and defaults to chatty.
         await writeFile(join(dir, 'steward-state.json'), JSON.stringify({
             version: 2,
             revision: 3,
@@ -1250,7 +1250,7 @@ describe('confirmed model assignments', () => {
         }));
         const service = createStewardService({ baseDir: dir, executor });
         const initState = await service.handle({ action: 'get_state', sessionId: 'v2-sess' });
-        expect(initState.success && initState.state?.config.talkativeness).toBe('quiet');
+        expect(initState.success && initState.state?.config.talkativeness).toBe('chatty');
 
         // Legacy v1 client (without stewardV2: true) never receives commentary.
         const v1Res = await service.handle({

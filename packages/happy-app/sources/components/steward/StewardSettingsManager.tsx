@@ -531,7 +531,7 @@ export const StewardSettingsManager = React.memo(function StewardSettingsManager
                             { id: 'balanced', label: t('steward.talkativenessBalanced') },
                             { id: 'quiet', label: t('steward.talkativenessQuiet') },
                         ] as const satisfies ReadonlyArray<{ id: StewardTalkativeness; label: string }>).map(option => {
-                            const activeLevel = config.talkativeness ?? 'quiet';
+                            const activeLevel = config.talkativeness ?? 'chatty';
                             const selected = activeLevel === option.id;
                             const disabled = !snapshot.stewardV2 || saving || !canEditMachine;
                             return (
@@ -556,9 +556,9 @@ export const StewardSettingsManager = React.memo(function StewardSettingsManager
                         })}
                     </View>
                     <Text style={styles.thresholdHint}>
-                        {(config.talkativeness ?? 'quiet') === 'chatty'
+                        {(config.talkativeness ?? 'chatty') === 'chatty'
                             ? t('steward.talkativenessChattyHint')
-                            : (config.talkativeness ?? 'quiet') === 'balanced'
+                            : (config.talkativeness ?? 'chatty') === 'balanced'
                                 ? t('steward.talkativenessBalancedHint')
                                 : t('steward.talkativenessQuietHint')}
                     </Text>

@@ -132,7 +132,7 @@ export function buildStewardJudgePrompt(
     const otherAgents = request.availableAgents.filter(agent => agent !== request.currentAgent);
     const optionsOnly = Boolean(opts?.optionsOnly);
     const optionGroups = normalizedOptionGroups(request);
-    const talkativeness: StewardTalkativeness = opts?.talkativeness ?? 'quiet';
+    const talkativeness: StewardTalkativeness = opts?.talkativeness ?? 'chatty';
     const allowSideChat = request.canOpenSideChat && (!request.stewardV2 || request.turnCount >= 4);
 
     const allowedKinds: string[] = [];

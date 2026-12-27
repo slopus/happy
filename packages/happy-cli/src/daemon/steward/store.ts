@@ -350,7 +350,7 @@ function parsePersistedState(raw: unknown): PersistedStewardState {
     }
     base.config = {
         ...parsedConfig.data,
-        talkativeness: parsedConfig.data.talkativeness ?? 'quiet',
+        talkativeness: parsedConfig.data.talkativeness ?? 'chatty',
         autoAdvanceMaxSteps: parsedConfig.data.autoAdvanceMaxSteps ?? DEFAULT_STEWARD_AUTO_ADVANCE_MAX_STEPS,
     };
 
@@ -486,7 +486,7 @@ export class StewardStore {
             }
             migrated.config = {
                 ...parsed.data,
-                talkativeness: parsed.data.talkativeness ?? 'quiet',
+                talkativeness: parsed.data.talkativeness ?? 'chatty',
                 autoAdvanceMaxSteps: parsed.data.autoAdvanceMaxSteps ?? DEFAULT_STEWARD_AUTO_ADVANCE_MAX_STEPS,
             };
         }
@@ -628,7 +628,7 @@ export class StewardStore {
             const merged = StewardConfigSchema.parse({
                 enabled: patch.enabled !== undefined ? patch.enabled : draft.config.enabled,
                 mode: patch.mode !== undefined ? patch.mode : draft.config.mode,
-                talkativeness: patch.talkativeness !== undefined ? patch.talkativeness : (draft.config.talkativeness ?? 'quiet'),
+                talkativeness: patch.talkativeness !== undefined ? patch.talkativeness : (draft.config.talkativeness ?? 'chatty'),
                 autoAdvanceMaxSteps: patch.autoAdvanceMaxSteps !== undefined ? patch.autoAdvanceMaxSteps : draft.config.autoAdvanceMaxSteps,
                 engine: patch.engine !== undefined ? patch.engine : draft.config.engine,
                 model: patch.model ?? (engineChanged ? 'default' : draft.config.model),
