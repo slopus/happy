@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
@@ -237,8 +238,11 @@ internal fun ConnectScreen(
         },
         actions = { tint ->
             Text(
-                text = stringResource(R.string.onboarding_scan_hint),
-                style = happyTextStyle(fontSize = 15, lineHeight = 20),
+                text = emphasized(
+                    stringResource(R.string.onboarding_scan_hint), tint,
+                    stringResource(R.string.onboarding_install_body_link),
+                ),
+                style = happyTextStyle(fontSize = 15, lineHeight = 20).copy(lineBreak = LineBreak.Heading),
                 color = tint.copy(alpha = StartSpec.SECONDARY_ALPHA),
                 textAlign = TextAlign.Center,
                 modifier = Modifier

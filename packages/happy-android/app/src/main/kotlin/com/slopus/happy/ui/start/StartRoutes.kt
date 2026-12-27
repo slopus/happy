@@ -54,7 +54,10 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
                 add.scan(ScanRequest(ways = listOf(ScannerWay.EnterLink, ScannerWay.Help))) { nav.navigate(it) }
             }
         },
-        onSetUpServer = { nav.navigate(ServerSetupRoute) },
+        onSetUpServer = {
+            Analytics.control(Control.Open)
+            nav.navigate(ServerSetupRoute)
+        },
         onClose = onClose,
     )
 }
