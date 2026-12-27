@@ -8,9 +8,9 @@ export interface SessionOrderData {
     executionSessionId?: string;
     executionPriority?: number;
     thinking?: boolean;
-    agentState?: { turnStatus?: { status: string; updatedAt?: number }; delegationHandoffs?: AgentState['delegationHandoffs']; requests?: Record<string, unknown> | null; queuedMessages?: number } | null;
+    agentState?: { turnStatus?: { status: string; updatedAt?: number }; delegationHandoffs?: AgentState['delegationHandoffs']; delegationBatchHandoffs?: AgentState['delegationBatchHandoffs']; requests?: Record<string, unknown> | null; queuedMessages?: number } | null;
     lastUserMessageAt?: number | null;
-    metadata?: Pick<Metadata, 'lastUserMessageAt' | 'delegationV2' | 'delegatedTasks' | 'lifecycleState'> | null;
+    metadata?: (Pick<Metadata, 'lastUserMessageAt' | 'delegationV2' | 'delegatedTasks' | 'lifecycleState'> & { delegationBatchesV1?: unknown }) | null;
     createdAt?: number;
 }
 

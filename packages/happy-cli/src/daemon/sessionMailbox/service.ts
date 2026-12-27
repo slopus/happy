@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { taskDoneMailId } from '@/delegation/taskDoneMail';
+import { batchSummaryFromSessionId, batchSummaryRequestId, taskDoneMailId } from '@/delegation/taskDoneMail';
 import { deliverGuardedMail } from './guardedDelivery';
 import {
     SESSION_MAIL_MAX_AUTO_HOPS,
@@ -871,8 +871,8 @@ export function createSessionMailboxService(options: {
                         error: 'Parent session snapshot is temporarily unavailable for batch summary delivery',
                     };
                 }
-                const fromSessionId = `batch-${input.batchId}`.slice(0, 128);
-                const requestId = `batch-done.${input.batchId}.${input.sealedRevision}`;
+                const fromSessionId = batchSummaryFromSessionId(input.batchId);
+                const requestId = batchSummaryRequestId(input.batchId, input.sealedRevision);
                 const subject = clampSubject(input.subject);
                 const body = input.body.slice(0, AUTO_FALLBACK_TEXT_LIMIT);
                 const inputHash = sessionMailInputHash({

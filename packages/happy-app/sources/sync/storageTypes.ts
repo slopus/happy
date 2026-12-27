@@ -178,6 +178,9 @@ export const AgentStateSchema = z.object({
     delegationHandoffs: z.array(z.object({
         taskId: z.string(), version: z.number().int().positive(), received: z.boolean(),
     })).max(100).optional(),
+    delegationBatchHandoffs: z.array(z.object({
+        batchId: z.string(), revision: z.number().int().positive(), received: z.boolean(),
+    })).max(20).optional(),
     turnStatus: z.object({
         status: z.enum(['running', 'completed', 'failed', 'cancelled']),
         updatedAt: z.number(),

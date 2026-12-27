@@ -262,4 +262,160 @@ describe('delegated work and main-agent availability', () => {
         expect(resolveSessionState({ ...finished, agentState: AgentStateSchema.parse({ ...session.agentState,
             delegationHandoffs: [{ taskId: 'r', version: 2, received: true }] }) }).state).toBe('completed');
     });
+
+    it('resolves delegation batches by batch lifecycle, self-heals legacy stale member handoffs, and ignores late arrivals', () => {
+        const memberA: DelegatedTaskSummary = {
+            id: 'ba', version: 1, parentSessionId: 's', title: 'Reviewer A', roleName: 'Reviewer A',
+            status: 'completed', startedAt: 1, updatedAt: 7, finishedAt: 7, resultAvailable: true, agent: 'codex',
+        };
+        const memberB: DelegatedTaskSummary = {
+            id: 'bb', version: 1, parentSessionId: 's', title: 'Reviewer B', roleName: 'Reviewer B',
+            status: 'completed', startedAt: 1, updatedAt: 8, finishedAt: 8, resultAvailable: true, agent: 'antigravity',
+        };
+        const judgeTask: DelegatedTaskSummary = {
+            id: 'bj', version: 1, parentSessionId: 's', title: 'Synthesis', roleName: 'Synthesizer',
+            status: 'completed', startedAt: 8, updatedAt: 9, finishedAt: 9, resultAvailable: true, agent: 'codex',
+        };
+        const baseBatch = {
+            id: 'batch-1',
+            parentSessionId: 's',
+            title: 'Parallel proposal discussion',
+            mode: 'blind-review' as const,
+            status: 'running' as const,
+            round: 1,
+            artifact: { kind: 'document' as const, bundleId: '11111111-1111-4111-8111-111111111111', sha256: 'a'.repeat(64) },
+            deadlineAt: 600,
+            minCompleted: 2,
+            sealedRevision: 0,
+            createdAt: 1,
+            updatedAt: 8,
+            members: [
+                { slotId: 'reviewer-A', anonymousLabel: 'Reviewer A', taskId: 'ba', version: 1, roleName: 'Reviewer A', agent: 'codex' as const, status: 'running' as const, startedAt: 1, updatedAt: 2, includedInSeal: false },
+                { slotId: 'reviewer-B', anonymousLabel: 'Reviewer B', taskId: 'bb', version: 1, roleName: 'Reviewer B', agent: 'antigravity' as const, status: 'running' as const, startedAt: 1, updatedAt: 2, includedInSeal: false },
+            ],
+        };
+        const withBatch = (
+            batches: unknown,
+            tasks: DelegatedTaskSummary[] = [memberA, memberB],
+            agentState = AgentStateSchema.parse({ turnStatus: { status: 'completed', updatedAt: 10 } }),
+        ) => ({
+            ...session,
+            metadata: { ...session.metadata!, delegationV2: { version: 2 as const, roles: [], tasks }, delegationBatchesV1: batches },
+            agentState,
+        });
+
+        // Running blind-review batch waits even when delegationV2.tasks is empty.
+        expect(resolveSessionState(withBatch({ version: 1, batches: [baseBatch] }, [])).state).toBe('waiting_review');
+        // Parallel proposals without review keywords map to waiting_delegation; review title maps to waiting_review.
+        expect(resolveSessionState(withBatch({ version: 1, batches: [{ ...baseBatch, mode: 'parallel-proposals', title: 'Architecture options' }] }, [])).state).toBe('waiting_delegation');
+        expect(resolveSessionState(withBatch({ version: 1, batches: [{ ...baseBatch, mode: 'parallel-proposals', title: '三模型评审讨论' }] }, [])).state).toBe('waiting_review');
+        // Active member waiting for input takes priority.
+        expect(resolveSessionState(withBatch({
+            version: 1,
+            batches: [{ ...baseBatch, members: [{ ...baseBatch.members[0], status: 'waiting-for-input' }, baseBatch.members[1]] }],
+        })).state).toBe('delegation_input');
+        // Sealed / judging batches remain waiting until final + consumed.
+        expect(resolveSessionState(withBatch({ version: 1, batches: [{ ...baseBatch, status: 'sealed', sealedRevision: 1 }] })).state).toBe('waiting_review');
+        expect(resolveSessionState(withBatch({
+            version: 1,
+            batches: [{
+                ...baseBatch,
+                status: 'judging',
+                sealedRevision: 1,
+                judge: { taskId: 'bj', version: 1, roleName: 'Synthesizer', agent: 'codex', status: 'running', sealedRevision: 1, startedAt: 8, updatedAt: 9, resultAvailable: false },
+            }],
+        }, [memberA, memberB, { ...judgeTask, status: 'running', finishedAt: undefined }])).state).toBe('waiting_review');
+
+        // Sealed-no-judge with explicit new CLI handoff: false keeps waiting after unrelated turn, true clears.
+        const sealedBatch = {
+            ...baseBatch,
+            status: 'sealed-no-judge' as const,
+            sealedRevision: 1,
+            sealedAt: 8,
+            finishedAt: 8,
+            members: baseBatch.members.map(m => ({ ...m, status: 'completed' as const, finishedAt: 8, updatedAt: 8, includedInSeal: true })),
+        };
+        expect(resolveSessionState(withBatch(
+            { version: 1, batches: [sealedBatch] },
+            [memberA, memberB],
+            AgentStateSchema.parse({
+                turnStatus: { status: 'completed', updatedAt: 10 },
+                delegationBatchHandoffs: [{ batchId: 'batch-1', revision: 1, received: false }],
+            }),
+        )).state).toBe('waiting_review');
+        expect(resolveSessionState(withBatch(
+            { version: 1, batches: [sealedBatch] },
+            [
+                memberA,
+                { ...memberB, status: 'running', finishedAt: undefined }, // late arrival still running
+            ],
+            AgentStateSchema.parse({
+                turnStatus: { status: 'completed', updatedAt: 10 },
+                delegationHandoffs: [{ taskId: 'ba', version: 1, received: false }],
+                delegationBatchHandoffs: [{ batchId: 'batch-1', revision: 1, received: true }],
+            }),
+        )).state).toBe('completed');
+
+        // Pre-upgrade legacy CLI self-heal: stale per-member received: false is ignored once parent turn completed after batch.finishedAt.
+        expect(resolveSessionState(withBatch(
+            { version: 1, batches: [sealedBatch] },
+            [memberA, memberB],
+            AgentStateSchema.parse({
+                turnStatus: { status: 'completed', updatedAt: 10 },
+                delegationHandoffs: [
+                    { taskId: 'ba', version: 1, received: false },
+                    { taskId: 'bb', version: 1, received: false },
+                ],
+            }),
+        )).state).toBe('completed');
+        // Legacy CLI still waits if batch finished AFTER the parent's last completed turn.
+        expect(resolveSessionState(withBatch(
+            { version: 1, batches: [{ ...sealedBatch, finishedAt: 12, sealedAt: 12 }] },
+            [memberA, memberB],
+            AgentStateSchema.parse({
+                turnStatus: { status: 'completed', updatedAt: 10 },
+                delegationHandoffs: [{ taskId: 'ba', version: 1, received: false }],
+            }),
+        )).state).toBe('waiting_review');
+
+        // Cancelled and failed batches clear immediately even with stale member entries or judge tasks.
+        for (const terminalStatus of ['cancelled', 'failed'] as const) {
+            expect(resolveSessionState(withBatch(
+                {
+                    version: 1,
+                    batches: [{
+                        ...sealedBatch,
+                        status: terminalStatus,
+                        judge: { taskId: 'bj', version: 1, roleName: 'Synthesizer', agent: 'codex', status: 'failed', sealedRevision: 1, startedAt: 8, updatedAt: 9, finishedAt: 9, resultAvailable: false },
+                    }],
+                },
+                [memberA, memberB, { ...judgeTask, status: 'failed' }],
+                AgentStateSchema.parse({
+                    turnStatus: { status: 'completed', updatedAt: 5 },
+                    delegationHandoffs: [
+                        { taskId: 'ba', version: 1, received: false },
+                        { taskId: 'bj', version: 1, received: false },
+                    ],
+                }),
+            )).state).toBe('completed');
+        }
+
+        // Standalone tasks remain unaffected alongside a resolved batch.
+        const standalone: DelegatedTaskSummary = { ...review, id: 'solo-review', version: 1, status: 'completed', finishedAt: 8, updatedAt: 8, resultAvailable: true };
+        expect(resolveSessionState(withBatch(
+            { version: 1, batches: [sealedBatch] },
+            [memberA, memberB, standalone],
+            AgentStateSchema.parse({
+                turnStatus: { status: 'completed', updatedAt: 10 },
+                delegationHandoffs: [{ taskId: 'solo-review', version: 1, received: false }],
+                delegationBatchHandoffs: [{ batchId: 'batch-1', revision: 1, received: true }],
+            }),
+        )).state).toBe('waiting_review');
+
+        // Malformed delegationBatchesV1 safely falls back without throwing.
+        expect(resolveSessionState(withBatch({ version: 99, bad: true }, [standalone], AgentStateSchema.parse({
+            turnStatus: { status: 'completed', updatedAt: 10 },
+            delegationHandoffs: [{ taskId: 'solo-review', version: 1, received: false }],
+        }))).state).toBe('waiting_review');
+    });
 });

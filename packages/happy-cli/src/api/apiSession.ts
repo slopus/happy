@@ -52,7 +52,7 @@ import { readImageSize } from './imageSize';
 import type { PendingAttachment } from '@/utils/MessageQueue2';
 import axios from 'axios';
 import { resolveMediaArtifact } from './mediaArtifact';
-import { applyPersistedTurnStatus, clearStaleRunningTurnStatus, recordDelegationHandoffs } from './sessionTurnStatus';
+import { applyPersistedTurnStatus, clearStaleRunningTurnStatus, parseDelegationBatchesSnapshot, readDelegationTasksList, reconcileDelegationHandoffs, recordDelegationHandoffs } from './sessionTurnStatus';
 import { compactAgentState } from './agentStateBudget';
 import type { WorkerSessionStartupLifecycle } from './sessionStartupTrace';
 import { publishPreviewWorkspace } from '@/previews/previewApi';
@@ -151,6 +151,10 @@ export class ApiSessionClient extends EventEmitter {
     private readonly pendingUserInputIds = new Set<string>();
     private readonly acceptedDelegationInputs = new Set<string>();
     private activeRootTurnId: string | undefined;
+    private activeRootTurnStartedAt: number | undefined;
+    private legacyUpgradeBoundaryAt: number | undefined;
+    private hasCommittedAgentState = false;
+    private readonly nonTaskDoneSessionMailIds = new Set<string>();
     private activeRootLocalIds: readonly string[] = [];
     private readonly startupLifecycle: WorkerSessionStartupLifecycle | undefined;
     private readonly token: string;
@@ -246,6 +250,7 @@ export class ApiSessionClient extends EventEmitter {
         this.metadataVersion = session.metadataVersion;
         this.agentState = session.agentState;
         this.agentStateVersion = session.agentStateVersion;
+        this.observeLegacyUpgradeBoundary(session.agentState);
         this.encryptionKey = session.encryptionKey;
         this.encryptionVariant = session.encryptionVariant;
         this.scheduledRunTracker = createScheduledRunTracker({ directory: scheduleJournalDirectory(token, artifactIdentity), sessionId: session.id,
@@ -391,6 +396,7 @@ export class ApiSessionClient extends EventEmitter {
                 delegationV2,
                 ...(delegationGovernanceV1 ? { delegationGovernanceV1 } : {}),
             };
+            void this.reconcileDelegationHandoffsFromMetadata();
             return { success: true };
         });
         this.rpcHandlerManager.registerHandler('delegation-batch-publish', async (input: unknown) => {
@@ -405,6 +411,7 @@ export class ApiSessionClient extends EventEmitter {
                 throw new Error('Delegation batch publication was not acknowledged');
             }
             this.publishedDelegationBatches = delegationBatchesV1;
+            void this.reconcileDelegationHandoffsFromMetadata();
             return { success: true };
         });
         this.rpcHandlerManager.registerHandler('workflow-run-publish', async (input: unknown) => {
@@ -555,6 +562,7 @@ export class ApiSessionClient extends EventEmitter {
                     if (data.body.agentState && data.body.agentState.version > this.agentStateVersion) {
                         this.agentState = data.body.agentState.value ? decrypt(this.encryptionKey, this.encryptionVariant, decodeBase64(data.body.agentState.value)) : null;
                         this.agentStateVersion = data.body.agentState.version;
+                        this.observeLegacyUpgradeBoundary(this.agentState);
                     }
                 } else if (data.body.t === 'update-machine') {
                     // Session clients shouldn't receive machine updates - log warning
@@ -953,6 +961,14 @@ export class ApiSessionClient extends EventEmitter {
             // Never trust a localId supplied inside encrypted user content.
             userResult.data.localId = localId ?? undefined;
             if (localId && seq !== undefined) this.receivedUserSequences.set(localId, seq);
+            const sessionMail = userResult.data.meta?.sessionMail;
+            if (sessionMail && sessionMail.kind !== 'task_done' && typeof sessionMail.mailId === 'string') {
+                this.nonTaskDoneSessionMailIds.add(sessionMail.mailId);
+                if (this.nonTaskDoneSessionMailIds.size > 2000) {
+                    const oldest = this.nonTaskDoneSessionMailIds.values().next().value;
+                    if (oldest !== undefined) this.nonTaskDoneSessionMailIds.delete(oldest);
+                }
+            }
             const isReplay = typeof seq === 'number' && seq <= this.initialMessageSeq;
             if (this.pendingMessageCallback) {
                 this.pendingMessageCallback(userResult.data, isReplay);
@@ -1204,18 +1220,22 @@ export class ApiSessionClient extends EventEmitter {
         if (!envelope.subagent && envelope.role !== 'user') {
             if (envelope.ev.t === 'turn-start') {
                 this.activeRootTurnId = envelope.turn;
+                this.activeRootTurnStartedAt = envelope.time;
                 this.activeRootLocalIds = envelope.ev.localIds ?? [];
                 for (const localId of envelope.ev.localIds ?? []) this.pendingUserInputIds.delete(localId);
                 this.hasObservedRootTurnLifecycle = true;
                 this.persistTurnStatus('running', envelope.time, envelope.turn);
             } else if (envelope.ev.t === 'turn-end') {
-                const inputs = this.activeRootTurnId === envelope.turn ? this.activeRootLocalIds : undefined;
-                if (this.activeRootTurnId === envelope.turn) {
+                const matchedActive = this.activeRootTurnId === envelope.turn;
+                const inputs = matchedActive ? this.activeRootLocalIds : undefined;
+                const startedAt = matchedActive ? this.activeRootTurnStartedAt : undefined;
+                if (matchedActive) {
                     this.activeRootTurnId = undefined;
+                    this.activeRootTurnStartedAt = undefined;
                     this.activeRootLocalIds = [];
                 }
                 this.hasObservedRootTurnLifecycle = true;
-                this.persistTurnStatus(envelope.ev.status, envelope.time, envelope.turn, inputs);
+                this.persistTurnStatus(envelope.ev.status, envelope.time, envelope.turn, inputs, startedAt);
             }
         }
     }
@@ -1392,21 +1412,72 @@ export class ApiSessionClient extends EventEmitter {
         this.enqueueMessage(content);
     }
 
+    private observeLegacyUpgradeBoundary(state: AgentState | null | undefined): void {
+        if (this.hasCommittedAgentState || !state) return;
+        if (state.delegationHandoffsVersion === 2 || state.delegationBatchHandoffs !== undefined) {
+            this.legacyUpgradeBoundaryAt = undefined;
+            return;
+        }
+        if (state.turnStatus?.status === 'completed') {
+            this.legacyUpgradeBoundaryAt = Math.max(this.legacyUpgradeBoundaryAt ?? 0, state.turnStatus.updatedAt);
+        }
+    }
+
+    private filterDelegationMailInputs(rootInputs: readonly string[]): string[] {
+        if (!this.nonTaskDoneSessionMailIds.size) return [...rootInputs];
+        const filtered: string[] = [];
+        for (const id of rootInputs) {
+            if (id.startsWith('session-mail:')) {
+                const mailId = id.slice('session-mail:'.length).trim();
+                if (this.nonTaskDoneSessionMailIds.delete(mailId)) continue;
+            }
+            filtered.push(id);
+        }
+        return filtered;
+    }
+
     private persistTurnStatus(
         status: 'running' | 'completed' | 'failed' | 'cancelled',
         updatedAt: number,
         turnId?: string,
         rootInputs?: readonly string[],
+        rootStartedAt?: number,
     ): Promise<void> {
-        const tasks = this.metadata?.delegationV2?.tasks ?? this.metadata?.delegatedTasks;
+        const filteredInputs = rootInputs ? this.filterDelegationMailInputs(rootInputs) : undefined;
         return this.updateAgentState(currentState => {
             const next = applyPersistedTurnStatus(currentState, {
                 status, updatedAt, ...(turnId ? { turnId } : {}),
             });
-            if (next === currentState || !rootInputs || !tasks) return next;
+            if (next === currentState || !filteredInputs) return next;
+            const tasks = readDelegationTasksList(
+                this.metadata?.delegationV2?.tasks ?? this.metadata?.delegatedTasks ?? this.publishedDelegation?.delegationV2?.tasks,
+            );
+            const batches = parseDelegationBatchesSnapshot(
+                this.metadata?.delegationBatchesV1 ?? this.publishedDelegationBatches,
+            );
             const start = currentState.turnStatus;
-            return recordDelegationHandoffs(next, this.sessionId, tasks,
-                start?.status === 'running' && start.turnId === turnId ? start.updatedAt : updatedAt, rootInputs);
+            const startedAt = rootStartedAt ?? (start?.status === 'running' && start.turnId === turnId ? start.updatedAt : updatedAt);
+            return recordDelegationHandoffs(next, this.sessionId, tasks, startedAt, filteredInputs, batches, {
+                legacyUpgradeBoundaryAt: this.legacyUpgradeBoundaryAt,
+            });
+        });
+    }
+
+    private reconcileDelegationHandoffsFromMetadata(): Promise<void> {
+        return this.updateAgentState(currentState => {
+            const tasks = readDelegationTasksList(
+                this.metadata?.delegationV2?.tasks ?? this.metadata?.delegatedTasks ?? this.publishedDelegation?.delegationV2?.tasks,
+            );
+            const batches = parseDelegationBatchesSnapshot(
+                this.metadata?.delegationBatchesV1 ?? this.publishedDelegationBatches,
+            );
+            return reconcileDelegationHandoffs(
+                currentState,
+                this.sessionId,
+                tasks,
+                batches,
+                { legacyUpgradeBoundaryAt: this.legacyUpgradeBoundaryAt },
+            );
         });
     }
 
@@ -1619,12 +1690,20 @@ export class ApiSessionClient extends EventEmitter {
 
     private acceptMetadata(version: number, encrypted: string): boolean {
         if (version <= this.metadataVersion) return false;
+        const previousMetadata = this.metadata;
         const previousBoundary = this.metadata?.portableContextBoundary ?? this.portableContextBoundary;
         this.metadata = decrypt(this.encryptionKey, this.encryptionVariant, decodeBase64(encrypted));
         this.metadataVersion = version;
         const nextBoundary = this.metadata?.portableContextBoundary ?? this.portableContextBoundary;
         if (!this.isPortableContextAllowed() || nextBoundary?.id !== previousBoundary?.id || nextBoundary?.afterSeq !== previousBoundary?.afterSeq) {
             void this.portableContextStore.invalidateForLifecycle().catch(() => logger.debug('[API] Could not remove private portable attachment files'));
+        }
+        const delegationChanged =
+            JSON.stringify(previousMetadata?.delegationBatchesV1) !== JSON.stringify(this.metadata?.delegationBatchesV1)
+            || JSON.stringify(previousMetadata?.delegationV2?.tasks) !== JSON.stringify(this.metadata?.delegationV2?.tasks)
+            || JSON.stringify(previousMetadata?.delegatedTasks) !== JSON.stringify(this.metadata?.delegatedTasks);
+        if (delegationChanged) {
+            void this.reconcileDelegationHandoffsFromMetadata();
         }
         this.emit('metadata-updated', this.metadata);
         return true;
@@ -1841,6 +1920,7 @@ export class ApiSessionClient extends EventEmitter {
                 if (answer.result === 'success') {
                     this.agentState = answer.agentState ? decrypt(this.encryptionKey, this.encryptionVariant, decodeBase64(answer.agentState)) : null;
                     this.agentStateVersion = answer.version;
+                    this.hasCommittedAgentState = true;
                     logger.debug('Agent state updated', { version: answer.version, wireBytes });
                     const observed = this.agentState ?? updated;
                     if (this.metadata?.motionProjectLinks?.length) this.motionActivityEnabled = true;
@@ -1851,6 +1931,7 @@ export class ApiSessionClient extends EventEmitter {
                     if (answer.version > this.agentStateVersion) {
                         this.agentStateVersion = answer.version;
                         this.agentState = answer.agentState ? decrypt(this.encryptionKey, this.encryptionVariant, decodeBase64(answer.agentState)) : null;
+                        this.observeLegacyUpgradeBoundary(this.agentState);
                     }
                     if (this.isClosing) return;
                     throw new Error('Agent state version mismatch');

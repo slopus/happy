@@ -13,6 +13,7 @@ import type { Metadata } from '@/api/types';
 import type { TrackedSession } from '@/daemon/types';
 import { createDelegationService, DelegationDeliveryError, type DelegationDependencies, type DelegationParent } from '@/daemon/delegation/service';
 import { createDelegationReporter, DELEGATION_REPORTER_ENV, delegationLocalId, parseDelegationReporterDescriptor, writeDelegationBinding } from '@/daemon/delegation/journal';
+import { batchDoneMailId } from '@/delegation/taskDoneMail';
 import { createIdleSleepManager, DEFAULT_IDLE_SLEEP_MS, parseIdleSleepTimeoutMs } from './idleSleep';
 import {
     AUTO_FALLBACK_TEXT_LIMIT,
@@ -1369,6 +1370,42 @@ describe('Security, durability, and edge-case hardening', () => {
         });
         expect(second).toMatchObject({ success: true, delivered: true, duplicate: true });
         expect(delivered).toHaveLength(1);
+        expect(first?.mailId).toBe(batchDoneMailId('b1', 1));
+        expect(delivered[0].localId).toBe(`session-mail:${batchDoneMailId('b1', 1)}`);
         expect(delivered[0].text).toContain('Judge synthesis here');
+
+        // 128-character batchId stays within mailbox.store's 128-char requestId limit and deduplicates across restarts.
+        const longBatchId = 'b'.repeat(128);
+        const longFirst = await mailbox.deliverBatchSummary({
+            batchId: longBatchId, sealedRevision: 1, parentSessionId: 'parent-1',
+            title: 'Long batch id review', subject: '并行盲审已完成', body: 'Long id summary',
+        });
+        expect(longFirst).toMatchObject({ success: true, delivered: true, mailId: batchDoneMailId(longBatchId, 1) });
+        expect(delivered[1].localId).toBe(`session-mail:${batchDoneMailId(longBatchId, 1)}`);
+
+        const restartedMailbox = createSessionMailboxService({
+            directory: dir,
+            deps: {
+                inspectSession: async id => ({
+                    sessionId: id,
+                    title: id,
+                    agent: 'codex',
+                    ...(id !== 'parent-1' ? { parentSessionId: 'parent-1' } : {}),
+                    status: 'active',
+                    deliverable: true,
+                }),
+                deliverMessage: async input => {
+                    delivered.push({ toSessionId: input.toSessionId, localId: input.localId, text: input.text, sessionMail: input.sessionMail });
+                },
+                resolveBlindBatchMembership: id => blindMembership.get(id),
+            },
+        });
+        disposers.push(() => restartedMailbox.dispose());
+        const longAfterRestart = await restartedMailbox.deliverBatchSummary({
+            batchId: longBatchId, sealedRevision: 1, parentSessionId: 'parent-1',
+            title: 'Long batch id review', subject: '并行盲审已完成', body: 'Long id summary',
+        });
+        expect(longAfterRestart).toMatchObject({ success: true, delivered: true, duplicate: true, mailId: batchDoneMailId(longBatchId, 1) });
+        expect(delivered).toHaveLength(2);
     });
 });

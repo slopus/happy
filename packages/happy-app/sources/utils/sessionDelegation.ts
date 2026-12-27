@@ -1,4 +1,4 @@
-import type { DelegatedTaskSummary } from '@slopus/happy-wire';
+import { DelegationBatchesSnapshotV1Schema, type DelegatedTaskSummary, type DelegationBatchSummary } from '@slopus/happy-wire';
 import type { AgentState } from '@/sync/storageTypes';
 
 export type DelegationWait = 'waiting_review' | 'waiting_delegation' | 'delegation_input';
@@ -90,11 +90,13 @@ type DelegationSession = {
     metadata?: {
         delegationV2?: { tasks: DelegatedTaskSummary[] };
         delegatedTasks?: DelegatedTaskSummary[];
+        delegationBatchesV1?: unknown;
         lifecycleState?: string;
     } | null;
     agentState?: {
         turnStatus?: { status: string; updatedAt?: number };
         delegationHandoffs?: AgentState['delegationHandoffs'];
+        delegationBatchHandoffs?: AgentState['delegationBatchHandoffs'];
     } | null;
 };
 
@@ -102,17 +104,95 @@ type DelegationSession = {
 // depends on assistant prose or on loading the conversation's transcript.
 const reviewLabel = /评审|审查|审核|复核|审计|評審|審查|審核|複核|審計|\b(?:review(?:er|ing)?|audit(?:or|ing)?)\b/i;
 
+function parseDelegationBatches(raw: unknown): DelegationBatchSummary[] {
+    if (!raw || typeof raw !== 'object') return [];
+    const parsed = DelegationBatchesSnapshotV1Schema.safeParse(raw);
+    return parsed.success ? parsed.data.batches : [];
+}
+
+function mergeDelegationWait(current: DelegationWait | undefined, isReview: boolean): DelegationWait {
+    return current !== 'waiting_delegation' && isReview ? 'waiting_review' : 'waiting_delegation';
+}
+
+function taskVersionKey(taskId: string, version: number): string {
+    return `${taskId}:${version}`;
+}
+
 export function getDelegationWait(session: DelegationSession): DelegationWait | undefined {
     const { metadata, agentState } = session;
-    const tasks = metadata?.delegationV2?.tasks ?? metadata?.delegatedTasks;
     const owner = session.executionSessionId ?? session.id;
-    if (!owner || !tasks?.length || metadata?.lifecycleState === 'archived' || metadata?.lifecycleState === 'archiveRequested') return;
+    if (!owner || metadata?.lifecycleState === 'archived' || metadata?.lifecycleState === 'archiveRequested') return;
+    const tasks = metadata?.delegationV2?.tasks ?? metadata?.delegatedTasks ?? [];
+    const batches = parseDelegationBatches(metadata?.delegationBatchesV1)
+        .filter(batch => batch.parentSessionId === owner);
+    if (!tasks.length && !batches.length) return;
+
     const turn = agentState?.turnStatus;
     const handoffs = agentState?.delegationHandoffs?.length
         ? new Map(agentState.delegationHandoffs.map(item => [item.taskId, item])) : undefined;
-    let wait: DelegationWait | undefined;
+    const batchHandoffs = agentState?.delegationBatchHandoffs?.length
+        ? new Map(agentState.delegationBatchHandoffs.map(item => [item.batchId, item])) : undefined;
+
+    const liveOwnerTasksByKey = new Map<string, DelegatedTaskSummary>();
     for (const task of tasks) {
         if (task.parentSessionId !== owner) continue;
+        liveOwnerTasksByKey.set(taskVersionKey(task.id, task.version), task);
+    }
+
+    const batchTaskKeys = new Set<string>();
+    for (const batch of batches) {
+        for (const member of batch.members) {
+            batchTaskKeys.add(taskVersionKey(member.taskId, member.version));
+        }
+        if (batch.judge) {
+            batchTaskKeys.add(taskVersionKey(batch.judge.taskId, batch.judge.version));
+        }
+    }
+
+    let wait: DelegationWait | undefined;
+    for (const batch of batches) {
+        if (batch.status === 'cancelled' || batch.status === 'failed') continue;
+        const revision = Math.max(1, batch.sealedRevision);
+        const rawBatchHandoff = batchHandoffs?.get(batch.id);
+        const batchHandoff = rawBatchHandoff && rawBatchHandoff.revision === revision ? rawBatchHandoff : undefined;
+        const isReview = batch.mode === 'blind-review' || reviewLabel.test(batch.title);
+
+        if (batch.status === 'running' || batch.status === 'sealed' || batch.status === 'judging') {
+            if (batchHandoff?.received === true) continue;
+            if (batch.status === 'running') {
+                const needsInput = batch.members.some(member => {
+                    if (member.status === 'waiting-for-input') return true;
+                    if (member.status !== 'starting' && member.status !== 'running') return false;
+                    return liveOwnerTasksByKey.get(taskVersionKey(member.taskId, member.version))?.status === 'waiting-for-input';
+                });
+                if (needsInput) return 'delegation_input';
+            } else if (batch.status === 'judging' && batch.judge) {
+                const judgeNeedsInput = batch.judge.status === 'waiting-for-input'
+                    || ((batch.judge.status === 'starting' || batch.judge.status === 'running')
+                        && liveOwnerTasksByKey.get(taskVersionKey(batch.judge.taskId, batch.judge.version))?.status === 'waiting-for-input');
+                if (judgeNeedsInput) return 'delegation_input';
+            }
+            wait = mergeDelegationWait(wait, isReview);
+            continue;
+        }
+
+        if (batch.status === 'completed' || batch.status === 'sealed-no-judge') {
+            const batchFinishedAt = batch.finishedAt ?? batch.sealedAt;
+            // New CLI publishes explicit batch handoffs. For older CLI sessions
+            // that only persisted stale per-member handoffs, fall back to the
+            // batch completion timestamp vs the parent's completed turn.
+            const awaitingParent = batchHandoff
+                ? !batchHandoff.received
+                : turn?.status === 'completed' && batchFinishedAt !== undefined
+                    && turn.updatedAt !== undefined && batchFinishedAt > turn.updatedAt;
+            if (!awaitingParent) continue;
+            wait = mergeDelegationWait(wait, isReview);
+        }
+    }
+
+    for (const task of tasks) {
+        if (task.parentSessionId !== owner) continue;
+        if (batchTaskKeys.has(taskVersionKey(task.id, task.version))) continue;
         if (task.status === 'waiting-for-input') return 'delegation_input';
         if (task.status === 'completed' || task.status === 'failed' || task.status === 'interrupted') {
             // A finished child can precede the wake-up of its parent. Older
@@ -127,8 +207,7 @@ export function getDelegationWait(session: DelegationSession): DelegationWait | 
         } else if (task.status !== 'starting' && task.status !== 'running') {
             continue;
         }
-        wait = wait !== 'waiting_delegation' && reviewLabel.test(task.title + ' ' + task.roleName)
-            ? 'waiting_review' : 'waiting_delegation';
+        wait = mergeDelegationWait(wait, reviewLabel.test(task.title + ' ' + task.roleName));
     }
     return wait;
 }

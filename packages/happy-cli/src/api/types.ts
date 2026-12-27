@@ -534,12 +534,20 @@ export type AcpPermissionOption = {
   kind: 'allow_once' | 'allow_always' | 'reject_once' | 'reject_always';
 };
 
+export type DelegationHandoff = { taskId: string; version: number; received: boolean };
+export type DelegationBatchHandoff = { batchId: string; revision: number; received: boolean };
+
 export type AgentState = {
   /** Claude execution before its first protocol output; absent on older workers. */
   claudeThinking?: boolean
   controlledByUser?: boolean | null | undefined
   queuedMessages?: number
-  delegationHandoffs?: { taskId: string; version: number; received: boolean }[]
+  delegationHandoffs?: DelegationHandoff[]
+  delegationBatchHandoffs?: DelegationBatchHandoff[]
+  /** Marker distinguishing batch-aware workers from pre-upgrade legacy delegationHandoffs. */
+  delegationHandoffsVersion?: 2
+  /** Bounded unmatched session-mail IDs consumed by paired root turns before metadata catches up. */
+  delegationConsumedMailIds?: string[]
   turnStatus?: {
     status: 'running' | 'completed' | 'failed' | 'cancelled'
     updatedAt: number

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, mkdir, writeFile, rm, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { taskDoneMailId } from '@/delegation/taskDoneMail';
+import { batchDoneMailId, taskDoneMailId } from '@/delegation/taskDoneMail';
 import { ApiSessionClient } from './apiSession';
 import { applyCodexReconnectUpdate } from '@/codex/reconnectMetadata';
 import { ApiClient } from './api';
@@ -1387,6 +1387,377 @@ describe('ApiSessionClient v3 messages API migration', () => {
         expect(await turn(20, 'question')).toEqual(pending);
         expect(await turn(30, 'session-mail:' + taskDoneMailId(task.id, 1))).toEqual(pending);
         expect(await turn(40, 'session-mail:' + taskDoneMailId(task.id, 2))).toBeUndefined();
+    });
+
+    it('clears delegation batch member handoffs when batch summary mail is consumed or batch cancels', async () => {
+        const revA = { id: 'rev-a', version: 1, parentSessionId: session.id, title: 'Reviewer A', roleName: 'Reviewer A',
+            status: 'running', startedAt: 1, updatedAt: 2, resultAvailable: false, agent: 'codex' } as const;
+        const revB = { id: 'rev-b', version: 1, parentSessionId: session.id, title: 'Reviewer B', roleName: 'Reviewer B',
+            status: 'running', startedAt: 1, updatedAt: 2, resultAvailable: false, agent: 'antigravity' } as const;
+        const batch = {
+            id: 'batch-e2e',
+            parentSessionId: session.id,
+            title: 'Blind PR review',
+            mode: 'blind-review' as const,
+            status: 'running' as const,
+            round: 1,
+            artifact: { kind: 'document' as const, bundleId: '11111111-1111-4111-8111-111111111111', sha256: 'a'.repeat(64) },
+            deadlineAt: 600,
+            minCompleted: 2,
+            sealedRevision: 0,
+            createdAt: 1,
+            updatedAt: 2,
+            members: [
+                { slotId: 'reviewer-A', anonymousLabel: 'Reviewer A', taskId: 'rev-a', version: 1, roleName: 'Reviewer A', agent: 'codex' as const, status: 'running' as const, startedAt: 1, updatedAt: 2, includedInSeal: false },
+                { slotId: 'reviewer-B', anonymousLabel: 'Reviewer B', taskId: 'rev-b', version: 1, roleName: 'Reviewer B', agent: 'antigravity' as const, status: 'running' as const, startedAt: 1, updatedAt: 2, includedInSeal: false },
+            ],
+        };
+        session.metadata = {
+            ...session.metadata,
+            delegationV2: { version: 2, roles: [], tasks: [revA, revB] },
+        };
+        const client = new ApiSessionClient('fake-token', session);
+        mockAxiosPost.mockResolvedValue({ data: { messages: [] } });
+        let version = 0;
+        let state: AgentState = {};
+        mockSocket.emitWithAck.mockImplementation(async (event: string, payload: any) => {
+            if (event !== 'update-state') return { result: 'error' };
+            state = decrypt(session.encryptionKey, session.encryptionVariant, decodeBase64(payload.agentState)) as AgentState;
+            return { result: 'success', version: ++version, agentState: payload.agentState };
+        });
+        const turn = async (time: number, localId: string) => {
+            const turnId = 'batch-root-' + time;
+            client.sendSessionProtocolMessage({ id: 'b-start-' + time, role: 'agent', time, turn: turnId, ev: { t: 'turn-start', localIds: [localId] } });
+            client.sendSessionProtocolMessage({ id: 'b-end-' + time, role: 'agent', time: time + 1, turn: turnId, ev: { t: 'turn-end', status: 'completed' } });
+            await waitForCheck(() => expect(state.turnStatus).toMatchObject({ status: 'completed', turnId }));
+            return state;
+        };
+
+        // Turn 1 ends before delegationBatchesV1 arrives (out-of-order publish race).
+        await turn(10, 'dispatch-batch');
+        expect(state.delegationHandoffs).toEqual([
+            { taskId: 'rev-a', version: 1, received: false },
+            { taskId: 'rev-b', version: 1, received: false },
+        ]);
+
+        // Batches + completed tasks arrive: reconcile promotes batch tracking without falsely marking received.
+        const completedTasks = [
+            { ...revA, status: 'completed' as const, finishedAt: 15, updatedAt: 15, resultAvailable: true },
+            { ...revB, status: 'completed' as const, finishedAt: 16, updatedAt: 16, resultAvailable: true },
+        ];
+        const sealedBatch = {
+            ...batch,
+            status: 'sealed-no-judge' as const,
+            sealedRevision: 1,
+            sealedAt: 16,
+            finishedAt: 16,
+            updatedAt: 16,
+            members: batch.members.map((m, idx) => ({ ...m, status: 'completed' as const, finishedAt: 15 + idx, updatedAt: 15 + idx, includedInSeal: true })),
+        };
+        receiveMetadata({
+            ...session.metadata,
+            delegationV2: { version: 2, roles: [], tasks: completedTasks },
+            delegationBatchesV1: { version: 1, batches: [sealedBatch] },
+        }, 2);
+        await waitForCheck(() => expect(state.delegationBatchHandoffs).toEqual([{ batchId: 'batch-e2e', revision: 1, received: false }]));
+
+        // Unrelated user question keeps waiting.
+        await turn(20, 'unrelated-question');
+        expect(state.delegationBatchHandoffs).toEqual([{ batchId: 'batch-e2e', revision: 1, received: false }]);
+
+        // Consuming the exact batch summary mail clears all per-member handoffs and marks batch received.
+        await turn(30, 'session-mail:' + batchDoneMailId('batch-e2e', 1));
+        expect(state.delegationBatchHandoffs).toEqual([{ batchId: 'batch-e2e', revision: 1, received: true }]);
+        expect(state.delegationHandoffs).toBeUndefined();
+        expect(state.delegationConsumedMailIds).toBeUndefined();
+
+        // A second cancelled batch clears via metadata reconcile without waiting for any summary mail.
+        const cancelledBatch = {
+            ...batch,
+            id: 'batch-cancel',
+            status: 'cancelled' as const,
+            finishedAt: 35,
+            updatedAt: 35,
+            members: [
+                { ...batch.members[0], taskId: 'rev-c1', status: 'completed' as const, finishedAt: 34, updatedAt: 34 },
+                { ...batch.members[1], taskId: 'rev-c2', status: 'cancelled' as const, finishedAt: 35, updatedAt: 35 },
+            ],
+        };
+        receiveMetadata({
+            ...session.metadata,
+            delegationV2: { version: 2, roles: [], tasks: [
+                ...completedTasks,
+                { ...revA, id: 'rev-c1', status: 'completed', finishedAt: 34, updatedAt: 34, resultAvailable: true },
+            ] },
+            delegationBatchesV1: { version: 1, batches: [sealedBatch, cancelledBatch] },
+        }, 3);
+        await waitForCheck(() => expect(state.delegationHandoffs).toEqual([{ taskId: 'rev-c1', version: 1, received: true }]));
+        expect(state.delegationBatchHandoffs).toEqual([{ batchId: 'batch-e2e', revision: 1, received: true }]);
+    });
+
+    it('guards against malformed batch metadata, heals legacy dirty members during running first turn, preserves batch handoffs on legacy omission, and ignores ordinary session mails in consumed pool', async () => {
+        const revA = { id: 'rev-a', version: 1, parentSessionId: session.id, title: 'Reviewer A', roleName: 'Reviewer A',
+            status: 'completed', startedAt: 1, updatedAt: 10, finishedAt: 10, resultAvailable: true, agent: 'codex' } as const;
+        const revB = { id: 'rev-b', version: 1, parentSessionId: session.id, title: 'Reviewer B', roleName: 'Reviewer B',
+            status: 'completed', startedAt: 1, updatedAt: 11, finishedAt: 11, resultAvailable: true, agent: 'antigravity' } as const;
+        const sealedLegacyBatch = {
+            id: 'legacy-batch',
+            parentSessionId: session.id,
+            title: 'Legacy blind review',
+            mode: 'blind-review' as const,
+            status: 'sealed-no-judge' as const,
+            round: 1,
+            artifact: { kind: 'document' as const, bundleId: '11111111-1111-4111-8111-111111111111', sha256: 'a'.repeat(64) },
+            deadlineAt: 600,
+            minCompleted: 2,
+            sealedRevision: 1,
+            sealedAt: 11,
+            createdAt: 1,
+            updatedAt: 11,
+            finishedAt: 11,
+            members: [
+                { slotId: 'reviewer-A', anonymousLabel: 'Reviewer A', taskId: 'rev-a', version: 1, roleName: 'Reviewer A', agent: 'codex' as const, status: 'completed' as const, startedAt: 1, updatedAt: 10, finishedAt: 10, includedInSeal: true },
+                { slotId: 'reviewer-B', anonymousLabel: 'Reviewer B', taskId: 'rev-b', version: 1, roleName: 'Reviewer B', agent: 'antigravity' as const, status: 'completed' as const, startedAt: 1, updatedAt: 11, finishedAt: 11, includedInSeal: true },
+            ],
+        };
+
+        // P1-2: Pre-upgrade dirty session starts its first turn (running @ 200), then receives metadata republish while running.
+        session.metadata = {
+            ...session.metadata,
+            delegationV2: { version: 2, roles: [], tasks: [revA, revB] },
+            delegationBatchesV1: { version: 1, batches: [sealedLegacyBatch] },
+        };
+        session.agentState = {
+            turnStatus: { status: 'completed', updatedAt: 100 },
+            delegationHandoffs: [
+                { taskId: 'rev-a', version: 1, received: false },
+                { taskId: 'rev-b', version: 1, received: false },
+            ],
+        };
+        let state: AgentState = { ...session.agentState };
+        let version = 1;
+        const client = new ApiSessionClient('fake-token', session);
+        mockAxiosPost.mockResolvedValue({ data: { messages: [] } });
+        mockSocket.emitWithAck.mockImplementation(async (event: string, payload: any) => {
+            if (event !== 'update-state') return { result: 'success', version: 99, metadata: payload?.metadata };
+            state = decrypt(session.encryptionKey, session.encryptionVariant, decodeBase64(payload.agentState)) as AgentState;
+            return { result: 'success', version: ++version, agentState: payload.agentState };
+        });
+
+        client.sendSessionProtocolMessage({ id: 'first-start', role: 'agent', time: 200, turn: 'first-turn', ev: { t: 'turn-start', localIds: ['user-first'] } });
+        await waitForCheck(() => expect(state.turnStatus).toMatchObject({ status: 'running', turnId: 'first-turn' }));
+
+        // Republish metadata while first turn is still running -> heals legacy dirty members instead of freezing batch received:false.
+        receiveMetadata({
+            ...session.metadata,
+            delegationBatchesV1: { version: 1, batches: [{ ...sealedLegacyBatch, updatedAt: 12 }] },
+        }, 2);
+        await waitForCheck(() => expect(state.delegationHandoffs).toBeUndefined());
+        expect(state.delegationBatchHandoffs).toBeUndefined();
+
+        client.sendSessionProtocolMessage({ id: 'first-end', role: 'agent', time: 205, turn: 'first-turn', ev: { t: 'turn-end', status: 'completed' } });
+        await waitForCheck(() => expect(state.turnStatus).toMatchObject({ status: 'completed', turnId: 'first-turn' }));
+        expect(state.delegationHandoffs).toBeUndefined();
+        expect(state.delegationBatchHandoffs).toBeUndefined();
+
+        // P1-1: Malformed remote delegationBatchesV1 MUST NOT throw or block subsequent agentState writes.
+        receiveMetadata({
+            ...session.metadata,
+            delegationBatchesV1: { version: 1, batches: 'corrupt-not-array' } as any,
+        }, 3);
+        await client.updateAgentState(current => ({ ...current, queuedMessages: 1 }));
+        expect(state.queuedMessages).toBe(1);
+
+        // P1-3: Delayed batch publish across an unrelated turn & temporary omission by older client.
+        const freshA = { ...revA, id: 'fresh-a', status: 'running' as const, finishedAt: undefined, resultAvailable: false };
+        const freshB = { ...revB, id: 'fresh-b', status: 'running' as const, finishedAt: undefined, resultAvailable: false };
+        receiveMetadata({
+            ...session.metadata,
+            delegationV2: { version: 2, roles: [], tasks: [freshA, freshB] },
+            delegationBatchesV1: undefined,
+        }, 4);
+        client.sendSessionProtocolMessage({ id: 'd-start', role: 'agent', time: 300, turn: 'd-turn', ev: { t: 'turn-start', localIds: ['dispatch'] } });
+        client.sendSessionProtocolMessage({ id: 'd-end', role: 'agent', time: 301, turn: 'd-turn', ev: { t: 'turn-end', status: 'completed' } });
+        await waitForCheck(() => expect(state.turnStatus).toMatchObject({ status: 'completed', turnId: 'd-turn' }));
+        expect(state.delegationHandoffs).toEqual([
+            { taskId: 'fresh-a', version: 1, received: false },
+            { taskId: 'fresh-b', version: 1, received: false },
+        ]);
+
+        // Unrelated human turn runs at t=320 after fresh tasks completed at t=310, still before batch publish arrives.
+        const freshCompleted = [
+            { ...freshA, status: 'completed' as const, finishedAt: 310, updatedAt: 310, resultAvailable: true },
+            { ...freshB, status: 'completed' as const, finishedAt: 310, updatedAt: 310, resultAvailable: true },
+        ];
+        receiveMetadata({
+            ...session.metadata,
+            delegationV2: { version: 2, roles: [], tasks: freshCompleted },
+            delegationBatchesV1: undefined,
+        }, 5);
+        client.sendSessionProtocolMessage({ id: 'u-start', role: 'agent', time: 320, turn: 'u-turn', ev: { t: 'turn-start', localIds: ['unrelated'] } });
+        client.sendSessionProtocolMessage({ id: 'u-end', role: 'agent', time: 321, turn: 'u-turn', ev: { t: 'turn-end', status: 'completed' } });
+        await waitForCheck(() => expect(state.turnStatus).toMatchObject({ status: 'completed', turnId: 'u-turn' }));
+
+        const freshBatch = {
+            ...sealedLegacyBatch,
+            id: 'fresh-batch',
+            sealedAt: 310,
+            finishedAt: 310,
+            updatedAt: 310,
+            members: [
+                { ...sealedLegacyBatch.members[0], taskId: 'fresh-a', finishedAt: 310, updatedAt: 310 },
+                { ...sealedLegacyBatch.members[1], taskId: 'fresh-b', finishedAt: 310, updatedAt: 310 },
+            ],
+        };
+        receiveMetadata({
+            ...session.metadata,
+            delegationV2: { version: 2, roles: [], tasks: freshCompleted },
+            delegationBatchesV1: { version: 1, batches: [freshBatch] },
+        }, 6);
+        await waitForCheck(() => expect(state.delegationBatchHandoffs).toEqual([{ batchId: 'fresh-batch', revision: 1, received: false }]));
+
+        // Older client edits metadata and omits delegationBatchesV1 -> batch handoff is preserved, not wiped!
+        receiveMetadata({
+            ...session.metadata,
+            name: 'Older client rename',
+            delegationV2: { version: 2, roles: [], tasks: freshCompleted },
+            delegationBatchesV1: undefined,
+        }, 7);
+        client.sendSessionProtocolMessage({ id: 'r-start', role: 'agent', time: 330, turn: 'r-turn', ev: { t: 'turn-start', localIds: ['after-rename'] } });
+        client.sendSessionProtocolMessage({ id: 'r-end', role: 'agent', time: 331, turn: 'r-turn', ev: { t: 'turn-end', status: 'completed' } });
+        await waitForCheck(() => expect(state.turnStatus).toMatchObject({ status: 'completed', turnId: 'r-turn' }));
+        expect(state.delegationBatchHandoffs).toEqual([{ batchId: 'fresh-batch', revision: 1, received: false }]);
+
+        // P2-2: Early batch summary mail followed by 250 queued ordinary sibling messages must NOT evict the pending batch receipt.
+        const earlyMailId = batchDoneMailId('delayed-batch', 1);
+        client.sendSessionProtocolMessage({ id: 'e-start', role: 'agent', time: 340, turn: 'e-turn', ev: { t: 'turn-start', localIds: [`session-mail:${earlyMailId}`] } });
+        client.sendSessionProtocolMessage({ id: 'e-end', role: 'agent', time: 341, turn: 'e-turn', ev: { t: 'turn-end', status: 'completed' } });
+        await waitForCheck(() => expect(state.delegationConsumedMailIds).toContain(earlyMailId));
+
+        // Prime lastSeq via v3 fetchMessages with a burst of 250 ordinary messages (>200).
+        const ordinaryMessages = Array.from({ length: 250 }, (_, i) => {
+            const msgMailId = `mail_${String(i).padStart(24, '0')}`;
+            const encryptedMsg = encodeBase64(encrypt(session.encryptionKey, session.encryptionVariant, {
+                role: 'user',
+                content: { type: 'text', text: `Ordinary mail ${i}` },
+                meta: { sentFrom: 'paws-session-mail', sessionMail: { mailId: msgMailId, kind: 'message', fromSessionId: 'sib', toSessionId: session.id, subject: 'Chat', hopCount: 1 } },
+            }));
+            return { id: `m-${i}`, seq: i + 1, content: { t: 'encrypted', c: encryptedMsg }, localId: `session-mail:${msgMailId}`, createdAt: 350 + i, updatedAt: 350 + i };
+        });
+        mockAxiosGet.mockResolvedValueOnce({ data: { messages: ordinaryMessages, hasMore: false } });
+        const connectHandler = mockSocket.on.mock.calls.find((call: any[]) => call[0] === 'connect')![1];
+        connectHandler();
+        await waitForCheck(() => expect(mockAxiosGet).toHaveBeenCalledTimes(1));
+
+        for (let i = 0; i < 250; i += 1) {
+            const msgMailId = `mail_${String(i).padStart(24, '0')}`;
+            client.sendSessionProtocolMessage({ id: `chat-s-${i}`, role: 'agent', time: 700 + i * 2, turn: `chat-${i}`, ev: { t: 'turn-start', localIds: [`session-mail:${msgMailId}`] } });
+            client.sendSessionProtocolMessage({ id: `chat-e-${i}`, role: 'agent', time: 701 + i * 2, turn: `chat-${i}`, ev: { t: 'turn-end', status: 'completed' } });
+        }
+        await waitForCheck(() => expect(state.turnStatus).toMatchObject({ status: 'completed', turnId: 'chat-249' }));
+        expect(state.delegationConsumedMailIds).toEqual([earlyMailId]);
+        await client.close();
+    });
+
+    it('captures pre-upgrade legacy boundary across reconnect CAS version-mismatch and preserves standalone handoffs when tasks metadata is omitted', async () => {
+        const revA = { id: 'rev-a', version: 1, parentSessionId: session.id, title: 'Reviewer A', roleName: 'Reviewer A',
+            status: 'completed', startedAt: 1, updatedAt: 10, finishedAt: 10, resultAvailable: true, agent: 'codex' } as const;
+        const revB = { id: 'rev-b', version: 1, parentSessionId: session.id, title: 'Reviewer B', roleName: 'Reviewer B',
+            status: 'completed', startedAt: 1, updatedAt: 11, finishedAt: 11, resultAvailable: true, agent: 'antigravity' } as const;
+        const sealedLegacyBatch = {
+            id: 'legacy-reconnect-batch',
+            parentSessionId: session.id,
+            title: 'Legacy blind review',
+            mode: 'blind-review' as const,
+            status: 'sealed-no-judge' as const,
+            round: 1,
+            artifact: { kind: 'document' as const, bundleId: '11111111-1111-4111-8111-111111111111', sha256: 'a'.repeat(64) },
+            deadlineAt: 600,
+            minCompleted: 2,
+            sealedRevision: 1,
+            sealedAt: 11,
+            createdAt: 1,
+            updatedAt: 11,
+            finishedAt: 11,
+            members: [
+                { slotId: 'reviewer-A', anonymousLabel: 'Reviewer A', taskId: 'rev-a', version: 1, roleName: 'Reviewer A', agent: 'codex' as const, status: 'completed' as const, startedAt: 1, updatedAt: 10, finishedAt: 10, includedInSeal: true },
+                { slotId: 'reviewer-B', anonymousLabel: 'Reviewer B', taskId: 'rev-b', version: 1, roleName: 'Reviewer B', agent: 'antigravity' as const, status: 'completed' as const, startedAt: 1, updatedAt: 11, finishedAt: 11, includedInSeal: true },
+            ],
+        };
+
+        // Reconnect starts with fresh local agentState=null (version 0); server holds pre-upgrade dirty state at version 5.
+        session.metadata = {
+            ...session.metadata,
+            delegationV2: { version: 2, roles: [], tasks: [revA, revB] },
+            delegationBatchesV1: { version: 1, batches: [sealedLegacyBatch] },
+        };
+        session.agentState = null;
+        session.agentStateVersion = 0;
+
+        let serverVersion = 5;
+        let serverState: AgentState = {
+            turnStatus: { status: 'completed', updatedAt: 100 },
+            delegationHandoffs: [
+                { taskId: 'rev-a', version: 1, received: false },
+                { taskId: 'rev-b', version: 1, received: false },
+            ],
+        };
+        const client = new ApiSessionClient('fake-token', session);
+        mockAxiosPost.mockResolvedValue({ data: { messages: [] } });
+        mockSocket.emitWithAck.mockImplementation(async (event: string, payload: any) => {
+            if (event !== 'update-state') return { result: 'success', version: 99, metadata: payload?.metadata };
+            if (payload.expectedVersion !== serverVersion) {
+                return {
+                    result: 'version-mismatch',
+                    version: serverVersion,
+                    agentState: encodeBase64(encrypt(session.encryptionKey, session.encryptionVariant, serverState)),
+                };
+            }
+            serverState = decrypt(session.encryptionKey, session.encryptionVariant, decodeBase64(payload.agentState)) as AgentState;
+            return { result: 'success', version: ++serverVersion, agentState: payload.agentState };
+        });
+
+        // First turn starts -> hits version-mismatch -> captures legacyUpgradeBoundaryAt=100 from server state.
+        client.sendSessionProtocolMessage({ id: 'rc-start', role: 'agent', time: 200, turn: 'rc-turn', ev: { t: 'turn-start', localIds: ['user-rc'] } });
+        await waitForCheck(() => expect(serverState.turnStatus).toMatchObject({ status: 'running', turnId: 'rc-turn' }));
+
+        // Metadata republish while first turn is running heals old dirty members instead of freezing received:false.
+        receiveMetadata({
+            ...session.metadata,
+            delegationBatchesV1: { version: 1, batches: [{ ...sealedLegacyBatch, updatedAt: 12 }] },
+        }, 2);
+        await waitForCheck(() => expect(serverState.delegationHandoffs).toBeUndefined());
+        expect(serverState.delegationBatchHandoffs).toBeUndefined();
+
+        client.sendSessionProtocolMessage({ id: 'rc-end', role: 'agent', time: 205, turn: 'rc-turn', ev: { t: 'turn-end', status: 'completed' } });
+        await waitForCheck(() => expect(serverState.turnStatus).toMatchObject({ status: 'completed', turnId: 'rc-turn' }));
+        expect(serverState.delegationHandoffs).toBeUndefined();
+        expect(serverState.delegationBatchHandoffs).toBeUndefined();
+
+        // Standalone handoff is preserved when remote metadata omits delegationV2/delegatedTasks.
+        const solo = { id: 'solo-1', version: 1, parentSessionId: session.id, title: 'Solo Review', roleName: 'Reviewer',
+            status: 'running', startedAt: 210, updatedAt: 210, resultAvailable: false, agent: 'codex' } as const;
+        receiveMetadata({
+            ...session.metadata,
+            delegationV2: { version: 2, roles: [], tasks: [solo] },
+            delegationBatchesV1: undefined,
+        }, 3);
+        client.sendSessionProtocolMessage({ id: 's-start', role: 'agent', time: 220, turn: 's-turn', ev: { t: 'turn-start', localIds: ['dispatch-solo'] } });
+        client.sendSessionProtocolMessage({ id: 's-end', role: 'agent', time: 221, turn: 's-turn', ev: { t: 'turn-end', status: 'completed' } });
+        await waitForCheck(() => expect(serverState.delegationHandoffs).toEqual([{ taskId: 'solo-1', version: 1, received: false }]));
+
+        receiveMetadata({
+            ...session.metadata,
+            name: 'Legacy rename omitting delegation fields',
+            delegationV2: undefined,
+            delegatedTasks: undefined,
+            delegationBatchesV1: undefined,
+        }, 4);
+        client.sendSessionProtocolMessage({ id: 's2-start', role: 'agent', time: 230, turn: 's2-turn', ev: { t: 'turn-start', localIds: ['unrelated-after-omit'] } });
+        client.sendSessionProtocolMessage({ id: 's2-end', role: 'agent', time: 231, turn: 's2-turn', ev: { t: 'turn-end', status: 'completed' } });
+        await waitForCheck(() => expect(serverState.turnStatus).toMatchObject({ status: 'completed', turnId: 's2-turn' }));
+        expect(serverState.delegationHandoffs).toEqual([{ taskId: 'solo-1', version: 1, received: false }]);
+        await client.close();
     });
 
     it('persists root protocol lifecycle outcomes and keeps them after the normal ready event', async () => {
