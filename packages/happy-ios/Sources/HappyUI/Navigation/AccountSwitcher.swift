@@ -291,7 +291,10 @@ final class AccountSwitcher: NSObject {
             let action = UIAction(title: Self.menuTitle(fullName), image: images[account.id] ?? Self.fallback(account), state: account.id == current ? .on : .off) { [weak self] _ in
                 self?.choose(account, current: current)
             }
-            if shared.contains(account.id), let member = members[account.id] { action.subtitle = member }
+            if let owner = context.account.agentConnections.membership(for: account.id)?.accountID,
+               let entry = context.account.cloudDirectory?.entries.first(where: { $0.id == owner }) {
+                action.subtitle = entry.label
+            } else if shared.contains(account.id), let member = members[account.id] { action.subtitle = member }
             // The rows look alike, so VoiceOver says which kind each is.
             action.accessibilityLabel = [Strings.AccountKind.spoken(fullName, account.kindName), action.subtitle].compactMap { $0 }.joined(separator: ", ")
             action.accessibilityIdentifier = "account-\(account.id)"
@@ -322,9 +325,14 @@ final class AccountSwitcher: NSObject {
             action.accessibilityIdentifier = "account-waitlist-\(connection.id)"
             return action
         } : []
+        var actions: [UIMenuElement] = [add]
+        if let controller, context.account.cloudDirectory?.entries.isEmpty == false {
+            actions.insert(UIMenu(title: Strings.CloudDirectory.accounts, image: UIImage(systemName: "person.2"),
+                                  children: CloudAccountMenu.items(context: context, from: controller)), at: 0)
+        }
         return [
             UIMenu(options: .displayInline, children: choices + waiting),
-            UIMenu(options: .displayInline, children: [add]),
+            UIMenu(options: .displayInline, children: actions),
         ]
     }
 

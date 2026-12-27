@@ -268,6 +268,7 @@ public final class AppCoordinator {
 
     /// Foreground/background, for the server's push suppression.
     public func appStateChanged(active: Bool) {
+        context.account.cloudDirectory?.setForeground(active)
         Task { await context.account.agentConnections.setForeground(active) }
         if active, accountRestored { HomeAnnouncements.recheck(context: context) }
         // Back from the background: what the store and RevenueCat say now (launch asks on its own).

@@ -166,7 +166,7 @@ split contract (v1, frozen 2026-11-15).
     to GitHub (`provider=apple` would do the same for Apple; an unknown
     name shows the chooser). It opens in `ASWebAuthenticationSession`, the
     app's own sheet, with `prefersEphemeralWebBrowserSession = true`: no
-    Safari cookie comes in, so after Back signs the account out Continue can
+    Safari cookie comes in, so after Back returns to sign-in Continue can
     pick another GitHub account, and iOS asks no "wants to use … to sign
     in" first; passwords and passkeys still fill. The code goes to the
     accounts service's `/token`, which answers the identity token.
@@ -232,18 +232,27 @@ split contract (v1, frozen 2026-11-15).
     welcome shows, the switch off too, so a test account's server signs in
     again with it. Operators make these accounts;
     see the cloud's TESTAUTH.md.
-  - The session (`CloudAccount`) is an access token for the API, an hour,
-    and a refresh token, 30 days, held in memory only and never stored. Its
-    access token goes only to the API. One with a minute or less left is
-    refreshed before use, and a 401 refreshes it once at the API's `/token`
-    (`refresh_token` grant, `client_id` `happy`, `resource` the API) and
-    repeats the request; concurrent requests share one refresh, and a
-    rotated refresh token replaces the old one. The API refusing the
-    refresh, or a second 401, goes back to the welcome, which says the
-    sign-in ended. A refresh that fails on the network, a 5xx or a 429
-    keeps the session: the screen says "Happy Cloud couldn't be reached.
-    Check your connection and try again." and stays. Earlier builds'
-    Keychain item (`happy-ios:cloud-account`) is deleted.
+  - **Continue anonymously** explains what losing the private key means.
+    `CloudAccountStore` saves a random 32-byte Ed25519 seed to this device's
+    Keychain before signing. `POST /v2/auth/anonymous` takes the public key,
+    timestamp, fresh nonce and signature. The identity token goes through
+    the same `/v1/session` exchange as for every provider. Retrying an
+    interrupted creation reuses its pending key.
+  - `CloudDirectory` registers the session with `/v1/me` before opening
+    the picker. The API deployment and directory ID identify one Keychain
+    item. It holds the rotating refresh token, display profile and any
+    anonymous private key with AfterFirstUnlockThisDeviceOnly protection.
+    API access tokens stay in memory. No credential URL is restored.
+  - `CloudAccount` refreshes at the API's `/token` on restore, foreground,
+    a minute before expiry, or once on a 401. Concurrent calls share the
+    exchange and Keychain write. The resource is the API origin plus `/`.
+    Network errors, rate limits and server outages retry without discarding
+    the grant. An invalid grant requires a new sign-in under that account
+    only. A session revision fences writes after replacement or removal.
+  - Cloud server credentials carry the directory membership (account and
+    server IDs). Each gets its own local connection ID and therefore its
+    own Keychain item, store and navigation. QR and earlier server-only
+    connections remain independent.
 - **The connect flow** (`CloudFlow`, `CloudFlowDriver`): from the
   sign-in finishing to a server opened, or held on the waitlist, the
   screens are one state machine's, the model every Happy client shares
@@ -315,7 +324,7 @@ split contract (v1, frozen 2026-11-15).
   servers while the sign-in still spins, and an account with none goes
   straight to where its first server is made, in the sign-in's place, so
   Back returns to where Happy Cloud was opened (the first screen, the
-  account menu's Add) and signs out. A list that loads empty later (opened
+  account menu's Add). A list that loads empty later (opened
   again, back from the browser) gives way to that screen too. Which screen
   that is comes with the list: `server_waitlist` true, the waitlist's
   Reserve server handle (`CloudWaitlistViewController`), the reserved
@@ -501,7 +510,7 @@ split contract (v1, frozen 2026-11-15).
     the invite's place with the flow's Close (`CloudScreens.replace`),
     or Close while the account is signed out. One for another email
     reads "Use your invited email" with the hinted address, and Sign in
-    with another email signs the account out and opens the welcome over
+    with another email clears the picker selection and opens the welcome over
     the invite, as Sign in to join does.
   - **What can be tried again is a toast** (`warn`, the email steps'
     toast above): the API out of reach or a 5xx, over Try Again, and
@@ -598,12 +607,12 @@ split contract (v1, frozen 2026-11-15).
     these from the presentation layers, the keyboard's top included.
 - **Sign-in methods.** Apple and Google natively, GitHub in the app's own
   sheet, straight to GitHub, and a code by email typed in the app.
-- **Signing out of Happy Cloud**: Your servers' ⋯ › Use another account,
-  backing out of the flow, or another sign-in ends the session
-  (`CloudScreens.account`): nothing more goes under it, and its refresh
-  token is revoked at the API, `POST /revoke` (RFC 7009), best effort.
-  The servers stay connected. The account switcher's menu has nothing of
-  Happy Cloud's own: the accounts and one Add.
+- **Happy accounts** is available in the account switcher, on the welcome
+  and in the server picker. Leaving a picker or choosing another account
+  ends only that connect attempt. Explicit Sign out removes this account's
+  connections and revokes the session at the API (`POST /revoke`, best
+  effort). An anonymous key remains available for explicit sign-in. Remove
+  anonymous account requires separate confirmation and deletes the key.
 - **Removing a cloud server** drops it on the phone and revokes its
   session at the API: `POST https://api.<base>/revoke` (RFC 7009) with its
   refresh token and `client_id`, best effort

@@ -33,6 +33,16 @@ final class CloudLayoutTests: XCTestCase {
         XCTAssertEqual(welcome.start.gallery, start.gallery)
     }
 
+    func testAnonymousFollowsEmailWithTheSameWidthAndBottomLine() {
+        let safe = LayoutInsets(top: 59, left: 0, bottom: 34, right: 0)
+        let pill = CGSize(width: 240, height: 50)
+        let welcome = CloudWelcomeLayout(size: phone, safeArea: safe, button: pill, google: pill, secondary: pill, tertiary: pill,
+                                         anonymous: CGSize(width: 300, height: 50), slides: slides(), dots: CGSize(width: 150, height: 26))
+        XCTAssertEqual(welcome.anonymous, CGRect(x: 46.5, y: 744, width: 300, height: 50))
+        XCTAssertEqual(welcome.tertiary, CGRect(x: 46.5, y: 682, width: 300, height: 50))
+        XCTAssertEqual(welcome.button, CGRect(x: 46.5, y: 496, width: 300, height: 50))
+    }
+
     /// Continue with email sits 12 under GitHub's, as wide, 24 above the
     /// bottom inset; Apple's and GitHub's rise to make room.
     func testEmailSitsUnderGitHub() {

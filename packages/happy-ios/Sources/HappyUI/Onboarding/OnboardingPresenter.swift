@@ -451,9 +451,11 @@ final class OnboardingPresenter {
     /// The picture Create your server was given becomes the server's once
     /// its creator's profile is saved (desktop's order), sent once.
     private func givePicture(_ onboarding: Onboarding) {
-        guard let server = session.server, let picture = Self.serverPictures[server],
+        let membership = context.account.agentConnections.membership(for: id)
+        let key = membership.map { $0.accountID + ":" + $0.serverID } ?? session.server
+        guard let key, let picture = Self.serverPictures[key],
               driver.flow.passed.contains("profile") || onboarding.gate("profile")?.status == .done else { return }
-        Self.serverPictures[server] = nil
+        Self.serverPictures[key] = nil
         let client = session.client
         Task { try? await client.setServerPicture(picture, contentType: "image/jpeg") }
     }
@@ -463,7 +465,7 @@ final class OnboardingPresenter {
     /// The server as its team names it, as desktop's steps say it: its
     /// display name, else its name; another server, as the app names it.
     private var serverName: String {
-        session.server.flatMap(OnboardingCache.title) ?? HappyCloud.serverName(session.server)
+        OnboardingCache.title(id) ?? session.server.flatMap(OnboardingCache.title) ?? HappyCloud.serverName(session.server)
             ?? (session.computerName.isEmpty ? Strings.CloudOnboarding.yourServer : session.computerName)
     }
 
