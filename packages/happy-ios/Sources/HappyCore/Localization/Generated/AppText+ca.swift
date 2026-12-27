@@ -566,6 +566,8 @@ extension CatalanText {
     public var onboarding_settingsServer: String { "Servidor" }
     public var onboarding_settingsServerDefault: String { "Per defecte" }
     public var onboarding_settingsTitle: String { "Configuració" }
+    public var onboarding_signUpBody: String { "Després, escaneja un codi QR per connectar el teu ordinador o servidor." }
+    public var onboarding_signUpTitle: String { "Registra’t a Happy" }
     public var onboarding_terminalComment: String { "# Prefereixes el terminal?" }
     public var onboarding_terminalInstall: String { "npm install -g happy" }
     public var onboarding_terminalRun: String { "happy" }

@@ -566,6 +566,8 @@ extension PolishText {
     public var onboarding_settingsServer: String { "Serwer" }
     public var onboarding_settingsServerDefault: String { "Domyślny" }
     public var onboarding_settingsTitle: String { "Ustawienia" }
+    public var onboarding_signUpBody: String { "Następnie zeskanuj kod QR, aby połączyć się z komputerem lub serwerem." }
+    public var onboarding_signUpTitle: String { "Załóż konto Happy" }
     public var onboarding_terminalComment: String { "# Wolisz terminal?" }
     public var onboarding_terminalInstall: String { "npm install -g happy" }
     public var onboarding_terminalRun: String { "happy" }

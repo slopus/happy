@@ -899,6 +899,8 @@
     "onboarding.openBody": "È l’ultimo passaggio della configurazione sul computer. Lì compare un codice QR.",
     "onboarding.scanStep": "Scansiona il codice QR",
     "onboarding.setUpServer": "Configura un server",
+    "onboarding.signUpTitle": "Registrati a Happy",
+    "onboarding.signUpBody": "Poi scansiona un codice QR per collegare il tuo computer o server.",
     "onboarding.continueWithoutAccount": "Continua senza account",
     "onboarding.scanHint": "Scarica Happy Desktop da happy.engineering e scegli “Abbina l’app mobile”.",
     "onboarding.scanButton": "Scansiona codice QR",

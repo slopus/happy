@@ -566,6 +566,8 @@ extension JapaneseText {
     public var onboarding_settingsServer: String { "サーバー" }
     public var onboarding_settingsServerDefault: String { "デフォルト" }
     public var onboarding_settingsTitle: String { "設定" }
+    public var onboarding_signUpBody: String { "次に、QR コードをスキャンしてパソコンやサーバーに接続します。" }
+    public var onboarding_signUpTitle: String { "Happy に登録" }
     public var onboarding_terminalComment: String { "# ターミナル派の方は" }
     public var onboarding_terminalInstall: String { "npm install -g happy" }
     public var onboarding_terminalRun: String { "happy" }
