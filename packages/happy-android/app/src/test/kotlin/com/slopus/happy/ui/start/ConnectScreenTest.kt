@@ -5,14 +5,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -27,6 +32,7 @@ import com.slopus.happy.ui.bounds
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,6 +44,32 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ConnectScreenTest {
     @get:Rule val rule = createComposeRule()
+
+    private fun checkDomain() {
+        val results = mutableListOf<TextLayoutResult>()
+        rule.node(StartTags.SCAN_HINT).assertIsDisplayed().assertHasNoClickAction()
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        val layout = results.single()
+        assertEquals("the English hint keeps its three lines", 3, layout.lineCount)
+        val domain = "happy.engineering"
+        val text = layout.layoutInput.text
+        val start = text.text.indexOf(domain)
+        assertTrue("the website is visible in the hint", start >= 0)
+        assertEquals(layout.getLineForOffset(start), layout.getLineForOffset(start + domain.length - 1))
+        assertTrue(text.spanStyles.any { it.start == start && it.end == start + domain.length && it.item.fontWeight == FontWeight.SemiBold })
+    }
+
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun smallPhoneKeepsTheWholeSiteInTheHint() {
+        rule.setHappyContent { ConnectScreen(false, {}, {}) }
+        checkDomain()
+    }
+
+    @Test @Config(qualifiers = "w448dp-h998dp-xhdpi")
+    fun largePhoneKeepsTheWholeSiteInTheHint() {
+        rule.setHappyContent(dark = true) { ConnectScreen(false, {}, {}, onClose = {}) }
+        checkDomain()
+    }
 
     @Test fun firstLaunchHasOnlyScanAndMore() {
         val taps = mutableListOf<String>()
