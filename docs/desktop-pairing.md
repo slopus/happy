@@ -8,11 +8,13 @@ The [mobile welcome experiment](product-analytics.md#mobile-welcome-experiment) 
 | --- | --- | --- |
 | A · Classic | Existing gallery and setup choices | Choose **Scan QR code** or follow the current setup. |
 | B · QR first | Gallery, website instructions and one **Scan QR code** button | Tap the button. |
-| C · Optional sign-in | Sign-in providers and **Continue without an account** | Sign in or press the button to reach the QR screen. |
-| D · Skip in menu | Sign-in providers and a three-dot menu | Sign in or choose **⋯ → Continue without an account** to reach the QR screen. |
-| E · Required sign-in | Sign-in providers with no skip option | Sign in to reach the QR screen. |
+| C · Optional signup | Happy signup and **Continue without an account** | Sign in or press the button to reach the QR screen. |
+| D · Skip in menu | Happy signup and a three-dot menu | Sign in or choose **⋯ → Continue without an account** to reach the QR screen. |
+| E · Account required | Happy signup with no skip option | Sign in to reach the QR screen. |
 
-C, D and E share the same QR screen as B. An active Happy Cloud session already satisfies sign-in. Continuing without an account creates no session. On the QR screen, **⋯ → Set up a server** opens the existing choices, including Happy CLI recovery and server settings. Back returns to the gallery. The camera opens only after a tap.
+C, D and E start with **Sign up for Happy**. A person can create an account or sign in to an existing one. A valid Happy account session already satisfies this step. Continuing without an account creates no session. Signup alone never creates, selects or joins a server.
+
+All three lead to the same QR screen as B. The QR code or invitation identifies the destination. On the QR screen, **⋯ → Set up a server** opens the existing choices, including Happy CLI recovery and server settings. Back returns to the gallery. The camera opens only after a tap.
 
 ## Scanner compatibility on iOS and Android
 
