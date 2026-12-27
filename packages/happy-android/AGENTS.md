@@ -283,8 +283,9 @@ win:
   select either with `AppGraph.welcomeVariant` and default to classic.
   The two screens share the original gallery (`StartFrame`), with the
   same four slides, animation and paging dots over the Grain Gradient.
-  On QR first a centred instruction stays 16 above the one filled Scan QR code
-  pill, 24 above the bottom inset. The slides centre over this group, with
+  On QR first a centred instruction, with happy.engineering in semibold plain
+  text, stays 16 above the one filled Scan QR code pill, 24 above the bottom
+  inset. The slides centre over this group, with
   no room kept for setup's controls. The ⋮ holds Set up a server and Get
   help. The scanner uses the app's `LocalAddFlow` and `ScanRoute` without a preselected setup or
   a switch prompt. It shows the neutral viewfinder hint, and offers Enter

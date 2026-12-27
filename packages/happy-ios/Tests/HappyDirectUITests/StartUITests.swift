@@ -171,6 +171,8 @@ final class StartUITests: XCTestCase {
         XCTAssertTrue(hint.waitForExistence(timeout: 3))
         let hintFrame = hint.frame
         XCTAssertTrue(hint.label.contains("Happy Desktop"))
+        XCTAssertTrue(hint.label.contains("happy.engineering"))
+        XCTAssertGreaterThanOrEqual(hintFrame.height, 59)
         XCTAssertGreaterThanOrEqual(frame.minY - hintFrame.maxY, 14)
         XCTAssertGreaterThanOrEqual(hintFrame.minY, app.pageIndicators["start-dots"].frame.maxY)
         XCTAssertEqual(hintFrame.midX, frame.midX, accuracy: 1)
