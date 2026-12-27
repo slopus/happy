@@ -178,10 +178,10 @@ class VaultTabTest {
         val session = cluster(FakeAgent(Wire.bootstrap(capabilities = mapOf("vaults" to true, "vaultsApi" to true))))
         rule.waitUntil(10_000) { session.vaultList.value["v1"] != null && session.permissions.value.gated }
         rule.setHappyContent { Home(session) }
-        // The one the person writes in.
+        // The one the person writes in, which is pinned.
         rule.onNodeWithText("Design files").performTouchInput { longClick() }
         rule.waitForIdle()
-        rule.onNodeWithText("Pin").assertExists()
+        rule.onNodeWithText("Unpin").assertExists()
         for (gone in listOf("Edit", "Rename", "Leave")) rule.onNodeWithText(gone).assertDoesNotExist()
         shot("vault-row-menu")
     }
