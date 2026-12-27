@@ -557,7 +557,7 @@ extension SimplifiedChineseText {
     public var onboarding_restoreTitle: String { "恢复账户" }
     public var onboarding_restoreUseKey: String { "改用密钥" }
     public var onboarding_scanButton: String { "扫描二维码" }
-    public var onboarding_scanHint: String { "在 Happy Desktop 中选择“关联手机 App”，或在终端中运行 npx happy。" }
+    public var onboarding_scanHint: String { "从 happy.engineering 下载 Happy Desktop，选择“关联手机 App”。\n也可以在终端中运行 npx happy。" }
     public var onboarding_scanStep: String { "扫描二维码" }
     public var onboarding_secretKeyBody: String { "粘贴你的密钥。它位于另一台设备上的 Happy › 设置 › 账户 中。" }
     public var onboarding_secretKeyTitle: String { "密钥" }

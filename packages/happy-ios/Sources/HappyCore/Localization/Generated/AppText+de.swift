@@ -557,7 +557,7 @@ extension GermanText {
     public var onboarding_restoreTitle: String { "Konto wiederherstellen" }
     public var onboarding_restoreUseKey: String { "Stattdessen geheimen Schlüssel verwenden" }
     public var onboarding_scanButton: String { "QR-Code scannen" }
-    public var onboarding_scanHint: String { "Wähle in Happy Desktop „Mobile App verknüpfen“ oder führe npx happy im Terminal aus." }
+    public var onboarding_scanHint: String { "Lade Happy Desktop von happy.engineering herunter und wähle „Mobile App verknüpfen“.\nOder führe npx happy im Terminal aus." }
     public var onboarding_scanStep: String { "Scanne den QR-Code" }
     public var onboarding_secretKeyBody: String { "Füge deinen geheimen Schlüssel ein. Du findest ihn auf deinem anderen Gerät unter Happy › Einstellungen › Konto." }
     public var onboarding_secretKeyTitle: String { "Geheimer Schlüssel" }

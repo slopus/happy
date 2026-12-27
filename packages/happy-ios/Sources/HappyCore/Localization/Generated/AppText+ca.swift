@@ -557,7 +557,7 @@ extension CatalanText {
     public var onboarding_restoreTitle: String { "Restaura el compte" }
     public var onboarding_restoreUseKey: String { "Fes servir una clau secreta" }
     public var onboarding_scanButton: String { "Escaneja el codi QR" }
-    public var onboarding_scanHint: String { "A Happy Desktop, tria «Vincula l’app mòbil» o executa npx happy al terminal." }
+    public var onboarding_scanHint: String { "Baixa Happy Desktop de happy.engineering i tria «Vincula l’app mòbil».\nO executa npx happy al terminal." }
     public var onboarding_scanStep: String { "Escaneja el codi QR" }
     public var onboarding_secretKeyBody: String { "Enganxa la teva clau secreta. És a Happy › Configuració › Compte a l'altre dispositiu." }
     public var onboarding_secretKeyTitle: String { "Clau secreta" }

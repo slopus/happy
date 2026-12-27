@@ -41,6 +41,7 @@ test('computer sign-in instructions name the controls highlighted on screen', ()
     for (const [code, catalog] of Object.entries(copy)) {
         const hint = catalog['onboarding.scanHint'].normalize('NFKC');
         assert.ok(hint.includes('Happy Desktop') && hint.includes('npx happy'), `${code}: pairing instructions`);
+        assert.ok(hint.includes('happy.engineering'), `${code}: visible download address`);
         const desktopButton = catalog['computerStep.desktopButton'];
         const cloud = 'Happy Cloud';
         const instruction = render(catalog['computerStep.switch'], { cloud, desktopButton });

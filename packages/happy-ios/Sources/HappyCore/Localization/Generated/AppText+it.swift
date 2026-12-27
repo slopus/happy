@@ -557,7 +557,7 @@ extension ItalianText {
     public var onboarding_restoreTitle: String { "Ripristina account" }
     public var onboarding_restoreUseKey: String { "Usa invece una chiave segreta" }
     public var onboarding_scanButton: String { "Scansiona codice QR" }
-    public var onboarding_scanHint: String { "In Happy Desktop, scegli “Abbina l’app mobile” oppure esegui npx happy nel terminale." }
+    public var onboarding_scanHint: String { "Scarica Happy Desktop da happy.engineering e scegli “Abbina l’app mobile”.\nOppure esegui npx happy nel terminale." }
     public var onboarding_scanStep: String { "Scansiona il codice QR" }
     public var onboarding_secretKeyBody: String { "Incolla la tua chiave segreta. Si trova in Happy › Impostazioni › Account sull’altro dispositivo." }
     public var onboarding_secretKeyTitle: String { "Chiave segreta" }
