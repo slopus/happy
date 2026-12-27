@@ -205,10 +205,13 @@ fun NewWorkArtAbove(art: StateArt, modifier: Modifier = Modifier) {
  * composer rides the keyboard and the room ends at it, so the block moves
  * with it, in the same frame. Short of room it stands 12 over the composer
  * and runs up under the bar, picture and all; it is never hidden for it.
+ * With [holdsTop] only the picture goes under the bar: the block is no taller
+ * than the room, so its first row (a private thread's timer) stays in reach
+ * and its last words are cut instead.
  * Going ([shown] false) it fades out over 0.2 s, ease-out, and is gone.
  */
 @Composable
-fun NewWorkRoom(shown: Boolean, modifier: Modifier = Modifier, art: StateArt? = null, content: @Composable () -> Unit) {
+fun NewWorkRoom(shown: Boolean, modifier: Modifier = Modifier, art: StateArt? = null, holdsTop: Boolean = false, content: @Composable () -> Unit) {
     val reduceMotion = rememberReduceMotion()
     val alpha by animateFloatAsState(
         if (shown) 1f else 0f,
@@ -223,8 +226,9 @@ fun NewWorkRoom(shown: Boolean, modifier: Modifier = Modifier, art: StateArt? = 
         val width = constraints.maxWidth
         val height = constraints.maxHeight
         val blockWidth = NewWorkSpec.blockWidth(width.toDp()).roundToPx()
-        val block = measurables[0].measure(Constraints(minWidth = blockWidth, maxWidth = blockWidth))
         val margin = NewWorkSpec.margin.roundToPx()
+        val tallest = if (holdsTop) (height - margin).coerceAtLeast(NewWorkSpec.rowHeight.roundToPx()) else Constraints.Infinity
+        val block = measurables[0].measure(Constraints(minWidth = blockWidth, maxWidth = blockWidth, maxHeight = tallest))
         val side = NewWorkSpec.art.roundToPx()
         val picture = if (measurables.size > 1) measurables[1].measure(Constraints.fixed(side, side)) else null
         val above = picture?.let { it.height + NewWorkSpec.artToKind.roundToPx() } ?: 0
@@ -332,7 +336,7 @@ private fun TaskNote(work: NewWork, onChange: (WorkChoice) -> Unit) {
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(4.dp))
-            Text(stringResource(R.string.private_task_lede), style = NewWorkSpec.note, color = colors.textSecondary, textAlign = TextAlign.Center)
+            Text(stringResource(R.string.private_task_lede), style = NewWorkSpec.note, color = colors.textSecondary, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
         }
     }
     Box(Modifier.fillMaxWidth()) {

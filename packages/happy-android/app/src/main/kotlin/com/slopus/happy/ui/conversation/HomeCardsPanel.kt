@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
 import com.slopus.happy.agent.HomeCard
+import com.slopus.happy.conversation.NewWork
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.connection.AgentPicture
@@ -122,7 +123,10 @@ class HomeCardsShown(
     /** The card being started, its button spinning; every other button waits. */
     val starting: String? = null,
     val onStart: (HomeCard) -> Unit = {},
-)
+) {
+    /** Whether the cards stand in [work]'s picture's and note's place: a shared task's, on a server with any. */
+    fun over(work: NewWork): Boolean = cards.isNotEmpty() && !work.bots && !work.choice.privacy.private
+}
 
 /**
  * New work's home cards, in the magic wand's and note's place while the
@@ -142,8 +146,6 @@ fun HomeCardsRoom(
     bottomPadding: Dp,
     modifier: Modifier = Modifier,
     collapsedModifier: Modifier = Modifier,
-    /** The New Tab's room ([NewTabRoom]) holding the collapsed greeting and stack, in [CenteredBlock]'s place. */
-    newTab: (@Composable (above: @Composable () -> Unit) -> Unit)? = null,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val reduceMotion = rememberReduceMotion()
@@ -156,17 +158,12 @@ fun HomeCardsRoom(
         if (open) {
             HomeCardsList(shown, bottomPadding, onClose = { expanded = false })
         } else {
-            val collapsed: @Composable () -> Unit = {
+            CenteredBlock(collapsedModifier) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     HomeCardsGreeting()
                     Spacer(Modifier.height(HomeCardsSpec.greetingToCards))
                     HomeCardsStack(shown.cards, onExpand = { expanded = true })
                 }
-            }
-            if (newTab != null) {
-                newTab { Box(Modifier.contentMaxWidth(LocalWindowLayout.current).padding(horizontal = 16.dp)) { collapsed() } }
-            } else {
-                CenteredBlock(collapsedModifier) { collapsed() }
             }
         }
     }

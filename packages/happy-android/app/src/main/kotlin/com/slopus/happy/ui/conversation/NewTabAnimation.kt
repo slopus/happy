@@ -9,7 +9,7 @@ import com.slopus.happy.R
 import com.slopus.happy.ui.components.AnimatedArtImage
 
 /**
- * The New Tab cards' pictures: the app's own state animations, full colour
+ * The New Tab list's pictures: the app's own state animations, full colour
  * and untinted, the same files on desktop and iOS. The magic wand rests on
  * its first frame, as it does over new work ([com.slopus.happy.ui.components.StateArt.Action]).
  */
@@ -33,10 +33,10 @@ object NewTabAnimationTags {
 }
 
 /**
- * [animation] in the card's fixed [size] box, from its rendered WebP
+ * [animation] in its row's fixed [size] box, from its rendered WebP
  * ([AnimatedArtImage]), played as a state picture plays: once each time [requested] passes the plays it
- * has finished (the card asks once as the page shows and once per tap),
- * else its still frame, and only that with animations off. The card takes
+ * has finished (the row asks once as the page shows and once per tap),
+ * else its still frame, and only that with animations off. The row takes
  * the tap; the box never changes size.
  */
 @Composable

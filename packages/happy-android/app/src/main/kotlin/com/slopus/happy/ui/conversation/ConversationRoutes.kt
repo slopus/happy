@@ -17,7 +17,9 @@ import com.slopus.happy.connection.LinkState
 import com.slopus.happy.connection.networkPath
 import com.slopus.happy.ui.files.workspaceSource
 import com.slopus.happy.ui.chat.rememberShownLinkState
+import com.slopus.happy.ui.goBack
 import com.slopus.happy.ui.page
+import com.slopus.happy.ui.passOnBack
 import com.slopus.happy.ui.plugins.openPlugin
 import com.slopus.happy.ui.connection.openBilling
 import com.slopus.happy.ui.pipelines.PipelineRunRoute
@@ -120,6 +122,8 @@ import com.slopus.happy.viewers.ViewerTarget
     val attach: Boolean = false,
     /** It opens at this message, scrolled to and flashed ([openMessage]). */
     val messageId: String? = null,
+    /** New work picked from the New Tab's list ([NewTabRoute]): the keyboard comes up as it opens. */
+    val keyboard: Boolean = false,
 )
 
 /** The connection's Chief of Staff chat, found when opened, with [prefix] waiting in its composer. */
@@ -161,6 +165,7 @@ fun NavGraphBuilder.conversationRoutes(graph: AppGraph, nav: NavHostController) 
         val route = entry.toRoute<WorkspaceChangesRoute>()
         WorkspaceChangesEntry(graph, nav, route)
     }
+    newTabRoutes(graph, nav)
     stickerRoutes(graph, nav)
     page<com.slopus.happy.ui.bots.BotSettingsRoute> { entry ->
         com.slopus.happy.ui.bots.BotSettingsEntry(graph, nav, entry.toRoute())
@@ -174,18 +179,15 @@ fun NavHostController.openConversation(connectionId: String, agentId: String, pr
 
 /**
  * A conversation a voice call opens (iOS's `CallNavigation`): in place of a
- * conversation on top, so going from one to the next never piles them up
- * behind each other; pushed over anything else (home, Settings, a profile),
- * which stays under it.
+ * conversation on top (and of the New Tab's list it was picked from), so
+ * going from one to the next never piles them up behind each other; pushed
+ * over anything else (home, Settings, a profile), which stays under it.
  */
 fun NavHostController.openConversationInPlace(connectionId: String, agentId: String) {
-    val current = currentBackStackEntry
-    if (current?.destination?.hasRoute<ConversationRoute>() == true) {
-        navigate(ConversationRoute(connectionId, agentId)) {
-            popUpTo(current.destination.id) { inclusive = true }
-        }
-    } else {
-        navigate(ConversationRoute(connectionId, agentId))
+    val chat = currentBackStackEntry?.takeIf { it.destination.hasRoute<ConversationRoute>() }
+    val replaced = if (chat != null) newTabUnder(chat) ?: chat else newTabEntry()
+    navigate(ConversationRoute(connectionId, agentId)) {
+        if (replaced != null) popUpTo(replaced.destination.id) { inclusive = true }
     }
 }
 
@@ -235,8 +237,9 @@ fun NavHostController.openChiefOfStaff(connectionId: String, prefix: String) {
 }
 
 /**
- * A new, empty chat: pushed from home; from a chat it replaces that chat
- * (animated by the NavHost's transition), so Back goes home.
+ * A new, empty chat at once, without the New Tab's list ([openNewTab]): one
+ * with a picture to add, or an agent's draft. Pushed from home; from a chat
+ * it replaces that chat (animated by the NavHost's transition), so Back goes home.
  */
 fun NavHostController.composeConversation(connectionId: String, attach: Boolean = false) {
     val current = currentBackStackEntry
@@ -664,9 +667,11 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
         if (session.catalog.value.isPrivate(taskJson)) wasPrivate[0] = true
         else if (taskJson == null && wasPrivate[0] && top?.id == entry.id) {
             wasPrivate[0] = false
-            nav.popBackStack()
+            nav.goBack()
         }
     }
+    // Its first message on its way, new work is a thread like any other: Back passes the list it was picked from.
+    LaunchedEffect(state.rows.isNotEmpty()) { if (state.rows.isNotEmpty()) nav.newTabUnder(entry)?.passOnBack() }
     // Pipelines uninstalled for the account: a run's card is only read, opening nothing.
     val spacesAvailable by session.spacesAvailable.collectAsStateWithLifecycle()
     val pipelinesOff by session.pipelinesTurnedOff.collectAsStateWithLifecycle()
@@ -806,9 +811,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             privateTask = session.catalog.value.isPrivate(taskJson),
             homeCards = if (route.agentId == null || state.newWork != null) HomeCardsShown(homeCards, startingCard, startCard) else null,
             formTray = { if (formsAgent != null) com.slopus.happy.ui.forms.FormTray(formsPending, formTray) },
-            // The New Tab's cards on new work however it is opened: compose, or an empty draft task's own row in
-            // Recent (left unsent, it stays there as "New Tab"), which is the same new work and asks the same.
-            newTab = if (route.agentId == null || draft) rememberNewTab(graph, nav, session, entry, route.connectionId) else null,
+            opensKeyboard = route.keyboard,
             forwarding = forwarding,
             replying = replying,
             shared = shared,
@@ -831,7 +834,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                 }
                 val typed: (String) -> Unit = if (features.typing) typing::typed else { _ -> }
                 ConversationScreenActions(
-                    onBack = { nav.popBackStack() },
+                    onBack = { nav.goBack() },
                     onDetails = { nav.navigate(ConversationDetailsRoute(route.connectionId, conversation.agentId)) },
                     onDraftChange = { words ->
                         conversation.setDraft(words)

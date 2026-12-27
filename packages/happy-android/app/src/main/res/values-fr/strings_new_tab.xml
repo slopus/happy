@@ -8,16 +8,11 @@
     <string name="new_tab_thread">Fil</string>
     <string name="new_tab_channel">Canal</string>
     <string name="new_tab_dm">MP</string>
-    <string name="new_tab_in">Dans :</string>
-    <string name="new_tab_to">À :</string>
-    <string name="new_tab_create_and_send">Créer et envoyer</string>
     <string name="new_tab_find_channel">Rechercher un canal ou saisir un nouveau nom…</string>
     <string name="new_tab_new_channel">Nouveau canal</string>
     <string name="new_tab_create_channel">Créer #%1$s</string>
     <string name="new_tab_find_dm">Rechercher une personne…</string>
     <string name="new_tab_new_group_dm">Nouveau MP de groupe</string>
-    <string name="new_tab_pick_channel">Choisir un canal</string>
-    <string name="new_tab_pick_person">Choisir une personne</string>
     <string name="new_tab_thread_description">Parler à un agent</string>
     <string name="new_tab_channel_description">Publier pour votre équipe</string>
     <string name="new_tab_dm_description">Écrire à une personne</string>
