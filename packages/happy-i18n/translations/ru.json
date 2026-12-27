@@ -936,6 +936,7 @@
     "onboarding.setUpServer": "Настроить сервер",
     "onboarding.signUpTitle": "Регистрация в Happy",
     "onboarding.signUpBody": "Затем отсканируйте QR-код, чтобы подключиться к компьютеру или серверу.",
+    "onboarding.signUpEmailBody": "Мы отправим на вашу почту код для входа или создания аккаунта Happy.",
     "onboarding.continueWithoutAccount": "Продолжить без аккаунта",
     "onboarding.scanHint": "Скачайте Happy Desktop с сайта happy.engineering и выберите «Привязка телефона».",
     "onboarding.scanButton": "Сканировать QR-код",

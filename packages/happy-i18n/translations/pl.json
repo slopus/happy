@@ -928,6 +928,7 @@
     "onboarding.setUpServer": "Skonfiguruj serwer",
     "onboarding.signUpTitle": "Załóż konto Happy",
     "onboarding.signUpBody": "Następnie zeskanuj kod QR, aby połączyć się z komputerem lub serwerem.",
+    "onboarding.signUpEmailBody": "Wyślemy Ci e-mailem kod, aby zalogować się lub utworzyć konto Happy.",
     "onboarding.continueWithoutAccount": "Kontynuuj bez konta",
     "onboarding.scanHint": "Pobierz Happy Desktop ze strony happy.engineering i wybierz „Połącz telefon”.",
     "onboarding.scanButton": "Skanuj kod QR",
