@@ -1967,14 +1967,16 @@
           "enum": [
             "classic",
             "qr_first",
-            "auth_first"
+            "auth_first",
+            "auth_menu",
+            "auth_required"
           ],
           "optional": true,
           "clients": [
             "ios",
             "android"
           ],
-          "note": "On the assigned entry screen on first launch or Add. Omit on subsequent QR or setup screens, other steps and direct link destinations."
+          "note": "On the assigned first launch or Add entry only. Use welcome for classic or qr_first and sign_in for auth_first, auth_menu or auth_required. Omit on subsequent QR or setup screens and on direct link destinations."
         },
         "interview_avatar": {
           "enum": [
