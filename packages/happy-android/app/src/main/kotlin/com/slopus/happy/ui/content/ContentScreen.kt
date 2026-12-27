@@ -39,7 +39,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
@@ -80,6 +82,7 @@ import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
 import com.slopus.happy.ui.todos.TodoListContent
 import com.slopus.happy.ui.todos.rememberTodoActions
+import com.slopus.happy.ui.viewers.ViewersHold
 import com.slopus.happy.ui.viewers.ViewersSlot
 import com.slopus.happy.viewers.ViewerTarget
 import kotlinx.coroutines.CancellationException
@@ -152,6 +155,7 @@ internal fun DocumentContent(page: ContentPage) = DocumentScreen(
     library = page.session.ownDocuments,
     viewing = ViewerTarget.agent(page.content.agentId),
     editable = page.content.writes,
+    alone = page.content.alone,
     heading = page.heading,
     label = page.label,
     onGone = { page.session.contents?.refused(page.content.agentId) },
@@ -165,7 +169,8 @@ internal fun TodoListTaskContent(page: ContentPage) {
     val todos by remember(session, id) { session.todoLists.states(id) }.collectAsStateWithLifecycle(TodoListState())
     val actions = rememberTodoActions(session, id, page.places.open, session.todoLists) { todo -> TaskTodoRoute(page.places.connectionId, id, todo.id, todo.heading ?: todo.text) }
     PlaceScaffold(page.title, page.places.onBack, tag = ContentTags.SCREEN, heading = { page.heading(page.label) }, actions = {
-        ViewersSlot(session, ViewerTarget.agent(id))
+        // Nobody else can open a draft or a private one: its title has the room others' faces would.
+        if (page.content.alone) ViewersHold(session.viewers, ViewerTarget.agent(id)) else ViewersSlot(session, ViewerTarget.agent(id))
         page.actions()
     }, wallpaper = true) { TodoListContent(todos, actions, readOnly = !page.content.writes, rings = page.content.writes, underBar = true, takesFocus = page.takesFocus) }
 }
@@ -225,6 +230,7 @@ private fun TitleField(content: ContentTask, naming: Boolean, onNamed: () -> Uni
     var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(content.title.orEmpty())) }
     /** They changed the words since they last left the field. */
     var typed by rememberSaveable { mutableStateOf(false) }
+    var focused by remember { mutableStateOf(false) }
     val current by rememberUpdatedState(content.title)
     val change by rememberUpdatedState(onTitle)
     val commit = {
@@ -265,13 +271,19 @@ private fun TitleField(content: ContentTask, naming: Boolean, onNamed: () -> Uni
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
         modifier = Modifier.fillMaxWidth().focusRequester(requester)
-            .onFocusChanged { state -> if (!state.isFocused) commit() }
+            .onFocusChanged { state ->
+                focused = state.isFocused
+                if (!state.isFocused) commit()
+            }
             .semantics { contentDescription = label }
             .testTag(ContentTags.TITLE),
         decorationBox = { words ->
             Box(contentAlignment = Alignment.CenterStart) {
+                // At rest it reads as a title does, from its start and cut with an ellipsis; a field cuts through a letter.
+                val rests = !focused && field.text.isNotEmpty()
                 if (field.text.isEmpty()) ContentTitle(content.copy(title = null))
-                words()
+                else if (rests) ContentTitle(content.copy(title = field.text), Modifier.clearAndSetSemantics {})
+                Box(if (rests) Modifier.alpha(0f) else Modifier) { words() }
             }
         },
     )

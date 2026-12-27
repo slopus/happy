@@ -83,6 +83,22 @@ class DocumentTextControllerTest {
         assertTrue("Each change goes out as an update", updates.isNotEmpty())
     }
 
+    /** A tap below the text puts the cursor past the last line's end; what is typed is still that line, not a line for each letter. */
+    @Test
+    fun aTapBelowTheTextTypesOnTheLastLine() {
+        view.setSelection(view.text.length)
+        assertEquals("An empty document's one line", 0, view.selectionStart)
+        type("Hello")
+        assertEquals(listOf("Hello"), texts)
+        type("\n")
+        view.setSelection(view.text.length)
+        type("you")
+        assertEquals(listOf("Hello", "you"), texts)
+        view.setSelection(0, view.text.length)
+        assertEquals(0 to 9, view.selectionStart to view.selectionEnd)
+        assertParagraphs()
+    }
+
     @Test
     fun enterSplitsTheLineAndBackspaceAtItsStartJoinsIt() {
         type("Hello world")
