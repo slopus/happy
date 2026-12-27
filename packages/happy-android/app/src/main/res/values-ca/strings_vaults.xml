@@ -153,5 +153,4 @@
     <string name="vaults_files_untitled">Caixa forta sense títol</string>
     <string name="vaults_files_read_only">Només lectura</string>
     <string name="vaults_files_no_access">Sense accés</string>
-    <string name="vaults_files_policy">Caixa forta de polítiques</string>
 </resources>

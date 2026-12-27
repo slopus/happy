@@ -193,7 +193,6 @@ fun VaultFileScreen(session: AgentSession, vaultId: String, itemId: String, vers
     val state by model.state.collectAsStateWithLifecycle()
     val actions = rememberVaultActions(session, vaultId, open)
     val entry = state.location?.item
-    actions.within = state.location?.ancestors?.lastOrNull()?.let { it.name to (state.location?.ancestors?.size == 1) }
     val title = entry?.shownName ?: session.vaults.routes.shown(name)
     val subtitle = version?.let { stringResource(R.string.vaults_version_number, it) }
     var viewing by remember { mutableStateOf(false) }

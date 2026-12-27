@@ -11,14 +11,12 @@ import com.slopus.happy.R
 import com.slopus.happy.agent.PolicyDocument
 import com.slopus.happy.connection.HappyCloud
 import com.slopus.happy.ui.surfaces.SurfaceMissing
-import com.slopus.happy.ui.vaults.VaultPage
-import com.slopus.happy.ui.vaults.VaultRoute
 import kotlinx.serialization.Serializable
 
-/** A Cloud instructions link opens the server's Instructions in its settings, or where it has none yet, its Policy vault ([instructionsPlace]). */
+/** A Cloud instructions link opens the server's Instructions in its settings ([instructionsPlace]). */
 @Serializable data class CloudInstructionsRoute(val connectionId: String)
 
-/** Uses the existing vault layout and standard missing/loading page, with their normal back behavior. */
+/** The settings' document, or the standard missing/loading page, with their normal back behavior. */
 @Composable
 internal fun CloudInstructions(graph: AppGraph, nav: NavHostController, connectionId: String) {
     val connection = graph.agentConnections.accounts.collectAsStateWithLifecycle().value.firstOrNull { it.id == connectionId }
@@ -30,11 +28,9 @@ internal fun CloudInstructions(graph: AppGraph, nav: NavHostController, connecti
         SurfaceMissing(title, loading = false, back)
         return
     }
-    val vaults by session.vaultList.collectAsStateWithLifecycle()
     val permissions by session.permissions.collectAsStateWithLifecycle()
-    when (val place = instructionsPlace(permissions, vaults)) {
+    when (val place = instructionsPlace(permissions)) {
         InstructionsPlace.Document -> PolicyDocumentPage(graph, nav, connectionId, PolicyDocument.Instructions)
-        is InstructionsPlace.Vault -> VaultPage(graph, VaultRoute(connectionId, place.vault.id, place.vault.name), back, { nav.navigate(it) }, share = false)
         is InstructionsPlace.Missing -> SurfaceMissing(title, loading = place.loading, back)
     }
 }

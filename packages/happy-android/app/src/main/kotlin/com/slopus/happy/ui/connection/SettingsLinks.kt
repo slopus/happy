@@ -22,7 +22,7 @@ sealed interface SettingsPlace {
     data object Servers : SettingsPlace
     data object Members : SettingsPlace
     data object Teams : SettingsPlace
-    /** Instructions are documents in the server's Policy vault. */
+    /** A Happy Cloud server's instructions, a document in its settings. */
     data object Instructions : SettingsPlace
     data object Compute : SettingsPlace
     data object Secrets : SettingsPlace

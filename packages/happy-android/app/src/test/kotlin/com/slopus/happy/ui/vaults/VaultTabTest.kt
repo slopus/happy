@@ -93,7 +93,7 @@ class VaultTabTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val opened = ArrayList<Any>()
     private val vaults = VaultList(
-        listOf(Vault("v1", "Design files"), Vault("v2", "Contracts", access = VaultAccess.Read), Vault("p1", "Policy", policyVault = true)), loaded = true,
+        listOf(Vault("v1", "Design files"), Vault("v2", "Contracts", access = VaultAccess.Read), Vault("p1", "Policy")), loaded = true,
     )
     private val server by lazy {
         SidebarFixtureServer(emptyList()).apply {
@@ -258,6 +258,39 @@ class VaultTabTest {
         for (gone in listOf("Leave", "Chat", "Nobody has joined")) rule.onNodeWithText(gone).assertDoesNotExist()
         shot("vault-tab-menu")
         assertEquals(emptyList<String>(), agent.calls.filter { "/v0/surfaces" in it })
+    }
+
+    /** A server may still mark one `policyVault`: no lock, no label, and its places and settings are the person's to change. */
+    @Test fun oneMarkedThePolicyVaultIsAVaultLikeAnyOther() {
+        val agent = FakeAgent(Wire.bootstrap(capabilities = mapOf("vaults" to true, "vaultsApi" to true)))
+        val session = cluster(agent)
+        val global = buildJsonObject { put("id", "g1"); put("vaultId", "p1"); put("name", "Global"); put("kind", "folder"); put("version", "01"); put("updatedAt", 1_766_000_000_000) }
+        agent.resources["/v0/vaults"] = Wire.vaults(Wire.vault("p1", "Policy", policy = true), Wire.vault("v3", "Payroll", access = "none"))
+        agent.resources["/v0/vaults/p1/items?sort=name&limit=500"] = buildJsonObject { putJsonArray("items") { add(global) } }
+        runBlocking { session.refreshVaults() }
+        rule.waitUntil(10_000) { session.vaultList.value["p1"] != null && session.permissions.value.gated && session.permissions.value.canWrite }
+        assertEquals(listOf("Payroll" to true, "Policy" to false), session.vaultList.value.vaults.map { it.name to it.showsLock })
+        var page by androidx.compose.runtime.mutableStateOf(false)
+        rule.setHappyContent {
+            if (page) VaultFolderScreen(session, "p1", null, "Policy", {}, { opened += it })
+            else FilesScreen(session.vaultList.value.vaults, {}, {}, onEdit = {}, editable = { vaultEditable(it, writes = true) })
+        }
+        rule.onNodeWithText("Policy vault").assertDoesNotExist()
+        rule.onNodeWithText("Policy").performTouchInput { longClick() }
+        rule.onNodeWithText("Edit").assertIsEnabled()
+        page = true
+        rule.waitUntil(10_000) { rule.onAllNodes(androidx.compose.ui.test.hasText("Global")).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Global").performTouchInput { longClick() }
+        rule.waitForIdle()
+        for (offered in listOf("Rename", "Move", "Delete")) rule.onNodeWithText(offered, substring = true).assertExists()
+        // The page anew, its menus closed.
+        page = false
+        rule.waitForIdle()
+        page = true
+        rule.waitUntil(10_000) { rule.onAllNodes(androidx.compose.ui.test.hasText("Global")).fetchSemanticsNodes().isNotEmpty() }
+        rule.node(VaultFolderTags.MORE).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(ApplicationProvider.getApplicationContext<Context>().getString(com.slopus.happy.R.string.vaults_settings)).assertExists()
     }
 
     /** One made while vaults had apps, its page and its menu: a file's, that nothing here opens. */

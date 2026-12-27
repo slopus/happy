@@ -93,7 +93,7 @@ internal suspend fun vaultPlace(session: AgentSession, route: VaultRoute, artifa
  * A vault's page, its root folder. One the phone doesn't hold is looked up
  * ([vaultPlace]): an old link's channel or artifact opens as itself, and one
  * that is gone, or not the person's to see, says only that it isn't
- * available. [share] false where the page is a settings page's.
+ * available.
  */
 @Composable
 fun VaultPage(
@@ -103,7 +103,6 @@ fun VaultPage(
     open: (Any) -> Unit,
     channel: (String) -> Unit = {},
     artifact: @Composable (ArtifactRoute) -> Unit = {},
-    share: Boolean = true,
 ) {
     val session = remember(route.connectionId) { graph.agentSessions.session(route.connectionId) }
     if (session == null) {
@@ -116,8 +115,8 @@ fun VaultPage(
         // Opened: its Feed entry is seen.
         LaunchedEffect(session, vault.id) { session.feedLibrary.seen(FeedSubject.vault(vault.id)) }
         val name = vault.name.ifBlank { route.name }
-        val shared = if (share) Shareable(HappyLink.Reference(HappyReferenceKind.Vault, vault.id), name) else null
-        CompositionLocalProvider(LocalPageShare provides (shared ?: LocalPageShare.current)) {
+        val shared = Shareable(HappyLink.Reference(HappyReferenceKind.Vault, vault.id), name)
+        CompositionLocalProvider(LocalPageShare provides shared) {
             VaultFolderScreen(session, vault.id, null, name, onBack, open)
         }
         return

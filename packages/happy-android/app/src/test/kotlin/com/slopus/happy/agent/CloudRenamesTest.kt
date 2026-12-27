@@ -145,7 +145,7 @@ class CloudRenamesTest {
         fun enabled(id: String) = entries.actions("vault:$id").single().enabled
         assertTrue(enabled("v1"))
         assertFalse("read only", enabled("v2"))
-        assertFalse("the Policy vault", enabled("p1"))
+        assertTrue("one marked `policyVault` is a vault like the rest", enabled("p1"))
         entries.actions("vault:v1").single().run()
         val edit = edits.open!!
         assertEquals("Files", edit.target.name)
