@@ -24,7 +24,6 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import com.slopus.happy.ui.components.StateCompositions
 import com.slopus.happy.connection.CloudAccountState
 import com.slopus.happy.ui.connection.AuthSkip
-import com.slopus.happy.ui.connection.CloudSlides
 import com.slopus.happy.ui.connection.CloudTags
 import com.slopus.happy.ui.connection.CloudWelcome
 import com.slopus.happy.ui.node
@@ -124,7 +123,7 @@ class AuthWelcomeShots {
         assumeTrue(dir != null)
         dir!!.mkdirs()
         val context = ApplicationProvider.getApplicationContext<Context>()
-        (CloudSlides + StartSlides).mapNotNull { (it.art as? StartSlide.Art.Scene)?.raw }.forEach { StateCompositions.get(context, it) }
+        StartSlides.mapNotNull { (it.art as? StartSlide.Art.Scene)?.raw }.forEach { StateCompositions.get(context, it) }
         var policy by mutableStateOf(AuthSkip.Button)
         var skipped by mutableStateOf(false)
         var adding by mutableStateOf(false)
@@ -142,6 +141,11 @@ class AuthWelcomeShots {
             rule.saveWelcome("auth.root", File(dir, "$size-$name.png"), menu)
         }
         save("c")
+        for (page in 1..3) {
+            rule.node(StartGalleryTags.dot(page)).performClick()
+            rule.mainClock.advanceTimeBy(1_700)
+            save("c-slide-${page + 1}")
+        }
         rule.node(CloudTags.SKIP_ACCOUNT).assertIsDisplayed().performClick()
         rule.node(StartTags.SCAN).assertIsDisplayed()
         save("qr")

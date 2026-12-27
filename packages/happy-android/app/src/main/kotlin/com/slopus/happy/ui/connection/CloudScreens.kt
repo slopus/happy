@@ -184,8 +184,7 @@ import com.slopus.happy.ui.onboarding.OnboardingContentSpec
 import com.slopus.happy.ui.onboarding.cappedScale
 import com.slopus.happy.ui.start.GrainGradient
 import com.slopus.happy.ui.start.StartGallery
-import com.slopus.happy.ui.start.HappySlideMark
-import com.slopus.happy.ui.start.SlideWordsRoom
+import com.slopus.happy.ui.start.StartSlides
 import com.slopus.happy.ui.start.StartSlide
 import com.slopus.happy.ui.start.StartGallerySpec
 import com.slopus.happy.ui.start.StartSpec
@@ -1578,23 +1577,16 @@ private fun CloudDeck(
             Layout(
                 contents = listOf(
                     {
-                        if (skip != null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(Modifier.size(art), contentAlignment = Alignment.Center) { HappySlideMark(art, text) }
-                            Spacer(Modifier.height(if (compact) StartGallerySpec.artGapCompact else StartGallerySpec.artGap))
-                            SlideWordsRoom(
-                                listOf(StartSlide(StartSlide.Art.Logo, R.string.onboarding_welcome_title, R.string.onboarding_welcome_body)),
-                                own = 0, textColor = text, secondaryColor = text.copy(alpha = StartSpec.SECONDARY_ALPHA),
-                            )
-                        } else StartGallery(
+                        StartGallery(
                             textColor = text,
                             secondaryColor = text.copy(alpha = StartSpec.SECONDARY_ALPHA),
                             dotColor = if (dark) StartSpec.darkDot else StartSpec.lightDot,
                             art = art,
                             compact = compact,
-                            slides = CloudSlides,
-                            onArtPress = onArtPress,
-                            advanceMillis = CloudSpec.ADVANCE_MILLIS,
-                            modifier = Modifier.testTag(CloudTags.SLIDES),
+                            slides = if (skip == null) CloudSlides else StartSlides,
+                            onArtPress = onArtPress.takeIf { skip == null },
+                            advanceMillis = if (skip == null) CloudSpec.ADVANCE_MILLIS else StartGallerySpec.ADVANCE_MILLIS,
+                            modifier = if (skip == null) Modifier.testTag(CloudTags.SLIDES) else Modifier,
                         )
                     },
                     // Measured, never placed: the first screen's group, for where its slides are.
