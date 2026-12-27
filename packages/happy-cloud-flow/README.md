@@ -41,9 +41,10 @@ credentials and local data separate, and leave existing unowned connections alon
 
 The app stores each account's refresh token securely, replaces it on rotation and renews the
 session independently of the picker. A network failure leaves that session saved for retry.
-An expired or revoked refresh grant requires signing in again. For anonymous accounts the
-private key stays on the device for that explicit sign-in. Removing the key needs its own
-confirmation because losing the only copy means losing access.
+An expired or revoked refresh grant requires signing in again. Only Desktop offers anonymous
+sign-in and keeps its private key for that explicit sign-in. Removing the key needs its own
+confirmation because losing the only copy means losing access. iOS and Android use regular
+sign-in methods only.
 
 ## Screens
 
@@ -217,7 +218,7 @@ All in [`CloudFlow/Proofs.lean`](CloudFlow/Proofs.lean), for every screen, event
 `vectors/cloud_flow.json` holds traces from `Flow.start`, each step with its event, its effects
 and the flow after it.
 
-- `scenarios`: 30 named traces, one for each way the flow went wrong before it had a model or
+- `scenarios`: 38 named traces, one for each way the flow went wrong before it had a model or
   in the first clients built on it (a late list, a previous account's answer, a first server
   made but not connected, a plain create that comes back waitlisted, a save that fails, a
   waitlist left before it answers, a ban, a session ending).
@@ -227,7 +228,7 @@ Servers, names and passes are numbers; a client maps them to its own values.
 
 ## Not in the model
 
-- Sign-in (providers, email and code, anonymous key), saved sessions, invites and the scanner.
+- Sign-in (providers, email and code, Desktop's anonymous key), saved sessions, invites and the scanner.
   They start or leave this flow but have their own screens.
 - What a screen looks like, and the text typed into the name form, which belongs to the form:
   no late answer replaces the form, so it is never lost.
