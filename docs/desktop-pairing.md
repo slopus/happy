@@ -2,10 +2,17 @@
 
 On your computer, get Happy Desktop at [happy.engineering](https://happy.engineering/) and choose **Link Mobile App** during setup. If you received an invitation by email, open its link on the phone to review it directly.
 
-The [mobile welcome experiment](product-analytics.md#mobile-welcome-experiment) has two versions on first launch and when adding an account. Both recognize the same links and codes.
+The [mobile welcome experiment](product-analytics.md#mobile-welcome-experiment) assigns a version on first launch and keeps it for Add.
 
-- **A · Classic** keeps the existing gallery, setup choices and scan action.
-- **B · QR first** keeps the gallery and shows one **Scan QR code** button. Point the camera at the code on your computer. Happy uses the code to choose the connection. For setup from scratch, choose **⋯ → Set up a server**. The existing choices, Happy CLI recovery and server settings remain available there. Back returns to the single button.
+| Version | First screen | How to reach the scanner |
+| --- | --- | --- |
+| A · Classic | Existing gallery and setup choices | Choose **Scan QR code** or follow the current setup. |
+| B · QR first | Gallery, website instructions and one **Scan QR code** button | Tap the button. |
+| C · Optional sign-in | Sign-in providers and **Continue without an account** | Sign in or press the button to reach the QR screen. |
+| D · Skip in menu | Sign-in providers and a three-dot menu | Sign in or choose **⋯ → Continue without an account** to reach the QR screen. |
+| E · Required sign-in | Sign-in providers with no skip option | Sign in to reach the QR screen. |
+
+C, D and E share the same QR screen as B. An active Happy Cloud session already satisfies sign-in. Continuing without an account creates no session. On the QR screen, **⋯ → Set up a server** opens the existing choices, including Happy CLI recovery and server settings. Back returns to the gallery. The camera opens only after a tap.
 
 ## Scanner compatibility on iOS and Android
 
@@ -24,8 +31,9 @@ The URL fragment stays out of requests to the link page. Never send full links t
 
 Use a scratch Cloud server and a test account. Run these checks on both platforms with the candidate native desktop build.
 
-1. Try each version with no accounts and then from Add. Check that the same version appears after relaunch, the camera waits for a tap and cancel returns to the same screen. In B, check that the server setup menu opens A's full setup flow. Dismissing Add should leave the current account unchanged.
-2. Try each row above through the in-app scanner. Check that a malformed or expired code and a look-alike domain cannot authorize access. Verify existing account recovery, team server and share links retain their routes.
-3. Open an email invitation with Happy running and after quitting. Check the invitation appears directly. Try an expired invitation and reject a valid one. Neither should add a server.
-4. Check both directions of Cloud pairing. Confirm the right server when several are available. Cancel on the phone, then leave the QR screen on desktop during a separate attempt. Neither action should silently install a session. Check that reusing an approved code fails.
-5. On physical devices, try each current HTTPS code through the system camera. This path also needs the site's deployed Apple and Android associations. With no app installed, check the store prompt and verify that the store URL contains no fragment or secret. Install, then rescan the current code from desktop.
+1. Try each version with no accounts and then from Add. Check that the same version appears after relaunch, the camera waits for a tap and cancel returns to the same screen. From the single-button screen, check that the server setup menu opens A's full setup flow. Dismissing Add should leave the current account unchanged.
+2. In C through E, check provider and email success, cancellation, retry and an existing session. A new sign-in should reach the QR screen without opening or creating a server. In C and D, skip and go back. In E, try an Agent or CLI link before sign-in. Check that pairing needs authentication first and still needs its normal approval afterward.
+3. Try each row above through the in-app scanner. Check that a malformed or expired code and a look-alike domain cannot authorize access. Verify existing account recovery, team server and share links retain their routes.
+4. Open an email invitation with Happy running and after quitting. Check the invitation appears directly. Try an expired invitation and reject a valid one. Neither should add a server.
+5. Check both directions of Cloud pairing. Confirm the right server when several are available. Cancel on the phone, then leave the QR screen on desktop during a separate attempt. Neither action should silently install a session. Check that reusing an approved code fails.
+6. On physical devices, try each current HTTPS code through the system camera. This path also needs the site's deployed Apple and Android associations. With no app installed, check the store prompt and verify that the store URL contains no fragment or secret. Install, then rescan the current code from desktop.

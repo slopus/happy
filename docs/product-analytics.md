@@ -1152,29 +1152,40 @@ ORDER BY platform, version, event, outcome, duration, surface
 
 ## Mobile welcome experiment
 
-Each mobile installation draws once with equal probability and saves its
-choice locally. The welcome opens offline and stays the same on relaunch
-and Add. The choice is independent of the analytics switch and install ID.
-The usual opt-out applies to all measurement.
+Each new installation gets one of five versions with equal probability (20% each).
+The app stores the choice locally, independent of the analytics switch and install
+ID. Relaunching and adding an account keep that choice. Opting out still stops
+measurement.
 
-Catalog version 16 adds `welcome_variant` to `onboarding_step_viewed` for
-the assigned `welcome` screen. `classic` shows the existing choices and
-`qr_first` shows the gallery with one scan button. Opening setup from the
-menu leaves the field out. An invitation or other link that skips the
-welcome records no exposure. Treat a missing value as unassigned.
+Catalog version 16 adds `welcome_variant` to `onboarding_step_viewed` when the
+assigned entry screen appears. The [five versions](desktop-pairing.md) use the
+following combinations.
 
-To measure use of the full setup in B, look for `control_used` with
-`screen = step_welcome` and `control = open` after the QR-first exposure.
-Opening the menu alone records `more`. Count people who choose setup in
-their original group even if they finish onboarding through that route.
+| Version | `welcome_variant` | `step` | Continue without an account |
+| --- | --- | --- | --- |
+| A | `classic` | `welcome` | Existing setup choices |
+| B | `qr_first` | `welcome` | Start at the QR screen |
+| C | `auth_first` | `sign_in` | Visible button |
+| D | `auth_menu` | `sign_in` | Three-dot menu only |
+| E | `auth_required` | `sign_in` | Unavailable |
 
-Compare the share of installs that finish first sign-in within 24 hours of
-their first measured welcome. Count each install once, including anyone
-who uses the menu. The PostHog query below gives each install a full day
-to finish. Review the split and conversion separately by platform. Use
-`add_account` in both filters for a separate look at Add. Standard Android
-builds can include internal testers. For a release comparison, restrict
-the welcome events to the builds under test.
+The QR screen after sign-in or skip carries no second assignment. The same goes
+for the full setup reached from that screen, a direct link that bypasses the
+entry screen or a saved session that bypasses the sign-in choices. Ignore
+arrivals without a variant when assigning groups. Keep each install in its first
+measured group throughout. `control_used` distinguishes the menu (`more`),
+continuing without an account (`skip` on `step_sign_in`) and opening full
+setup (`open` on `step_welcome`).
+
+Compare the share of installs that connect within 24 hours of first seeing their
+entry screen. Count a pairing, Cloud server join or successful creation, Cloud
+phone sign-in by QR, team server sign-in, or relay account recovery once per
+install. A provider login by itself leaves the phone at the QR step. The
+`cloud_sign_ins` column measures account sign-ins separately. A phone signed in by
+Cloud QR can contribute to both columns. Restrict entry events to the production
+versions in the experiment when comparing releases. Standard Android builds can
+include internal testers. Review each platform separately. Add is a separate
+population and is excluded here.
 
 ```sql
 WITH exposed AS (
@@ -1182,26 +1193,37 @@ WITH exposed AS (
            argMin(properties.welcome_variant, timestamp) AS variant,
            min(timestamp) AS shown_at
     FROM events
-    WHERE event = 'onboarding_step_viewed' AND properties.step = 'welcome'
-      AND properties.welcome_variant IN ('classic', 'qr_first')
+    WHERE event = 'onboarding_step_viewed'
+      AND ((properties.step = 'welcome' AND properties.welcome_variant IN ('classic', 'qr_first'))
+        OR (properties.step = 'sign_in' AND properties.welcome_variant IN ('auth_first', 'auth_menu', 'auth_required')))
       AND properties.surface = 'first_launch'
       AND properties.os IN ('ios', 'android') AND properties.flavor = 'standard'
     GROUP BY distinct_id, properties.os
     HAVING min(timestamp) <= now() - INTERVAL 24 HOUR
-), completions AS (
-    SELECT distinct_id, properties.os AS platform, timestamp AS signed_in_at
+), outcomes AS (
+    SELECT distinct_id, properties.os AS platform, timestamp AS happened_at,
+           event = 'sign_in_completed' AND properties.method = 'happy_cloud' AS cloud_login,
+           event IN ('mobile_pairing_completed', 'cloud_server_joined')
+             OR (event = 'cloud_server_created' AND properties.result = 'ok')
+             OR (event = 'sign_in_completed' AND (properties.method IN ('computer_code', 'team_server', 'happy_relay_restore')
+               OR (properties.method = 'happy_cloud' AND properties.sign_in_provider = 'qr_code'))) AS connected
     FROM events
-    WHERE event = 'sign_in_completed' AND properties.surface = 'first_launch'
+    WHERE event IN ('mobile_pairing_completed', 'cloud_server_joined', 'cloud_server_created', 'sign_in_completed')
       AND properties.os IN ('ios', 'android') AND properties.flavor = 'standard'
+), per_install AS (
+    SELECT e.platform AS platform, e.variant AS variant, e.distinct_id AS install,
+           countIf(o.cloud_login AND o.happened_at >= e.shown_at AND o.happened_at < e.shown_at + INTERVAL 24 HOUR) AS logins,
+           countIf(o.connected AND o.happened_at >= e.shown_at AND o.happened_at < e.shown_at + INTERVAL 24 HOUR) AS connections
+    FROM exposed AS e
+    LEFT JOIN outcomes AS o ON o.distinct_id = e.distinct_id AND o.platform = e.platform
+    GROUP BY e.platform, e.variant, e.distinct_id
 )
-SELECT e.platform, e.variant, uniqExact(e.distinct_id) AS installs,
-       uniqExactIf(e.distinct_id, c.signed_in_at >= e.shown_at
-                   AND c.signed_in_at < e.shown_at + INTERVAL 24 HOUR) AS signed_in,
-       round(100.0 * signed_in / nullIf(installs, 0), 2) AS conversion_pct
-FROM exposed AS e
-LEFT JOIN completions AS c ON c.distinct_id = e.distinct_id AND c.platform = e.platform
-GROUP BY e.platform, e.variant
-ORDER BY e.platform, e.variant
+SELECT platform, variant, count() AS installs, countIf(logins > 0) AS cloud_sign_ins,
+       countIf(connections > 0) AS connected_installs,
+       round(100.0 * connected_installs / nullIf(installs, 0), 2) AS connection_pct
+FROM per_install
+GROUP BY platform, variant
+ORDER BY platform, variant
 ```
 
 ## Mobile rating click-through rate
