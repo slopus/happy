@@ -275,14 +275,15 @@ win:
   itself with a ✕ (`ConnectRoute`). The open account stays signed in. A
   Happy account added while one is open goes to that account's server.
   With an agent connection open, it uses the configured Happy CLI server.
-- **First launch and Add** (`ui/start/ConnectScreen.kt`) share one
-  `HeroStep` on the Grain Gradient, with Install Desktop's still TV, the
-  title “Connect to Happy”, one short explanation and one filled Scan QR
-  code pill. The ⋮ holds Set up a server and Get help. The scanner uses
+- **First launch and Add** (`ConnectScreen` in `ui/start/StartScreen.kt`)
+  share the original welcome gallery with setup (`StartFrame`), with the
+  same four slides, animation and paging dots over the Grain Gradient.
+  Below them is one filled Scan QR code pill, 24 above the bottom inset.
+  The slides centre over the pill, with no room kept for setup's controls. The ⋮ holds Set up a server and Get help. The scanner uses
   the app's `LocalAddFlow` and `ScanRoute` without a preselected setup or
   a switch prompt. It shows the neutral viewfinder hint, and offers Enter
   link manually and Get help. Without a camera it asks for the link.
-  A scanned or pasted terminal opens `TerminalRoute(addAccount = true)`
+  A scanned or pasted terminal opens `TerminalRoute` with its `PairingStart`
   for explicit approval as a **new** Happy CLI account, even when a
   different account is open. Only Accept creates it. A tapped external
   link keeps the saved-account rules under “Deep links” below.

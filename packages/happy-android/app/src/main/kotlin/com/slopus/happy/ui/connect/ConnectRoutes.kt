@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 /** Tapped links use a saved account when available. A terminal scanned from Add always requests a new one. */
-@Serializable data class TerminalRoute(val publicKey: String? = null, val addAccount: Boolean = false)
+@Serializable data class TerminalRoute(val publicKey: String? = null, val start: PairingStart = PairingStart.OpenedLink)
 
 /** terminal/connect.tsx: the CLI's web link, opened in the app. */
 @Serializable data object TerminalWebRoute
@@ -38,7 +38,8 @@ import kotlinx.serialization.Serializable
 /** The signed-in connect screens. HappyApp's NavHost calls this once. */
 fun NavGraphBuilder.connectRoutes(graph: AppGraph, nav: NavHostController) {
     page<TerminalRoute> { entry ->
-        val (publicKey, addAccount) = entry.toRoute<TerminalRoute>()
+        val (publicKey, start) = entry.toRoute<TerminalRoute>()
+        val addAccount = start != PairingStart.OpenedLink
         val scope = rememberCoroutineScope()
         val open by graph.openAccount.collectAsStateWithLifecycle()
         val registry by graph.accountStore.registry.collectAsStateWithLifecycle()

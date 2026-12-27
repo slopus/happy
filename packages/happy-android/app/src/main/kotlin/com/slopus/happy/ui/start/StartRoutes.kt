@@ -23,7 +23,6 @@ import com.slopus.happy.ui.ServerRoute
 import com.slopus.happy.ui.connect.ConnectFlow
 import com.slopus.happy.ui.connect.ScanRequest
 import com.slopus.happy.ui.connect.ScannerWay
-import com.slopus.happy.ui.connect.TerminalRoute
 import com.slopus.happy.ui.onboarding.DESKTOP_URL
 import kotlinx.serialization.Serializable
 
@@ -42,9 +41,7 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
         scanning = add.isLoading,
         onScan = {
             graph.welcomeScan(Control.WelcomeScanCode) {
-                add.scan(ScanRequest(ways = listOf(ScannerWay.EnterLink, ScannerWay.Help))) { key ->
-                    nav.navigate(TerminalRoute(key, addAccount = true))
-                }
+                add.scan(ScanRequest(ways = listOf(ScannerWay.EnterLink, ScannerWay.Help))) { nav.navigate(it) }
             }
         },
         onSetUpServer = { nav.navigate(ServerSetupRoute) },

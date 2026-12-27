@@ -13,7 +13,6 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import com.slopus.happy.R
 import com.slopus.happy.ui.components.StateCompositions
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
@@ -43,7 +42,8 @@ class ConnectShots {
         val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File)
         assumeTrue(dir != null)
         dir!!.mkdirs()
-        StateCompositions.get(ApplicationProvider.getApplicationContext<Context>(), R.raw.state_tv)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        StartSlides.mapNotNull { (it.art as? StartSlide.Art.Scene)?.raw }.forEach { StateCompositions.get(context, it) }
         var adding by mutableStateOf(false)
         var setup by mutableStateOf(false)
         rule.setHappyContent(dark) {
@@ -65,6 +65,13 @@ class ConnectShots {
             File(dir, "$size-$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
         save("welcome")
+        for (slide in 1..3) {
+            rule.node(StartGalleryTags.dot(slide)).performClick()
+            rule.mainClock.advanceTimeBy(2_000)
+            save("slide-${slide + 1}")
+        }
+        rule.node(StartGalleryTags.dot(0)).performClick()
+        rule.mainClock.advanceTimeBy(1_000)
         adding = true
         save("add")
         rule.node(StartTags.MORE).performClick()

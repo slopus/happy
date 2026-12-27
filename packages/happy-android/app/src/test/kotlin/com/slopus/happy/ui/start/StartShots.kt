@@ -35,7 +35,7 @@ class StartShots {
         dir!!.mkdirs()
         // The scenes read ahead, as app start does: a held clock never waits for the IO read.
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        for (raw in (StartSlides + com.slopus.happy.ui.connection.CloudSlides).mapNotNull { (it.art as? StartSlide.Art.Scene)?.raw } + com.slopus.happy.R.raw.state_tickets + com.slopus.happy.R.raw.state_tv) {
+        for (raw in (StartSlides + com.slopus.happy.ui.connection.CloudSlides).mapNotNull { (it.art as? StartSlide.Art.Scene)?.raw } + com.slopus.happy.R.raw.state_tickets) {
             com.slopus.happy.ui.components.StateCompositions.get(context, raw)
         }
         rule.mainClock.autoAdvance = false

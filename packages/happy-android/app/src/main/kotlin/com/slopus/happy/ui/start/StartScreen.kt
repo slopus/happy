@@ -53,6 +53,7 @@ import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.LocalBarOnGlass
 import com.slopus.happy.ui.components.RoundButton
 import com.slopus.happy.ui.components.StackHeader
+import com.slopus.happy.ui.components.TopBar
 import com.slopus.happy.ui.components.RoundButtonDisplay
 import com.slopus.happy.ui.onboarding.GetHelpAlert
 import com.slopus.happy.ui.theme.HappyTheme
@@ -163,9 +164,89 @@ fun StartScreen(
     /** A Happy Cloud server keeps this phone on its waitlist: its toggle's tag says so. */
     waitlist: Boolean = false,
 ) {
+    var way by rememberSaveable { mutableStateOf(initialWay) }
+    StartFrame(
+        modifier = modifier,
+        controls = { tint ->
+            CompositionLocalProvider(LocalBarOnGlass provides true) {
+                StackHeader(title = "", onBack = onBack, fullWidth = true) {
+                    StartMore(
+                        tint = tint,
+                        modifier = Modifier.testTag(StartTags.MORE),
+                        enabled = !connecting,
+                        customServerLabel = customServerLabel,
+                        onEnterLink = onEnterLink,
+                        onRestore = onRestore,
+                        onServer = onServer,
+                    )
+                }
+            }
+        },
+        actions = { tint ->
+            StartActions(way, { way = it }, connecting, { onStart(way) }, onScan, tint, waitlist = waitlist)
+        },
+    )
+}
+
+/**
+ * First launch and Add keep the original four slides. One filled Scan QR
+ * code pill, at least 280 wide and 24 above the bottom inset, replaces
+ * the whole setup group. Only Add has Close.
+ */
+@Composable
+internal fun ConnectScreen(
+    scanning: Boolean,
+    onScan: () -> Unit,
+    onSetUpServer: () -> Unit,
+    onClose: (() -> Unit)? = null,
+) {
+    StartFrame(
+        controls = { tint ->
+            TopBar(
+                navigationIcon = {
+                    if (onClose != null) {
+                        StartControl(Ionicon.Close, stringResource(R.string.start_close), tint, {
+                            com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Close)
+                            onClose()
+                        }, Modifier.testTag(StartTags.CLOSE))
+                    }
+                },
+                title = {},
+            ) {
+                StartMore(
+                    tint = tint,
+                    modifier = Modifier.testTag(StartTags.MORE),
+                    enabled = !scanning,
+                    onSetUpServer = onSetUpServer,
+                )
+            }
+        },
+        actions = {
+            RoundButton(
+                title = stringResource(R.string.onboarding_scan_button),
+                onClick = onScan,
+                loading = scanning,
+                wraps = true,
+                modifier = Modifier
+                    .padding(horizontal = StartGallerySpec.sidePadding)
+                    .padding(bottom = StartSpec.cloudBottomPadding)
+                    .widthIn(min = StartSpec.connectMinWidth)
+                    .width(IntrinsicSize.Max)
+                    .testTag(StartTags.SCAN),
+            )
+        },
+    )
+}
+
+/** The gallery centres in the space left by each screen's actual actions. */
+@Composable
+private fun StartFrame(
+    modifier: Modifier = Modifier,
+    controls: @Composable (Color) -> Unit,
+    actions: @Composable (Color) -> Unit,
+) {
     val dark = HappyTheme.colors.dark
     val tint = if (dark) StartSpec.darkText else StartSpec.lightText
-    var way by rememberSaveable { mutableStateOf(initialWay) }
     Box(modifier = modifier.fillMaxSize()) {
         GrainGradient(
             palette = if (dark) StartSpec.darkPalette else StartSpec.lightPalette,
@@ -202,21 +283,9 @@ fun StartScreen(
                 )
                 Spacer(Modifier.weight(1f))
                 Spacer(Modifier.height(StartGallerySpec.margin))
-                StartActions(way, { way = it }, connecting, { onStart(way) }, onScan, tint, waitlist = waitlist)
+                actions(tint)
             }
-            CompositionLocalProvider(LocalBarOnGlass provides true) {
-                StackHeader(title = "", onBack = onBack, fullWidth = true) {
-                    StartMore(
-                        tint = tint,
-                        modifier = Modifier.testTag(StartTags.MORE),
-                        enabled = !connecting,
-                        customServerLabel = customServerLabel,
-                        onEnterLink = onEnterLink,
-                        onRestore = onRestore,
-                        onServer = onServer,
-                    )
-                }
-            }
+            controls(tint)
         }
     }
 }

@@ -13,12 +13,15 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.navigation.NavHostController
+import androidx.navigation.toRoute
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.AppGraph
 import com.slopus.happy.auth.AuthState
 import com.slopus.happy.auth.TERMINAL_URL_PREFIX
 import com.slopus.happy.connection.PairingLink
+import com.slopus.happy.connection.PairingStart
 import com.slopus.happy.connection.pairingCode
 import com.slopus.happy.crypto.Base64Variant
 import com.slopus.happy.crypto.Sodium
@@ -95,8 +98,10 @@ class ScannerPathsTest {
         server.close()
     }
 
+    private lateinit var nav: NavHostController
+
     private fun launch() {
-        rule.setContent { CompositionLocalProvider(LocalQrScanner provides camera) { HappyApp(graph) } }
+        rule.setContent { CompositionLocalProvider(LocalQrScanner provides camera) { HappyApp(graph, onNavigationReady = { nav = it }) } }
     }
 
     private fun open() {
@@ -223,10 +228,10 @@ class ScannerPathsTest {
         rule.onNodeWithTag(StartTags.SCAN).performClick()
         assertEquals(listOf(ScannerWay.EnterLink, ScannerWay.Restore, ScannerWay.Server, ScannerWay.Help), camera.lastRequest?.ways)
         rule.onNodeWithContentDescription("Back").performClick()
-        await("Connect to Happy")
+        rule.waitUntilAtLeastOneExists(hasTestTag(StartTags.SCAN), 5_000)
         rule.onNodeWithTag(StartTags.TOGGLE).assertDoesNotExist()
         welcomeScan(ScanResult.Cancelled)
-        rule.onNodeWithText("Connect to Happy").assertExists()
+        rule.onNodeWithTag(StartTags.SCAN).assertExists()
     }
 
     @Test fun aScannedTerminalWaitsForConsentAndRejectIsFinal() {
@@ -236,14 +241,24 @@ class ScannerPathsTest {
         server.addTerminalRequest(terminal.publicKey, supportsV2 = false)
         welcomeScan(ScanResult.Scanned(url))
         await("New Happy CLI account")
+        assertEquals(PairingStart.Scan, nav.currentBackStackEntry!!.toRoute<TerminalRoute>().start)
         rule.onNodeWithTag(TerminalScreenTags.REJECT).performClick()
-        await("Connect to Happy")
+        rule.waitUntilAtLeastOneExists(hasTestTag(StartTags.SCAN), 5_000)
+        assertTrue(nothingOfTheRelay)
+        welcomeScan(ScanResult.Chose(ScannerWay.EnterLink))
+        rule.onNodeWithTag(PromptTags.INPUT).performTextInput(url)
+        rule.onNodeWithTag(PromptTags.CONFIRM).performClick()
+        await("New Happy CLI account")
+        assertEquals(PairingStart.PasteLink, nav.currentBackStackEntry!!.toRoute<TerminalRoute>().start)
+        rule.onNodeWithTag(TerminalScreenTags.REJECT).performClick()
+        rule.waitUntilAtLeastOneExists(hasTestTag(StartTags.SCAN), 5_000)
         assertTrue(nothingOfTheRelay)
         // The no-camera fallback has the very same approval policy.
         welcomeScan(ScanResult.Failed(ScanFailure.NoCamera))
         rule.onNodeWithTag(PromptTags.INPUT).performTextInput(url)
         rule.onNodeWithTag(PromptTags.CONFIRM).performClick()
         await("New Happy CLI account")
+        assertEquals(PairingStart.PasteLink, nav.currentBackStackEntry!!.toRoute<TerminalRoute>().start)
         assertTrue(nothingOfTheRelay)
         rule.onNodeWithTag(TerminalScreenTags.ACCEPT).performClick()
         rule.waitUntilAtLeastOneExists(hasTestTag(HomeTags.LINK), 15_000)
@@ -260,7 +275,7 @@ class ScannerPathsTest {
         rule.waitUntilAtLeastOneExists(hasTestTag(AccountMenuTags.BUTTON), 10_000)
         rule.onNodeWithTag(AccountMenuTags.BUTTON).performClick()
         rule.onNodeWithTag(AccountMenuTags.ADD).performClick()
-        await("Connect to Happy")
+        rule.waitUntilAtLeastOneExists(hasTestTag(StartTags.SCAN), 5_000)
         rule.onNodeWithTag(StartTags.CLOSE).assertExists()
         val terminal = Sodium.boxKeypair()
         server.addTerminalRequest(terminal.publicKey, supportsV2 = false)
@@ -283,8 +298,9 @@ class ScannerPathsTest {
         offer(TERMINAL_URL_PREFIX + encodeBase64(terminal.publicKey, Base64Variant.Url))
         launch()
         await("New Happy CLI account")
+        assertEquals(PairingStart.OpenedLink, nav.currentBackStackEntry!!.toRoute<TerminalRoute>().start)
         rule.onNodeWithTag(TerminalScreenTags.REJECT).performClick()
-        await("Connect to Happy")
+        rule.waitUntilAtLeastOneExists(hasTestTag(StartTags.SCAN), 5_000)
         assertTrue(nothingOfTheRelay)
         assertNull(DeepLinks.pending.value)
     }

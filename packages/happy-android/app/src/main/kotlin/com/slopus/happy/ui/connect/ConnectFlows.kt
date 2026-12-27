@@ -96,7 +96,7 @@ class ConnectFlow internal constructor(
      * scanner shows, this flow's own unless a screen asks otherwise (Happy
      * Cloud's Scan an invite, through the app's one Add flow).
      */
-    fun scan(request: ScanRequest = this.request, confirmNewTerminal: ((String) -> Unit)? = null) {
+    fun scan(request: ScanRequest = this.request, confirmNewTerminal: ((TerminalRoute) -> Unit)? = null) {
         if (scanning) return
         scanning = true
         fun paste() { linkPrompt = { connectWithUrl(it, confirmNewTerminal) } }
@@ -123,7 +123,7 @@ class ConnectFlow internal constructor(
      * authentication URL", since nothing was scanned, and a team server's
      * is refused, since one is taken only from the camera.
      */
-    fun connectWithUrl(url: String, confirmNewTerminal: ((String) -> Unit)? = null) {
+    fun connectWithUrl(url: String, confirmNewTerminal: ((TerminalRoute) -> Unit)? = null) {
         scope.launch { open(ScanRoute.of(url, kind, pasted = true), PairingStart.PasteLink, confirmNewTerminal) }
     }
 
@@ -135,7 +135,7 @@ class ConnectFlow internal constructor(
      * anywhere else does, and anything else is an alert
      * naming where it belongs.
      */
-    internal suspend fun open(route: ScanRoute, start: PairingStart, confirmNewTerminal: ((String) -> Unit)? = null) {
+    internal suspend fun open(route: ScanRoute, start: PairingStart, confirmNewTerminal: ((TerminalRoute) -> Unit)? = null) {
         if (scanSwitch?.allow(route.destination()) == false) {
             OnboardingSteps.pairClosed()
             return
@@ -146,7 +146,7 @@ class ConnectFlow internal constructor(
                 // terminal link, but Add must never grant access to the account already open.
                 kind == ConnectKind.Add && confirmNewTerminal != null -> {
                     if (terminalPublicKey(route.url) == null) alert = errorAlert(messages.invalidUrl)
-                    else confirmNewTerminal(route.url.removePrefix(TERMINAL_URL_PREFIX))
+                    else confirmNewTerminal(TerminalRoute(route.url.removePrefix(TERMINAL_URL_PREFIX), start))
                 }
                 kind == ConnectKind.Account || confirmTerminal?.invoke() != false -> process(route.url)
             }
@@ -395,15 +395,12 @@ private fun rememberConnectFlow(
 }
 
 /**
- * Add: the first screen's Connect and the account menu's Add
- * ([ConnectKind.Add]). A terminal code creates a Happy account and
- * approves the terminal with it in one step; the account is kept only if
- * the approval went through, and it opens. A pairing code pairs an agent.
- * Without a scanner, or from the first screen's menu, it asks for the link
- * instead ([ConnectFlow.enterLink]). A failure is an alert. The
- * scanner's ⋮ has the other ways in (iOS's `AccountAdding.otherWays`): the
- * link, [onRestore], [onServer], whose custom host [serverLabel] names, and
- * Get help, which the scanner shows itself.
+ * One Add flow for first launch, the account menu and server setup.
+ * [ConnectFlow.scan] on the neutral entrance opens [TerminalRoute] for a
+ * new account's approval, including when the person pastes instead. The
+ * setup scanner keeps its own recovery menu ([onRestore], [onServer]) and
+ * approves a terminal as before. Both ask for the link without a camera.
+ * Pairing an agent uses the original scan or paste source in either case.
  */
 @Composable
 fun rememberAddFlow(graph: AppGraph, onRestore: () -> Unit, onServer: () -> Unit, serverLabel: String?): ConnectFlow = rememberAddConnect(

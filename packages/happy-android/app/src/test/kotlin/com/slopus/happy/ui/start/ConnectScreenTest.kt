@@ -5,14 +5,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -42,19 +42,19 @@ class ConnectScreenTest {
     @Test fun firstLaunchHasOnlyScanAndMore() {
         val taps = mutableListOf<String>()
         rule.setHappyContent { ConnectScreen(false, { taps += "scan" }, { taps += "setup" }) }
-        rule.onNodeWithText("Connect to Happy").assertIsDisplayed()
-        rule.onNodeWithText("Scan the QR code on your computer or open an invitation link on this phone.").assertIsDisplayed()
-        rule.node(HeroStepTags.ART).assertHasNoClickAction()
-        rule.node(StartGalleryTags.GALLERY).assertDoesNotExist()
+        rule.node(StartGalleryTags.GALLERY).assertIsDisplayed()
+        rule.node(StartTags.CONNECT).assertDoesNotExist()
         rule.node(StartTags.TOGGLE).assertDoesNotExist()
         rule.node(StartTags.OR).assertDoesNotExist()
         rule.node(StartTags.CLOSE).assertDoesNotExist()
-        rule.onAllNodes(hasClickAction()).assertCountEquals(2)
         rule.assertActionsLabelled()
         val scan = rule.node(StartTags.SCAN).bounds
         assertDp("pill width", 280, scan.width)
         assertDp("pill height", 50, scan.height)
         assertDp("centred", (PHONE_WIDTH / 2f).dp, (scan.left + scan.right) / 2)
+        assertDp("24 above the bottom", rule.node(StartTags.CONTENT).bounds.bottom - 24.dp, scan.bottom)
+        val gallery = rule.node(StartGalleryTags.GALLERY).bounds
+        assertDp("gallery centred above Scan", gallery.top - 52.dp, scan.top - gallery.bottom)
         rule.onNodeWithText("Scan QR code").performClick()
         rule.node(StartTags.MORE).performClick()
         rule.onNodeWithText("Get help").assertIsDisplayed()
@@ -63,22 +63,40 @@ class ConnectScreenTest {
         assertEquals(listOf("scan", "setup"), taps)
     }
 
-    @Test fun addKeepsCloseAndSharesTheHeroAnchorsWithInstallDesktop() {
-        var install by mutableStateOf(false)
+    @Test fun swipingAllFourSlidesKeepsTheSingleScanAction() {
+        var scans = 0
+        rule.setHappyContent(dark = true) { ConnectScreen(false, { scans++ }, {}) }
+        val scan = rule.node(StartTags.SCAN).bounds
+        val dots = rule.node(StartGalleryTags.DOTS).bounds
+        for (page in 0..3) {
+            if (page > 0) rule.node(StartGalleryTags.PAGER).performTouchInput { swipeLeft() }
+            rule.node(StartGalleryTags.dot(page)).assertIsSelected()
+            rule.node(StartGalleryTags.art(page)).assertIsDisplayed()
+            rule.node(StartGalleryTags.title(page)).assertIsDisplayed()
+            rule.node(StartGalleryTags.body(page)).assertIsDisplayed()
+            assertEquals(dots, rule.node(StartGalleryTags.DOTS).bounds)
+            assertEquals(scan, rule.node(StartTags.SCAN).bounds)
+            rule.node(StartTags.TOGGLE).assertDoesNotExist()
+            rule.node(StartTags.CONNECT).assertDoesNotExist()
+            rule.onNodeWithText("Scan QR code").performClick()
+        }
+        assertEquals(4, scans)
+    }
+
+    @Test fun addKeepsCloseAndTheSameGalleryAsFirstLaunch() {
+        var adding by mutableStateOf(true)
         rule.setHappyContent(dark = true) {
-            if (install) InstallDesktopScreen(false, null, {}, {}, {}, {}, {}, {})
-            else ConnectScreen(false, {}, {}, onClose = { install = true })
+            ConnectScreen(false, {}, {}, onClose = if (adding) ({ adding = false }) else null)
         }
         assertBox("close", rule.node(StartTags.CLOSE).bounds, 4.dp, 8.dp, 48.dp, 48.dp)
         val more = rule.node(StartTags.MORE).bounds
-        val art = rule.node(HeroStepTags.ART).bounds
-        val title = rule.node(HeroStepTags.TITLE).bounds
+        val gallery = rule.node(StartGalleryTags.GALLERY).bounds
         val scan = rule.node(StartTags.SCAN).bounds
         rule.node(StartTags.CLOSE).performClick()
-        assertEquals(more, rule.node(InstallDesktopTags.MORE).bounds)
-        assertEquals(art, rule.node(InstallDesktopTags.ART).bounds)
-        assertDp("title", title.top, rule.node(InstallDesktopTags.TITLE).bounds.top)
-        assertEquals(scan, rule.node(InstallDesktopTags.SCAN).bounds)
+        rule.node(StartTags.CLOSE).assertDoesNotExist()
+        assertEquals(more, rule.node(StartTags.MORE).bounds)
+        assertEquals(gallery, rule.node(StartGalleryTags.GALLERY).bounds)
+        assertEquals(scan, rule.node(StartTags.SCAN).bounds)
     }
 
     @Test @Config(qualifiers = "w360dp-h640dp-xhdpi")
