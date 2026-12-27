@@ -110,6 +110,11 @@ final class StartViewController: UIViewController {
             start.title = title(for: way)
         } else {
             hint.string = L.onboarding_scanHint
+            hint.decoration = { text in
+                let domain = (text.string as NSString).range(of: L.onboarding_installBodyLink)
+                guard domain.location != NSNotFound, let font = text.attribute(.font, at: domain.location, effectiveRange: nil) as? UIFont else { return }
+                text.addAttribute(.font, value: LegacyFonts.font(.semiBold, size: font.pointSize), range: domain)
+            }
             hint.accessibilityIdentifier = "connect-hint"
             scroll.addSubview(hint)
         }
