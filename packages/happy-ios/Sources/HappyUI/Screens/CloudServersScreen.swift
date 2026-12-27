@@ -292,6 +292,10 @@ enum CloudScreens {
         // for a sign-out): it can't be asked. Happy Cloud's sign-in lists
         // it, to keep it again or open it once let in.
         if context.account.agentConnections.signedOut(id) {
+            if let owner = context.account.agentConnections.membership(for: id)?.accountID {
+                account = context.account.cloudDirectory?.entries.first { $0.id == owner }?.session
+                return AccountAdding.connectToCloud(context: context, from: host, selected: true)
+            }
             return AccountAdding.connectToCloud(context: context, from: host)
         }
         guard let screen = driver(for: context).beginKept(id) else { return }

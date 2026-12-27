@@ -287,8 +287,8 @@ public actor CloudAccount {
     }
     #endif
 
-    /// Forgets the account grant earlier builds kept in the Keychain: the
-    /// account has no refresh token now.
+    /// Retire the legacy singleton grant. Saved directory accounts use a
+    /// separate service scoped to the current deployment.
     public static func forgetKeptGrant(backend: any KeychainBackend) {
         backend.delete(KeychainItemQuery(service: "happy-ios:cloud-account", account: Data("account".utf8), generic: Data("account".utf8)))
     }
@@ -459,8 +459,7 @@ public actor CloudAccount {
         return response
     }
 
-    /// Whether the session ended: refused at refresh, or refused again
-    /// right after one.
+    /// Explicit sign-out and an invalid grant end this session.
     private var ended = false
     private var refreshing: Task<Void, any Error>?
 

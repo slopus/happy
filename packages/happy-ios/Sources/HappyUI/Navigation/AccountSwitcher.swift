@@ -278,6 +278,11 @@ final class AccountSwitcher: NSObject {
         }.withRenderingMode(.alwaysOriginal)
     }
 
+    private func ownerLabel(for id: String) -> String? {
+        guard let owner = context.account.agentConnections.membership(for: id)?.accountID else { return nil }
+        return context.account.cloudDirectory?.entries.first { $0.id == owner }?.label
+    }
+
     /// Not private, so a test can read what the menu would show without
     /// opening it; the menu itself asks for these on every tap.
     func menuElements() -> [UIMenuElement] {
@@ -291,9 +296,8 @@ final class AccountSwitcher: NSObject {
             let action = UIAction(title: Self.menuTitle(fullName), image: images[account.id] ?? Self.fallback(account), state: account.id == current ? .on : .off) { [weak self] _ in
                 self?.choose(account, current: current)
             }
-            if let owner = context.account.agentConnections.membership(for: account.id)?.accountID,
-               let entry = context.account.cloudDirectory?.entries.first(where: { $0.id == owner }) {
-                action.subtitle = entry.label
+            if let owner = ownerLabel(for: account.id) {
+                action.subtitle = owner
             } else if shared.contains(account.id), let member = members[account.id] { action.subtitle = member }
             // The rows look alike, so VoiceOver says which kind each is.
             action.accessibilityLabel = [Strings.AccountKind.spoken(fullName, account.kindName), action.subtitle].compactMap { $0 }.joined(separator: ", ")
@@ -320,8 +324,9 @@ final class AccountSwitcher: NSObject {
             }
             // Its own sign-in ended: signing in again comes before its waitlist.
             let subtitle = context.account.agentConnections.signedOut(connection.id) ? Strings.ServerSignIn.needsSignIn : Strings.AccountSwitcher.waitlist
-            action.subtitle = subtitle
-            action.accessibilityLabel = "\(handle), \(subtitle)"
+            let detail = [ownerLabel(for: connection.id), subtitle].compactMap { $0 }.joined(separator: " · ")
+            action.subtitle = detail
+            action.accessibilityLabel = "\(handle), \(detail)"
             action.accessibilityIdentifier = "account-waitlist-\(connection.id)"
             return action
         } : []

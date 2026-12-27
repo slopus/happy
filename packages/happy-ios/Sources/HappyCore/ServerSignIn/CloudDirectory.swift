@@ -9,7 +9,6 @@ public final class CloudDirectory {
         public var id: String { version.id }
         public let me: CloudMe
         public internal(set) var session: CloudAccount?
-
     }
 
     public private(set) var entries: [Entry] = []
