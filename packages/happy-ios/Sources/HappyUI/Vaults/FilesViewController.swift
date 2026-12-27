@@ -144,9 +144,10 @@ final class FilesViewController: UIViewController {
     }
 
     /// A held vault's Rename, greyed where the person may not write to it
-    /// and for the Policy vault, which keeps its name.
+    /// and for the Policy vault, which keeps its name. None on a cluster,
+    /// whose vaults are never renamed here.
     func menu(_ id: String) -> UIMenu? {
-        guard let vault = vaults[id] else { return nil }
+        guard !session.isCloud, let vault = vaults[id] else { return nil }
         let access = vault.access != nil ? vault.vaultAccess : session.vaultAccess(vault.id)
         return UIMenu(children: [UIAction(title: Strings.Vaults.rename, image: Glyphs.image("create-outline", size: 20), identifier: .init("vault-rename"),
                                           attributes: access.canEditSettings(session.gate) ? [] : .disabled) { [weak self] _ in
@@ -159,6 +160,9 @@ final class FilesViewController: UIViewController {
 
     /// Held while a new name is asked and sent.
     private var renaming: VaultActions?
+
+    /// Whether the row `id` is shown.
+    func lists(_ id: String) -> Bool { vaults[id] != nil }
 
     /// Opens the row `id`, as a tap on it does (and the harness).
     func open(_ id: String) {
