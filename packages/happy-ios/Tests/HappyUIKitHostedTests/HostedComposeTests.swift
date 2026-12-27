@@ -524,19 +524,25 @@ final class HostedComposeTests: XCTestCase {
         XCTAssertEqual(panel.artScene, .robot)
         XCTAssertEqual([panel.frame, panel.art.frame, panel.kind.frame], task, "Task to Bot moves nothing")
 
-        // Short of room (the keyboard up, the composer grown) the picture keeps its size, and the
-        // block stands on the composer, running up under the bar, alike for both.
-        func short() { panel.place(panel.layout(width: root.bounds.width, top: 100, bottom: 100 + 220)) }
-        short()
-        let bot = [panel.frame, panel.art.frame, panel.kind.frame]
-        XCTAssertEqual(panel.art.frame.width, NewWorkLayout.Metrics.art)
-        XCTAssertFalse(panel.art.isHidden, "the picture never goes")
-        XCTAssertEqual(panel.frame.maxY, 100 + 220 - NewWorkLayout.Metrics.margin, "on the composer")
-        XCTAssertLessThan(panel.frame.minY, 100, "under the bar")
-        panel.kind.selectedSegmentIndex = 0
-        panel.kind.sendActions(for: .valueChanged)
-        short()
-        XCTAssertEqual([panel.frame, panel.art.frame, panel.kind.frame], bot, "short of room, Bot to Task moves nothing")
+        // Short of room (the keyboard up, the composer grown) the picture shrinks, then goes, the
+        // rest whole between the bar and the composer, alike for both.
+        for (room, shows) in [(CGFloat(280), true), (220, false)] {
+            func short() { panel.place(panel.layout(width: root.bounds.width, top: 100, bottom: 100 + room)) }
+            func places() -> [CGRect] { [panel.frame, panel.kind.frame] + (panel.art.alpha > 0 && !panel.art.isHidden ? [panel.art.frame] : []) }
+            panel.kind.selectedSegmentIndex = 1
+            panel.kind.sendActions(for: .valueChanged)
+            short()
+            let bot = places()
+            XCTAssertEqual(bot.count == 3, shows, "\(room): the picture")
+            if shows { XCTAssertLessThan(panel.art.frame.width, NewWorkLayout.Metrics.art) }
+            XCTAssertGreaterThanOrEqual(panel.frame.minY, 100, "\(room): clear of the bar")
+            XCTAssertLessThanOrEqual(panel.frame.maxY, 100 + room, "\(room): clear of the composer")
+            XCTAssertLessThanOrEqual(panel.note.frame.maxY, panel.bounds.height + 0.5, "\(room): the words whole")
+            panel.kind.selectedSegmentIndex = 0
+            panel.kind.sendActions(for: .valueChanged)
+            short()
+            XCTAssertEqual(places(), bot, "\(room): Bot to Task moves nothing")
+        }
         panel.kind.selectedSegmentIndex = 1
         panel.kind.sendActions(for: .valueChanged)
         lay()

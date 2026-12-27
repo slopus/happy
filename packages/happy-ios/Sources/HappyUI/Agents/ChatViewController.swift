@@ -1364,8 +1364,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     /// The panel centred between the bar's foot and the card's top, so it
     /// moves with the card, in the same animation, as the keyboard comes
-    /// and goes. Short of room it stands on the card and runs up under the
-    /// bar; it is never hidden for it.
+    /// and goes. Short of room it gives way between the two, its picture
+    /// first (`NewWorkLayout`): never over the bar's controls or the card.
     private func layoutNewWorkPanel(above card: CGRect) {
         guard let newWorkPanel, !newWorkPanelGone else { return }
         let layout = newWorkPanel.layout(width: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets), top: view.safeAreaInsets.top, bottom: card.minY)
@@ -1482,6 +1482,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         if let known = client.knownToServePrivateTasks {
             guard known else { return }
             offersPrivate = true
+            newWorkPanel?.offersPrivate = true
             privateItem.isPrivate = newTask?.choice.isPrivate == true
             showHeader(animated: false)
             return
@@ -1489,6 +1490,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         Task { @MainActor [weak self] in
             guard await client.servesPrivateTasks(), let self, !newWorkPanelGone else { return }
             offersPrivate = true
+            newWorkPanel?.offersPrivate = true
             privateItem.isPrivate = newTask?.choice.isPrivate == true
             showHeader(animated: true)
         }
