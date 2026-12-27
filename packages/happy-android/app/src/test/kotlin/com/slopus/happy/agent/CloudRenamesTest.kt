@@ -44,7 +44,10 @@ class CloudRenamesTest {
             memberships = listOf(Wire.membership("t1", "1")),
             capabilities = mapOf("vaultsApi" to true),
         ),
-    ).apply { resources["/v0/vaults"] = Wire.vaults(Wire.vault("v1", "Files")) }
+    ).apply {
+        resources["/v0/vaults"] = Wire.vaults(Wire.vault("v1", "Files"))
+        resources["/v0/permissions"] = AgentClient.json.parseToJsonElement("""{"granted":["content.write"],"permissions":[{"id":"content.write"}]}""") as JsonObject
+    }
     private val sent = CopyOnWriteArrayList<String>()
     private val transport = object : Transport by agent {
         override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
@@ -85,7 +88,7 @@ class CloudRenamesTest {
         val edits = EntityAvatarEdits(scope)
         assertEquals(null, com.slopus.happy.ui.vaults.vaultEdit(session, edits))
         val entries = EntryEdits(session, edits, SpaceEdits(com.slopus.happy.spaces.SpacesClient(session.client), scope, edits) {}, "Edit").apply { pictures = true; renames = true; everywhere = true }
-        assertTrue(session.permissions.value.canWrite)
+        eventually({ session.permissions.value.canWrite }) { it }
         assertEquals(emptyList<Any>(), entries.actions("vault:v1"))
         assertTrue(runCatching { session.renameVault("v1", "Handbook") }.isFailure)
         assertTrue(sent.isEmpty())
