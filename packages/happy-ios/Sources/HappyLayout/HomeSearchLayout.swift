@@ -78,22 +78,26 @@ public struct HomeSearchLayout: Equatable, Sendable {
     ///   - headerTop: the top of the header's buttons.
     ///   - chromeTop: the header's foot.
     ///   - placeholder: "Search", measured.
-    public init(column: CGRect, headerTop: CGFloat, chromeTop: CGFloat, scrolled: CGFloat, progress: CGFloat, placeholder size: CGSize, rightToLeft: Bool = false) {
+    ///   - restsInList: the pill is in the list while closed. Where search
+    ///     is a button of the bar's instead (`HomeRail.isCompact`) there is
+    ///     none: the list starts at the header's foot, and the open row
+    ///     fades in where it stands with nothing going up.
+    public init(column: CGRect, headerTop: CGFloat, chromeTop: CGFloat, scrolled: CGFloat, progress: CGFloat, placeholder size: CGSize, restsInList: Bool = true, rightToLeft: Bool = false) {
         typealias M = Metrics
         let progress = min(1, max(0, progress))
         func between(_ closed: CGFloat, _ open: CGFloat) -> CGFloat { closed + (open - closed) * progress }
 
         let rest = chromeTop + M.top
-        listTop = rest + M.height + M.gap
+        listTop = restsInList ? rest + M.height + M.gap : chromeTop
         resultsTop = max(chromeTop, headerTop + M.height + M.closeSpacing)
         // Out of sight just under the bar's foot, and no higher.
-        let closedY = max(rest - scrolled, chromeTop - M.height)
+        let closedY = restsInList ? max(rest - scrolled, chromeTop - M.height) : headerTop
         let y = between(closedY, headerTop)
         lift = (headerTop - closedY) * progress
         homeAlpha = 1 - progress
         head = listTop - scrolled + lift
         self.chromeTop = chromeTop
-        alpha = between(min(1, max(0, (closedY + M.height - chromeTop) / M.height)), 1)
+        alpha = between(restsInList ? min(1, max(0, (closedY + M.height - chromeTop) / M.height)) : 0, 1)
 
         let left = column.minX + M.side
         let width = max(0, column.width - 2 * M.side)

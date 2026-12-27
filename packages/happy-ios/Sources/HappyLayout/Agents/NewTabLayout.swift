@@ -4,9 +4,9 @@ import CoreGraphics
 #endif
 
 /// The New Tab page and the channel and DM pickers it opens: plain
-/// full-width rows from the top, each a picture, a name (over one line of
-/// what it does, on the page), a chevron, and a hairline from where the
-/// words start. On a wide window the rows are held to a column in its
+/// full-width rows from the top, each a picture and a name: over one line
+/// of what it does, on the page; with a chevron and a hairline from where
+/// the words start, in the pickers (drawn below). On a wide window the rows are held to a column in its
 /// middle; the page itself scrolls across the whole width.
 ///
 ///     bar ─────────────────────────
@@ -73,12 +73,14 @@ public struct NewTabLayout: Equatable, Sendable {
     /// A row's picture, a `glyph` in its middle, its name over one line of
     /// what it does (alone without one), the chevron at its end, and the
     /// separator at its foot, one `pixel` high from where the words start.
-    public static func row(size: CGSize, name: CGFloat, detail: CGFloat? = nil, pixel: CGFloat) -> (icon: CGRect, glyph: CGRect, name: CGRect, detail: CGRect, accessory: CGRect, separator: CGRect) {
+    /// Without an accessory (the page's rows) the words run to the row's side.
+    public static func row(size: CGSize, name: CGFloat, detail: CGFloat? = nil, hasAccessory: Bool = true, pixel: CGFloat) -> (icon: CGRect, glyph: CGRect, name: CGRect, detail: CGRect, accessory: CGRect, separator: CGRect) {
         typealias M = Metrics
         let icon = CGRect(x: M.side, y: ((size.height - M.icon) / 2).rounded(.down), width: M.icon, height: M.icon)
         let glyph = CGRect(x: icon.minX + (M.icon - M.glyph) / 2, y: icon.minY + (M.icon - M.glyph) / 2, width: M.glyph, height: M.glyph)
         let accessory = CGRect(x: size.width - M.side - M.accessory, y: ((size.height - M.accessory) / 2).rounded(.down), width: M.accessory, height: M.accessory)
-        let width = max(0, accessory.minX - M.textToAccessory - M.textX)
+        let end = hasAccessory ? accessory.minX - M.textToAccessory : size.width - M.side
+        let width = max(0, end - M.textX)
         let nameHeight = ceil(name), detailHeight = ceil(detail ?? 0)
         let block = nameHeight + (detail == nil ? 0 : M.nameToDetail + detailHeight)
         let nameFrame = CGRect(x: M.textX, y: ((size.height - block) / 2).rounded(.down), width: width, height: nameHeight)

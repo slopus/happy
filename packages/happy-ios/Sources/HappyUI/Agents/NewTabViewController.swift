@@ -33,7 +33,9 @@ final class NewTabViewController: UIViewController, ComposeStep {
         // As it is known now, so the first frame is the page as it stays.
         messaging = session.engine.messaging.latest
         super.init(nibName: nil, bundle: nil)
+        // Named for Back's menu and VoiceOver; the bar shows no title (Steve).
         title = Strings.newWork
+        navigationItem.titleView = UIView()
         navigationItem.largeTitleDisplayMode = .never
     }
 
@@ -57,7 +59,6 @@ final class NewTabViewController: UIViewController, ComposeStep {
             }, for: .touchUpInside)
             scroll.addSubview(row)
         }
-        rows.last?.showsSeparator = false
         homeWatch = session.watchHome { [weak self] _ in self?.showAvailable() }
         snapshotWatch = session.watch { [weak self] _ in self?.showAvailable() }
         accessWatch = session.watchAccess { [weak self] in self?.showAvailable() }
