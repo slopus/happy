@@ -23,6 +23,13 @@ import java.io.File
  * send boundary's [AnalyticsSchema] and the typed [AnalyticsEvent]s.
  */
 class AnalyticsCatalogTest {
+    @Test fun onboardingArrivalsMatchTheSharedMobileContract() {
+        val event = catalog.getValue("events").jsonObject.getValue("onboarding_step_viewed").jsonObject
+        val properties = fields(event.getValue("properties").jsonObject)
+        assertEquals(properties, AnalyticsSchema.events.getValue("onboarding_step_viewed"))
+        assertEquals(Field(Rule.OneOf(setOf("classic", "qr_first")), optional = true), properties.getValue("welcome_variant"))
+    }
+
     @Test fun onlyAnAssignedWelcomeHasAVariant() {
         assertEquals(setOf("classic", "qr_first"), WelcomeVariant.entries.map { it.wire }.toSet())
         for (surface in listOf(OnboardingSurface.FirstLaunch, OnboardingSurface.AddAccount)) {

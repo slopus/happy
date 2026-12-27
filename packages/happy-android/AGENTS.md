@@ -275,14 +275,18 @@ win:
   itself with a ✕ (`ConnectRoute`). The open account stays signed in. A
   Happy account added while one is open goes to that account's server.
   With an agent connection open, it uses the configured Happy CLI server.
-- **First launch and Add** (`ConnectScreen` in `ui/start/StartScreen.kt`)
-  share the original welcome gallery with setup (`StartFrame`), with the
+- **First launch and Add** share a local 50/50 choice between the original
+  welcome (`StartScreen`) and QR first (`ConnectScreen`). `HappyApplication`
+  reads `welcomeAssignment` on the graph thread before the first frame. It
+  keeps only `classic` or `qr_first` in `noBackupFilesDir` across relaunches
+  and account changes, independent of analytics and the network. Fixtures
+  select either with `AppGraph.welcomeVariant` and default to classic.
+  The two screens share the original gallery (`StartFrame`), with the
   same four slides, animation and paging dots over the Grain Gradient.
-  A centred scan instruction stays 16 above the one filled Scan QR code
+  On QR first a centred instruction stays 16 above the one filled Scan QR code
   pill, 24 above the bottom inset. The slides centre over this group, with
   no room kept for setup's controls. The ⋮ holds Set up a server and Get
-  help. The scanner uses
-  the app's `LocalAddFlow` and `ScanRoute` without a preselected setup or
+  help. The scanner uses the app's `LocalAddFlow` and `ScanRoute` without a preselected setup or
   a switch prompt. It shows the neutral viewfinder hint, and offers Enter
   link manually and Get help. Without a camera it asks for the link.
   A scanned or pasted terminal opens `TerminalRoute` with its `PairingStart`
@@ -290,7 +294,8 @@ win:
   different account is open. Only Accept creates it. A tapped external
   link keeps the saved-account rules under “Deep links” below.
 - **Set up a server** (`ServerSetupRoute`) pushes the original `StartScreen`.
-  Back returns to the QR screen. Its ⋮ offers Enter link manually, Restore
+  Back returns to the QR screen. The classic welcome opens this same layout
+  directly, with no Back on first launch and ✕ on Add. Its ⋮ offers Enter link manually, Restore
   Happy CLI account, Happy CLI server and Get help (`GetHelpAlert`).
   The original welcome deck (`StartSlides`, desktop's happyAgentWelcomeSlides)
   explains what Happy is. Below it are the Self Hosted / Happy Cloud toggle
@@ -1609,7 +1614,9 @@ rotation or a return, and the same screen again within 5 s is dropped
 for the getting-in steps, once per arrival (`OnboardingStepShown` on each
 step's page, keyed by its entry and step, and the same listener's top
 page: `OnboardingSteps`; the scanner and link prompt from Start, Add and
-Pair my computer are `pair` as they open); model and effort ride on
+Pair my computer are `pair` as they open). Only the assigned welcome on
+first launch or Add carries `welcome_variant`, once per arrival. A pending
+link bypassing the welcome, nested setup and other steps omit it. Model and effort ride on
 `message_sent`. Each event goes once its step worked (or failed, for the
 `*_failed`/`_error` ones). The "fires" rules are `AnalyticsRules.kt`:
 `error_shown`'s throttle, `chat_failure_shown`'s fresh-and-unseen check,
