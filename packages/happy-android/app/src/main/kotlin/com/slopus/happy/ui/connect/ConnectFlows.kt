@@ -78,38 +78,53 @@ class ConnectFlow internal constructor(
     /** Asked before a terminal code is approved; false leaves it (the migration screen's Happy server code). */
     internal var confirmTerminal: (suspend () -> Boolean)? = null
 
-    /** No scanner on this device: instead of saying so, Add asks for the link. */
+    /** Alternative to a scan failure alert outside Add, which always asks for a link. */
     internal var onUnavailable: (() -> Unit)? = null
 
-    /** Add's "Enter link manually" prompt is open. */
-    var enteringLink by mutableStateOf(false)
+    /** The open Add prompt keeps the scanner's terminal approval policy until paste or cancellation. */
+    internal var linkPrompt by mutableStateOf<((String) -> Unit)?>(null)
+    fun enterLink() { linkPrompt = { connectWithUrl(it) } }
+
     internal var process: suspend (String) -> Boolean = { false }
     internal var scanSwitch: ScanSwitch? = null
     private var scanning = false
 
     /**
      * connectTerminal / connectAccount: opens the scanner and routes the
-     * code it reads ([route]). Only a cancel does nothing. Unlike happy-app,
+     * code it reads ([open]). Only a cancel does nothing. Unlike happy-app,
      * a code of another kind or a failed scan says so. [request]: what the
      * scanner shows, this flow's own unless a screen asks otherwise (Happy
      * Cloud's Scan an invite, through the app's one Add flow).
      */
-    fun scan(request: ScanRequest = this.request) {
+    fun scan(request: ScanRequest = this.request, confirmNewTerminal: ((TerminalRoute) -> Unit)? = null) {
         if (scanning) return
         scanning = true
+        fun paste() { linkPrompt = { connectWithUrl(it, confirmNewTerminal) } }
         scope.launch {
             try {
                 when (val result = scanner.scan(request)) {
                     // Back on the screen it opened over, nothing read.
                     ScanResult.Cancelled -> OnboardingSteps.pairClosed()
-                    is ScanResult.Chose -> if (result.way == ScannerWay.EnterLink) enteringLink = true else onWay(result.way)
-                    is ScanResult.Failed -> onUnavailable?.invoke() ?: run { alert = errorAlert(messages.failure(result.reason)) }
-                    is ScanResult.Scanned -> route(result.value, PairingStart.Scan)
+                    is ScanResult.Chose -> if (result.way == ScannerWay.EnterLink) paste() else onWay(result.way)
+                    is ScanResult.Failed -> if (kind == ConnectKind.Add) paste() else onUnavailable?.invoke() ?: run { alert = errorAlert(messages.failure(result.reason)) }
+                    is ScanResult.Scanned -> open(ScanRoute.of(result.value, kind), PairingStart.Scan, confirmNewTerminal)
                 }
             } finally {
                 scanning = false
             }
         }
+    }
+
+    /**
+     * connectWithUrl: a pasted link, routed by [ScanRoute] as the same code
+     * read by the camera is, so typing a terminal link into Link New Device
+     * names the screen it belongs to instead of calling it invalid. Two
+     * read differently: a link of no kind this app knows is "Invalid
+     * authentication URL", since nothing was scanned, and a team server's
+     * is refused, since one is taken only from the camera.
+     */
+    fun connectWithUrl(url: String, confirmNewTerminal: ((TerminalRoute) -> Unit)? = null) {
+        scope.launch { open(ScanRoute.of(url, kind, pasted = true), PairingStart.PasteLink, confirmNewTerminal) }
     }
 
     /**
@@ -120,27 +135,21 @@ class ConnectFlow internal constructor(
      * anywhere else does, and anything else is an alert
      * naming where it belongs.
      */
-    internal suspend fun route(text: String, start: PairingStart) = open(ScanRoute.of(text, kind), start)
-
-    /**
-     * connectWithUrl: a pasted link, routed by [ScanRoute] as the same code
-     * read by the camera is, so typing a terminal link into Link New Device
-     * names the screen it belongs to instead of calling it invalid. Two
-     * read differently: a link of no kind this app knows is "Invalid
-     * authentication URL", since nothing was scanned, and a team server's
-     * is refused, since one is taken only from the camera.
-     */
-    fun connectWithUrl(url: String) {
-        scope.launch { open(ScanRoute.of(url, kind, pasted = true), PairingStart.PasteLink) }
-    }
-
-    internal suspend fun open(route: ScanRoute, start: PairingStart) {
+    internal suspend fun open(route: ScanRoute, start: PairingStart, confirmNewTerminal: ((TerminalRoute) -> Unit)? = null) {
         if (scanSwitch?.allow(route.destination()) == false) {
             OnboardingSteps.pairClosed()
             return
         }
         when (route) {
-            is ScanRoute.Approve -> if (kind == ConnectKind.Account || confirmTerminal?.invoke() != false) process(route.url)
+            is ScanRoute.Approve -> when {
+                // A neutral scan has no previous setup choice. Show the same consent as a tapped
+                // terminal link, but Add must never grant access to the account already open.
+                kind == ConnectKind.Add && confirmNewTerminal != null -> {
+                    if (terminalPublicKey(route.url) == null) alert = errorAlert(messages.invalidUrl)
+                    else confirmNewTerminal(TerminalRoute(route.url.removePrefix(TERMINAL_URL_PREFIX), start))
+                }
+                kind == ConnectKind.Account || confirmTerminal?.invoke() != false -> process(route.url)
+            }
             is ScanRoute.Pair -> connectAgent?.invoke(route.code, start) ?: run { alert = errorAlert(messages.pairingUnavailable) }
             is ScanRoute.SignIn -> {
                 val signIn = signInToServer
@@ -386,15 +395,12 @@ private fun rememberConnectFlow(
 }
 
 /**
- * Add: the first screen's Connect and the account menu's Add
- * ([ConnectKind.Add]). A terminal code creates a Happy account and
- * approves the terminal with it in one step; the account is kept only if
- * the approval went through, and it opens. A pairing code pairs an agent.
- * Without a scanner, or from the first screen's menu, it asks for the link
- * instead ([ConnectFlow.enteringLink]). A failure is an alert. The
- * scanner's ⋮ has the other ways in (iOS's `AccountAdding.otherWays`): the
- * link, [onRestore], [onServer], whose custom host [serverLabel] names, and
- * Get help, which the scanner shows itself.
+ * One Add flow for first launch, the account menu and server setup.
+ * [ConnectFlow.scan] on the neutral entrance opens [TerminalRoute] for a
+ * new account's approval, including when the person pastes instead. The
+ * setup scanner keeps its own recovery menu ([onRestore], [onServer]) and
+ * approves a terminal as before. Both ask for the link without a camera.
+ * Pairing an agent uses the original scan or paste source in either case.
  */
 @Composable
 fun rememberAddFlow(graph: AppGraph, onRestore: () -> Unit, onServer: () -> Unit, serverLabel: String?): ConnectFlow = rememberAddConnect(
@@ -430,7 +436,6 @@ fun rememberAddConnect(
     val flow = rememberConnectFlow(ConnectKind.Add, approve) { flow, error ->
         if (error == null) haptics.performHapticFeedback(HapticFeedbackType.Confirm) else flow.alert = flow.errorAlert(flow.failure(error, failed))
     }
-    flow.onUnavailable = { flow.enteringLink = true }
     val currentOnRestore by rememberUpdatedState(onRestore)
     val currentOnServer by rememberUpdatedState(onServer)
     flow.request = ScanRequest(listOf(ScannerWay.EnterLink, ScannerWay.Restore, ScannerWay.Server, ScannerWay.Help), serverLabel, explains = true)
@@ -442,7 +447,7 @@ fun rememberAddConnect(
             ScannerWay.Help, ScannerWay.EnterLink -> Unit
         }
     }
-    if (flow.enteringLink) {
+    flow.linkPrompt?.let { submit ->
         PromptModal(
             prompt = Prompt(
                 title = stringResource(R.string.start_enter_link_title),
@@ -452,10 +457,10 @@ fun rememberAddConnect(
                 confirmText = stringResource(R.string.start_connect),
                 onResult = { url ->
                     com.slopus.happy.analytics.Analytics.control(if (url == null) com.slopus.happy.analytics.Control.Cancel else com.slopus.happy.analytics.Control.Continue)
-                    url?.trim()?.takeIf { it.isNotEmpty() }?.let(flow::connectWithUrl) ?: OnboardingSteps.pairClosed()
+                    url?.trim()?.takeIf { it.isNotEmpty() }?.let(submit) ?: OnboardingSteps.pairClosed()
                 },
             ),
-            onDismiss = { flow.enteringLink = false },
+            onDismiss = { flow.linkPrompt = null },
         )
     }
     return flow

@@ -12,7 +12,6 @@ import androidx.navigation.NavHostController
 import androidx.navigation.toRoute
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
-import com.slopus.happy.auth.TERMINAL_URL_PREFIX
 import com.slopus.happy.auth.terminalPublicKey
 import com.slopus.happy.connection.CloudInvite
 import com.slopus.happy.connection.HappyCloud
@@ -67,7 +66,7 @@ internal fun DeepLink.destination(): ScanDestination? = when (this) {
     is DeepLink.PhoneSignIn -> code?.let { ScanDestination.Phone }
     is DeepLink.ComputerSignIn -> code?.let { ScanDestination.Computer }
     is DeepLink.CloudServerInvite -> if (invite is CloudInvite) ScanDestination.Invite else null
-    is DeepLink.Terminal -> publicKey?.let { terminalPublicKey(TERMINAL_URL_PREFIX + it) }?.let { ScanDestination.Terminal }
+    is DeepLink.Terminal -> validKey?.let { ScanDestination.Terminal }
     is DeepLink.OnCloudServer, is DeepLink.Instance -> ScanDestination.Content
     else -> null
 }
