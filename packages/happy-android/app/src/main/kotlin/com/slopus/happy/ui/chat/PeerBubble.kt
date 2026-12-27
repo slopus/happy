@@ -100,11 +100,12 @@ object PeerSpec {
     val lane = 12.dp
     /** Where names and faces show: another's bubble starts here. */
     val side = 48.dp
-    /** A DM with one person: theirs starts here. */
-    val sideDirect = 20.dp
-    /** The reader's own ends here in every conversation; also the far side of another's row, which [WIDTH] keeps it from reaching. */
+    /** A DM with one person: theirs starts here, on the composer's edge. */
+    val sideDirect = 12.dp
+    /** The reader's own ends here in every conversation, on the composer's edge; the agent's cards and work may reach it from the other side. */
     val far = 12.dp
-    const val WIDTH = 0.76f
+    /** The least room a bubble of words leaves across from its own side, anybody's (iOS `messagingOpposite`). */
+    val opposite = 36.dp
     val widthMax = 480.dp
     val paddingHorizontal = 11.dp
     /** Over and under the words together, the half over them the one rounded up ([peerPadding]): a 24 line makes a bubble 35. */
@@ -162,9 +163,10 @@ object PeerSpec {
     val pillEnd = 6.dp
     val pillScrim = Color(0x8C000000)
 
-    /** How wide a bubble may be in a row [column] pixels wide. */
-    fun bubbleWidth(column: Int, density: androidx.compose.ui.unit.Density): Int =
-        minOf((column * WIDTH).toInt(), with(density) { widthMax.roundToPx() }).coerceAtLeast(1)
+    /** How wide a bubble may be in a row [column] pixels wide: from its own edge, after the face's lane where [faced], to [opposite] short of the other. */
+    fun bubbleWidth(column: Int, density: androidx.compose.ui.unit.Density, faced: Boolean): Int = with(density) {
+        minOf(column - (if (faced) side else far).roundToPx() - opposite.roundToPx(), widthMax.roundToPx()).coerceAtLeast(1)
+    }
 
     /** A bubble's corners where it stands in its run, on its author's side ([own]: the end side). */
     fun shape(own: Boolean, startsRun: Boolean, endsRun: Boolean): RoundedCornerShape {

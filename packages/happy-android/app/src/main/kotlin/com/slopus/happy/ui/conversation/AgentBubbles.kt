@@ -86,8 +86,9 @@ object AgentBubbleTags {
  * `AgentBubblePlan`, `QuietBubbleLayout`). Its words stand in another
  * person's bubble ([PeerSpec]: a DM's, white or #2C2C2E, raised off the
  * wallpaper), its work in quieter ones: flat, sunk into the wallpaper,
- * outlined, its ink greyer. Both start where a DM's other person's do, end
- * at least [PeerSpec.far] short of the far side and are never past 480; as
+ * outlined, its ink greyer. Both start where a DM's other person's do and
+ * are never past 480: its words end at least [PeerSpec.opposite] short of
+ * the far side, its work and cards may reach the composer's edge there; as
  * wide as what is in them, but a live section's line, which keeps the
  * widest so it stays put as its calls come and go.
  */
@@ -114,9 +115,9 @@ object AgentBubbleSpec {
     /** Where the agent's bubbles start: after the face's lane where it shows. */
     fun side(column: Int, density: Density, faced: Boolean): Int = with(density) { (if (faces(column, density, faced)) PeerSpec.side else PeerSpec.sideDirect).roundToPx() }
 
-    /** How wide a bubble's inside may be in a row [column] pixels wide. */
-    fun inner(column: Int, density: Density, faced: Boolean = false): Int = with(density) {
-        (minOf(column - side(column, density, faced) - PeerSpec.far.roundToPx(), PeerSpec.widthMax.roundToPx()) - 2 * PeerSpec.paddingHorizontal.roundToPx()).coerceAtLeast(1)
+    /** How wide a bubble's inside may be in a row [column] pixels wide: its words', or its [work]'s. */
+    fun inner(column: Int, density: Density, faced: Boolean = false, work: Boolean = false): Int = with(density) {
+        (minOf(column - side(column, density, faced) - (if (work) PeerSpec.far else PeerSpec.opposite).roundToPx(), PeerSpec.widthMax.roundToPx()) - 2 * PeerSpec.paddingHorizontal.roundToPx()).coerceAtLeast(1)
     }
 }
 
@@ -246,9 +247,9 @@ internal fun workInk(): Color = if (LocalWorkBubble.current != null) AgentBubble
 @Composable
 internal fun workKind(kind: ProseKind): ProseKind = if (LocalWorkBubble.current != null) kind.bubbled(LocalAgentFace.current != null) else kind
 
-/** A row whose bubble starts at the left, apart from the run over it, and which tells the typesetter its column ([ProseKind.reportsColumn]). */
+/** A row whose bubble starts at the left, apart from the run over it, and ends no nearer than [far] to the other side, and which tells the typesetter its column ([ProseKind.reportsColumn]). */
 @Composable
-private fun BubbleLane(run: AgentRun, modifier: Modifier, content: @Composable () -> Unit) {
+private fun BubbleLane(run: AgentRun, modifier: Modifier, far: Dp = PeerSpec.far, content: @Composable () -> Unit) {
     val typesetter = Typesetter.of(LocalContext.current)
     val density = LocalDensity.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -260,7 +261,7 @@ private fun BubbleLane(run: AgentRun, modifier: Modifier, content: @Composable (
         val column = constraints.maxWidth
         if (constraints.hasBoundedWidth) typesetter.reportColumn(column, density, rtl)
         val side = AgentBubbleSpec.side(column, density, face != null)
-        val bubble = bubbles.single().measure(constraints.copy(minWidth = 0, minHeight = 0, maxWidth = (column - side - PeerSpec.far.roundToPx()).coerceAtLeast(0)))
+        val bubble = bubbles.single().measure(constraints.copy(minWidth = 0, minHeight = 0, maxWidth = (column - side - far.roundToPx()).coerceAtLeast(0)))
         val shown = if (AgentBubbleSpec.faces(column, density, face != null)) faces.firstOrNull()?.measure(constraints.copy(minWidth = 0, minHeight = 0)) else null
         layout(column, bubble.height) {
             bubble.placeRelative(side, 0)
@@ -396,12 +397,12 @@ internal fun WordsBubble(source: ProseSource, run: AgentRun, callbacks: MessageC
         onLift = { at ->
             lift?.lift(source.text, select = at.lifted()) { if (tabled) LiftedLane(face, selectable) else selectable() } != null
         },
-        selected = { words -> BubbleLane(run, column) { WordsGround(run, reactions) { Box(Modifier.trimmed(source.blocks)) { words() } } } },
+        selected = { words -> BubbleLane(run, column, PeerSpec.opposite) { WordsGround(run, reactions) { Box(Modifier.trimmed(source.blocks)) { words() } } } },
     ) { prose, revealed, onLongPress ->
         if (prose.source.blocks.any { it is MarkdownBlock.Table }) {
             WordsStack(prose, run, callbacks, reveal, revealed, lift, reactions, onLongPress)
         } else {
-            BubbleLane(run, column) {
+            BubbleLane(run, column, PeerSpec.opposite) {
                 WordsGround(run, reactions, lift, Modifier.testTag(AgentBubbleTags.WORDS)) {
                     // The words' own height follows the reveal: the bubble and its foot go with them.
                     Box(Modifier.revealHeight(reveal).trimmed(prose.source.blocks).testTag(MessageTags.AGENT)) {
@@ -601,14 +602,14 @@ private fun WordsParts(prose: Prose, run: AgentRun, callbacks: MessageCallbacks,
 /** A card or picture that is the reply itself, in the words' bubble; [content] keeps its own side margins, taken back here. */
 @Composable
 internal fun CardBubble(run: AgentRun, modifier: Modifier, reactions: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
-    BubbleLane(run, modifier) {
+    BubbleLane(run, modifier, PeerSpec.opposite) {
         WordsGround(run, reactions, modifier = Modifier.testTag(AgentBubbleTags.WORDS)) { Box(Modifier.unmargined(ConversationRowSpec.marginHorizontal)) { content() } }
     }
 }
 
 /**
- * A finished activity's card or an artifact's (iOS `AgentCardLayout`): a card of its own where the agent's bubbles start, as wide as the
- * widest of them and raised as they are. [content] keeps its own margins, taken back here.
+ * A finished activity's card or an artifact's (iOS `AgentCardLayout`): a card of its own where the agent's bubbles start, as far as the
+ * composer's other edge and raised as they are. [content] keeps its own margins, taken back here.
  */
 @Composable
 internal fun AgentCardLane(run: AgentRun, modifier: Modifier, content: @Composable () -> Unit) {
@@ -632,7 +633,7 @@ internal fun AgentCardLane(run: AgentRun, modifier: Modifier, content: @Composab
 
 /**
  * Pictures, recordings and files the agent showed or sent (iOS `AgentCardLayout.attachments`): on the wallpaper itself
- * where its bubbles start, as wide as the widest of them. [content] keeps its own margins, taken back here.
+ * where its bubbles start, as wide as its cards. [content] keeps its own margins, taken back here.
  */
 @Composable
 internal fun AttachmentLane(run: AgentRun, modifier: Modifier, content: @Composable () -> Unit) {
