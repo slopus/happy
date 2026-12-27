@@ -320,6 +320,9 @@ export function useActiveWorkspaceBoards(input: {
                     setTaskHistories(prev => ({ ...prev, [key]: mergeSessionLists(prev[key] ?? [], merged) }));
                     return merged;
                 } catch {
+                    if (!aliveRef.current || !accountRuntimeCurrent() || scopeRef.current !== reqScope || taskEpochRef.current.get(key) !== reqEpoch) {
+                        return [];
+                    }
                     return readProjectCache(projectCacheKey('history', machineId, featurePath, taskId), projectHistorySchema)?.value.sessions ?? [];
                 } finally {
                     if (loadingTaskInFlight.current.get(key)?.reqEpoch === reqEpoch) {

@@ -2,7 +2,7 @@ import * as React from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
-import type { GoalTask, GoalTaskSession } from '@slopus/happy-wire';
+import type { GoalAssociationTarget, GoalProject, GoalTask, GoalTaskSession } from '@slopus/happy-wire';
 import type { ProjectBoardData } from '@/sync/projectGoals';
 import { projectTaskExecutionAttempted, taskCanExecute } from '@/sync/projectGoals';
 import type { Session } from '@/sync/storageTypes';
@@ -15,6 +15,7 @@ import { ProjectSurfaces } from './ProjectSurfaces';
 import { taskHistoryKey } from './useActiveWorkspaceBoards.web';
 import type { ActionMenuRect } from './ProjectTreeManageDialogs.web';
 import {
+    buildExternalWorkspaceSearchHits,
     buildGlobalTreeSessions,
     buildProjectFlatSessions,
     buildTaskTreeSessions,
@@ -34,6 +35,8 @@ import {
     type SessionGoalScopeRef,
     type TreeSessionRow,
     type TreeSessionStatus,
+    type WorkspaceExternalGoalHit,
+    type WorkspaceExternalSearchHit,
     type WorkspaceProjectGroup,
     type WorkspaceStatusFilter,
 } from './projectTreeWorkspaceModel.web';
@@ -90,6 +93,12 @@ type TreeSidebarProps = {
     onCollapse: () => void;
     childrenByParent?: Record<string, ActiveChildSessionRow[]>;
     onSelectActiveSession?: (target: { sessionId: string; directGoalScope?: SessionGoalScopeRef }) => void;
+    allProjects?: GoalProject[];
+    availableScopePaths?: ReadonlySet<string>;
+    availableProjectPaths?: ReadonlySet<string>;
+    externalCatalogTargets?: GoalAssociationTarget[];
+    searchingExternalCatalog?: boolean;
+    onSelectExternalGoal?: (hit: WorkspaceExternalGoalHit) => void;
     onOpenWorkspaceSettings?: (anchor: ActionMenuRect, triggerEl: HTMLElement | null) => void;
     workspaceSettingsOpen?: boolean;
     dataStatusLabel?: string;
@@ -508,15 +517,31 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
         selected: boolean,
         onPress: () => void,
         contextLabel?: string,
+        parentMatchedDirectly = true,
     ) => {
         const nestedChildren = props.childrenByParent?.[sess.sessionId] ?? [];
         const hasNestedChildren = nestedChildren.length > 0;
         const defaultExpanded = nestedChildren.some(
             c => c.status === 'running' || c.status === 'attention' || c.status === 'failed' || (!!c.sessionId && c.sessionId === props.selectedConversationId),
         );
-        const forceExpandForMatch = (q.length > 0 && nestedChildren.some(c => childMatchesQuery(c, q)))
-            || (filterActive && !sessionMatchesStatusFilter(sess.status, props.filter) && nestedChildren.some(c => sessionMatchesStatusFilter(c.status, props.filter)));
+        const matchedChildrenByQuery = q.length > 0
+            ? nestedChildren.filter(c => childMatchesQuery(c, q) && (!filterActive || sessionMatchesStatusFilter(c.status, props.filter)))
+            : [];
+        const matchedChildrenByFilter = filterActive && !sessionMatchesStatusFilter(sess.status, props.filter)
+            ? nestedChildren.filter(c => sessionMatchesStatusFilter(c.status, props.filter))
+            : [];
+        const forceExpandForMatch = matchedChildrenByQuery.length > 0 || matchedChildrenByFilter.length > 0;
         const nestedOpen = hasNestedChildren && (forceExpandForMatch || (expandedTreeParents[sess.sessionId] ?? defaultExpanded));
+        const visibleChildren = (() => {
+            if (!nestedOpen) return [];
+            if (q.length > 0 && !parentMatchedDirectly && matchedChildrenByQuery.length > 0) {
+                return matchedChildrenByQuery;
+            }
+            if (filterActive && !sessionMatchesStatusFilter(sess.status, props.filter) && matchedChildrenByFilter.length > 0) {
+                return matchedChildrenByFilter;
+            }
+            return nestedChildren;
+        })();
 
         return (
             <View key={sess.sessionId} style={styles.sessionGroup}>
@@ -594,7 +619,7 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                 </View>
                 {nestedOpen && (
                     <View style={styles.childBranch}>
-                        {nestedChildren.map(child => renderChildSessionRow(child, 'tree-session-child'))}
+                        {visibleChildren.map(child => renderChildSessionRow(child, 'tree-session-child'))}
                     </View>
                 )}
             </View>
@@ -741,24 +766,57 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
         );
     };
 
+    const visibleProjectPaths = new Set<string>();
+    const visibleFeaturePaths = new Set<string>();
+    const loadedVisibleFeaturePaths = new Set<string>();
+    const visibleSessionIds = new Set<string>();
+
     const projectNodes = props.projectGroups.map(group => {
+        visibleProjectPaths.add(normalizeArchivePath(group.projectPath));
+        if (!group.projectScope.projectChatOnly) {
+            const normDirect = normalizeArchivePath(group.projectScope.featurePath);
+            visibleFeaturePaths.add(normDirect);
+            if (props.boards[group.projectScope.featurePath]) {
+                loadedVisibleFeaturePaths.add(normDirect);
+            }
+        }
+        for (const f of group.features) {
+            const normFeat = normalizeArchivePath(f.featurePath);
+            visibleFeaturePaths.add(normFeat);
+            if (props.boards[f.featurePath]) {
+                loadedVisibleFeaturePaths.add(normFeat);
+            }
+        }
+
         const projectMatchedQuery = !q || group.title.toLowerCase().includes(q);
         const projectScopeEval = evaluateScope(group.projectScope, projectMatchedQuery);
         const featureEvals = group.features.map(feature => evaluateScope(feature, projectMatchedQuery));
 
         const allFlatSessions = buildProjectFlatSessions(projectScopeEval, featureEvals);
+        for (const item of allFlatSessions) {
+            visibleSessionIds.add(item.session.sessionId);
+            for (const child of props.childrenByParent?.[item.session.sessionId] ?? []) {
+                if (child.sessionId) visibleSessionIds.add(child.sessionId);
+            }
+        }
         const projectCounts = computeProjectFlatCounts(allFlatSessions, props.childrenByParent);
-        const filteredFlatSessions = allFlatSessions.filter(
-            item =>
-                (
-                    projectMatchedQuery
-                    || !q
-                    || sessionRowMatchesQuery(item.session, q, props.childrenByParent)
-                    || (item.contextLabel ?? '').toLowerCase().includes(q)
-                    || item.scope.title.toLowerCase().includes(q)
-                )
-                && sessionRowMatchesFilter(item.session, props.filter, props.childrenByParent),
-        );
+        const flatItemMatchesDirectly = (item: ProjectFlatSessionItem) =>
+            projectMatchedQuery
+            || !q
+            || item.session.displayTitle.toLowerCase().includes(q)
+            || (item.contextLabel ?? '').toLowerCase().includes(q)
+            || item.scope.title.toLowerCase().includes(q)
+            || (item.task?.id ?? '').toLowerCase().includes(q)
+            || (item.task?.legacyIds ?? []).some(id => id.toLowerCase().includes(q));
+        const filteredFlatSessions = allFlatSessions.filter(item => {
+            if (flatItemMatchesDirectly(item)) {
+                return sessionRowMatchesFilter(item.session, props.filter, props.childrenByParent);
+            }
+            const children = props.childrenByParent?.[item.session.sessionId] ?? [];
+            return children.some(
+                c => childMatchesQuery(c, q) && (!filterActive || sessionMatchesStatusFilter(c.status, props.filter)),
+            );
+        });
 
         const directTasks = !group.projectScope.projectChatOnly ? projectScopeEval.filteredTasks : [];
         const visibleFeatureEvals = featureEvals.filter(item => {
@@ -1063,6 +1121,7 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                                         selected,
                                         () => handleSelectFlatSession(item),
                                         item.contextLabel,
+                                        flatItemMatchesDirectly(item),
                                     );
                                 })}
                             </View>
@@ -1098,6 +1157,151 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
             </View>
         );
     });
+
+    const externalSearchHits: WorkspaceExternalSearchHit[] = q.length > 0 && props.allProjects && props.allProjects.length > 0
+        ? buildExternalWorkspaceSearchHits({
+            query: props.query,
+            filter: props.filter,
+            projects: props.allProjects,
+            catalogTargets: props.externalCatalogTargets ?? [],
+            visibleProjectPaths,
+            visibleFeaturePaths,
+            loadedVisibleFeaturePaths,
+            visibleSessionIds,
+            availableScopePaths: props.availableScopePaths ?? new Set<string>(),
+            availableProjectPaths: props.availableProjectPaths,
+            liveSessions: props.liveSessions,
+            childrenByParent: props.childrenByParent ?? {},
+            unread: props.unreadSessions,
+            connected: props.connected,
+            machineId: props.machineId,
+            boards: props.boards,
+        })
+        : [];
+    const showExternalSection = q.length > 0 && (externalSearchHits.length > 0 || !!props.searchingExternalCatalog);
+
+    const externalKindBadgeStyle = (hit: WorkspaceExternalSearchHit) => {
+        if (hit.kind === 'task' || hit.kind === 'project') {
+            return {
+                bg: multiplyColorOpacity(theme.colors.textLink, 0.14),
+                fg: theme.colors.textLink,
+                label: hit.kind === 'task' ? copy.kindTask : copy.kindProject,
+            };
+        }
+        if (hit.kind === 'feature') {
+            return {
+                bg: multiplyColorOpacity(theme.colors.success, 0.14),
+                fg: theme.colors.success,
+                label: copy.kindFeature,
+            };
+        }
+        if (hit.kind === 'child') {
+            return {
+                bg: multiplyColorOpacity(theme.colors.textLink, 0.14),
+                fg: theme.colors.textLink,
+                label: hit.agent ? `${copy.childSessionBadge} · ${hit.agent}` : copy.childSessionBadge,
+            };
+        }
+        return {
+            bg: multiplyColorOpacity(warningColor, 0.16),
+            fg: warningColor,
+            label: copy.kindSession,
+        };
+    };
+
+    const isExternalSessionHit = (hit: WorkspaceExternalSearchHit): hit is Extract<WorkspaceExternalSearchHit, { kind: 'session' | 'child' }> =>
+        hit.kind === 'session' || hit.kind === 'child';
+
+    const renderExternalSearchSection = () => {
+        if (!showExternalSection) return null;
+        return (
+            <View
+                testID="tree-external-search-section"
+                style={[
+                    styles.externalSearchSection,
+                    visibleProjectCount > 0 && styles.externalSearchDivider,
+                ]}
+            >
+                <View style={styles.externalSearchHeader}>
+                    <Text numberOfLines={1} style={[styles.externalSearchTitle, { color: theme.colors.textLink }]}>
+                        {copy.otherProjectsMatches}
+                    </Text>
+                    {externalSearchHits.length > 0 && (
+                        <Text style={styles.mutedCount}>{externalSearchHits.length}</Text>
+                    )}
+                    {props.searchingExternalCatalog && (
+                        <ActivityIndicator size="small" color={theme.colors.textSecondary} />
+                    )}
+                </View>
+                {externalSearchHits.length === 0 && props.searchingExternalCatalog ? (
+                    <Text style={styles.mutedHint}>{copy.searchingAllProjects}</Text>
+                ) : externalSearchHits.map(hit => {
+                    const badge = externalKindBadgeStyle(hit);
+                    const isSelected = isExternalSessionHit(hit)
+                        ? props.selectedConversationId === hit.sessionId
+                        : hit.kind === 'project'
+                            ? Boolean(
+                                props.selectedProjectPath
+                                && normalizeArchivePath(props.selectedProjectPath) === normalizeArchivePath(hit.projectPath)
+                                && !props.selectedTaskId
+                                && !props.selectedConversationId,
+                            )
+                            : Boolean(
+                                props.selectedFeaturePath
+                                && normalizeArchivePath(props.selectedFeaturePath) === normalizeArchivePath(hit.featurePath)
+                                && (hit.kind === 'task' ? props.selectedTaskId === hit.taskId : !props.selectedTaskId),
+                            );
+                    return (
+                        <InteractivePressable
+                            key={hit.id}
+                            accessibilityRole="button"
+                            accessibilityLabel={`${badge.label} · ${hit.title}`}
+                            accessibilityState={{ selected: isSelected }}
+                            selected={isSelected}
+                            hoverBg={hoverBg}
+                            pressedBg={pressedBg}
+                            selectedBg={selectedBg}
+                            focusColor={theme.colors.textLink}
+                            onPress={() => {
+                                if (isExternalSessionHit(hit)) {
+                                    props.onSelectActiveSession?.({
+                                        sessionId: hit.sessionId,
+                                        directGoalScope: hit.directGoalScope,
+                                    });
+                                } else {
+                                    props.onSelectExternalGoal?.(hit);
+                                }
+                            }}
+                            testID={`tree-external-hit-${hit.id}`}
+                            style={[
+                                styles.externalHitCard,
+                                { borderColor: isSelected ? theme.colors.textLink : theme.colors.divider },
+                            ]}
+                        >
+                            <View style={styles.externalHitTop}>
+                                {(hit.kind === 'session' || hit.kind === 'child') && (
+                                    <StatusDot status={hit.status} size={6} />
+                                )}
+                                <View style={[styles.externalKindBadge, { backgroundColor: badge.bg }]}>
+                                    <Text numberOfLines={1} style={[styles.externalKindText, { color: badge.fg }]}>
+                                        {badge.label}
+                                    </Text>
+                                </View>
+                                <Text numberOfLines={1} style={[styles.externalHitTitle, isSelected && styles.sessionTitleSelected]}>
+                                    {hit.title}
+                                </Text>
+                            </View>
+                            {!!hit.subtitle && (
+                                <Text numberOfLines={1} style={styles.externalHitSubtitle}>
+                                    {hit.subtitle}
+                                </Text>
+                            )}
+                        </InteractivePressable>
+                    );
+                })}
+            </View>
+        );
+    };
 
     return (
         <View
@@ -1223,15 +1427,20 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
             </View>
 
             <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={styles.scrollContent}>
-                {props.projectGroups.length === 0 ? (
+                {props.projectGroups.length === 0 && !showExternalSection ? (
                     <View style={styles.emptyBox}>
                         <Text style={styles.mutedHint}>{copy.emptyActive}</Text>
                     </View>
-                ) : visibleProjectCount === 0 ? (
+                ) : visibleProjectCount === 0 && !showExternalSection ? (
                     <View style={styles.emptyBox}>
                         <Text style={styles.mutedHint}>{copy.emptyFilter}</Text>
                     </View>
-                ) : projectNodes}
+                ) : (
+                    <>
+                        {visibleProjectCount > 0 ? projectNodes : null}
+                        {renderExternalSearchSection()}
+                    </>
+                )}
             </ScrollView>
 
             <View style={styles.footer}>
@@ -1832,5 +2041,67 @@ const styles = StyleSheet.create(theme => ({
         lineHeight: 13,
         color: theme.colors.textSecondary,
         ...Typography.mono(),
+    },
+    externalSearchSection: {
+        gap: 5,
+        paddingTop: 4,
+    },
+    externalSearchDivider: {
+        marginTop: 6,
+        paddingTop: 10,
+        borderTopWidth: StyleSheet.hairlineWidth,
+        borderColor: theme.colors.divider,
+    },
+    externalSearchHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        paddingHorizontal: 5,
+    },
+    externalSearchTitle: {
+        flex: 1,
+        minWidth: 0,
+        fontSize: 11,
+        lineHeight: 16,
+        ...Typography.default('semiBold'),
+    },
+    externalHitCard: {
+        borderRadius: 8,
+        borderWidth: StyleSheet.hairlineWidth,
+        paddingHorizontal: 8,
+        paddingVertical: 6,
+        gap: 3,
+    },
+    externalHitTop: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+        minWidth: 0,
+    },
+    externalKindBadge: {
+        maxWidth: 110,
+        paddingHorizontal: 5,
+        paddingVertical: 1,
+        borderRadius: 4,
+        flexShrink: 0,
+    },
+    externalKindText: {
+        fontSize: 9.5,
+        lineHeight: 13,
+        ...Typography.default('semiBold'),
+    },
+    externalHitTitle: {
+        flex: 1,
+        minWidth: 0,
+        fontSize: 12,
+        lineHeight: 17,
+        color: theme.colors.text,
+        ...Typography.default('semiBold'),
+    },
+    externalHitSubtitle: {
+        fontSize: 10.5,
+        lineHeight: 15,
+        color: theme.colors.textSecondary,
+        ...Typography.default(),
     },
 }));

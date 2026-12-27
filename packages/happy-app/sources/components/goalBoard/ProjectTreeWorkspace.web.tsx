@@ -7,6 +7,7 @@ import {
     GoalScopeOverviewSchema,
     type GoalArchiveEntry,
     type GoalArtifact,
+    type GoalAssociationTarget,
     type GoalManagedCounts,
     type GoalManagedKind,
     type GoalProject,
@@ -57,6 +58,7 @@ import {
     readLibraryItems,
     subscribeProjectLibrary,
     updateLibraryItem,
+    type ProjectLibraryEntry,
 } from '@/sync/projectLibrary';
 import {
     getProjectSessionDeletionRevision,
@@ -68,6 +70,10 @@ import {
     subscribeProjectSessionDeletions,
     writeProjectCache,
 } from '@/sync/projectWorkspaceCache';
+import { isProjectConversationArchived } from '@/sync/projectConversationLifecycle';
+import { isRetiredSession } from '@/sync/retiredSessions';
+import { loadGoalAssociationCatalog } from '@/sync/sessionAssociations.web';
+import type { Session } from '@/sync/storageTypes';
 import { machineReadGoalStewardConfig, machineStartGoalAuthor, sessionUpdateMetadata, type DirectoryEntry } from '@/sync/ops';
 import { getDirectoryCache } from '@/components/fileWorkspace/directoryCache';
 import { SessionFileWorkspaceProvider } from '@/components/fileWorkspace/SessionFileWorkspaceProvider';
@@ -77,7 +83,9 @@ import { workspaceChatMinWidth, workspaceResizeWidth } from '@/components/fileWo
 import { PanelTabs } from '@/components/PanelTabs';
 import { SessionView } from '@/-session/SessionView';
 import { useDesktopWorkspaceLayout } from '@/hooks/useDesktopWorkspaceLayout';
+import { multiplyColorOpacity } from '@/utils/colorOpacity';
 import { openExternalUrl } from '@/utils/openExternalUrl';
+import { isArchivedLifecycleState, isSessionArchived } from '@/utils/sessionLifecycle';
 import { getSessionName } from '@/utils/sessionUtils';
 import { GoalBoardButton as Button } from './GoalBoardButton';
 import { ProjectArchiveTree } from './ProjectArchiveTree';
@@ -114,6 +122,7 @@ import {
     buildChildrenByParent,
     buildGlobalTreeSessions,
     buildTaskTreeSessions,
+    classifySessionStatus,
     globalChatLocation,
     groupActiveWorkspaceProjects,
     workspaceChatScopes,
@@ -140,6 +149,25 @@ const requestId = () => `goal-tree-${Date.now()}-${Math.random().toString(36).sl
 function accountKey() {
     const a = getRuntimeAccountSelection();
     return JSON.stringify([a?.key, a?.generation, a?.serverUrl]);
+}
+
+function isEligibleTaskConversation(
+    sessionId: string,
+    live: Session | undefined,
+    row?: Pick<GoalTaskSession, 'updatedAt' | 'lifecycleState'>,
+): boolean {
+    if (!sessionId || isProjectSessionDeleted(sessionId)) return false;
+    if (row && (isProjectConversationArchived(row, live) || (row.lifecycleState && isArchivedLifecycleState(row.lifecycleState)))) {
+        return false;
+    }
+    if (!live) return true;
+    if (isProjectConversationArchived({ updatedAt: live.updatedAt }, live)) return false;
+    if (isSessionArchived(live) || isRetiredSession(live)) return false;
+    const meta = live.metadata;
+    if (meta?.goalAssociationSuppressed) return false;
+    if (meta?.linkedChildSession === true) return false;
+    if (meta?.sideChat?.parentSessionId && !meta.sideChat.promotedAt) return false;
+    return true;
 }
 
 function ApprovalTag({ task }: { task: GoalTask }) {
@@ -344,6 +372,14 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
     const copy = treeWorkspaceCopy();
     const liveSessions = storage(state => state.sessions);
     const unreadSessions = storage(state => state.unreadSessionIds);
+    const currentMachineState = storage(state => state.machines?.[machineId]);
+    const canSearchGoalCatalog = Boolean(
+        machineId
+        && !offline
+        && !readOnly
+        && currentMachineState?.active
+        && currentMachineState.metadata?.goalAssociations === 1,
+    );
     const socket = useSocketStatus();
     const connected = socket.status === 'connected';
     const deletionRevision = React.useSyncExternalStore(subscribeProjectSessionDeletions, getProjectSessionDeletionRevision, getProjectSessionDeletionRevision);
@@ -474,7 +510,7 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
     const internalStewardDirtyRef = React.useRef(false);
     const stewardPanelDirtyRef = props.stewardPanelDirtyRef ?? internalStewardDirtyRef;
     const navigateSafe = React.useCallback(
-        (patch: Parameters<ProjectTreeWorkspaceProps['onNavigate']>[0]) => {
+        (patch: Parameters<ProjectTreeWorkspaceProps['onNavigate']>[0], onCommitted?: () => void) => {
             const nextFeature = patch.feature ?? patch.project;
             const changingScope = Boolean(
                 stewardPanelDirtyRef.current
@@ -488,13 +524,15 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                     stewardPanelDirtyRef.current = false;
                     navEpochRef.current++;
                     onNavigate(patch);
+                    onCommitted?.();
                 });
                 return;
             }
             navEpochRef.current++;
             onNavigate(patch);
+            onCommitted?.();
         },
-        [onNavigate, activeFeature?.featurePath],
+        [onNavigate, activeFeature?.featurePath, stewardPanelDirtyRef],
     );
 
     // Auto-route once when landing on /projects without a feature so the tree workspace immediately activates.
@@ -508,6 +546,9 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
 
     const [treeQuery, setTreeQuery] = React.useState('');
     const [treeFilter, setTreeFilter] = React.useState<WorkspaceStatusFilter>('all');
+    const [externalCatalogTargets, setExternalCatalogTargets] = React.useState<GoalAssociationTarget[]>([]);
+    const [searchingExternalCatalog, setSearchingExternalCatalog] = React.useState(false);
+    const externalCatalogSeqRef = React.useRef(0);
     const [expandedProjects, setExpandedProjects] = React.useState<Record<string, boolean>>({});
     const [expandedFeatures, setExpandedFeatures] = React.useState<Record<string, boolean>>({});
     const [libraryInitialTab, setLibraryInitialTab] = React.useState<WorkspaceLibraryTab>('all');
@@ -528,10 +569,14 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         const nextScope = `${machineId}:${libraryOwner}`;
         if (prevTreeScopeRef.current === nextScope) return;
         prevTreeScopeRef.current = nextScope;
+        navEpochRef.current += 1;
+        externalCatalogSeqRef.current += 1;
         setExpandedProjects({});
         setExpandedFeatures({});
         setTreeQuery('');
         setTreeFilter('all');
+        setExternalCatalogTargets([]);
+        setSearchingExternalCatalog(false);
     }, [machineId, libraryOwner]);
 
     // Default-expand the active project/feature and up to 2 active projects/features so parallelism is visible immediately.
@@ -2418,34 +2463,235 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         if (first) navigateSafe(globalChatLocation(activeFeature, first.sessionId));
     }, [locationKey, activeFeature, selectedSessionId, selectedTaskId, currentGlobalSessions, activeBoards.loadingGlobal, navigateSafe]);
 
-    const currentTaskSessions = React.useMemo(
-        () =>
-            activeFeature && currentTask
-                ? buildTaskTreeSessions(
-                      currentBoard?.sessions[currentTask.id] ?? [],
-                      activeBoards.taskHistories[taskHistoryKey(activeFeature.featurePath, currentTask.id)] ?? [],
-                      liveSessions,
-                      unreadSessions,
-                      connected,
-                      {
-                          machineId,
-                          featurePath: activeFeature.featurePath,
-                          taskId: currentTask.id,
-                          directory: taskDirectoryPath(currentTask),
-                      },
-                  )
-                : [],
-        [activeFeature, currentTask, currentBoard, activeBoards.taskHistories, liveSessions, unreadSessions, connected, machineId, deletionRevision],
-    );
+    const currentTaskSessions = React.useMemo(() => {
+        if (!activeFeature) return [];
+        if (currentTask) {
+            return buildTaskTreeSessions(
+                currentBoard?.sessions[currentTask.id] ?? [],
+                activeBoards.taskHistories[taskHistoryKey(activeFeature.featurePath, currentTask.id)] ?? [],
+                liveSessions,
+                unreadSessions,
+                connected,
+                {
+                    machineId,
+                    featurePath: activeFeature.featurePath,
+                    taskId: currentTask.id,
+                    directory: taskDirectoryPath(currentTask),
+                },
+            );
+        }
+        if (selectedTaskId && !currentBoard) {
+            const normFeat = normalizeArchivePath(activeFeature.featurePath);
+            const byId = new Map<string, GoalTaskSession>();
+            for (const row of activeBoards.taskHistories[taskHistoryKey(activeFeature.featurePath, selectedTaskId)] ?? []) {
+                const live = liveSessions[row.sessionId];
+                if (!isEligibleTaskConversation(row.sessionId, live, row)) continue;
+                const meta = live?.metadata;
+                if (meta && (meta.machineId !== machineId || (meta.goalBoard && (meta.goalBoard.taskId !== selectedTaskId || normalizeArchivePath(meta.goalBoard.featurePath) !== normFeat)))) {
+                    continue;
+                }
+                byId.set(row.sessionId, row);
+            }
+            for (const live of Object.values(liveSessions)) {
+                if (byId.has(live.id) || !isEligibleTaskConversation(live.id, live)) continue;
+                const meta = live.metadata;
+                if (
+                    meta?.machineId === machineId
+                    && meta.goalBoard?.taskId === selectedTaskId
+                    && normalizeArchivePath(meta.goalBoard.featurePath) === normFeat
+                ) {
+                    byId.set(live.id, {
+                        sessionId: live.id,
+                        title: getSessionName(live),
+                        directory: meta.path,
+                        updatedAt: live.updatedAt,
+                        executed: (live.seq ?? 0) > 1,
+                    });
+                }
+            }
+            return [...byId.values()]
+                .map(row => {
+                    const live = liveSessions[row.sessionId];
+                    return {
+                        ...row,
+                        displayTitle: (live ? getSessionName(live) : row.title) || row.title || row.sessionId,
+                        updatedAt: Math.max(row.updatedAt, live?.updatedAt ?? 0),
+                        status: classifySessionStatus(row.sessionId, liveSessions, unreadSessions, connected),
+                    };
+                })
+                .sort((a, b) => b.updatedAt - a.updatedAt || b.sessionId.localeCompare(a.sessionId));
+        }
+        return [];
+    }, [activeFeature, currentTask, currentBoard, selectedTaskId, activeBoards.taskHistories, liveSessions, unreadSessions, connected, machineId, deletionRevision]);
 
-    const availableScopePaths = React.useMemo(() => {
+    const nonArchivedFeaturePaths = React.useMemo(() => {
         const set = new Set<string>();
         for (const item of allFeatures) {
+            if (item.archived) continue;
             set.add(normalizeArchivePath(item.featurePath));
-            set.add(normalizeArchivePath(item.projectPath));
         }
         return set;
     }, [allFeatures]);
+
+    const nonArchivedProjectPaths = React.useMemo(() => {
+        const set = new Set<string>();
+        const libByProj = new Map<string, ProjectLibraryEntry>();
+        for (const item of libraryItems) {
+            if (item.kind === 'project') {
+                libByProj.set(normalizeArchivePath(item.projectPath), item);
+            }
+        }
+        for (const item of allFeatures) {
+            if (!item.archived) set.add(normalizeArchivePath(item.projectPath));
+        }
+        for (const project of projects) {
+            if (project.direct || project.features.length > 0) continue;
+            const normProj = normalizeArchivePath(project.projectPath);
+            const entry = libByProj.get(normProj);
+            if (entry?.state !== 'archived' && entry?.state !== 'deleted') {
+                set.add(normProj);
+            }
+        }
+        return set;
+    }, [allFeatures, projects, libraryItems]);
+
+    const searchMachineGoalCatalog = React.useCallback(async (queryText: string): Promise<GoalAssociationTarget[]> => {
+        const trimmed = queryText.trim();
+        if (!trimmed || !canSearchGoalCatalog) return [];
+        const page = await loadGoalAssociationCatalog(machineId, { query: trimmed, limit: 80 });
+        return page.items;
+    }, [canSearchGoalCatalog, machineId]);
+
+    const trimmedTreeQuery = treeQuery.trim();
+    React.useEffect(() => {
+        const seq = ++externalCatalogSeqRef.current;
+        if (!trimmedTreeQuery || !canSearchGoalCatalog) {
+            setExternalCatalogTargets([]);
+            setSearchingExternalCatalog(false);
+            return;
+        }
+        const owner = accountKey();
+        setSearchingExternalCatalog(true);
+        let active = true;
+        const timer = setTimeout(() => {
+            void searchMachineGoalCatalog(trimmedTreeQuery)
+                .then(items => {
+                    if (!active || !aliveRef.current || accountKey() !== owner || externalCatalogSeqRef.current !== seq) return;
+                    setExternalCatalogTargets(items);
+                })
+                .catch(() => {
+                    if (!active || !aliveRef.current || accountKey() !== owner || externalCatalogSeqRef.current !== seq) return;
+                    setExternalCatalogTargets([]);
+                })
+                .finally(() => {
+                    if (active && aliveRef.current && accountKey() === owner && externalCatalogSeqRef.current === seq) {
+                        setSearchingExternalCatalog(false);
+                    }
+                });
+        }, 150);
+        return () => {
+            active = false;
+            clearTimeout(timer);
+        };
+    }, [trimmedTreeQuery, canSearchGoalCatalog, searchMachineGoalCatalog, revision]);
+
+    const handleSelectGoalTarget = React.useCallback(
+        (target: { projectPath: string; featurePath: string; taskId?: string }) => {
+            setActionError(null);
+            const commitUi = () => {
+                setExpandedProjects(v => ({ ...v, [target.projectPath]: true }));
+                setExpandedFeatures(v => ({ ...v, [target.featurePath]: true }));
+                setActiveCenterTab('chat');
+                requestReveal(target.taskId ? `tree-task-${target.taskId}` : `tree-feature-${target.featurePath}`);
+            };
+            if (target.taskId) {
+                const board = activeBoards.boards[target.featurePath];
+                const task = board ? findProjectTask(board.snapshot.tasks, target.taskId) : undefined;
+                const dir = task ? taskDirectoryPath(task) : '';
+                const key = taskHistoryKey(target.featurePath, target.taskId);
+                const rows = dir
+                    ? buildTaskTreeSessions(
+                        board?.sessions[target.taskId] ?? [],
+                        activeBoards.taskHistories[key] ?? [],
+                        storage.getState().sessions,
+                        storage.getState().unreadSessionIds,
+                        connected,
+                        { machineId, featurePath: target.featurePath, taskId: target.taskId, directory: dir },
+                    )
+                    : [];
+                const normFeat = normalizeArchivePath(target.featurePath);
+                const liveFallback = !rows[0]
+                    ? Object.values(storage.getState().sessions)
+                        .filter(s => {
+                            const gb = s.metadata?.goalBoard;
+                            return Boolean(
+                                s.metadata?.machineId === machineId
+                                && gb
+                                && gb.taskId === target.taskId
+                                && normalizeArchivePath(gb.featurePath) === normFeat
+                                && isEligibleTaskConversation(s.id, s),
+                            );
+                        })
+                        .sort((a, b) => b.updatedAt - a.updatedAt)[0]?.id
+                    : undefined;
+                const initialConversation = rows[0]?.sessionId ?? liveFallback;
+                navigateSafe(
+                    {
+                        project: target.projectPath,
+                        feature: target.featurePath,
+                        task: target.taskId,
+                        conversation: initialConversation,
+                        author: undefined,
+                    },
+                    () => {
+                        commitUi();
+                        if (!initialConversation && !offline) {
+                            const owner = accountKey();
+                            const reqMachine = machineId;
+                            const epoch = navEpochRef.current;
+                            void activeBoards.ensureTaskHistory(target.featurePath, target.taskId!).then(fetched => {
+                                if (!aliveRef.current || accountKey() !== owner || navEpochRef.current !== epoch) return;
+                                const liveMap = storage.getState().sessions;
+                                const latest = fetched.find(row => {
+                                    const live = liveMap[row.sessionId];
+                                    if (!isEligibleTaskConversation(row.sessionId, live, row)) return false;
+                                    const meta = live?.metadata;
+                                    if (meta) {
+                                        if (meta.machineId !== reqMachine) return false;
+                                        if (meta.goalBoard && (meta.goalBoard.taskId !== target.taskId || normalizeArchivePath(meta.goalBoard.featurePath) !== normFeat)) {
+                                            return false;
+                                        }
+                                    }
+                                    return true;
+                                })?.sessionId;
+                                if (latest) {
+                                    navigateSafe({
+                                        project: target.projectPath,
+                                        feature: target.featurePath,
+                                        task: target.taskId,
+                                        conversation: latest,
+                                        author: undefined,
+                                    });
+                                }
+                            });
+                        }
+                    },
+                );
+                return;
+            }
+            navigateSafe(
+                {
+                    project: target.projectPath,
+                    feature: target.featurePath,
+                    task: undefined,
+                    conversation: undefined,
+                    author: undefined,
+                },
+                commitUi,
+            );
+        },
+        [activeBoards, connected, machineId, offline, navigateSafe, requestReveal],
+    );
 
     const childrenByParent = React.useMemo(
         () => buildChildrenByParent({
@@ -2455,9 +2701,9 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             machineId,
             projects,
             boards: activeBoards.boards,
-            availableScopePaths,
+            availableScopePaths: nonArchivedFeaturePaths,
         }),
-        [liveSessions, unreadSessions, connected, machineId, projects, activeBoards.boards, availableScopePaths, deletionRevision],
+        [liveSessions, unreadSessions, connected, machineId, projects, activeBoards.boards, nonArchivedFeaturePaths, deletionRevision],
     );
 
     const handleSelectActiveSession = React.useCallback(
@@ -2646,6 +2892,12 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             onCollapse={handleCollapseLeft}
             childrenByParent={childrenByParent}
             onSelectActiveSession={handleSelectActiveSession}
+            allProjects={projects}
+            availableScopePaths={nonArchivedFeaturePaths}
+            availableProjectPaths={nonArchivedProjectPaths}
+            externalCatalogTargets={externalCatalogTargets}
+            searchingExternalCatalog={searchingExternalCatalog}
+            onSelectExternalGoal={handleSelectGoalTarget}
             onOpenWorkspaceSettings={hasWorkspaceSettings ? handleOpenWorkspaceSettings : undefined}
             workspaceSettingsOpen={activeMenu?.key === 'workspace-settings'}
             dataStatusLabel={props.dataStatusLabel}
@@ -2725,6 +2977,11 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                             activeCenterTab={activeCenterTab}
                             setActiveCenterTab={setActiveCenterTab}
                             onSelectTask={task => handleSelectTask(activeFeature, task)}
+                            onRevealParentProject={() => {
+                                if (!leftOpen) handleManualLeftOpen(true);
+                                setExpandedProjects(v => (v[activeFeature.projectPath] ? v : { ...v, [activeFeature.projectPath]: true }));
+                                requestReveal(`tree-project-row-${activeFeature.projectPath}`);
+                            }}
                             onOpenStewardTemplates={handleOpenStewardTemplates}
                             onNewConversation={() => {
                                 if (currentTask) void handleStartTaskSession(activeFeature, currentTask, 'chat', true);
@@ -2818,6 +3075,8 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                     onLibraryOpenChange(false);
                 }}
                 projects={projects}
+                boards={activeBoards.boards}
+                availableScopePaths={nonArchivedFeaturePaths}
                 activeProjectPaths={activeProjectPaths}
                 goalTreeProjectPaths={goalTreeProjectPaths}
                 archived={archiveState.archived}
@@ -2838,6 +3097,8 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                     requestReveal(`tree-project-row-${project.projectPath}`);
                     navigateSafe({ project: project.projectPath, feature: targetFeature, task: undefined, conversation: undefined });
                 }}
+                onSelectGoalTarget={handleSelectGoalTarget}
+                onSearchCatalog={canSearchGoalCatalog ? searchMachineGoalCatalog : undefined}
                 onCreateProject={handleOpenCreateProjectDialog}
                 onOpenArchiveItemMenu={handleOpenArchiveItemMenu}
                 onOpenTrashItemMenu={handleOpenTrashItemMenu}
@@ -2932,6 +3193,7 @@ type ActiveFeatureStageProps = {
     activeCenterTab: 'chat' | 'file';
     setActiveCenterTab: React.Dispatch<React.SetStateAction<'chat' | 'file'>>;
     onSelectTask: (task: GoalTask) => void;
+    onRevealParentProject?: () => void;
     onOpenStewardTemplates: (feature: ActiveWorkspaceFeature) => void;
     onNewConversation: () => void;
     onOpenConversation: () => void;
@@ -2958,10 +3220,14 @@ function ActiveFeatureStage(props: ActiveFeatureStageProps) {
     const [chatSplitWidth, setChatSplitWidth] = React.useState<number | null>(null);
     const [draftInsertRequest, setDraftInsertRequest] = React.useState<{ sessionId: string; text: string; requestId: string } | undefined>(undefined);
     const [rolloverNotice, setRolloverNotice] = React.useState(false);
+    const [crumbProjectHovered, setCrumbProjectHovered] = React.useState(false);
+    const [crumbProjectFocused, setCrumbProjectFocused] = React.useState(false);
 
     React.useEffect(() => {
         setDraftInsertRequest(undefined);
         setRolloverNotice(false);
+        setCrumbProjectHovered(false);
+        setCrumbProjectFocused(false);
     }, [conversationId, props.authorSessionId, feature.featurePath, task?.id]);
 
     const hoverBg = surfaces ? surfaces.surface : theme.colors.surfaceHigh;
@@ -3071,31 +3337,36 @@ function ActiveFeatureStage(props: ActiveFeatureStageProps) {
     const isAuthorSession = !!props.authorSessionId && !conversationId;
     const rawConversationId = isAuthorSession ? props.authorSessionId : conversationId;
     const activeConversationId = rawConversationId && !isProjectSessionDeleted(rawConversationId) ? rawConversationId : undefined;
-    const knownSessions = task ? props.taskSessions : props.globalSessions;
+    const inTaskContext = Boolean(task || (props.selectedTaskId && !props.boardLoaded));
+    const knownSessions = inTaskContext ? props.taskSessions : props.globalSessions;
+    const isKnownSession = knownSessions.some(s => s.sessionId === activeConversationId);
     const conversationState = useProjectConversation(
         activeConversationId,
-        isAuthorSession || knownSessions.some(s => s.sessionId === activeConversationId),
+        isAuthorSession || isKnownSession,
         metadata => {
             if (metadata.machineId !== machineId) return false;
             if (isAuthorSession) return true;
             if (task && taskDir) {
                 return (
                     projectSessionMatchesTask(metadata, machineId, feature.featurePath, task.id, taskDir)
-                    || (!metadata.goalBoard && knownSessions.some(s => s.sessionId === activeConversationId))
+                    || (!metadata.goalBoard && isKnownSession)
                 );
             }
             if (props.selectedTaskId && !props.boardLoaded) {
-                return Boolean(
-                    metadata.goalBoard
-                    && metadata.goalBoard.taskId === props.selectedTaskId
-                    && normalizeArchivePath(metadata.goalBoard.featurePath) === normalizeArchivePath(feature.featurePath),
-                );
+                if (metadata.goalAssociationSuppressed) return false;
+                if (metadata.goalBoard) {
+                    return (
+                        metadata.goalBoard.taskId === props.selectedTaskId
+                        && normalizeArchivePath(metadata.goalBoard.featurePath) === normalizeArchivePath(feature.featurePath)
+                    );
+                }
+                return isKnownSession;
             }
             if (metadata.goalAssociationSuppressed) return false;
             return metadata.goalBoard
                 ? !metadata.goalBoard.taskId && normalizeArchivePath(metadata.goalBoard.featurePath) === normalizeArchivePath(feature.featurePath)
                 : normalizeArchivePath(metadata.path) === normalizeArchivePath(feature.featurePath)
-                    || knownSessions.some(s => s.sessionId === activeConversationId);
+                    || isKnownSession;
         },
     );
     const verifiedConversationId = conversationState.verified ? activeConversationId : undefined;
@@ -3544,7 +3815,38 @@ function ActiveFeatureStage(props: ActiveFeatureStageProps) {
                                 <Ionicons name="menu-outline" size={18} color={theme.colors.textSecondary} />
                             </Button>
                         )}
-                        <Text numberOfLines={1} style={styles.crumbFeature}>{feature.title}</Text>
+                        {!feature.isDirect && !!feature.projectTitle && feature.projectTitle.trim() !== feature.title.trim() && (
+                            <>
+                                <Pressable
+                                    accessibilityRole="button"
+                                    accessibilityLabel={feature.projectTitle}
+                                    onHoverIn={() => setCrumbProjectHovered(true)}
+                                    onHoverOut={() => setCrumbProjectHovered(false)}
+                                    onFocus={() => setCrumbProjectFocused(true)}
+                                    onBlur={() => setCrumbProjectFocused(false)}
+                                    onPress={props.onRevealParentProject}
+                                    testID="tree-crumb-project"
+                                    style={({ pressed }) => [
+                                        styles.crumbProjectPill,
+                                        {
+                                            backgroundColor: multiplyColorOpacity(
+                                                theme.colors.textLink,
+                                                pressed ? 0.22 : crumbProjectHovered ? 0.18 : 0.12,
+                                            ),
+                                            borderColor: crumbProjectFocused
+                                                ? theme.colors.textLink
+                                                : multiplyColorOpacity(theme.colors.textLink, 0.28),
+                                        },
+                                    ]}
+                                >
+                                    <Text numberOfLines={1} style={[styles.crumbProjectText, { color: theme.colors.textLink }]}>
+                                        {feature.projectTitle}
+                                    </Text>
+                                </Pressable>
+                                <Text style={styles.crumbSep}>/</Text>
+                            </>
+                        )}
+                        <Text numberOfLines={1} style={styles.crumbFeature} testID="tree-crumb-feature">{feature.title}</Text>
                         <Text style={styles.crumbSep}>/</Text>
                         <Text numberOfLines={1} style={styles.crumbTask}>
                             {task
@@ -3780,10 +4082,26 @@ const styles = StyleSheet.create(theme => ({
         alignItems: 'center',
         gap: 6,
     },
+    crumbProjectPill: {
+        maxWidth: 140,
+        flexShrink: 1,
+        minWidth: 0,
+        paddingHorizontal: 7,
+        paddingVertical: 2,
+        borderRadius: 6,
+        borderWidth: StyleSheet.hairlineWidth,
+    },
+    crumbProjectText: {
+        fontSize: 11.5,
+        lineHeight: 16,
+        ...Typography.default('semiBold'),
+    },
     crumbFeature: {
         fontSize: 12,
         color: theme.colors.textSecondary,
-        maxWidth: 160,
+        maxWidth: 150,
+        flexShrink: 1,
+        minWidth: 0,
         ...Typography.default(),
     },
     crumbSep: {
@@ -3795,10 +4113,13 @@ const styles = StyleSheet.create(theme => ({
         fontSize: 13,
         color: theme.colors.text,
         flexShrink: 1,
+        minWidth: 0,
         ...Typography.default('semiBold'),
     },
     sessionChip: {
         maxWidth: 180,
+        flexShrink: 1,
+        minWidth: 0,
         paddingHorizontal: 7,
         paddingVertical: 2,
         borderRadius: 6,

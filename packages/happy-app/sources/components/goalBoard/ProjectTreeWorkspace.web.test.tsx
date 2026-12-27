@@ -17,12 +17,16 @@ const mock = vi.hoisted(() => ({
     activeFile: null as string | null,
     documents: {} as Record<string, any>,
     sessions: {} as Record<string, any>,
+    machines: {} as Record<string, any>,
+    deletedSessionIds: new Set<string>(),
+    modalConfirm: vi.fn().mockResolvedValue(true),
     unread: new Set<string>(),
     libraryItems: [] as ProjectLibraryEntry[],
     libraryRevision: 1,
     libraryListeners: new Set<() => void>(),
     boardsByFeature: {} as Record<string, ProjectBoardData>,
     taskHistoryByKey: {} as Record<string, GoalTaskSession[]>,
+    loadGoalAssociationCatalog: vi.fn().mockResolvedValue({ success: true, items: [], revision: 'cat-1', complete: true, warnings: [] }),
     openReference: vi.fn(),
     updateLibraryItem: vi.fn(),
     setMaximized: vi.fn(),
@@ -119,17 +123,20 @@ vi.mock('@/text', () => ({
     t: (key: string) => key,
     getCurrentLanguage: () => 'zh-Hans',
 }));
-vi.mock('@/modal', () => ({ Modal: { confirm: vi.fn().mockResolvedValue(true) } }));
+vi.mock('@/modal', () => ({ Modal: { confirm: (...args: any[]) => mock.modalConfirm(...args) } }));
 vi.mock('@/auth/accountRuntime', () => ({
     accountRuntimeCurrent: () => true,
     getRuntimeAccountSelection: () => ({ key: 'acc-1', generation: 1, serverUrl: 'https://test' }),
 }));
 vi.mock('@/sync/storage', () => ({
     storage: Object.assign(
-        (selector: any) => selector({ sessions: mock.sessions, unreadSessionIds: mock.unread }),
-        { getState: () => ({ sessions: mock.sessions, unreadSessionIds: mock.unread }) },
+        (selector: any) => selector({ sessions: mock.sessions, unreadSessionIds: mock.unread, machines: mock.machines }),
+        { getState: () => ({ sessions: mock.sessions, unreadSessionIds: mock.unread, machines: mock.machines }) },
     ),
     useSocketStatus: () => ({ status: 'connected' }),
+}));
+vi.mock('@/sync/sessionAssociations.web', () => ({
+    loadGoalAssociationCatalog: (...args: any[]) => mock.loadGoalAssociationCatalog(...args),
 }));
 vi.mock('@/sync/projectGoals', () => ({
     canConfirmProjectDeliverable: () => true,
@@ -190,7 +197,7 @@ vi.mock('@/sync/projectLibrary', () => ({
 }));
 vi.mock('@/sync/projectWorkspaceCache', () => ({
     getProjectSessionDeletionRevision: () => 0,
-    isProjectSessionDeleted: () => false,
+    isProjectSessionDeleted: (id: string) => mock.deletedSessionIds.has(id),
     projectBoardSchema: {},
     projectCacheKey: (...parts: string[]) => parts.join(':'),
     projectHistorySchema: {},
@@ -289,7 +296,7 @@ vi.mock('@/sync/sync', () => ({
         refreshSessions: vi.fn().mockResolvedValue(undefined),
     },
 }));
-vi.mock('@/sync/projectSessionLinks', () => ({ isProjectSessionDeleted: () => false }));
+vi.mock('@/sync/projectSessionLinks', () => ({ isProjectSessionDeleted: (id: string) => mock.deletedSessionIds.has(id) }));
 
 import { ProjectTreeWorkspace } from './ProjectTreeWorkspace.web';
 import { resetSharedStewardAttemptsForTest } from './stewardAttemptState';
@@ -418,7 +425,11 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
             },
         };
         mock.unread = new Set();
+        mock.machines = {};
+        mock.deletedSessionIds = new Set();
+        mock.modalConfirm = vi.fn().mockResolvedValue(true);
         mock.libraryItems = [];
+        mock.loadGoalAssociationCatalog = vi.fn().mockResolvedValue({ success: true, items: [], revision: 'cat-1', complete: true, warnings: [] });
         mock.libraryRevision = 1;
         mock.updateLibraryItem.mockImplementation((machineId: string, kind: 'project' | 'feature' | 'file', projectPath: string, patch: Record<string, any>) => {
             const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '');
@@ -2425,10 +2436,608 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
         const { appThemes } = await import('@/themePacks');
         const { multiplyColorOpacity } = await import('@/utils/colorOpacity');
         for (const themePack of [appThemes.caramelLight, appThemes.ginghamDark]) {
-            for (const alpha of [0.06, 0.14, 0.28]) {
+            for (const alpha of [0.06, 0.12, 0.14, 0.16, 0.28]) {
                 const resolved = multiplyColorOpacity(themePack.colors.textLink, alpha);
                 expect(resolved).toMatch(/^rgba\(\d+,\s*\d+,\s*\d+,\s*[\d.]+\)$/);
             }
         }
+    });
+
+    it('shows parent project in sub-feature breadcrumb, searches unpinned projects/tasks/GFT/child sessions across sidebar & Manage Workspace modal, and filters matched pinned child sessions', async () => {
+        const now = Date.now();
+        const pinnedProject: GoalProject = {
+            projectPath: '/projects/p-pinned',
+            title: 'Pinned Main',
+            direct: { featurePath: '/projects/p-pinned', title: 'Pinned Main', projectPath: '/projects/p-pinned', projectTitle: 'Pinned Main' },
+            features: [],
+        };
+        const unpinnedSkillsProject: GoalProject = {
+            projectPath: '/projects/jacky-skills',
+            title: 'jacky-skills',
+            features: [
+                {
+                    featurePath: '/projects/jacky-skills/features/image-effect-exploration',
+                    title: '图片效果探索',
+                    projectPath: '/projects/jacky-skills',
+                    projectTitle: 'jacky-skills',
+                },
+            ],
+        };
+        mock.boardsByFeature['/projects/p-pinned'] = {
+            snapshot: {
+                featurePath: '/projects/p-pinned',
+                title: 'Pinned Main',
+                revision: 'rp-1',
+                updatedAt: now,
+                warnings: [],
+                tasks: [{ ...task1, id: 'GFT-pin00001', title: 'Pinned Task', indexPath: '/projects/p-pinned/tasks/01/index.md' }],
+            },
+            sessions: {},
+        };
+        mock.machines = {
+            m1: { id: 'm1', active: true, metadata: { goalAssociations: 1 } },
+        };
+        mock.libraryItems = [
+            { machineId: 'm1', kind: 'project', projectPath: '/projects/p-pinned', favorite: true, state: 'active', title: 'Pinned Main' },
+            { machineId: 'm1', kind: 'project', projectPath: '/projects/jacky-skills', favorite: false, hiddenFromWorkspace: true, state: 'active', title: 'jacky-skills' },
+        ];
+        mock.sessions = {
+            'sess-pin-parent': {
+                id: 'sess-pin-parent',
+                active: true,
+                thinking: false,
+                updatedAt: now - 200,
+                seq: 2,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/projects/p-pinned/tasks/01',
+                    goalBoard: { featurePath: '/projects/p-pinned', taskId: 'GFT-pin00001' },
+                    summary: { text: '置顶父会话' },
+                    delegationV2: {
+                        tasks: [
+                            { id: 'dp-1', parentSessionId: 'sess-pin-parent', childSessionId: 'child-pin-match', title: '专项审校子会话', status: 'completed', agent: 'codex', updatedAt: now - 100 },
+                            { id: 'dp-2', parentSessionId: 'sess-pin-parent', childSessionId: 'child-pin-other', title: '无关旁支子会话', status: 'completed', agent: 'antigravity', updatedAt: now - 120 },
+                        ],
+                    },
+                },
+            },
+            'child-pin-match': {
+                id: 'child-pin-match',
+                active: false,
+                thinking: false,
+                updatedAt: now - 100,
+                seq: 2,
+                metadata: { machineId: 'm1', path: '/repos/wt-a', parentSessionId: 'sess-pin-parent', linkedChildSession: true, summary: { text: '专项审校子会话' } },
+            },
+            'child-pin-other': {
+                id: 'child-pin-other',
+                active: false,
+                thinking: false,
+                updatedAt: now - 120,
+                seq: 2,
+                metadata: { machineId: 'm1', path: '/repos/wt-b', parentSessionId: 'sess-pin-parent', linkedChildSession: true, summary: { text: '无关旁支子会话' } },
+            },
+            'sess-unpinned-img': {
+                id: 'sess-unpinned-img',
+                active: true,
+                thinking: false,
+                updatedAt: now - 50,
+                seq: 2,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/projects/jacky-skills/features/image-effect-exploration/tasks/03',
+                    goalBoard: {
+                        featurePath: '/projects/jacky-skills/features/image-effect-exploration',
+                        taskId: 'GFT-sf7e23ed',
+                    },
+                    summary: { text: '认可入口，分两阶段推进' },
+                    delegationV2: {
+                        tasks: [
+                            { id: 'du-1', parentSessionId: 'sess-unpinned-img', childSessionId: 'child-unpinned-codex', title: 'Codex 审查：Image OPS 选路边界', status: 'running', agent: 'codex', updatedAt: now - 10 },
+                        ],
+                    },
+                },
+            },
+            'child-unpinned-codex': {
+                id: 'child-unpinned-codex',
+                active: true,
+                thinking: true,
+                updatedAt: now - 10,
+                seq: 2,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/repos/wt-img',
+                    flavor: 'codex',
+                    parentSessionId: 'sess-unpinned-img',
+                    linkedChildSession: true,
+                    summary: { text: 'Codex 审查：Image OPS 选路边界' },
+                },
+            },
+        };
+        const catalogTaskItem = {
+            kind: 'task' as const,
+            projectPath: '/projects/jacky-skills',
+            featurePath: '/projects/jacky-skills/features/image-effect-exploration',
+            taskId: 'GFT-sf7e23ed',
+            title: '03 · Image OPS 讨论',
+            projectTitle: 'jacky-skills',
+            featureTitle: '图片效果探索',
+        };
+        const catalogFeatureItem = {
+            kind: 'feature' as const,
+            projectPath: '/projects/jacky-skills',
+            featurePath: '/projects/jacky-skills/features/image-effect-exploration',
+            title: '图片效果探索',
+            projectTitle: 'jacky-skills',
+            featureTitle: '图片效果探索',
+        };
+        mock.loadGoalAssociationCatalog = vi.fn(async (_machineId: string, input: { query?: string }) => {
+            const q = (input.query ?? '').toLowerCase();
+            const items = [catalogFeatureItem, catalogTaskItem].filter(item =>
+                `${item.title} ${item.projectTitle} ${item.featureTitle ?? ''} ${'taskId' in item ? item.taskId : ''}`.toLowerCase().includes(q),
+            );
+            return { success: true, items, revision: 'cat-2', complete: true, warnings: [] };
+        });
+
+        const onNavigate = vi.fn();
+        const onOpenSession = vi.fn();
+        const onLibraryOpenChange = vi.fn();
+        const findHostAll = (testID: string) =>
+            renderer.root.findAll((n: any) => typeof n.type === 'string' && n.props?.testID === testID);
+        const findHost = (testID: string) => {
+            const matches = findHostAll(testID);
+            expect(matches.length, `expected host with testID=${testID}`).toBeGreaterThan(0);
+            return matches[0];
+        };
+
+        // 1) Direct project breadcrumb omits duplicate parent project pill; idle state renders zero external search section.
+        renderWorkspace({
+            projects: [pinnedProject, unpinnedSkillsProject],
+            selectedProjectPath: '/projects/p-pinned',
+            selectedFeaturePath: '/projects/p-pinned',
+            selectedTaskId: 'GFT-pin00001',
+            selectedConversationId: 'sess-pin-parent',
+            onNavigate,
+            onOpenSession,
+            onLibraryOpenChange,
+        });
+        await act(async () => {});
+        expect(findHostAll('tree-crumb-project')).toHaveLength(0);
+        expect(findHostAll('tree-external-search-section')).toHaveLength(0);
+
+        // 2) Searching a pinned child session expands ONLY the matched child and hides unrelated sibling.
+        act(() => findHost('tree-search-input').props.onChangeText('专项审校子会话'));
+        expect(findHostAll('tree-session-child-session:child-pin-match')).toHaveLength(1);
+        expect(findHostAll('tree-session-child-session:child-pin-other')).toHaveLength(0);
+
+        // 3) Searching "Image OPS" across unpinned projects triggers debounced catalog RPC and surfaces task + session + child session hits.
+        vi.useFakeTimers();
+        try {
+            act(() => findHost('tree-search-input').props.onChangeText('Image OPS'));
+            await act(async () => {
+                vi.advanceTimersByTime(160);
+            });
+            await act(async () => {});
+        } finally {
+            vi.useRealTimers();
+        }
+        expect(mock.loadGoalAssociationCatalog).toHaveBeenCalledWith('m1', { query: 'Image OPS', limit: 80 });
+        expect(findHostAll('tree-external-search-section')).toHaveLength(1);
+        expect(findHostAll('tree-external-hit-task:/projects/jacky-skills/features/image-effect-exploration:GFT-sf7e23ed')).toHaveLength(1);
+        expect(findHostAll('tree-external-hit-session:sess-unpinned-img')).toHaveLength(1);
+        expect(findHostAll('tree-external-hit-child:child-unpinned-codex')).toHaveLength(1);
+
+        // Clicking the worktree child session opens it directly via onOpenSession.
+        act(() => findHost('tree-external-hit-child:child-unpinned-codex').props.onPress());
+        expect(onOpenSession).toHaveBeenCalledWith('child-unpinned-codex');
+
+        // Clicking the unpinned task hit jumps directly to its project/feature/task and immediately picks its live session.
+        act(() => findHost('tree-external-hit-task:/projects/jacky-skills/features/image-effect-exploration:GFT-sf7e23ed').props.onPress());
+        expect(onNavigate).toHaveBeenCalledWith(expect.objectContaining({
+            project: '/projects/jacky-skills',
+            feature: '/projects/jacky-skills/features/image-effect-exploration',
+            task: 'GFT-sf7e23ed',
+            conversation: 'sess-unpinned-img',
+        }));
+
+        // 4) Sub-feature breadcrumb displays parent project pill ("jacky-skills") before sub-feature ("图片效果探索"); clicking it does not navigate away from chat.
+        onNavigate.mockClear();
+        renderWorkspace({
+            projects: [pinnedProject, unpinnedSkillsProject],
+            selectedProjectPath: '/projects/jacky-skills',
+            selectedFeaturePath: '/projects/jacky-skills/features/image-effect-exploration',
+            selectedTaskId: 'GFT-sf7e23ed',
+            selectedConversationId: 'sess-unpinned-img',
+            onNavigate,
+            onOpenSession,
+            onLibraryOpenChange,
+        });
+        await act(async () => {});
+        expect(findHostAll('tree-crumb-project')).toHaveLength(1);
+        expect(findHost('tree-crumb-project').findAllByType('Text').map((n: any) => n.props.children).join('')).toBe('jacky-skills');
+        expect(findHost('tree-crumb-feature').props.children).toBe('图片效果探索');
+        act(() => findHost('tree-crumb-project').props.onPress());
+        expect(onNavigate).not.toHaveBeenCalled();
+
+        // 5) Manage Workspace modal searches subprojects & GFT tasks across both "全部项目" and "已移出", and jumps directly on submatch click.
+        renderWorkspace({
+            projects: [pinnedProject, unpinnedSkillsProject],
+            selectedProjectPath: '/projects/p-pinned',
+            selectedFeaturePath: '/projects/p-pinned',
+            libraryOpen: true,
+            onNavigate,
+            onOpenSession,
+            onLibraryOpenChange,
+        });
+        await act(async () => {});
+        vi.useFakeTimers();
+        try {
+            act(() => findHost('library-tab-hidden').props.onPress());
+            act(() => findHost('library-modal-search').props.onChangeText('GFT-sf7e23ed'));
+            await act(async () => {
+                vi.advanceTimersByTime(160);
+            });
+            await act(async () => {});
+        } finally {
+            vi.useRealTimers();
+        }
+        expect(findHostAll('library-modal-item-/projects/jacky-skills')).toHaveLength(1);
+        const subMatchId = 'library-modal-submatch-task:/projects/jacky-skills/features/image-effect-exploration:GFT-sf7e23ed';
+        expect(findHostAll(subMatchId)).toHaveLength(1);
+        act(() => findHost(subMatchId).props.onPress());
+        expect(onLibraryOpenChange).toHaveBeenCalledWith(false);
+        expect(onNavigate).toHaveBeenCalledWith(expect.objectContaining({
+            project: '/projects/jacky-skills',
+            feature: '/projects/jacky-skills/features/image-effect-exploration',
+            task: 'GFT-sf7e23ed',
+        }));
+
+        // 6) Stale async catalog response arriving after query changes or clears is discarded cleanly.
+        let resolveStale!: (value: any) => void;
+        mock.loadGoalAssociationCatalog = vi.fn(() => new Promise(resolve => { resolveStale = resolve; }));
+        renderWorkspace({
+            projects: [pinnedProject, unpinnedSkillsProject],
+            selectedProjectPath: '/projects/p-pinned',
+            selectedFeaturePath: '/projects/p-pinned',
+            libraryOpen: false,
+            onNavigate,
+            onOpenSession,
+            onLibraryOpenChange,
+        });
+        await act(async () => {});
+        vi.useFakeTimers();
+        try {
+            act(() => findHost('tree-search-input').props.onChangeText('GFT-sf7e23ed'));
+            await act(async () => {
+                vi.advanceTimersByTime(160);
+            });
+            // Clear search before the in-flight RPC settles.
+            act(() => findHost('tree-search-input').props.onChangeText(''));
+            await act(async () => {
+                resolveStale({ success: true, items: [catalogTaskItem], revision: 'cat-stale', complete: true, warnings: [] });
+            });
+        } finally {
+            vi.useRealTimers();
+        }
+        expect(findHostAll('tree-external-search-section')).toHaveLength(0);
+    });
+
+    it('handles out-of-order catalog queries, offline/unsupported fallback, ensureTaskHistory filtering/pre-board-load acceptance, dirty-steward cancel, and compound query+status filtering', async () => {
+        const now = Date.now();
+        const pinnedProject: GoalProject = {
+            projectPath: '/projects/p-main',
+            title: 'Pinned Main',
+            direct: { featurePath: '/projects/p-main', title: 'Pinned Main', projectPath: '/projects/p-main', projectTitle: 'Pinned Main' },
+            features: [],
+        };
+        const hiddenProject: GoalProject = {
+            projectPath: '/projects/p-lab',
+            title: 'Lab Workspace',
+            features: [
+                {
+                    featurePath: '/projects/p-lab/features/vision-lab',
+                    title: 'Vision Exploration',
+                    projectPath: '/projects/p-lab',
+                    projectTitle: 'Lab Workspace',
+                },
+            ],
+        };
+        mock.boardsByFeature['/projects/p-main'] = {
+            snapshot: {
+                featurePath: '/projects/p-main',
+                title: 'Pinned Main',
+                revision: 'r-main',
+                updatedAt: now,
+                warnings: [],
+                tasks: [{ ...task1, id: 'GFT-main0001', title: 'Main Task', indexPath: '/projects/p-main/tasks/01/index.md' }],
+            },
+            sessions: {},
+        };
+        mock.libraryItems = [
+            { machineId: 'm1', kind: 'project', projectPath: '/projects/p-main', favorite: true, state: 'active', title: 'Pinned Main' },
+            { machineId: 'm1', kind: 'project', projectPath: '/projects/p-lab', favorite: false, hiddenFromWorkspace: true, state: 'active', title: 'Lab Workspace' },
+        ];
+        mock.machines = {
+            m1: { id: 'm1', active: true, metadata: { goalAssociations: 1 } },
+            m2: { id: 'm2', active: true, metadata: { goalAssociations: 1 } },
+        };
+        mock.sessions = {
+            'sess-main-parent': {
+                id: 'sess-main-parent',
+                active: false,
+                thinking: false,
+                updatedAt: now - 200,
+                seq: 2,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/projects/p-main/tasks/01',
+                    goalBoard: { featurePath: '/projects/p-main', taskId: 'GFT-main0001' },
+                    summary: { text: '主会话父节点' },
+                    delegationV2: {
+                        tasks: [
+                            { id: 'd-done', parentSessionId: 'sess-main-parent', childSessionId: 'child-audit-done', title: 'Audit Done Child', status: 'completed', agent: 'codex', updatedAt: now - 80 },
+                            { id: 'd-run', parentSessionId: 'sess-main-parent', childSessionId: 'child-other-run', title: 'Unrelated Running Child', status: 'running', agent: 'antigravity', updatedAt: now - 40 },
+                        ],
+                    },
+                },
+            },
+            'child-audit-done': {
+                id: 'child-audit-done',
+                active: false,
+                thinking: false,
+                updatedAt: now - 80,
+                seq: 2,
+                metadata: { machineId: 'm1', path: '/repos/wt-1', parentSessionId: 'sess-main-parent', linkedChildSession: true, summary: { text: 'Audit Done Child' } },
+            },
+            'child-other-run': {
+                id: 'child-other-run',
+                active: true,
+                thinking: true,
+                updatedAt: now - 40,
+                seq: 2,
+                metadata: { machineId: 'm1', path: '/repos/wt-2', parentSessionId: 'sess-main-parent', linkedChildSession: true, summary: { text: 'Unrelated Running Child' } },
+            },
+        };
+
+        const findHostAll = (testID: string) =>
+            renderer.root.findAll((n: any) => typeof n.type === 'string' && n.props?.testID === testID);
+        const findHost = (testID: string) => {
+            const matches = findHostAll(testID);
+            expect(matches.length, `expected host with testID=${testID}`).toBeGreaterThan(0);
+            return matches[0];
+        };
+
+        // 1) Compound query + status filter on pinned parent: completed child matching "Audit" + running child "Unrelated" must NOT leak parent or unrelated child under filter=running.
+        const onNavigate = vi.fn();
+        renderWorkspace({
+            projects: [pinnedProject, hiddenProject],
+            selectedProjectPath: '/projects/p-main',
+            selectedFeaturePath: '/projects/p-main',
+            selectedTaskId: 'GFT-main0001',
+            selectedConversationId: 'sess-main-parent',
+            onNavigate,
+        });
+        await act(async () => {});
+        act(() => {
+            findHost('tree-filter-running').props.onPress();
+            findHost('tree-search-input').props.onChangeText('Audit');
+        });
+        expect(findHostAll('tree-session-sess-main-parent')).toHaveLength(0);
+        expect(findHostAll('tree-session-child-session:child-other-run')).toHaveLength(0);
+        act(() => {
+            findHost('tree-filter-all').props.onPress();
+            findHost('tree-search-input').props.onChangeText('');
+        });
+
+        // 2) Slow query A resolving after fast query B does NOT overwrite query B's results.
+        let resolveQueryA!: (value: any) => void;
+        let resolveQueryB!: (value: any) => void;
+        const hitA = {
+            kind: 'task' as const,
+            projectPath: '/projects/p-lab',
+            featurePath: '/projects/p-lab/features/vision-lab',
+            taskId: 'GFT-alpha001',
+            title: 'Alpha Task',
+            projectTitle: 'Lab Workspace',
+            featureTitle: 'Vision Exploration',
+        };
+        const hitB = {
+            kind: 'task' as const,
+            projectPath: '/projects/p-lab',
+            featurePath: '/projects/p-lab/features/vision-lab',
+            taskId: 'GFT-beta0002',
+            title: 'Beta Task',
+            projectTitle: 'Lab Workspace',
+            featureTitle: 'Vision Exploration',
+        };
+        mock.loadGoalAssociationCatalog = vi.fn((_m: string, input: { query?: string }) => {
+            if (input.query === 'Alpha') return new Promise(resolve => { resolveQueryA = resolve; });
+            return new Promise(resolve => { resolveQueryB = resolve; });
+        });
+        vi.useFakeTimers();
+        try {
+            act(() => findHost('tree-search-input').props.onChangeText('Alpha'));
+            await act(async () => { vi.advanceTimersByTime(160); });
+            act(() => findHost('tree-search-input').props.onChangeText('Beta'));
+            await act(async () => { vi.advanceTimersByTime(160); });
+            await act(async () => {
+                resolveQueryB({ success: true, items: [hitB], revision: 'cat-b', complete: true, warnings: [] });
+            });
+            await act(async () => {
+                resolveQueryA({ success: true, items: [hitA], revision: 'cat-a', complete: true, warnings: [] });
+            });
+        } finally {
+            vi.useRealTimers();
+        }
+        expect(findHostAll('tree-external-hit-task:/projects/p-lab/features/vision-lab:GFT-beta0002')).toHaveLength(1);
+        expect(findHostAll('tree-external-hit-task:/projects/p-lab/features/vision-lab:GFT-alpha001')).toHaveLength(0);
+
+        // 3) Unsupported daemon (goalAssociations !== 1) & RPC rejection degrade to client-side search with no stuck spinner.
+        mock.machines = { m1: { id: 'm1', active: true, metadata: { goalAssociations: 0 } } };
+        mock.loadGoalAssociationCatalog = vi.fn().mockRejectedValue(new Error('rpc failed'));
+        renderWorkspace({
+            projects: [pinnedProject, hiddenProject],
+            selectedProjectPath: '/projects/p-main',
+            selectedFeaturePath: '/projects/p-main',
+            onNavigate,
+        });
+        await act(async () => {});
+        act(() => findHost('tree-search-input').props.onChangeText('Vision Exploration'));
+        expect(mock.loadGoalAssociationCatalog).not.toHaveBeenCalled();
+        expect(findHostAll('tree-external-hit-feature:/projects/p-lab/features/vision-lab')).toHaveLength(1);
+        const externalSectionSpinners = renderer.root
+            .findByProps({ testID: 'tree-external-search-section' })
+            .findAllByType('Spinner');
+        expect(externalSectionSpinners).toHaveLength(0);
+
+        // 4) handleSelectGoalTarget: dirty-steward cancel blocks navigation & skips ensureTaskHistory; confirm runs ensureTaskHistory, filters out deleted/archived/linked-child rows, and pre-board-load accepts the directory-matched historical session without sessionUnavailable.
+        mock.machines = {
+            m1: { id: 'm1', active: true, metadata: { goalAssociations: 1 } },
+            m2: { id: 'm2', active: true, metadata: { goalAssociations: 1 } },
+        };
+        mock.loadGoalAssociationCatalog = vi.fn().mockResolvedValue({
+            success: true,
+            items: [hitB],
+            revision: 'cat-c',
+            complete: true,
+            warnings: [],
+        });
+        mock.deletedSessionIds.add('sess-deleted');
+        mock.sessions = {
+            ...mock.sessions,
+            'sess-archived': {
+                id: 'sess-archived',
+                active: false,
+                thinking: false,
+                updatedAt: now - 1,
+                metadata: { machineId: 'm1', path: '/projects/p-lab/features/vision-lab/tasks/02', lifecycleState: 'archived', summary: { text: 'Archived' } },
+            },
+            'sess-linked-child': {
+                id: 'sess-linked-child',
+                active: true,
+                thinking: false,
+                updatedAt: now - 2,
+                metadata: { machineId: 'm1', path: '/projects/p-lab/features/vision-lab/tasks/02', parentSessionId: 'sess-dir-valid', linkedChildSession: true, summary: { text: 'Child' } },
+            },
+            'sess-dir-valid': {
+                id: 'sess-dir-valid',
+                active: false,
+                thinking: false,
+                updatedAt: now - 3,
+                seq: 2,
+                // Intentionally no metadata.goalBoard to exercise pre-board-load directory-matched history verification.
+                metadata: { machineId: 'm1', path: '/projects/p-lab/features/vision-lab/tasks/02', summary: { text: '目录匹配历史会话' } },
+            },
+        };
+        mock.taskHistoryByKey['/projects/p-lab/features/vision-lab::GFT-beta0002'] = [
+            { sessionId: 'sess-deleted', title: 'Deleted', directory: '/projects/p-lab/features/vision-lab/tasks/02', updatedAt: now, executed: true },
+            { sessionId: 'sess-archived', title: 'Archived', directory: '/projects/p-lab/features/vision-lab/tasks/02', updatedAt: now - 1, executed: true, lifecycleState: 'archived' },
+            { sessionId: 'sess-linked-child', title: 'Linked Child', directory: '/projects/p-lab/features/vision-lab/tasks/02', updatedAt: now - 2, executed: true },
+            { sessionId: 'sess-dir-valid', title: '目录匹配历史会话', directory: '/projects/p-lab/features/vision-lab/tasks/02', updatedAt: now - 3, executed: true },
+        ];
+        // Hold board fetch unresolved for vision-lab to test pre-board-load acceptance.
+        mock.loadProjectGoalBoard = vi.fn((_m: string, fp: string) => {
+            if (fp === '/projects/p-lab/features/vision-lab') return new Promise(() => {});
+            return Promise.resolve(mock.boardsByFeature[fp]);
+        });
+        const dirtyRef = { current: true };
+        mock.modalConfirm = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+        onNavigate.mockClear();
+        mock.loadProjectTaskHistory.mockClear();
+
+        renderWorkspace({
+            projects: [pinnedProject, hiddenProject],
+            selectedProjectPath: '/projects/p-main',
+            selectedFeaturePath: '/projects/p-main',
+            selectedTaskId: 'GFT-main0001',
+            selectedConversationId: 'sess-main-parent',
+            stewardPanelDirtyRef: dirtyRef,
+            onNavigate,
+        });
+        await act(async () => {});
+        vi.useFakeTimers();
+        try {
+            act(() => findHost('tree-search-input').props.onChangeText('GFT-beta0002'));
+            await act(async () => { vi.advanceTimersByTime(160); });
+            await act(async () => {});
+        } finally {
+            vi.useRealTimers();
+        }
+        const taskHitId = 'tree-external-hit-task:/projects/p-lab/features/vision-lab:GFT-beta0002';
+        expect(findHostAll(taskHitId)).toHaveLength(1);
+
+        // First click: dirty-steward confirm cancelled -> no navigation, no ensureTaskHistory call.
+        await act(async () => {
+            findHost(taskHitId).props.onPress();
+        });
+        expect(mock.modalConfirm).toHaveBeenCalledTimes(1);
+        expect(onNavigate).not.toHaveBeenCalled();
+        expect(mock.loadProjectTaskHistory).not.toHaveBeenCalled();
+
+        // Second click: dirty-steward confirmed -> navigates to task, fetches history, filters invalid entries, and selects sess-dir-valid.
+        await act(async () => {
+            findHost(taskHitId).props.onPress();
+        });
+        await act(async () => {});
+        expect(onNavigate).toHaveBeenLastCalledWith(expect.objectContaining({
+            project: '/projects/p-lab',
+            feature: '/projects/p-lab/features/vision-lab',
+            task: 'GFT-beta0002',
+            conversation: 'sess-dir-valid',
+        }));
+
+        // Render target route while board is still unresolved -> pre-board-load must verify sess-dir-valid via taskHistories and mount SessionViewMock (NOT sessionUnavailable).
+        renderWorkspace({
+            projects: [pinnedProject, hiddenProject],
+            selectedProjectPath: '/projects/p-lab',
+            selectedFeaturePath: '/projects/p-lab/features/vision-lab',
+            selectedTaskId: 'GFT-beta0002',
+            selectedConversationId: 'sess-dir-valid',
+            selectedBoard: null,
+            stewardPanelDirtyRef: dirtyRef,
+            onNavigate,
+        });
+        await act(async () => {});
+        expect(renderer.root.findByType('SessionViewMock').props.id).toBe('sess-dir-valid');
+        expect(findHostAll('project-conversation-loading')).toHaveLength(0);
+
+        // 5) Switching machine while Manage Workspace modal is open drops previous machine's stale catalog hits.
+        let resolveM1Modal!: (val: any) => void;
+        let resolveM2Modal!: (val: any) => void;
+        mock.loadGoalAssociationCatalog = vi.fn((mid: string) => {
+            if (mid === 'm1') return new Promise(resolve => { resolveM1Modal = resolve; });
+            return new Promise(resolve => { resolveM2Modal = resolve; });
+        });
+        renderWorkspace({
+            machineId: 'm1',
+            projects: [pinnedProject, hiddenProject],
+            libraryOpen: true,
+            onNavigate,
+        });
+        await act(async () => {});
+        vi.useFakeTimers();
+        try {
+            act(() => findHost('library-modal-search').props.onChangeText('Beta'));
+            await act(async () => { vi.advanceTimersByTime(160); });
+            await act(async () => {
+                resolveM1Modal({ success: true, items: [hitB], revision: 'cat-m1', complete: true, warnings: [] });
+            });
+            expect(findHostAll('library-modal-submatch-task:/projects/p-lab/features/vision-lab:GFT-beta0002')).toHaveLength(1);
+            // Switch machine to m2 while modal stays open -> m1 submatch clears immediately before m2 settles.
+            renderWorkspace({
+                machineId: 'm2',
+                projects: [pinnedProject, hiddenProject],
+                libraryOpen: true,
+                onNavigate,
+            });
+            await act(async () => { vi.advanceTimersByTime(160); });
+            expect(findHostAll('library-modal-submatch-task:/projects/p-lab/features/vision-lab:GFT-beta0002')).toHaveLength(0);
+            await act(async () => {
+                resolveM2Modal({ success: true, items: [], revision: 'cat-m2', complete: true, warnings: [] });
+            });
+        } finally {
+            vi.useRealTimers();
+        }
+        expect(findHostAll('library-modal-submatch-task:/projects/p-lab/features/vision-lab:GFT-beta0002')).toHaveLength(0);
     });
 });

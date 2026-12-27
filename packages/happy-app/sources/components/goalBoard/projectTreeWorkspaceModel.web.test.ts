@@ -62,9 +62,12 @@ vi.mock('@/sync/projectConversationLifecycle', () => ({
 import {
     buildActiveSessionForest,
     buildChildrenByParent,
+    buildExternalWorkspaceSearchHits,
     buildGlobalTreeSessions,
+    buildLibraryProjectMatches,
     buildProjectFlatSessions,
     buildTaskTreeSessions,
+    childMatchesQuery,
     classifySessionStatus,
     collectAllWorkspaceFeatures,
     computeFeatureLiveCounts,
@@ -1038,5 +1041,585 @@ describe('projectTreeWorkspaceModel', () => {
             ],
         });
         expect(counts).toEqual({ running: 1, attention: 1, totalSessions: 3 });
+    });
+
+    it('matches GFT task IDs, legacyIds, and child agent/role labels in taskMatchesFilter and childMatchesQuery', () => {
+        const task: GoalTask = {
+            id: 'GFT-sf7e23ed',
+            legacyIds: ['legacy-img-03'],
+            code: '03',
+            title: '03 · Image OPS 讨论',
+            status: 'review',
+            goal: '讨论生图选路与复用',
+            indexPath: '/projects/jacky-skills/features/image-effect-exploration/tasks/03/index.md',
+            dependencies: [],
+            expectedDeliverables: [],
+            artifacts: [],
+            execution: { state: 'submitted' },
+        };
+        expect(taskMatchesFilter(task, [], 'gft-sf7e23ed', 'all', false)).toBe(true);
+        expect(taskMatchesFilter(task, [], 'legacy-img-03', 'all', false)).toBe(true);
+        expect(taskMatchesFilter(task, [], 'GFT-00000000', 'all', false)).toBe(false);
+
+        const child = {
+            id: 'session:c1',
+            sessionId: 'c1',
+            title: '选路边界复核',
+            roleName: '只读审查员',
+            agent: 'Codex',
+            status: 'running' as const,
+            updatedAt: 100,
+            kind: 'delegated' as const,
+        };
+        expect(childMatchesQuery(child, 'codex')).toBe(true);
+        expect(childMatchesQuery(child, '只读审查')).toBe(true);
+        expect(childMatchesQuery(child, '选路边界')).toBe(true);
+        expect(childMatchesQuery(child, '无关词')).toBe(false);
+    });
+
+    it('searches unpinned projects, subprojects, GFT tasks, and Goal-scoped live & child sessions without duplicating visible items or leaking independent sessions', () => {
+        const now = Date.now();
+        const projects: GoalProject[] = [
+            {
+                projectPath: '/projects/pinned',
+                title: 'Pinned Project',
+                direct: { featurePath: '/projects/pinned', title: 'Pinned Project' },
+                features: [],
+            },
+            {
+                projectPath: '/projects/jacky-skills',
+                title: 'jacky-skills',
+                features: [
+                    { featurePath: '/projects/jacky-skills/features/android-ops', title: 'Android OPS' },
+                    { featurePath: '/projects/jacky-skills/features/image-effect-exploration', title: '图片效果探索' },
+                ],
+            },
+            {
+                projectPath: '/projects/archived-one',
+                title: 'Archived Image Lab',
+                direct: { featurePath: '/projects/archived-one', title: 'Archived Image Lab' },
+                features: [],
+            },
+        ];
+        const liveSessions: Record<string, any> = {
+            'sess-pinned': {
+                id: 'sess-pinned',
+                active: true,
+                thinking: false,
+                updatedAt: now - 10,
+                seq: 2,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/projects/pinned',
+                    goalBoard: { featurePath: '/projects/pinned' },
+                    summary: { text: 'Image OPS 置顶已有会话' },
+                },
+            },
+            'sess-img-parent': {
+                id: 'sess-img-parent',
+                active: true,
+                thinking: false,
+                updatedAt: now - 50,
+                seq: 2,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/projects/jacky-skills/features/image-effect-exploration/tasks/03',
+                    flavor: 'antigravity',
+                    goalBoard: {
+                        featurePath: '/projects/jacky-skills/features/image-effect-exploration',
+                        taskId: 'GFT-sf7e23ed',
+                    },
+                    summary: { text: '认可入口，分两阶段推进' },
+                    delegationV2: {
+                        tasks: [
+                            {
+                                id: 'dt-1',
+                                parentSessionId: 'sess-img-parent',
+                                childSessionId: 'child-img-review',
+                                title: 'Codex 审查：Image OPS 选路边界',
+                                roleName: '只读复核',
+                                status: 'running',
+                                agent: 'codex',
+                                updatedAt: now - 20,
+                            },
+                            {
+                                id: 'dt-2',
+                                parentSessionId: 'sess-img-parent',
+                                childSessionId: 'child-unrelated',
+                                title: '图库样式微调',
+                                status: 'completed',
+                                agent: 'antigravity',
+                                updatedAt: now - 30,
+                            },
+                        ],
+                    },
+                },
+                agentState: {
+                    requests: { r1: { tool: 'bash', arguments: {}, createdAt: now - 40 } },
+                },
+            },
+            'child-img-review': {
+                id: 'child-img-review',
+                active: true,
+                thinking: true,
+                updatedAt: now - 20,
+                seq: 2,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/repos/worktree-img',
+                    flavor: 'codex',
+                    parentSessionId: 'sess-img-parent',
+                    linkedChildSession: true,
+                    summary: { text: 'Codex 审查：Image OPS 选路边界' },
+                },
+            },
+            'child-unrelated': {
+                id: 'child-unrelated',
+                active: false,
+                thinking: false,
+                updatedAt: now - 30,
+                seq: 2,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/repos/worktree-other',
+                    flavor: 'antigravity',
+                    parentSessionId: 'sess-img-parent',
+                    linkedChildSession: true,
+                    summary: { text: '图库样式微调' },
+                },
+            },
+            'sess-independent': {
+                id: 'sess-independent',
+                active: true,
+                thinking: true,
+                updatedAt: now - 5,
+                seq: 2,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/Users/jacky/scratch',
+                    summary: { text: 'Image OPS 独立闲聊' },
+                },
+            },
+        };
+        const availableScopePaths = new Set([
+            '/projects/pinned',
+            '/projects/jacky-skills',
+            '/projects/jacky-skills/features/android-ops',
+            '/projects/jacky-skills/features/image-effect-exploration',
+        ]);
+        const childrenByParent = buildChildrenByParent({
+            liveSessions,
+            unread: new Set(),
+            connected: true,
+            machineId: 'm1',
+            projects,
+            availableScopePaths,
+        });
+        const catalogTargets = [
+            {
+                kind: 'task' as const,
+                projectPath: '/projects/jacky-skills',
+                featurePath: '/projects/jacky-skills/features/image-effect-exploration',
+                taskId: 'GFT-sf7e23ed',
+                title: '03 · Image OPS 讨论',
+                projectTitle: 'jacky-skills',
+                featureTitle: '图片效果探索',
+            },
+            {
+                kind: 'project' as const,
+                projectPath: '/projects/archived-one',
+                featurePath: '/projects/archived-one',
+                title: 'Archived Image Lab',
+                projectTitle: 'Archived Image Lab',
+            },
+        ];
+
+        // Even when jacky-skills is ephemerally mounted with android-ops only, image-effect-exploration is NOT visible yet and must surface.
+        const hits = buildExternalWorkspaceSearchHits({
+            query: 'Image OPS',
+            filter: 'all',
+            projects,
+            catalogTargets,
+            visibleProjectPaths: new Set(['/projects/pinned', '/projects/jacky-skills']),
+            visibleFeaturePaths: new Set(['/projects/pinned', '/projects/jacky-skills/features/android-ops']),
+            visibleSessionIds: new Set(['sess-pinned']),
+            availableScopePaths,
+            liveSessions,
+            childrenByParent,
+            unread: new Set(),
+            connected: true,
+            machineId: 'm1',
+        });
+
+        expect(hits.map(h => h.id)).toEqual([
+            'task:/projects/jacky-skills/features/image-effect-exploration:GFT-sf7e23ed',
+            'session:sess-img-parent',
+            'child:child-img-review',
+        ]);
+        const parentHit = hits.find(h => h.id === 'session:sess-img-parent');
+        expect(parentHit?.kind === 'session' && parentHit.directGoalScope).toEqual({
+            projectPath: '/projects/jacky-skills',
+            featurePath: '/projects/jacky-skills/features/image-effect-exploration',
+            taskId: 'GFT-sf7e23ed',
+        });
+        const childHit = hits.find(h => h.id === 'child:child-img-review');
+        expect(childHit?.kind === 'child' && childHit.directGoalScope).toBeUndefined();
+        expect(childHit?.subtitle).toContain('jacky-skills / 图片效果探索 / 03 · Image OPS 讨论');
+        expect(childHit?.subtitle).toContain('父：认可入口，分两阶段推进');
+
+        // Running filter omits static Goal targets and surfaces only the running child session.
+        const runningHits = buildExternalWorkspaceSearchHits({
+            query: 'Image OPS',
+            filter: 'running',
+            projects,
+            catalogTargets,
+            visibleProjectPaths: new Set(['/projects/pinned']),
+            visibleFeaturePaths: new Set(['/projects/pinned']),
+            visibleSessionIds: new Set(['sess-pinned']),
+            availableScopePaths,
+            liveSessions,
+            childrenByParent,
+            unread: new Set(),
+            connected: true,
+            machineId: 'm1',
+        });
+        expect(runningHits.map(h => h.id)).toEqual(['child:child-img-review']);
+    });
+
+    it('matches subprojects and GFT tasks under their owning project in buildLibraryProjectMatches without flooding top-level matches', () => {
+        const projects: GoalProject[] = [
+            {
+                projectPath: '/projects/jacky-skills',
+                title: 'jacky-skills',
+                features: [
+                    { featurePath: '/projects/jacky-skills/features/image-effect-exploration', title: '图片效果探索' },
+                    { featurePath: '/projects/jacky-skills/features/android-ops', title: 'Android OPS' },
+                ],
+            },
+            {
+                projectPath: '/projects/other',
+                title: 'Other Project',
+                features: [],
+            },
+        ];
+        const catalogTargets = [
+            {
+                kind: 'feature' as const,
+                projectPath: '/projects/jacky-skills',
+                featurePath: '/projects/jacky-skills/features/image-effect-exploration',
+                title: '图片效果探索',
+                projectTitle: 'jacky-skills',
+                featureTitle: '图片效果探索',
+            },
+            {
+                kind: 'task' as const,
+                projectPath: '/projects/jacky-skills',
+                featurePath: '/projects/jacky-skills/features/image-effect-exploration',
+                taskId: 'GFT-sf7e23ed',
+                title: '03 · Image OPS 讨论',
+                projectTitle: 'jacky-skills',
+                featureTitle: '图片效果探索',
+            },
+        ];
+
+        // Searching subproject name returns jacky-skills with deduplicated feature + task subMatches.
+        const byFeature = buildLibraryProjectMatches({ projects, query: '图片效果探索', catalogTargets });
+        expect(byFeature).toHaveLength(1);
+        expect(byFeature[0].project.projectPath).toBe('/projects/jacky-skills');
+        expect(byFeature[0].projectMatched).toBe(false);
+        expect(byFeature[0].subMatches.map(s => s.id)).toEqual([
+            'feature:/projects/jacky-skills/features/image-effect-exploration',
+            'task:/projects/jacky-skills/features/image-effect-exploration:GFT-sf7e23ed',
+        ]);
+
+        // Searching GFT ID returns the exact task subMatch.
+        const byGft = buildLibraryProjectMatches({ projects, query: 'GFT-sf7e23ed', catalogTargets });
+        expect(byGft).toHaveLength(1);
+        expect(byGft[0].subMatches).toEqual([
+            expect.objectContaining({
+                kind: 'task',
+                featurePath: '/projects/jacky-skills/features/image-effect-exploration',
+                taskId: 'GFT-sf7e23ed',
+            }),
+        ]);
+
+        // Searching top-level project name matches the project without expanding unrelated subMatches.
+        const byProject = buildLibraryProjectMatches({ projects, query: 'jacky-skills', catalogTargets });
+        expect(byProject).toHaveLength(1);
+        expect(byProject[0].projectMatched).toBe(true);
+        expect(byProject[0].subMatches).toHaveLength(0);
+
+        // Archived sibling feature is excluded even when its parent project remains active in availableScopePaths.
+        const activeOnlyScope = new Set(['/projects/jacky-skills', '/projects/jacky-skills/features/android-ops']);
+        const archivedFeatureHits = buildExternalWorkspaceSearchHits({
+            query: '图片效果探索',
+            filter: 'all',
+            projects,
+            catalogTargets,
+            visibleProjectPaths: new Set(),
+            visibleFeaturePaths: new Set(),
+            visibleSessionIds: new Set(),
+            availableScopePaths: activeOnlyScope,
+            liveSessions: {},
+            childrenByParent: {},
+            unread: new Set(),
+            connected: true,
+            machineId: 'm1',
+        });
+        expect(archivedFeatureHits).toHaveLength(0);
+
+        const libraryArchivedFiltered = buildLibraryProjectMatches({
+            projects,
+            query: '图片效果探索',
+            catalogTargets,
+            availableScopePaths: activeOnlyScope,
+        });
+        expect(libraryArchivedFiltered).toHaveLength(0);
+    });
+
+    it('enforces archived/deleted scope boundaries, slug-only path matching, feature-only project roots, and per-project library subMatch cap', () => {
+        const now = Date.now();
+        const mixedProject: GoalProject = {
+            projectPath: '/Users/demo/projects/mixed-proj',
+            title: 'Mixed Project',
+            direct: { featurePath: '/Users/demo/projects/mixed-proj', title: 'Mixed Project' },
+            features: [
+                { featurePath: '/Users/demo/projects/mixed-proj/features/active-sub', title: 'Active Sub' },
+            ],
+        };
+        const featureOnlyProject: GoalProject = {
+            projectPath: '/Users/demo/projects/feat-only',
+            title: 'Feature Only',
+            features: [
+                { featurePath: '/Users/demo/projects/feat-only/features/sub-a', title: 'Sub A' },
+            ],
+        };
+        const archivedProject: GoalProject = {
+            projectPath: '/Users/demo/projects/archived-proj',
+            title: 'Archived Proj',
+            direct: { featurePath: '/Users/demo/projects/archived-proj', title: 'Archived Proj' },
+            features: [],
+        };
+        const allProjects = [mixedProject, featureOnlyProject, archivedProject];
+
+        // mixedProject.direct is archived, while active-sub is active; archivedProject is completely archived.
+        const availableFeaturePaths = new Set([
+            '/Users/demo/projects/mixed-proj/features/active-sub',
+            '/Users/demo/projects/feat-only/features/sub-a',
+        ]);
+        const availableProjectPaths = new Set([
+            '/Users/demo/projects/mixed-proj',
+            '/Users/demo/projects/feat-only',
+        ]);
+
+        const liveSessions: Record<string, any> = {
+            'sess-archived-goal': {
+                id: 'sess-archived-goal',
+                active: true,
+                thinking: false,
+                updatedAt: now - 10,
+                seq: 2,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/Users/demo/projects/archived-proj',
+                    goalBoard: { featurePath: '/Users/demo/projects/archived-proj' },
+                    summary: { text: 'Secret Archived Keyword' },
+                },
+            },
+            'sess-active-parent': {
+                id: 'sess-active-parent',
+                active: true,
+                thinking: false,
+                updatedAt: now - 20,
+                seq: 2,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/Users/demo/projects/feat-only',
+                    goalBoard: { featurePath: '/Users/demo/projects/feat-only' },
+                    summary: { text: 'Feature Only Root Chat' },
+                    delegationV2: {
+                        tasks: [
+                            {
+                                id: 'dt-arch-child',
+                                parentSessionId: 'sess-active-parent',
+                                childSessionId: 'child-pointing-archived',
+                                title: 'Archived Scope Child Keyword',
+                                status: 'running',
+                                agent: 'codex',
+                                updatedAt: now - 5,
+                            },
+                        ],
+                    },
+                },
+            },
+            'child-pointing-archived': {
+                id: 'child-pointing-archived',
+                active: true,
+                thinking: true,
+                updatedAt: now - 5,
+                seq: 2,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/Users/demo/projects/archived-proj',
+                    goalBoard: { featurePath: '/Users/demo/projects/archived-proj' },
+                    parentSessionId: 'sess-active-parent',
+                    linkedChildSession: true,
+                    summary: { text: 'Archived Scope Child Keyword' },
+                },
+            },
+        };
+
+        // 1) Feature-only project root session still resolves directGoalScope using active sub-feature availability.
+        const rootResolved = resolveSessionGoalScope(
+            liveSessions['sess-active-parent'],
+            allProjects,
+            undefined,
+            undefined,
+            availableFeaturePaths,
+        );
+        expect(rootResolved.directGoalScope).toEqual({
+            projectPath: '/Users/demo/projects/feat-only',
+            featurePath: undefined,
+            taskId: undefined,
+        });
+
+        // 2) Archived project live session is excluded from external search.
+        const childrenByParent = buildChildrenByParent({
+            liveSessions,
+            unread: new Set(),
+            connected: true,
+            machineId: 'm1',
+            projects: allProjects,
+            availableScopePaths: availableFeaturePaths,
+        });
+        const archivedHits = buildExternalWorkspaceSearchHits({
+            query: 'Secret Archived Keyword',
+            filter: 'all',
+            projects: allProjects,
+            catalogTargets: [],
+            visibleProjectPaths: new Set(),
+            visibleFeaturePaths: new Set(),
+            visibleSessionIds: new Set(),
+            availableScopePaths: availableFeaturePaths,
+            availableProjectPaths,
+            liveSessions,
+            childrenByParent,
+            unread: new Set(),
+            connected: true,
+            machineId: 'm1',
+        });
+        expect(archivedHits).toHaveLength(0);
+
+        // Child session whose own directGoalScope points to an archived scope is excluded even when its parent is active.
+        const staleChildRes = buildExternalWorkspaceSearchHits({
+            query: 'Archived Scope Child Keyword',
+            filter: 'all',
+            projects: allProjects,
+            catalogTargets: [],
+            visibleProjectPaths: new Set(),
+            visibleFeaturePaths: new Set(),
+            visibleSessionIds: new Set(),
+            availableScopePaths: availableFeaturePaths,
+            availableProjectPaths,
+            liveSessions,
+            childrenByParent: {
+                'sess-active-parent': [
+                    {
+                        id: 'session:child-pointing-archived',
+                        sessionId: 'child-pointing-archived',
+                        title: 'Archived Scope Child Keyword',
+                        status: 'running',
+                        updatedAt: now - 5,
+                        kind: 'delegated',
+                        directGoalScope: {
+                            projectPath: '/Users/demo/projects/archived-proj',
+                            featurePath: '/Users/demo/projects/archived-proj',
+                        },
+                    },
+                ],
+            },
+            unread: new Set(),
+            connected: true,
+            machineId: 'm1',
+        });
+        expect(staleChildRes).toHaveLength(0);
+
+        // 3) Archived project.direct tasks are excluded while active sibling feature tasks stay searchable.
+        const mixedCatalogTargets = [
+            {
+                kind: 'task' as const,
+                projectPath: '/Users/demo/projects/mixed-proj',
+                featurePath: '/Users/demo/projects/mixed-proj',
+                taskId: 'GFT-direct01',
+                title: 'Direct Archived Task',
+                projectTitle: 'Mixed Project',
+            },
+            {
+                kind: 'task' as const,
+                projectPath: '/Users/demo/projects/mixed-proj',
+                featurePath: '/Users/demo/projects/mixed-proj/features/active-sub',
+                taskId: 'GFT-active01',
+                title: 'Active Feature Task',
+                projectTitle: 'Mixed Project',
+                featureTitle: 'Active Sub',
+            },
+        ];
+        const mixedHits = buildExternalWorkspaceSearchHits({
+            query: 'Task',
+            filter: 'all',
+            projects: allProjects,
+            catalogTargets: mixedCatalogTargets,
+            visibleProjectPaths: new Set(),
+            visibleFeaturePaths: new Set(),
+            visibleSessionIds: new Set(),
+            availableScopePaths: availableFeaturePaths,
+            availableProjectPaths,
+            liveSessions: {},
+            childrenByParent: {},
+            unread: new Set(),
+            connected: true,
+            machineId: 'm1',
+        });
+        expect(mixedHits.map(h => h.id)).toEqual([
+            'task:/Users/demo/projects/mixed-proj/features/active-sub:GFT-active01',
+        ]);
+
+        // 4) Slug-only matching: ancestor directories ("demo", "projects") do NOT falsely match unrelated projects/features.
+        const ancestorNoiseHits = buildExternalWorkspaceSearchHits({
+            query: 'projects',
+            filter: 'all',
+            projects: allProjects,
+            catalogTargets: mixedCatalogTargets,
+            visibleProjectPaths: new Set(),
+            visibleFeaturePaths: new Set(),
+            visibleSessionIds: new Set(),
+            availableScopePaths: availableFeaturePaths,
+            availableProjectPaths,
+            liveSessions: {},
+            childrenByParent: {},
+            unread: new Set(),
+            connected: true,
+            machineId: 'm1',
+        });
+        expect(ancestorNoiseHits).toHaveLength(0);
+
+        // 5) buildLibraryProjectMatches caps subMatches at 12 per project.
+        const manyCatalogTargets = Array.from({ length: 20 }, (_, i) => ({
+            kind: 'task' as const,
+            projectPath: '/Users/demo/projects/feat-only',
+            featurePath: '/Users/demo/projects/feat-only/features/sub-a',
+            taskId: `GFT-cap${String(i).padStart(5, '0')}`,
+            title: `Batch Match Item ${i}`,
+            projectTitle: 'Feature Only',
+            featureTitle: 'Sub A',
+        }));
+        const capped = buildLibraryProjectMatches({
+            projects: [featureOnlyProject],
+            query: 'Batch Match',
+            catalogTargets: manyCatalogTargets,
+            availableScopePaths: availableFeaturePaths,
+        });
+        expect(capped).toHaveLength(1);
+        expect(capped[0].subMatches).toHaveLength(12);
     });
 });

@@ -3,12 +3,13 @@ import { createPortal } from 'react-dom';
 import { ActivityIndicator, Modal as RNModal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
-import type { GoalArchiveEntry, GoalManagedCounts, GoalManagedKind, GoalProject, GoalTaskStatus, GoalTrashEntry } from '@slopus/happy-wire';
+import type { GoalArchiveEntry, GoalAssociationTarget, GoalManagedCounts, GoalManagedKind, GoalProject, GoalTask, GoalTaskStatus, GoalTrashEntry } from '@slopus/happy-wire';
 import { DesktopDialogFrame } from '@/components/DesktopDialogFrame';
 import { Typography } from '@/constants/Typography';
+import { multiplyColorOpacity } from '@/utils/colorOpacity';
 import { useWebPopoverDismiss } from '@/hooks/useWebPopoverDismiss';
 import { GoalBoardButton as Button } from './GoalBoardButton';
-import { normalizeArchivePath, treeWorkspaceCopy, type WorkspaceLibraryTab } from './projectTreeWorkspaceModel.web';
+import { buildLibraryProjectMatches, normalizeArchivePath, treeWorkspaceCopy, type WorkspaceLibraryTab } from './projectTreeWorkspaceModel.web';
 
 export type ActionMenuRect = {
     x: number;
@@ -896,6 +897,8 @@ export function ProjectWorkspaceLibraryModal({
     initialTab = 'all',
     onClose,
     projects,
+    boards,
+    availableScopePaths,
     activeProjectPaths,
     goalTreeProjectPaths,
     archived,
@@ -906,6 +909,8 @@ export function ProjectWorkspaceLibraryModal({
     onToggleProjectVisibility,
     onToggleProjectGoalTree,
     onSelectProject,
+    onSelectGoalTarget,
+    onSearchCatalog,
     onCreateProject,
     onOpenArchiveItemMenu,
     onOpenTrashItemMenu,
@@ -918,6 +923,8 @@ export function ProjectWorkspaceLibraryModal({
     initialTab?: WorkspaceLibraryTab;
     onClose: () => void;
     projects: GoalProject[];
+    boards?: Record<string, { snapshot: { tasks: GoalTask[] } }>;
+    availableScopePaths?: ReadonlySet<string>;
     activeProjectPaths: ReadonlySet<string>;
     goalTreeProjectPaths?: ReadonlySet<string>;
     archived: GoalArchiveEntry[];
@@ -928,6 +935,8 @@ export function ProjectWorkspaceLibraryModal({
     onToggleProjectVisibility: (project: GoalProject, currentlyInWorkspace: boolean) => void;
     onToggleProjectGoalTree?: (project: GoalProject, currentlyShown: boolean) => void;
     onSelectProject: (project: GoalProject) => void;
+    onSelectGoalTarget?: (target: { projectPath: string; featurePath: string; taskId?: string }) => void;
+    onSearchCatalog?: (query: string) => Promise<GoalAssociationTarget[]>;
     onCreateProject: () => void;
     onOpenArchiveItemMenu: (entry: GoalArchiveEntry, anchor: ActionMenuRect, triggerEl: HTMLElement | null) => void;
     onOpenTrashItemMenu: (entry: GoalTrashEntry, anchor: ActionMenuRect, triggerEl: HTMLElement | null) => void;
@@ -941,26 +950,78 @@ export function ProjectWorkspaceLibraryModal({
     const [tab, setTab] = React.useState<WorkspaceLibraryTab>(initialTab);
     const [query, setQuery] = React.useState('');
     const [searchFocused, setSearchFocused] = React.useState(false);
+    const [catalogHits, setCatalogHits] = React.useState<GoalAssociationTarget[]>([]);
+    const [searchingCatalog, setSearchingCatalog] = React.useState(false);
+    const [hoveredSubId, setHoveredSubId] = React.useState<string | null>(null);
+    const [focusedSubId, setFocusedSubId] = React.useState<string | null>(null);
+    const searchSeqRef = React.useRef(0);
 
     React.useEffect(() => {
         if (visible) {
             setTab(initialTab);
             setQuery('');
             setSearchFocused(false);
+            setCatalogHits([]);
+            setSearchingCatalog(false);
+            setHoveredSubId(null);
+            setFocusedSubId(null);
         }
     }, [visible, initialTab]);
 
-    const q = query.trim().toLowerCase();
+    const trimmedQuery = query.trim();
+    const q = trimmedQuery.toLowerCase();
+
+    const prevSearchCatalogRef = React.useRef(onSearchCatalog);
+    React.useEffect(() => {
+        const catalogChanged = prevSearchCatalogRef.current !== onSearchCatalog;
+        prevSearchCatalogRef.current = onSearchCatalog;
+        const seq = ++searchSeqRef.current;
+        if (!visible || !trimmedQuery || (tab !== 'all' && tab !== 'hidden') || !onSearchCatalog || offline) {
+            setCatalogHits([]);
+            setSearchingCatalog(false);
+            return;
+        }
+        if (catalogChanged) {
+            setCatalogHits([]);
+        }
+        setSearchingCatalog(true);
+        let active = true;
+        const timer = setTimeout(() => {
+            void onSearchCatalog(trimmedQuery)
+                .then(items => {
+                    if (!active || searchSeqRef.current !== seq) return;
+                    setCatalogHits(items);
+                })
+                .catch(() => {
+                    if (!active || searchSeqRef.current !== seq) return;
+                    setCatalogHits([]);
+                })
+                .finally(() => {
+                    if (active && searchSeqRef.current === seq) {
+                        setSearchingCatalog(false);
+                    }
+                });
+        }, 150);
+        return () => {
+            active = false;
+            clearTimeout(timer);
+        };
+    }, [visible, trimmedQuery, tab, offline, onSearchCatalog]);
+
     const hiddenProjects = projects.filter(p => !activeProjectPaths.has(normalizeArchivePath(p.projectPath)));
 
-    const filteredProjects = (tab === 'hidden' ? hiddenProjects : projects).filter(
-        p => !q || `${p.title} ${p.summary ?? ''} ${p.projectPath}`.toLowerCase().includes(q),
-    );
+    const matchedProjects = buildLibraryProjectMatches({
+        projects: tab === 'hidden' ? hiddenProjects : projects,
+        query: trimmedQuery,
+        catalogTargets: catalogHits,
+        boards,
+        availableScopePaths,
+    });
     const filteredArchived = archived.filter(
-        item => !q || `${item.title} ${item.parentTitle ?? ''} ${item.originalPath}`.toLowerCase().includes(q),
+        item => !q || `${item.id} ${item.title} ${item.parentTitle ?? ''} ${item.originalPath}`.toLowerCase().includes(q),
     );
     const filteredTrashed = trashed.filter(
-        item => !q || `${item.title} ${item.parentTitle ?? ''} ${item.originalPath}`.toLowerCase().includes(q),
+        item => !q || `${item.id} ${item.title} ${item.parentTitle ?? ''} ${item.originalPath}`.toLowerCase().includes(q),
     );
 
     const explanation = tab === 'all'
@@ -1051,6 +1112,9 @@ export function ProjectWorkspaceLibraryModal({
                         accessibilityLabel={copy.librarySearch}
                         style={[styles.librarySearchInput, { color: theme.colors.input.text }]}
                     />
+                    {searchingCatalog && (
+                        <ActivityIndicator size="small" color={theme.colors.textSecondary} />
+                    )}
                     {!!query && (
                         <Pressable
                             accessibilityRole="button"
@@ -1076,92 +1140,152 @@ export function ProjectWorkspaceLibraryModal({
 
                 <ScrollView style={styles.libraryList} contentContainerStyle={styles.libraryListContent} testID="library-modal-list">
                     {(tab === 'all' || tab === 'hidden') && (
-                        filteredProjects.length === 0 ? (
+                        matchedProjects.length === 0 ? (
                             <View style={styles.emptyBlock}>
-                                <Text style={styles.mutedLine}>
-                                    {q ? copy.emptyFilter : tab === 'hidden' ? copy.libraryEmptyHidden : copy.libraryEmptyAll}
-                                </Text>
+                                {searchingCatalog ? (
+                                    <ActivityIndicator size="small" color={theme.colors.textSecondary} />
+                                ) : (
+                                    <Text style={styles.mutedLine}>
+                                        {q ? copy.emptyFilter : tab === 'hidden' ? copy.libraryEmptyHidden : copy.libraryEmptyAll}
+                                    </Text>
+                                )}
                             </View>
-                        ) : filteredProjects.map(project => {
+                        ) : matchedProjects.map(({ project, subMatches }) => {
                             const normPath = normalizeArchivePath(project.projectPath);
                             const inWorkspace = activeProjectPaths.has(normPath);
                             const goalTreeShown = !!goalTreeProjectPaths?.has(normPath);
                             return (
-                                <View key={project.projectPath} style={styles.recordRow} testID={`library-modal-item-${project.projectPath}`}>
-                                    <Ionicons name={goalTreeShown ? 'git-branch-outline' : 'briefcase-outline'} size={17} color={theme.colors.textLink} />
-                                    <Pressable
-                                        accessibilityRole="button"
-                                        accessibilityLabel={project.title}
-                                        onPress={() => {
-                                            onSelectProject(project);
-                                            onClose();
-                                        }}
-                                        style={styles.recordMain}
-                                    >
-                                        <Text numberOfLines={1} style={styles.recordTitle}>{project.title}</Text>
-                                        <Text numberOfLines={1} style={styles.recordSub}>
-                                            {[
-                                                copy.kindProject,
-                                                inWorkspace ? copy.libraryInWorkspace : copy.libraryRemovedFromWorkspace,
-                                                inWorkspace && goalTreeShown ? copy.goalConfiguredTag : '',
-                                            ].filter(Boolean).join(' · ')}
-                                        </Text>
-                                    </Pressable>
-                                    <View style={styles.recordActions}>
-                                        {inWorkspace && !readOnly && onToggleProjectGoalTree && (
+                                <View key={project.projectPath} style={styles.recordGroup} testID={`library-modal-item-${project.projectPath}`}>
+                                    <View style={styles.recordRowInner}>
+                                        <Ionicons name={goalTreeShown ? 'git-branch-outline' : 'briefcase-outline'} size={17} color={theme.colors.textLink} />
+                                        <Pressable
+                                            accessibilityRole="button"
+                                            accessibilityLabel={project.title}
+                                            onPress={() => {
+                                                onSelectProject(project);
+                                                onClose();
+                                            }}
+                                            style={styles.recordMain}
+                                        >
+                                            <Text numberOfLines={1} style={styles.recordTitle}>{project.title}</Text>
+                                            <Text numberOfLines={1} style={styles.recordSub}>
+                                                {[
+                                                    copy.kindProject,
+                                                    inWorkspace ? copy.libraryInWorkspace : copy.libraryRemovedFromWorkspace,
+                                                    inWorkspace && goalTreeShown ? copy.goalConfiguredTag : '',
+                                                    subMatches.length > 0 ? copy.subMatchesCount(subMatches.length) : '',
+                                                ].filter(Boolean).join(' · ')}
+                                            </Text>
+                                        </Pressable>
+                                        <View style={styles.recordActions}>
+                                            {inWorkspace && !readOnly && onToggleProjectGoalTree && (
+                                                <Pressable
+                                                    testID={`library-modal-goal-tree-${project.projectPath}`}
+                                                    accessibilityRole="button"
+                                                    accessibilityLabel={goalTreeShown ? copy.goalTasksToggleOff : copy.goalTasksToggleOn}
+                                                    accessibilityState={{ selected: goalTreeShown }}
+                                                    onPress={() => onToggleProjectGoalTree(project, goalTreeShown)}
+                                                    style={({ pressed }) => [
+                                                        styles.recordActionBtn,
+                                                        styles.recordGoalBtn,
+                                                        goalTreeShown
+                                                            ? { backgroundColor: theme.colors.surfaceSelected }
+                                                            : { backgroundColor: theme.colors.surfaceHigh, borderColor: theme.colors.divider, borderWidth: 1 },
+                                                        pressed && { opacity: 0.84 },
+                                                    ]}
+                                                >
+                                                    <Ionicons
+                                                        name="git-branch-outline"
+                                                        size={13}
+                                                        color={goalTreeShown ? theme.colors.textLink : theme.colors.textSecondary}
+                                                    />
+                                                    <Text
+                                                        style={[
+                                                            styles.recordActionText,
+                                                            { color: goalTreeShown ? theme.colors.textLink : theme.colors.textSecondary },
+                                                        ]}
+                                                    >
+                                                        {copy.showGoalTasksShort}
+                                                    </Text>
+                                                </Pressable>
+                                            )}
                                             <Pressable
-                                                testID={`library-modal-goal-tree-${project.projectPath}`}
+                                                testID={`library-modal-pin-${project.projectPath}`}
                                                 accessibilityRole="button"
-                                                accessibilityLabel={goalTreeShown ? copy.goalTasksToggleOff : copy.goalTasksToggleOn}
-                                                accessibilityState={{ selected: goalTreeShown }}
-                                                onPress={() => onToggleProjectGoalTree(project, goalTreeShown)}
+                                                accessibilityLabel={inWorkspace ? copy.unpinFromWorkspace : copy.pinToWorkspace}
+                                                onPress={() => onToggleProjectVisibility(project, inWorkspace)}
                                                 style={({ pressed }) => [
                                                     styles.recordActionBtn,
-                                                    styles.recordGoalBtn,
-                                                    goalTreeShown
-                                                        ? { backgroundColor: theme.colors.surfaceSelected }
-                                                        : { backgroundColor: theme.colors.surfaceHigh, borderColor: theme.colors.divider, borderWidth: 1 },
+                                                    inWorkspace
+                                                        ? { backgroundColor: theme.colors.surfaceHigh, borderColor: theme.colors.divider, borderWidth: 1 }
+                                                        : { backgroundColor: theme.colors.surfaceSelected },
                                                     pressed && { opacity: 0.84 },
                                                 ]}
                                             >
-                                                <Ionicons
-                                                    name="git-branch-outline"
-                                                    size={13}
-                                                    color={goalTreeShown ? theme.colors.textLink : theme.colors.textSecondary}
-                                                />
                                                 <Text
                                                     style={[
                                                         styles.recordActionText,
-                                                        { color: goalTreeShown ? theme.colors.textLink : theme.colors.textSecondary },
+                                                        { color: inWorkspace ? theme.colors.text : theme.colors.textLink },
                                                     ]}
                                                 >
-                                                    {copy.showGoalTasksShort}
+                                                    {inWorkspace ? copy.unpinFromWorkspace : copy.pinToWorkspace}
                                                 </Text>
                                             </Pressable>
-                                        )}
-                                        <Pressable
-                                            testID={`library-modal-pin-${project.projectPath}`}
-                                            accessibilityRole="button"
-                                            accessibilityLabel={inWorkspace ? copy.unpinFromWorkspace : copy.pinToWorkspace}
-                                            onPress={() => onToggleProjectVisibility(project, inWorkspace)}
-                                            style={({ pressed }) => [
-                                                styles.recordActionBtn,
-                                                inWorkspace
-                                                    ? { backgroundColor: theme.colors.surfaceHigh, borderColor: theme.colors.divider, borderWidth: 1 }
-                                                    : { backgroundColor: theme.colors.surfaceSelected },
-                                                pressed && { opacity: 0.84 },
-                                            ]}
-                                        >
-                                            <Text
-                                                style={[
-                                                    styles.recordActionText,
-                                                    { color: inWorkspace ? theme.colors.text : theme.colors.textLink },
-                                                ]}
-                                            >
-                                                {inWorkspace ? copy.unpinFromWorkspace : copy.pinToWorkspace}
-                                            </Text>
-                                        </Pressable>
+                                        </View>
                                     </View>
+                                    {subMatches.length > 0 && (
+                                        <View style={styles.subMatchesList}>
+                                            {subMatches.map(sub => {
+                                                const isTask = sub.kind === 'task';
+                                                const accent = isTask ? theme.colors.textLink : theme.colors.success;
+                                                const hovered = hoveredSubId === sub.id;
+                                                const focused = focusedSubId === sub.id;
+                                                return (
+                                                    <Pressable
+                                                        key={sub.id}
+                                                        testID={`library-modal-submatch-${sub.id}`}
+                                                        accessibilityRole="button"
+                                                        accessibilityLabel={`${isTask ? copy.kindTask : copy.kindFeature} · ${sub.label}`}
+                                                        onHoverIn={() => setHoveredSubId(sub.id)}
+                                                        onHoverOut={() => setHoveredSubId(cur => (cur === sub.id ? null : cur))}
+                                                        onFocus={() => setFocusedSubId(sub.id)}
+                                                        onBlur={() => setFocusedSubId(cur => (cur === sub.id ? null : cur))}
+                                                        onPress={() => {
+                                                            if (onSelectGoalTarget) {
+                                                                onSelectGoalTarget({
+                                                                    projectPath: sub.projectPath,
+                                                                    featurePath: sub.featurePath,
+                                                                    taskId: sub.taskId,
+                                                                });
+                                                            } else {
+                                                                onSelectProject(project);
+                                                            }
+                                                            onClose();
+                                                        }}
+                                                        style={({ pressed }) => [
+                                                            styles.subMatchRow,
+                                                            { borderColor: focused ? theme.colors.textLink : 'transparent' },
+                                                            pressed
+                                                                ? { backgroundColor: theme.colors.surfacePressed }
+                                                                : hovered
+                                                                    ? { backgroundColor: theme.colors.surfaceHigh }
+                                                                    : undefined,
+                                                        ]}
+                                                    >
+                                                        <View style={[styles.subMatchBadge, { backgroundColor: multiplyColorOpacity(accent, 0.14) }]}>
+                                                            <Text style={[styles.subMatchBadgeText, { color: accent }]}>
+                                                                {isTask ? copy.kindTask : copy.kindFeature}
+                                                            </Text>
+                                                        </View>
+                                                        <Text numberOfLines={1} style={styles.subMatchLabel}>{sub.label}</Text>
+                                                        <Text style={[styles.subMatchJump, { color: theme.colors.textLink }]}>
+                                                            {copy.jumpDirect} →
+                                                        </Text>
+                                                    </Pressable>
+                                                );
+                                            })}
+                                        </View>
+                                    )}
                                 </View>
                             );
                         })
@@ -1665,6 +1789,54 @@ const styles = StyleSheet.create(theme => ({
     emptyBlock: {
         paddingVertical: 28,
         alignItems: 'center',
+    },
+    recordGroup: {
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: theme.colors.divider,
+    },
+    recordRowInner: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        paddingVertical: 11,
+    },
+    subMatchesList: {
+        paddingLeft: 24,
+        paddingBottom: 8,
+        gap: 3,
+    },
+    subMatchRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        paddingHorizontal: 8,
+        paddingVertical: 5,
+        borderRadius: 6,
+        borderWidth: 1,
+    },
+    subMatchBadge: {
+        paddingHorizontal: 5,
+        paddingVertical: 1,
+        borderRadius: 4,
+        flexShrink: 0,
+    },
+    subMatchBadgeText: {
+        fontSize: 10,
+        lineHeight: 14,
+        ...Typography.default('semiBold'),
+    },
+    subMatchLabel: {
+        flex: 1,
+        minWidth: 0,
+        fontSize: 12,
+        lineHeight: 17,
+        color: theme.colors.text,
+        ...Typography.default(),
+    },
+    subMatchJump: {
+        flexShrink: 0,
+        fontSize: 11,
+        ...Typography.default('semiBold'),
     },
     recordRow: {
         flexDirection: 'row',
