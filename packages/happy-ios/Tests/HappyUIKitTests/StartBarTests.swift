@@ -17,7 +17,7 @@ final class StartBarTests: XCTestCase {
         let account = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
                                         credentialStore: InMemoryCredentialStore(), storeDirectory: nil)
         let context = AppContext(account: account, variant: .development, version: "test")
-        let start = StartViewController(context: context)
+        let start = ConnectViewController(context: context)
         start.onClose = close
         let navigation = UINavigationController(rootViewController: start)
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
@@ -34,7 +34,7 @@ final class StartBarTests: XCTestCase {
         defer { window.isHidden = true }
         let item = try XCTUnwrap(navigation.topViewController?.navigationItem)
         XCTAssertFalse(navigation.isNavigationBarHidden)
-        XCTAssertEqual(item.rightBarButtonItem?.accessibilityIdentifier, "start-more")
+        XCTAssertEqual(item.rightBarButtonItem?.accessibilityIdentifier, "connect-more")
         XCTAssertNotNil(item.rightBarButtonItem?.menu)
         XCTAssertNil(item.leftBarButtonItem)
 
@@ -45,6 +45,38 @@ final class StartBarTests: XCTestCase {
         XCTAssertEqual(close.accessibilityIdentifier, "start-close")
         close.primaryAction?.performWithSender(nil, target: nil)
         XCTAssertEqual(closed, 1)
+    }
+
+    func testConnectHasOneFilledActionAndNoChosenSetup() throws {
+        let (window, navigation) = start()
+        defer { window.isHidden = true }
+        let connect = try XCTUnwrap(navigation.topViewController as? ConnectViewController)
+        XCTAssertEqual(connect.titleLabel.string, L.onboarding_connectTitle)
+        XCTAssertEqual(connect.bodyLabel.string, L.onboarding_connectBody)
+        XCTAssertEqual(connect.primary.title, Strings.Onboarding.scanButton)
+        XCTAssertTrue(connect.primary.display == .filled)
+        XCTAssertNil(connect.secondary)
+        XCTAssertNil(connect.tertiary)
+        XCTAssertNil(OnboardingScan.source(connect, context: connect.context))
+        XCTAssertEqual(connect.scroll.subviews.compactMap { $0 as? RoundButton }, [connect.primary])
+        XCTAssertFalse(connect.scroll.subviews.contains { $0 is ConnectToggle || $0 is StartGalleryView })
+        XCTAssertGreaterThanOrEqual(connect.titleLabel.frame.minY, try XCTUnwrap(connect.art).frame.maxY)
+        XCTAssertGreaterThanOrEqual(connect.bodyLabel.frame.minY, connect.titleLabel.frame.maxY)
+        XCTAssertGreaterThanOrEqual(connect.primary.frame.minY, connect.bodyLabel.frame.maxY)
+        XCTAssertEqual(connect.primary.frame.width, 280, accuracy: 0.5)
+        XCTAssertEqual(AccountAdding.otherWays(context: connect.context, from: connect).map(\.title), [Strings.Start.enterLink])
+        UIView.performWithoutAnimation { connect.setUpServer() }
+        let setup = try XCTUnwrap(navigation.topViewController as? StartViewController)
+        setup.loadViewIfNeeded()
+        XCTAssertTrue(setup.way == .computer)
+        XCTAssertNil(setup.navigationItem.leftBarButtonItem)
+        XCTAssertFalse(setup.navigationItem.hidesBackButton)
+        XCTAssertEqual(setup.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "start-more")
+        XCTAssertEqual(OnboardingScan.source(setup, context: connect.context), .local)
+        XCTAssertEqual(AccountAdding.otherWays(context: connect.context, from: setup).map(\.title),
+                       [Strings.Start.enterLink, Strings.AccountKind.restoreCLIAccount, Strings.AccountKind.cliServer])
+        navigation.popViewController(animated: false)
+        XCTAssertTrue(navigation.topViewController === connect)
     }
 
     /// The stack's root swapped with nothing pushed over Start, as an

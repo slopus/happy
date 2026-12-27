@@ -4,11 +4,8 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// The first screen, shown while the phone has no Happy account and no
-/// agent connection; Android's (ui/start). It is also Connect's, from the
-/// account menu and Settings (`AccountAdding.connect`), with Close at the
-/// top left. The standard bar, clear over Grain Gradient, has ⋯ at the
-/// right (`StartMenu`: the other self-hosted ways in, then Get help).
+/// Set up a server from Connect's ⋯. The standard bar has Back to
+/// Connect and ⋯ for the other self-hosted ways in and Get help.
 /// Desktop's welcome slides (`StartGalleryView.startSlides`), what Happy
 /// is, are in the middle whichever way is chosen. Over Start is a toggle,
 /// Self Hosted (chosen first) or Happy Cloud with its Beta tag
@@ -62,10 +59,6 @@ final class StartViewController: UIViewController {
             done(StartMenu.items(context: context, from: self, busy: busy) { [weak self] in self?.busy = $0 })
         }
     ]))
-    /// Connect's Close: shown at the top left when set.
-    var onClose: (() -> Void)? {
-        didSet { if isViewLoaded { updateClose() } }
-    }
     private var busy = false {
         didSet { scan.isLoading = busy; start.isEnabled = !busy; more.isEnabled = !busy }
     }
@@ -119,19 +112,6 @@ final class StartViewController: UIViewController {
         more.accessibilityLabel = Strings.Start.more
         more.accessibilityIdentifier = "start-more"
         navigationItem.rightBarButtonItem = more
-        updateClose()
-    }
-
-    private func updateClose() {
-        navigationItem.leftBarButtonItem = onClose.map { close in
-            let item = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { _ in
-                Analytics.shared.controlUsed(.close, on: .welcome)
-                Analytics.shared.onboardingLeft(.welcome, how: .close)
-                close()
-            })
-            item.accessibilityIdentifier = "start-close"
-            return item
-        }
     }
 
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portraitOnPhone }
@@ -143,7 +123,6 @@ final class StartViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        if onClose != nil { Analytics.shared.screenViewed(.accountAdd) }
         Analytics.shared.onboardingStepViewed(.welcome, on: self)
         stepAppeared()
         gallery.isRunning = true

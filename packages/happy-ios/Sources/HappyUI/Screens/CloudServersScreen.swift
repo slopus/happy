@@ -47,8 +47,8 @@ protocol CloudTyping: UIViewController {
 ///
 /// After the sign-in the screens are the state machine's (`CloudFlowDriver`).
 ///
-/// The account menu's and Settings' Connect start at the first screen,
-/// whose second button is Sign in to Happy Cloud (`StartViewController`). Back from
+/// From Connect, Set up a server opens the Happy Cloud choice
+/// (`StartViewController`). Back from
 /// Your servers signs the account out, so Continue can use another. A
 /// server shows as `@name`. Only the last sign-in's email and way are kept
 /// on the phone (`CloudLastSignIn`), never its session.
@@ -898,7 +898,7 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
 ///   layout guide the same way. A step coming in reads where the keyboard
 ///   already is (`viewIsAppearing`), so a push with the keyboard up moves
 ///   nothing.
-class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, CloudTyping, KeyboardPushed, UIScrollViewDelegate {
+class StageViewController: CloudFullscreenViewController, CloudTyping, KeyboardPushed, UIScrollViewDelegate {
     let context: AppContext
     let scroll: UIScrollView = CloudStageScroll()
     let art: StateSceneView?
@@ -987,7 +987,7 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// The body the block is centred by when the body changes (Connecting's
     /// failure); nil: the body as it is.
     var steadyBody: String? {
-        didSet { steadyBodyLabel = steadyBody.map { CloudStageViewController.bodyLabel($0) } }
+        didSet { steadyBodyLabel = steadyBody.map { StageViewController.bodyLabel($0) } }
     }
     /// `steadyBody`, measured as the body is.
     private var steadyBodyLabel: StyledLabel?
@@ -1030,7 +1030,7 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         self.context = context
         art = scene.map { StateSceneView(scene: $0, size: CloudStageLayout.Metrics.scene, play: play, replayLabel: title) }
         titleLabel = StartGalleryView.titleLabel(title)
-        bodyLabel = CloudStageViewController.bodyLabel(body)
+        bodyLabel = StageViewController.bodyLabel(body)
         self.primary = RoundButton(title: primary)
         self.secondary = secondary.map { RoundButton(title: $0, size: secondaryDisplay == .filled ? .large : .normal, display: secondaryDisplay) }
         self.tertiary = tertiary.map { RoundButton(title: $0, size: .normal, display: .inverted) }
@@ -1477,6 +1477,10 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         }
     }
 }
+
+/// Only Cloud steps belong to the flow the driver can replace. The QR
+/// welcome uses the same layout and stays under the flow when it changes.
+class CloudStageViewController: StageViewController, CloudFlowScreen {}
 
 /// A step's scroll; `scrollsFromControls`: a drag begun on a button
 /// scrolls rather than taps it.
@@ -2673,14 +2677,16 @@ public enum CloudScreensPreview {
             let invite = CloudInviteViewController(context: context, link: name.flatMap(URL.init(string:)).flatMap(CloudInviteLink.init(url:)) ?? .invalid)
             invite.http = http
             navigation.setViewControllers([invite], animated: false)
-        // The first screen, on each side of its toggle; Connect's, with Close;
-        // and what each side's Start opens.
-        case "start", "startComputer", "connect":
-            let start = StartViewController(context: context)
-            if screen == "connect" { start.onClose = {} }
-            navigation.setViewControllers([start], animated: false)
-        case "startWelcome":
-            navigation.setViewControllers([StartViewController(context: context), welcome], animated: false)
+        case "start", "connect":
+            let connect = ConnectViewController(context: context)
+            if screen == "connect" { connect.onClose = {} }
+            navigation.setViewControllers([connect], animated: false)
+        case "startComputer", "startWelcome", "startInstall":
+            let setup = StartViewController(context: context, way: screen == "startWelcome" ? .cloud : .computer)
+            var stack: [UIViewController] = [ConnectViewController(context: context), setup]
+            if screen == "startWelcome" { stack.append(welcome) }
+            if screen == "startInstall" { stack.append(InstallDesktopViewController(context: context)) }
+            navigation.setViewControllers(stack, animated: false)
         // An account with no server: the waitlist, to reserve a handle.
         // Typed: a handle typed and free; Keyboard: the same, being typed;
         // Reserve: typed, then Reserve tapped with the keyboard up;
@@ -2710,8 +2716,6 @@ public enum CloudScreensPreview {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2) { waitlist.primary.tapped() }
                 }
             }
-        case "startInstall":
-            navigation.setViewControllers([StartViewController(context: context), InstallDesktopViewController(context: context)], animated: false)
         // The wait for a computer's setup (`SetupWait`), alone: a pairing's.
         case "setupWait":
             let step = OnboardingNoticeViewController.setupWait(context: context)

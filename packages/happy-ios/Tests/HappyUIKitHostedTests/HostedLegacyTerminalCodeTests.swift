@@ -138,7 +138,7 @@ final class HostedLegacyTerminalCodeTests: XCTestCase {
         let navigation = try XCTUnwrap(stack(in: window))
         let firstRoot = try await until {
             switch here {
-            case .nothing: navigation.viewControllers.first is StartViewController
+            case .nothing: navigation.viewControllers.first is ConnectViewController
             case .happyAccount: navigation.viewControllers.first is LegacyHomeViewController
             case .agentConnection: navigation.viewControllers.first is AgentHomeViewController
             }
@@ -171,17 +171,16 @@ final class HostedLegacyTerminalCodeTests: XCTestCase {
             XCTAssertTrue(navigation.view.window === window)
         }
         let code = LegacyPairingLink.terminal(publicKey: computer.publicKey).urlString
-        // Start asks before switching setup to Happy CLI. Exercise the real
+        // Connect asks before handing an account to the CLI. Exercise the real
         // prompt, including its localized Cancel button, before accepting.
         func scan(choosing choice: UIAlertAction.Style) async throws -> HappyScan.Result {
             let scan = Task { await HappyScan.open(code, intent: .addAccount, context: context, on: host, start: .scan) }
             _ = try await until { host.presentedViewController is UIAlertController && host.presentedViewController?.transitionCoordinator == nil }
             let alert = try XCTUnwrap(host.presentedViewController as? UIAlertController)
-            let prompt = Strings.OnboardingScanSwitch.prompt(.newCLI)
-            XCTAssertEqual(alert.title, prompt.title)
-            XCTAssertEqual(alert.message, prompt.message)
+            XCTAssertEqual(alert.title, Strings.Modals.authenticateTerminal)
+            XCTAssertNil(alert.message)
             XCTAssertEqual(alert.actions.first { $0.style == .cancel }?.title, Strings.Common.cancel)
-            XCTAssertEqual(alert.actions.first { $0.style == .default }?.title, Strings.OnboardingScanSwitch.confirm)
+            XCTAssertEqual(alert.actions.first { $0.style == .default }?.title, Strings.Common.continueAction)
             XCTAssertNil(relay.answer(for: computer.publicKey))
             XCTAssertTrue(account.accounts.isEmpty)
             // As in HostedSessionLifetimeTests, invoke the action in the test host.

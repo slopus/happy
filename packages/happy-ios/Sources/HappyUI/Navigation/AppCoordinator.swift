@@ -354,7 +354,7 @@ public final class AppCoordinator {
         if let navigation = shell.presentedViewController as? UINavigationController,
            !navigation.isBeingDismissed, let host = navigation.topViewController,
            !(host is PhonePairingViewController), !(host is ComputerSignInViewController),
-           OnboardingScan.source(host, context: context) != nil {
+           host is ConnectViewController || OnboardingScan.source(host, context: context) != nil {
             if navigation.presentedViewController != nil {
                 navigation.dismiss(animated: true, completion: retry)
                 return nil
@@ -521,21 +521,7 @@ public final class AppCoordinator {
         guard accountRestored, pendingLink != nil, shell.topViewController != nil else { return }
         guard let top = hostForCode(then: { [weak self] in self?.openPendingLink() }), let text = pendingLink else { return }
         pendingLink = nil
-        let route = HappyScan.route(text, intent: .connect, context: context)
         Task { @MainActor in
-            switch route {
-            case .connectComputer, .confirmConnectComputer, .connectComputerSwitching, .newAccountForComputer, .linkDevice:
-                let terminal = if case .linkDevice = route { false } else { true }
-                // Names the account the computer gets, when one here takes it.
-                guard await Alerts.confirm(
-                    terminal ? Strings.Modals.authenticateTerminal : Strings.SettingsAccount.linkNewDevice,
-                    HappyScan.confirmation(for: route, context: context),
-                    confirmTitle: Strings.Common.continueAction,
-                    on: top
-                ) else { return }
-            case .connectAgent, .phonePairing, .approveSignIn, .signInToServer, .problem:
-                break
-            }
             await HappyScan.open(text, intent: .connect, context: context, on: top, start: .openedLink)
         }
     }
@@ -682,9 +668,7 @@ public final class AppCoordinator {
         } else if let session {
             root = LegacyHomeViewController(context: context, session: session)
         } else {
-            // Nothing paired or signed in: the first screen, whose Start
-            // scans any code.
-            root = StartViewController(context: context)
+            root = ConnectViewController(context: context)
         }
         // V2' settings stays on top while the profile it chose
         // takes over underneath. Anything presented goes with the old root,

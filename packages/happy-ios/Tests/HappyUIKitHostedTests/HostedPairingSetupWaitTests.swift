@@ -187,7 +187,7 @@ final class HostedPairingSetupWaitTests: XCTestCase {
 
     /// The pairing screen over the first screen, its emoji up.
     private func scan(_ app: App, _ computer: Computer) async throws -> (AgentPairingViewController, AgentPairingView) {
-        XCTAssertTrue(app.navigation.viewControllers.first is StartViewController, "\(app.navigation.viewControllers)")
+        XCTAssertTrue(app.navigation.viewControllers.first is ConnectViewController, "\(app.navigation.viewControllers)")
         let payload: [String: Any] = ["v": 1, "a": "tcFixedVectorAddress", "p": 24781, "t": CanonicalBase64URL.encode(Data(repeating: 3, count: 32)),
                                       "n": "Kirill’s MacBook Pro", "e": Date().addingTimeInterval(60).timeIntervalSince1970 * 1000]
         let link = try PairingLink(PairingLink.prefix + CanonicalBase64URL.encode(JSONSerialization.data(withJSONObject: payload)))
@@ -425,7 +425,7 @@ final class HostedPairingSetupWaitTests: XCTestCase {
         let (pairing, screen) = try await scan(app, computer)
         screen.decline.onTap?()
         try await until("back on the first screen") { !app.navigation.viewControllers.contains(pairing) }
-        XCTAssertTrue(app.navigation.viewControllers.first is StartViewController)
+        XCTAssertTrue(app.navigation.viewControllers.first is ConnectViewController)
         try await until("the computer is told") { await !computer.requests("/handshake/reject").isEmpty }
         XCTAssertTrue(app.account.agentConnections.accounts.isEmpty)
         let confirms = await computer.requests("/handshake/confirm")

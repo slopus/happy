@@ -63,13 +63,71 @@ final class StartUITests: XCTestCase {
 
     private func pause(_ seconds: TimeInterval) { Thread.sleep(forTimeInterval: seconds) }
 
-    /// The first screen asks what Connect asks: a toggle, Self Hosted
-    /// chosen, Happy Cloud with its Beta tag, over desktop's welcome
-    /// slides, which stay whichever side is chosen; the toggle changes only
-    /// Start's words, and Start goes straight to that way's next step.
-    /// Under Start on both sides, a faint "or" and Scan QR code. Happy
-    /// Cloud's sign-in has its own slides and a ⋯ with Get help.
+    private func openSetup() {
+        let menu = app.buttons["connect-more"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 20))
+        menu.tap()
+        let setup = app.buttons["Set up a server"]
+        XCTAssertTrue(setup.waitForExistence(timeout: 5))
+        setup.tap()
+        XCTAssertTrue(app.buttons["start-button"].waitForExistence(timeout: 5))
+    }
+
+    func testConnectMenuSetupAndBack() {
+        let scan = app.buttons["connect-scan"]
+        XCTAssertTrue(scan.waitForExistence(timeout: 20))
+        XCTAssertEqual(scan.label, "Scan QR code")
+        XCTAssertTrue(scan.isHittable)
+        XCTAssertTrue(app.staticTexts["Connect to Happy"].exists)
+        XCTAssertTrue(app.staticTexts["Scan the QR code on your computer or open an invitation link on this phone."].exists)
+        XCTAssertFalse(app.buttons["start-toggle-cloud"].exists)
+        XCTAssertFalse(app.pageIndicators["start-dots"].exists)
+        XCTAssertFalse(app.buttons["start-button"].exists)
+        XCTAssertFalse(app.buttons["start-close"].exists)
+        pause(0.5)
+        capture("connect")
+        let menu = app.buttons["connect-more"]
+        menu.tap()
+        let setup = app.buttons["Set up a server"]
+        XCTAssertTrue(setup.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Get help"].exists)
+        XCTAssertFalse(app.buttons["Enter link manually"].exists)
+        XCTAssertFalse(app.buttons["Restore Happy CLI account"].exists)
+        XCTAssertFalse(app.buttons["Happy CLI server, Default"].exists)
+        pause(0.6)
+        capture("connect-menu")
+        setup.tap()
+        XCTAssertTrue(app.buttons["start-toggle-cloud"].waitForExistence(timeout: 5))
+        pause(0.6)
+        capture("server-setup")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(scan.waitForExistence(timeout: 5))
+        XCTAssertTrue(scan.isHittable)
+        scan.tap()
+        let more = app.buttons["scanner-more"]
+        XCTAssertTrue(more.waitForExistence(timeout: 5))
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for button in ["Allow", "OK"] where springboard.alerts.buttons[button].exists {
+            springboard.alerts.buttons[button].tap()
+        }
+        pause(0.6)
+        capture("connect-scanner")
+        more.tap()
+        let paste = app.buttons["Enter link manually"]
+        XCTAssertTrue(paste.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Restore Happy CLI account"].exists)
+        XCTAssertFalse(app.buttons["Happy CLI server"].exists)
+        paste.tap()
+        XCTAssertTrue(app.alerts.textFields.firstMatch.waitForExistence(timeout: 5))
+        pause(0.7)
+        capture("connect-paste")
+        app.alerts.buttons["Cancel"].tap()
+        XCTAssertTrue(scan.waitForExistence(timeout: 5))
+    }
+
+    /// Setup keeps both choices over desktop's welcome slides.
     func testTheToggleChoosesStartsNextStepUnderOneDeck() {
+        openSetup()
         let start = app.buttons["start-button"]
         XCTAssertTrue(start.waitForExistence(timeout: 20), "Run on a fresh install with no accounts")
         let cloud = app.buttons["start-toggle-cloud"]
@@ -166,6 +224,7 @@ final class StartUITests: XCTestCase {
     /// Scan QR code opens the scanner at once on either side of the toggle:
     /// the side never has to be right.
     func testScanQRCodeOpensTheScannerOnEitherSide() {
+        openSetup()
         let start = app.buttons["start-button"]
         XCTAssertTrue(start.waitForExistence(timeout: 20), "Run on a fresh install with no accounts")
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -193,9 +252,9 @@ final class StartUITests: XCTestCase {
         let code = "https://link.happy.page/#1/phone?" + String(repeating: "A", count: 43)
         app.launchEnvironment["HAPPY_SIMULATED_SCAN"] = code
         app.launch()
-        let start = app.buttons["start-button"]
+        let start = app.buttons["connect-scan"]
         XCTAssertTrue(start.waitForExistence(timeout: 15))
-        app.buttons["start-scan"].tap()
+        start.tap()
         let cancel = app.buttons["phone-pairing-cancel"]
         XCTAssertTrue(cancel.waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Confirm on your computer"].exists || app.staticTexts["Couldn’t sign in"].exists)
@@ -204,8 +263,9 @@ final class StartUITests: XCTestCase {
         cancel.tap()
         XCTAssertTrue(start.waitForExistence(timeout: 5))
 
-        start.tap()
-        app.buttons["install-desktop-more"].tap()
+        openSetup()
+        app.buttons["start-toggle-cloud"].tap()
+        app.buttons["start-more"].tap()
         let enter = app.buttons["Enter link manually"]
         XCTAssertTrue(enter.waitForExistence(timeout: 5), "manual entry is out of reach")
         enter.tap()
@@ -218,6 +278,7 @@ final class StartUITests: XCTestCase {
     }
 
     func testStartItsMenuRestoreAndTheScanner() {
+        openSetup()
         let start = app.buttons["start-button"]
         XCTAssertTrue(start.waitForExistence(timeout: 15), "no Start: the simulator has an account or a connection")
         XCTAssertTrue(app.navigationBars.firstMatch.exists)
