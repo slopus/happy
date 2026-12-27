@@ -15,7 +15,8 @@ import UserNotifications
 /// A Happy Cloud server's or a Happy Agent daemon's push opens its
 /// agent's chat instead, on the connection it was sent for
 /// (`CloudPushNotification`), and a mention's at its message
-/// (`CloudMentionNotification`).
+/// (`CloudMentionNotification`). A share's opens what was shared
+/// (`CloudShareNotification`).
 @MainActor
 final class PushNotifications: NSObject {
     static let shared = PushNotifications()
@@ -154,6 +155,7 @@ final class PushNotifications: NSObject {
         case .session(let sessionId): coordinator.openSession(fromNotification: sessionId)
         case .agent(let push): coordinator.openAgent(fromNotification: push)
         case .mention(let mention): coordinator.openMention(fromNotification: mention)
+        case .share(let share): coordinator.openShare(fromNotification: share)
         case .channel(let target): coordinator.openChannel(fromNotification: target)
         // Through the app's own link handling, which waits for the stored accounts.
         case .link(let url): coordinator.open(url)

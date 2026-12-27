@@ -437,6 +437,76 @@ final class SidebarArrangementStoreTests: XCTestCase {
         XCTAssertEqual(sent.first?.body["item"], "folder:new")
     }
 
+    /// The sidebar with folder "new" shared with the person, in Work.
+    private static func sharing(_ revision: Int, new: Bool = true) -> JSONValue {
+        guard case .object(var fields) = SidebarArrangementTests.sidebar(revision: revision, extra: [
+            .object(["spaceId": "work", "item": "folder:new", "widgetId": .null, "orderKey": "0",
+                     "shared": .object(["byUserId": "ann", "at": 1, "new": .bool(new), "title": "Plans"])]),
+        ]) else { return .null }
+        fields["folders"] = .array([.object(["id": "new", "name": "Plans", "items": .array(["task:crash"]), "revision": 1])])
+        return .object(fields)
+    }
+
+    /// Its push may come before the layout does, or with an older one held.
+    func testASharedFolderOpensOnceTheServersLayoutHasIt() async {
+        let server = Server(layout: sidebar)
+        let store = store(server)
+        async let early = store.folderOpenShared("new")
+        await store.start()
+        await eventually { await store.current.loaded }
+        // The layout read doesn't have it: asked for by its ID.
+        await server.answering { _ in Self.sharing(5) }
+        await store.setOnline(true)
+        let opened = await early
+        XCTAssertTrue(opened)
+        let sent = await server.sent
+        XCTAssertEqual(sent.map(\.path), ["/v0/sidebar/entries/open"])
+        var state = await store.current
+        XCTAssertEqual(state.shared["folder:new"]?.new, true)
+
+        // Shared again while the layout held says it was seen: read again.
+        await server.set(layout: Self.sharing(6, new: false))
+        await store.resync()
+        await eventually { await store.current.shared["folder:new"]?.new == false }
+        await store.folderFold("new", collapsed: true)
+        await store.spaceActivate("home")
+        await server.set(layout: Self.sharing(7))
+        let again = await store.folderOpenShared("new")
+        XCTAssertTrue(again)
+        state = await store.current
+        XCTAssertEqual(state.spaceId, "work")
+        XCTAssertEqual(state.collapsed, [])
+        XCTAssertEqual(state.shared["folder:new"]?.new, true)
+        await store.finish()
+    }
+
+    func testASharedFolderGoneIsAskedForOnce() async {
+        let server = Server(layout: sidebar)
+        await server.fail([AgentClientError.status(404, code: "not_found", message: nil)])
+        let store = store(server)
+        await store.start()
+        await store.setOnline(true)
+        let opened = await store.folderOpenShared("new")
+        XCTAssertFalse(opened)
+        try? await Task.sleep(for: .milliseconds(50))
+        let sent = await server.sent
+        XCTAssertEqual(sent.map(\.path), ["/v0/sidebar/entries/open"])
+        let state = await store.current
+        XCTAssertFalse(state.spaces.contains { $0.places("folder:new") })
+        await store.finish()
+    }
+
+    func testAWaitForASharedFolderEnds() async {
+        let store = store(Server(layout: .object([:])))
+        await store.start()
+        let waiting = Task { await store.folderOpenShared("new") }
+        try? await Task.sleep(for: .milliseconds(30))
+        waiting.cancel()
+        let opened = await waiting.value
+        XCTAssertFalse(opened, "another tap, or another server on screen")
+        await store.finish()
+    }
+
     func testTheLastSpaceIsNeverDeletedAndDeletingTheShownOneShowsTheNext() async {
         let server = Server(layout: sidebar)
         let store = store(server)

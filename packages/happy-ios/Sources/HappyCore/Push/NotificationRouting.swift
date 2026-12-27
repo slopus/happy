@@ -43,6 +43,9 @@ public enum NotificationRouting {
         if CloudMentionNotification.owns(userInfo) {
             return mention(userInfo)
         }
+        if CloudShareNotification.owns(userInfo) {
+            return share(userInfo)
+        }
         if ownsMessaging(userInfo) {
             return messagingTarget(userInfo: userInfo).map(NotificationTap.channel) ?? .nothing
         }
@@ -53,6 +56,12 @@ public enum NotificationRouting {
     /// this app can't read it.
     private static func mention(_ data: [AnyHashable: Any]) -> NotificationTap {
         CloudMentionNotification(data).map(NotificationTap.mention) ?? .nothing
+    }
+
+    /// What a tap on a share push opens: the item, or nothing when this app
+    /// can't read it.
+    private static func share(_ data: [AnyHashable: Any]) -> NotificationTap {
+        CloudShareNotification(data).map(NotificationTap.share) ?? .nothing
     }
 
     /// A link push (`happy.cloud.link.v1`) whose `data` sits beside `aps`,
@@ -100,6 +109,9 @@ public enum NotificationRouting {
     public static func tap(fromData data: Any?) -> NotificationTap {
         if let object = normalized(data), CloudMentionNotification.owns(object) {
             return mention(object)
+        }
+        if let object = normalized(data), CloudShareNotification.owns(object) {
+            return share(object)
         }
         if let object = normalized(data), ownsMessaging(object) {
             return messagingTarget(userInfo: object).map(NotificationTap.channel) ?? .nothing

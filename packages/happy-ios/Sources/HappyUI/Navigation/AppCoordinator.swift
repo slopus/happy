@@ -36,8 +36,14 @@ public final class AppCoordinator {
     private var pendingCloudLink: CloudLink?
     /// Links a screen hands over to open as links from outside open (`openHappyLink`).
     private var linkRequests: NSObjectProtocol?
-    /// What an instance link opens once its connection is home.
-    private var instanceTarget: (connection: String, link: HappyLink)?
+    /// What an instance link or a tapped push opens once its connection is home.
+    private var instanceTarget: (connection: String, target: InstanceTarget)?
+    private enum InstanceTarget {
+        case link(HappyLink)
+        case share(CloudShareNotification.Target)
+    }
+    /// A shared folder waiting for its connection's sidebar.
+    private var openingFolder: Task<Void, Never>?
     /// The Happy Cloud server on screen that turned its account away, and
     /// its screen over home while it is up (`showServerAccess`).
     private struct Refusal: Equatable { let id: String; let access: CloudServer.Access }
@@ -46,11 +52,12 @@ public final class AppCoordinator {
     /// The session a tapped notification named, until a signed-in home can
     /// open it.
     private var notificationSessionID: String?
-    /// A tapped Happy Cloud push or mention, waiting for the stored connections.
+    /// A tapped Happy Cloud push, mention or share, waiting for the stored connections.
     private var notificationAgent: NotificationAgent?
     private enum NotificationAgent {
         case push(CloudPushNotification)
         case mention(CloudMentionNotification)
+        case share(CloudShareNotification)
     }
     private var notificationChannel: NotificationRouting.MessagingTarget?
     private var switchingForChannel = false
@@ -263,22 +270,36 @@ public final class AppCoordinator {
         openNotificationAgent()
     }
 
+    /// Opens what a tapped share push names, as its row in the sidebar does,
+    /// on the connection and with the waits of `openAgent(fromNotification:)`:
+    /// a Space, an automaton's conversation, or home's sidebar with the
+    /// folder unfolded. An item of a kind this app doesn't know, or one that
+    /// is gone, leaves that connection's home.
+    public func openShare(fromNotification share: CloudShareNotification) {
+        notificationAgent = .share(share)
+        openNotificationAgent()
+    }
+
     private func openNotificationAgent() {
         guard accountRestored, let tapped = notificationAgent, shell.topViewController != nil else { return }
         let connections = context.account.agentConnections
         let member = { connections.pushMember(for: $0) }
         let found: String?
-        let agentId: String
-        let link: HappyLink
+        let agentId: String?
+        let target: InstanceTarget
         switch tapped {
         case .push(let push):
             found = push.connection(in: connections.accounts, member: member, open: connections.activeID)
             agentId = push.agentId
-            link = HappyLink(.reference(HappyLink.Reference(kind: .agent, id: agentId)))
+            target = .link(HappyLink(.reference(HappyLink.Reference(kind: .agent, id: push.agentId))))
         case .mention(let mention):
             found = mention.connection(in: connections.accounts, member: member, open: connections.activeID)
             agentId = mention.agentId
-            link = HappyLink(.message(HappyLink.Message(conversation: .agent(agentId), messageId: mention.messageId)))
+            target = .link(HappyLink(.message(HappyLink.Message(conversation: .agent(mention.agentId), messageId: mention.messageId))))
+        case .share(let share):
+            found = share.connection(in: connections.accounts, member: member, open: connections.activeID)
+            if case .automaton(_, let id) = share.target { agentId = id } else { agentId = nil }
+            target = .share(share.target)
         }
         guard let id = found else {
             notificationAgent = nil
@@ -286,14 +307,20 @@ public final class AppCoordinator {
         }
         // Already in that chat: a second copy over it would only add a step back.
         if case .agentConnection(let shown) = context.account.state, shown.id == id, shell.presentedViewController == nil,
-           let chat = shell.topViewController as? ChatViewController, chat.shownAgentId == agentId {
+           let agentId, let chat = shell.topViewController as? ChatViewController, chat.shownAgentId == agentId {
             notificationAgent = nil
-            if case .message(let message) = link.target { _ = chat.focus(message) }
+            if case .link(let link) = target, case .message(let message) = link.target { _ = chat.focus(message) }
+            return
+        }
+        // Already in that Space: it stays as the person has it.
+        if case .share(.space(let space)) = target, case .agentConnection(let shown) = context.account.state, shown.id == id,
+           let open = shell.presentedViewController as? SpaceViewController, open.shows(space) {
+            notificationAgent = nil
             return
         }
         guard clearedForLink(then: { [weak self] in self?.openNotificationAgent() }) else { return }
         notificationAgent = nil
-        open(link, onConnection: id)
+        open(target, onConnection: id)
     }
 
     /// Foreground/background, for the server's push suppression.
@@ -467,13 +494,13 @@ public final class AppCoordinator {
         case .open(let id, let link):
             // A waitlisted server opens nothing yet: its waitlist, or once let in, its next step.
             if let name = link.server, connections.isWaitlisted(id) { return openCloudServer(name, from: top) }
-            open(link, onConnection: id)
+            open(.link(link), onConnection: id)
         }
     }
 
-    /// `link` on the connection `id`, which becomes the one shown first.
-    private func open(_ link: HappyLink, onConnection id: String) {
-        instanceTarget = (id, link)
+    /// `target` on the connection `id`, which becomes the one shown first.
+    private func open(_ target: InstanceTarget, onConnection id: String) {
+        instanceTarget = (id, target)
         if case .agentConnection(let shown) = context.account.state, shown.id == id { return openInstanceTarget() }
         let account = context.account
         Task { @MainActor [weak self] in
@@ -504,7 +531,49 @@ public final class AppCoordinator {
               shell.agentHome != nil, let session = Session.session(for: target.connection, context: context) else { return }
         instanceTarget = nil
         shell.presentedViewController?.dismiss(animated: false)
-        show(target.link, session: session)
+        switch target.target {
+        case .link(let link): show(link, session: session)
+        case .share(let item): show(item, session: session)
+        }
+    }
+
+    /// What was shared, over the connection on screen, nothing presented over it.
+    private func show(_ item: CloudShareNotification.Target, session: Session) {
+        openingFolder?.cancel()
+        openingFolder = nil
+        switch item {
+        case .space(let id):
+            let space = SpaceViewController(session: session, id: id, preview: false)
+            space.gone = { [weak self, weak space] in
+                guard let self, let space, shell.presentedViewController === space else { return }
+                shell.revealHome()
+                space.dismiss(animated: true)
+            }
+            shell.present(space, animated: true)
+        case .automaton(_, let agentId):
+            guard let navigation = shell.topViewController?.navigationController else { return }
+            let chat = ChatViewController(session: session, agentId: agentId, title: session.home.automata[agentId]?.name ?? "", spaceId: nil, intro: nil)
+            chat.gone = { [weak self, weak chat] in chat.map { self?.leave($0) } }
+            navigation.pushViewController(chat, animated: true)
+        case .folder(let id):
+            shell.revealHome()
+            openingFolder = Task { [engine = session.engine] in await engine.openSharedFolder(id) }
+        case .home:
+            shell.revealHome()
+        }
+    }
+
+    /// Home in place of a shared automaton's conversation that isn't there,
+    /// unless the person went on from it.
+    private func leave(_ chat: ChatViewController) {
+        if let transition = shell.stackTransition {
+            transition.animate(alongsideTransition: nil) { [weak self, weak chat] _ in chat.map { self?.leave($0) } }
+            return
+        }
+        guard shell.topViewController === chat else { return }
+        // Beside the sidebar it is the main panel's: home is there already.
+        if shell.isExpanded { shell.setStack(shell.stack.filter { $0 !== chat }, animated: false) }
+        shell.revealHome()
     }
 
     /// `link`'s screen over the connection on screen, nothing presented over it.
@@ -586,6 +655,8 @@ public final class AppCoordinator {
         shownSession = .some(identity)
         shownServerConfirmationID = pending?.id
         shownAgentConnectionID = agentConnectionID
+        openingFolder?.cancel()
+        openingFolder = nil
         requestRoot(session: session, pending: pending, animated: animated)
     }
 

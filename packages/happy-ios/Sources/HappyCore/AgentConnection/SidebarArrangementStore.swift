@@ -677,6 +677,41 @@ public actor SidebarArrangementStore {
         folderFold(folderId, collapsed: false)
     }
 
+    /// `folderOpen` for one just shared with the person: it waits for the
+    /// layout, and for one read after this call, as the one held may be from
+    /// before the share. True once the folder stands in it, unfolded; false
+    /// when the server has no such folder or the wait was cancelled.
+    public func folderOpenShared(_ folderId: String) async -> Bool {
+        for await state in states() where state.loaded { break }
+        guard !Task.isCancelled else { return false }
+        func stands() -> Bool { state.folders.contains { $0.id == folderId } }
+        let shownAlready = stands()
+        if shownAlready { folderOpen(folderId) }
+        var wait = Duration.seconds(1)
+        while true {
+            guard running, !Task.isCancelled else { return false }
+            do {
+                if let read = decoded(try await routes.sidebarArrangement()) { adopt(read) }
+                publish()
+                break
+            } catch let error as AgentClientError where Self.refusal(error) {
+                return false
+            } catch {
+                try? await sleep(wait)
+                wait = min(wait * 2, .seconds(30))
+            }
+        }
+        guard !Task.isCancelled else { return false }
+        if !shownAlready || !stands() { folderOpen(folderId) }
+        // Not standing in it: `entries/open` is on its way, and its answer says.
+        let item = SidebarArrangement.folderItem(folderId)
+        for await _ in states() {
+            if stands() { return true }
+            guard queue.contains(where: { if case .itemOpen(_, item) = $0.op { true } else { false } }) else { return false }
+        }
+        return false
+    }
+
     /// A name as the server takes one: trimmed, 64 characters at most, no
     /// control characters; nil for none.
     static func cleaned(_ name: String) -> String? {

@@ -337,7 +337,11 @@ public final class ShellViewController: UIViewController {
         agentHome?.endSearch()
         if isExpanded { return setSidebarHidden(false) }
         guard let home = agentHome else { return }
-        if let drawer = PhoneDrawer.of(phone) { drawer.showHome() } else { setStack([home], animated: true) }
+        if let drawer = PhoneDrawer.of(phone) { return drawer.showHome() }
+        // Home alone is in view already. Set again, animated, while an iPad
+        // that just launched moves it to the sidebar, it was lost from both.
+        guard phone.viewControllers != [home] else { return }
+        setStack([home], animated: true)
     }
 
     /// Hides or shows the sidebar, as its button and ⌃⌘S do.

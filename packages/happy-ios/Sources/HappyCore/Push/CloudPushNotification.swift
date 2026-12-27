@@ -74,7 +74,8 @@ public struct CloudPushNotification: Equatable, Sendable {
         Self.connection(instanceId: instanceId, userId: userId, in: connections, member: member, open: open)
     }
 
-    /// The same for any push naming an installation and a member (`CloudMentionNotification`).
+    /// The same for any push naming an installation and a member
+    /// (`CloudMentionNotification`, `CloudShareNotification`).
     static func connection(instanceId: String, userId: String, in connections: [AgentConnection], member: (String) -> String?, open: String?) -> String? {
         var matches = connections.filter { !$0.revoked && $0.instanceId == instanceId && member($0.id) == userId }
         let cloud = matches.filter { HappyCloud.isCloud($0.server) }
@@ -92,6 +93,9 @@ public enum NotificationTap: Equatable, Sendable {
     /// An agent's chat at the message that mentions the person
     /// (`happy.cloud.mention.v1`), found as `agent`'s is.
     case mention(CloudMentionNotification)
+    /// What someone shared with the person (`happy.cloud.share.v1`), on the
+    /// connection found as `agent`'s is.
+    case share(CloudShareNotification)
     /// A Happy Messaging channel or DM (`happy.cloud.messaging.v1`).
     case channel(NotificationRouting.MessagingTarget)
     /// A link the app opens as one from outside (`happy.cloud.link.v1`).

@@ -3294,6 +3294,16 @@ extension SyncEngine {
         Task { try? await client.sharesSeen(item) }
     }
 
+    /// Shows a folder someone shared with the person, from its push: opened
+    /// as its link opens it, then no longer new, as tapping its row leaves
+    /// it. One the server no longer has is not marked.
+    public func openSharedFolder(_ folderId: String) async {
+        guard await arrangement.folderOpenShared(folderId) else { return }
+        // The layout that says it is new, which may not have come round yet.
+        arrangementChanged(await arrangement.current)
+        markShareSeen(.folder(folderId))
+    }
+
     /// Reads the automata again: a conversation opened that home doesn't
     /// know may be one.
     public func refreshAutomata() { readAutomata() }

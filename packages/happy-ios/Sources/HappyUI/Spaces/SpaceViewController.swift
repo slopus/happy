@@ -27,6 +27,11 @@ final class SpaceViewController: UIViewController {
     private lazy var viewers = ViewersSlotView(session: session, target: .space(id), ground: UIColor(Palette.surface))
     private lazy var viewersShown = ViewersAvailability(session: session)
     private let spinner = UIActivityIndicatorView(style: .medium)
+    /// Told once, before the Space was ever shown, that there is none to
+    /// show: a share's push then leaves for home rather than say so here.
+    var gone: (() -> Void)?
+    /// Hears whether the server has Spaces at all, while `gone` waits.
+    private var serving: Watch?
     private lazy var icons = EntityIconActions(session: session, controller: self)
 
     init(session: Session, id: String, preview: Bool, title: String? = nil) {
@@ -88,6 +93,12 @@ final class SpaceViewController: UIViewController {
                 self?.unavailable(W.removed)
             }
         }
+        if gone != nil {
+            serving = session.watchHome { [weak self] home in
+                guard home.live, !home.serves("spaces") else { return }
+                self?.leaveGone()
+            }
+        }
         following = Task { [store = session.store, weak self] in
             let events = await store.events(matching: SpaceApp.refreshEvents, onResume: true)
             guard !Task.isCancelled else { return }
@@ -124,6 +135,27 @@ final class SpaceViewController: UIViewController {
 
     override func accessibilityPerformEscape() -> Bool {
         goBack()
+        return true
+    }
+
+    /// The published Space `id` is what this shows.
+    func shows(_ id: String) -> Bool { self.id == id && !preview && !isBeingDismissed }
+
+    /// True when `gone` was told, once this has finished coming up.
+    @discardableResult
+    private func leaveGone() -> Bool {
+        guard let gone, edition == nil else { return false }
+        self.gone = nil
+        serving = nil
+        // Never within the watch or the view load that found it out, nor
+        // while this still comes up, when it can't be dismissed.
+        Task { @MainActor in
+            if isBeingPresented, let transition = transitionCoordinator {
+                transition.animate(alongsideTransition: nil) { _ in gone() }
+            } else {
+                gone()
+            }
+        }
         return true
     }
 
@@ -210,7 +242,11 @@ final class SpaceViewController: UIViewController {
 
     private func read() {
         reading?.cancel()
-        guard session.snapshot.references.servesSpaces else { return unavailable(W.removed) }
+        guard session.snapshot.references.servesSpaces else {
+            // Just launched by a share's push, the server's word may not be in yet.
+            if gone != nil { return }
+            return unavailable(W.removed)
+        }
         if edition == nil { contentUnavailableConfiguration = nil; spinner.startAnimating() }
         reading = Task { [client = session.client, id, preview, weak self] in
             var attempt = 0
@@ -224,7 +260,7 @@ final class SpaceViewController: UIViewController {
                     guard !Task.isCancelled else { return }
                     if SpaceApp.lostAccess(error) {
                         let missingDraft = preview && (error as? AgentClientError)?.status == 404
-                        self?.unavailable(missingDraft ? W.draftGone : W.removed)
+                        if self?.leaveGone() != true { self?.unavailable(missingDraft ? W.draftGone : W.removed) }
                         await self?.session.engine.recheckOpenedSpace(id)
                         return
                     }
@@ -262,6 +298,8 @@ final class SpaceViewController: UIViewController {
             view.setNeedsLayout()
         }
         self.edition = edition
+        gone = nil
+        serving = nil
         updateActions()
         back.accessibilityValue = nil
         contentUnavailableConfiguration = nil

@@ -1792,11 +1792,18 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// link made up): that it could not be loaded, over the server's own
     /// words. Made the first time there is one to say it of.
     private var missing: ChatPlaceholderView?
+    /// Told once, in place of the placeholder, that the server has no such
+    /// conversation: a shared automaton's push then leaves for home.
+    var gone: (() -> Void)?
 
     private func showMissing() {
         guard chat.notFound, chat.items.isEmpty, !previewing else {
             missing?.isHidden = true
             return
+        }
+        if let gone {
+            self.gone = nil
+            gone()
         }
         let said = chat.error.flatMap { $0.isEmpty ? nil : $0 }
         let placeholder = missing ?? {
