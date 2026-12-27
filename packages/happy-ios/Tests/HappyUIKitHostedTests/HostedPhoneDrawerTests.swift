@@ -187,7 +187,7 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         drawer.open(animated: false)
         try await wait("the drawer's rows") { self.drawn(drawer.list).contains("direct:pipelines") }
         XCTAssertEqual(drawn(drawer.list).filter { $0 != "direct:feed" }, [
-            "drawer:home", "direct:artifacts", "direct:plugins", "direct:pipelines", "drawer:surfaces", "surface:pluggable",
+            "drawer:home", "direct:artifacts", "direct:plugins", "direct:pipelines", "direct:memory", "drawer:surfaces", "surface:pluggable",
         ])
         XCTAssertEqual(drawer.list.selectedRowId, Drawer.homeId)
         if #available(iOS 26.0, *) {
