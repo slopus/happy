@@ -1966,14 +1966,15 @@
         "welcome_variant": {
           "enum": [
             "classic",
-            "qr_first"
+            "qr_first",
+            "auth_first"
           ],
           "optional": true,
           "clients": [
             "ios",
             "android"
           ],
-          "note": "On the root welcome screen shown on first launch or Add. Omit on setup opened from the menu, other steps and direct link destinations."
+          "note": "On the assigned entry screen on first launch or Add. Omit on subsequent QR or setup screens, other steps and direct link destinations."
         },
         "interview_avatar": {
           "enum": [

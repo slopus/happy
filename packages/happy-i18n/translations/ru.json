@@ -934,6 +934,7 @@
     "onboarding.openBody": "Это последний шаг настройки на компьютере. Там появится QR-код.",
     "onboarding.scanStep": "Отсканируйте QR-код",
     "onboarding.setUpServer": "Настроить сервер",
+    "onboarding.continueWithoutAccount": "Продолжить без аккаунта",
     "onboarding.scanHint": "Скачайте Happy Desktop с сайта happy.engineering и выберите «Привязка телефона».",
     "onboarding.scanButton": "Сканировать QR-код",
     "onboarding.pasteLink": "Не получается отсканировать? Вставьте ссылку",
