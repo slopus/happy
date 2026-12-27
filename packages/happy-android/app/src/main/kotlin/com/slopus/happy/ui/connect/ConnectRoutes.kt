@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.toRoute
 import androidx.compose.ui.res.stringResource
@@ -25,7 +26,11 @@ import com.slopus.happy.R
 import com.slopus.happy.auth.AuthState
 import com.slopus.happy.auth.approveTerminal
 import com.slopus.happy.auth.TERMINAL_URL_PREFIX
+import com.slopus.happy.connection.CloudAccount
+import com.slopus.happy.ui.connection.CloudEmailCodeRoute
+import com.slopus.happy.ui.connection.CloudEmailRoute
 import com.slopus.happy.ui.HomeRoute
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -113,6 +118,7 @@ fun DeepLinkEffect(
     cloudInvites: Boolean = false,
     onCloudServers: (() -> Unit)? = null,
     onCloudServer: ((String) -> Unit)? = null,
+    requiredAccount: CloudAccount? = null,
 ) {
     val pending by DeepLinks.pending.collectAsStateWithLifecycle()
     val connectAgent = LocalAgentPairing.current
@@ -120,8 +126,17 @@ fun DeepLinkEffect(
     val scanSwitch = LocalAddFlow.current?.scanSwitch
     // The invite screen hears of the back stack as it changes, from the moment there is one.
     if (cloudInvites) CloudInviteWatch(nav)
-    LaunchedEffect(pending, signedIn, cloudInvites) {
+    val gate = requiredAccount?.takeIf { pending?.requiresWelcomeSignIn() == true }
+    val accountState = gate?.state?.collectAsStateWithLifecycle()?.value
+    LaunchedEffect(pending, signedIn, cloudInvites, gate, accountState) {
         val link = pending ?: return@LaunchedEffect
+        // Leave the original link only in the existing in-memory inbox. A newer offer supersedes it.
+        if (gate != null) {
+            if (!gate.signedIn()) return@LaunchedEffect
+            // Email verification pops both email pages once it has installed the session.
+            nav.currentBackStackEntryFlow.first { !it.destination.hasRoute<CloudEmailCodeRoute>() && !it.destination.hasRoute<CloudEmailRoute>() }
+            if (!gate.hasValidSession() || DeepLinks.pending.value !== link) return@LaunchedEffect
+        }
         if (link is DeepLink.OnConnection && link.connectionId != openConnection) return@LaunchedEffect
         if (scanSwitch?.allow(link.destination()) == false) {
             DeepLinks.consume(link)

@@ -194,6 +194,7 @@ import com.slopus.happy.ui.components.PageProgressIndicator as CircularProgressI
 import kotlin.math.pow
 
 object CloudTags {
+    const val SKIP_ACCOUNT = "cloud.skipAccount"
     /** [CloudFrame]'s scene over the title. */
     const val ART = "cloud.art"
     const val PRIMARY = "cloud.primary"
@@ -1250,10 +1251,10 @@ internal fun CloudStepBar(ink: Color, onBack: (() -> Unit)?, leadingClose: Cloud
 
 /** A step's ⋮ holding Get help alone, its alert with it. */
 @Composable
-internal fun GetHelpMenu(ink: Color) {
+internal fun GetHelpMenu(ink: Color, beforeHelp: List<CloudAction> = emptyList()) {
     var help by remember { mutableStateOf(false) }
     if (help) GetHelpAlert(onDismiss = { help = false })
-    CloudBarMenu(listOf(CloudAction(stringResource(R.string.onboarding_get_help), { help = true }, icon = Ionicon.HelpCircleOutline, control = com.slopus.happy.analytics.Control.Help)), ink)
+    CloudBarMenu(beforeHelp + CloudAction(stringResource(R.string.onboarding_get_help), { help = true }, icon = Ionicon.HelpCircleOutline, control = com.slopus.happy.analytics.Control.Help), ink)
 }
 
 /**
@@ -1377,14 +1378,17 @@ private fun BarControl(icon: Ionicon, description: String, tint: Color, onClick:
  * saved with the screen, and gone once it leaves.
  */
 @Composable
-private fun CloudWelcome(
+internal fun CloudWelcome(
     state: CloudAccountState,
     onSignIn: (CloudProvider) -> Unit,
     onSignInWithGoogle: () -> Unit,
     onEmail: () -> Unit,
     signInWithPassword: suspend (login: String, password: String) -> PasswordSignIn,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     remembered: CloudLastSignIn.Label? = null,
+    onClose: (() -> Unit)? = null,
+    skip: AuthSkip = AuthSkip.Required,
+    onSkip: (() -> Unit)? = null,
 ) {
     var unlocked by remember { mutableStateOf(false) }
     val presses = remember { ArrayDeque<Long>() }
@@ -1418,6 +1422,9 @@ private fun CloudWelcome(
         }
         CloudDeck(
             note = note,
+            onClose = onClose,
+            skip = skip,
+            onSkip = onSkip?.takeUnless { out },
             buttons = listOf(
                 CloudProviderButton(CloudMark.Google, google, CloudTags.GOOGLE, remembered?.method == CloudLastSignIn.Method.Google),
                 CloudProviderButton(CloudMark.Apple, apple, CloudTags.PRIMARY, remembered?.method == CloudLastSignIn.Method.Apple),
@@ -1464,7 +1471,7 @@ private fun CloudWelcome(
             control = com.slopus.happy.analytics.Control.SignInTestAccount,
         ),
         secondary = github,
-        onBack = onBack,
+        onBack = onBack ?: { unlocked = false },
     ) {
         CloudField(login, { login = it; outcome = null }, stringResource(R.string.cloud_test_login), CloudTags.LOGIN, !busy, KeyboardType.Ascii, ImeAction.Next)
         CloudField(password, { password = it; outcome = null }, stringResource(R.string.cloud_test_password), CloudTags.PASSWORD, !busy, KeyboardType.Password, ImeAction.Done, PasswordVisualTransformation(), onIme = { if (canSignIn) signIn() })
@@ -1542,16 +1549,23 @@ private fun CloudDeck(
     note: Pair<String, Color?>?,
     buttons: List<CloudProviderButton>,
     onArtPress: (Long) -> Unit,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
+    onClose: (() -> Unit)?,
+    skip: AuthSkip,
+    onSkip: (() -> Unit)?,
 ) {
     val dark = HappyTheme.colors.dark
     val text = if (dark) StartSpec.darkText else StartSpec.lightText
+    val skipTitle = stringResource(R.string.onboarding_continue_without_account)
     Box(Modifier.fillMaxSize()) {
         GrainGradient(palette = if (dark) StartSpec.darkPalette else StartSpec.lightPalette, modifier = Modifier.fillMaxSize())
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
             val viewport = constraints.maxHeight
-            val art = StartGallerySpec.artFor(maxWidth, maxHeight)
-            val compact = maxHeight < StartGallerySpec.compactHeight
+            // Leave the extra skip pill in view even on short phones. The ordinary Cloud flow
+            // retains its existing measurements, and larger type can still scroll.
+            val short = onBack == null && maxHeight < 736.dp
+            val art = if (short) StartGallerySpec.artCompact else StartGallerySpec.artFor(maxWidth, maxHeight)
+            val compact = short || maxHeight < StartGallerySpec.compactHeight
             Layout(
                 contents = listOf(
                     {
@@ -1576,7 +1590,18 @@ private fun CloudDeck(
                                 Box(Modifier.padding(horizontal = CloudSpec.sidePadding).widthIn(max = CloudSpec.columnMaxWidth)) { NotePill(note.first, note.second) }
                                 Spacer(Modifier.height(CloudSpec.noteGap))
                             }
-                            CloudProviderButtons(buttons)
+                            CloudProviderButtons(buttons, if (short) 8.dp else CloudProviderSpec.gap) {
+                                if (skip == AuthSkip.Button) {
+                                    RoundButton(
+                                        title = skipTitle,
+                                        onClick = { onSkip?.invoke() },
+                                        enabled = onSkip != null,
+                                        wraps = true,
+                                        display = RoundButtonDisplay.Inverted,
+                                        modifier = Modifier.fillMaxWidth().testTag(CloudTags.SKIP_ACCOUNT),
+                                    )
+                                }
+                            }
                         }
                     },
                 ),
@@ -1598,8 +1623,12 @@ private fun CloudDeck(
                 }
             }
         }
-        // Every Cloud step's bar: back, and the ⋮ with Get help alone.
-        CloudStepBar(ink = text, onBack = onBack, end = null)
+        val close = onClose?.let { CloudAction(stringResource(R.string.start_close), it, tag = com.slopus.happy.ui.start.StartTags.CLOSE) }
+        CloudStepBar(ink = text, onBack = onBack, leadingClose = close) { ink ->
+            if (skip == AuthSkip.Menu && onSkip != null) {
+                GetHelpMenu(ink, beforeHelp = listOf(CloudAction(skipTitle, onSkip, icon = Ionicon.ArrowForward)))
+            } else GetHelpMenu(ink)
+        }
     }
 }
 
@@ -1663,7 +1692,7 @@ object CloudProviderSpec {
  * takes its mark's place, in its ink, and the words stay where they are.
  */
 @Composable
-private fun CloudProviderButtons(buttons: List<CloudProviderButton>) {
+private fun CloudProviderButtons(buttons: List<CloudProviderButton>, gap: Dp, after: @Composable () -> Unit) {
     val style = happyTextStyle(fontSize = RoundButtonSize.Large.fontSize, lineHeight = RoundButtonSize.Large.lineHeight, weight = FontWeight.SemiBold)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -1672,8 +1701,9 @@ private fun CloudProviderButtons(buttons: List<CloudProviderButton>) {
     val width = maxOf(CloudProviderSpec.minWidth, content + CloudProviderSpec.minInset * 2)
     // On whole pixels, so a mark and the spinner in its place land on the same ones.
     val start = with(density) { ((width - content) / 2).roundToPx().toDp() }
-    Column(Modifier.widthIn(max = width).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(CloudProviderSpec.gap)) {
+    Column(Modifier.widthIn(max = width).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
         buttons.forEach { CloudProviderPill(it, start, style) }
+        after()
     }
 }
 

@@ -332,7 +332,7 @@ object DeepLinks {
         }
         if (intent?.action != Intent.ACTION_VIEW) return false
         val link = intent.dataString?.let(::parseDeepLink) ?: return false
-        if (link is DeepLink.PhoneSignIn || link is DeepLink.ComputerSignIn || link is DeepLink.AgentPairing) {
+        if (link is DeepLink.PhoneSignIn || link is DeepLink.ComputerSignIn || link is DeepLink.AgentPairing || link is DeepLink.Terminal) {
             // A one-time code the system kept with the task: opening the app from Recents is not that link again.
             if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return false
             intent.data = null
@@ -362,4 +362,11 @@ object DeepLinks {
 
     /** Takes [link] off the inbox if it is still the pending one. */
     fun consume(link: DeepLink): Boolean = inbox.compareAndSet(link, null)
+}
+
+/** Cloud invitations and phone sign-in have their own authentication and consent. */
+internal fun DeepLink.requiresWelcomeSignIn(): Boolean = when (this) {
+    is DeepLink.AgentPairing, is DeepLink.Terminal, is DeepLink.ComputerSignIn -> true
+    is DeepLink.Screen -> route is com.slopus.happy.ui.RestoreRoute || route is com.slopus.happy.ui.RestoreManualRoute || route is com.slopus.happy.ui.ServerRoute
+    else -> false
 }

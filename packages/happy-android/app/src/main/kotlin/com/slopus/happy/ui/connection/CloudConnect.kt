@@ -476,7 +476,8 @@ private fun CloudEmailCode(account: CloudAccount, nav: NavHostController, email:
         scope.launch {
             try {
                 when (val answer = call()) {
-                    EmailSignIn.SignedIn -> nav.popBackStack(CloudRoute, inclusive = false)
+                    // Return to whichever page started email (Cloud's servers, an invite's sign-in or the assigned root).
+                    EmailSignIn.SignedIn -> nav.popBackStack(CloudEmailRoute, inclusive = true)
                     else -> {
                         when (answer) {
                             is EmailSignIn.RateLimited -> waitUntil = SystemClock.elapsedRealtime() + answer.seconds * 1000
@@ -1015,9 +1016,13 @@ internal fun CloudFlowPage(graph: AppGraph, account: CloudAccount, nav: NavHostC
 }
 
 /** The flow's welcome (with the account's own sign-in) and Your servers, a server opening from its row spinning there. */
+internal enum class AuthSkip { Button, Menu, Required }
+
+private class ProviderActions(val browser: (CloudProvider) -> Unit, val google: () -> Unit, val email: () -> Unit)
+
+/** The same provider callbacks for normal Cloud sign-in and the assigned welcome. */
 @Composable
-private fun CloudServers(graph: AppGraph, account: CloudAccount, nav: NavHostController, driver: CloudFlowDriver, screen: CloudFlowScreen, home: CloudHome?, server: CloudServer?, note: CloudAnswer?) {
-    val state by account.state.collectAsStateWithLifecycle()
+private fun providerActions(graph: AppGraph, account: CloudAccount, nav: NavHostController): ProviderActions {
     val context = LocalContext.current
     val dark = com.slopus.happy.ui.theme.HappyTheme.colors.dark
     // Back from the Auth Tab with the redirect; a cancel puts the welcome back as it was, every button ready again.
@@ -1032,6 +1037,30 @@ private fun CloudServers(graph: AppGraph, account: CloudAccount, nav: NavHostCon
     // Google's own sheet; with no Google account or Play services here, Google's sign-in in the Auth Tab instead.
     val google = remember { GoogleSignIn() }
     val scope = rememberCoroutineScope()
+    return ProviderActions(
+        browser = { openBrowser(it) },
+        google = { scope.launch { if (!account.signInWithGoogle { nonce -> google.credential(context, nonce) }) openBrowser(CloudProvider.Google, continuingGoogle = true) } },
+        email = { nav.navigate(CloudEmailRoute) { launchSingleTop = true } },
+    )
+}
+
+/** Sign in only. No server picker, automatic join, or server creation on success. */
+@Composable
+internal fun WelcomeProviders(graph: AppGraph, account: CloudAccount, nav: NavHostController, skip: AuthSkip, onClose: (() -> Unit)?, onSkip: () -> Unit) {
+    val state by account.state.collectAsStateWithLifecycle()
+    val remembered by graph.cloudLastSignIn.label.collectAsStateWithLifecycle()
+    val actions = providerActions(graph, account, nav)
+    CloudWelcome(
+        state, actions.browser, actions.google, actions.email, account::signInWithPassword,
+        onBack = null, remembered = remembered, onClose = onClose, skip = skip,
+        onSkip = onSkip.takeUnless { skip == AuthSkip.Required },
+    )
+}
+
+@Composable
+private fun CloudServers(graph: AppGraph, account: CloudAccount, nav: NavHostController, driver: CloudFlowDriver, screen: CloudFlowScreen, home: CloudHome?, server: CloudServer?, note: CloudAnswer?) {
+    val state by account.state.collectAsStateWithLifecycle()
+    val actions = providerActions(graph, account, nav)
     val accounts by graph.agentConnections.accounts.collectAsStateWithLifecycle()
     val remembered by graph.cloudLastSignIn.label.collectAsStateWithLifecycle()
     val welcome = screen == Screen.SignedOut
@@ -1044,9 +1073,9 @@ private fun CloudServers(graph: AppGraph, account: CloudAccount, nav: NavHostCon
         here = accounts.filter { !it.signInRequired }.mapNotNull { it.server }.toSet(),
         joins = server?.let { mapOf(it.id to CloudJoin.Joining) }.orEmpty(),
         image = account::image,
-        onOpenBrowser = { openBrowser(it) },
-        onSignInWithGoogle = { scope.launch { if (!account.signInWithGoogle { nonce -> google.credential(context, nonce) }) openBrowser(CloudProvider.Google, continuingGoogle = true) } },
-        onEmail = { nav.navigate(CloudEmailRoute) { launchSingleTop = true } },
+        onOpenBrowser = actions.browser,
+        onSignInWithGoogle = actions.google,
+        onEmail = actions.email,
         signInWithPassword = account::signInWithPassword,
         onReload = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Retry); driver.send(Event.Retry) },
         onJoinServer = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.ServersOpen); driver.send(Event.ServerTapped(it)) },

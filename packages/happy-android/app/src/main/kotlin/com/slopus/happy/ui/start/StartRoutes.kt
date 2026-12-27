@@ -12,6 +12,10 @@ import com.slopus.happy.analytics.StartSurface
 import com.slopus.happy.analytics.WelcomeVariant
 import com.slopus.happy.ui.connection.LocalCloudConnect
 import androidx.activity.compose.ReportDrawn
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
@@ -23,6 +27,11 @@ import com.slopus.happy.ui.RestoreRoute
 import com.slopus.happy.ui.ServerRoute
 import com.slopus.happy.ui.connect.ConnectFlow
 import com.slopus.happy.ui.connect.DeepLinks
+import com.slopus.happy.ui.connect.requiresWelcomeSignIn
+import com.slopus.happy.ui.connection.AuthSkip
+import com.slopus.happy.ui.connection.WelcomeProviders
+import com.slopus.happy.connection.CloudAccountState
+import com.slopus.happy.analytics.AnalyticsAccount
 import com.slopus.happy.ui.connect.ScanRequest
 import com.slopus.happy.ui.connect.ScannerWay
 import com.slopus.happy.ui.onboarding.DESKTOP_URL
@@ -38,12 +47,43 @@ import kotlinx.serialization.Serializable
 @Composable
 fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: (() -> Unit)? = null) {
     ReportDrawn()
-    // A cold link can compose the base page underneath its destination before it opens.
-    val pending by DeepLinks.pending.collectAsStateWithLifecycle()
-    if (pending == null) {
-        OnboardingStepShown(OnboardingStep.Welcome, surface = { graph.signInSurface() }, welcomeVariant = graph.welcomeVariant)
+    val variant = graph.welcomeVariant
+    val skip = when (variant) {
+        WelcomeVariant.Classic, WelcomeVariant.QrFirst -> null
+        WelcomeVariant.AuthFirst -> AuthSkip.Button
+        WelcomeVariant.AuthMenu -> AuthSkip.Menu
+        WelcomeVariant.AuthRequired -> AuthSkip.Required
     }
-    if (graph.welcomeVariant == WelcomeVariant.Classic) {
+    val account = graph.cloudAccount
+    var skipped by rememberSaveable { mutableStateOf(false) }
+    val pending by DeepLinks.pending.collectAsStateWithLifecycle()
+    if (skip != null && account != null) {
+        val state by account.state.collectAsStateWithLifecycle()
+        val signedIn = state == CloudAccountState.SignedIn && account.hasValidSession()
+        androidx.lifecycle.compose.LifecycleResumeEffect(account) {
+            account.signedIn() // Expire a stale session when returning to this page.
+            onPauseOrDispose {}
+        }
+        if (!signedIn && !skipped) {
+            // Only a link waiting for this sign-in actually shows the provider screen.
+            if (pending == null || (skip == AuthSkip.Required && pending?.requiresWelcomeSignIn() == true)) {
+                OnboardingStepShown(
+                    OnboardingStep.SignIn, surface = { graph.signInSurface() },
+                    account = { AnalyticsAccount.HappyCloud(null, null, null) }, welcomeVariant = variant,
+                )
+            }
+            WelcomeProviders(graph, account, nav, skip, onClose) {
+                Analytics.control(Control.Skip)
+                skipped = true
+            }
+            return
+        }
+        BackHandler(enabled = skipped && !signedIn) { skipped = false }
+    }
+    // The follow-up QR is a state of the same page, never a second experiment exposure.
+    if (skip != null) OnboardingStepShown(null, surface = { graph.signInSurface() })
+    else if (pending == null) OnboardingStepShown(OnboardingStep.Welcome, surface = { graph.signInSurface() }, welcomeVariant = variant)
+    if (variant == WelcomeVariant.Classic) {
         ClassicWelcome(graph, nav, add, onClose = onClose)
         return
     }

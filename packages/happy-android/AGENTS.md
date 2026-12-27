@@ -275,13 +275,13 @@ win:
   itself with a ✕ (`ConnectRoute`). The open account stays signed in. A
   Happy account added while one is open goes to that account's server.
   With an agent connection open, it uses the configured Happy CLI server.
-- **First launch and Add** share a local 50/50 choice between the original
-  welcome (`StartScreen`) and QR first (`ConnectScreen`). `HappyApplication`
-  reads `welcomeAssignment` on the graph thread before the first frame. It
-  keeps only `classic` or `qr_first` in `noBackupFilesDir` across relaunches
-  and account changes, independent of analytics and the network. Fixtures
-  select either with `AppGraph.welcomeVariant` and default to classic.
-  The two screens share the original gallery (`StartFrame`), with the
+- **First launch and Add** share one of five equally likely assignments.
+  `HappyApplication` reads `welcomeAssignment` on the graph thread before
+  the first frame. It keeps the variant alone in `noBackupFilesDir` across
+  relaunches and account changes, independent of analytics and the network.
+  Existing assignments stay put. Fixtures select `AppGraph.welcomeVariant`
+  and default to classic. The original welcome (`classic`, `StartScreen`)
+  and QR first (`qr_first`, `ConnectScreen`) share `StartFrame`, with the
   same four slides, animation and paging dots over the Grain Gradient.
   On QR first a centred instruction, with happy.engineering in semibold plain
   text, stays 16 above the one filled Scan QR code pill, 24 above the bottom
@@ -294,6 +294,16 @@ win:
   for explicit approval as a **new** Happy CLI account, even when a
   different account is open. Only Accept creates it. A tapped external
   link keeps the saved-account rules under “Deep links” below.
+- **Sign in first** uses the same Cloud provider UI and real sign-in callbacks
+  as the server picker. `auth_first` shows Continue without an account as a
+  button, `auth_menu` shows it only under ⋮ and `auth_required` omits it.
+  Skip, successful authentication and an existing valid Cloud session lead
+  to the same QR screen. Scanning waits for a tap. Back after Skip returns
+  to sign-in. Add keeps Close. With Cloud unavailable these entries open QR.
+  The required entry keeps signed-out terminal, agent, computer sign-in and
+  restore links in the in-memory inbox until authenticated. A newer link
+  replaces a waiting one. Cloud invites and phone sign-in retain their own
+  approval paths. The app keeps the session without opening a server.
 - **Set up a server** (`ServerSetupRoute`) pushes the original `StartScreen`.
   Back returns to the QR screen. The classic welcome opens this same layout
   directly, with no Back on first launch and ✕ on Add. Its ⋮ offers Enter link manually, Restore
@@ -1616,8 +1626,10 @@ for the getting-in steps, once per arrival (`OnboardingStepShown` on each
 step's page, keyed by its entry and step, and the same listener's top
 page: `OnboardingSteps`; the scanner and link prompt from Start, Add and
 Pair my computer are `pair` as they open). Only the assigned welcome on
-first launch or Add carries `welcome_variant`, once per arrival. A pending
-link bypassing the welcome, nested setup and other steps omit it. Model and effort ride on
+first launch or Add carries `welcome_variant`, once per arrival. Classic
+and QR first tag `welcome`. The provider entries tag `sign_in` only while
+displayed. A link or session bypassing the welcome, the subsequent QR
+screen, nested setup and other steps omit it. Model and effort ride on
 `message_sent`. Each event goes once its step worked (or failed, for the
 `*_failed`/`_error` ones). The "fires" rules are `AnalyticsRules.kt`:
 `error_shown`'s throttle, `chat_failure_shown`'s fresh-and-unseen check,
