@@ -515,7 +515,7 @@ class MessagingLayoutTest {
         showChannel(MessagingFixtures.direct)
         rule.onAllNodesWithTag(MessageTags.USER_AUTHOR, useUnmergedTree = true).assertCountEquals(0)
         rule.onAllNodesWithTag(ChannelTags.FACE, useUnmergedTree = true).assertCountEquals(0)
-        assertDp("their bubble starts 20 in, with no lane for a face", 20, inMessage("m1", MessageTags.USER_BUBBLE).bounds.left)
+        assertDp("their bubble starts 12 in, with no lane for a face", 12, inMessage("m1", MessageTags.USER_BUBBLE).bounds.left)
         assertDp("the reader's own ends 12 in, as everywhere", 12, rule.node(ConversationScreenTags.SCREEN).bounds.right - inMessage("m3", MessageTags.USER_BUBBLE).bounds.right)
         // A group DM is a channel's.
         showGroup()
@@ -620,10 +620,10 @@ class MessagingLayoutTest {
                 assertTrue("a wrapped message stops at its longest line, short of the widest (${wrapped.third - wrapped.second} of ${row - 48})", wrapped.third - wrapped.second < row - 48 - 2f)
                 val list = edges.first { it.first.startsWith("m8 ") }
                 assertTrue("a list is as wide as its longest item (${list.third - list.second})", list.third - list.second < 160f)
-                // The time takes no room from the words: they stay on their two lines, and the time,
-                // which the second has no room for, goes under them, its baseline 16 under theirs, instead of pushing a word down.
+                // The time takes no room from the words: they stay on their two lines, and the time
+                // stands after the second, which has room for it.
                 val bubble = inMessage("m5", MessageTags.USER_BUBBLE).bounds
-                assertDp("the wrapped message keeps its two lines, the time under them", 75, bubble.height)
+                assertDp("the wrapped message keeps its two lines, the time on the second", 59, bubble.height)
                 if (!mirrored) {
                     // The hug: from the words' ink to the bubble's edges, over the two lines.
                     val shot = rule.onRoot().captureToImage().asAndroidBitmap()
