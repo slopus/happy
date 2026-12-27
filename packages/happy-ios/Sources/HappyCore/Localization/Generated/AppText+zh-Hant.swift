@@ -566,12 +566,12 @@ extension TraditionalChineseText {
     public var onboarding_settingsServer: String { "伺服器" }
     public var onboarding_settingsServerDefault: String { "預設" }
     public var onboarding_settingsTitle: String { "設定" }
-    public var onboarding_signUpBody: String { "接下來，掃描 QR 碼連接電腦或伺服器。" }
-    public var onboarding_signUpEmailBody: String { "我們會以電子郵件傳送驗證碼，供你登入或建立 Happy 帳號。" }
-    public var onboarding_signUpTitle: String { "註冊 Happy 帳號" }
     public var onboarding_terminalComment: String { "# 偏好使用終端機？" }
     public var onboarding_terminalInstall: String { "npm install -g happy" }
     public var onboarding_terminalRun: String { "happy" }
+    public var onboarding_welcomeBody: String { "接下來，掃描 QR 碼連接電腦或伺服器。" }
+    public var onboarding_welcomeEmailBody: String { "我們會傳送驗證碼到你的電子信箱，輸入後即可繼續。" }
+    public var onboarding_welcomeTitle: String { "歡迎使用 Happy" }
     public var profile_details: String { "詳情" }
     public var profile_firstName: String { "名" }
     public var profile_lastName: String { "姓" }

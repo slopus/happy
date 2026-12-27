@@ -566,12 +566,12 @@ extension CatalanText {
     public var onboarding_settingsServer: String { "Servidor" }
     public var onboarding_settingsServerDefault: String { "Per defecte" }
     public var onboarding_settingsTitle: String { "Configuració" }
-    public var onboarding_signUpBody: String { "Després, escaneja un codi QR per connectar el teu ordinador o servidor." }
-    public var onboarding_signUpEmailBody: String { "T’enviarem un codi per correu per iniciar la sessió o crear el teu compte de Happy." }
-    public var onboarding_signUpTitle: String { "Registra’t a Happy" }
     public var onboarding_terminalComment: String { "# Prefereixes el terminal?" }
     public var onboarding_terminalInstall: String { "npm install -g happy" }
     public var onboarding_terminalRun: String { "happy" }
+    public var onboarding_welcomeBody: String { "Després, escaneja un codi QR per connectar el teu ordinador o servidor." }
+    public var onboarding_welcomeEmailBody: String { "T’enviarem un codi per correu electrònic per continuar." }
+    public var onboarding_welcomeTitle: String { "Et donem la benvinguda a Happy" }
     public var profile_details: String { "Detalls" }
     public var profile_firstName: String { "Nom" }
     public var profile_lastName: String { "Cognoms" }

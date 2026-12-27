@@ -566,12 +566,12 @@ extension KoreanText {
     public var onboarding_settingsServer: String { "서버" }
     public var onboarding_settingsServerDefault: String { "기본값" }
     public var onboarding_settingsTitle: String { "설정" }
-    public var onboarding_signUpBody: String { "다음 단계에서 QR 코드를 스캔해 컴퓨터나 서버에 연결하세요." }
-    public var onboarding_signUpEmailBody: String { "로그인하거나 Happy 계정을 만들 수 있는 코드를 이메일로 보내 드릴게요." }
-    public var onboarding_signUpTitle: String { "Happy 가입하기" }
     public var onboarding_terminalComment: String { "# 터미널이 더 편한가요?" }
     public var onboarding_terminalInstall: String { "npm install -g happy" }
     public var onboarding_terminalRun: String { "happy" }
+    public var onboarding_welcomeBody: String { "다음 단계에서 QR 코드를 스캔해 컴퓨터나 서버에 연결하세요." }
+    public var onboarding_welcomeEmailBody: String { "이메일로 인증 코드를 보내 드릴게요." }
+    public var onboarding_welcomeTitle: String { "Happy에 오신 것을 환영합니다" }
     public var profile_details: String { "세부 정보" }
     public var profile_firstName: String { "이름" }
     public var profile_lastName: String { "성" }

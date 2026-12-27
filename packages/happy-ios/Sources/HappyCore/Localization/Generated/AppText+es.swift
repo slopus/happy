@@ -566,12 +566,12 @@ extension SpanishText {
     public var onboarding_settingsServer: String { "Servidor" }
     public var onboarding_settingsServerDefault: String { "Predeterminado" }
     public var onboarding_settingsTitle: String { "Configuración" }
-    public var onboarding_signUpBody: String { "Después, escanea un código QR para conectar tu ordenador o servidor." }
-    public var onboarding_signUpEmailBody: String { "Te enviaremos un código por correo para iniciar sesión o crear tu cuenta de Happy." }
-    public var onboarding_signUpTitle: String { "Regístrate en Happy" }
     public var onboarding_terminalComment: String { "# ¿Prefieres la terminal?" }
     public var onboarding_terminalInstall: String { "npm install -g happy" }
     public var onboarding_terminalRun: String { "happy" }
+    public var onboarding_welcomeBody: String { "Después, escanea un código QR para conectar tu ordenador o servidor." }
+    public var onboarding_welcomeEmailBody: String { "Te enviaremos un código por correo para continuar." }
+    public var onboarding_welcomeTitle: String { "Te damos la bienvenida a Happy" }
     public var profile_details: String { "Detalles" }
     public var profile_firstName: String { "Nombre" }
     public var profile_lastName: String { "Apellido" }
