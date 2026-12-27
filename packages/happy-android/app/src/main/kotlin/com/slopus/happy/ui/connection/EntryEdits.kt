@@ -22,12 +22,13 @@ import com.slopus.happy.ui.automations.editAutomaton
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.spaces.SpaceEdits
 import com.slopus.happy.ui.spaces.rememberSpaceEdits
-import com.slopus.happy.ui.vaults.editVault
+import com.slopus.happy.ui.vaults.vaultEdit
 import com.slopus.happy.ui.vaults.vaultEditable
 
 /**
  * Edit on home's entries that are neither a conversation nor a channel (those have their own rows' menus), by
- * item key: a Space (`space:`), an automaton (`automaton:`), an artifact (`artifact:`) or a vault (`vault:`).
+ * item key: a Space (`space:`), an automaton (`automaton:`), an artifact (`artifact:`) or a local
+ * daemon's vault (`vault:`; Happy Cloud's has none).
  * The same Edit each has on its own page, greyed, never hidden, for whoever may not change it. A place, a
  * widget, a split or a subtask has none: nothing names or pictures those.
  */
@@ -66,7 +67,8 @@ class EntryEdits internal constructor(
         }
         idOf(key, "vault")?.let { id ->
             val vault = session.vaultList.value[id]
-            if (vault != null) return edit(vaultEditable(vault, writes)) { editVault(session, edits, vault) }
+            val change = vaultEdit(session, edits)
+            if (vault != null && change != null) return edit(vaultEditable(vault, writes)) { change(vault) }
         }
         return emptyList()
     }
