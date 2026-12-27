@@ -292,6 +292,8 @@ class DocumentTextController(
             }
         }
         if (readingBack && selection.first >= 0) Selection.setSelection(text, selection.first.coerceAtMost(text.length), selection.second.coerceAtMost(text.length))
+        // An empty document's first line went in before the cursor.
+        textView.keepOnALine()
         lastApply = System.nanoTime() - clock
         drawCursors()
         loadPictures(change.range.first until minOf(lines.size, change.range.first + change.lines.size))

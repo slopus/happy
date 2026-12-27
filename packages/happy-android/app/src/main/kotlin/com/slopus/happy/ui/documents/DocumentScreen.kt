@@ -53,6 +53,7 @@ import com.slopus.happy.ui.artifacts.ArtifactMenuSlot
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
 import com.slopus.happy.ui.viewers.ViewersEditor
+import com.slopus.happy.ui.viewers.ViewersHold
 import com.slopus.happy.ui.viewers.ViewersSlot
 import com.slopus.happy.viewers.ViewerTarget
 import com.slopus.happy.viewers.ViewersAvailability
@@ -103,6 +104,8 @@ fun DocumentScreen(
     viewing: ViewerTarget = ViewerTarget.artifact(surfaceId),
     /** False where the person only reads this one, whatever their role; it may turn while the screen is up. */
     editable: Boolean = true,
+    /** Nobody but the person can open it: no place is kept in the bar for others' faces. */
+    alone: Boolean = false,
     /** Stands in the bar's title's place, given what the bar says under it. */
     heading: (@Composable (subtitle: String?) -> Unit)? = null,
     /** Said under the title in place of where saving stands. */
@@ -154,7 +157,8 @@ fun DocumentScreen(
         onBack = onBack,
         actions = {
             // One indicator: viewers' faces, editors listed with their cursor colour on a tap; the peers stand in where the computer serves no viewers.
-            ViewersSlot(session, viewing, editors = remember(peers) { peers.map { ViewersEditor(it.name, Color(peerColorInt(it.color))) } })
+            if (alone) ViewersHold(session.viewers, viewing)
+            else ViewersSlot(session, viewing, editors = remember(peers) { peers.map { ViewersEditor(it.name, Color(peerColorInt(it.color))) } })
             if (viewersAvailability != ViewersAvailability.Served) DocumentPeers(peers)
             menu { close ->
                 HappyMenuItem(stringResource(R.string.document_history), onClick = { close(); onHistory() })

@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.text.Editable
 import android.text.TextPaint
 import android.text.TextUtils
 import android.text.InputFilter
@@ -120,7 +121,21 @@ class DocumentTextView(context: Context) : EditText(context) {
     // Called from TextView's own constructor too, before this class's fields are set.
     override fun onSelectionChanged(selStart: Int, selEnd: Int) {
         super.onSelectionChanged(selStart, selEnd)
+        if (!applying && keepOnALine()) return
         @Suppress("UNNECESSARY_SAFE_CALL") onSelectionChange?.invoke()
+    }
+
+    /**
+     * Every line ends in "\n", the last one's too, and past it is no line: a
+     * tap below the text lands there, where each letter typed would be a line
+     * of its own. The selection ends on the last line instead. Whether it moved.
+     */
+    internal fun keepOnALine(): Boolean {
+        val text: Editable = text ?: return false
+        val last = text.length - 1
+        if (last < 0 || text[last] != '\n' || maxOf(selectionStart, selectionEnd) <= last) return false
+        setSelection(minOf(selectionStart, last), minOf(selectionEnd, last))
+        return true
     }
 
     /** The other editors' carets, at offsets in this text. */
