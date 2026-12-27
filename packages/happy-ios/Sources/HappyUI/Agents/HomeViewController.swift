@@ -1558,7 +1558,7 @@ final class HomeViewController: UIViewController {
     /// The harness's hold: the row titled `label` (or `row`), its menu up.
     func holdMenu(label: String, row given: Row? = nil) {
         guard let window = view.window, let session,
-              let row = given ?? (session.snapshot.allRows + session.home.allRows + (session.home.arranged ?? [])).first(where: { $0.label == label }) else { return }
+              let row = given ?? ((session.home.arranged ?? []) + session.snapshot.allRows + session.home.allRows).first(where: { $0.label == label }) else { return }
         let source = CGRect(x: 16, y: 180, width: window.bounds.width - 32, height: 52)
         let overlay = HoldOverlay(window: window, items: menu(row) ?? [], preview: nil, source: source, snapshot: nil)
         harnessHold = overlay
