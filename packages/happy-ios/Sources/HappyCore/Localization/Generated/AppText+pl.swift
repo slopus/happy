@@ -566,12 +566,12 @@ extension PolishText {
     public var onboarding_settingsServer: String { "Serwer" }
     public var onboarding_settingsServerDefault: String { "Domyślny" }
     public var onboarding_settingsTitle: String { "Ustawienia" }
-    public var onboarding_signUpBody: String { "Następnie zeskanuj kod QR, aby połączyć się z komputerem lub serwerem." }
-    public var onboarding_signUpEmailBody: String { "Wyślemy Ci e-mailem kod, aby zalogować się lub utworzyć konto Happy." }
-    public var onboarding_signUpTitle: String { "Załóż konto Happy" }
     public var onboarding_terminalComment: String { "# Wolisz terminal?" }
     public var onboarding_terminalInstall: String { "npm install -g happy" }
     public var onboarding_terminalRun: String { "happy" }
+    public var onboarding_welcomeBody: String { "Następnie zeskanuj kod QR, aby połączyć się z komputerem lub serwerem." }
+    public var onboarding_welcomeEmailBody: String { "Wyślemy Ci e-mailem kod, aby przejść dalej." }
+    public var onboarding_welcomeTitle: String { "Witamy w Happy" }
     public var profile_details: String { "Szczegóły" }
     public var profile_firstName: String { "Imię" }
     public var profile_lastName: String { "Nazwisko" }

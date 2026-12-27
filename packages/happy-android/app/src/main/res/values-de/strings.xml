@@ -843,9 +843,9 @@
     <string name="onboarding_open_body">Das ist der letzte Einrichtungsschritt auf deinem Computer. Dort erscheint ein QR-Code.</string>
     <string name="onboarding_scan_step">Scanne den QR-Code</string>
     <string name="onboarding_set_up_server">Server einrichten</string>
-    <string name="onboarding_sign_up_title">Bei Happy registrieren</string>
-    <string name="onboarding_sign_up_body">Scanne danach einen QR-Code, um deinen Computer oder Server zu verbinden.</string>
-    <string name="onboarding_sign_up_email_body">Wir senden dir per E-Mail einen Code, mit dem du dich anmelden oder dein Happy-Konto erstellen kannst.</string>
+    <string name="onboarding_welcome_title">Willkommen bei Happy</string>
+    <string name="onboarding_welcome_body">Scanne danach einen QR-Code, um deinen Computer oder Server zu verbinden.</string>
+    <string name="onboarding_welcome_email_body">Wir senden dir einen Code per E-Mail, mit dem du fortfahren kannst.</string>
     <string name="onboarding_continue_without_account">Ohne Konto fortfahren</string>
     <string name="onboarding_scan_hint">Lade Happy Desktop von happy.engineering herunter und wähle „Mobile App verknüpfen“.</string>
     <string name="onboarding_scan_button">QR-Code scannen</string>
