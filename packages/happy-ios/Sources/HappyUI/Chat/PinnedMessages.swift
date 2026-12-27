@@ -54,8 +54,8 @@ final class PinnedMessages {
     /// What the transcript's top gives the bar.
     var room: CGFloat { shown ? PinnedBarLayout.Metrics.room : 0 }
 
-    func layout(width: CGFloat, barFoot: CGFloat, maxWidth: CGFloat) {
-        bar.place(PinnedBarLayout(width: width, barFoot: barFoot, maxWidth: maxWidth, lists: state.pins.count > 1))
+    func layout(width: CGFloat, barFoot: CGFloat, maxWidth: CGFloat, sides: LayoutInsets) {
+        bar.place(PinnedBarLayout(width: width, barFoot: barFoot, maxWidth: maxWidth, sides: sides, lists: state.pins.count > 1))
     }
 
     private func apply(_ next: ConversationPins.State) {

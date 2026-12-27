@@ -150,20 +150,27 @@ public struct StickerPack: Codable, Equatable, Sendable, Identifiable {
 /// The picker in one read: the member's packs in their order, and what they
 /// and their server used last.
 public struct StickerShelf: Codable, Equatable, Sendable {
+    /// The member has a sticker to send, as the server says it: its owners
+    /// may have turned packs, or all of them, off. Never worked out from the
+    /// lists; false where it was not said, as in a shelf kept by a build
+    /// before it. Without it the composer is as it is without stickers.
+    public var available: Bool
     public var packs: [StickerPack]
     public var recent: [Sticker]
     public var serverRecent: [Sticker]
 
-    public init(packs: [StickerPack] = [], recent: [Sticker] = [], serverRecent: [Sticker] = []) {
+    public init(available: Bool = false, packs: [StickerPack] = [], recent: [Sticker] = [], serverRecent: [Sticker] = []) {
+        self.available = available
         self.packs = packs
         self.recent = recent
         self.serverRecent = serverRecent
     }
 
-    enum CodingKeys: String, CodingKey { case packs, recent, serverRecent }
+    enum CodingKeys: String, CodingKey { case available, packs, recent, serverRecent }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        available = (try? c.decode(Bool.self, forKey: .available)) ?? false
         packs = try c.decode([Lossy<StickerPack>].self, forKey: .packs).compactMap(\.value)
         recent = ((try? c.decodeIfPresent([Lossy<Sticker>].self, forKey: .recent)) ?? []).compactMap(\.value)
         serverRecent = ((try? c.decodeIfPresent([Lossy<Sticker>].self, forKey: .serverRecent)) ?? []).compactMap(\.value)

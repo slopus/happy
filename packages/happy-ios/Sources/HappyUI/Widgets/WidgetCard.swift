@@ -73,9 +73,40 @@ extension WidgetActing where Self: UIViewController {
         guard let session = widgetSession, GenUIMessage.enables(action) else { return }
         if case .plugin = action, !session.snapshot.references.genUIServed.plugins { return }
         if GenUIActionRunner.run(action, session: session, from: self) { return }
-        if case .open(let link) = action {
-            _ = openHappyLink(link, references: session.snapshot.references, rows: session.snapshot.allRows, session: session)
+        if case .open(let link) = action { openWidgetLink(link, session: session) }
+    }
+
+    /// A widget's Happy link, opened as a message's is. A message has read
+    /// the agents it names before it is tapped and a widget hasn't, so one
+    /// the lists don't hold is read now; what can't be opened says so.
+    private func openWidgetLink(_ link: String, session: Session) {
+        let references = session.snapshot.references
+        guard case .words = ChatLinks.kind(link, references: references) else {
+            _ = openHappyLink(link, references: references, rows: session.snapshot.allRows, session: session)
+            return
         }
+        guard case .reference(let named)? = GenUIMessage.happyLink(link)?.target, named.kind == .agent else {
+            return sayWidget(Strings.GenUI.unavailable)
+        }
+        Task { [weak self] in
+            do {
+                let agent = try await session.client.agent(named.id)
+                guard let self, self.viewIfLoaded?.window != nil else { return }
+                let chat = ChatViewController(session: session, agentId: named.id, title: agent.title ?? "", spaceId: nil, intro: nil)
+                self.navigationController?.pushViewController(chat, animated: true)
+            } catch AgentClientError.status(403, let code, _) where code == "no_access" {
+                self?.sayWidget(Strings.Chat.conversationNoAccess)
+            } catch {
+                self?.sayWidget(Strings.GenUI.unavailable)
+            }
+        }
+    }
+
+    private func sayWidget(_ text: String) {
+        guard viewIfLoaded?.window != nil else { return }
+        let alert = UIAlertController(title: nil, message: text, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: Strings.Common.ok, style: .default))
+        present(alert, animated: true)
     }
 }
 
@@ -83,7 +114,7 @@ extension WidgetActing where Self: UIViewController {
 /// app's life by widget, index and digest: a new version with the same
 /// picture reads nothing again.
 @MainActor
-final class WidgetFiles: GenUIFiles {
+final class WidgetFiles: GenUIViewerFiles, ChatMediaSource {
     private weak var block: UIView?
     private let widget: Widget
 
@@ -93,6 +124,11 @@ final class WidgetFiles: GenUIFiles {
     }
 
     private static let bytes = NSCache<NSString, NSData>()
+
+    func viewerPicture(_ path: String) -> Picture? {
+        guard let picture = widget.pictures[path], block?.widgetActing?.widgetSession != nil else { return nil }
+        return Picture(key: path, thumbhash: picture.thumbhash, label: Strings.picture)
+    }
 
     func image(_ path: String, pixels: Int) async -> UIImage? {
         guard let picture = widget.pictures[path], let session = block?.widgetActing?.widgetSession else { return nil }
@@ -126,7 +162,6 @@ extension GenUIBlockView {
     func apply(_ embed: WidgetEmbed) {
         accessibilityIdentifier = "widget-card:\(embed.widget.id)"
         conversationMessage = nil
-        interaction.onViewer = nil
         form = nil
         let runs = embed.runs
         interaction.onAction = { [weak self] _, action in

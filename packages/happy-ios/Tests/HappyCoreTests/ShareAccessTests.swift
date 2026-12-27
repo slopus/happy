@@ -108,6 +108,7 @@ final class ShareAccessTests: XCTestCase {
         }
     }
 
+    #if canImport(AVFoundation) && canImport(ImageIO)
     // MARK: Sending
 
     private func file(_ name: String, _ bytes: Int) throws -> OutgoingAttachment {
@@ -259,6 +260,7 @@ final class ShareAccessTests: XCTestCase {
         // A server never opened here yet has its list from the server.
         XCTAssertEqual(ChatPicker().updated(channels: [try joined("a", "one")], members: [], me: "u1").recent.map(\.id), [.channel("a")])
     }
+    #endif
 }
 
 private final class Heard: @unchecked Sendable {

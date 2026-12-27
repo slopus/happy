@@ -77,6 +77,17 @@ public actor SyncStorage {
         }
     }
 
+    /// Drops the folders kept of every vault but `ids` (`VaultLibrary.resource`).
+    func forgetVaults(except ids: Set<String>) throws {
+        try checkOpen()
+        try database.write { db in
+            for name in try String.fetchAll(db, sql: "SELECT name FROM checkpoint WHERE name GLOB 'vault:*'") {
+                let id = name.split(separator: ":", omittingEmptySubsequences: false).dropFirst().first.map(String.init) ?? ""
+                if !ids.contains(id) { try db.execute(sql: "DELETE FROM checkpoint WHERE name = ?", arguments: [name]) }
+            }
+        }
+    }
+
     func claimConversation(_ name: String, owner: ConversationOwner) throws {
         try checkOpen()
         // A newly created chat can receive its real agent ID later than a
@@ -109,6 +120,14 @@ public actor SyncStorage {
                 """, arguments: [name, value])
         }
         return true
+    }
+
+    /// Its content is out of the person's reach: what was kept goes, and a
+    /// chat still open on it keeps nothing more. One opened later may.
+    func forgetConversation(_ name: String) throws {
+        try checkOpen()
+        conversationOwners[name] = ConversationOwner()
+        try database.write { try $0.execute(sql: "DELETE FROM checkpoint WHERE name = ?", arguments: [name]) }
     }
 
     public func commit(_ checkpoint: Checkpoint, named name: String, settings: [UserSetting]? = nil, expectedSettingsRevision: Int? = nil) throws {
@@ -197,9 +216,16 @@ public actor SyncStorage {
             """, arguments: [key, data, version])
     }
 
+    // A conversation may have started another delivery before it received
+    // confirmation. INSERT OR IGNORE alone cannot protect a row already
+    // removed. Cover in-flight enqueues on this actor, without retaining
+    // message bodies or changing persistent storage.
+    private var recentConfirmations: [String] = []
+
     @discardableResult
     public func enqueueMessage(_ message: QueuedMessage) throws -> Bool {
         try checkOpen()
+        guard !recentConfirmations.contains(message.id) else { return false }
         let data = try JSONEncoder().encode(message)
         return try database.write { db in
             // A duplicate enqueue never changes an already accepted payload.
@@ -283,7 +309,7 @@ public actor SyncStorage {
     @discardableResult
     public func acknowledgeMessage(_ id: String, for agentID: String? = nil) throws -> Bool {
         try checkOpen()
-        return try database.write { db in
+        let removed = try database.write { db in
             if let agentID {
                 // A stream echo can be from any conversation on the account.
                 // Only decode the destination, never the queued picture bytes.
@@ -294,6 +320,11 @@ public actor SyncStorage {
             try db.execute(sql: "DELETE FROM outbox WHERE id = ?", arguments: [id])
             return db.changesCount > 0
         }
+        if removed, agentID != nil {
+            recentConfirmations.append(id)
+            if recentConfirmations.count > 256 { recentConfirmations.removeFirst() }
+        }
+        return removed
     }
 }
 

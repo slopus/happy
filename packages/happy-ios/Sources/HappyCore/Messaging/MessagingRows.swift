@@ -82,8 +82,13 @@ public enum MessagingRows {
         var row = Row(id: id, nodeId: id, kind: .space, label: label, mark: mark, unread: badge != .none, targetKind: channelKind)
         row.targetId = channel.id
         row.isChannel = channel.kind == .channel
-        row.ownIcon = row.isChannel && channel.avatar?.kind == "image"
+        row.memberCount = channel.memberCount > 0 ? channel.memberCount : nil
+        row.ownIcon = row.isChannel && channel.avatar?.isOwn == true
+        row.builtInIcon = row.isChannel ? channel.avatar?.builtIn : nil
+        row.customIconColor = row.isChannel && channel.avatar?.isCustomIcon == true ? channel.avatar?.iconColor : nil
+        row.avatarPick = row.isChannel ? channel.avatar?.pick : nil
         row.channelAdmin = joined.membership.role == .admin
+        row.canEdit = row.isChannel ? channel.canEdit : false
         row.badge = badge
         if joined.read.mentions > 0, let message = joined.read.firstMentionId { row.mentionAt = Row.MentionAt(agentId: nil, messageId: message) }
         row.mentions = joined.read.mentions

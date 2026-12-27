@@ -4,9 +4,10 @@ import HappyLayout
 import UIKit
 
 /// The emoji and stickers of one screen's composer, where the server has
-/// stickers (`capabilities.stickers`): the card's smiley, the panel it
+/// stickers (`capabilities.stickers`) and says this member has one to send
+/// (`StickerShelf.available`): the card's smiley, the panel it
 /// opens in the keyboard's place, the stickers offered for a draft of one
-/// emoji, and the preview of a held one. Without the capability the card
+/// emoji, and the preview of a held one. Without either the card
 /// is as it was.
 ///
 /// The panel is the text view's `inputView`, so the composer, the list and
@@ -37,6 +38,9 @@ final class StickerComposer: NSObject, UIGestureRecognizerDelegate {
         }
     }
 
+    /// The server has stickers: its shelf is followed.
+    private var follows = false
+    /// The ways to send show: it has them, and one for this member.
     private(set) var served = false
     /// The panel is in the keyboard's place.
     private(set) var isOpen = false
@@ -45,11 +49,8 @@ final class StickerComposer: NSObject, UIGestureRecognizerDelegate {
     private var homeWatch: Watch?
     private var following: Task<Void, Never>?
     private var preview: StickerPreviewView?
+    private weak var searching: UIViewController?
     private let backToKeys = UITapGestureRecognizer()
-    /// How tall the keyboard last was, and on a screen how wide: the panel
-    /// takes its height, so nothing over it moves.
-    /// Every screen's, so the first panel of a new one matches too.
-    private static var keyboard: (height: CGFloat, width: CGFloat)?
 
     init(session: Session, card: AgentInputCardView, host: UIViewController) {
         self.session = session
@@ -67,7 +68,7 @@ final class StickerComposer: NSObject, UIGestureRecognizerDelegate {
         backToKeys.cancelsTouchesInView = false
         backToKeys.delegate = self
         card.textView.addGestureRecognizer(backToKeys)
-        NotificationCenter.default.addObserver(self, selector: #selector(keyboardShows(_:)), name: UIResponder.keyboardWillShowNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(announced(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
     }
 
     deinit { following?.cancel() }
@@ -75,17 +76,34 @@ final class StickerComposer: NSObject, UIGestureRecognizerDelegate {
     /// Once the host's view is loaded.
     func start() {
         guard homeWatch == nil else { return }
-        homeWatch = session.watchHome { [weak self] home in self?.follow(served: home.serves(StickerLibrary.capability)) }
+        homeWatch = session.watchHome { [weak self] home in self?.follow(home.serves(StickerLibrary.capability)) }
     }
 
-    private func follow(served next: Bool) {
-        guard next != served else {
+    /// The ways to send come or go, live: an open panel closes as the
+    /// person closes it, and the draft stays.
+    private func serve(_ next: Bool) {
+        guard next != served else { return }
+        served = next
+        if !next {
+            close()
+            searching?.dismiss(animated: true)
+        }
+        card.configuration.showsEmoji = next
+    }
+
+    /// One on its way out keeps what it showed, as when the person closes
+    /// it; `open` gives it what there is then.
+    private func showPanel() {
+        if served { panel?.show(state, chief: session.chiefName) }
+    }
+
+    private func follow(_ next: Bool) {
+        guard next != follows else {
             // The Chief of Staff may have another name.
-            if next { panel?.show(state, chief: session.chiefName) }
+            showPanel()
             return
         }
-        served = next
-        card.configuration.showsEmoji = next
+        follows = next
         if next {
             let library = session.engine.stickers
             following = Task { [weak self] in
@@ -93,8 +111,9 @@ final class StickerComposer: NSObject, UIGestureRecognizerDelegate {
                     guard let self, !Task.isCancelled else { return }
                     let refused = state.refused > self.state.refused
                     self.state = state
+                    serve(state.shelf.available)
                     if refused { sayGone() }
-                    panel?.show(state, chief: session.chiefName)
+                    showPanel()
                     textChanged()
                 }
             }
@@ -102,7 +121,7 @@ final class StickerComposer: NSObject, UIGestureRecognizerDelegate {
             following?.cancel()
             following = nil
             state = StickerLibrary.State()
-            close()
+            serve(false)
             textChanged()
         }
     }
@@ -121,11 +140,16 @@ final class StickerComposer: NSObject, UIGestureRecognizerDelegate {
         panel.show(recentEmoji: session.localSettings.recentEmoji)
         panel.showsStickers = session.localSettings.composerPanelStickers
         panel.scrollToTop()
-        panel.frame = CGRect(x: 0, y: 0, width: host.view.bounds.width, height: height(in: host.view))
+        let input = holder(of: panel, in: host.view)
         isOpen = true
+        KeyboardHeightWatch.shared.panel = panel
+        KeyboardHeightWatch.shared.asks = input.size.height
+        hasCleared = false
         card.configuration.emojiPanelUp = true
-        card.textView.inputView = panel
-        if card.textView.isFirstResponder { card.textView.reloadInputViews() } else { card.focus() }
+        KeyboardHeightWatch.shared.swaps()
+        clearShortcuts()
+        card.textView.inputView = input
+        if card.textView.isFirstResponder { swap() } else { card.focus() }
         // It wouldn't focus: nothing is up.
         if !card.textView.isFirstResponder { close() }
     }
@@ -135,10 +159,56 @@ final class StickerComposer: NSObject, UIGestureRecognizerDelegate {
     func close() {
         guard isOpen else { return }
         isOpen = false
+        KeyboardHeightWatch.shared.panel = nil
+        KeyboardHeightWatch.shared.asks = nil
         held(nil)
         card.configuration.emojiPanelUp = false
+        KeyboardHeightWatch.shared.swaps()
+        restoreShortcuts()
         card.textView.inputView = nil
-        if card.textView.isFirstResponder { card.textView.reloadInputViews() }
+        if card.textView.isFirstResponder { swap() }
+    }
+
+    /// An iPad's bar of shortcuts over the keys. The keyboard's height has it
+    /// counted, and it would stand on top of the panel, which is as tall.
+    private var shortcuts: (leading: [UIBarButtonItemGroup], trailing: [UIBarButtonItemGroup])?
+
+    private func clearShortcuts() {
+        guard shortcuts == nil else { return }
+        let item = card.textView.inputAssistantItem
+        shortcuts = (item.leadingBarButtonGroups, item.trailingBarButtonGroups)
+        item.leadingBarButtonGroups = []
+        item.trailingBarButtonGroups = []
+    }
+
+    private func restoreShortcuts() {
+        guard let shortcuts else { return }
+        self.shortcuts = nil
+        let item = card.textView.inputAssistantItem
+        item.leadingBarButtonGroups = shortcuts.leading
+        item.trailingBarButtonGroups = shortcuts.trailing
+    }
+
+    /// The emoji keyboard leaves its search field standing over the panel,
+    /// which is then announced taller than it asked to be: loading the input
+    /// views once more takes the field away.
+    private var hasCleared = false
+
+    @objc private func announced(_ note: Notification) {
+        guard isOpen, !hasCleared, let input, let window = card.window, note.userInfo?[UIResponder.keyboardIsLocalUserInfoKey] as? Bool != false,
+              let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
+              let tall = KeyboardHeights.docked(end, screen: window.screen.bounds), tall > input.size.height + 1 else { return }
+        hasCleared = true
+        DispatchQueue.main.async { [weak self] in
+            KeyboardHeightWatch.shared.asks = nil
+            guard let self, isOpen else { return }
+            swap()
+        }
+    }
+
+    private func swap() {
+        KeyboardHeightWatch.shared.swaps()
+        card.textView.reloadInputViews()
     }
 
     /// The card's caret came or went: the panel goes with it.
@@ -160,23 +230,33 @@ final class StickerComposer: NSObject, UIGestureRecognizerDelegate {
         return panel
     }
 
+    /// As tall as the keyboard last was on this shape of screen, so nothing
+    /// over it moves as they swap.
     private func height(in view: UIView) -> CGFloat {
-        let known = Self.keyboard.flatMap { $0.width == view.bounds.width ? $0.height : nil }
-        return StickerPanelLayout.height(keyboard: known, safeBottom: view.window?.safeAreaInsets.bottom ?? 0, screen: view.bounds.height)
+        guard let window = view.window else { return StickerPanelLayout.estimate(size: view.bounds.size, safeBottom: 0) }
+        return KeyboardHeightWatch.shared.height(in: window) ?? StickerPanelLayout.estimate(size: window.bounds.size, safeBottom: window.safeAreaInsets.bottom)
     }
 
-    @objc private func keyboardShows(_ note: Notification) {
-        guard let view = host?.viewIfLoaded, let window = view.window, !isOpen, card.textView.isFirstResponder,
-              let end = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue else { return }
-        let frame = view.convert(end, from: window.screen.coordinateSpace)
-        guard frame.maxY >= view.bounds.maxY - 1 else { return }
-        Self.keyboard = (view.bounds.maxY - frame.minY, view.bounds.width)
+    /// What holds the panel, of the size it was last given; its own frame is
+    /// the system's to set.
+    private(set) var input: StickerPanelInput?
+
+    /// The same one while the size is, else another.
+    private func holder(of panel: StickerPanelView, in view: UIView) -> StickerPanelInput {
+        let size = CGSize(width: view.bounds.width, height: height(in: view))
+        if let input, abs(input.size.width - size.width) <= 1, abs(input.size.height - size.height) <= 1 { return input }
+        let next = StickerPanelInput(panel, size: size)
+        input = next
+        return next
     }
 
-    /// The screen turned: the panel takes its new height.
+    /// The screen turned, or its hinge moved: the panel takes its new height.
     private func resize(in view: UIView) {
-        guard isOpen, let panel, panel.frame.width > 0, abs(panel.frame.width - view.bounds.width) > 1 else { return }
-        panel.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: height(in: view))
+        guard isOpen, let panel, view.window != nil else { return }
+        let next = holder(of: panel, in: view)
+        guard next !== card.textView.inputView else { return }
+        if KeyboardHeightWatch.shared.asks != nil { KeyboardHeightWatch.shared.asks = next.size.height }
+        card.textView.inputView = next
         card.textView.reloadInputViews()
     }
 
@@ -209,6 +289,7 @@ final class StickerComposer: NSObject, UIGestureRecognizerDelegate {
         }
         let navigation = StickerSearchNavigation(rootViewController: page)
         navigation.onGone = { [weak self] in self?.open() }
+        searching = navigation
         host.present(navigation, animated: true)
     }
 

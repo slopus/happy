@@ -121,6 +121,8 @@ sealed interface FileLoad {
     data object Loading : FileLoad
     data class Failed(val message: Words) : FileLoad
     data object Binary : FileLoad
+    /** A downloaded PDF the platform can render directly from disk. */
+    class Pdf(val file: java.io.File) : FileLoad
     /** [stale]: the copy kept from an earlier read, shown because this one failed (offline), and why. */
     data class Loaded(val content: String, val diff: String?, val stale: Words? = null) : FileLoad
 
@@ -326,6 +328,8 @@ fun FileScreen(
     onRetry: (() -> Unit)? = null,
     /** The bar's title; "File viewer" when not given. */
     title: String? = null,
+    /** The path bar can omit a storage prefix while media cache keys retain the full path. */
+    displayPath: String = filePath,
     /** More of the bar's actions, after the save. */
     actions: @Composable RowScope.() -> Unit = {},
 ) {
@@ -347,11 +351,15 @@ fun FileScreen(
                     )
                 }
             }
-            FileLoad.Binary -> Centered(stringResource(R.string.files_binary_file), colors.textSecondary, stringResource(R.string.files_cannot_display_binary), fileName)
-            is FileLoad.Loaded -> LoadedFile(load, filePath, line, column)
-            is FileLoad.Picture -> PictureFile(load, filePath)
+            FileLoad.Binary, is FileLoad.Pdf -> {
+                var failed by remember(load) { mutableStateOf(false) }
+                if (load is FileLoad.Pdf && !failed) com.slopus.happy.ui.vaults.VaultPdfView(load.file) { failed = true }
+                else Centered(stringResource(R.string.files_binary_file), colors.textSecondary, stringResource(R.string.files_cannot_display_binary), fileName)
+            }
+            is FileLoad.Loaded -> LoadedFile(load, displayPath, line, column)
+            is FileLoad.Picture -> PictureFile(load, filePath, displayPath)
             is FileLoad.Model -> ModelViewer(load.bytes, fileName, load.format)
-            is FileLoad.Video -> VideoFile(load, filePath)
+            is FileLoad.Video -> VideoFile(load, filePath, displayPath)
         }
     }
 }
@@ -527,14 +535,14 @@ private fun MediaPathBar(filePath: String) {
  * away), as a picture in the conversation opens.
  */
 @Composable
-private fun PictureFile(load: FileLoad.Picture, filePath: String) {
+private fun PictureFile(load: FileLoad.Picture, filePath: String, displayPath: String) {
     val fileName = filePath.substringAfterLast('/').ifEmpty { filePath }
     var viewing by remember { mutableStateOf(false) }
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val zoom = remember(load) { PageZoom() }
     Column(Modifier.fillMaxSize()) {
-        MediaPathBar(filePath)
+        MediaPathBar(displayPath)
         Box(
             Modifier
                 .weight(1f)
@@ -590,7 +598,7 @@ private fun PictureFile(load: FileLoad.Picture, filePath: String) {
  * bytes already here. It waits for play.
  */
 @Composable
-private fun VideoFile(load: FileLoad.Video, filePath: String) {
+private fun VideoFile(load: FileLoad.Video, filePath: String, displayPath: String) {
     val fileName = filePath.substringAfterLast('/').ifEmpty { filePath }
     val key = "file:$filePath:${load.bytes.size}"
     val source = remember(load) {
@@ -600,7 +608,7 @@ private fun VideoFile(load: FileLoad.Video, filePath: String) {
         }
     }
     Column(Modifier.fillMaxSize()) {
-        MediaPathBar(filePath)
+        MediaPathBar(displayPath)
         Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black).testTag(FileTags.VIDEO)) {
             VideoPage(ViewerItem(key, fileName, isVideo = true), source, active = false, current = true, motion = null)
         }

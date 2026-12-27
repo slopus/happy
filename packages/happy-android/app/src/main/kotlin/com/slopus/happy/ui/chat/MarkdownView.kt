@@ -1,5 +1,8 @@
 package com.slopus.happy.ui.chat
 
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.text.style.TextAlign
 import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -60,6 +63,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.MultiParagraphIntrinsics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextLinkStyles
@@ -173,6 +177,7 @@ object MarkdownSpec {
     /** A table card's own header and lines, on a bubble's ground (iOS `Palette.tableHead`, `tableLine`). */
     fun tableHead(colors: HappyColors) = if (colors.dark) Color(0xFF363639) else Color(0xFFF8F8F8)
     fun tableLine(colors: HappyColors) = if (colors.dark) Color(0xFF434347) else Color(0xFFEAEAEA)
+    val tableCellPaddingH = 12.dp
     const val TABLE_CELL_H_PADDING = 24f
 }
 
@@ -203,7 +208,8 @@ object MarkdownSpec {
  * - Options: a column 8 apart, 8 above and below; each a surfaceHighest row,
  *   radius 12, padding 12/8, 16/24 text; pressing sends it.
  * - Tables: 1 divider border, radius 8, 8 above and below; columns sized
- *   by their longest text (8.5 per char + 24, clamped 80–360), cells padded
+ *   by their longest text (8.5 per char + 24, clamped 80–360) and never
+ *   narrower than their longest word as drawn, up to the same 360; cells padded
  *   12/8, header cells surfaceHigh and semibold; scrolls sideways.
  * - Images: [MarkdownImage].
  * - Buttons (Happy links titled `button`): full-width Normal RoundButtons
@@ -219,16 +225,26 @@ fun MarkdownView(
     onLink: ((String) -> Unit)? = null,
     /** Draws a picture instead of [MarkdownImage]; for a document that reads its own (an artifact's). */
     image: (@Composable (MarkdownBlock.Image) -> Unit)? = null,
+    /** The paragraphs' and lists' type and room, for one drawn smaller than the chat's (a setup step's card). */
+    prose: MarkdownProse = MarkdownProse.Chat,
 ) {
     if (onLink != null) {
-        CompositionLocalProvider(LocalMarkdownLinks provides onLink) { MarkdownView(blocks, modifier, onOptionPress, null, image) }
+        CompositionLocalProvider(LocalMarkdownLinks provides onLink) { MarkdownView(blocks, modifier, onOptionPress, null, image, prose) }
+        return
+    }
+    if (prose != LocalMarkdownProse.current) {
+        CompositionLocalProvider(LocalMarkdownProse provides prose) { MarkdownView(blocks, modifier, onOptionPress, null, image, prose) }
         return
     }
     // An own bubble's time rides up onto its last line when that is a paragraph or a header.
     val trailing = LocalTrailingSlot.current
     val last = blocks.lastOrNull()
     if (trailing != null && last !is MarkdownBlock.Text && last !is MarkdownBlock.Header) trailing.line = null
-    Column(modifier = modifier) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(prose.gap),
+        horizontalAlignment = if (prose.centered) Alignment.CenterHorizontally else Alignment.Start,
+    ) {
         for (block in blocks) MarkdownBlockView(block, onOptionPress, image, trailing.takeIf { block === last })
     }
 }
@@ -247,15 +263,16 @@ internal fun MarkdownBlockView(
     trailing: TrailingSlot? = null,
 ) {
     val density = LocalDensity.current
+    val prose = LocalMarkdownProse.current
     when (block) {
         is MarkdownBlock.Text -> SpansText(
             spans = block.content,
-            style = MarkdownSpec.text,
+            style = if (prose.centered) prose.text.copy(textAlign = TextAlign.Center) else prose.text,
             color = HappyTheme.colors.text,
             modifier = Modifier
-                .padding(top = MarkdownSpec.textMarginTop, bottom = MarkdownSpec.textMarginBottom)
+                .padding(top = prose.marginTop, bottom = prose.marginBottom)
                 .testTag(MarkdownTags.TEXT),
-            onLayout = trailing?.let { slot -> { slot.report(it, with(density) { MarkdownSpec.textMarginBottom.toPx() }) } },
+            onLayout = trailing?.let { slot -> { slot.report(it, with(density) { prose.marginBottom.toPx() }) } },
             displayMath = true,
         )
         is MarkdownBlock.Header -> {
@@ -334,7 +351,7 @@ private fun LinkButtons(links: List<MarkdownSpan>) {
         for (link in links) {
             val url = link.url ?: continue
             if (onLink == null && opener?.opens(url) != true) {
-                Text(link.text, style = MarkdownSpec.text, color = HappyTheme.colors.text, modifier = Modifier.testTag(MarkdownTags.BUTTON_INERT))
+                Text(link.text, style = LocalMarkdownProse.current.text, color = HappyTheme.colors.text, modifier = Modifier.testTag(MarkdownTags.BUTTON_INERT))
             } else {
                 Box(Modifier.testTag(MarkdownTags.BUTTON)) {
                     RoundButton(link.text, onClick = { if (onLink != null) onLink(url) else handler.openUri(url) }, size = RoundButtonSize.Normal)
@@ -465,6 +482,29 @@ private fun SpanTextRun(
  */
 val LocalMarkdownHeadings = staticCompositionLocalOf { MarkdownSpec.headers }
 
+/**
+ * How [MarkdownView] sets its paragraphs and lists: [text], the margins around a paragraph and under a list, and
+ * [gap] between blocks. [centered], a paragraph's lines are centred, and a list stands centred as a whole with its
+ * lines starting together.
+ */
+@Immutable
+data class MarkdownProse(
+    val text: TextStyle,
+    val marginTop: Dp = 0.dp,
+    val marginBottom: Dp = 0.dp,
+    val listMarginBottom: Dp = 0.dp,
+    val listGap: Dp = MarkdownSpec.listGap,
+    val gap: Dp = 0.dp,
+    val centered: Boolean = false,
+) {
+    companion object {
+        /** The chat's own. */
+        val Chat = MarkdownProse(MarkdownSpec.text, MarkdownSpec.textMarginTop, MarkdownSpec.textMarginBottom, MarkdownSpec.listMarginBottom)
+    }
+}
+
+private val LocalMarkdownProse = compositionLocalOf { MarkdownProse.Chat }
+
 /** Where MarkdownView's links go when its caller handles them; null for the system's (http(s) only). */
 private val LocalMarkdownLinks = staticCompositionLocalOf<((String) -> Unit)?> { null }
 
@@ -497,9 +537,12 @@ private fun annotatedSpans(spans: List<MarkdownSpan>, onLink: ((String) -> Unit)
         if (url != null && com.slopus.happy.references.HappyReferences.mention(url)) {
             // A person: in the strong face, opening nothing, as in a conversation.
             withStyle(style.copy(fontWeight = FontWeight.SemiBold)) { appendSpan() }
+        } else if (url != null && onLink != null && (SpanStyle.Mention in span.styles || com.slopus.happy.references.HappyReferences.channel(url) != null)) {
+            // A mention chip (a channel, task, bot, chat, artifact, Space or Surface): a person's strong face and tint, with no underline, opening it.
+            withLink(LinkAnnotation.Clickable(url) { onLink(url) }) { withStyle(style.copy(fontWeight = FontWeight.SemiBold)) { appendSpan() } }
         } else if (url != null && onLink != null) {
             withLink(LinkAnnotation.Clickable(url, LinkStyles) { onLink(url) }) { withStyle(style) { appendSpan() } }
-        } else if (url != null && isHttpMarkdownLink(url)) {
+        } else if (url != null && (SpanStyle.ContextFile in span.styles || isHttpMarkdownLink(url))) {
             withLink(LinkAnnotation.Url(url, LinkStyles)) { withStyle(style) { appendSpan() } }
         } else {
             withStyle(style) { appendSpan() }
@@ -516,6 +559,8 @@ internal fun strikeThrough(span: MarkdownSpan): TextDecoration? = when {
 
 internal fun messageMentionBackground(span: MarkdownSpan): Color = when {
     SpanStyle.OwnMention in span.styles -> Color(0x40FFB020)
+    // On the reader's own filled bubble: its white ink, lightly.
+    SpanStyle.InkMention in span.styles -> Color(0x33FFFFFF)
     SpanStyle.Mention in span.styles -> Color(0x302BACCC)
     else -> Color.Unspecified
 }
@@ -523,19 +568,20 @@ internal fun messageMentionBackground(span: MarkdownSpan): Color = when {
 @Composable
 private fun ListBlock(items: List<Triple<String, Int, List<MarkdownSpan>>>) {
     val color = HappyTheme.colors.text
+    val prose = LocalMarkdownProse.current
     Column(
-        modifier = Modifier.padding(bottom = MarkdownSpec.listMarginBottom).testTag(MarkdownTags.LIST),
-        verticalArrangement = Arrangement.spacedBy(MarkdownSpec.listGap),
+        modifier = Modifier.padding(bottom = prose.listMarginBottom).testTag(MarkdownTags.LIST),
+        verticalArrangement = Arrangement.spacedBy(prose.listGap),
     ) {
         for ((marker, depth, spans) in items) {
             Row(modifier = Modifier.padding(start = MarkdownSpec.listIndent * depth)) {
                 Text(
                     text = marker,
-                    style = MarkdownSpec.text,
+                    style = prose.text,
                     color = color,
                     modifier = Modifier.padding(end = MarkdownSpec.bulletGap, top = 1.dp),
                 )
-                SpansText(spans = spans, style = MarkdownSpec.text, color = color, modifier = Modifier.weight(1f), displayMath = true)
+                SpansText(spans = spans, style = prose.text, color = color, modifier = Modifier.weight(1f, fill = !prose.centered), displayMath = true)
             }
         }
     }
@@ -854,11 +900,30 @@ private fun columnWidth(chars: Int): Dp = (chars * MarkdownSpec.TABLE_CHAR_WIDTH
 /** A cell's characters, code's wider ones counted for the room they take (iOS `MarkdownLayout.cellLength`). */
 private fun List<MarkdownSpan>.cellLength(): Int = sumOf { if (SpanStyle.Code in it.styles) kotlin.math.ceil(it.text.length * MarkdownSpec.TABLE_CODE_SCALE).toInt() else it.text.length }
 
+/**
+ * Each column's width: the estimate from its longest cell, which knows no
+ * font, widened where a word needs more to stay on one line (a bold, wide or
+ * enlarged one), up to the most a column may be (iOS `MarkdownLayout.columnWidths`).
+ */
 @Composable
-private fun rememberColumnWidths(table: MarkdownBlock.Table): List<Dp> = remember(table) {
-    table.headers.indices.map { c ->
-        val longest = maxOf(table.headers[c].cellLength(), table.rows.maxOfOrNull { row -> row.getOrNull(c)?.cellLength() ?: 0 } ?: 0)
-        columnWidth(longest)
+private fun rememberColumnWidths(table: MarkdownBlock.Table): List<Dp> {
+    val density = LocalDensity.current
+    val fonts = LocalFontFamilyResolver.current
+    return remember(table, density, fonts) {
+        // In whole pixels, as the cell rounds its padding and its width.
+        val padding = with(density) { 2 * MarkdownSpec.tableCellPaddingH.roundToPx() }
+        fun word(spans: List<MarkdownSpan>, style: TextStyle): Int {
+            // A formula is drawn to the room it has; its source's words aren't shown.
+            val words = spans.filter { it.math == null }
+            if (words.all { it.text.isBlank() }) return 0
+            return kotlin.math.ceil(MultiParagraphIntrinsics(annotatedSpans(words, null, emptySet()), style, emptyList(), density, fonts, softWrap = true).minIntrinsicWidth).toInt()
+        }
+        table.headers.indices.map { c ->
+            val cells = table.rows.mapNotNull { it.getOrNull(c) }
+            val longest = maxOf(table.headers[c].cellLength(), cells.maxOfOrNull { it.cellLength() } ?: 0)
+            val widest = maxOf(word(table.headers[c], MarkdownSpec.tableHeaderText), cells.maxOfOrNull { word(it, MarkdownSpec.tableCellText) } ?: 0)
+            maxOf(columnWidth(longest), with(density) { (widest + padding).toDp() }).coerceAtMost(MarkdownSpec.TABLE_MAX_COL_WIDTH.dp)
+        }
     }
 }
 
@@ -880,7 +945,7 @@ private fun TableRows(table: MarkdownBlock.Table, widths: List<Dp>, head: Color 
 internal fun TableCard(table: MarkdownBlock.Table, modifier: Modifier = Modifier, lane: Density.(Int) -> Pair<Int, Int>) {
     val colors = HappyTheme.colors
     val shape = RoundedCornerShape(PeerSpec.radius)
-    val ground = peerBubblePalette(colors).background
+    val ground = peerBubblePalette(colors, agent = true).background
     Box(
         modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).layout { measurable, constraints ->
             // Inside the scroll only the least width is the strip's own.
@@ -924,7 +989,7 @@ private fun TableRow(cells: List<List<MarkdownSpan>>, widths: List<Dp>, header: 
                         .width(widths[index])
                         .fillMaxHeight()
                         .background(if (header) head else Color.Transparent)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = MarkdownSpec.tableCellPaddingH, vertical = 8.dp),
                 ) {
                     SpansText(
                         spans = spans,

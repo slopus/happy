@@ -17,8 +17,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -40,6 +42,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.slopus.happy.ui.components.GlassTravel
 import com.slopus.happy.R
+import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -90,6 +93,25 @@ class KeyboardLift internal constructor(private val motion: KeyboardMotion) {
     /** The window's own keyboard where it will be, up or down, once it has stopped. */
     internal val typingTo: Int get() = motion.to
 
+    /** It is up and covers nothing of the window: a floating one. */
+    internal val floating: Boolean get() = motion.floating
+
+    /** The window's shape now, which [com.slopus.happy.stickers.KeyboardHeights] are kept by. */
+    internal val shape: com.slopus.happy.stickers.KeyboardHeights.Shape? get() = motion.shape()
+
+    /** The hinge is half open. */
+    internal val bent: Boolean get() = motion.bent
+
+    /** It is as tall as it will be, where it is up and still: the panel about to take its place needn't wait to know ([KeyboardMotion.RESTS_MS]). */
+    internal fun learnHeight() {
+        if (typingRests) motion.learn()
+    }
+
+    /** With a hardware keyboard attached, the last time this one was asked for it never came. */
+    internal var absent: Boolean
+        get() = motion.absent
+        set(value) { motion.absent = value }
+
     /** It is up and still. */
     internal val typingRests: Boolean get() = motion.to > 0 && motion.now == motion.to && motion.rest == motion.to
 
@@ -101,6 +123,7 @@ class KeyboardLift internal constructor(private val motion: KeyboardMotion) {
 
     /** The panel is [height] high at once: it takes over from a keyboard that high, or gives way to one. */
     internal fun setPanel(height: Int) {
+        slideTo = null
         panelFrom = height
         panelTo = height
         panelNow = height
@@ -109,14 +132,114 @@ class KeyboardLift internal constructor(private val motion: KeyboardMotion) {
     /** The panel goes to [height] on the keyboard's own motion. */
     internal suspend fun movePanel(height: Int) {
         if (height == panelTo && panelNow == panelTo) return
+        slideTo = null
+        glide(height, KeyboardSpec.interpolator)
+    }
+
+    private suspend fun glide(height: Int, curve: PathInterpolator) {
         panelFrom = panelNow
         panelTo = height
         val start = panelNow
         androidx.compose.animation.core.animate(
             0f, 1f,
-            animationSpec = androidx.compose.animation.core.tween(KeyboardSpec.DURATION_MS.toInt(), easing = { KeyboardSpec.interpolator.getInterpolation(it) }),
+            animationSpec = androidx.compose.animation.core.tween(KeyboardSpec.DURATION_MS.toInt(), easing = { curve.getInterpolation(it) }),
         ) { share, _ -> panelNow = (start + (height - start) * share).roundToInt() }
         setPanel(height)
+    }
+
+    private enum class Lead { Panel, Keyboard }
+
+    /** The window's keyboard leaves for the panel, or comes in its place, until [settled]. */
+    private var lead: Lead? = null
+    private var goal = 0
+    /** How far that motion was as it was first seen moving; the rest of it is the panel's whole way. NaN before. */
+    private var since = Float.NaN
+    /** The tallest the keyboard was, or was going to be, since [toPanel]. */
+    private var tallest = 0
+
+    /** The panel's own way where the keyboard's says nothing of it ([moved]), and where that ends. */
+    private var slideTo by mutableStateOf<Int?>(null)
+
+    /** The panel is on its own way still. */
+    internal val sliding: Boolean get() = slideTo != null
+
+    /**
+     * The panel takes the keyboard's place [height] high. Everything stays
+     * where it is until the keyboard's motion begins, then goes from here to
+     * there along it: not at all where the two are as tall, and in one move,
+     * ending as the keyboard does, where they aren't.
+     */
+    internal fun toPanel(height: Int) = follow(Lead.Panel, height)
+
+    /** The keyboard takes the panel's place, in the same way. */
+    internal fun toKeyboard() = follow(Lead.Keyboard, 0)
+
+    private fun follow(by: Lead, height: Int) {
+        setPanel(now)
+        lead = by
+        goal = height
+        since = Float.NaN
+        tallest = maxOf(motion.now, motion.to)
+        motion.follow(this)
+    }
+
+    /** That swap is over, or another begins: what is here stays here. */
+    internal fun settled() {
+        slideTo = null
+        lead = null
+        motion.unfollow(this)
+    }
+
+    /**
+     * To [end] on a motion of its own, as long as the system's: from the
+     * next frame on, by [slides].
+     */
+    private fun slide(end: Int) {
+        if (slideTo == end || panelNow == end && panelTo == end) return
+        panelFrom = panelNow
+        panelTo = end
+        slideTo = end
+    }
+
+    /** Moves the panel where [moved] has it take its own way, for as long as it is collected. */
+    internal suspend fun slides() = snapshotFlow { slideTo }.collectLatest { end ->
+        if (end != null) glide(end, KeyboardSpec.system)
+    }
+
+    /**
+     * The window's keyboard moved, or is about to; before the frame that shows it.
+     *
+     * The panel shares its motion. Two have none to share, and the panel
+     * takes a like one of its own: a keyboard that is gone or there at once,
+     * and one that hardly reaches into the window. That is a split's lower
+     * half: the system slides the whole window up for the keyboard, and tells
+     * it only of the few pixels it still covers.
+     */
+    internal fun moved() {
+        val lead = lead ?: return
+        tallest = maxOf(tallest, motion.now, motion.to)
+        // On its way the other way still, or about to turn: held until it comes round.
+        val ours = motion.heading && if (lead == Lead.Panel) motion.to == 0 else motion.to > 0
+        if (!ours) {
+            setPanel(panelNow)
+            since = Float.NaN
+            return
+        }
+        val end = if (lead == Lead.Panel) goal else motion.to
+        val share = motion.share
+        if (motion.slight(if (lead == Lead.Panel) tallest else motion.to) || sliding || (since.isNaN() && share >= 1f)) return slide(end)
+        if (panelTo != end) {
+            panelFrom = panelNow
+            panelTo = end
+            since = Float.NaN
+        }
+        if (share >= 1f) return setPanel(end)
+        if (share <= 0f) return
+        if (since.isNaN()) {
+            since = share
+            panelFrom = panelNow
+        }
+        panelNow = (panelFrom + (end - panelFrom) * ((share - since) / (1f - since)).coerceIn(0f, 1f)).roundToInt()
     }
 
     /**
@@ -164,10 +287,44 @@ internal class KeyboardMotion private constructor(private val host: View?) : Gla
     /** The keyboard's height in what was last applied to the window: where it is going, or is. */
     private var applied = 0
     private var animating = false
+    private val followers = ArrayList<KeyboardLift>(1)
+    private val heights = host?.let { com.slopus.happy.stickers.KeyboardHeights.get(it.context) }
+
+    /** Up, and over none of the window. */
+    var floating by androidx.compose.runtime.mutableStateOf(false)
+        private set
+
+    /** Asked for, it didn't come; until one does. */
+    var absent = false
+
+    /** The hinge is half open ([rememberKeyboardLift] watches it). */
+    var bent by androidx.compose.runtime.mutableStateOf(false)
+
+    /** Where it goes is known: not between being told it will move and where to. */
+    val heading: Boolean get() = !animating || toState != fromState
+
+    /** How far it is on its way there, 1 at rest. */
+    val share: Float get() = if (!animating || toState == fromState) 1f else (nowState - fromState).toFloat() / (toState - fromState)
+
+    /** [height] is less of the window than any keyboard over it takes. */
+    fun slight(height: Int): Boolean = height < com.slopus.happy.stickers.KeyboardHeights.LEAST * (host?.resources?.displayMetrics?.density ?: 1f)
+
+    fun follow(lift: KeyboardLift) {
+        if (lift !in followers) followers += lift
+    }
+
+    fun unfollow(lift: KeyboardLift) {
+        followers -= lift
+    }
+
+    fun shape(): com.slopus.happy.stickers.KeyboardHeights.Shape? =
+        host?.resources?.configuration?.let { com.slopus.happy.stickers.KeyboardHeights.Shape(it.screenWidthDp, it.screenHeightDp, bent) }
+
     private var fallback: ValueAnimator? = null
     private var users = 0
 
     init {
+        heights?.load()
         // Made in composition: written, not sent.
         settle(host?.let(::current) ?: 0, send = false)
     }
@@ -187,7 +344,11 @@ internal class KeyboardMotion private constructor(private val host: View?) : Gla
         host.setOnApplyWindowInsetsListener { view, insets ->
             // A turn of the phone comes with new insets: the other orientation's keyboard is reserved.
             reserveState = tallest[orientation()]
-            applied(above(WindowInsetsCompat.toWindowInsetsCompat(insets, view)))
+            val seen = WindowInsetsCompat.toWindowInsetsCompat(insets, view)
+            val height = above(seen)
+            applied(height)
+            floating = height == 0 && seen.isVisible(WindowInsetsCompat.Type.ime())
+            if (height > 0 || floating) absent = false
             view.onApplyWindowInsets(insets)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) host.setWindowInsetsAnimationCallback(Follow())
@@ -198,6 +359,8 @@ internal class KeyboardMotion private constructor(private val host: View?) : Gla
         host.setOnApplyWindowInsetsListener(null)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) host.setWindowInsetsAnimationCallback(null)
         settle(applied)
+        // Nothing tells of its going from here on.
+        host.removeCallbacks(learning)
     }
 
     /**
@@ -221,6 +384,7 @@ internal class KeyboardMotion private constructor(private val host: View?) : Gla
     }
 
     private fun begin() {
+        host?.removeCallbacks(learning)
         fallback?.cancel()
         fallback = null
         animating = true
@@ -270,13 +434,34 @@ internal class KeyboardMotion private constructor(private val host: View?) : Gla
         nowState = height
         fromState = height
         toState = height
-        if (send) send()
+        if (send) {
+            host?.removeCallbacks(learning)
+            restingOn = shape()
+            if (height > 0) host?.postDelayed(learning, RESTS_MS)
+            send()
+        }
+    }
+
+    /** The shape of window it came to rest on. */
+    private var restingOn: com.slopus.happy.stickers.KeyboardHeights.Shape? = null
+    private val learning = Runnable { learn() }
+
+    /** The panel in its place is as tall as it is now, on this shape of window. */
+    fun learn() {
+        val host = host ?: return
+        host.removeCallbacks(learning)
+        val shape = shape() ?: return
+        if (animating || nowState <= 0 || shape != restingOn) return
+        heights?.learn(shape, nowState / host.resources.displayMetrics.density)
     }
 
     private fun orientation(): Int = if (host?.resources?.configuration?.orientation == Configuration.ORIENTATION_LANDSCAPE) 1 else 0
 
     /** Observers learn of the writes now, so this frame's layout and draw see them, as Compose's own insets do. */
-    private fun send() = Snapshot.sendApplyNotifications()
+    private fun send() {
+        for (lift in followers) lift.moved()
+        Snapshot.sendApplyNotifications()
+    }
 
     @RequiresApi(Build.VERSION_CODES.R)
     private inner class Follow : WindowInsetsAnimation.Callback(DISPATCH_MODE_STOP) {
@@ -295,6 +480,12 @@ internal class KeyboardMotion private constructor(private val host: View?) : Gla
     }
 
     companion object {
+        /**
+         * How long it stands still to have come to rest: one that closes in jumps, with no motion told
+         * (a key pressed on a hardware keyboard), stands at each for a moment.
+         */
+        const val RESTS_MS = 500L
+
         /** The tallest resting keyboard seen, upright and on its side, for the whole process: a new window starts with it. */
         private val tallest = IntArray(2)
 
@@ -318,10 +509,17 @@ internal class KeyboardMotion private constructor(private val host: View?) : Gla
     }
 }
 
+/** Told of each [KeyboardLift] made, for a debug screen that measures the composer's frames; off unless one sets [seen]. */
+internal object KeyboardProbe {
+    @Volatile var seen: ((KeyboardLift) -> Unit)? = null
+}
+
 /** Telegram's keyboard motion (AdjustPanLayoutHelper's `keyboardDuration` and `keyboardInterpolator`, ChatListItemAnimator's). */
 object KeyboardSpec {
     const val DURATION_MS = 250L
     val interpolator = PathInterpolator(0.199f, 0.011f, 0.279f, 0.910f)
+    /** The system's own, on which it slides a split's window out of the keyboard's way (DisplayImeController's). */
+    val system = PathInterpolator(0.4f, 0f, 0.2f, 1f)
 }
 
 /** The window's [KeyboardLift], held while this screen is started. */
@@ -345,7 +543,20 @@ fun rememberKeyboardLift(): KeyboardLift {
             hold(false)
         }
     }
-    return remember(motion) { KeyboardLift(motion) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(motion, context) {
+        // The same window, half folded, has a keyboard of its own height.
+        try {
+            androidx.window.layout.WindowInfoTracker.getOrCreate(context).windowLayoutInfo(context).collect { info ->
+                motion.bent = info.displayFeatures.any { it is androidx.window.layout.FoldingFeature && it.state == androidx.window.layout.FoldingFeature.State.HALF_OPENED }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // No window to ask (a preview, a test): flat.
+        }
+    }
+    return remember(motion) { KeyboardLift(motion).also { KeyboardProbe.seen?.invoke(it) } }
 }
 
 /**

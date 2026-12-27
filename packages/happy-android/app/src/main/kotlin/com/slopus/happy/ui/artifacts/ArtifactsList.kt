@@ -107,6 +107,7 @@ object ArtifactsTags {
     const val IMAGE = "artifacts.image"
     const val PREVIEW = "artifacts.preview"
     const val MENU_OPEN = "artifacts.menu.open"
+    const val MENU_EDIT = "artifacts.menu.edit"
     const val MENU_COPY = "artifacts.menu.copy"
     const val MENU_LINK = "artifacts.menu.link"
     const val NOTE = "artifacts.note"
@@ -350,6 +351,12 @@ fun ArtifactsScreen(
     onNew: (suspend (type: String, title: String) -> Unit)? = null,
     /** Opens on Spaces rather than Recent. */
     opensSpaces: Boolean = false,
+    /** Recent or Spaces was picked in place: a page of its own each in the new sidebar (`nav:artifacts`, `nav:spaces`). */
+    onPicked: (spaces: Boolean) -> Unit = {},
+    /** A held row's Edit, its name and avatar (`capabilities.entityAvatarsEverywhere`); null offers none. */
+    onEdit: ((ArtifactSummary) -> Unit)? = null,
+    /** Whether the person may change an artifact: Edit is greyed where not, never hidden. */
+    editable: (ArtifactSummary) -> Boolean = { true },
 ) {
     var spacesPicked by rememberSaveable { mutableStateOf(opensSpaces) }
     val showingSpaces = spacesPicked && spaces != null
@@ -396,10 +403,10 @@ fun ArtifactsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     StoreChip(stringResource(R.string.pins_recent), null, !showingSpaces, Modifier.testTag(ArtifactsTags.RECENT)) {
-                        if (showingSpaces) { closeSearch(); spacesPicked = false }
+                        if (showingSpaces) { closeSearch(); spacesPicked = false; onPicked(false) }
                     }
                     StoreChip(stringResource(R.string.spaces_title), null, showingSpaces, Modifier.testTag(ArtifactsTags.SPACES)) {
-                        if (!showingSpaces) { closeSearch(); spacesPicked = true }
+                        if (!showingSpaces) { closeSearch(); spacesPicked = true; onPicked(true) }
                     }
                 }
             }
@@ -428,7 +435,7 @@ fun ArtifactsScreen(
                         when (item) {
                             is ArtifactListItem.Heading -> CardHeading(item.text, item.afterCard)
                             is ArtifactListItem.Note -> ArtifactNote(item, bar, Modifier.fillParentMaxSize())
-                            is ArtifactListItem.Row -> ArtifactRow(item, thumbnails, covers, onOpen, shareLink)
+                            is ArtifactListItem.Row -> ArtifactRow(item, thumbnails, covers, onOpen, shareLink, onEdit, editable)
                         }
                     }
                 }
@@ -524,7 +531,15 @@ private fun ArtifactNote(item: ArtifactListItem.Note, bar: Dp, modifier: Modifie
 }
 
 @Composable
-private fun ArtifactRow(item: ArtifactListItem.Row, thumbnails: ArtifactThumbnails?, covers: FeedCovers?, onOpen: (ArtifactSummary) -> Unit, shareLink: (ArtifactSummary) -> String?) {
+private fun ArtifactRow(
+    item: ArtifactListItem.Row,
+    thumbnails: ArtifactThumbnails?,
+    covers: FeedCovers?,
+    onOpen: (ArtifactSummary) -> Unit,
+    shareLink: (ArtifactSummary) -> String?,
+    onEdit: ((ArtifactSummary) -> Unit)? = null,
+    editable: (ArtifactSummary) -> Boolean = { true },
+) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val colors = HappyTheme.colors
@@ -553,6 +568,19 @@ private fun ArtifactRow(item: ArtifactListItem.Row, thumbnails: ArtifactThumbnai
                     leading = { Icon(Ionicon.ChevronForward, MenuSpec.icon, colors.text) },
                     modifier = Modifier.testTag(ArtifactsTags.MENU_OPEN),
                 )
+                if (onEdit != null) {
+                    val enabled = editable(item.artifact)
+                    HappyMenuItem(
+                        stringResource(R.string.entity_icon_edit),
+                        onClick = {
+                            menu = false
+                            onEdit(item.artifact)
+                        },
+                        leading = { Icon(Ionicon.CreateOutline, MenuSpec.icon, if (enabled) colors.text else colors.textSecondary) },
+                        enabled = enabled,
+                        modifier = Modifier.testTag(ArtifactsTags.MENU_EDIT),
+                    )
+                }
                 HappyMenuItem(
                     stringResource(R.string.artifact_list_copy_title),
                     onClick = {
@@ -563,15 +591,26 @@ private fun ArtifactRow(item: ArtifactListItem.Row, thumbnails: ArtifactThumbnai
                     modifier = Modifier.testTag(ArtifactsTags.MENU_COPY),
                 )
                 shareLink(item.artifact)?.let { link ->
-                    HappyMenuItem(
-                        stringResource(R.string.share_link_copy_artifact),
-                        onClick = {
-                            menu = false
-                            if (copyToClipboard(context, link)) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                        },
-                        leading = { Icon(Ionicon.LinkOutline, MenuSpec.icon, colors.text) },
-                        modifier = Modifier.testTag(ArtifactsTags.MENU_LINK),
-                    )
+                    // Share puts up the share sheet (Copy link is in it); outside an account's stack, Copy link alone.
+                    val sheet = com.slopus.happy.ui.shares.LocalShareSheet.current
+                    val shareable = com.slopus.happy.ui.shares.ShareSheet.shareableOf(link, item.title)?.takeIf { sheet != null }
+                    if (sheet != null && shareable != null) {
+                        HappyMenuItem(
+                            stringResource(R.string.media_export_share),
+                            onClick = { menu = false; sheet.open(shareable) },
+                            leading = { Icon(Ionicon.Share, MenuSpec.icon, colors.text) },
+                        )
+                    } else {
+                        HappyMenuItem(
+                            stringResource(R.string.share_link_copy_artifact),
+                            onClick = {
+                                menu = false
+                                if (copyToClipboard(context, link)) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                            },
+                            leading = { Icon(Ionicon.LinkOutline, MenuSpec.icon, colors.text) },
+                            modifier = Modifier.testTag(ArtifactsTags.MENU_LINK),
+                        )
+                    }
                 }
             }
         },
@@ -610,6 +649,14 @@ internal fun ArtifactSlot(
                 scale = if (cover.aspect == ArtifactCover.Aspect.Wide) ContentScale.Crop else ContentScale.Fit,
                 use = "thumbnail",
             ) { if (previewed) it.preview(artifact.id, artifact.latestVersion, cover.path) else it.read(cover) }
+        }
+        return
+    }
+    // Its own icon, art or emoji on its tile (`capabilities.entityAvatarsEverywhere`), on the slot's ground.
+    val face = artifact.avatar?.takeIf { it.look != null }
+    if (face != null) {
+        Box(Modifier.fillMaxSize().clip(shape).background(colors.surfaceHighest).testTag(ArtifactsTags.IMAGE), contentAlignment = Alignment.Center) {
+            com.slopus.happy.ui.connection.EntityIconMark(face, picture, CardListSpec.tileRadius)
         }
         return
     }

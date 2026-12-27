@@ -224,8 +224,7 @@ final class HostedAccountFeaturesTests: XCTestCase {
         shoot(rig.window, "4-home-pipelines-back")
     }
 
-    /// The Plugin Store lists Pipelines on its Installed tab (Discover
-    /// leaves out what is installed), with Open, for a
+    /// The Plugin Store lists Pipelines on its Installed tab, with Open, for a
     /// member who can't manage plugins; its page uninstalls it (`DELETE`)
     /// from "…", saying that nothing is deleted, and installs it again
     /// (`POST`), with no setup, sign-in or label. Home's row follows.

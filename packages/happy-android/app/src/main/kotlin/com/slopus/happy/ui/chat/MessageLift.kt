@@ -103,6 +103,8 @@ import kotlinx.coroutines.launch
  * Telegram's `ContextControllerExtractedPresentationNode`): its numbers.
  */
 object MessageLiftSpec {
+    /** Past this many lines a message is selected as one plain text, its Markdown as written. */
+    const val MAX_SELECTABLE_LINES = 1_000
     /** `contentActionsSpacing`: the menu this far under the message. */
     val spacing = 7.dp
     val topInset = 8.dp
@@ -519,7 +521,17 @@ private fun SelectingWords(lifted: MessageLift.Lifted, scrolled: Int, onDone: ()
             .then(if (lifted.card) Modifier.drawBehind { drawCard(colors.surface, if (colors.dark) Color.Transparent else MessageLiftSpec.cardShadow) } else Modifier)
             .verticalScroll(rememberScrollState(scrolled)),
     ) {
-        SelectionContainer(state) { lifted.selectable() }
+        // Compose sorts every text in the container as each one is placed, so thousands of paragraphs freeze the app: such a message is one text.
+        val lines = remember(lifted) { lifted.text.count { it == '\n' } }
+        SelectionContainer(state) {
+            if (lines <= MessageLiftSpec.MAX_SELECTABLE_LINES) lifted.selectable()
+            else androidx.compose.material3.Text(
+                lifted.text,
+                style = com.slopus.happy.ui.chat.MarkdownSpec.text,
+                color = colors.text,
+                modifier = Modifier.padding(horizontal = MessageSpec.agentMarginHorizontal, vertical = MessageSpec.agentMarginVertical),
+            )
+        }
     }
     LaunchedEffect(state) {
         // The texts lay out and register in the frame they compose.

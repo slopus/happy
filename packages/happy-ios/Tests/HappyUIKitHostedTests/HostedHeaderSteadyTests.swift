@@ -295,10 +295,20 @@ final class HostedHeaderSteadyTests: XCTestCase {
         XCTAssertEqual(Strings.HeaderStatus.text(.online, activity: thinking, loaded: true), "Thinking")
         XCTAssertEqual(Strings.HeaderStatus.text(.online, activity: nil, loaded: true), "online")
         XCTAssertEqual(Strings.HeaderStatus.text(.online, activity: Activity(phase: .awaitingAnswer, startedAt: nil), loaded: true), "Waiting for your answer")
-        XCTAssertEqual(Set(Strings.HeaderStatus.translations.keys), Set(AppLanguage.supported.map(\.code)))
-        for text in Strings.HeaderStatus.translations.values { XCTAssertEqual(text.count, 10); XCTAssertTrue(text.allSatisfy { !$0.isEmpty }) }
+        for language in AppLanguage.supported {
+            let catalog = TranslationCatalog.catalog(for: language.code)
+            XCTAssertEqual(catalog.language, language.code)
+            let text = catalog.text
+            let labels = [
+                text.native_headerStatus_online, text.native_headerStatus_syncing, text.native_headerStatus_connecting,
+                text.native_headerStatus_waitingForNetwork, text.native_headerStatus_restarting,
+                text.native_headerStatus_captivePortal, text.native_headerStatus_networkBlocked,
+                text.native_headerStatus_thinking, text.native_headerStatus_working, text.native_headerStatus_awaitingAnswer,
+            ]
+            XCTAssertEqual(labels.count, Strings.HeaderStatus.all.count, language.code)
+            XCTAssertTrue(labels.allSatisfy { !$0.isEmpty }, language.code)
+        }
         var snapshot = HomeSnapshot()
-        XCTAssertEqual(Session.headerState(snapshot: snapshot), .connecting)
         XCTAssertEqual(Session.headerState(snapshot: snapshot), .connecting, "connecting until the stream's hello")
         snapshot.loaded = true; snapshot.live = true
         XCTAssertEqual(Session.headerState(snapshot: snapshot), .syncing, "an open stream is still catching up")
@@ -307,28 +317,21 @@ final class HostedHeaderSteadyTests: XCTestCase {
         // No link is ever offline: not live, for any reason, it is connecting.
         XCTAssertFalse(Strings.HeaderStatus.State.allCases.contains { "\($0)" == "offline" })
         snapshot.live = false
-        for status in [ConnectionStatus.connecting, .retrying, .paused, .revoked] {
-            XCTAssertEqual(Session.headerState(snapshot: snapshot), .connecting, "\(status)")
-        }
+        XCTAssertEqual(Session.headerState(snapshot: snapshot), .connecting)
         // An engine stopped for a reason home's notice says (a pairing to
         // redo, a sign-in that ended): the header says connecting beside it.
         snapshot.error = "This device was disconnected. Pair it again."
-        for status in [ConnectionStatus.connected, .retrying, .paused, .revoked] {
-            XCTAssertEqual(Session.headerState(snapshot: snapshot), .connecting, "\(status)")
-        }
+        XCTAssertEqual(Session.headerState(snapshot: snapshot), .connecting)
         XCTAssertEqual(Session.headerState(snapshot: snapshot, network: false), .waitingForNetwork)
         snapshot.error = nil
         // The stream is open: live, whatever the pairing's check last said.
         snapshot.live = true
         XCTAssertEqual(Session.headerState(snapshot: snapshot), .online)
-        XCTAssertEqual(Session.headerState(snapshot: snapshot), .online)
         XCTAssertEqual(Session.headerState(snapshot: snapshot, network: false), .waitingForNetwork)
         // A stream on its way back, a server's or a computer's: connecting,
         // whatever the pairing's own check says, until it is live again.
         snapshot.live = false; snapshot.reconnecting = true
-        for status in [ConnectionStatus.connected, .retrying, .paused] {
-            XCTAssertEqual(Session.headerState(snapshot: snapshot), .connecting, "\(status)")
-        }
+        XCTAssertEqual(Session.headerState(snapshot: snapshot), .connecting)
         XCTAssertEqual(Session.headerState(snapshot: snapshot, network: false), .waitingForNetwork)
         snapshot.live = true; snapshot.syncing = true
         XCTAssertEqual(Session.headerState(snapshot: snapshot), .syncing, "live again, it catches up")

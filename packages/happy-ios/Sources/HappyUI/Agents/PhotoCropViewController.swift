@@ -13,6 +13,9 @@ final class PhotoCropViewController: UIViewController, UIGestureRecognizerDelega
     let canvas: CGSize
     private let strokes: [PhotoStroke]
     private let start: PhotoCrop
+    /// A ratio the window always keeps (an avatar's square): no aspect
+    /// button, and "Reset" goes back to the whole picture at that ratio.
+    private let locked: PhotoAspect?
     private(set) var crop: PhotoCrop
     var onDone: ((PhotoCrop) -> Void)?
     var onCancel: (() -> Void)?
@@ -46,7 +49,7 @@ final class PhotoCropViewController: UIViewController, UIGestureRecognizerDelega
     private let rotate = PhotoEditorButton.plain("rotate.left", identifier: "photo-crop-rotate", label: Strings.PhotoEditor.rotate)
     private let mirror = PhotoEditorButton.plain("arrow.left.and.right.righttriangle.left.righttriangle.right", identifier: "photo-crop-mirror", label: Strings.PhotoEditor.mirror)
     private let aspect = PhotoEditorButton.plain("aspectratio", identifier: "photo-crop-aspect", label: Strings.PhotoEditor.aspect)
-    private lazy var group = PhotoEditorGroup([rotate, mirror, aspect])
+    private lazy var group = PhotoEditorGroup(locked == nil ? [rotate, mirror, aspect] : [rotate, mirror])
 
     private let pan = UIPanGestureRecognizer()
     private let pinch = UIPinchGestureRecognizer()
@@ -54,12 +57,14 @@ final class PhotoCropViewController: UIViewController, UIGestureRecognizerDelega
     private var dragging: (edges: PhotoCropFrameView.Edges, crop: PhotoCrop, window: CGRect)?
     private var straightening: (crop: PhotoCrop, angle: CGFloat)?
 
-    init(picture: UIImage, edit: PhotoEdit) {
+    init(picture: UIImage, edit: PhotoEdit, locked: PhotoAspect? = nil) {
         self.picture = picture
+        self.locked = locked
         canvas = edit.canvas
         strokes = edit.strokes
-        start = edit.crop
-        crop = edit.crop
+        let crop = locked.map { edit.crop.with(aspect: $0, in: edit.canvas) } ?? edit.crop
+        start = crop
+        self.crop = crop
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .overFullScreen
         modalPresentationCapturesStatusBarAppearance = true
@@ -72,7 +77,7 @@ final class PhotoCropViewController: UIViewController, UIGestureRecognizerDelega
     override var prefersStatusBarHidden: Bool { true }
 
     private var layout: PhotoCropScreenLayout {
-        PhotoCropScreenLayout(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets))
+        PhotoCropScreenLayout(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets), buttons: group.buttons.count)
     }
 
     override func viewDidLoad() {
@@ -417,7 +422,7 @@ final class PhotoCropViewController: UIViewController, UIGestureRecognizerDelega
     private func updateButtons() {
         mirror.applied = crop.mirrored
         aspect.applied = crop.aspect != nil
-        let changed = !crop.isWhole(canvas) || crop.aspect != nil
+        let changed = locked.map { crop != Self.whole(canvas, at: $0) } ?? (!crop.isWhole(canvas) || crop.aspect != nil)
         UIView.animate(withDuration: 0.2) { self.reset.alpha = changed ? 1 : 0 }
         reset.isEnabled = changed
     }
@@ -471,9 +476,14 @@ final class PhotoCropViewController: UIViewController, UIGestureRecognizerDelega
     @objc private func resetTapped() {
         touchBegan()
         wheel.spin(from: crop.angle)
-        crop = .whole(canvas)
+        crop = locked.map { Self.whole(canvas, at: $0) } ?? .whole(canvas)
         animate(to: rest()) { [weak self] in self?.blurBack() }
         updateButtons()
+    }
+
+    /// The whole picture, as much of it as `ratio` takes, in its middle.
+    private static func whole(_ canvas: CGSize, at ratio: PhotoAspect) -> PhotoCrop {
+        PhotoCrop.whole(canvas).with(aspect: ratio, in: canvas)
     }
 
     private func blurBack() {

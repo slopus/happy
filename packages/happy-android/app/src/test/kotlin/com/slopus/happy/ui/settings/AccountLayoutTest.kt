@@ -140,7 +140,7 @@ class AccountLayoutTest {
         rule.onNodeWithText("Hide Secret Key").assertIsDisplayed()
         val card = rule.onAllNodesWithTag(ItemGroupTags.CARD, useUnmergedTree = true)[0].bounds
         val text = rule.node(AccountTags.SECRET_KEY_TEXT).bounds
-        assertDp("the key the card's width", (card.right - card.left) - (2f / 3).dp, text.right - text.left)
+        assertDp("the key the card's width", card.right - card.left, text.right - text.left)
         rule.node(AccountTags.COPY_SECRET_KEY).performClick()
         rule.waitForIdle()
         assertEquals(key, clipboard.text)

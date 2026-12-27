@@ -22,8 +22,8 @@ import UIKit
 /// Support us, About, then Disconnect or Sign out. A Happy account's
 /// picture is only that. A computer's page: the agent's picture, whose menu
 /// asks it to change its picture or name (`AgentEditButton`,
-/// `ChiefOfStaffAsk`; nothing renamed here, but a Happy Cloud server,
-/// `ServerRename`); the person's own Profile
+/// `ChiefOfStaffAsk`; nothing renamed here, but a Happy Cloud server, in
+/// its Edit, `ServerRename`); the person's own Profile
 /// there (`ProfileViewController`); Appearance (the theme, which
 /// each profile keeps on this phone, and Hide projects). A Happy
 /// account's, in the same places: Account and Backup & Restore where the
@@ -42,13 +42,14 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         guard let navigation = controller.navigationController, navigation.topViewController === controller else { return }
         let asks = [SettingsIndex.changeAgentName.id: ChatPrefill.agentName, SettingsIndex.changeAgentAvatar.id: ChatPrefill.agentAvatar]
         if let ask = reveal.flatMap({ asks[$0] }), let computer, let session = Session.session(for: computer, context: context) {
-            if ask == .agentName, ServerRename.renames(session) {
-                return ServerRename.ask(computer, context: context, on: controller)
+            // A Happy Cloud server's name: its Edit, over its page.
+            if ask != .agentName || !ServerRename.renames(session) {
+                return ChiefOfStaffAsk.open(ask, session: session, from: controller)
             }
-            return ChiefOfStaffAsk.open(ask, session: session, from: controller)
         }
         let settings = SettingsViewController(context: context, computer: computer)
         settings.reveal = reveal
+        settings.editsServer = reveal == SettingsIndex.changeAgentName.id
         navigation.pushViewController(settings, animated: true)
     }
 
@@ -103,7 +104,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
     private var offersObservation: SubscriptionObservation?
     private var prioritizingWatch: Watch?
     private var prioritizing: Bool?
-    private var connectionSettingsWatch: Task<Void, Never>?
+    private var connectionSettingsWatch: Watch?
     private var projectsHidden = false
     /// "Hide subtasks", where the server keeps it: nil where it doesn't.
     private var subtasksHidden: Bool?
@@ -117,6 +118,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
     private var providerSignIn = false
     /// Whether the shown computer serves plugins: its home has their row.
     private var pluginsServed = false
+    private var monitorServed = false
     /// Whether the shown Happy Cloud server lists the account's devices
     /// (`capabilities.accountDevices`): Devices shows under Profile.
     private var devicesServed = false
@@ -163,6 +165,8 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
     /// The row home's search found, shown once the page is on screen
     /// and has it (a row that waits on the computer comes a moment later).
     private var reveal: String?
+    /// Opened to rename the server: its Edit, once the page is up.
+    private var editsServer = false
     nonisolated(unsafe) private var rootChange: NSObjectProtocol?
     /// Support Happy's boba, one for the page, so it plays once and holds.
     private lazy var boba = SupportBobaArt()
@@ -232,6 +236,11 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         super.viewDidAppear(animated)
         placeAppeared(analyticsScreen)
         appeared = true
+        if editsServer {
+            editsServer = false
+            reveal = nil
+            return editServer()
+        }
         guard reveal != nil else { return }
         showRevealed()
         // A row that hasn't come by now isn't coming.
@@ -420,12 +429,13 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
 
     private func watchShown() {
         watchProfile()
-        connectionSettingsWatch?.cancel(); connectionSettingsWatch = nil
+        connectionSettingsWatch?.invalidate(); connectionSettingsWatch = nil
         projectsHidden = false
         subtasksHidden = nil
         receiptsSent = nil
         themeSettings = nil
         pluginsServed = false
+        monitorServed = false
         devicesServed = false
         devicesServedRead?.cancel(); devicesServedRead = nil
         pushServed = false
@@ -457,25 +467,25 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         }
         guard let session = Session.session(for: profile.id, context: context) else { return }
         accessWatch = session.watchAccess { [weak self] in self?.rebuild() }
-        connectionSettingsWatch = Task { [weak self, engine = session.engine] in
-            for await snapshot in await engine.snapshots() {
-                guard !Task.isCancelled, let self else { return }
-                let hidden = DesktopSettingKeys.projectsHidden(snapshot.settings)
-                let preferences = ModelPreferences(snapshot.settings)
-                let plugins = snapshot.allRows.contains { $0.targetKind == "plugins" }
-                let subtasks = snapshot.hidesSubtasksServed ? DesktopSettingKeys.subtasksHidden(snapshot.settings) : nil
-                let sent = snapshot.serves("readReceipts") ? ReceiptSettingKeys.sends(snapshot.settings) : nil
-                let themes = ThemeSettings(snapshot.settings)
-                guard hidden != projectsHidden || preferences != modelPreferences || plugins != pluginsServed || subtasks != subtasksHidden || sent != receiptsSent
-                        || themes != themeSettings else { continue }
-                themeSettings = themes
-                projectsHidden = hidden
-                subtasksHidden = subtasks
-                receiptsSent = sent
-                modelPreferences = preferences
-                pluginsServed = plugins
-                rebuild()
-            }
+        connectionSettingsWatch = session.watchHome { [weak self] snapshot in
+            guard let self else { return }
+            let hidden = DesktopSettingKeys.projectsHidden(snapshot.settings)
+            let preferences = ModelPreferences(snapshot.settings)
+            let plugins = snapshot.allRows.contains { $0.targetKind == "plugins" }
+            let monitor = MonitorScreens.offered(snapshot)
+            let subtasks = snapshot.hidesSubtasksServed ? DesktopSettingKeys.subtasksHidden(snapshot.settings) : nil
+            let sent = snapshot.serves("readReceipts") ? ReceiptSettingKeys.sends(snapshot.settings) : nil
+            let themes = ThemeSettings(snapshot.settings)
+            guard hidden != projectsHidden || preferences != modelPreferences || plugins != pluginsServed || monitor != monitorServed
+                    || subtasks != subtasksHidden || sent != receiptsSent || themes != themeSettings else { return }
+            themeSettings = themes
+            projectsHidden = hidden
+            subtasksHidden = subtasks
+            receiptsSent = sent
+            modelPreferences = preferences
+            pluginsServed = plugins
+            monitorServed = monitor
+            rebuild()
         }
         modelsWatch = session.models.watch { [weak self] in self?.rebuild() }
         session.models.load()
@@ -619,12 +629,12 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
             } ?? []
             // The System Monitor, after Usage: the computer's own, else a
             // System Monitor Surface it keeps (`MonitorScreens`).
-            let monitorRows: [SettingsRow] = session.map { session in
+            let monitorRows: [SettingsRow] = monitorServed ? session.map { session in
                 [Row(Index.systemMonitor, action: { [weak self] in
                     guard let self else { return }
                     MonitorScreens.open(session: session, from: self)
                 })]
-            } ?? []
+            } ?? [] : []
             // Plugins ends the group, as desktop's Settings has it, where the
             // server serves them.
             let pluginRows: [SettingsRow] = pluginsServed ? Session.session(for: id, context: context).map { session in
@@ -763,7 +773,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         switch page {
         case .appearance: SettingsPageViewController(title: SettingsIndex.appearance.title, screen: .settingsAppearance) { [weak self] in self?.appearanceRows() ?? [] }
         case .agents: SettingsPageViewController(title: SettingsIndex.agents.title, screen: .settingsAgents) { [weak self] in self?.agentRows() ?? [] }
-        case .privacy: SettingsPageViewController(title: SettingsIndex.privacySettings.title, screen: .settingsPrivacy) { [weak self] in self.map { [[$0.analyticsRow()], [$0.privacyPolicyRow()]] } ?? [] }
+        case .privacy: SettingsPageViewController(title: SettingsIndex.privacySettings.title, screen: .settingsPrivacy) { [weak self] in self.map { [$0.agentActionsRow().map { [$0] } ?? [], [$0.analyticsRow()], [$0.privacyPolicyRow()]].filter { !$0.isEmpty } } ?? [] }
         case .supportUs: SupportUsViewController()
         case .account: activeSession.map { AccountSettingsViewController(context: context, session: $0) }
         case .backup: activeSession.map { BackupSettingsViewController(context: context, session: $0) }
@@ -980,6 +990,17 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         }
     }
 
+    /// What agents may do in this app without asking, on the Privacy page
+    /// of a server that has client tools.
+    private func agentActionsRow() -> SettingsRow? {
+        guard let profile = shown, profile.isAgentConnection else { return nil }
+        let id = profile.id, allowed = ClientToolPermissions.shared.allowed(on: id)
+        guard !allowed.isEmpty || Session.session(for: id, context: context)?.home.capabilities.contains(ClientToolWire.capability) == true else { return nil }
+        return SettingsRow(SettingsIndex.agentActions, value: allowed.isEmpty ? nil : "\(allowed.count)", action: { [weak self] in
+            self?.navigationController?.pushViewController(AgentActionsViewController(connection: id), animated: true)
+        })
+    }
+
     /// This phone's own analytics switch, whatever is signed in, on the
     /// Privacy page: a phone with only agent connections has no account
     /// setting to turn off. Off deletes what was waiting to be sent.
@@ -1026,22 +1047,18 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         return [SettingsRow(id: "genui-fixtures", title: "Gen UI fixtures", action: { [weak self] in self?.show(GenUIFixturesViewController()) })]  // localization: ignore (developer-only)
     }
 
-    /// A Happy Cloud server's AI providers: the connections its chats run on.
-    /// Then its instructions and security policy, where its settings serve
-    /// them (`Session.policyDocuments`).
+    /// Cloud lists Inference and access policies. Desktop's machine-local
+    /// instruction documents stay out even when the server knows `policy.edit`.
     private func providersRows(_ id: String) -> [SettingsRow] {
         guard let session = Session.session(for: id, context: context), session.isCloud else { return [] }
         let providers = SettingsRow(SettingsIndex.providers, action: { [weak self] in
             guard let self else { return }
             ProvidersViewController.open(.providers, session: session, from: self)
         })
-        guard session.policyDocuments == true else { return [providers] }
-        let documents = [(SettingsIndex.instructions, PolicyDocument.instructions), (SettingsIndex.securityPolicy, PolicyDocument.security)].map { entry, document in
-            SettingsRow(entry, action: { [weak self] in
-                self?.navigationController?.pushViewController(PolicyDocumentViewController(document: document, session: session), animated: true)
-            })
-        }
-        return [providers] + documents
+        let policies = SettingsRow(SettingsIndex.policies, action: { [weak self] in
+            self?.navigationController?.pushViewController(PoliciesViewController(session: session), animated: true)
+        })
+        return [providers, policies]
     }
 
     /// The server's push settings, where it keeps phones to notify.
@@ -1130,8 +1147,17 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         // The profile's picture over its name, the one the accounts card
         // shows; only a connection's has the pencil and the agent's menu.
         agentButton.isHidden = searching
-        agentButton.editable = profile.isAgentConnection && mayAsk(profile.id)
+        let session = profile.isAgentConnection ? Session.session(for: profile.id, context: context) : nil
+        let everywhere = session.map(EntityIconActions.everywhere) ?? false
+        agentButton.editable = profile.isAgentConnection && (everywhere || mayAsk(profile.id))
         agentButton.nameable = nameable(profile.id)
+        if everywhere, let session {
+            let run: @MainActor () -> Void = { [weak self] in self?.editServer() }
+            let canEdit = context.account.agentConnections.accounts.first { $0.id == profile.id }?.canEdit
+            agentButton.edit = (enabled: EntityIconActions.may(session, canEdit, else: session.gate.allows(.configManage)), run: run)
+        } else {
+            agentButton.edit = nil
+        }
         agentButton.picture = images[profile.id]
         agentButton.liveSeed = liveSeeds[profile.id]
         empty.isHidden = !(searching && !(query ?? "").isEmpty && rows.isEmpty)
@@ -1228,16 +1254,41 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
     /// "Change agent name" and "Change agent avatar" change nothing here:
     /// they open Happy's conversation on the computer shown with the ask
     /// typed in, unsent, for the person to finish (`ChiefOfStaffAsk`). A
-    /// Happy Cloud server's name is the server's: renamed here
+    /// Happy Cloud server's name is the server's: renamed in its Edit
     /// (`ServerRename`).
     private func ask(_ prefill: ChatPrefill) {
         guard isTop, let profile = shown, profile.isAgentConnection, let session = Session.session(for: profile.id, context: context) else { return }
         if prefill == .agentName, ServerRename.renames(session) {
             Analytics.shared.controlUsed(.serverRename, on: .settings, target: nil)
-            return ServerRename.ask(profile.id, context: context, on: self)
+            return editServer()
         }
         Analytics.shared.controlUsed(prefill == .agentName ? .agentEditName : .agentEditAvatar, on: .settings)
         ChiefOfStaffAsk.open(prefill, session: session, from: self)
+    }
+
+    /// The server's Edit: its name (a Happy Cloud server's is renamed
+    /// here, the one place it is) and, where the server gives every kind
+    /// an avatar, its picture, icon, art or emoji, in the shared picker.
+    private var serverEdits: EntityIconActions?
+
+    private func editServer() {
+        guard isTop, let profile = shown, let session = Session.session(for: profile.id, context: context),
+              let account = context.account.agentConnections.accounts.first(where: { $0.id == profile.id }) else { return }
+        let path = EntityIconTarget.server.path
+        let mark: Row.Mark = account.face.map { .icon(path: path, face: $0) }
+            ?? (account.thumbhash != nil ? .image(path: path, thumbhash: account.thumbhash) : .placeholder(seed: context.account.agentConnections.placeholderSeed(for: profile.id) ?? profile.id))
+        let connections = context.account.agentConnections
+        let id = profile.id
+        let edits = EntityIconActions(session: session, controller: self)
+        serverEdits = edits
+        edits.changed = { _ in Task { await connections.reread(id) } }
+        let everywhere = EntityIconActions.everywhere(session)
+        var subject = EntityIconActions.everywhere(.init(target: .server, name: account.name, renamable: ServerRename.renames(session) && session.gate.allows(.configManage),
+                                                         mark: mark, pick: account.pick, removable: account.face != nil || account.thumbhash != nil,
+                                                         editable: everywhere && EntityIconActions.may(session, account.canEdit, else: session.gate.allows(.configManage)),
+                                                         rename: { name in try await connections.rename(id, to: name) }), session: session)
+        if !everywhere { (subject.icons, subject.art, subject.emoji) = (false, false, false) }
+        edits.choose(subject)
     }
 
     private func setPrioritizing(_ on: Bool) {

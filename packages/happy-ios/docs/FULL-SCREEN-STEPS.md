@@ -6,9 +6,11 @@ The rules for every platform are in [docs/full-screen-steps.md](../../../docs/fu
 
 | Screens | View controller | Layout (`Sources/HappyLayout`) | Template it should be |
 |---|---|---|---|
-| First screen (Self Hosted / Happy Cloud toggle, Start, or, Scan QR code) | `StartViewController` | `StartLayout` | Hero |
-| Desktop setup (two numbered steps, the first the download link; Scan QR code, then "No computer handy?" over Continue on this phone where the first screen's "or" and Scan QR code are; its TV is still, `StateSceneView.Play.still`; two fillers, the robot upper left at −12° and the sparkles lower right at +11°, as still, untouchable and hidden from accessibility, one size for the pair, 64 pt shrinking to 44 with the tighter room (about 52 on an iPhone SE), 12 pt clear of the bar, the link and Scan QR code and 6 of the art, each left out when its room can't hold 44) | `InstallDesktopViewController` | `InstallDesktopLayout` (on `StartLayout`; the steps one centred block, numbers and words in columns) | Hero |
-| Happy Cloud welcome | `CloudWelcomeViewController` | `StartLayout`, measured off a hidden first screen, + `CloudProviderButtonLayout` | Hero |
+| QR-first welcome on first launch and Add (Close on Add only). Original four slides, dots, a scan hint and one filled Scan QR code. ⋯ offers Set up a server and Get help. | `StartViewController` (`.connect`) | `StartLayout` with a measured hint and one button | Hero |
+| Classic welcome on first launch and Add, also Set up a server under QR first's ⋯ (Self Hosted / Happy Cloud toggle, Start, or, Scan QR code) | `StartViewController` (`.setup`) | `StartLayout` | Hero |
+| Desktop setup (two numbered steps, the first the download link; Scan QR code, then "No computer handy?" over Continue on this phone where server setup's "or" and Scan QR code are; its TV is still, `StateSceneView.Play.still`; two fillers, the robot upper left at −12° and the sparkles lower right at +11°, as still, untouchable and hidden from accessibility, one size for the pair, 64 pt shrinking to 44 with the tighter room (about 52 on an iPhone SE), 12 pt clear of the bar, the link and Scan QR code and 6 of the art, each left out when its room can't hold 44) | `InstallDesktopViewController` | `InstallDesktopLayout` (on `StartLayout`; the steps one centred block, numbers and words in columns) | Hero |
+| Happy welcome, with Continue without an account on screen, in ⋯, or unavailable | `CloudWelcomeViewController` with assigned entry | `CloudWelcomeLayout`, original four-slide gallery with paging | Hero |
+| Happy Cloud welcome | `CloudWelcomeViewController` | `StartLayout`, measured off a hidden setup screen, + `CloudProviderButtonLayout` | Hero |
 | Desktop migration | `DesktopMigrationViewController` | `MigrationScreenLayout` | Hero |
 | Sign in with email, Check your email | `CloudEmailViewController`, `CloudEmailCodeViewController` | `CloudStageLayout` (centered) | Form |
 | Sign in (test account) | `CloudTestSignInViewController` | `CloudStageLayout` (centered, `keepsActionRoom = false`) | Form |
@@ -82,7 +84,8 @@ The debug harness (`HappyChatHarness`) opens every step without a server:
 ```sh
 # one step
 xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen cloud -cloudScreen <name>
-#   start | startInstall | startWelcome | welcome | email | code | test
+#   start | connect (Add) | startComputer (server setup) | startInstall | startWelcome
+#   welcome | email | code | test
 #   waitlist | waitlistTyped | waitlistKeyboard | waitlistReserve | waitlistJoined
 #   create | servers | serversMany | connecting | profile | invite
 # Continue setup on your computer, a pairing's wait, alone

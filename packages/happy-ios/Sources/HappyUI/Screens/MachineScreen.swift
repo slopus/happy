@@ -35,7 +35,7 @@ final class MachineViewController: UIViewController {
 
     override func loadView() {
         view = UIView()
-        view.backgroundColor = UIColor(Palette.groupedBackground)
+        view.backgroundColor = UIColor(Palette.groupedGround)
         view.addSubview(list)
     }
 

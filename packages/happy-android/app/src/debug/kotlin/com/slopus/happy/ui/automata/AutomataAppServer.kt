@@ -18,7 +18,7 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * A Happy Cloud server in memory, as far as the whole app needs one to open an automaton from every place that leads to
  * one, and an ordinary task beside it: home, the automata and shares, the inbox, search, viewers, both conversations and
- * the canvas, with one direct message to forward from. No model is set up on it. [offline] refuses every request; [automataFail] only the automata's list;
+ * the canvas, with one direct message to forward from and one channel. No model is set up on it but the task's own. [offline] refuses every request; [automataFail] only the automata's list;
  * [automataAfter] holds that list back.
  */
 class AutomataAppServer(private val now: Long) : Transport {
@@ -78,7 +78,12 @@ class AutomataAppServer(private val now: Long) : Transport {
             }
             route.startsWith("/v0/automata/") && route.endsWith("/canvas") -> ok("""{"version":"c0","unit":24,"base":{"x0":0,"y0":0,"w12":12,"h16":16},"widgets":[],"arrows":[]}""")
             route.startsWith("/v0/activities/") -> ok(backend.activity(route.removePrefix("/v0/activities/")))
-            route == "/v0/messaging/channels" -> ok("""{"channels":[$DM_JOINED${dmMessage()}}],"cursor":"c0"}""")
+            route == "/v0/messaging/channels" -> ok("""{"channels":[$DM_JOINED${dmMessage()}},$PLANS_JOINED${plansMessages().last()}}],"cursor":"c0"}""")
+            route == "/v0/messaging/channels/$PLANS" -> ok("""$PLANS_JOINED${plansMessages().last()}}""")
+            route == "/v0/messaging/channels/$PLANS/members" -> ok("""{"members":[{"userId":"$ME","role":"member","joinedAt":1},{"userId":"$ADA","role":"member","joinedAt":1}]}""")
+            route == "/v0/messaging/channels/$PLANS/messages" && method == "GET" -> ok("""{"messages":[${plansMessages().joinToString(",")}],"referencedMessages":[],"nextBeforeSeq":null,"nextAfterSeq":null,"linkPreviews":[],"cursor":"c0"}""")
+            route == "/v0/messaging/channels/$PLANS/read" -> ok("""{"read":{"readSeq":4,"lastSeq":4,"unread":0,"mentions":0,"markedUnread":false,"updatedAt":$now}}""")
+            route.startsWith("/v0/messaging/channels/$PLANS/files/") -> picture(route.substringAfterLast('/'))?.let { TransportResponse(200, mapOf("content-type" to "image/png", "content-length" to "${it.size}"), it) } ?: missing()
             route == "/v0/messaging/channels/$DM" -> ok("""$DM_JOINED${dmMessage()}}""")
             route == "/v0/messaging/channels/$DM/members" -> ok("""{"members":[{"userId":"$ME","role":"member","joinedAt":1},{"userId":"$ADA","role":"member","joinedAt":1}]}""")
             route == "/v0/messaging/channels/$DM/messages" && method == "GET" -> ok("""{"messages":[${dmMessage()}],"referencedMessages":[],"nextBeforeSeq":null,"nextAfterSeq":null,"linkPreviews":[],"cursor":"c0"}""")
@@ -98,13 +103,14 @@ class AutomataAppServer(private val now: Long) : Transport {
                 val said = (asked["text"] as? JsonPrimitive)?.content.orEmpty()
                 val forward = asked["forward"] != null
                 val content = listOfNotNull(FRAMED.takeIf { forward }, """{"type":"text","text":${JsonPrimitive(said)}}""".takeIf { said.isNotBlank() || !forward })
-                val metadata = if (!forward) "{}" else """{"userId":"$ME","quotedBlocks":1,"forwarded":{"from":{"authorUserId":"$ADA","agent":null,"createdAt":${now - 200_000},"channelId":null,"messageId":null},"text":"$DM_WORDS","blocks":1}}"""
+                val answers = (asked["replyToId"] as? JsonPrimitive)?.content
+                val metadata = if (answers != null) """{"userId":"$ME","replyTo":${replied(id, answers) ?: return TransportResponse(409, body = """{"error":"The message you're replying to was deleted.","code":"reply_deleted"}""".toByteArray())}}""" else if (!forward) "{}" else """{"userId":"$ME","quotedBlocks":1,"forwarded":{"from":{"authorUserId":"$ADA","agent":null,"createdAt":${now - 200_000},"channelId":null,"messageId":null},"text":"$DM_WORDS","blocks":1}}"""
                 val message = """{"id":${asked["id"]},"role":"user","createdAt":${System.currentTimeMillis()},"status":"accepted","delivery":"steer","mode":null,"runId":null,"metadata":$metadata,"content":[${content.joinToString(",")}]}"""
                 sent.merge(id, listOf(message)) { a, b -> a + b }
                 ok("""{"message":$message,"runId":null}""")
             }
             "bootstrap" -> if (id == AutomataFixtures.CAPTAIN_AGENT) captain(method, path, null, RequestCategory.Query) else ok(
-                """{"agent":${agentJson(id, if (id == TASK_AGENT) "Fix the checkout total" else "Market Scout")},"mode":null,"draft":{"value":null,"updatedAt":null},"pending":[]}""",
+                """{"agent":${agentJson(id, if (id == TASK_AGENT) "Fix the checkout total" else "Market Scout")},"mode":${if (id == TASK_AGENT) """{"providerId":"codex","modelId":"m","effort":"low","permissionMode":"auto"}""" else "null"},"draft":{"value":null,"updatedAt":null},"pending":[]}""",
             )
             "messages" -> {
                 val page = if (id == AutomataFixtures.CAPTAIN_AGENT) captain(method, path, null, RequestCategory.Query).body.decodeToString() else page(id)
@@ -121,8 +127,39 @@ class AutomataAppServer(private val now: Long) : Transport {
         }
     }
 
+    /** What message [answered] of agent [id]'s chat says, as `metadata.replyTo`: its words, an automaton's replies. */
+    private suspend fun replied(id: String, answered: String): String? {
+        val page = Json.parseToJsonElement(agent("GET", id, "messages", "/v0/agents/$id/messages", JsonObject(emptyMap())).body.decodeToString()).jsonObject
+        val message = (page["runs"] as? JsonArray).orEmpty().flatMap { (it.jsonObject["messages"] as? JsonArray).orEmpty() }.map { it.jsonObject }.firstOrNull { (it["id"] as? JsonPrimitive)?.content == answered } ?: return null
+        val name = when (id) { AutomataFixtures.CAPTAIN_AGENT -> "Release Captain"; AutomataFixtures.SCOUT_AGENT -> "Market Scout"; else -> null }
+        val blocks = (message["content"] as? JsonArray).orEmpty().map { it.jsonObject }
+        val replies = blocks.mapNotNull { ((it["arguments"] as? JsonObject)?.get("text") as? JsonPrimitive)?.content }
+        val said = if (name != null && replies.isNotEmpty()) replies else blocks.mapNotNull { (it["text"] as? JsonPrimitive)?.content?.takeIf { _ -> (it["type"] as? JsonPrimitive)?.content == "text" } }
+        val agent = if ((message["role"] as? JsonPrimitive)?.content == "agent") """{"agentId":"$id","ownerUserId":"$ADA","name":${name?.let { "\"$it\"" }}}""" else "null"
+        return """{"messageId":"$answered","from":{"authorUserId":"${if (agent == "null") ME else ADA}","agent":$agent,"createdAt":${message["createdAt"]}},"text":${JsonPrimitive(said.joinToString("\n\n"))},"blocks":0}"""
+    }
+
     /** The one message of the direct message with Ada, to forward into an agent's conversation. */
     private fun dmMessage() = """{"id":"dm-1","channelId":"$DM","seq":1,"authorUserId":"$ADA","kind":"user","text":"$DM_WORDS","mentions":[],"status":"active","createdAt":${now - 200_000},"editedAt":null,"version":"v1","attachments":[],"embeds":[],"replyToId":null,"forwardedFrom":null}"""
+
+    /** The channel's: words, code and a table wider than a phone, an album, and her own last words, to swipe over. */
+    private fun plansMessages(): List<String> {
+        fun message(seq: Int, author: String, words: String, files: String = "") =
+            """{"id":"plans-$seq","channelId":"$PLANS","seq":$seq,"authorUserId":"$author","kind":"user","text":${JsonPrimitive(words)},"mentions":[],"status":"active","createdAt":${now - 300_000 + seq * 1_000},"editedAt":null,"version":"v1","attachments":[$files],"embeds":[],"replyToId":null,"forwardedFrom":null}"""
+        val album = PICTURES.keys.joinToString(",") { """{"digest":"$it","name":"$it.png","mime":"image/png","size":${picture(it)!!.size},"kind":"photo","photo":{"width":240,"height":180}}""" }
+        return listOf(
+            message(1, ADA, "```sh\nscout watch --city berlin --every 6h --notify plans --format table --limit 40\n```"),
+            message(2, ADA, "| Company | Founded | Team | Funding | City |\n|---|---|---|---|---|\n| Northlight | 2026 | 9 | 4.2M seed | Berlin |\n| Kestrel Labs | 2025 | 14 | 11M series A | Hamburg |"),
+            message(3, ADA, "", album),
+            message(4, ME, "Shall we ship on Monday?"),
+        )
+    }
+
+    /** A plain picture, one colour each. */
+    private fun picture(digest: String): ByteArray? = PICTURES[digest]?.let { color ->
+        val bitmap = android.graphics.Bitmap.createBitmap(240, 180, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(color.toInt()) }
+        java.io.ByteArrayOutputStream().also { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    }
 
     private fun page(id: String): String {
         fun user(m: String, at: Long, words: String) =
@@ -188,7 +225,10 @@ class AutomataAppServer(private val now: Long) : Transport {
         private const val DM = "dm-ada"
         private const val DM_WORDS = "The store listing still shows last month's screenshots."
         private const val DM_JOINED = """{"channel":{"id":"$DM","kind":"dm","name":null,"topic":"","visibility":"private","dmUserIds":["$ME","$ADA"],"createdBy":"$ADA","createdAt":1,"updatedAt":1,"archivedAt":null,"lastSeq":1,"lastMessageAt":1,"memberCount":2,"version":"v1"},"membership":{"role":"member","joinedAt":1,"notify":"all"},"read":{"readSeq":1,"lastSeq":1,"unread":0,"mentions":0,"markedUnread":false,"updatedAt":1},"lastMessage":"""
+        const val PLANS = "channel-plans"
+        private const val PLANS_JOINED = """{"channel":{"id":"$PLANS","kind":"channel","name":"plans","topic":"","visibility":"public","dmUserIds":null,"createdBy":"$ADA","createdAt":1,"updatedAt":1,"archivedAt":null,"lastSeq":4,"lastMessageAt":2,"memberCount":2,"version":"v1"},"membership":{"role":"member","joinedAt":1,"notify":"all"},"read":{"readSeq":4,"lastSeq":4,"unread":0,"mentions":0,"markedUnread":false,"updatedAt":1},"lastMessage":"""
+        private val PICTURES = linkedMapOf("harbor" to 0xFF2F6F9F, "meadow" to 0xFF5C9A4B, "brick" to 0xFFB5533C)
         private const val FRAMED = """{"type":"text","text":"[Forwarded message, written elsewhere by Ada Park.]\\n> $DM_WORDS\\n[End of the forwarded message.]"}"""
-        private const val HEALTH = """{"ready":true,"version":{"protocol":30,"daemon":"1.0"},"instanceId":"$INSTANCE","capabilities":{"forms":true,"shares":true,"inbox":true,"search":true,"searchV2":true,"messageWindow":true,"channelReplies":true,"channelForwards":true,"agentForwards":true}}"""
+        private const val HEALTH = """{"ready":true,"version":{"protocol":30,"daemon":"1.0"},"instanceId":"$INSTANCE","capabilities":{"forms":true,"shares":true,"inbox":true,"search":true,"searchV2":true,"messageWindow":true,"channelReplies":true,"channelForwards":true,"agentForwards":true,"agentMessageForwards":true,"agentReplies":true}}"""
     }
 }

@@ -134,15 +134,15 @@ class ProviderAccountsTest {
         assertEquals("claude_work", opened)
     }
 
-    /** The settings card's rows: 16 in from each edge inside its 1 px border, as tall as their two lines. */
+    /** The settings card's rows: 16 in from each edge, as tall as their two lines. */
     @Test
     fun rowsAreSettingsRows() {
         showAccounts()
         val codexRow = rule.node(ProviderAccountsTags.account("codex")).bounds
         val claudeRow = rule.node(ProviderAccountsTags.account("claude_work")).bounds
         val dot = rule.node(ProviderAccountsTags.dot("codex")).bounds
-        assertDp("card left", (16 + 1 / 3f).dp, codexRow.left)
-        assertDp("card width", (379 - 2 / 3f).dp, codexRow.right - codexRow.left)
+        assertDp("card left", 16.dp, codexRow.left)
+        assertDp("card width", 379.dp, codexRow.right - codexRow.left)
         // Title 24 and subtitle 20 inside 16 above and below.
         assertDp("row height", 76, codexRow.bottom - codexRow.top)
         assertTrue("rows follow each other", claudeRow.top >= codexRow.bottom)

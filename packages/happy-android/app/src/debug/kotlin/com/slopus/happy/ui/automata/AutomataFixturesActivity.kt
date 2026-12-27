@@ -45,7 +45,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
  *   form that waits; `automata.back` true switches back after as long again;
  * - `agent`: the same transcript as an ordinary agent's, whole.
  * `automata.forward` true: Grace's sticker waits over the composer to be forwarded; `automata.bubbles` true: Always use bubbles.
- * `automata.stickers` true: the reader's sticker and two forwarded ones are there; `automata.offered` false: the server's stickers turned off.
+ * `automata.stickers` true: the reader's sticker and two forwarded ones are there; `automata.offered` false: the server's stickers turned off;
+ * `automata.switched` ms: its owners turn them all off that many in, on again after as long, and so on.
  * `automata.pending` false leaves no reply pending (no Thinking). `automata.cold` ms reads the automata that
  * late, so the chat opens before it is known whose it is.
  */
@@ -80,7 +81,8 @@ class AutomataFixturesActivity : ComponentActivity() {
                         AutomationsScreen(shares.listed, onBack = ::finish, onOpen = { if (it == AutomataFixtures.CAPTAIN_AGENT) open = true })
                     } else {
                         BackHandler(scene == "automations") { open = false }
-                        val stickers = remember { com.slopus.happy.ui.stickers.StickerFixtures.ui(this, onSend = { conversation.sendSticker(it) }) }
+                        val available = com.slopus.happy.ui.stickers.StickerFixtures.switched(intent.getLongExtra(SWITCHED, 0))
+                        val stickers = remember { com.slopus.happy.ui.stickers.StickerFixtures.ui(this, onSend = { conversation.sendSticker(it) }, available = { available.value }) }
                         androidx.compose.runtime.CompositionLocalProvider(
                             com.slopus.happy.ui.stickers.LocalStickers provides stickers.takeIf { intent.getBooleanExtra(OFFERED, true) },
                             com.slopus.happy.ui.stickers.LocalStickerArt provides stickers.art,
@@ -143,6 +145,7 @@ class AutomataFixturesActivity : ComponentActivity() {
         const val FORWARD = "automata.forward"
         const val STICKERS = "automata.stickers"
         const val OFFERED = "automata.offered"
+        const val SWITCHED = "automata.switched"
         const val BUBBLES = "automata.bubbles"
     }
 }

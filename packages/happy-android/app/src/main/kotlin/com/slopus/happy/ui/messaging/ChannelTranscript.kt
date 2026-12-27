@@ -28,6 +28,7 @@ import androidx.compose.runtime.Immutable
 import com.slopus.happy.agent.HappyUrl
 import com.slopus.happy.conversation.ConversationRow
 import com.slopus.happy.conversation.ConversationRowBuilder
+import com.slopus.happy.references.HappyReferences
 import com.slopus.happy.references.References
 import com.slopus.happy.conversation.ConversationViewing
 import com.slopus.happy.conversation.Delivery
@@ -43,7 +44,7 @@ import com.slopus.happy.messaging.MessagingFile
 import com.slopus.happy.messaging.MessagingFileKind
 import com.slopus.happy.messaging.ServiceMessage
 import com.slopus.happy.conversation.ServiceSaid
-import com.slopus.happy.conversation.withReactionBars
+import com.slopus.happy.conversation.withReactions
 import com.slopus.happy.ui.chat.BubblePalette
 import com.slopus.happy.ui.chat.CopyMenuAction
 import com.slopus.happy.agent.HappyLink
@@ -166,7 +167,8 @@ internal fun channelRows(
         val embeds = if (message.deleted) null else embedsOf(key, message.embeds, references)
         rows += ConversationRow.User(
             key = key, messageId = message.id, text = references.plain(words),
-            blocks = channelMarkdown(references.resolved(words), if (message.deleted) emptyList() else message.mentions, me, everyone = message.mentioning(me), nameOf = nameOf),
+            blocks = channelMarkdown(references.resolved(words), if (message.deleted) emptyList() else message.mentions, me, everyone = message.mentioning(me), nameOf = nameOf)
+                .let { if (own) com.slopus.happy.chat.markdown.inkMentions(it) else it },
             pictures = emptyList(), delivery = Delivery.Sent, createdAt = message.createdAt,
             files = refs(message.id, if (message.deleted) emptyList() else message.attachments),
             person = if (agent != null) {
@@ -176,13 +178,15 @@ internal fun channelRows(
                     agent = ConversationRow.PersonAgent(agent.agentId, nameOf(agent.ownerUserId)),
                 )
             } else {
-                ConversationRow.Person(message.authorUserId, nameOf(message.authorUserId), own, first, message.editedAt != null, message.deleted, named = named)
+                ConversationRow.Person(message.authorUserId, nameOf(message.authorUserId), own, first, message.editedAt != null, message.deleted, named = named, withAi = message.viaAgent != null)
             },
             // An artifact the agent posted is its card already.
             artifact = references?.let { ConversationRowBuilder.artifactCard(key, words, it.references, it.here) }
                 ?.takeUnless { card -> embeds?.artifacts?.any { it.artifactId == card.artifactId } == true },
+            link = com.slopus.happy.references.HappyReferences.firstLink(words),
+            preview = com.slopus.happy.references.HappyReferences.firstLink(words)?.let(message.linkPreviews::get),
             reply = message.replyToId?.takeUnless { message.deleted }?.let(::quote),
-            forwarded = message.forwardedFrom?.takeUnless { message.deleted }?.let { forwardedLine(it, nameOf, channelName) },
+            forwarded = message.forwardedFrom?.takeUnless { message.deleted }?.let { forwardedLine(it, nameOf, references?.references, channelName) },
             embeds = embeds,
         )
         previous = message
@@ -196,13 +200,14 @@ internal fun channelRows(
         val key = "message:${pending.id}"
         rows += ConversationRow.User(
             key = key, messageId = pending.id, text = references.plain(pending.text),
-            blocks = channelMarkdown(references.resolved(pending.text), pending.mentions, me, nameOf = nameOf), pictures = emptyList(),
+            blocks = com.slopus.happy.chat.markdown.inkMentions(channelMarkdown(references.resolved(pending.text), pending.mentions, me, nameOf = nameOf)), pictures = emptyList(),
             artifact = references?.let { ConversationRowBuilder.artifactCard(key, pending.text, it.references, it.here) },
             delivery = if (pending.failed == null) Delivery.Sending else Delivery.Failed(Problem.Unknown),
             createdAt = pending.createdAt, files = refs(pending.id, pending.attachments),
             person = ConversationRow.Person(me.orEmpty(), "", own = true, startsGroup = !mine, named = named),
+            link = com.slopus.happy.references.HappyReferences.firstLink(pending.text),
             reply = pending.replyToId?.let(::quote),
-            forwarded = pending.forward?.let { forwardedLine(it.from, nameOf, channelName) },
+            forwarded = pending.forward?.let { forwardedLine(it.from, nameOf, references?.references, channelName) },
             embeds = pending.forward?.let { embedsOf(key, it.message.embeds, references) },
         )
         mine = true
@@ -215,7 +220,7 @@ internal fun channelRows(
         if (ends != person.endsGroup) rows[index] = row.copy(person = person.copy(endsGroup = ends))
     }
     val reacted = view.messages.filter { it.reactions?.isEmpty == false && !it.deleted && !it.isService }.associate { it.id to it.reactions }
-    return ChannelRows(withReactionBars(rows, reacted::get).asReversed(), files)
+    return ChannelRows(withReactions(rows, reacted::get).asReversed(), files)
 }
 
 /** Who a run is by: a person, or one member's @happy agent, which is a run of its own beside theirs. */
@@ -230,7 +235,7 @@ internal fun replyQuote(
     if (original == null) return ConversationRow.ReplyQuote(id)
     if (original.deleted) return ConversationRow.ReplyQuote(id, deleted = true)
     val author = if (original.isAgent) HappyAgent.NAME else nameOf(original.authorUserId)
-    val line = references.plain(original.text).lineSequence().map(String::trim).firstOrNull { it.isNotEmpty() }?.take(REPLY_QUOTE_CHARS)
+    val line = com.slopus.happy.chat.markdown.markdownFirstLine(references.plain(original.text), REPLY_QUOTE_CHARS)
     // With no words it is what it carries: a file or an agent's link by its name.
     val file = original.attachments.firstOrNull()
     val sticker = original.attachments.firstNotNullOfOrNull { it.sticker }
@@ -248,46 +253,39 @@ internal fun replyQuote(
         embed != null -> ConversationRow.QuoteKind.Card
         else -> null
     }
-    return ConversationRow.ReplyQuote(id, author, named, if (original.isAgent) HappyAgent.COLOR_KEY else original.authorUserId, kind, media(original), emoji = sticker?.emoji?.firstOrNull())
+    return ConversationRow.ReplyQuote(id, author, named, if (original.isAgent) HappyAgent.COLOR_KEY else original.authorUserId, kind, media(original), emoji = sticker?.emoji?.firstOrNull(), withAi = original.viaAgent != null)
 }
 
-/** Whose words a forwarded message holds; its channel only where the reader is in it. */
-internal fun forwardedLine(from: ForwardedFrom, nameOf: (String) -> String, channelName: (String) -> String?): ConversationRow.Forwarded {
+/**
+ * Whose words a forwarded message holds: a bot's or an automaton's by its name, else the person's or their Happy's;
+ * and where they are from, as [references] has it for this reader: a chat, channel or DM they can open by what it is
+ * called now, else nothing of it but that it is a task's.
+ */
+internal fun forwardedLine(from: ForwardedFrom, nameOf: (String) -> String, references: References? = null, channelName: (String) -> String?): ConversationRow.Forwarded {
     val agent = from.agent
-    val channel = from.channelId?.let(channelName)
+    val place = from.origin?.let { references?.place(it) }
+    val channel = if (place?.kind == References.Place.Kind.Channel) place.name else from.channelId?.let(channelName)
+    val task = from.origin?.type == com.slopus.happy.messaging.ForwardedOrigin.Type.Task
+    // An agent's words are its conversation's; a person's, or a named agent's in a task, are theirs, there.
+    val authored = agent == null || (task && agent.name != null)
+    val conversation = when (place?.kind) {
+        References.Place.Kind.Conversation -> place.name.ifEmpty { null }
+        // Named by who else is in it, once.
+        References.Place.Kind.Dm -> place.name.takeUnless { it.isEmpty() || it == nameOf(from.authorUserId) }
+        References.Place.Kind.Channel, null -> null
+    }
     return ConversationRow.Forwarded(
-        author = if (agent != null) HappyAgent.NAME else nameOf(from.authorUserId), agentFor = agent?.let { nameOf(it.ownerUserId) },
-        channelId = from.channelId, messageId = from.messageId, channelName = channel,
+        conversation = conversation, authored = authored || place?.kind == References.Place.Kind.Dm, fromTask = task && !authored && conversation == null, original = place?.opens,
+        author = agent?.name ?: if (agent != null) HappyAgent.NAME else nameOf(from.authorUserId), agentFor = agent?.takeIf { it.name == null }?.let { nameOf(it.ownerUserId) },
+        channelId = from.channelId, messageId = from.messageId, channelName = channel, withAi = from.viaAgent != null,
     )
 }
 
 private const val REPLY_QUOTE_CHARS = 160
 
-/**
- * What an agent posted beside its words, as the row shows it: an artifact
- * under its live title where [references] read it (with its summary for the
- * card), a Space, and each Gen UI card with its pictures' messaging files.
- * A card naming a picture it didn't post keeps only its fallback.
- */
-internal fun embedsOf(key: String, embeds: List<MessageEmbed>, references: ChannelReferences?): ConversationRow.Embeds? {
-    if (embeds.isEmpty()) return null
-    val artifacts = embeds.filterIsInstance<MessageEmbed.Artifact>().mapIndexed { index, embed ->
-        val read = references?.references?.artifacts?.get(embed.artifactId) as? com.slopus.happy.references.References.Artifact.Active
-        val summary = references?.references?.summaries?.get(embed.artifactId)?.takeIf { embed.version == null || embed.version == it.latestVersion }
-        ConversationRow.Artifact(
-            "$key:artifact:$index", embed.artifactId, read?.title?.trim()?.ifEmpty { null } ?: embed.title,
-            read?.type?.ifEmpty { null } ?: embed.artifactKind, embed.version ?: read?.latestVersion,
-            shows = if (embed.version == null) "latest" else null, preview = summary,
-        )
-    }
-    val spaces = embeds.filterIsInstance<MessageEmbed.Space>().map { com.slopus.happy.spaces.SpaceResult(it.spaceId, it.title, preview = false, number = null) }
-    val cards = embeds.filterIsInstance<MessageEmbed.GenUi>().mapIndexed { index, embed ->
-        val digests = embed.media.associate { "media/${it.index}" to it.digest }
-        ConversationRow.EmbeddedCard("$key:genui:$index", com.slopus.happy.genui.GenUiMessage.document(embed.document, digests.keys), digests)
-    }
-    if (artifacts.isEmpty() && spaces.isEmpty() && cards.isEmpty()) return null
-    return ConversationRow.Embeds(artifacts, spaces, cards)
-}
+/** What an agent posted beside its words, as the row shows it ([com.slopus.happy.conversation.shownEmbeds]). */
+internal fun embedsOf(key: String, embeds: List<MessageEmbed>, references: ChannelReferences?): ConversationRow.Embeds? =
+    com.slopus.happy.conversation.shownEmbeds(key, embeds, references?.references)
 
 /**
  * What the Happy references in a channel's messages read as, as an agent
@@ -318,9 +316,12 @@ internal fun channelMarkdown(text: String, ids: List<String>, me: String?, every
     val people = ids.associateBy { "@${nameOf(it)}" }
     val summons = HappyAgent.SUMMONS.containsMatchIn(text)
     val channel = ChannelMention.WORD.containsMatchIn(text)
-    if (names.isEmpty() && !summons && !channel) return blocks
+    val channelLinks = References.mayHold(text)
+    if (names.isEmpty() && !summons && !channel && !channelLinks) return blocks
     val pattern = if (names.isEmpty()) null else Regex("(?<![\\p{L}\\p{N}_@])(?:${names.keys.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }})(?![\\p{L}\\p{N}_])")
     fun spans(items: List<MarkdownSpan>) = items.flatMap { span ->
+        // A #channel link is a chip as a person's mention is.
+        if (span.url != null && SpanStyle.Mention !in span.styles && HappyReferences.channel(span.url) != null) return@flatMap listOf(span.copy(styles = span.styles + SpanStyle.Mention))
         if (span.url != null || span.math != null || SpanStyle.Code in span.styles) return@flatMap listOf(span)
         val matches = (pattern?.findAll(span.text).orEmpty() + (if (summons) HappyAgent.SUMMONS.findAll(span.text) else emptySequence()) +
             if (channel) ChannelMention.WORD.findAll(span.text) else emptySequence())
@@ -451,7 +452,11 @@ internal fun ChannelTranscript(
         onRetryFailure = {},
         // A tile shows the server's preview; the viewer reads the picture itself through the store. A sticker is the file itself: a preview doesn't move.
         loadMedia = { ref -> if (stickers && ref.item.sticker != null) store.file(ref) else media?.thumbnail(projected.files.getValue(ref)) ?: throw IllegalStateException("No preview") },
-        loadVideo = { ref -> media?.poster(projected.files.getValue(ref)) },
+        // The server's poster; a recording it holds none of, as one forwarded from an agent's chat, draws its own first frame.
+        loadVideo = { ref ->
+            val file = projected.files.getValue(ref)
+            if (file.poster == null) store.poster(ref) ?: media?.poster(file) else media?.poster(file)
+        },
         onOpenPicture = { key -> pictures.show(ConversationViewing.entries(shown, pictureLabel, videoLabel, stickers = stickers), key) },
         onOpenMedia = media?.let { { ref -> opener.open(ref.key, ref.item, inApp = true) { store.file(ref) } } },
         mediaOpening = { ref -> opener.state(ref.key) },
@@ -461,8 +466,16 @@ internal fun ChannelTranscript(
         onOpenArtifact = actions.onOpenArtifact,
         onOpenSpace = actions.onOpenSpace,
         onOpenReply = actions.onOpenMessage,
+        swipeReply = onReply?.let { reply -> { id -> latest.value[id]?.takeIf { it.isQuotable }?.let { message -> { reply(message) } } } },
         onOpenForwarded = actions.onOpenForwarded,
-        tileMenu = { row -> quoteMenu(row) },
+        // A picture's or video's hold offers its message's Share too: one sent alone has no words to hold.
+        tileMenu = { row ->
+            val windows = com.slopus.happy.ui.conversation.LocalConversationFeatures.current.messageWindow
+            val place = HappyLink.Message(HappyLink.MessagePlace.Channel(channelId), row.messageId)
+            val shares = if (!windows || messages[row.messageId]?.deleted != false) emptyList()
+            else listOfNotNull(com.slopus.happy.ui.conversation.shareMessageAction(place, ChannelTags.MENU_SHARE) ?: com.slopus.happy.ui.conversation.copyLinkAction(place, ChannelTags.MENU_COPY_LINK))
+            quoteMenu(row) + shares
+        },
         loadDigest = media?.let { access -> { digest: String -> access.digest(digest) } },
         artifactCovers = actions.artifactCovers,
         artifactThumbnails = actions.artifactThumbnails,
@@ -470,10 +483,11 @@ internal fun ChannelTranscript(
             if (messages[messageId]?.deleted != false) null
             else {
                 val link = if (com.slopus.happy.ui.conversation.LocalConversationFeatures.current.messageWindow) com.slopus.happy.ui.conversation.copyLinkAction(HappyLink.Message(HappyLink.MessagePlace.Channel(channelId), messageId), ChannelTags.MENU_COPY_LINK) else null
+                val share = if (com.slopus.happy.ui.conversation.LocalConversationFeatures.current.messageWindow) com.slopus.happy.ui.conversation.shareMessageAction(HappyLink.Message(HappyLink.MessagePlace.Channel(channelId), messageId), ChannelTags.MENU_SHARE) else null
                 val pin = com.slopus.happy.ui.conversation.pinAction(messageId, pins, ChannelTags.MENU_PIN, actions.onSetPinned)
                 val info = receiptBoard?.let { com.slopus.happy.ui.conversation.receiptsInfo(it, messageId, own) { id -> readsOf = id } }
                 val reactions = actions.reactions?.let { com.slopus.happy.ui.conversation.liftReactions(messageId, { id -> latest.value[id]?.reactions }, it.onToggle) }
-                if (link == null && pin == null && info == null && reactions == null) null else com.slopus.happy.ui.chat.LiftExtras(listOfNotNull(link, pin, info), reactions)
+                if (link == null && pin == null && info == null && reactions == null) null else com.slopus.happy.ui.chat.LiftExtras(listOfNotNull(share ?: link, pin, info), reactions)
             }
         },
         reactions = actions.reactions,
@@ -516,7 +530,7 @@ internal fun ChannelTranscript(
                 if (!message.deleted && row.person?.own == true && message.forwardedFrom == null && message.attachments.none { it.sticker != null }) add(CopyMenuAction(resources.getString(R.string.messaging_edit), Ionicon.CreateOutline, ChannelTags.MENU_EDIT) { onEdit(message) })
                 if (!message.deleted && (row.person?.own == true || admin)) add(CopyMenuAction(resources.getString(R.string.messaging_delete), Ionicon.TrashOutline, ChannelTags.MENU_DELETE) { deleting = message })
                 if (media != null) row.files.filter { !it.item.isVisual }.forEach { ref ->
-                    add(CopyMenuAction("${resources.getString(R.string.messaging_attachment_share)} ${ref.item.name}", Ionicon.ShareOutline, "channel.share.${projected.files[ref]?.digest}") {
+                    add(CopyMenuAction("${resources.getString(R.string.messaging_attachment_share)} ${ref.item.name}", Ionicon.Share, "channel.share.${projected.files[ref]?.digest}") {
                         opener.share(ref.key, ref.item) { cache -> store.stage(ref, cache) }
                     })
                 }
@@ -535,7 +549,7 @@ internal fun ChannelTranscript(
         )
     }
     StickyDay(days, rows, listState, bar - com.slopus.happy.ui.components.GlassSpec.feather, keyboard, modifier)
-    PictureViewerHost(pictures, store)
+    PictureViewerHost(pictures, store) { id -> shown.firstNotNullOfOrNull { row -> (row as? ConversationRow.User)?.takeIf { it.messageId == id } }?.let { rowActions.tileMenu(it) }.orEmpty() }
     MediaPreview(opener)
     val board = receiptBoard
     readsOf?.let { messageId -> if (board != null) com.slopus.happy.ui.conversation.ReadBySheet(board, messageId, nameOf) { readsOf = null } }

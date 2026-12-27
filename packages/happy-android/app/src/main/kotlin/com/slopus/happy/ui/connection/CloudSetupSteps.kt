@@ -56,6 +56,7 @@ import com.slopus.happy.agent.CloudSignInRun
 import com.slopus.happy.agent.Permission
 import com.slopus.happy.connection.ChatLook
 import com.slopus.happy.connection.CloudServer
+import com.slopus.happy.connection.PairingStart
 import com.slopus.happy.onboarding.CloudOnboarding
 import com.slopus.happy.onboarding.OnboardingApi
 import com.slopus.happy.onboarding.OnboardingGate
@@ -68,6 +69,8 @@ import com.slopus.happy.plugins.PluginsSource
 import com.slopus.happy.plugins.PluginsState
 import com.slopus.happy.ui.browser.openCustomTab
 import com.slopus.happy.ui.connect.ConnectKind
+import com.slopus.happy.ui.connect.LocalAddFlow
+import com.slopus.happy.ui.connect.ScanProblem
 import com.slopus.happy.ui.connect.ScanRequest
 import com.slopus.happy.ui.connect.ScanResult
 import com.slopus.happy.ui.connect.ScanRoute
@@ -177,7 +180,7 @@ internal fun CloudOnboarding.setupLive(): Map<String, SetupStepLive> {
  * at once ([eachGateChange]).
  *
  * - Skip: the gate's own skip (`POST /v0/onboarding/gates/{gate}/skip`).
- * - Your computer: the scanner; a computer's colourful H or QR goes through
+ * - Your computer: the scanner; a computer's QR goes through
  *   the app's own approval ([openComputerSignIn]) and comes back to the
  *   chat, where the card waits for the computer until the gate is done.
  * - AI account: ChatGPT's sheet, the walk's own ([AiProviderSheet]); Other,
@@ -551,8 +554,8 @@ internal class CloudSetupSteps(
                         page?.open?.invoke(PluginRoute(session.connectionId, key))
                     } else {
                         val url = plugins.write {
-                            val id = snapshot.installationsOf(key).firstOrNull { it.status != InstallationStatus.Active }?.id
-                                ?: configuring(ConfigAction.PluginInstall, gate = gate) { install(plugin) }
+                            val id = snapshot.installationsOf(key).firstOrNull { it.status != InstallationStatus.Active && snapshot.mayChange(it) }?.id
+                                ?: configuring(ConfigAction.PluginInstall, gate = gate) { install(plugin, snapshot.installsOwn(plugin)) }
                             configuring(ConfigAction.PluginConfigure, gate = gate) { connect(id, method.id) }
                         }
                         page?.browse?.invoke(url)
@@ -696,8 +699,9 @@ internal fun rememberCloudSetupSteps(graph: AppGraph, nav: NavHostController, se
     val context = LocalContext.current
     val dark = HappyTheme.colors.dark
     val scanner = rememberQrScanner()
+    val add = LocalAddFlow.current
     val notCode = context.getString(R.string.computer_step_not_code)
-    DisposableEffect(host, dark) {
+    DisposableEffect(host, dark, add) {
         host.page = CloudSetupSteps.Page(
             scan = {
                 val overlay = Analytics.overlay(Screen.ComputerAdd, host.connection.value?.let(graph::analyticsAccount), OnboardingGateId.Computer)
@@ -706,7 +710,9 @@ internal fun rememberCloudSetupSteps(graph: AppGraph, nav: NavHostController, se
                         is ScanResult.Scanned -> when (val route = ScanRoute.of(result.value, ConnectKind.Add)) {
                             // The app's own approval, for the chat's server; it comes back here when it is done.
                             is ScanRoute.ComputerSignIn -> nav.openComputerSignIn(route.code, host.connection.value, chat = true)
-                            else -> Toast.makeText(context, notCode, Toast.LENGTH_LONG).show()
+                            // The code for downloading this app: Add's alert says what to scan instead.
+                            else -> if (add != null && route == ScanRoute.Problem(ScanProblem.DownloadCode)) add.open(route, PairingStart.Scan)
+                            else Toast.makeText(context, notCode, Toast.LENGTH_LONG).show()
                         }
                         else -> Unit
                     }

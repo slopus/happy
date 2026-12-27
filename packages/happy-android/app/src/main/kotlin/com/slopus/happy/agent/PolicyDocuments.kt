@@ -40,8 +40,7 @@ enum class PolicyDocument(val id: String, private val key: String, val limit: In
         /**
          * Whether a server serves the documents from its settings: one whose
          * permission catalog has `policy.edit`, granted to the person or not,
-         * as desktop and iOS tell. One that doesn't (deployed before) keeps
-         * them in its Policy vault.
+         * as desktop and iOS tell.
          */
         fun served(permissions: ServerPermissions): Boolean = permissions.knows(Permission.POLICY_EDIT)
     }

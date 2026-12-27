@@ -21,7 +21,7 @@ extension ChatPlanner {
             line.append(ChatTextStyles.agentOwner.string(" " + Strings.Messaging.happyFor(ownerName), color: Palette.textSecondary, lineBreakMode: .byTruncatingTail, in: environment))
             return MeasuredText(line, maxLines: 1)
         }()
-        return channelMarkdown(item, own: false, name: name, face: ChatPersonFace(userId: "happy:\(owner)", mark: .happy), said: Strings.Messaging.happyMessage(for: ownerName),
+        return channelMarkdown(item, own: false, fill: Palette.agentBubble, name: name, face: ChatPersonFace(userId: "happy:\(owner)", mark: .happy), said: Strings.Messaging.happyMessage(for: ownerName),
                                key: key, syntax: syntax)
     }
 
@@ -38,33 +38,36 @@ extension ChatPlanner {
         let name = own || item.continues || people?.showsAuthors != true ? nil
             : MeasuredText(ChatTextStyles.personName.string(personName, color: Palette.personName(hue: MessagingRules.nameHue(author)), lineBreakMode: .byTruncatingTail, in: key.environment), maxLines: 1)
         let face = ChatPersonFace(userId: author, mark: people?.marks[author] ?? .placeholder(seed: author))
-        return channelMarkdown(item, own: own, name: name, face: face, person: own ? nil : author, said: own ? "" : personName, key: key, syntax: syntax)
+        return channelMarkdown(item, own: own, fill: Palette.otherBubble, name: name, face: face, person: own ? nil : author, said: own ? "" : personName, key: key, syntax: syntax)
     }
 
-    /// `person`: whose profile the name and face open; nil for none.
-    private static func channelMarkdown(_ item: ChatItem, own: Bool, name: MeasuredText?, face: ChatPersonFace, person: String? = nil, said: String, key: Key,
+    /// `person`: whose profile the name and face open; nil for none. `fill`:
+    /// the bubble's ground, an agent's own or that of who forwarded it.
+    private static func channelMarkdown(_ item: ChatItem, own: Bool, fill: ColorToken, name: MeasuredText?, face: ChatPersonFace, person: String? = nil, said: String, key: Key,
                                         syntax: CodeSyntaxService) -> ChatRowPlan {
         typealias M = MessageLayout.Metrics
         let environment = key.environment
         let faces = key.people?.showsAuthors == true
         let inner = AgentReplyLayout.inner(width: key.width, maxContentWidth: key.maxContentWidth, faces: faces, own: own)
-        let lead = ChannelLead(item, people: key.people, filled: false, in: environment)
+        let lead = ChannelLead(item, people: key.people, references: key.references, filled: false, in: environment)
         let ink = own ? Palette.deliveryInk : Palette.textSecondary
-        let time = item.edited ? MessageTime.edited(item.time, ink: ink, in: environment) : MessageTime.text(item.time, ink: ink, in: environment)
+        let time = MessageTime.of(item, ink: ink, in: environment)
         // The reader's own has its mark after the time.
         let status = own ? MessageTime.status(time, in: environment) : nil
         let margins = MessageLayout.runMargins(continues: item.continues, endsRun: item.endsRun)
         let nameSize = name?.layout(width: inner).size
+        // Its ground is the quiet one, the reader's own forward's too.
+        let reactions = BubbleReactions(item, filled: false, in: environment)
         var placed: AgentReplyLayout?
         let body = Self.body(item, key: key, syntax: syntax, proposals: [:], inner: inner, displayOnly: true) { parts in
-            let layout = AgentReplyLayout(width: key.width, maxContentWidth: key.maxContentWidth, faces: faces, own: own, name: nameSize, lead: lead?.lead, parts: parts,
+            let layout = AgentReplyLayout(width: key.width, maxContentWidth: key.maxContentWidth, faces: faces, own: own, name: nameSize, lead: lead?.lead, parts: parts, reactions: reactions?.labels ?? [],
                                           time: status?.size ?? time?.size ?? .zero, showsFace: item.endsRun, top: margins.top, bottom: margins.bottom)
             placed = layout
             return layout.message
         }
         guard let layout = placed else { return body }
         let corners = MessageLayout.Corners.run(own: own, opens: !item.continues, closes: item.endsRun)
-        var items: [ChatDrawItem] = [.box(ChatBox(frame: layout.bubble, fill: Palette.otherBubble, radius: M.messagingRadius, radii: corners, depth: Palette.bubbleDepth))]
+        var items: [ChatDrawItem] = [.box(ChatBox(frame: layout.bubble, fill: fill, radius: M.messagingRadius, radii: corners, depth: Palette.bubbleDepth))]
         var hits: [ChatHit] = []
         if let name, let frame = layout.name {
             items.append(.text(name.layout(for: frame), frame))
@@ -75,6 +78,10 @@ extension ChatPlanner {
             hits += lead.hits(forwarded: layout.forwarded, quote: layout.quote)
         }
         items += body.items
+        if let reactions, let placed = layout.reactions {
+            items += reactions.items(placed)
+            hits.insert(contentsOf: reactions.hits(placed), at: 0)
+        }
         if let status {
             items += ChatDeliveryMark.items(status, box: layout.time, time: time, state: Self.mark(item), tint: ink, message: item.id).items
         } else if let time {
@@ -88,10 +95,10 @@ extension ChatPlanner {
         if own, case .failed = item.delivery { hits.append(ChatHit(frame: layout.bubble, action: .retry(localId: item.id))) }
         // A hold anywhere on it lifts it with the channel's actions.
         hits.append(ChatHit(frame: layout.bubble, action: .copyMenu(item.text), hold: true))
-        let label = ([said] + (lead?.labels ?? []) + [body.accessibilityLabel ?? "", own ? item.receipt.map(Strings.Receipts.label) ?? "" : ""]).filter { !$0.isEmpty }.joined(separator: ", ")
+        let label = ([said, item.withAI ? Strings.WithAI.mark : ""] + (lead?.labels ?? []) + [body.accessibilityLabel ?? "", own ? item.receipt.map(Strings.Receipts.label) ?? "" : ""]).filter { !$0.isEmpty }.joined(separator: ", ")
         let selection = body.selection.flatMap { $0.texts.isEmpty ? nil : ChatSelectable(texts: $0.texts, whole: item.text, frame: layout.bubble, card: false) }
-        return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: label, proposals: body.proposals, mine: true, fromAnotherPerson: !own,
-                           selection: selection)
+        return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: layout.reactions == nil ? label : BubbleReactions.spoken(label, item.reactions), proposals: body.proposals, mine: true, fromAnotherPerson: !own,
+                           selection: selection, holdsReactions: layout.reactions != nil)
     }
 }
 

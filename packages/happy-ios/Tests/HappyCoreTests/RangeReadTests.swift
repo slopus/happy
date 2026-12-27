@@ -27,7 +27,7 @@ final class RangeReadTests: XCTestCase {
     }
 
     func testReadsALargeFileInRanges() async throws {
-        let file = Data((0..<(AgentClient.rangeChunk * 2 + 1000)).map { UInt8($0 % 251) })
+        let file = rangedFileBytes(count: AgentClient.rangeChunk * 2 + 1000)
         var asked: [ClosedRange<Int>?] = []
         let fetch = serve(file)
         let result = try await read { range in asked.append(range); return try await fetch(range) }

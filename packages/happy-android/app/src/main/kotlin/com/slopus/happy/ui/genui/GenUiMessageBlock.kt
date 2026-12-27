@@ -93,7 +93,7 @@ fun GenUiMessageBlock(
                         GenUiMessage.happyLink(action.url) -> inline?.onOpenLink?.invoke(action.url)
                     }
                     is Action.Message -> inline?.onMessage?.invoke(action.text)
-                    is Action.Plugin -> if (plugins) inline?.onOpenPlugin?.invoke(action.id, results?.beginPlugin(key, action.id))
+                    is Action.Plugin -> if (plugins) inline?.onOpenPlugin?.invoke(action, results?.beginPlugin(key, action))
                     is Action.Billing -> inline?.onOpenBilling?.invoke()
                     is Action.Copy -> copyToClipboard(context, action.text)
                     else -> Unit
@@ -105,7 +105,7 @@ fun GenUiMessageBlock(
                 val read = load
                 if (picture == null || callId == null || read == null) null else runCatching { read(mediaRef(callId, picture)) }.getOrNull()
             },
-            key = { file -> pictures[file]?.let { "$callId/${it.index}" } },
+            key = { file -> if (callId == null || load == null) null else pictures[file]?.let { "$callId/${it.index}" } },
             mark = { key -> results?.mark(key) },
             usesLocalSave = { action -> action is Action.ClusterSecret && results?.on != true },
             repeatChoice = { action -> results?.on == true && (action is Action.Plugin || action is Action.ClusterSecret) },

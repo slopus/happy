@@ -25,6 +25,7 @@
         <activity
             android:name=".ui.stickers.StickerFixturesActivity"
             android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
             android:windowSoftInputMode="adjustResize" />
         <!-- The Handbook, Memory and Files pages over a team in memory (ui/knowledge/KnowledgeFixturesActivity). -->
         <activity
@@ -37,6 +38,14 @@
         <!-- A channel with members' @happy agents in it over fixed data (ui/messaging/ChannelAgentsFixturesActivity). -->
         <activity
             android:name=".ui.messaging.ChannelAgentsFixturesActivity"
+            android:exported="true" />
+        <!-- Shared links' preview cards in a channel, and the share sheet, over fixed data (ui/shares/ShareFixturesActivity). -->
+        <activity
+            android:name=".ui.shares.ShareFixturesActivity"
+            android:exported="true" />
+        <!-- Share anything across the apps, one case at a time over one set of fixed data (ui/shares/ShareUiFixturesActivity). -->
+        <activity
+            android:name=".ui.shares.ShareUiFixturesActivity"
             android:exported="true" />
         <!-- A channel naming an artifact, and the 3D model viewer, over fixed data (ui/messaging/ReferencesFixturesActivity). -->
         <activity
@@ -68,6 +77,13 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:taskAffinity="com.slopus.happy.automata.fixtures"
+            android:windowSoftInputMode="adjustResize" />
+        <!-- The whole app over a live plain-HTTP test server on the computer, token in the intent (ui/live/LiveAppActivity). -->
+        <activity
+            android:name=".ui.live.LiveAppActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.slopus.happy.live"
             android:windowSoftInputMode="adjustResize" />
         <!-- The plugin pages over an in-memory Happy Cloud server (ui/plugins/PluginsFixturesActivity). -->
         <activity

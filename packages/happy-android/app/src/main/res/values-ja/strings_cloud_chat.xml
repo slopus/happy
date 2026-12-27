@@ -59,7 +59,6 @@
     <string name="cloud_chat_step_computer_waiting_named">%1$s を待っています</string>
     <string name="cloud_chat_step_computer_linking">コンピュータに接続中</string>
     <string name="cloud_chat_step_computer_linking_named">%1$s に接続中</string>
-    <string name="cloud_chat_step_computer_linked">%1$s をリンクしました</string>
     <string name="cloud_chat_found_on">%2$s の %1$s</string>
     <string name="cloud_chat_found_on_yours">このコンピュータの %1$s</string>
     <string name="cloud_chat_found_key">%1$s API キー</string>
@@ -88,9 +87,13 @@
     <string name="cloud_chat_step_notifications_primary">モバイル通知をオンにする</string>
     <string name="cloud_chat_step_notifications_skipped">後で設定からオンにできます。</string>
     <string name="cloud_chat_handoff_card_title">コンピューターで Happy を使う</string>
-    <string name="cloud_chat_handoff_card_body">エージェントがコンピューター上のファイルやアプリで直接作業できます。</string>
+    <string name="cloud_chat_handoff_card_body">プロジェクトはコンピューターにあります。接続すると、エージェントがプロジェクトを開き、コードを実行して、本格的に作業できます。</string>
     <string name="cloud_chat_handoff_continue">デスクトップで続ける</string>
     <string name="cloud_chat_handoff_title">コンピューターで続ける</string>
     <string name="cloud_chat_handoff_waiting_title">コンピューターで続行中</string>
     <string name="cloud_chat_handoff_waiting_body">コンピューターで設定を完了してください。完了すると、この画面は自動的に進みます。</string>
+    <string name="cloud_chat_handoff_mobile">ここで続ける</string>
+    <string name="cloud_chat_handoff_mobile_result">ここで続行中</string>
+    <string name="cloud_chat_handoff_done">コンピューターで続行しました</string>
+    <string name="cloud_chat_handoff_done_named">%1$s で続行しました</string>
 </resources>

@@ -253,7 +253,11 @@ class HappyUrlsTest {
         assertEquals("happy://agents/a1/messages/m7", HappyUrls.format(agent))
         assertEquals("happy://channels/c1/messages/m8", HappyUrls.format(channel))
         assertEquals(HappyUrl(channel, instance), HappyUrls.parse("happy://$instance/channels/c1/messages/m8"))
-        for (url in listOf("happy://channels/c1", "happy://channels/c1/messages/", "happy://agents/a1/messages/m7/x", "happy://channels/c1/messages/m8?x=1")) {
+        // A channel itself is a reference, distinct from its messages.
+        val whole = HappyLink.Reference(HappyReferenceKind.Channel, "c1")
+        assertEquals(HappyUrl(whole), HappyUrls.parse("happy://channels/c1"))
+        assertEquals("happy://channels/c1", HappyUrls.format(whole))
+        for (url in listOf("happy://channels/c1?version=2", "happy://channels/c1/messages/", "happy://agents/a1/messages/m7/x", "happy://channels/c1/messages/m8?x=1")) {
             assertNull(url, HappyUrls.parse(url))
             assertTrue(url, HappyUrls.owns(url))
         }

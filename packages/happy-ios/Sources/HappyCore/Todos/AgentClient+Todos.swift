@@ -2,10 +2,12 @@ import Foundation
 import HappyWire
 
 // A `todo` artifact's routes (happy-agent API.md, "Todo routes"), under
-// `/v0/artifacts/:artifactId/todos`.
+// `/v0/artifacts/:artifactId/todos`; a server's todo list, named by its
+// `ServerDocument.Ref` in the artifact's place, has the same ones under
+// `/v0/todo-lists/:todoListId/todos`.
 extension AgentClient: TodoRoutes {
     private static func todoPath(_ artifactId: String, _ todoId: String? = nil, _ route: String? = nil) -> String {
-        "/v0/artifacts/\(escape(artifactId))/todos" + (todoId.map { "/" + escape($0) } ?? "") + (route.map { "/" + $0 } ?? "")
+        (ServerDocument.Ref(artifactId)?.path ?? "/v0/artifacts/\(escape(artifactId))") + "/todos" + (todoId.map { "/" + escape($0) } ?? "") + (route.map { "/" + $0 } ?? "")
     }
 
     private func decodeTodo(_ response: HTTP1Response) throws -> TodoItem {

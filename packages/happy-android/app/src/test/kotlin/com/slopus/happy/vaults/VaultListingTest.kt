@@ -23,8 +23,8 @@ internal fun vaultItem(
     size: Long? = null,
     updatedAt: Long = 0,
     mediaType: String? = null,
-    surfaceId: String = "s1",
-) = VaultItem(id = id, surfaceId = surfaceId, parentId = parentId, name = name, kind = kind, size = size, updatedAt = updatedAt, mediaType = mediaType, version = version)
+    vaultId: String = "s1",
+) = VaultItem(id = id, vaultId = vaultId, parentId = parentId, name = name, kind = kind, size = size, updatedAt = updatedAt, mediaType = mediaType, version = version)
 
 private fun changes(vararg pairs: Pair<String, Any?>) = JsonObject(
     pairs.associate { (key, value) ->

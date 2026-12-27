@@ -23,14 +23,14 @@ public actor BrowserProxy {
 
         /// Only the page's private origin reaches the authenticated file/API
         /// bridge. Other destinations use its separately resolved network.
-        fileprivate func files(for authority: BrowserPolicy.Authority) -> BrowserFiles? {
+        fileprivate func files(for authority: BrowserPolicy.Authority, vaults: BrowserFiles.VaultBase) -> BrowserFiles? {
             switch self {
             case .artifact(let id, let version, let allowed, _) where allowed == authority:
                 .artifact(id: id, version: version)
             case .space(let id, let version, let preview, let allowed, _) where allowed == authority:
                 .space(id: id, version: version, preview: preview)
             case .vaultArtifact(let surfaceId, let entryId, let version, let allowed) where allowed == authority:
-                .vault(surfaceId: surfaceId, entryId: entryId, version: version)
+                .vault(vaults, surfaceId: surfaceId, entryId: entryId, version: version)
             default: nil
             }
         }
@@ -121,7 +121,7 @@ public actor BrowserProxy {
                   let url = URL(string: "http://\(parts[1])"), url.path.isEmpty, url.query == nil,
                   let authority = BrowserPolicy.Authority(url: url) else { throw BrowserError.forbidden }
             target = authority
-            if let files = scope.files(for: authority) {
+            if let files = scope.files(for: authority, vaults: client.cluster ? .cluster : .daemon) {
                 try await local.write(Data("HTTP/1.1 200 Connection Established\r\n\r\n".utf8))
                 // CONNECT cannot already contain an HTTP request from WebKit.
                 guard rest.isEmpty else { throw BrowserError.malformed }

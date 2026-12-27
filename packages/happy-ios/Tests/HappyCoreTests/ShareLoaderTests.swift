@@ -1,3 +1,4 @@
+#if canImport(UIKit)
 import Foundation
 import HappyTestSupport
 import HappyWire
@@ -228,3 +229,4 @@ final class ShareSnapshotPictureTests: XCTestCase {
         XCTAssertNil(ShareGroup(extension: "com.ex3ndr.happy"))
     }
 }
+#endif

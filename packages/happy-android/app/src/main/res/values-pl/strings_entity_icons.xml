@@ -1,7 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="entity_icon_change">Zmień ikonę…</string>
+    <string name="entity_icon_edit">Edytuj</string>
     <string name="entity_icon_remove">Usuń ikonę</string>
     <string name="entity_icon_failed">Nie udało się zmienić ikony „%1$s”.</string>
     <string name="entity_icon_failed_unnamed">Nie udało się zmienić ikony.</string>
+    <string name="entity_icon_name">Nazwa</string>
+    <string name="entity_icon_upload">Prześlij obraz</string>
+    <string name="entity_icon_color">Kolor</string>
+    <string name="entity_icon_tab_icons">Ikony</string>
+    <string name="entity_icon_tab_minimal">Minimalne</string>
+    <string name="entity_icon_tab_emoji">Emoji</string>
+    <string name="entity_icon_emoji_search">Szukaj emoji</string>
+    <string name="entity_icon_emoji_none">Nie znaleziono emoji</string>
+    <string name="entity_icon_emoji_smileys">Buźki i emocje</string>
+    <string name="entity_icon_emoji_people">Ludzie i ciało</string>
+    <string name="entity_icon_emoji_animals">Zwierzęta i przyroda</string>
+    <string name="entity_icon_emoji_food">Jedzenie i picie</string>
+    <string name="entity_icon_emoji_travel">Podróże i miejsca</string>
+    <string name="entity_icon_emoji_activities">Aktywności</string>
+    <string name="entity_icon_emoji_objects">Przedmioty</string>
+    <string name="entity_icon_emoji_symbols">Symbole</string>
+    <string name="entity_icon_emoji_flags">Flagi</string>
+    <string name="entity_icon_catalog_failed">Nie udało się wczytać ikon.</string>
+    <string name="entity_icon_crop_title">Przesuń i powiększ</string>
+    <string name="entity_icon_crop_use">Użyj</string>
 </resources>

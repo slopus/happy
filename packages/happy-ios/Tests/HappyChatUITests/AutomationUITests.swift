@@ -255,7 +255,7 @@ final class AutomationUITests: XCTestCase {
         app.launchArguments = ["-screen", "cluster", "-messaging", "-shell", "-online", "-replies", "-sidebar", "-botkinds", "-agentforwards", "-automata", "-looks",
                                "-open", "channel:release", "-act", "rel40", "Forward"]
         app.launch()
-        XCTAssertTrue(element(app, "chat-picker").waitForExistence(timeout: 25))
+        XCTAssertTrue(element(app, "share-modal").waitForExistence(timeout: 25))
         app.searchFields.firstMatch.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
         sleep(1)

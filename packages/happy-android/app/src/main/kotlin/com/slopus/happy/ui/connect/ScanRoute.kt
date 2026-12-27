@@ -83,6 +83,7 @@ sealed interface ScanRoute {
                     pasted -> Problem(ScanProblem.ServerScanOnly)
                     else -> ServerInvite.parse(code.text)?.let(::SignIn) ?: Problem(ScanProblem.ServerInvalid)
                 }
+                is HappyCode.Download -> Problem(ScanProblem.DownloadCode)
                 // Pasted, nothing was scanned: the link is what's wrong.
                 is HappyCode.NotHappy, is HappyCode.UnknownHappy -> Problem(if (pasted) ScanProblem.InvalidUrl else ScanProblem.NotHappy)
             }
@@ -94,6 +95,9 @@ sealed interface ScanRoute {
 enum class ScanProblem {
     /** No Happy code at all. */
     NotHappy,
+
+    /** Where to download this app, which is already here. */
+    DownloadCode,
 
     /** A pasted link of no kind this app knows. */
     InvalidUrl,

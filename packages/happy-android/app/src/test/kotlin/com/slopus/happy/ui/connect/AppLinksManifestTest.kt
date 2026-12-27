@@ -152,7 +152,7 @@ class AppLinksManifestTest {
         assertEquals(setOf(Intent.CATEGORY_BROWSABLE, Intent.CATEGORY_DEFAULT), filter.categories)
         assertEquals(listOf("https"), filter.data.mapNotNull { it["scheme"] })
         assertEquals(
-            listOf("/artifacts/", "/agents/", "/workspaces/", "/projects/", "/surfaces/", "/users/", "/spaces/"),
+            listOf("/artifacts/", "/agents/", "/workspaces/", "/projects/", "/surfaces/", "/users/", "/spaces/", "/channels/"),
             filter.data.mapNotNull { it["pathPrefix"] },
         )
         assertEquals(listOf("/join"), filter.data.mapNotNull { it["path"] })
@@ -164,6 +164,11 @@ class AppLinksManifestTest {
             "https://acme.happybases.com/artifacts/r1?version=2",
             "https://acme.happybases.com/agents/a1/files/src/main.ts#L42-L50",
             "https://acme.happybases.com/workspaces/w1/services/s1",
+            "https://acme.happybases.com/spaces/t7bgxjt05aexj73frl6ul37e",
+            "https://acme.happybases.com/agents/a1/messages/m1",
+            "https://acme.happybases.com/channels/c1/messages/m1",
+            "https://acme.happybases.com/surfaces/v1/files/Docs/My%20Notes.md",
+            "https://acme.happybases.com/users/u1",
         )) {
             assertEquals(link, listOf("com.slopus.happy.MainActivity"), handlers(link))
             assertTrue(link, DeepLinks.offer(Intent(Intent.ACTION_VIEW, Uri.parse(link))))

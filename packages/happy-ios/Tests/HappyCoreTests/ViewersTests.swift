@@ -12,6 +12,8 @@ private actor FakeViewersServer {
     enum Outcome { case answer, lose, drop, refuse }
 
     private(set) var calls: [(stream: String, targets: [ViewerTarget])] = []
+    /// What each call said of the person being in the app.
+    private(set) var activities: [ViewerActivity?] = []
     /// What each stream looks at, as the server applied it.
     private(set) var holds: [String: [ViewerTarget]] = [:]
     var people: [ViewerTarget: [Viewer]] = [:]
@@ -32,8 +34,9 @@ private actor FakeViewersServer {
     var held: Int { waiting.count }
     func held(on stream: String) -> Int { waiting.filter { $0.stream == stream }.count }
 
-    func put(_ stream: String, _ targets: [ViewerTarget]) async throws -> [(target: ViewerTarget, viewers: [Viewer])] {
+    func put(_ stream: String, _ targets: [ViewerTarget], _ activity: ViewerActivity? = nil) async throws -> [(target: ViewerTarget, viewers: [Viewer])] {
         calls.append((stream, targets))
+        activities.append(activity)
         var ending = outcome
         if holding { ending = await withCheckedContinuation { waiting.append((stream, $0)) } }
         switch ending {
@@ -126,7 +129,7 @@ final class ViewerTierTests: XCTestCase {
 
 final class ViewersStoreTests: XCTestCase {
     private func makeStore(_ server: FakeViewersServer, heartbeat: Duration = .seconds(60)) -> ViewersStore {
-        ViewersStore(heartbeat: heartbeat, settle: .milliseconds(5), retry: .milliseconds(20)) { stream, targets in try await server.put(stream, targets) }
+        ViewersStore(heartbeat: heartbeat, settle: .milliseconds(5), retry: .milliseconds(20)) { stream, targets, activity in try await server.put(stream, targets, activity) }
     }
 
     /// The next state a header draws that `wanted` accepts, skipping any
@@ -181,6 +184,103 @@ final class ViewersStoreTests: XCTestCase {
         try? await Task.sleep(for: .milliseconds(120))
         let after = await server.said.count
         XCTAssertEqual(after, count, "no heartbeat once nothing is looked at")
+    }
+
+    // MARK: In the app or away
+
+    func testInTheAppIsSaidOnAScreenThatLooksAtNothingAndAwayOnceOnLeaving() async {
+        let server = FakeViewersServer()
+        let store = makeStore(server, heartbeat: .milliseconds(40))
+        await store.setDevice(.phone)
+        await store.setTakesActivity(true)
+        await store.opened(hello("s1"))
+        await eventually("a heartbeat with nothing shown") { await server.activities.count >= 3 }
+        let here = await server.activities
+        XCTAssertEqual(Set(here.map { $0?.active }), [true])
+        XCTAssertEqual(Set(here.map { $0?.device }), [.phone])
+        let shown = await server.said
+        XCTAssertTrue(shown.allSatisfy(\.isEmpty))
+        await store.setForeground(false)
+        await eventually("away") { await server.activities.last == ViewerActivity(active: false, device: .phone) }
+        let count = await server.calls.count
+        try? await Task.sleep(for: .milliseconds(120))
+        let after = await server.calls.count
+        XCTAssertEqual(after, count, "nothing more while away")
+        await store.setForeground(true)
+        await eventually("back") { await server.activities.last == ViewerActivity(active: true, device: .phone) }
+        await store.stop()
+    }
+
+    func testLeavingAScreenKeepsThePersonInTheApp() async {
+        let server = FakeViewersServer()
+        let store = makeStore(server)
+        await store.setDevice(.tablet)
+        await store.setTakesActivity(true)
+        await store.opened(hello("s1"))
+        let watching = Task { for await _ in await store.view(chat) {} }
+        await eventually("shown") { await server.said.last == [chat] }
+        watching.cancel()
+        await eventually("left") { await server.said.last == [] }
+        let last = await server.activities.last
+        XCTAssertEqual(last, ViewerActivity(active: true, device: .tablet))
+        await store.stop()
+    }
+
+    func testANewStreamIsToldThePersonIsInTheApp() async {
+        let server = FakeViewersServer()
+        let store = makeStore(server)
+        await store.setDevice(.phone)
+        await store.setTakesActivity(true)
+        await store.opened(hello("s1"))
+        await eventually("s1") { await server.calls.last?.stream == "s1" }
+        await store.closed()
+        await store.opened(hello("s2"))
+        await eventually("s2") { await server.calls.last?.stream == "s2" }
+        let last = await server.activities.last
+        XCTAssertEqual(last, ViewerActivity(active: true, device: .phone))
+        await store.stop()
+    }
+
+    func testAnAwayThatWasLostIsSaidAgain() async {
+        let server = FakeViewersServer()
+        let store = makeStore(server)
+        await store.setDevice(.phone)
+        await store.setTakesActivity(true)
+        await store.opened(hello("s1"))
+        await eventually("here") { await server.activities.count == 1 }
+        await server.end(.drop)
+        await store.setForeground(false)
+        await eventually("lost") { await server.activities.count >= 2 }
+        await server.end(.answer)
+        await eventually("heard") { await server.holds["s1"] == [] }
+        let last = await server.activities.last
+        XCTAssertEqual(last, ViewerActivity(active: false, device: .phone))
+    }
+
+    /// The route refuses fields it doesn't know, so an older server is told
+    /// what it always was, and nothing on a screen that looks at nothing.
+    func testAServerThatDoesNotTakeActivityHearsOnlyTargets() async {
+        let server = FakeViewersServer()
+        let store = makeStore(server, heartbeat: .milliseconds(30))
+        await store.setDevice(.phone)
+        await store.opened(hello("s1"))
+        try? await Task.sleep(for: .milliseconds(100))
+        let idle = await server.calls.count
+        XCTAssertEqual(idle, 0)
+        let watching = Task { for await _ in await store.view(chat) {} }
+        await eventually("shown") { await server.said.last == [chat] }
+        let activities = await server.activities
+        XCTAssertTrue(activities.allSatisfy { $0 == nil })
+        watching.cancel()
+    }
+
+    func testTheBodyNamesTheDeviceOnlyForAServerThatTakesIt() {
+        XCTAssertEqual(AgentClient.viewersBody([chat], activity: nil),
+                       ["targets": [["type": "agent", "id": "agent-1"]]])
+        XCTAssertEqual(AgentClient.viewersBody([], activity: ViewerActivity(active: true, device: .phone)),
+                       ["targets": [], "active": .bool(true), "deviceKind": "phone"])
+        XCTAssertEqual(AgentClient.viewersBody([], activity: ViewerActivity(active: false, device: .tablet)),
+                       ["targets": [], "active": .bool(false), "deviceKind": "tablet"])
     }
 
     func testAPushIsSaidOnceWithBothScreensAndThenTheOneLeft() async {

@@ -38,6 +38,17 @@ final class ChatPlanView: UIView {
     var band: CGRect? {
         didSet { if band != oldValue { placeChunks() } }
     }
+    /// The room between the row and the screen's edges: a sideways strip as
+    /// wide as the row runs on through it (`ScreenStrip`).
+    var sides = LayoutInsets.zero {
+        didSet {
+            guard sides != oldValue else { return }
+            for view in chunkViews.values { view.sides = sides }
+            guard chunks.isEmpty, let plan, plan.crossesScreen else { return }
+            self.plan = nil
+            apply(plan)
+        }
+    }
     private var chunks: [(plan: ChatRowPlan, frame: CGRect)] = []
     private var chunkViews: [Int: ChatPlanView] = [:]
     private var chunksPlaced: (mount: Range<Int>, keep: Range<Int>)?
@@ -58,6 +69,7 @@ final class ChatPlanView: UIView {
     private var icons: [UIImageView] = []
     private var spinners: [UIActivityIndicatorView] = []
     private var timers: [ChatElapsedLabel] = []
+    private var clocks: [ChatToolClockLabel] = []
     private var pulses: [ChatPulseView] = []
     private var shimmers: [ChatShimmerView] = []
     private var sheens: [ChatSheenView] = []
@@ -133,6 +145,7 @@ final class ChatPlanView: UIView {
             view.drawsStaticContent = drawsStaticContent
             view.drawsTextOffMain = drawsTextOffMain
             view.passesTouches = true
+            view.sides = sides
             view.frame = CGRect(origin: .zero, size: chunks[index].plan.size)
             view.onAction = { [weak self] action in self?.onAction?(action) }
             view.apply(chunks[index].plan)
@@ -179,6 +192,7 @@ final class ChatPlanView: UIView {
         var genUIIndex = 0
         var deliveryIndex = 0
         var toolLineIndex = 0
+        var clockIndex = 0
         var faceIndex = 0
         var coverIndex = 0
         var stickerIndex = 0
@@ -225,6 +239,11 @@ final class ChatPlanView: UIView {
                 view.setLayoutFrame(frame)
                 view.environment = text
                 view.since = since
+                order.append(view)
+            case .clock(let clock, let frame):
+                let view = take(&clocks, &clockIndex) { ChatToolClockLabel() }
+                view.setLayoutFrame(frame)
+                view.clock = clock
                 order.append(view)
             case .shimmer(let text, let frame):
                 let view = take(&shimmers, &shimmerIndex) { ChatShimmerView() }
@@ -273,11 +292,12 @@ final class ChatPlanView: UIView {
                 let view = take(&scrollers, &scrollerIndex) { ChatScrollerView() }
                 // A code block's or table's words, like the row's.
                 view.content.drawsTextOffMain = drawsTextOffMain
-                view.setLayoutFrame(frame)
+                let strip = ScreenStrip(frame: frame, rowWidth: plan?.size.width ?? 0, sides: vertical ? .zero : sides)
+                view.setLayoutFrame(strip.frame)
                 view.layer.cornerRadius = radius
                 view.layer.cornerCurve = .continuous
                 view.vertical = vertical
-                view.apply(content, key: key)
+                view.apply(content, key: key, strip: strip)
                 order.append(view)
             case .attachment(let attachment, let frame):
                 let view = take(&attachments, &attachmentIndex) { ChatAttachmentView() }
@@ -357,6 +377,7 @@ final class ChatPlanView: UIView {
             view.stopAnimating()
             view.isHidden = true
         }
+        for view in clocks[clockIndex...] { view.clock = nil }
         for view in timers[timerIndex...] {
             view.since = nil
             view.isHidden = true
@@ -486,7 +507,9 @@ final class ChatPlanView: UIView {
     }
 
     /// The sideways strip under `point`; what it shows is in front.
-    private func scroller(at point: CGPoint) -> ChatScrollerView? {
+    func scrollsSideways(at point: CGPoint) -> Bool { scroller(at: point) != nil }
+
+    func scroller(at point: CGPoint) -> ChatScrollerView? {
         // A chunk lies over the whole row: its points are the row's.
         scrollers.first { !$0.isHidden && $0.frame.contains(point) } ?? chunkViews.values.lazy.compactMap { $0.scroller(at: point) }.first
     }
@@ -518,7 +541,7 @@ extension ChatDrawItem {
     var markFrame: CGRect {
         switch self {
         case .box(let box), .pulse(let box): box.frame
-        case .text(_, let frame), .icon(_, _, let frame, _), .spinner(let frame, _, _), .shimmer(_, let frame), .sheen(_, let frame, _), .elapsed(_, let frame, _),
+        case .text(_, let frame), .icon(_, _, let frame, _), .spinner(let frame, _, _), .shimmer(_, let frame), .sheen(_, let frame, _), .elapsed(_, let frame, _), .clock(_, let frame),
              .diff(_, let frame, _, _, _, _), .diffHeader(_, _, let frame), .scroller(_, let frame, _, _), .attachment(_, let frame),
              .webImage(_, let frame, _), .mermaid(_, let frame), .media(_, let frame), .fileStatus(_, let frame), .embed(_, let frame), .delivery(_, let frame), .toolLine(_, let frame),
              .face(_, let frame), .cover(_, let frame), .sticker(_, let frame): frame
@@ -527,8 +550,8 @@ extension ChatDrawItem {
 }
 
 /// HorizontalScrollView inside a row: a plan of its own, wider than the
-/// strip that shows it, scrolled sideways. Like React Native's horizontal
-/// ScrollView it shows its indicator and always bounces sideways.
+/// strip that shows it, scrolled sideways. It always bounces sideways, and
+/// shows its indicator but for a table, whose cut-off cards say it scrolls.
 /// `vertical` makes it PermissionFooter's ScrollView instead: taller than
 /// its frame, scrolled up and down, with no indicator.
 final class ChatScrollerView: UIScrollView {
@@ -538,7 +561,6 @@ final class ChatScrollerView: UIScrollView {
     var vertical = false {
         didSet {
             guard vertical != oldValue else { return }
-            showsHorizontalScrollIndicator = !vertical
             alwaysBounceHorizontal = !vertical
         }
     }
@@ -570,16 +592,25 @@ final class ChatScrollerView: UIScrollView {
 
     /// Shows `plan`; `key` names the strip, and a new one starts scrolled
     /// to the start.
-    func apply(_ plan: ChatRowPlan, key: String) {
+    func apply(_ plan: ChatRowPlan, key: String, strip: ScreenStrip) {
+        // How far it was scrolled, whatever sides it ran through.
+        var scrolled = contentOffset.x + contentInset.left
         if key != self.key {
             self.key = key
+            scrolled = 0
             contentOffset = .zero
         }
+        let insets = UIEdgeInsets(strip.insets)
+        if contentInset != insets {
+            contentInset = insets
+            horizontalScrollIndicatorInsets = insets
+        }
+        showsHorizontalScrollIndicator = !vertical && plan.id != ChatRowPlan.tableId
         contentSize = plan.size
         content.frame = CGRect(origin: .zero, size: plan.size)
         content.apply(plan)
-        let maxX = max(0, plan.size.width - bounds.width)
-        if contentOffset.x > maxX { contentOffset.x = maxX }
+        let x = min(scrolled - insets.left, strip.offsets(contentWidth: plan.size.width).upperBound)
+        if contentOffset.x != x { contentOffset.x = x }
         let maxY = max(0, plan.size.height - bounds.height)
         if contentOffset.y > maxY { contentOffset.y = maxY }
     }

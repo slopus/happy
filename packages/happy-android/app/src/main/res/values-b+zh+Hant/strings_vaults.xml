@@ -145,5 +145,4 @@
     <string name="vaults_files_untitled">未命名保險庫</string>
     <string name="vaults_files_read_only">僅檢視</string>
     <string name="vaults_files_no_access">無存取權</string>
-    <string name="vaults_files_policy">政策保險庫</string>
 </resources>

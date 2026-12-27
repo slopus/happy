@@ -208,6 +208,10 @@ public struct ComposerSuggestion: Equatable, Sendable {
         /// Everyone in the channel: picked, the draft says `@channel`,
         /// which mentions every member but the writer.
         case channel
+        /// A Surface, a bot's or task's conversation, or (after `#`) a
+        /// channel to name (`Mentions`): picked, the draft holds its Happy
+        /// link, a reference that mentions no one.
+        case place(MentionPlace)
     }
 
     public var key: String

@@ -312,11 +312,17 @@ final class NewSessionViewController: UIViewController {
         max(0, view.bounds.height - keyboardTracker.frame.minY)
     }
 
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        view.setNeedsLayout()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let size = view.bounds.size
         guard size.width > 0 else { return }
-        let composerWidth = max(0, size.width - 2 * NewSessionScreenLayout.Metrics.composerPaddingHorizontal)
+        let sides = LayoutInsets(view.safeAreaInsets)
+        let composerWidth = max(0, ChatColumn(rowWidth: size.width, sides: sides).width - 2 * NewSessionScreenLayout.Metrics.composerPaddingHorizontal)
         let composerHeight = composerView.layout(width: composerWidth).size.height
         let measure = labelSizes.measurable
         var rows: [NewSessionScreenLayout.Row] = [.config(label: measure(machineRow.label))]
@@ -330,7 +336,8 @@ final class NewSessionViewController: UIViewController {
             keyboardOverlap: keyboardOverlap,
             maxWidth: max(size.width, size.height),
             composerHeight: composerHeight,
-            rows: rows
+            rows: rows,
+            sides: sides
         ))
 
         composerView.setLayoutFrame(layout.composer)
@@ -351,7 +358,8 @@ final class NewSessionViewController: UIViewController {
     private func layoutPicker(composerHeight: CGFloat) {
         guard let pickerView, let activePicker else { return }
         let size = view.bounds.size
-        let contentWidth = max(0, size.width - 2 * NewSessionPickerLayout.Metrics.inset - 2 * NewSessionPickerLayout.Metrics.paddingHorizontal)
+        let sides = LayoutInsets(view.safeAreaInsets)
+        let contentWidth = max(0, ChatColumn(rowWidth: size.width, sides: sides).width - 2 * NewSessionPickerLayout.Metrics.inset - 2 * NewSessionPickerLayout.Metrics.paddingHorizontal)
         let content = pickerView.content.layout(width: contentWidth)
         let layout = NewSessionPickerLayout(.init(
             size: size,
@@ -360,7 +368,8 @@ final class NewSessionViewController: UIViewController {
             composerHeight: composerHeight,
             configHeight: lastConfigHeight,
             anchor: activePicker.anchor,
-            contentHeight: content.height
+            contentHeight: content.height,
+            sides: sides
         ))
         var frame = layout.frame
         // The path popover rides on the keyboard while its field is typed

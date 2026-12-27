@@ -41,6 +41,10 @@ internal class ShareTeam : Transport {
     /** Each agent's draft, as it was last saved. */
     val drafts = ConcurrentHashMap<String, String>()
     @Volatile var refusesDrafts = false
+    /** Each agent's one run of history, as JSON. */
+    val history = ConcurrentHashMap<String, String>()
+    /** What an agent's message reads once forwarded, by its ID; one not here was deleted. */
+    val forwardable = ConcurrentHashMap<String, String>()
     private val parts = ConcurrentHashMap<String, ByteArray>()
     private val now = System.currentTimeMillis()
 
@@ -79,7 +83,7 @@ internal class ShareTeam : Transport {
             route == "/v0/messaging/channels" -> ok(MessagingSource.toJson(MessagingList(available = true, channels = list(), loaded = true)).toString())
             route.startsWith("/v0/messaging/channels/") -> channel(method, path, route.removePrefix("/v0/messaging/channels/"), body, headers)
             route.endsWith("/bootstrap") -> agentId(route).let { ok("""{"agent":${agent(it)},"mode":$MODE,"draft":${drafts[it] ?: NO_DRAFT},"pending":[]}""") }
-            route.startsWith("/v0/agents/") && route.endsWith("/messages") -> ok("""{"runs":[],"hasMore":false}""")
+            route.startsWith("/v0/agents/") && route.endsWith("/messages") -> ok("""{"runs":[${history[agentId(route)].orEmpty()}],"hasMore":false}""")
             route.startsWith("/v0/agents/") && "/attachments/" in route && method == "PUT" -> {
                 val name = URLDecoder.decode(path.substringAfter("name=").substringBefore('&'), "UTF-8")
                 uploads += name to body!!
@@ -110,10 +114,13 @@ internal class ShareTeam : Transport {
             under == "messages" && method == "POST" -> {
                 val sent = Json.parseToJsonElement(body!!.decodeToString()) as JsonObject
                 posted += id to sent
+                val fromAgent = (sent["forward"] as? JsonObject)?.takeIf { "agentId" in it }?.get("messageId").text
+                if (fromAgent != null && !forwardable.containsKey(fromAgent)) return TransportResponse(404, JSON, """{"error":"Not found.","code":"not_found"}""".toByteArray())
                 val before = messages[id].orEmpty()
                 val forward = (sent["forward"] as? JsonObject)?.let { f -> messages.values.flatten().firstOrNull { it.id == f["messageId"].text } }
                 val seq = (before.lastOrNull()?.seq ?: 0) + 1
-                val made = ChannelMessage(id = sent["id"].text ?: "s$seq", channelId = id, seq = seq, authorUserId = "sam", text = forward?.text ?: sent["text"].text.orEmpty(), createdAt = System.currentTimeMillis())
+                val made = ChannelMessage(id = sent["id"].text ?: "s$seq", channelId = id, seq = seq, authorUserId = "sam", text = fromAgent?.let(forwardable::get) ?: forward?.text ?: sent["text"].text.orEmpty(), createdAt = System.currentTimeMillis(),
+                    forwardedFrom = fromAgent?.let { com.slopus.happy.messaging.ForwardedFrom("sam", com.slopus.happy.messaging.MessageAgent(null, "sam"), now) })
                 messages[id] = before + made
                 val written = JsonObject(made.toJson() + listOfNotNull(sent["attachments"]?.let { list -> "attachments" to JsonArray((list as JsonArray).mapNotNull { files[(it as? JsonObject)?.get("digest").text ?: it.text] }) }))
                 ok(JsonObject(mapOf("message" to written, "referencedMessages" to JsonArray(emptyList()))).toString())
@@ -166,7 +173,7 @@ internal class ShareTeam : Transport {
         private const val NO_DRAFT = """{"value":null,"updatedAt":null}"""
         private const val HELLO = "event: hello\ndata: {\"cursor\":\"c0\",\"gap\":false,\"resumed\":true,\"daemonId\":\"d1\"}\n\n"
         private const val HEALTH = """{"ready":true,"version":{"protocol":30,"daemon":"1.0"},"instanceId":"k3v9q2x7m4p8r1t6w5y0z2ab",
-            "capabilities":{"channelReplies":true,"channelForwards":true,"agentForwards":true,"messageWindow":true}}"""
+            "capabilities":{"channelReplies":true,"channelForwards":true,"agentForwards":true,"agentMessageForwards":true,"agentReplies":true,"messageWindow":true}}"""
         private const val MODE = """{"providerId":"codex","modelId":"openai/gpt-6.2-sol","effort":"medium","serviceTier":null,"permissionMode":"auto"}"""
         private const val CONFIG = """{"config":{"node":{"name":"Acme","avatar":null},
             "defaults":{"providerId":"codex","modelId":"openai/gpt-6.2-sol","permissionMode":"auto"},

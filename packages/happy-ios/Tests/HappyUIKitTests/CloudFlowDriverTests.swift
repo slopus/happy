@@ -58,6 +58,27 @@ private actor FlowDaemon: AgentTransport {
     func close() async {}
 }
 
+/// A chat at its Complete, refused until it recovers.
+private actor FailingChat: OnboardingChatAPI {
+    private var fails = true
+    private(set) var completes = 0
+    private let server = CloudServer(id: "tmp", name: "tmp", url: HappyCloud.server(named: "tmp") + "/", role: .owner)
+    func recover() { fails = false }
+
+    func onboardingChat(_ server: String, after cursor: String?, wait: Int) async throws -> OnboardingChatRead {
+        if wait > 0 { try await Task.sleep(for: .seconds(30)) }
+        return .init(status: .completable, items: [.init(id: "a", role: .agent, text: "Done.")], input: .none, awaiting: nil, server: self.server, cursor: "1")
+    }
+    func completeOnboardingChat(_ server: String) async throws -> CloudServer {
+        completes += 1
+        if fails { throw CloudAccountError.invalidResponse }
+        return self.server
+    }
+    func sendOnboardingChat(_ server: String, replyTo: String, reply: OnboardingChatReply) async throws -> OnboardingChatRead { throw CloudAccountError.invalidResponse }
+    func createOnboardingChat(idempotencyKey: String) async throws -> CloudServer { throw CloudAccountError.invalidResponse }
+    func onboardingChatMedia(_ server: String, digest: String) async throws -> Data { throw CloudAccountError.invalidResponse }
+}
+
 /// The connect flow on the phone (`CloudFlowDriver`), end to end against a
 /// fake network: the real screens in a real navigation stack, driven by
 /// the taps a person makes. One test per path the flow promises; the
@@ -306,6 +327,50 @@ final class CloudFlowDriverTests: XCTestCase {
         XCTAssertTrue(top === list, "the late answer moved the screen: \(stack)")
         XCTAssertTrue(connections.accounts.isEmpty, "the late answer kept the server")
         XCTAssertTrue(isList(driver.screen), "\(driver.screen)")
+    }
+
+    /// The account's only server, its chat's Complete failing: Try again is
+    /// offered and Back is there, which leaves the flow signed in. Opened
+    /// again it is the same chat, and its Complete connects.
+    func testBackFromAChatWhoseCompleteFailedKeepsTheAccount() async throws {
+        let chats = FailingChat()
+        driver.chats = chats
+        driver.chatPending = .memory()
+        defer { (driver.chats, driver.chatPending) = (nil, .standard) }
+        await cloud.answer("GET /v1/servers", 200, #"{"servers":[{"id":"tmp","name":"tmp","url":"\#(origin("tmp"))/","role":"owner","onboarding_chat_open":true}],"onboarding_chat":true,"account":{"id":"a1","email":"alex@example.com"}}"#)
+        open()
+        var chat = try await on(CloudOnboardingChatViewController.self)
+        XCTAssertEqual(stack, ["Start", "OnboardingChat"])
+        await settle("Complete offered") { chat.state.completable }
+        XCTAssertTrue(chat.navigationItem.hidesBackButton)
+        try button("cloud-chat-complete", in: chat).onTap?()
+        await settle("the failure said") { chat.state.problem != nil }
+        XCTAssertFalse(chat.navigationItem.hidesBackButton)
+        let retry = try button("cloud-chat-retry", in: chat)
+        XCTAssertFalse(retry.isHidden)
+        retry.onTap?()
+        await settle("completed again") { await chats.completes == 2 && chat.state.problem != nil }
+        await back()
+        XCTAssertEqual(stack, ["Start"])
+        XCTAssertTrue(CloudScreens.account === account, "Back signed out")
+        XCTAssertEqual(driver.screen, .closed)
+
+        open()
+        chat = try await on(CloudOnboardingChatViewController.self)
+        await settle("the same chat") { chat.state.completable }
+        XCTAssertEqual(chat.server?.id, "tmp")
+        XCTAssertTrue(chat.navigationItem.hidesBackButton)
+        await chats.recover()
+        try button("cloud-chat-complete", in: chat).onTap?()
+        await settle("the server asked for") { await cloud.count("POST /v1/servers/tmp/token") == 1 }
+    }
+
+    private func button(_ identifier: String, in controller: UIViewController) throws -> RoundButton {
+        func find(_ view: UIView) -> RoundButton? {
+            if let button = view as? RoundButton, button.accessibilityIdentifier == identifier { return button }
+            return view.subviews.lazy.compactMap(find).first
+        }
+        return try XCTUnwrap(find(controller.view), identifier)
     }
 
     /// The switcher's Waitlist row: the kept server's reservation, asked

@@ -72,6 +72,27 @@ sealed interface AgentFeedRow {
         val halves: List<AgentFeedRow> get() = listOf(leading, trailing)
     }
 
+    /**
+     * A tab folder in the new sidebar (`folder:<id>`): one row of its own,
+     * its name beside its own [icon], else [mark] (its first item's row, where that has a picture
+     * of its own), else the folder glyph, [expanded] showing its items under
+     * it, a level in. [count] is how many of its items the person sees. Home
+     * lists none on its own. Shared with the person and not yet opened, it is [new], with who shared it
+     * ([sharedBy], null for the person themselves).
+     */
+    data class TabFolder(
+        val id: String,
+        val name: String,
+        val mark: AgentFeedRow? = null,
+        val expanded: Boolean = false,
+        val count: Int = 0,
+        val new: Boolean = false,
+        val sharedBy: String? = null,
+        val icon: EntityIcon? = null,
+    ) : AgentFeedRow {
+        override val key get() = "tabfolder-$id"
+    }
+
     /** The person's inbox (§12), first among home's places: how many of its entries are unread. */
     data class Inbox(val unread: Int) : AgentFeedRow {
         override val key get() = "inbox"
@@ -82,12 +103,56 @@ sealed interface AgentFeedRow {
         override val key get() = "feed"
     }
     /**
-     * A Surface: a system monitor, a vault or a chat ([type]), as search
+     * A vault, standing in the new sidebar as any other tab (`vault:<id>`) or
+     * found by search; it opens on its own page. A [locked] one is listed for
+     * the team, but the person's role can't open it. [picture]: its own.
+     */
+    data class Vault(val id: String, val name: String, val locked: Boolean = false, val picture: String? = null, val thumbhash: String? = null) : AgentFeedRow {
+        override val key get() = "vault-$id"
+    }
+
+    /**
+     * A local daemon's Surface: a system monitor, a vault or a chat ([type]), as search
      * finds it; home lists none. It opens on its own page. A [locked] vault
      * is listed for the team, but the person's role can't open it.
      */
     data class Surface(val id: String, val name: String, val type: String, val locked: Boolean = false) : AgentFeedRow {
         override val key get() = "surface-$id"
+    }
+
+    /**
+     * An artifact standing in the new sidebar (`artifact:<id>`): its picture,
+     * else its kind's glyph, and its title, as Artifacts lists it; it opens on
+     * its latest version.
+     */
+    data class Artifact(val summary: com.slopus.happy.artifacts.ArtifactSummary) : AgentFeedRow {
+        override val key get() = "artifact-${summary.id}"
+    }
+
+    /** The Spaces catalog standing in the new sidebar (`nav:spaces`): Artifacts opened on Spaces. */
+    data object SpacesCatalog : AgentFeedRow {
+        override val key get() = "spaces-catalog"
+    }
+
+    /**
+     * A subtask's or helper's conversation standing in the new sidebar on its
+     * own (`agent:<id>`): its [title], and home's [conversation] row's mark
+     * where home lists it. Its own key, so it never clashes with that row.
+     */
+    data class AgentEntry(val agentId: String, val title: String, val conversation: Conversation? = null) : AgentFeedRow {
+        override val key get() = "agent-entry-$agentId"
+    }
+
+    /**
+     * A Happy Cloud server's project (prototype, `/v0/projects`), in two
+     * places (Steve): a [tab] where the new sidebar places its
+     * `project:<id>` item ([com.slopus.happy.ui.connection.HomeLayoutBlocks.of]),
+     * and a row of the Projects section, in the person's own order. Its avatar
+     * ([icon], else the placeholder its ID picks) and [name]; it opens its own
+     * page. Not Happy Agent's project, which is a [Folder].
+     */
+    data class ServerProject(val id: String, val name: String, val icon: EntityIcon? = null, val tab: Boolean = false) : AgentFeedRow {
+        override val key get() = if (tab) "server-project-tab-$id" else "server-project-$id"
     }
 
     /**
@@ -120,6 +185,8 @@ sealed interface AgentFeedRow {
         val notifyInherited: Boolean = false,
         val icon: EntityIcon? = null,
         val admin: Boolean = false,
+        /** The server's `canEdit` for it; null from an older server, where [admin] and the person's ownership say. */
+        val canEdit: Boolean? = null,
     ) : AgentFeedRow {
         override val key get() = "channel-$channelId"
     }
@@ -192,10 +259,14 @@ sealed interface AgentFeedRow {
         val canRename: Boolean = false,
         /** A task's [picture] is an icon of its own (happy-cluster's `avatar`), not its author's face: Remove icon is offered. */
         val ownIcon: Boolean = false,
+        /** A task's own icon, drawn as a built-in icon's tinted tile ([EntityIcon.look]) or as a picture. */
+        val icon: EntityIcon? = null,
         /** Unread mentions of the person here (§3.3); a task's own row counts all its conversations'. */
         val mentions: Int = 0,
         /** The GenUI forms waiting here (the server's summary); its top label goes under the title. */
         val forms: com.slopus.happy.forms.PendingSummary? = null,
+        /** What the task has as its content, where this app shows it: its mark, and what it is called before it has a name. */
+        val content: com.slopus.happy.content.ContentKind? = null,
     ) : AgentFeedRow {
         override val key get() = "agent-$agentId"
 
@@ -262,6 +333,8 @@ sealed interface FolderMark {
 /** Home's sections; [Tasks] is Recent. */
 enum class AgentFeedSection(val key: String) {
     Spaces("spaces"), Places("places"), Bots("bots"), Tasks("tasks"), Projects("projects"),
+    /** A Happy Cloud server's projects ([AgentFeedRow.ServerProject]) in the person's order, where its config turns them on; not Happy Agent's [Projects]. */
+    ServerProjects("server-projects"),
     /** Happy Messaging's, each under its title: the person's channels, then their DMs. */
     Channels("channels"), DirectMessages("dms");
 
@@ -286,6 +359,8 @@ data class AgentFeed(
     val rows: List<AgentFeedRow> = emptyList(),
     /** Enables remote Space search results even when no Space is open. */
     val spaces: Boolean = false,
+    /** The server shows its projects (its `projects` flag): search shows the projects it finds. */
+    val serverProjects: Boolean = false,
     /** The Chief of Staff's name as the server calls it ([AgentCatalog.chiefOfStaffName]), for when its row isn't here. */
     val chiefOfStaff: String? = null,
 ) {
@@ -305,6 +380,9 @@ data class AgentFeed(
     companion object {
         val Empty = AgentFeed()
 
+        /** The name of a task with content; null while it has none of its own yet, whatever the server calls it meanwhile. */
+        fun contentTitle(name: String?): String? = name?.takeIf { it.isNotBlank() && it != AgentCatalog.DRAFT_NAME }
+
         /** Home's row for a channel or direct message [me] is in, with [users]' names and faces. */
         fun channelRow(joined: com.slopus.happy.messaging.JoinedChannel, me: String?, users: Map<String, TeamUser>): AgentFeedRow {
             val read = joined.read
@@ -314,7 +392,7 @@ data class AgentFeed(
             } else {
                 AgentFeedRow.Channel(
                     joined.id, joined.channel.name.orEmpty(), joined.channel.isPrivate, read.unread, read.mentions, read.markedUnread, joined.membership.notify,
-                    joined.channel.defaultNotify, joined.membership.notifyInherited, joined.channel.icon, joined.membership.role == com.slopus.happy.messaging.ChannelRole.Admin,
+                    joined.channel.defaultNotify, joined.membership.notifyInherited, joined.channel.icon, joined.membership.role == com.slopus.happy.messaging.ChannelRole.Admin, joined.channel.canEdit,
                 )
             }
         }
@@ -378,6 +456,10 @@ data class AgentFeed(
             inboxUnread: Int? = null,
             /** What was shared with the person (`GET /v0/shares`), newest first: in Recent by when it was shared. */
             shared: List<com.slopus.happy.shares.SharedEntry> = emptyList(),
+            /** A Happy Cloud server's projects in the person's order: their section after Recent; null where the server shows none. */
+            serverProjects: List<com.slopus.happy.serverprojects.ServerProject>? = null,
+            /** The server's tasks have content (its `documents` flag); off, one that does is the plain task it is. */
+            contents: Boolean = false,
         ): AgentFeed {
             if (!catalog.loaded) return Empty
             val removed = intents.removed
@@ -392,9 +474,10 @@ data class AgentFeed(
                 agentId: String, title: String?, kind: ConversationKind, depth: Int,
                 picture: String? = null, thumbhash: String? = null, parentId: String? = null, nesting: Int = 0,
                 seed: String? = null, happy: Boolean = false, taskId: String? = null, draft: Boolean = false,
-                botId: String? = null, canRename: Boolean = false, mentions: Int? = null, ownIcon: Boolean = false,
+                botId: String? = null, canRename: Boolean = false, mentions: Int? = null, ownIcon: Boolean = false, icon: EntityIcon? = null,
                 /** A bot muted on the desktop: listed, its subtasks too, without activity or unread (iOS SidebarRows' `muted`). */
                 muted: Boolean = false,
+                content: com.slopus.happy.content.ContentKind? = null,
             ): Boolean {
                 if (agentId in removed) return false
                 val agent = catalog.agents[agentId] ?: return false
@@ -403,7 +486,7 @@ data class AgentFeed(
                 val at = rows.size
                 rows += AgentFeedRow.Conversation(
                     agentId = agentId,
-                    title = title?.takeIf { it.isNotBlank() } ?: wire.title?.takeIf { it.isNotBlank() },
+                    title = if (content != null) contentTitle(title) else title?.takeIf { it.isNotBlank() } ?: wire.title?.takeIf { it.isNotBlank() },
                     kind = kind,
                     depth = depth,
                     picture = picture,
@@ -427,7 +510,9 @@ data class AgentFeed(
                     botId = botId,
                     canRename = canRename,
                     ownIcon = ownIcon,
+                    icon = icon,
                     mentions = if (muted) 0 else mentions ?: reads[agentId]?.mentions ?: 0,
+                    content = content,
                 )
                 var delegating = false
                 if (hideSubtasks) {
@@ -479,13 +564,13 @@ data class AgentFeed(
                 val id = bot.string("id") ?: return
                 // Hidden or muted on the desktop, as its sidebar has it (desktop 731c8bbc, 1dc8b566).
                 if (DesktopSettings.botHidden(catalog.settingValues, id) || id in removed) return
-                val avatar = bot["avatar"] as? JsonObject
-                val picture = avatar?.let { "/v0/bots/${AgentClient.escape(id)}/avatar" }
+                // Its picture or built-in icon, as a task's (`capabilities.entityPictures`).
+                val icon = EntityIcon.bot(bot)
                 val happy = bot.string("systemKey") == "chief_of_staff"
                 agentRows(
-                    agentId, intents.titles[id] ?: bot.string("name"), ConversationKind.Bot, 0, picture, avatar?.string("thumbhash"), seed = id, happy = happy,
+                    agentId, intents.titles[id] ?: bot.string("name"), ConversationKind.Bot, 0, icon?.path, icon?.thumbhash, seed = id, happy = happy,
                     muted = DesktopSettings.botMuted(catalog.settingValues, id),
-                    botId = id, canRename = botCanRename(bot),
+                    botId = id, canRename = botCanRename(bot), icon = icon,
                 )
             }
             /** A task's mentions of the person: its conversations' together (§1.8). */
@@ -510,9 +595,10 @@ data class AgentFeed(
                     agentId, id?.let(intents.titles::get) ?: task.string("name"), ConversationKind.Task, 0,
                     picture = icon?.path ?: author?.takeIf { photo != null }?.let(TeamUser::photoPath), thumbhash = if (icon != null) icon.thumbhash else photo,
                     seed = author ?: id ?: agentId,
-                    taskId = id, ownIcon = icon != null,
+                    taskId = id, ownIcon = icon != null, icon = icon,
                     draft = (task["draft"] as? JsonPrimitive)?.content == "true",
                     mentions = id?.let(taskMentions::get) ?: 0,
+                    content = if (contents) catalog.contentOf(agentId, task) else null,
                 )
             }
             fun channelRow(joined: com.slopus.happy.messaging.JoinedChannel): AgentFeedRow = channelRow(joined, catalog.userId, users)
@@ -563,6 +649,9 @@ data class AgentFeed(
                 }
                 pending.forEach(::sharedRow)
             }
+            if (!serverProjects.isNullOrEmpty()) section(AgentFeedSection.ServerProjects) {
+                serverProjects.forEach { rows += AgentFeedRow.ServerProject(it.id, it.name, it.icon) }
+            }
             if (!catalog.projectsHidden) section(AgentFeedSection.Projects) {
                 catalog.projects.values.filter(::active).sortedWith(byOrderKey).forEach { project ->
                     val id = project.string("id") ?: return@forEach
@@ -589,7 +678,7 @@ data class AgentFeed(
                     folderActivity(projectAt)
                 }
             }
-            return AgentFeed(loaded = true, rows = rows, spaces = spaces, chiefOfStaff = catalog.chiefOfStaffName())
+            return AgentFeed(loaded = true, rows = rows, spaces = spaces, serverProjects = serverProjects != null, chiefOfStaff = catalog.chiefOfStaffName())
         }
 
         /**

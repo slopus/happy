@@ -156,51 +156,12 @@ final class HostedNewSessionStartTests: XCTestCase {
 
     private func newWork() async throws -> (ChatViewController, AgentInputCardView) {
         let task = await session.store.newTask()
-        let chat = NewWork.chat(session, task: task)
+        let chat = await NewWork.chat(session, task: task)
         chat.focusesOnOpen = false
         _ = try await host(chat)
         let card = try XCTUnwrap(Self.views(chat.view).compactMap { $0 as? AgentInputCardView }.first)
         try await wait { card.configuration.model != nil && card.configuration.effort != nil }
         return (chat, card)
-    }
-
-    /// `start` as the New Tab page's remembered Start, for this test.
-    private func remember(_ start: NewTab.Start) {
-        let old = UserDefaults.standard.string(forKey: "newTab.start")
-        NewTab.saveStart(start)
-        addTeardownBlock { UserDefaults.standard.set(old, forKey: "newTab.start") }
-    }
-
-    /// Words dictated on home, a draft's or sent at once, are a task's,
-    /// though the New Tab page last started a channel's or a DM's message;
-    /// that stays remembered for the page opened empty.
-    func testHomesWordsOpenOnAThreadWhateverStartIsRemembered() async throws {
-        try await pair()
-        for start in [NewTab.Start.channel, .dm] {
-            remember(start)
-            for (draft, saying) in [("Tidy the notes", nil), (nil, "Tidy the notes")] as [(String?, String?)] {
-                let chat = NewWork.chat(session, task: await session.store.newTask(), prefill: draft.map { ChatPrefill(prefix: $0, isSaid: true) }, saying: saying)
-                chat.loadViewIfNeeded()
-                XCTAssertEqual(chat.newTab?.start, .thread)
-            }
-            XCTAssertEqual(NewTab.savedStart(), start)
-            let empty = NewWork.chat(session, task: await session.store.newTask())
-            empty.loadViewIfNeeded()
-            XCTAssertEqual(empty.newTab?.start, start)
-        }
-    }
-
-    /// Let go of on home, the words reach the new task's agent.
-    func testHomesSaidWordsGoToTheTaskWhenAChannelIsRemembered() async throws {
-        try await pair()
-        remember(.channel)
-        let chat = NewWork.chat(session, task: await session.store.newTask(), saying: "Tidy the notes")
-        // As the page is once the server's messaging is known.
-        chat.loadViewIfNeeded()
-        let tab = try XCTUnwrap(chat.newTab)
-        tab.view.start = tab.start
-        _ = try await host(chat)
-        try await wait { await self.computer.sends.count == 1 }
     }
 
     /// What `record` does with a service's words, let go of with Send
@@ -214,26 +175,10 @@ final class HostedNewSessionStartTests: XCTestCase {
         record.onResult?(.send(words))
     }
 
-    /// Another channel picked while a transcription is under way: the words
-    /// said for the first one wait as a draft, and never go to the second.
-    func testWordsStayADraftWhenTheirChannelChangedWhileTranscribing() async throws {
-        try await pair()
-        remember(.thread)
-        let (chat, card) = try await newWork()
-        let tab = try XCTUnwrap(chat.newTab)
-        let record = try XCTUnwrap(card.recordButton)
-        tab.view.onStart?(.channel)
-        tab.view.onPick?(.target(.channel(id: "first", name: "first")))
-        dictate("For the first", into: record) { tab.view.onPick?(.target(.channel(id: "second", name: "second"))) }
-        XCTAssertEqual(card.text, "For the first")
-        XCTAssertFalse(tab.sending, "the words went to the channel picked meanwhile")
-    }
-
     /// Private turned to Shared while the service works: what was said in
     /// private waits as a draft. Turned private, it has no new readers and goes.
     func testPrivateWordsStayADraftWhenSharedWhileTranscribing() async throws {
         try await pair()
-        remember(.thread)
         let (chat, card) = try await newWork()
         let panel = try XCTUnwrap(Self.views(chat.view).compactMap { $0 as? NewWorkPanel }.first)
         let record = try XCTUnwrap(card.recordButton)
@@ -258,10 +203,9 @@ final class HostedNewSessionStartTests: XCTestCase {
     /// about it. Private still, the words go.
     func testPrivateWordsStayADraftWhenTheDraftIsSharedElsewhere() async throws {
         try await pair()
-        remember(.thread)
         let task = NewTask(client: session.client, draft: true)
         await task.adopt(agentId: task.agentId, isPrivate: true)
-        let chat = NewWork.chat(session, task: task)
+        let chat = await NewWork.chat(session, task: task)
         chat.focusesOnOpen = false
         _ = try await host(chat)
         let card = try XCTUnwrap(Self.views(chat.view).compactMap { $0 as? AgentInputCardView }.first)
@@ -327,6 +271,22 @@ final class HostedNewSessionStartTests: XCTestCase {
         let held = await computer.settings
         let memory = held[ModelPreferences.Key.memory]?.arrayValue
         XCTAssertEqual(memory?.last?["modelId"], .string("openai/sol"))
+    }
+
+    /// Opened again with words kept in it, new work has them in its first
+    /// frame, and they stay.
+    func testNewWorkWithAKeptDraftOpensWithItsWords() async throws {
+        try await pair()
+        let task = await session.store.newTask()
+        await session.drafts.keep(task.agentId, Draft(text: "Look at the login bug", updatedAt: 1000, synced: true))
+        let chat = await NewWork.chat(session, task: task)
+        chat.loadViewIfNeeded()
+        XCTAssertEqual(chat.card.text, "Look at the login bug")
+        _ = try await host(chat)
+        for _ in 0..<30 {
+            XCTAssertEqual(chat.card.text, "Look at the login bug")
+            try await Task.sleep(for: .milliseconds(20))
+        }
     }
 
     /// GPT Sol's effort chip opens its efforts and, under them, the speeds

@@ -183,7 +183,7 @@ public final class OfflineChecklistView: UIView {
 
     public override init(frame: CGRect) {
         super.init(frame: frame)
-        backgroundColor = UIColor(Palette.groupedBackground)
+        backgroundColor = UIColor(Palette.groupedGround)
         scrollView.contentInsetAdjustmentBehavior = .never
         scrollView.alwaysBounceVertical = true
         addSubview(scrollView)
@@ -244,7 +244,7 @@ public final class LoadingView: UIView {
 
     public override init(frame: CGRect) {
         super.init(frame: frame)
-        backgroundColor = UIColor(Palette.groupedBackground)
+        backgroundColor = UIColor(Palette.groupedGround)
         spinner.color = UIColor(Palette.textSecondary)
         spinner.startAnimating()
         addSubview(spinner)

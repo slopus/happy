@@ -59,10 +59,9 @@ class ChatPickerTest {
         val order = fixtures.content().order
         assertEquals("pinned, with no page and no bot", listOf(general), order.pinned)
         assertEquals(
-            "a split is its two, and only what takes a forward is there",
+            "a split is its two, and only what takes a message is there",
             listOf(Channel("d-grace"), Channel("c-design"), Channel("d-group"), Channel("c-releases"), Channel("c-random")), order.recent,
         )
-        assertEquals("the chat it is in is left out", emptyList<ChatDestination>(), fixtures.content(leftOut = general).order.pinned)
         val agents = fixtures.content(ChatPickerKinds.MessagingAndAgents).order
         assertEquals(listOf(general, Agent("a-happy")), agents.pinned)
         assertEquals("mixed as the sidebar has them, an automaton as a chat and a Space not at all", listOf(Agent("a-task"), Channel("d-grace"), Channel("c-design"), Agent("a-digest"), Channel("d-group"), Channel("c-releases"), Channel("c-random")), agents.recent)
@@ -83,9 +82,9 @@ class ChatPickerTest {
 
     @Test
     fun searchFindsEveryChatBestFirstThenPeopleWithNone() {
-        val content = fixtures.content(leftOut = general)
+        val content = fixtures.content()
         fun found(query: String) = content.found(query).let { (chats, people) -> chats.map { it.destination } to people.map { it.destination } }
-        assertEquals("the chat it is in, by its name", listOf(general) to emptyList<ChatDestination>(), found("#gene"))
+        assertEquals("by its name", listOf(general) to emptyList<ChatDestination>(), found("#gene"))
         assertEquals("one hidden from the sidebar", listOf(Channel("c-hidden")), found("archive").first)
         val gra = found("gra")
         assertEquals("a direct message before a group", listOf(Channel("d-grace"), Channel("d-group")), gra.first)
@@ -137,8 +136,8 @@ class ChatPickerTest {
         assertEquals("8/17/2024", times.words(now - 365 * 86_400_000L, now))
     }
 
-    private fun show(content: ChatPickerContent = fixtures.content(leftOut = general), onPick: (ChatDestination) -> Unit = {}, working: ChatDestination? = null) = rule.setHappyContent {
-        CompositionLocalProvider(LocalNow provides { fixtures.NOW }) { ChatPickerScreen("Forward to…", content, onPick, {}, working) }
+    private fun show(content: ChatPickerContent = fixtures.content(), onPick: (ChatDestination) -> Unit = {}, working: ChatDestination? = null) = rule.setHappyContent {
+        CompositionLocalProvider(LocalNow provides { fixtures.NOW }) { ChatPickerScreen("Send to…", content, onPick, {}, working) }
     }
 
     private fun row(destination: ChatDestination) = rule.node(ChatPickerTags.chat(destination))
@@ -150,7 +149,7 @@ class ChatPickerTest {
         show(onPick = { picked += it })
         rule.node(ChatPickerTags.SEARCH).assertIsNotFocused()
         assertDp("16 in", 16, rule.node(ChatPickerTags.SEARCH).bounds.left)
-        rule.onNodeWithText("Pinned", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithText("Pinned", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("Recent", useUnmergedTree = true).assertExists()
         assertDp("13 + 22 + 18 + 13", 66, row(Channel("d-grace")).bounds.height)
         assertDp("as tall with its last line unknown", 66, row(Channel("d-group")).bounds.height)
@@ -166,7 +165,7 @@ class ChatPickerTest {
     @Test
     fun theOrderHoldsStillWhileItIsUp() {
         var content by mutableStateOf(fixtures.content())
-        rule.setHappyContent { ChatPickerScreen("Forward to…", content, {}, {}) }
+        rule.setHappyContent { ChatPickerScreen("Send to…", content, {}, {}) }
         val before = row(Channel("c-random")).bounds.top
         content = fixtures.content(space = fixtures.space.copy(recents = listOf("channel:c-random") + (fixtures.space.recents - "channel:c-random")))
         rule.waitForIdle()
@@ -227,8 +226,8 @@ class ChatPickerShots {
     private fun shot(name: String, dark: Boolean = false, query: String? = null, kinds: ChatPickerKinds = ChatPickerKinds.Messaging) {
         assumeTrue(dir != null)
         dir!!.mkdirs()
-        val content = ChatPickerFixtures.content(kinds, leftOut = Channel("c-releases"))
-        rule.setHappyContent(dark) { CompositionLocalProvider(LocalNow provides { ChatPickerFixtures.NOW }) { ChatPickerScreen("Forward to…", content, {}, {}) } }
+        val content = ChatPickerFixtures.content(kinds)
+        rule.setHappyContent(dark) { CompositionLocalProvider(LocalNow provides { ChatPickerFixtures.NOW }) { ChatPickerScreen("Send to…", content, {}, {}) } }
         fun settle() = repeat(20) { rule.waitForIdle(); Thread.sleep(40); org.robolectric.shadows.ShadowLooper.idleMainLooper() }
         settle()
         if (query != null) { rule.node(ChatPickerTags.SEARCH).performTextInput(query); settle() }

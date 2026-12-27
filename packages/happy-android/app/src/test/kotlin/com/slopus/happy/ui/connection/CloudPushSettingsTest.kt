@@ -89,7 +89,7 @@ class CloudPushSettingsTest {
     @Test fun devicePermissionActionUsesResponsiveSettingsColumnAndTouchTarget() {
         rule.setHappyContent { CloudPushSettingsScreen(CloudPushPreferences.State.Loaded(CloudPushSettings(true)), false, false, false, {}, {}, {}, {}) }
         val row = rule.node(CloudPushTags.DEVICE)
-        assertDp("permission settings width", (379 - 2f / rule.density.density).dp, row.bounds.width)
+        assertDp("permission settings width", 379.dp, row.bounds.width)
         assertTrue(row.bounds.height.value >= 48)
         rule.onNodeWithTag(CloudPushTags.SWITCH).assertIsDisplayed()
     }

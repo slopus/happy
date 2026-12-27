@@ -97,7 +97,7 @@ internal fun AttachTabBar(
                 Modifier
                     .fillMaxSize()
                     .padding(AttachSpec.tabBarInset)
-                    .glass(backdrop, shape, GlassColors.of(theme.dark), blurs),
+                    .glass(backdrop, shape, GlassColors.of(theme), blurs),
             )
             Row(Modifier.fillMaxSize().padding(AttachSpec.tabPadding)) {
                 tabs.forEachIndexed { index, tab ->
@@ -236,7 +236,7 @@ internal fun AttachCaptionBar(
             .fillMaxWidth()
             .padding(ConversationComposerSpec.margin)
             .graphicsLayer { alpha = shown() }
-            .glass(backdrop, shape, GlassColors.of(theme.dark), blurs)
+            .glass(backdrop, shape, GlassColors.of(theme), blurs)
             .clip(shape)
             .heightIn(min = ConversationComposerSpec.rest)
             .testTag(tags.bar),

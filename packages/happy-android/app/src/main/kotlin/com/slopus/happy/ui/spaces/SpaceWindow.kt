@@ -86,32 +86,37 @@ internal fun SpaceFrame(safe: Sides, back: () -> Unit, content: @Composable (Spa
 /**
  * The Space's own controls, mirroring the back button at the window's top end (`space.controls`): who
  * else is on it ([ViewersSlot], the same slot documents and conversations wear) and, for a Space the
- * reader may share, Share…, on the same 66% black ground. While it is on screen the viewers stream
+ * reader may share, Share, on the same 66% black ground. While it is on screen the viewers stream
  * names it, which also tells the server a share of it was seen; opened here, a new share stops being
- * new at once. Only where the server has shares ([AgentSession.sharesAvailable]); a draft names nothing.
+ * new at once. Beside them Edit ([edit]), the Space's name and picture, greyed for whoever may not
+ * change it. Viewers and Share only where the server has shares ([AgentSession.sharesAvailable]); a draft names nothing.
  */
 @Composable
-internal fun SpacePresence(session: com.slopus.happy.agent.AgentSession, space: com.slopus.happy.spaces.Space, preview: Boolean, onShareLink: (() -> Unit)? = null) {
+internal fun SpacePresence(session: com.slopus.happy.agent.AgentSession, space: com.slopus.happy.spaces.Space, preview: Boolean, onShareLink: (() -> Unit)? = null, edit: (() -> Unit)? = null) {
     val shares by session.sharesAvailable.collectAsStateWithLifecycle()
-    val launcher = com.slopus.happy.ui.shares.rememberShareLauncher(session)
-    val item = com.slopus.happy.shares.ShareItem.Space(space.id)
-    LaunchedEffect(shares, space.id) { if (shares) session.shares.seen(item) }
-    val share = if (shares && !preview && space.canShare) ({ launcher.open(com.slopus.happy.ui.shares.ShareTarget(item, space.title)) }) else null
-    if (!shares && onShareLink == null) return
+    val sheet = com.slopus.happy.ui.shares.LocalShareSheet.current
+    LaunchedEffect(shares, space.id) { if (shares) session.shares.seen(com.slopus.happy.shares.ShareItem.Space(space.id)) }
+    // Share: the app's share sheet on the Space's link, put up from this window, which the stack's own can't draw over.
+    val shareable = if (onShareLink != null && sheet != null) com.slopus.happy.ui.shares.Shareable(com.slopus.happy.agent.HappyLink.Space(space.id), space.title) else null
+    if (!shares && shareable == null && edit == null) return
     SpaceControls {
         if (shares && !preview) com.slopus.happy.ui.viewers.ViewersSlot(session, com.slopus.happy.viewers.ViewerTarget.space(space.id))
-        if (share != null || onShareLink != null) {
-            var menu by remember { mutableStateOf(false) }
-            Box {
-                IconButton(onClick = { if (share != null && onShareLink == null) share() else menu = true }, modifier = Modifier.size(48.dp).testTag("space.share")) {
-                    Icon(Ionicon.ShareOutline, 22.dp, Color.White, contentDescription = stringResource(R.string.shares_share))
-                }
-                com.slopus.happy.ui.components.HappyDropdownMenu(menu, { menu = false }) {
-                    if (share != null) com.slopus.happy.ui.components.HappyMenuItem(stringResource(R.string.shares_share), { menu = false; share() })
-                    if (onShareLink != null) com.slopus.happy.ui.components.HappyMenuItem(stringResource(R.string.shares_share_link), { menu = false; onShareLink() })
-                }
+        if (edit != null) SpaceEditButton(space.editable, edit)
+        if (shareable != null && sheet != null) {
+            var open by remember { mutableStateOf(false) }
+            IconButton(onClick = { open = true }, modifier = Modifier.size(48.dp).testTag("space.share")) {
+                Icon(Ionicon.Share, 22.dp, Color.White, contentDescription = stringResource(R.string.share_sheet_share))
             }
+            if (open) com.slopus.happy.ui.shares.ShareSheetModal(sheet, shareable) { open = false }
         }
+    }
+}
+
+/** Edit in the Space's own controls: white, greyed where it isn't the person's ([enabled]). */
+@Composable
+internal fun SpaceEditButton(enabled: Boolean, onEdit: () -> Unit) {
+    IconButton(onClick = onEdit, enabled = enabled, modifier = Modifier.size(48.dp).testTag("space.edit")) {
+        Icon(Ionicon.CreateOutline, 22.dp, Color.White.copy(alpha = if (enabled) 1f else 0.38f), contentDescription = stringResource(R.string.entity_icon_edit))
     }
 }
 

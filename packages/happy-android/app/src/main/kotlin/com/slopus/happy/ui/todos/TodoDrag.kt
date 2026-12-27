@@ -55,6 +55,8 @@ internal class TodoDrag(
     var active: List<String> = emptyList()
     var move: suspend (String, Int) -> Unit = { _, _ -> }
     var reduced = false
+    /** What the bar covers of the list's top, in pixels: dragging near it scrolls. */
+    var covered = 0f
     var dragging by mutableStateOf(false)
         private set
     var scrolling by mutableStateOf(false)
@@ -97,7 +99,7 @@ internal class TodoDrag(
         val center = held.top + held.offset + held.height / 2f
         val viewport = list.layoutInfo
         return when {
-            center < viewport.viewportStartOffset + edge -> -((viewport.viewportStartOffset + edge - center) / edge).coerceIn(0f, 1f)
+            center < viewport.viewportStartOffset + covered + edge -> -((viewport.viewportStartOffset + covered + edge - center) / edge).coerceIn(0f, 1f)
             center > viewport.viewportEndOffset - edge -> ((center - viewport.viewportEndOffset + edge) / edge).coerceIn(0f, 1f)
             else -> 0f
         }

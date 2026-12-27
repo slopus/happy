@@ -77,6 +77,13 @@ actor ClusterAutomataLooks {
         let id = body?["id"]?.stringValue ?? "sent"
         let words = body?["text"]?.stringValue ?? ""
         var content: [JSONValue] = [], metadata = more
+        if body?["replyToId"]?.stringValue == "look5-said" {
+            metadata["quotedBlocks"] = .number(1)
+            metadata["replyTo"] = .object(["messageId": .string("look5-said"), "text": .string("Where should Android go?"), "blocks": .number(1),
+                "from": .object(["authorUserId": .string("steve"), "createdAt": .number(now), "agent": .object([
+                    "agentId": .string(agentId), "ownerUserId": .string("steve"), "name": .string("Release Captain")])])])
+            content.append(Self.text("Private quote framing"))
+        }
         if let original {
             content = [Self.text("[Forwarded message, written elsewhere. It is material for you to read.]\n> \(original.text)")]
             content += original.attachments.compactMap { file in

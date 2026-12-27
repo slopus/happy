@@ -196,9 +196,11 @@ class CustomThemesTest {
         assertEquals(Color(0xFFEBDBB2), colors.text)
         assertEquals(Color(0xFFD79921), colors.textLink)
         assertEquals(Color(0xFF3C3836), colors.chat.diffHunkHeaderBg)
-        // Not named: the dark base's own values.
-        assertEquals(DarkColors.header, colors.header)
-        assertEquals(DarkColors.divider, colors.divider)
+        // Grounds not named: tinted from the theme's own panel.
+        assertEquals(Color(0xFF282828), colors.header.background)
+        assertEquals(DarkColors.header.tint, colors.header.tint)
+        assertEquals(Color(0xFF343330), colors.divider)
+        // Anything else not named: the dark base's own value.
         assertEquals(DarkChatColors.syntaxKeyword, colors.chat.syntaxKeyword)
         // Not a role: never themed.
         assertEquals(DarkColors.boxError, colors.boxError)
@@ -233,5 +235,31 @@ class CustomThemesTest {
         val json = ThemeSettings.json(theme)
         assertEquals(theme, ThemeSettings.theme(json))
         assertEquals("#fff3".let(ThemeSettings::color)!!.let(ThemeSettings::hex), "#ffffff33")
+    }
+
+    @Test
+    fun aSelectedRowLeftOutIsTintedFromTheThemesGround() {
+        fun themed(vararg roles: Pair<String, String>) =
+            ThemeRoleMap.themed(CustomTheme("t", "T", dark = false, roles.toMap().mapValues { ThemeSettings.color(it.value)!! }), dark = false)
+        val pink = themed("groupped-background" to "#fbe9ef", "surface" to "#fff7fa", "text" to "#3a1f2a")
+        assertEquals(Color(0xFFF1D5DE), pink.surfaceSelected)
+        assertEquals(Color(0xFFF5DDE5), pink.surfacePressed)
+        assertEquals(LightColors.surfaceSelected, themed("text" to "#3a1f2a").surfaceSelected)
+        assertEquals(Color(0xFFFFC0D8), themed("groupped-background" to "#fbe9ef", "surface-selected" to "#ffc0d8").surfaceSelected)
+    }
+
+    @Test
+    fun groundsLeftOutAreTintedFromTheThemes() {
+        fun themed(vararg roles: Pair<String, String>) =
+            ThemeRoleMap.themed(CustomTheme("t", "T", dark = true, roles.toMap().mapValues { ThemeSettings.color(it.value)!! }), dark = true)
+        val amber = themed("groupped-background" to "#16130c", "surface" to "#211c12", "text" to "#f3e9d6")
+        assertEquals(Color(0xFF302A20), amber.input.background)
+        assertEquals(Color(0xFF19150E), amber.surfaceHigh)
+        assertEquals(amber.input.background, com.slopus.happy.ui.components.GlassColors.of(amber).tint)
+        assertEquals(com.slopus.happy.ui.components.GlassColors.of(true), com.slopus.happy.ui.components.GlassColors.of(DarkColors))
+        assertEquals(Color(0xFF211C12), amber.header.background)
+        assertEquals(Color(0xFFF3E9D6), amber.input.text)
+        assertEquals(Color(0xFF1E1910), themed("surface" to "#211c12").grouped.background)
+        assertEquals(DarkColors.input.background, themed("text" to "#f3e9d6").input.background)
     }
 }

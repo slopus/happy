@@ -241,6 +241,20 @@ internal fun CloudMembersScreen(
                             )
                         }
                     }
+                    // The shared bots and automata, each in its avatar: its picture, icon, art or emoji.
+                    val agents = team.team.agents
+                    if (agents.isNotEmpty()) ItemGroup(title = stringResource(R.string.cloud_members_agents)) {
+                        agents.forEach { agent ->
+                            Item(
+                                title = agent.name.ifBlank { stringResource(if (agent.automaton) R.string.search_kind_automaton else R.string.share_kind_bot) },
+                                subtitle = stringResource(if (agent.automaton) R.string.search_kind_automaton else R.string.share_kind_bot),
+                                subtitleLines = 1,
+                                icon = { TeamAgentMark(agent, MembersSpec.avatar) },
+                                showChevron = false,
+                                modifier = Modifier.testTag(CloudTags.agent(agent.id)),
+                            )
+                        }
+                    }
                 }
             }
             ItemGroup(footer = footer) {
@@ -255,6 +269,17 @@ internal fun CloudMembersScreen(
                 )
             }
         }
+    }
+}
+
+/** A shared bot's or automaton's avatar in the members list, as its row elsewhere draws it. */
+@Composable
+internal fun TeamAgentMark(agent: com.slopus.happy.agent.TeamAgent, size: androidx.compose.ui.unit.Dp) {
+    val radius = size * 0.3f
+    val icon = agent.icon
+    when {
+        icon != null -> EntityIconMark(icon, size, radius)
+        else -> com.slopus.happy.ui.components.avatar.PlaceholderAvatar(agent.id, size, shape = androidx.compose.foundation.shape.RoundedCornerShape(radius))
     }
 }
 

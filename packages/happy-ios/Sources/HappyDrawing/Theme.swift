@@ -15,12 +15,12 @@ extension UIColor {
     public convenience init(_ token: ColorToken) {
         let light = UIColor(token.light)
         let dark = UIColor(token.dark)
-        guard let role = token.role else {
+        guard token.themable else {
             self.init { traits in traits.userInterfaceStyle == .dark ? dark : light }
             return
         }
         self.init { traits in
-            if let color = traits[ThemeTrait.self]?.colors[role] { return UIColor(color) }
+            if let theme = traits[ThemeTrait.self] { return UIColor(token.resolve(dark: theme.base == .dark, theme: theme)) }
             return traits.userInterfaceStyle == .dark ? dark : light
         }
     }

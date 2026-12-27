@@ -59,7 +59,9 @@ internal fun CloudSecretMoves.target(secret: CloudSecretMetadata): String? = whe
 
 internal fun NavGraphBuilder.cloudMetadataRoutes(graph: AppGraph, nav: NavHostController) {
     page<CloudSecretsRoute> { entry ->
-        CloudMetadata(graph, entry.toRoute<CloudSecretsRoute>().connectionId, CloudMetadataPage.Secrets) { nav.popBackStack() }
+        com.slopus.happy.ui.shares.SettingsPageShare("secrets") {
+            CloudMetadata(graph, entry.toRoute<CloudSecretsRoute>().connectionId, CloudMetadataPage.Secrets) { nav.popBackStack() }
+        }
     }
 }
 

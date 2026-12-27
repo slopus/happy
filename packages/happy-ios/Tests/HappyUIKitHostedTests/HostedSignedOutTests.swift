@@ -71,7 +71,7 @@ final class HostedSignedOutTests: XCTestCase {
         XCTAssertEqual(signedOut.frame, home.view.bounds, "the sign-in screen doesn't cover home")
         XCTAssertEqual(signedOut.button.configuration?.title, "Sign In")
         XCTAssertTrue(home.toolbarItems?.isEmpty ?? true, "search, compose or the microphone still show")
-        XCTAssertNil(home.navigationItem.searchController)
+        XCTAssertTrue(home.search.isHidden)
         XCTAssertTrue(home.children.allSatisfy { $0.view.isHidden }, "the list still shows under it")
         XCTAssertNil(Session.session(for: server.id, context: context), "the server is still read")
         XCTAssertNil(controller.agentConnections.credential(for: server.id)?.signIn?.grant.refreshToken)

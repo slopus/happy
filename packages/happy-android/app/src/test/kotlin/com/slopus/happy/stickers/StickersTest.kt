@@ -52,8 +52,20 @@ class StickersTest {
         assertEquals("/v0/stickers/images/d1", read.packs.single().stickers.single().image.url)
         assertNull(read.recent.single().packId)
         assertTrue(read.ownless)
-        val empty = StickerLibrary.parse(json("""{"packs":[],"recent":[],"serverRecent":[]}""").jsonObject)
+        val empty = StickerLibrary.parse(json("""{"available":false,"packs":[],"recent":[],"serverRecent":[]}""").jsonObject)
         assertTrue(empty.isEmpty && empty.ownless)
+        assertFalse(empty.available)
+    }
+
+    /** `available` is the server's word: the lists never stand in for it, nor contradict it. */
+    @Test fun whetherThereAreAnyIsTheServersWord() {
+        val pack = """{"id":"p","kind":"catalog","title":"Happy","added":true,"version":3,"stickers":[{"id":"s","emoji":["🎉"],"description":"Party","image":{"digest":"d1","width":1,"height":1}}]}"""
+        fun available(field: String, packs: String = "[$pack]") = StickerLibrary.parse(json("""{$field"packs":$packs,"recent":[],"serverRecent":[]}""").jsonObject).available
+        assertTrue(available(""""available":true,"""))
+        assertFalse(available(""""available":false,"""))
+        assertFalse("a server that doesn't say", available(""))
+        assertFalse(available(""""available":"true","""))
+        assertTrue(available(""""available":true,""", packs = "[]"))
     }
 
     @Test fun aStickerGoneIsItsOwnRefusal() {

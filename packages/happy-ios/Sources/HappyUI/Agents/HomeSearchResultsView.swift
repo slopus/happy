@@ -59,10 +59,12 @@ final class HomeSearchResultsView: UIView {
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-    /// `rows`; for a typed `query` that nothing answers, the capsule.
-    func show(_ rows: [Row], query: String) {
+    /// `rows`; for a typed `query`, or a `narrowed` search, that nothing
+    /// answers, the capsule. `fromTop`: from the list's top, whatever was read.
+    func show(_ rows: [Row], query: String, narrowed: Bool = false, waiting: Bool = false, fromTop: Bool = false) {
         let typed = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        pill.isHidden = !typed || !rows.isEmpty
+        pill.isHidden = !(typed || narrowed) || waiting || !rows.isEmpty
+        if fromTop { list.scrollToTop(animated: false) }
         // Other rows than before start at the top (`startsEachChangeAtTop`).
         list.apply(rows)
         setNeedsLayout()

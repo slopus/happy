@@ -48,7 +48,7 @@ final class StickersTests: XCTestCase {
 
     func testTheShelfReadsWhatItCanAndDropsTheRest() throws {
         let json = #"""
-        {"packs":[{"id":"p1","kind":"catalog","title":"Happy","added":true,"version":3,"stickers":[
+        {"available":true,"packs":[{"id":"p1","kind":"catalog","title":"Happy","added":true,"version":3,"stickers":[
             {"id":"a","packId":"p1","emoji":["🎉"],"description":"x","image":{"digest":"sha256:ff","url":"/v0/stickers/images/ff","width":512,"height":256,"thumbhash":"t","size":9,"animated":true,"durationMs":900}},
             {"id":"broken","emoji":[],"description":"no image"},
             {"id":"flat","emoji":[],"description":"","image":{"digest":"aa","width":0,"height":3}}]},
@@ -56,6 +56,7 @@ final class StickersTests: XCTestCase {
          "recent":[{"id":"a","emoji":["🎉"],"description":"x","image":{"digest":"ff","width":512,"height":256}}],"serverRecent":[]}
         """#
         let shelf = try JSONDecoder().decode(StickerShelf.self, from: Data(json.utf8))
+        XCTAssertTrue(shelf.available)
         XCTAssertEqual(shelf.packs.map(\.kind), [.catalog, .catalog])
         XCTAssertEqual(shelf.packs[0].stickers.map(\.id), ["a"])
         XCTAssertEqual(shelf.packs[0].stickers[0].image.digest, "ff")
@@ -345,6 +346,77 @@ final class StickersTests: XCTestCase {
         await later.stop()
         let stopped = await later.current
         XCTAssertEqual(stopped, .init())
+    }
+
+    /// Whether there is a sticker to send is the server's word, live and
+    /// kept: a failed read, a sticker just sent and the lists change nothing.
+    func testWhetherStickersAreAvailableIsTheServersWord() async throws {
+        var on = shelf
+        on.available = true
+        let (routes, keep) = (Routes(on), Keep())
+        let library = StickerLibrary(routes: routes, keep: keep)
+        await library.start()
+        var state = await library.current
+        XCTAssertTrue(state.shelf.available)
+
+        // Offline: as kept, here and at the next launch.
+        let changed: JSONValue = .object(["type": .string("stickers.updated")])
+        await routes.set(nil)
+        await library.receive(changed)
+        state = await library.current
+        XCTAssertTrue(state.failed && state.shelf.available)
+        let later = StickerLibrary(routes: routes, keep: keep)
+        await later.start()
+        state = await later.current
+        XCTAssertTrue(state.failed && state.shelf.available)
+
+        // All off: nothing sent a moment before brings it back.
+        await routes.set(StickerShelf())
+        await library.receive(changed)
+        await library.used(shelf.packs[0].stickers[0])
+        state = await library.current
+        XCTAssertEqual(state.shelf.recent.count, 1)
+        XCTAssertFalse(state.shelf.available)
+        await routes.set(nil)
+        await library.receive(changed)
+        state = await library.current
+        XCTAssertFalse(state.shelf.available, "a failed read turns nothing on")
+        let off = StickerLibrary(routes: routes, keep: keep)
+        await off.start()
+        state = await off.current
+        XCTAssertTrue(state.loaded)
+        XCTAssertFalse(state.shelf.available, "kept off too")
+
+        // On again, and off though the lists hold stickers.
+        await routes.set(on)
+        await library.receive(changed)
+        state = await library.current
+        XCTAssertEqual(state.shelf, on)
+        await routes.set(shelf)
+        await library.receive(changed)
+        state = await library.current
+        XCTAssertFalse(state.shelf.packs.isEmpty)
+        XCTAssertFalse(state.shelf.available)
+    }
+
+    /// Kept by a build before `available`: nothing to send with until the first read.
+    func testAShelfKeptWithoutAvailableOffersNothingUntilRead() async throws {
+        var on = shelf
+        on.available = true
+        var old = try XCTUnwrap(JSONValue.decode(JSONEncoder().encode(on)).objectValue)
+        old["available"] = nil
+        let (routes, keep) = (Routes(nil), Keep())
+        await keep.write(StickerLibrary.resource, .object(old))
+        let library = StickerLibrary(routes: routes, keep: keep)
+        await library.start()
+        var state = await library.current
+        XCTAssertTrue(state.loaded)
+        XCTAssertEqual(state.shelf.packs, on.packs)
+        XCTAssertFalse(state.shelf.available)
+        await routes.set(on)
+        await library.resync()
+        state = await library.current
+        XCTAssertTrue(state.shelf.available)
     }
 
     /// Its blur has its shape: nothing at the box it is drawn in, so no

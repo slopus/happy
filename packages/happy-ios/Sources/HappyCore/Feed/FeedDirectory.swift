@@ -36,13 +36,22 @@ public struct FeedDirectory: Equatable, Sendable {
         public var name: String
         /// `todo`, `document`, `calendar`, …
         public var type: String
-        /// Its picture's ThumbHash, when it has one (`/v0/surfaces/:id/image`).
+        /// Its picture's ThumbHash, when it has one, read at `imagePath`.
         public var image: String?
+        /// `/v0/vaults/:id/image` on a cluster, `/v0/surfaces/:id/image` on a Happy Agent.
+        public var imagePath: String?
 
-        public init(name: String, type: String, image: String? = nil) {
+        public init(name: String, type: String, image: String? = nil, imagePath: String? = nil) {
+            self.imagePath = imagePath
             self.name = name
             self.type = type
             self.image = image
+        }
+
+        /// Its own picture, where it has one.
+        var picture: FeedFace? {
+            guard let image, let imagePath else { return nil }
+            return .mark(.image(path: imagePath, thumbhash: image), round: false)
         }
     }
 
@@ -84,7 +93,7 @@ public struct FeedDirectory: Equatable, Sendable {
     /// The directory from what the account syncs: `desktop` with its
     /// `users`, the artifact catalog, what was looked up, and the names
     /// this phone gave things that the computer hasn't taken yet.
-    public static func make(desktop: DesktopSnapshot?, users: [String: TeamUser], artifacts: [ArtifactSummary], found: FeedLookups.Found = .init(), titles: [String: String] = [:]) -> FeedDirectory {
+    public static func make(desktop: DesktopSnapshot?, vaults: [AgentWire.Vault]? = nil, users: [String: TeamUser], artifacts: [ArtifactSummary], found: FeedLookups.Found = .init(), titles: [String: String] = [:]) -> FeedDirectory {
         var directory = FeedDirectory()
         directory.people = found.people.merging(users) { _, synced in synced }
         for artifact in found.artifacts.values { directory.artifacts[artifact.id] = artifact }
@@ -117,7 +126,11 @@ public struct FeedDirectory: Equatable, Sendable {
             workspace.agents.forEach(agents)
         }
         for surface in desktop.surfaces ?? [] {
-            directory.surfaces[surface.id] = Surface(name: titles[surface.id] ?? surface.name, type: surface.type, image: surface.image?.thumbhash)
+            directory.surfaces[surface.id] = Surface(name: titles[surface.id] ?? surface.name, type: surface.type, image: surface.image?.thumbhash,
+                                                     imagePath: "/v0/surfaces/\(AgentClient.escape(surface.id))/image")
+        }
+        for vault in vaults ?? [] {
+            directory.surfaces[vault.id] = Surface(name: vault.name, type: "vault", image: vault.image?.thumbhash, imagePath: "/v0/vaults/\(AgentClient.escape(vault.id))/image")
         }
         // Bots and tasks last: their own conversations wear their faces
         // and names, whatever else lists them.
@@ -322,11 +335,11 @@ public enum FeedRows {
             face = .mark(place.mark == .none ? .placeholder(seed: id) : place.mark, round: false)
             kind = isBot ? .bot : .task
             target = place.agentId.map { .chat(agentId: $0, title: place.name) }
-        case "surface":
+        case "surface", "vault":
             guard let surface = directory.surfaces[id], !surface.name.isEmpty, SurfaceKinds.shown(surface.type) else { return nil }
             title = surface.name
             kind = .surface
-            face = surface.image.map { .mark(.image(path: "/v0/surfaces/\(AgentClient.escape(id))/image", thumbhash: $0), round: false) } ?? .tile(kind, artifactType: nil)
+            face = surface.picture ?? .tile(kind, artifactType: nil)
             target = .surface(AgentWire.Surface(id: id, type: surface.type, name: surface.name))
         case "artifact":
             guard let artifact = directory.artifacts[id], !artifact.title.isEmpty else { return nil }
@@ -421,10 +434,10 @@ public struct FeedPlace: Equatable, Sendable, Identifiable {
         case "bot": place = directory.bots[placeId]
         case "project": place = directory.projects[placeId]
         case "workspace": place = directory.workspaces[placeId]
-        case "surface":
+        case "surface", "vault":
             guard let surface = directory.surfaces[placeId], !surface.name.isEmpty, SurfaceKinds.shown(surface.type) else { return nil }
             name = .named(surface.name)
-            face = surface.image.map { .mark(.image(path: "/v0/surfaces/\(AgentClient.escape(placeId))/image", thumbhash: $0), round: false) } ?? .clusterTile("surface")
+            face = surface.picture ?? .clusterTile("surface")
             return
         default: return nil
         }

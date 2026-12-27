@@ -7,6 +7,7 @@
         <item quantity="other">%1$d Personen</item>
     </plurals>
     <string name="cloud_members_reading">Mitglieder werden gelesen…</string>
+    <string name="cloud_members_agents">Bots und Automatisierungen</string>
     <string name="cloud_teams_reading">Teams werden gelesen…</string>
     <string name="cloud_teams_built_in">Integriert</string>
     <string name="cloud_teams_everyone">Alle auf dem Server</string>
@@ -15,7 +16,6 @@
     <string name="cloud_teams_create">Team erstellen</string>
     <string name="cloud_teams_read_only">Nur Personen, deren Teams Teams verwalten dürfen, können sie ändern.</string>
     <string name="cloud_team_more">Weitere Optionen</string>
-    <string name="cloud_team_rename_title">Team umbenennen</string>
     <string name="cloud_team_delete">Team löschen</string>
     <string name="cloud_team_delete_title">%1$s löschen?</string>
     <string name="cloud_team_delete_message">Die Personen darin verlieren, was das Team ihnen gegeben hat. Es wird aus allen Teams, Vaults und Secrets entfernt, in denen es steht.</string>

@@ -11,6 +11,8 @@ import HappyWire
 private actor ModellessServer: AgentTransport {
     var sent: [(agent: String, body: JSONValue)] = []
     var refused = 0
+    var refusedReply: String?
+    func refuseReplies(_ code: String?) { refusedReply = code }
     var catalogReads = 0
     var automataReads = 0
     /// How many reads of the automata fail first.
@@ -48,6 +50,9 @@ private actor ModellessServer: AgentTransport {
                 return answer(#"{"code":"invalid_request","error":"Pass `mode`."}"#, status: 400)
             }
             sent.append((agent, value))
+            if value["replyToId"] != nil, let refusedReply {
+                return answer(#"{"code":"\#(refusedReply)","error":"refused"}"#, status: 409)
+            }
             return answer("{}")
         }
         return answer("{}", status: 404)
@@ -115,8 +120,9 @@ final class AutomatonSendTests: XCTestCase {
         let taken = await conversation.send(id: "m1", text: "Can we?", forward: original)
         let alone = await conversation.send(id: "m2", text: "", forward: original)
         XCTAssertTrue(taken && alone)
-        try await eventually("both sent") { await server.sent.count == 2 }
+        try await eventually("both sent") { await server.sent.count >= 2 }
         let bodies = await server.sent.map(\.body)
+        XCTAssertEqual(bodies.map { $0["id"]?.stringValue }, ["m1", "m2"])
         XCTAssertEqual(bodies.map { $0["text"]?.stringValue }, ["Can we?", ""])
         for body in bodies {
             XCTAssertNil(body["mode"])
@@ -153,6 +159,70 @@ final class AutomatonSendTests: XCTestCase {
         try await engine.enqueueMessage(QueuedMessage(id: "m1", agentID: "auto", text: "Hi", pictures: [], mode: nil))
         try await eventually("sent") { await server.modes()["auto"] == false }
         await engine.stop()
+    }
+
+    /// A delivery task picked up by deliverWaiting before the acknowledgement
+    /// can reach the engine after the outbox row has already gone.
+    func testLateEnqueueAfterConfirmationDoesNotResend() async throws {
+        let server = ModellessServer()
+        let engine = await engine(server)
+        try await eventually("delivery allowed") { await engine.deliveryAllowed }
+        let first = QueuedMessage(id: "m1", agentID: "auto", text: "Can we?", pictures: [], mode: nil)
+        try await engine.enqueueMessage(first)
+        try await eventually("confirmed") { (try? await engine.queuedMessages(for: "auto").isEmpty) == true }
+        try await engine.enqueueMessage(QueuedMessage(id: "m2", agentID: "auto", text: "Next", pictures: [], mode: nil))
+        try await engine.enqueueMessage(first)
+        try await eventually("drained") { (try? await engine.queuedMessages(for: "auto").isEmpty) == true }
+        let ids = await server.sent.map { $0.body["id"]?.stringValue }
+        XCTAssertEqual(ids, ["m1", "m2"])
+        await engine.stop()
+    }
+
+    func testRefusedReplyRetriesAfterReopeningTheQueue() async throws {
+        for code in ["reply_deleted", "empty", "service_message", "unfinished"] {
+            let directory = TestScratch.directory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let server = ModellessServer()
+            await server.refuseReplies(code)
+            let client = AgentClient(transport: server, token: "t")
+            let first = SyncEngine(client: client, directory: directory)
+            await first.start()
+            try await eventually("delivery allowed") { await first.deliveryAllowed }
+            let item = ChatItem(id: "original", role: .agent, pieces: [.text("Ready?")], delivery: .sent)
+            let reply = try XCTUnwrap(AgentReply(item, in: [item], agentId: "auto"))
+            try await first.enqueueMessage(.init(id: "one", agentID: "auto", text: "Yes", pictures: [], mode: nil, replyTo: reply))
+            try await first.enqueueMessage(.init(id: "two", agentID: "auto", text: "Later", pictures: [], mode: nil))
+            try await eventually("reply refused") { (try? await first.queuedMessages(for: "auto").first?.failure) != nil }
+            await first.stop()
+
+            let engine = SyncEngine(client: client, directory: directory)
+            await engine.start()
+            try await eventually("delivery allowed again") { await engine.deliveryAllowed }
+            let queue = try await engine.queuedMessages(for: "auto")
+            XCTAssertEqual(queue.map(\.id), ["one", "two"], code)
+            XCTAssertEqual(queue.first?.replyTo, reply, code)
+            let chat = Conversation(client: client, store: engine.spaces, agentId: "auto", persistence: engine)
+            await chat.setDisplay(.automatonReplies)
+            let updates = Updates(chat.updates)
+            await chat.start()
+            _ = await updates.next { $0.items.contains { $0.id == "one" && $0.replyTo != nil } }
+            if code == "unfinished" { await server.refuseReplies(nil) }
+            await chat.retry("one")
+            try await eventually("retry posted") { await server.sent.count >= 2 }
+            let attempts = await server.sent
+            let retry = try XCTUnwrap(attempts.dropFirst().first?.body)
+            XCTAssertEqual(retry["text"], .string("Yes"), code)
+            XCTAssertEqual(retry["replyToId"]?.stringValue, code == "unfinished" ? "original" : nil, code)
+            if code == "unfinished" || retry["replyToId"] == nil {
+                try await eventually("following message delivered") { (try? await engine.queuedMessages(for: "auto").isEmpty) == true }
+                let ids = await server.sent.map { $0.body["id"]?.stringValue }
+                XCTAssertEqual(ids, ["one", "one", "two"], code)
+                let retried = await updates.next { $0.items.contains { $0.id == "one" && ($0.replyTo != nil) == (code == "unfinished") } }
+                XCTAssertNotNil(retried, code)
+            }
+            await chat.stop()
+            await engine.stop()
+        }
     }
 
     func testAnOrdinaryChatStillWaitsForAModel() async throws {

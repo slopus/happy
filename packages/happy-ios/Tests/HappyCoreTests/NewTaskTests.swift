@@ -52,6 +52,34 @@ final class NewTaskTests: XCTestCase {
         XCTAssertEqual(after, [])
     }
 
+    /// A conversation kept for a quick way back says nothing as it is typed
+    /// in: the next screen that opens it still hears those words arrive.
+    func testWhatWasTypedArrivesOnTheNextScreenOfAKeptConversation() async throws {
+        let computer = TaskComputer()
+        let store = Store(client: AgentClient(transport: computer, token: "t"))
+        let task = await store.newTask()
+        let drafts = Drafts(offline: nil)
+        let (chat, _) = conversation(computer, task)
+        var updates = chat.updates.makeAsyncIterator()
+        await chat.start()
+        await chat.useDrafts(drafts)
+        var known = -1
+        while known < 0, let snapshot = await updates.next() {
+            if snapshot.localDraftLoaded { known = snapshot.draftArrivals }
+        }
+        await chat.setDraft("Half a thought", at: Date().timeIntervalSince1970 * 1000)
+        await chat.flushDraft()
+        for _ in 0..<100 where await drafts.draft(task.agentId) == nil { try await Task.sleep(for: .milliseconds(10)) }
+
+        await chat.useDrafts(drafts)
+        while let snapshot = await updates.next() {
+            guard snapshot.draft == "Half a thought" else { continue }
+            XCTAssertGreaterThan(snapshot.draftArrivals, known, "the next screen would not show it")
+            break
+        }
+        await chat.stop()
+    }
+
     /// The first message makes the task, once, even sent twice at once,
     /// and then goes into it; the next compose opens a new task.
     func testTheFirstSendMakesExactlyOneTaskThenGoesIntoIt() async throws {

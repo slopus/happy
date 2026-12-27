@@ -462,68 +462,10 @@ final class HostedDictationResumeTests: XCTestCase {
     private func newWork(prefill: ChatPrefill? = nil) async throws -> (ChatViewController, NewTask) {
         let session = try XCTUnwrap(self.session)
         let task = await session.store.newTask(drafts: session.drafts)
-        let new = NewWork.chat(session, task: task, prefill: prefill)
+        let new = await NewWork.chat(session, task: task, prefill: prefill)
         chat.navigationController?.pushViewController(new, animated: false)
         new.view.layoutIfNeeded()
         return (new, task)
-    }
-
-    /// A channel's words stay on the phone, and Send there has no hold.
-    func testANewTabForAChannelNeitherAsksTheServiceNorResumes() async throws {
-        try await open()
-        let settings = DictationSettings.shared
-        let (backend, url) = (settings.backend, settings.serviceURL)
-        settings.serviceURL = "https://transcribe.example.com"
-        settings.backend = .service
-        defer { settings.serviceURL = url; settings.backend = backend }
-        let (new, _) = try await newWork()
-        let record = try XCTUnwrap(new.card.recordButton), tab = try XCTUnwrap(new.newTab)
-        new.card.setText("Buy milk", selection: NSRange(location: 8, length: 0))
-        tab.view.start = .thread
-        tab.onStart?(.thread)
-        XCTAssertNotNil(record.service())
-        XCTAssertTrue(record.holdsFirst)
-        tab.view.start = .channel
-        tab.onStart?(.channel)
-        XCTAssertNil(record.service(), "a channel's words would be uploaded")
-        XCTAssertFalse(record.holdsFirst)
-    }
-
-    /// A private task is a thread, though the page behind it remembers a channel.
-    func testAPrivateTaskDictatesAsAThreadWhateverTheHiddenStart() async throws {
-        try await open()
-        let session = try XCTUnwrap(self.session)
-        let task = await session.store.newTask(drafts: session.drafts)
-        task.choice = NewTask.Choice(kind: .task, isPrivate: true)
-        let new = NewWork.chat(session, task: task)
-        chat.navigationController?.pushViewController(new, animated: false)
-        new.view.layoutIfNeeded()
-        let tab = try XCTUnwrap(new.newTab)
-        tab.view.start = .channel
-        tab.onStart?(.channel)
-        new.card.setText("Buy milk", selection: NSRange(location: 8, length: 0))
-        XCTAssertTrue(try XCTUnwrap(new.card.recordButton).holdsFirst)
-        // Sent, it goes to the task, not to the hidden page's channel.
-        new.card.delegate?.agentInputCardDidPressPrimary(new.card)
-        try await wait("the private task got nothing") { new.card.text.isEmpty && !new.plans.isEmpty }
-    }
-
-    /// Said to one place, the words don't go to another picked meanwhile.
-    func testWordsStayADraftWhenTheNewTabTurnsElsewhere() async throws {
-        try await open()
-        let (new, _) = try await newWork()
-        let record = try XCTUnwrap(new.card.recordButton), tab = try XCTUnwrap(new.newTab)
-        tab.view.start = .channel
-        tab.onStart?(.channel)
-        record.onRecording?(true)
-        record.onTranscript?("", "Buy milk")
-        tab.view.start = .thread
-        tab.onStart?(.thread)
-        record.onRecording?(false)
-        record.onResult?(.send("Buy milk"))
-        try await Task.sleep(for: .milliseconds(700))
-        XCTAssertEqual(new.card.text, "Buy milk")
-        XCTAssertTrue(new.plans.isEmpty, "the words went to an agent")
     }
 
     /// Home's words are kept though nothing was typed: their recording is gone.
@@ -611,6 +553,20 @@ final class HostedDictationResumeTests: XCTestCase {
         record.onRecording?(true)
         record.onTranscript?("", "Have a look")
         chat.attach(Self.forward, animated: false)
+        record.onRecording?(false)
+        record.onResult?(.send("Have a look"))
+        try await assertNothingSent("Have a look", rows: rows)
+    }
+
+    /// Nor was an answer to a message picked under it.
+    func testAReplyAttachedMeanwhileKeepsTheWordsADraft() async throws {
+        try await open()
+        let rows = chat.plans.count
+        let item = ChatItem(id: "m1/1", role: .agent, pieces: [.text("We ship on Monday.")], delivery: .sent)
+        let reply = try XCTUnwrap(AgentReply(item, in: [item], agentId: "resume-test"))
+        record.onRecording?(true)
+        record.onTranscript?("", "Have a look")
+        chat.answer(reply)
         record.onRecording?(false)
         record.onResult?(.send("Have a look"))
         try await assertNothingSent("Have a look", rows: rows)

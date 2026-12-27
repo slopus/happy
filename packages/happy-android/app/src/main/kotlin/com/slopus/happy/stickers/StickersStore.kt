@@ -1,6 +1,5 @@
 package com.slopus.happy.stickers
 
-import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.agent.AgentEvent
 import com.slopus.happy.chat.obj
@@ -20,18 +19,31 @@ import kotlinx.serialization.json.JsonObject
 /**
  * The stickers the member may send, followed while health says
  * `capabilities.stickers`: read on every connect and on `stickers.updated`
- * and `stickers.recents.updated`, kept in memory. A read that fails keeps
- * what was read before, but a 404 (the server's stickers turned off); null until the first one lands. The phone only
- * reads: stickers and packs are made, added and ordered by the member's own
- * Chief of Staff.
+ * and `stickers.recents.updated`, kept in memory; null until the first read
+ * lands. A read that fails changes nothing. Whether there are any to send
+ * ([available]) is also kept on the phone ([kept], [keep]), for the start of
+ * the next run. The phone only reads: stickers and packs are made, added and
+ * ordered by the member's own Chief of Staff, and turned off by the server's
+ * owners.
  */
 class StickersStore(
     private val request: suspend (method: String, path: String, body: JsonObject?) -> JsonObject,
     private val events: SharedFlow<AgentEvent>,
+    private val kept: suspend () -> Boolean? = { null },
+    private val keep: suspend (Boolean) -> Unit = {},
     private val log: (String) -> Unit = { android.util.Log.w(TAG, it) },
 ) {
     private val state = MutableStateFlow<StickerLibrary?>(null)
     val library: StateFlow<StickerLibrary?> = state.asStateFlow()
+    private val availableState = MutableStateFlow(false)
+    /**
+     * The member has a sticker to send, as the last read said (`available`);
+     * until one lands, as the last run's did, and false where none was kept.
+     * No smiley, panel or offers without it (docs/stickers.md §8).
+     */
+    val available: StateFlow<Boolean> = availableState.asStateFlow()
+    /** What the phone keeps of [available]; null while nothing is, or it isn't read yet. */
+    private var stored: Boolean? = null
     private val failedState = MutableStateFlow(false)
     /** The last read didn't work: the picker, with nothing to show, offers to try again. */
     val failed: StateFlow<Boolean> = failedState.asStateFlow()
@@ -40,7 +52,11 @@ class StickersStore(
     /** Follows the stickers until cancelled; cancelled (the capability gone), there are none. */
     suspend fun follow() = try {
         coroutineScope {
-            launch { for (ask in reads) read() }
+            launch {
+                // Before the first read, so an answer is never put back to what was kept.
+                if (stored == null) stored = kept()?.also { availableState.value = it }
+                for (ask in reads) read()
+            }
             events.onSubscription { emit(AgentEvent(null, AgentEvent.HELLO, JsonObject(emptyMap()))) }
                 .filter { it.type == AgentEvent.HELLO || it.type == UPDATED || it.type == RECENTS_UPDATED }
                 .collect { reads.trySend(Unit) }
@@ -57,13 +73,19 @@ class StickersStore(
 
     private suspend fun read() {
         try {
-            state.value = StickerLibrary.parse(request("GET", PATH, null))
+            val read = StickerLibrary.parse(request("GET", PATH, null))
+            // Gone before the lists empty and back after they fill, so an open panel never shows itself empty.
+            if (!read.available) availableState.value = false
+            state.value = read
+            availableState.value = read.available
             failedState.value = false
+            if (read.available != stored) {
+                keep(read.available)
+                stored = read.available
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // The server has none any more: nothing here can be sent.
-            if ((e as? AgentApiException)?.status == 404) state.value = null
             failedState.value = true
             log("Couldn't read the stickers: ${e.javaClass.simpleName} ${e.message.orEmpty()}")
         }
@@ -80,7 +102,7 @@ class StickersStore(
 
     companion object {
         const val PATH = "/v0/stickers"
-        /** The member's own: their packs, stickers or recent ones changed. */
+        /** The member's own: their packs, stickers or recent ones changed. To everyone when an owner turns packs, or all, off or on. */
         const val UPDATED = "stickers.updated"
         /** Shared: what was used last on the server changed. */
         const val RECENTS_UPDATED = "stickers.recents.updated"

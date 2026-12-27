@@ -153,5 +153,4 @@
     <string name="vaults_files_untitled">Archivio senza titolo</string>
     <string name="vaults_files_read_only">Solo lettura</string>
     <string name="vaults_files_no_access">Nessun accesso</string>
-    <string name="vaults_files_policy">Archivio delle policy</string>
 </resources>

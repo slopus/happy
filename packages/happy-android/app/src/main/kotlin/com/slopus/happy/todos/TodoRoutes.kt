@@ -35,9 +35,19 @@ interface TodoRoutes {
     suspend fun names(ids: List<String>): Map<String, String>
 }
 
-class AgentTodoRoutes(private val client: AgentClient, private val people: (List<String>) -> Map<String, String> = { emptyMap() }) : TodoRoutes {
+/**
+ * Whose todos they are: a `todo` artifact's, or a task's
+ * ([com.slopus.happy.content]). It decides the routes, and what the changes
+ * on their way and the lists kept are called, so neither's ever reach the other.
+ */
+enum class TodoHome(internal val root: String, internal val intents: String, internal val resource: String) {
+    Artifact("/v0/artifacts", "todo.", "todos:"),
+    Own("/v0/todo-lists", "todoList.", "todoList:"),
+}
+
+class AgentTodoRoutes(private val client: AgentClient, private val home: TodoHome = TodoHome.Artifact, private val people: (List<String>) -> Map<String, String> = { emptyMap() }) : TodoRoutes {
     private fun path(surfaceId: String, todoId: String? = null, route: String? = null) =
-        "/v0/artifacts/${escape(surfaceId)}/todos" + (todoId?.let { "/" + escape(it) } ?: "") + (route?.let { "/$it" } ?: "")
+        "${home.root}/${escape(surfaceId)}/todos" + (todoId?.let { "/" + escape(it) } ?: "") + (route?.let { "/$it" } ?: "")
 
     private suspend fun call(method: String, path: String, body: JsonElement? = null, headers: Map<String, String> = emptyMap()): JsonObject {
         val response = client.send(method, path, body, headers)

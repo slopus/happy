@@ -56,21 +56,29 @@ public struct ColorToken: Equatable, Hashable, Sendable {
     public var light: RGBA
     public var dark: RGBA
     public var role: ThemeRole?
+    /// How strongly the theme's colour for `role` paints: a quiet time is its words' ink at 75%.
+    public var opacity: Double = 1
+    /// A fixed hue that stands on a bubble a theme may recolour (a person's
+    /// name): it keeps its own colour, moved towards the bubble's words only
+    /// as far as it needs to read there (`legible`).
+    public var over: ThemeGround?
 
-    public init(light: RGBA, dark: RGBA, role: ThemeRole? = nil) {
+    public init(light: RGBA, dark: RGBA, role: ThemeRole? = nil, opacity: Double = 1, over: ThemeGround? = nil) {
         self.light = light
         self.dark = dark
         self.role = role
+        self.opacity = opacity
+        self.over = over
     }
 
     /// Token tables are literals. A typo turns into `RGBA.invalid`, which
     /// `DesignTokenTests` looks for, rather than a plausible black.
-    init(_ light: String, _ dark: String, role: ThemeRole? = nil) {
-        self.init(light: RGBA(hex: light) ?? .invalid, dark: RGBA(hex: dark) ?? .invalid, role: role)
+    init(_ light: String, _ dark: String, role: ThemeRole? = nil, over: ThemeGround? = nil) {
+        self.init(light: RGBA(hex: light) ?? .invalid, dark: RGBA(hex: dark) ?? .invalid, role: role, over: over)
     }
 
-    init(_ both: String, role: ThemeRole? = nil) {
-        self.init(both, both, role: role)
+    init(_ both: String, role: ThemeRole? = nil, over: ThemeGround? = nil) {
+        self.init(both, both, role: role, over: over)
     }
 
     /// The same colours, painted from `role`.
@@ -121,6 +129,11 @@ public enum Palette {
     /// a white row, but opaque, so nothing scrolling under it shows through.
     public static let roundButtonFillDisabled = ColorToken("#808080", "#7B7B7B", role: .buttonPrimaryDisabled)
     public static let roundButtonTextDisabled = ColorToken("#FFFFFF", "#111111")
+
+    /// Home's compose: the round button's own look, but a role of its own,
+    /// which without it takes the round button's (`CustomTheme.color`).
+    public static let composeFill = ColorToken("#000000", "#F5F5F5", role: .fabBackground)
+    public static let composeInk = ColorToken("#FFFFFF", "#111111", role: .fabIcon)
 
     /// Ionicons tints the settings rows use.
     public static let iconBlue = ColorToken("#007AFF")

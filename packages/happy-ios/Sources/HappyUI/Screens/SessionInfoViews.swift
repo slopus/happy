@@ -187,7 +187,7 @@ final class DetailMessageView: UIView {
     private let lines: [Line]
     private let padding: CGFloat
 
-    init(lead: UIView?, lines: [Line], padding: CGFloat = 0, background: ColorToken = Palette.groupedBackground) {
+    init(lead: UIView?, lines: [Line], padding: CGFloat = 0, background: ColorToken = Palette.groupedGround) {
         self.lead = lead
         self.lines = lines
         self.padding = padding
@@ -213,7 +213,12 @@ final class DetailMessageView: UIView {
         for (line, label) in zip(lines, labels) {
             items.append(.init(label.measurable, spacingBefore: line.spacingBefore, horizontalPadding: line.horizontalPadding))
         }
-        return CenteredStackLayout(.init(size: size, padding: padding, items: items))
+        return CenteredStackLayout(.init(size: size, padding: padding, items: items, sides: LayoutInsets(safeAreaInsets)))
+    }
+
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        setNeedsLayout()
     }
 
     override func layoutSubviews() {

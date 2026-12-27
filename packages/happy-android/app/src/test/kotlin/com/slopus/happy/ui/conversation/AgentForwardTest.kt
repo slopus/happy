@@ -77,12 +77,12 @@ internal object AgentForwardFixtures {
 
     fun state(rows: List<ConversationRow> = before) = ConversationState(created = true, loaded = true, rows = rows.asReversed(), agent = agent)
 
-    fun forwarding(asks: Int = 0, onCancel: () -> Unit = {}) = ForwardingShown(
+    fun forwarding(asks: Int = 0, onCancel: () -> Unit = {}) = AttachedShown(
         ComposerAttached(ComposerAttached.Kind.Forward, ConversationRow.ReplyQuote("m-rel", "Linus Torvalds", CUT, "u-linus")), asks = asks, onCancel = onCancel,
     )
 
     @Composable
-    fun Screen(state: ConversationState, forwarding: ForwardingShown? = null, actions: ConversationScreenActions = ConversationScreenActions(), bubbles: Boolean = false) =
+    fun Screen(state: ConversationState, forwarding: AttachedShown? = null, actions: ConversationScreenActions = ConversationScreenActions(), bubbles: Boolean = false) =
         ConversationScreen(state, actions, people = people, self = MessagingFixtures.ME, forwarding = forwarding, channelNames = channels, bubbles = bubbles)
 }
 

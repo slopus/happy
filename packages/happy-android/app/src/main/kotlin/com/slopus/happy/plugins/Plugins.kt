@@ -30,11 +30,43 @@ sealed interface PluginAuthMethod {
     val id: String
     val label: String
 
-    /** A sign-in in the browser; the server finishes it. */
-    data class OAuth(override val id: String, override val label: String, val scopes: List<String>) : PluginAuthMethod
+    /**
+     * A sign-in in the browser; the server finishes it. One with [after]
+     * continues that fields method, once the server the form named answers
+     * that it signs people in, and is never a way in to pick by itself.
+     */
+    data class OAuth(override val id: String, override val label: String, val scopes: List<String>, val after: String? = null) : PluginAuthMethod
 
     /** Values typed here and sent once, such as a token. */
     data class Fields(override val id: String, override val label: String, val fields: List<PluginField>) : PluginAuthMethod
+}
+
+/** The form this sign-in continues, if it does. */
+val PluginAuthMethod.continues: String? get() = (this as? PluginAuthMethod.OAuth)?.after
+
+/**
+ * Whose a plugin's installations may be, and whose a new one is unless the
+ * installer says (`plugin.sharing`).
+ */
+enum class PluginSharing(val wire: String) {
+    /** Always the team's. */
+    TeamOnly("team_only"),
+    /** The team's unless the installer makes it their own. */
+    Team("team"),
+    /** The installer's own unless they make it the team's. */
+    Private("private"),
+    /** Always the installer's own. */
+    PrivateOnly("private_only");
+
+    /** Any member may install their own. */
+    val allowsOwn: Boolean get() = this != TeamOnly
+
+    /** The installer chooses. */
+    val asks: Boolean get() = this == Team || this == Private
+
+    companion object {
+        fun of(wire: String?): PluginSharing? = entries.firstOrNull { it.wire == wire }
+    }
 }
 
 /** Whether this connection can install a catalog entry; a Happy Agent host refuses some with its own reason. */
@@ -75,6 +107,8 @@ data class Plugin(
     val store: PluginStore? = null,
     /** Which button it wears, as the server says; null where it doesn't (a Happy Agent host). */
     val install: PluginInstall? = null,
+    /** Whose its installations may be; null from a server that doesn't say, where they are the team's. */
+    val sharing: PluginSharing? = null,
 )
 
 /** Where one installation stands. */
@@ -110,11 +144,79 @@ data class PluginInstallation(
     val available: Boolean,
     /** The person's own installation of a feature plugin ([Plugin.feature]), whose ID is the plugin's. */
     val feature: Boolean = false,
+    /** What the service it is connected to calls itself, such as an MCP server's own name; the label is only what someone typed. */
+    val presentedName: String? = null,
+    /** Whose private installation it is; null for the team's. The server lists no one else's, so an owner is the reader. */
+    val ownerUserId: String? = null,
+    /** Switched off, no agent gets its tools. */
+    val enabled: Boolean = true,
+    /** The accounts and servers it is connected to, such as `mcp.example.com`. */
+    val connectedTo: List<String> = emptyList(),
+    /** Who connected it, or installed it while it has no connection. */
+    val connectedBy: Connector? = null,
+) {
+    /** The reader's own, rather than the team's. */
+    val own: Boolean get() = ownerUserId != null
+
+    /** What it is connected to, as that service names itself, else its plugin's name. */
+    val connectedName: String get() = presentedName ?: name
+
+    /** What it leads with in a list: until it is connected, its label says the most. */
+    val integrationName: String get() = presentedName ?: label.takeIf { status != InstallationStatus.Active } ?: name
+}
+
+/** A member who connected an installation. */
+@Immutable
+data class Connector(val userId: String, val name: String)
+
+/**
+ * A member's private installation of a plugin, which the server tells people
+ * who manage plugins: whose it is and what it is connected to, never its
+ * secret, nor its ID, as only its owner opens or changes it.
+ */
+@Immutable
+data class MemberInstallation(
+    val pluginKey: String,
+    val userId: String,
+    /** Null for someone whose profile is gone. */
+    val name: String?,
+    val status: InstallationStatus,
+    val enabled: Boolean = true,
+    val label: String? = null,
+    /** What the service it is connected to calls itself. */
+    val presentedName: String? = null,
+    val connectedTo: List<String> = emptyList(),
 )
+
+/** One person's own installations of a plugin. */
+@Immutable
+data class MemberGroup(val userId: String, val name: String?, val installations: List<MemberInstallation>)
+
+/** A plugin's installations as its page groups them: the team's, the reader's own, then each other person's, by name. */
+@Immutable
+data class InstallationGroups(val team: List<PluginInstallation>, val mine: List<PluginInstallation>, val others: List<MemberGroup>)
 
 /** An account an installation signed in to, which disconnect may remove alone. */
 @Immutable
 data class PluginConnection(val id: String, val name: String, val description: String)
+
+/**
+ * A plugin made on the server itself (happy-cluster API.md, "Custom
+ * plugins"), the team's or the reader's [own]: nothing to install or set
+ * up. Its [id] may be a catalog plugin's too, so pages know it by [key].
+ */
+@Immutable
+data class CustomPlugin(
+    val id: String,
+    /** What the policies know it by. */
+    val installationId: String,
+    val name: String,
+    val description: String,
+    val image: PluginImage?,
+    val own: Boolean,
+) {
+    val key: String get() = "custom:$installationId"
+}
 
 /** What the connection offers and has installed, and whether the person may change it. */
 @Immutable
@@ -122,14 +224,45 @@ data class PluginsSnapshot(
     /** By name. */
     val plugins: List<Plugin>,
     val installations: List<PluginInstallation>,
+    /** Whether the person may install, set up and remove the team's. */
     val canManage: Boolean,
+    /** Who else installed one of their own; empty for a person who doesn't manage plugins. */
+    val memberInstallations: List<MemberInstallation> = emptyList(),
+    /** Those made on the server that the person sees, by name. */
+    val custom: List<CustomPlugin> = emptyList(),
 ) {
+    fun custom(key: String): CustomPlugin? = custom.firstOrNull { it.key == key }
+
     fun plugin(key: String): Plugin? = plugins.firstOrNull { it.key == key }
 
     fun installationsOf(key: String): List<PluginInstallation> = installations.filter { it.pluginKey == key }
 
-    /** Whether the person may install or uninstall [plugin]: their own feature plugins always, anything else with the role for it. */
-    fun mayInstall(plugin: Plugin): Boolean = plugin.feature || canManage
+    fun groupsOf(key: String): InstallationGroups {
+        val (mine, team) = installationsOf(key).partition { it.own }
+        val others = memberInstallations.filter { it.pluginKey == key }
+            .groupBy { it.userId }
+            .map { (userId, theirs) -> MemberGroup(userId, theirs.first().name, theirs) }
+            .sortedWith(compareBy({ it.name == null }, { it.name.orEmpty().lowercase() }, { it.userId }))
+        return InstallationGroups(team, mine, others)
+    }
+
+    /** Every installation of it the person knows of, other members' own included. */
+    fun countOf(key: String): Int = installationsOf(key).size + memberInstallations.count { it.pluginKey == key }
+
+    /** Whether the person may install [plugin]: a feature always, their own where it may be one, the team's with the role for it. */
+    fun mayInstall(plugin: Plugin): Boolean = plugin.feature || canManage || plugin.sharing?.allowsOwn == true
+
+    /** Whether installing asks whose it is: the plugin leaves it open and the person may do either. */
+    fun asksWhose(plugin: Plugin): Boolean = !plugin.feature && canManage && plugin.sharing?.asks == true
+
+    /** What an install not asked about sends: someone who doesn't manage plugins can only make their own; else as the plugin says. */
+    fun installsOwn(plugin: Plugin): Boolean? = true.takeIf { !plugin.feature && !canManage && plugin.sharing?.allowsOwn == true }
+
+    /** Whether the person may set up, sign out and remove it: their own always, the team's with the role for it. */
+    fun mayChange(installation: PluginInstallation): Boolean = canManage || installation.own
+
+    /** The same by ID; one not read yet is judged as the team's. */
+    fun mayChange(installationId: String): Boolean = installations.firstOrNull { it.id == installationId }?.let(::mayChange) ?: canManage
 
     /**
      * Install, Configure or Open for [plugin]: the server's word, else read

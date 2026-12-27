@@ -41,7 +41,7 @@ class HealthReadStartupTest {
 
     @After fun tearDown() = scope.cancel()
     private fun json(text: String) = AgentClient.json.parseToJsonElement(text) as JsonObject
-    private fun session(failure: Exception? = null) = AgentSession(id, connections, null, active, scope, initiallyActive = active.value, makeTransport = {
+    private fun session(failure: Exception? = null, cache: java.io.File? = null) = AgentSession(id, connections, cache, active, scope, initiallyActive = active.value, makeTransport = {
         object : Transport by agent {
             override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
                 if (path == "/v0/bootstrap/desktop") {
@@ -80,6 +80,35 @@ class HealthReadStartupTest {
         assertNotNull(read.await())
         assertEquals(0, healthReads())
         assertTrue(agent.calls.contains("GET /v0/usage/daily?days=7&tz=UTC"))
+    }
+
+    /** The sticker button of a start with no network is the last run's: both the server's capability and whether there are any. */
+    @Test fun stickersAreAsTheLastRunLeftThemUntilTheServerAnswers(): Unit = runBlocking {
+        val folder = java.nio.file.Files.createTempDirectory("stickers").toFile()
+        try {
+            val cache = java.io.File(folder, "catalog.json")
+            fun kept(name: String) = folder.listFiles().orEmpty().firstOrNull { name in it.name }?.readText()
+            agent.bootstrap = agent.bootstrap.with("health", (agent.bootstrap["health"] as JsonObject).with("capabilities", json("""{"stickers":true}""")))
+            agent.resources["/v0/stickers"] = json("""{"available":true,"packs":[],"recent":[],"serverRecent":[]}""")
+            val first = session(cache = cache)
+            assertFalse("nothing kept yet", first.stickersAvailable.value || first.stickers.available.value)
+            agent.frames.send(Wire.hello("c0"))
+            releaseBootstrap.complete(Unit)
+            eventually { first.stickersAvailable.value && first.stickers.available.value }
+            eventually { kept("stickersavailable")?.contains("true") == true && kept("stickerstosend")?.contains("true") == true }
+            // The next run, with no network: its bootstrap never answers.
+            val next = AgentSession(id, connections, cache, active, scope, initiallyActive = true, makeTransport = {
+                object : Transport by agent {
+                    override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse =
+                        throw java.io.IOException("no network")
+                }
+            })
+            eventually { next.stickersAvailable.value && next.stickers.available.value }
+            assertFalse(next.client.healthRead.value)
+            assertNull(next.stickers.library.value)
+        } finally {
+            folder.deleteRecursively()
+        }
     }
 
     @Test fun neverStartedUsageAsksHealthImmediately(): Unit = runBlocking {

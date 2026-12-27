@@ -2,7 +2,7 @@ import XCTest
 
 /// Agent home's list under a finger: flicks up into its end and down into
 /// its top, so it glides and bounces, while working statuses change ten
-/// times a second. A separate case inserts/removes a subtask mid-bounce.
+/// times a second. A separate run inserts/removes a subtask mid-bounce.
 /// The same flicks run once with no updates, as the control.
 ///
 /// The harness integrates the median screen movement of rows visible in
@@ -101,27 +101,25 @@ final class AgentListScrollUITests: XCTestCase {
         XCTAssertGreaterThan(jumps("row correction", frames), 0)
     }
 
-    func testStatusUpdatesDoNotInterruptTheGlide() throws {
+    func testStatusAndStructuralUpdatesKeepGlidesAndBouncesSteady() throws {
         let still = try run(live: false)
-        let live = try run(live: true)
-        XCTAssertGreaterThan(live.updates, 50, "the computer sent too few updates to judge")
-        XCTAssertGreaterThan(still.frames.filter(\.gliding).count, 60, "the list never glided")
-        let control = jumps("no updates", still.frames)
-        let measured = jumps("updates every 100ms", live.frames)
-        print("AGENT-LIST \(live.updates) updates during the flicks")
-        XCTAssertLessThanOrEqual(measured, control, "status updates moved the gliding list")
-    }
+        let status = try run(live: true)
+        let structural = try run(live: true, structural: true)
 
-    func testStructuralChangesDuringBounceKeepVisibleRowsSteady() throws {
-        let still = try run(live: false)
-        let live = try run(live: true, structural: true)
-        XCTAssertGreaterThan(live.updates, 50)
-        for run in [still, live] {
+        // A jump in one recording must not prevent judging the other.
+        continueAfterFailure = true
+        XCTAssertGreaterThan(still.frames.filter(\.gliding).count, 60, "the list never glided")
+        XCTAssertGreaterThan(status.updates, 50, "the computer sent too few updates to judge")
+        print("AGENT-LIST \(status.updates) updates during the flicks")
+        let glide = jumps("no updates", still.frames)
+        XCTAssertLessThanOrEqual(jumps("updates every 100ms", status.frames), glide, "status updates moved the gliding list")
+
+        XCTAssertGreaterThan(structural.updates, 50)
+        for run in [still, structural] {
             XCTAssertGreaterThan(run.frames.filter { $0.gliding && $0.offset > $0.bottom - 200 }.count, 30, "the list never glided near its bottom")
             XCTAssertTrue(run.frames.contains { $0.offset > $0.bottom + 1 }, "the list never bounced beyond its bottom")
         }
-        let control = jumps("no updates", still.frames, nearBottom: true)
-        let measured = jumps("structural", live.frames, nearBottom: true)
-        XCTAssertLessThanOrEqual(measured, control, "structural changes interrupted the bounce")
+        let bounce = jumps("no updates", still.frames, nearBottom: true)
+        XCTAssertLessThanOrEqual(jumps("structural", structural.frames, nearBottom: true), bounce, "structural changes interrupted the bounce")
     }
 }

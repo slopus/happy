@@ -55,7 +55,7 @@ fun NavGraphBuilder.spaceRoutes(graph: AppGraph, nav: NavHostController) {
         val route = entry.toRoute<SpaceRoute>()
         val happyLinks = LocalHappyLinks.current
         SpaceWindow(back = { if (nav.currentBackStackEntry == entry) nav.popBackStack() }) { insets ->
-            SpaceHost(graph, route.connectionId) { session, client, revision, _ ->
+            SpaceHost(graph, route.connectionId) { session, client, revision, refresh ->
                 val context = androidx.compose.ui.platform.LocalContext.current
                 val link = remember(route.id, route.connectionId) {
                     com.slopus.happy.ui.connection.shareLink(graph, route.connectionId, com.slopus.happy.agent.HappyLink.Space(route.id))
@@ -68,6 +68,7 @@ fun NavGraphBuilder.spaceRoutes(graph: AppGraph, nav: NavHostController) {
                         }
                     },
                     link = link?.let { { com.slopus.happy.ui.shares.shareLinkSheet(context, it) } },
+                    refresh = refresh,
                 )
             }
         }
@@ -111,7 +112,7 @@ internal fun ArtifactSpaces(graph: AppGraph, nav: NavHostController, connectionI
 private fun SpacesEntry(graph: AppGraph, nav: NavHostController, connectionId: String, session: AgentSession, client: SpacesClient, revision: Int, refresh: () -> Unit, query: String) {
     val people by session.team.users.collectAsStateWithLifecycle()
     val sharesAvailable by session.sharesAvailable.collectAsStateWithLifecycle()
-    val shareLauncher = com.slopus.happy.ui.shares.rememberShareLauncher(session)
+    val shareSheet = com.slopus.happy.ui.shares.LocalShareSheet.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
@@ -146,12 +147,16 @@ private fun SpacesEntry(graph: AppGraph, nav: NavHostController, connectionId: S
     }
     // A Space's own icon, where the server keeps them: the list is read again once the server has it, as `spaces.changed` reads it.
     val icons by session.entityAvatarsAvailable.collectAsStateWithLifecycle()
+    val iconPicker by session.entityIconsAvailable.collectAsStateWithLifecycle()
+    val renames by session.entityPicturesAvailable.collectAsStateWithLifecycle()
+    var pickingSpace by remember { mutableStateOf<com.slopus.happy.spaces.Space?>(null) }
     var iconFailure by remember { mutableStateOf<com.slopus.happy.ui.connection.EntityIconFailure?>(null) }
+    var picking by remember { mutableStateOf<com.slopus.happy.ui.connection.EntityIconTarget?>(null) }
     val iconNames = remember { HashMap<String, String>() }
-    fun setIcon(space: String, jpeg: ByteArray?) {
+    fun setIcon(space: String, change: com.slopus.happy.agent.EntityAvatarChange?) {
         scope.launch {
             try {
-                client.setAvatar(space, jpeg)
+                client.setAvatar(space, change)
                 refresh()
             } catch (e: CancellationException) {
                 throw e
@@ -160,8 +165,8 @@ private fun SpacesEntry(graph: AppGraph, nav: NavHostController, connectionId: S
             }
         }
     }
-    val pickIcon = com.slopus.happy.ui.connection.rememberPhotoPickerFor(
-        onPicked = { id, jpeg -> setIcon(id, jpeg) },
+    val pickIcon = com.slopus.happy.ui.connection.rememberSquarePhotoPicker(
+        onPicked = { id, jpeg -> setIcon(id, com.slopus.happy.agent.EntityAvatarChange.Image(jpeg)) },
         onFailed = { iconFailure = com.slopus.happy.ui.connection.EntityIconFailure("", null) },
     )
     fun run(action: suspend () -> Unit) {
@@ -188,19 +193,34 @@ private fun SpacesEntry(graph: AppGraph, nav: NavHostController, connectionId: S
             nav.openSpace(SpaceRoute(connectionId, fork.id, preview = true))
         } },
         onMemory = { memory = it },
-        onShareWith = if (sharesAvailable) { space -> shareLauncher.open(com.slopus.happy.ui.shares.ShareTarget(com.slopus.happy.shares.ShareItem.Space(space.id), space.title)) } else null,
-        onShareLink = { space ->
-            com.slopus.happy.ui.connection.shareLink(graph, connectionId, com.slopus.happy.agent.HappyLink.Space(space.id))
-                ?.let { com.slopus.happy.ui.shares.shareLinkSheet(context, it) }
-        },
+        // Share: the app's Share menu on the Space's link (Copy link, Send to…, Share).
+        onShareLink = shareSheet?.let { sheet -> { space -> sheet.open(com.slopus.happy.ui.shares.Shareable(com.slopus.happy.agent.HappyLink.Space(space.id), space.title)) } },
         onMore = { joined -> if (!loading && !busy) {
             loading = true
             if (joined) joinedDepth++ else discoverDepth++
         } },
         onRetry = refresh, failed = failed, busy = busy, loading = loading,
-        onChangeIcon = if (icons) { space -> iconNames[space.id] = space.title; pickIcon(space.id) } else null,
-        onRemoveIcon = if (icons) { space -> iconNames[space.id] = space.title; setIcon(space.id, null) } else null,
+        onEditIcon = if (icons) { space ->
+            iconNames[space.id] = space.title
+            pickingSpace = space
+            // Without an icon of its own, the Spaces glyph its row wears.
+            picking = com.slopus.happy.ui.connection.EntityIconTarget(space.id, space.title, space.icon) { size, _ ->
+                com.slopus.happy.ui.connection.ScaledMark(size, com.slopus.happy.ui.cards.CardListSpec.tile) { SpaceTile(space.copy(avatar = null)) }
+            }
+        } else null,
     ) }
+    // Its name where the server renames Spaces (`capabilities.entityPictures`), else shown as it is.
+    picking?.let { target ->
+        com.slopus.happy.ui.connection.EntityIconPicker(
+            session,
+            target,
+            onRename = pickingSpace?.takeIf { renames }?.let { space -> { title -> run { client.rename(space, title); refresh() } } },
+            onIcon = if (iconPicker) ({ setIcon(target.id, com.slopus.happy.agent.EntityAvatarChange.Icon(it)) }) else null,
+            onUpload = { pickIcon(target.id) },
+            onRemove = { setIcon(target.id, null) },
+            onDismiss = { picking = null },
+        )
+    }
     iconFailure?.let { com.slopus.happy.ui.connection.EntityIconFailureAlert(it) { iconFailure = null } }
     memory?.let { target ->
         SpaceMemoryDialog(target, read = { client.memoryAccess(target) }, dismiss = { memory = null },
@@ -216,6 +236,8 @@ private fun SpaceEntry(
     onOpenElsewhere: (String) -> Unit,
     /** The Space's link to the Android sharesheet; null where it has none. */
     link: (() -> Unit)? = null,
+    /** Reads the Space again: it was edited here. */
+    refresh: () -> Unit = {},
 ) {
     val status by session.status.collectAsStateWithLifecycle()
     var state by remember(route) { mutableStateOf(SpaceReadState()) }
@@ -265,7 +287,14 @@ private fun SpaceEntry(
                 BrowserPage.artifact({ authority -> BrowserProxy.Scope.Space(session.client, authority, shown) }, shown.space.id, "index.html")
             },
         )
-        SpacePresence(session, shown.space, shown.preview, onShareLink = if (shown.preview) null else link)
+        // Its name and picture, from the app itself, in this window's own picker.
+        val edits = com.slopus.happy.ui.connection.rememberEntityAvatarEdits(session)
+        val pictures by session.entityAvatarsAvailable.collectAsStateWithLifecycle()
+        val renames by session.entityPicturesAvailable.collectAsStateWithLifecycle()
+        CompositionLocalProvider(com.slopus.happy.ui.connection.LocalAgentPictures provides session.pictures) {
+            SpacePresence(session, shown.space, shown.preview, onShareLink = if (shown.preview) null else link,
+                edit = if (pictures) ({ editSpace(edits, client, shown.space, renames) { refresh() } }) else null)
+        }
     }
 }
 

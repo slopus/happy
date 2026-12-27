@@ -55,4 +55,40 @@ final class TaskDraftRowsTests: XCTestCase {
         XCTAssertEqual(task?.draft, true)
         XCTAssertEqual(task?.canArchive, true, "the person may discard their own draft")
     }
+
+    private func created(_ id: String, draft: Bool, owner: String) -> JSONValue {
+        .object(["type": .string("task.created"), "payload": .object(["task": .object([
+            "id": .string(id), "name": .string("New"), "draft": .bool(draft), "ownerUserId": .string(owner),
+            "agent": .object(["id": .string("\(id)-agent"), "workspaceId": .string("\(id)-work"), "status": .string("idle")]),
+        ])])])
+    }
+
+    private func canEdit(_ id: String, in desktop: DesktopSnapshot) -> Bool? {
+        SidebarRows.make(desktop, settings: [:]).first { $0.targetId == id }?.canEdit
+    }
+
+    /// Events carry no `canEdit` (it is the reader's): the person's own new
+    /// task is theirs to rename and picture at once, not after the next read.
+    func testAPersonsNewTaskIsTheirsToEdit() throws {
+        var desktop = try desktop()
+        desktop.taskMemberships?.append(contentsOf: [.init(taskId: "mine", orderKey: "d"), .init(taskId: "theirs", orderKey: "e")])
+        XCTAssertEqual(HomeEvent.apply(created("mine", draft: false, owner: "me"), to: &desktop), .applied)
+        XCTAssertEqual(HomeEvent.apply(created("theirs", draft: false, owner: "someone"), to: &desktop), .applied)
+        XCTAssertEqual(canEdit("mine", in: desktop), true)
+        XCTAssertNil(canEdit("theirs", in: desktop), "another member's waits for the server's word")
+    }
+
+    /// A draft's first message announces the task to the team with
+    /// `task.created` again: what the server said of the reader's rights stays.
+    func testAnnouncedAgainATaskKeepsWhatTheServerSaid() throws {
+        for said in [true, false] {
+            var desktop = try desktop()
+            let index = try XCTUnwrap(desktop.tasks?.firstIndex { $0.id == "d1" })
+            desktop.tasks?[index].canEdit = said
+            desktop.tasks?[index].canArchive = said
+            XCTAssertEqual(HomeEvent.apply(created("d1", draft: false, owner: said ? "someone" : "me"), to: &desktop), .applied)
+            XCTAssertEqual(canEdit("d1", in: desktop), said)
+            XCTAssertEqual(desktop.tasks?[index].canArchive, said)
+        }
+    }
 }

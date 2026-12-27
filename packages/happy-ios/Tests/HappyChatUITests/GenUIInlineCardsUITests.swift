@@ -71,10 +71,34 @@ final class GenUIInlineCardsUITests: XCTestCase {
     func testACardsPictureIsItsCallsMedia() {
         launch("inline-picture")
         let picture = element("A meadow under a morning sky")
-        reach(picture)
-        // The thumbhash first, then the call's bytes.
+        tapImage(picture, shot: "ios-inline-picture-card")
+        // This image has no viewer reference, even though it has media.
+        XCTAssertFalse(app.images["picture-viewer"].waitForExistence(timeout: 1))
+        XCTAssertTrue(picture.exists)
+    }
+
+    private func tapImage(_ tile: XCUIElement, shot: String) {
+        XCTAssertTrue(tile.waitForExistence(timeout: 20))
         sleep(2)
-        shoot("ios-inline-picture-card")
+        shoot(shot)
+        // Keep the tap above the read-only chat's footer.
+        let frame = tile.frame
+        let point = CGPoint(x: frame.midX, y: frame.minY + frame.height / 3)
+        XCTAssertTrue(app.frame.contains(point), "Image outside the transcript: \(frame)")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y)).tap()
+    }
+
+    func testGalleryOpensAtTappedPictureAndPagesWithinTheGroup() {
+        launch("inline-gallery")
+        let forest = element("Pine forest")
+        tapImage(forest, shot: "ios-inline-gallery")
+        let picture = app.images["picture-viewer"]
+        XCTAssertTrue(picture.waitForExistence(timeout: 10))
+        XCTAssertEqual(picture.label, "Pine forest")
+        shoot("ios-inline-gallery-second")
+        picture.swipeRight()
+        XCTAssertTrue(picture.wait(for: \.label, toEqual: "Rocky coast", timeout: 5))
+        shoot("ios-inline-gallery-first")
     }
 
     func testAHappyLinkOpensInTheApp() {

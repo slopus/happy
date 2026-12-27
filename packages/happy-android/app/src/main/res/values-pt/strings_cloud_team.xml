@@ -8,6 +8,7 @@
         <item quantity="other">%1$d pessoas</item>
     </plurals>
     <string name="cloud_members_reading">Carregando os membros…</string>
+    <string name="cloud_members_agents">Bots e automações</string>
     <string name="cloud_teams_reading">Carregando as equipes…</string>
     <string name="cloud_teams_built_in">Integrada</string>
     <string name="cloud_teams_everyone">Todo mundo no servidor</string>
@@ -16,7 +17,6 @@
     <string name="cloud_teams_create">Criar equipe</string>
     <string name="cloud_teams_read_only">Só quem está em equipes que podem gerenciar equipes consegue alterá-las.</string>
     <string name="cloud_team_more">Mais opções</string>
-    <string name="cloud_team_rename_title">Renomear equipe</string>
     <string name="cloud_team_delete">Excluir equipe</string>
     <string name="cloud_team_delete_title">Excluir %1$s?</string>
     <string name="cloud_team_delete_message">As pessoas dela perdem o que ela concedia. Ela sai de todas as equipes, cofres e segredos que a incluem.</string>

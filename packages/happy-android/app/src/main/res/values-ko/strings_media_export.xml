@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="media_export_share">공유…</string>
+    <string name="media_export_share">공유</string>
     <string name="media_export_save_gallery">갤러리에 저장</string>
     <string name="media_export_save_downloads">다운로드에 저장</string>
     <string name="media_export_copy_image">이미지 복사</string>

@@ -128,7 +128,9 @@ extension AgentClient {
         var query = ["limit=\(limit)"]
         if let beforeSeq { query.append("beforeSeq=\(beforeSeq)") }
         if let afterSeq { query.append("afterSeq=\(afterSeq)") }
-        return try await messagingValue(MessagingWire.MessagePage.self, "GET", "/channels/\(Self.escape(id))/messages?" + query.joined(separator: "&"))
+        let page = try await messagingValue(MessagingWire.MessagePage.self, "GET", "/channels/\(Self.escape(id))/messages?" + query.joined(separator: "&"))
+        carriedLinkPreviews.carried(page.linkPreviews)
+        return page
     }
 
     /// The reader's own `emoji` on a channel's message, added or taken back.
@@ -145,7 +147,9 @@ extension AgentClient {
     /// The message and the ones around it, paged on with its cursors; 404
     /// when it isn't in the channel (a deleted one keeps its place).
     public func channelMessages(_ id: String, aroundId: String, limit: Int) async throws -> MessagingWire.MessagePage {
-        try await messagingValue(MessagingWire.MessagePage.self, "GET", "/channels/\(Self.escape(id))/messages?limit=\(limit)&aroundId=\(Self.escape(aroundId))")
+        let page = try await messagingValue(MessagingWire.MessagePage.self, "GET", "/channels/\(Self.escape(id))/messages?limit=\(limit)&aroundId=\(Self.escape(aroundId))")
+        carriedLinkPreviews.carried(page.linkPreviews)
+        return page
     }
 
     /// Sends a message under the client's own `id`, so a retry after a lost
@@ -158,14 +162,16 @@ extension AgentClient {
         if mentionsChannel { body["mentionsChannel"] = .bool(true) }
         if !attachments.isEmpty { body["attachments"] = try JSONValue.decode(JSONEncoder().encode(attachments)) }
         if let replyToId { body["replyToId"] = .string(replyToId) }
-        return try await messagingValue(MessagingWire.MessageAnswer.self, "POST", "/channels/\(Self.escape(channelId))/messages", json: .object(body))
+        let answer = try await messagingValue(MessagingWire.MessageAnswer.self, "POST", "/channels/\(Self.escape(channelId))/messages", json: .object(body))
+        carriedLinkPreviews.carried(answer.linkPreviews)
+        return answer
     }
 
     /// Forwards `source` into `channelId` under the client's own `id`: the
     /// server copies its words, files and cards, and takes nothing else with it.
     public func forwardMessage(_ source: MessagingWire.ForwardSource, to channelId: String, id: String, mutationId: String) async throws -> MessagingWire.MessageAnswer {
         let body: JSONValue = .object(["id": .string(id), "mutationId": .string(mutationId),
-                                       "forward": .object(["channelId": .string(source.channelId), "messageId": .string(source.messageId)])])
+                                       "forward": source.json])
         return try await messagingValue(MessagingWire.MessageAnswer.self, "POST", "/channels/\(Self.escape(channelId))/messages", json: body)
     }
 
@@ -186,8 +192,10 @@ extension AgentClient {
 
     public func editMessage(_ channelId: String, messageId: String, text: String, mentions: [String], version: String, mutationId: String) async throws -> MessagingWire.MessageAnswer {
         let body: JSONValue = .object(["text": .string(text), "mentions": .array(mentions.map(JSONValue.string)), "mutationId": .string(mutationId)])
-        return try await messagingValue(MessagingWire.MessageAnswer.self, "PATCH", "/channels/\(Self.escape(channelId))/messages/\(Self.escape(messageId))",
-                                        json: body, ifMatch: version)
+        let answer = try await messagingValue(MessagingWire.MessageAnswer.self, "PATCH", "/channels/\(Self.escape(channelId))/messages/\(Self.escape(messageId))",
+                                              json: body, ifMatch: version)
+        carriedLinkPreviews.carried(answer.linkPreviews)
+        return answer
     }
 
     public func deleteMessage(_ channelId: String, messageId: String, version: String) async throws -> MessagingWire.MessageAnswer {

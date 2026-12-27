@@ -177,5 +177,17 @@ final class HostedChatCardStepTests: XCTestCase {
         let setups = await server.count("POST /v0/payments/setup")
         XCTAssertEqual(setups, 2, "a page of its own each time")
     }
+
+    /// The app's download code on the computer card's scanner says so, as on every other.
+    func testTheDownloadCodeOnTheComputerCardSaysSo() async throws {
+        let original = CameraEnvironment.engine
+        defer { CameraEnvironment.engine = original }
+        let camera = FixtureCamera()
+        CameraEnvironment.engine = { camera }
+        host.perform(.primary, on: SetupStepCard(item: "c1", step: "computer"), from: screen)
+        try await until("the scanner") { camera.state.running && self.screen.presentedViewController?.isBeingPresented == false }
+        camera.read(["https://link.happy.engineering/download"])
+        try await until("the download code's alert") { (self.screen.presentedViewController as? UIAlertController)?.title == Strings.Scan.downloadCodeTitle }
+    }
 }
 #endif

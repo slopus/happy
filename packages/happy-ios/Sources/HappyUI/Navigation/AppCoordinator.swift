@@ -54,6 +54,8 @@ public final class AppCoordinator {
     private var backgrounded = false
     private var switchingForNotification = false
     private var lookingUpNotification = false
+    /// What agents may do in the app, for the server on screen (`followClientTools`).
+    private var clientTools: ClientToolScreens?
     /// Decides the language of the screens about to be built, holding the
     /// window's touches meanwhile; a newer root replaces a pending one.
     private let language: ScreensLanguage
@@ -69,6 +71,7 @@ public final class AppCoordinator {
         window.rootViewController = shell
         window.tintColor = UIColor(Palette.headerTint)
         window.makeKeyAndVisible()
+        KeyboardHeightWatch.shared.start(in: window)
         context.account.onChange = { [weak self] state in
             self?.show(state)
         }
@@ -351,7 +354,7 @@ public final class AppCoordinator {
         if let navigation = shell.presentedViewController as? UINavigationController,
            !navigation.isBeingDismissed, let host = navigation.topViewController,
            !(host is PhonePairingViewController), !(host is ComputerSignInViewController),
-           OnboardingScan.source(host, context: context) != nil {
+           host is StartViewController || WelcomeEntry.signIn(for: host) != nil || OnboardingScan.source(host, context: context) != nil {
             if navigation.presentedViewController != nil {
                 navigation.dismiss(animated: true, completion: retry)
                 return nil
@@ -471,13 +474,22 @@ public final class AppCoordinator {
               shell.agentHome != nil, let session = Session.session(for: target.connection, context: context) else { return }
         instanceTarget = nil
         shell.presentedViewController?.dismiss(animated: false)
-        if case .settings(let page) = target.link.target, let top = shell.topViewController {
-            return SettingsLinks.open(page, options: target.link.providerOptions, session: session, from: top)
+        show(target.link, session: session)
+    }
+
+    /// `link`'s screen over the connection on screen, nothing presented over it.
+    private func show(_ link: HappyLink, session: Session) {
+        if case .settings(let page) = link.target, let top = shell.topViewController {
+            return SettingsLinks.open(page, options: link.providerOptions, session: session, from: top)
         }
-        if case .message(let message) = target.link.target, let top = shell.topViewController {
+        if case .message(let message) = link.target, let top = shell.topViewController {
             return top.openMessage(message, rows: session.snapshot.allRows, session: session)
         }
-        guard case .reference(let reference) = target.link.target, let navigation = shell.topViewController?.navigationController else { return }
+        // A vault's file or folder, from its shared link.
+        if case .file(let file) = link.target, let vault = file.target.vaultId, let top = shell.topViewController {
+            return VaultLinks.open(surfaceId: vault, path: file.path, session: session, from: top)
+        }
+        guard case .reference(let reference) = link.target, let navigation = shell.topViewController?.navigationController else { return }
         switch reference.kind {
         case .space:
             navigation.present(SpaceViewController(session: session, id: reference.id, preview: reference.preview), animated: true)
@@ -486,32 +498,36 @@ public final class AppCoordinator {
             artifact.pinned = reference.version != nil
             navigation.openArtifact(artifact, session: session, on: navigation)
         case .agent:
+            if let top = shell.topViewController, ServerDocumentScreens.open(reference.id, session: session, from: top) { return }
             let row = session.snapshot.allRows.first { ($0.kind == .space || $0.kind == .session) && $0.agentId == reference.id }
             navigation.pushViewController(ChatViewController(session: session, agentId: reference.id, title: row?.label ?? "", spaceId: row?.spaceId, intro: nil), animated: true)
+        case .channel:
+            navigation.pushViewController(ChannelViewController(session: session, channelId: reference.id), animated: true)
+        case .folder:
+            FolderLinks.open(reference.id, session: session, shell: shell)
+        case .surface, .vault:
+            // A vault, a channel or a DM, or what a Surface kept as an artifact.
+            shell.topViewController?.openReference(.init(kind: reference.kind.rawValue, id: reference.id), references: session.snapshot.references,
+                                                    rows: session.snapshot.allRows, session: session)
+        case .user:
+            guard UserProfileViewController.offered(session) else { break }
+            let name = session.snapshot.references.users[reference.id] ?? ""
+            navigation.pushViewController(UserProfileViewController(session: session, user: TeamUser(id: reference.id, name: name)), animated: true)
         default:
             break
         }
     }
 
     private func openPendingLink() {
-        guard accountRestored, pendingLink != nil, shell.topViewController != nil else { return }
+        guard accountRestored, let code = pendingLink, shell.topViewController != nil else { return }
+        if let host = onboardingHost,
+           WelcomeEntry.holdIfRequired(code, route: HappyScan.route(code, intent: .connect, context: context), on: host, context: context) {
+            pendingLink = nil
+            return
+        }
         guard let top = hostForCode(then: { [weak self] in self?.openPendingLink() }), let text = pendingLink else { return }
         pendingLink = nil
-        let route = HappyScan.route(text, intent: .connect, context: context)
         Task { @MainActor in
-            switch route {
-            case .connectComputer, .confirmConnectComputer, .connectComputerSwitching, .newAccountForComputer, .linkDevice:
-                let terminal = if case .linkDevice = route { false } else { true }
-                // Names the account the computer gets, when one here takes it.
-                guard await Alerts.confirm(
-                    terminal ? Strings.Modals.authenticateTerminal : Strings.SettingsAccount.linkNewDevice,
-                    HappyScan.confirmation(for: route, context: context),
-                    confirmTitle: Strings.Common.continueAction,
-                    on: top
-                ) else { return }
-            case .connectAgent, .phonePairing, .approveSignIn, .signInToServer, .problem:
-                break
-            }
             await HappyScan.open(text, intent: .connect, context: context, on: top, start: .openedLink)
         }
     }
@@ -534,12 +550,24 @@ public final class AppCoordinator {
         // A let-in server opened, its onboarding with it: its notice is done.
         if let agentConnectionID { HomeAnnouncements.opened(agentConnectionID) }
         showServerAccess()
+        followClientTools(agentConnectionID)
         if let shownSession, shownSession == identity, shownServerConfirmationID == pending?.id, shownAgentConnectionID == agentConnectionID { return }
         let animated = shownSession != nil
         shownSession = .some(identity)
         shownServerConfirmationID = pending?.id
         shownAgentConnectionID = agentConnectionID
         requestRoot(session: session, pending: pending, animated: animated)
+    }
+
+    /// Agents act only through the server on screen: its tools come with
+    /// it and go when another is.
+    private func followClientTools(_ connection: String?) {
+        let session = connection.flatMap { Session.session(for: $0, context: context) }
+        guard session !== clientTools?.session else { return }
+        clientTools?.detach()
+        clientTools = session.map { session in
+            ClientToolScreens(session: session, shell: shell, window: window, environment: context.account.agentConnections.environment) { [weak self] link in self?.show(link, session: session) }
+        }
     }
 
     /// The Happy Cloud server on screen turned its account away, banned
@@ -646,9 +674,10 @@ public final class AppCoordinator {
         } else if let session {
             root = LegacyHomeViewController(context: context, session: session)
         } else {
-            // Nothing paired or signed in: the first screen, whose Start
-            // scans any code.
-            root = StartViewController(context: context)
+            // A queued link immediately opens over the signed-out root.
+            // A link held for required sign-in does show that root.
+            let bypass = pendingLink.map { !WelcomeEntry.needsSignIn(HappyScan.route($0, intent: .connect, context: context), context: context) } ?? false
+            root = WelcomeEntry.first(context: context, bypassedByLink: pendingCloudLink != nil || pendingInstanceLink != nil || bypass)
         }
         // V2' settings stays on top while the profile it chose
         // takes over underneath. Anything presented goes with the old root,

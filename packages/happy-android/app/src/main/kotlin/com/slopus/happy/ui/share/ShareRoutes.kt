@@ -133,7 +133,7 @@ internal fun ShareEffect(graph: AppGraph, nav: NavHostController, open: OpenAcco
 }
 
 /** Signed in, let in and set up: its chats can be shared to. */
-private val AgentConnection.takesShares: Boolean get() = !revoked && !signInRequired && !waitlisted && !awaitsSetup && !needsKeptCloudProfile && access == ServerAccess.Active
+internal val AgentConnection.takesShares: Boolean get() = !revoked && !signInRequired && !waitlisted && !awaitsSetup && !needsKeptCloudProfile && access == ServerAccess.Active
 
 /**
  * What is said of a share: that nothing of it can be opened, which ends it;
@@ -494,14 +494,24 @@ internal fun MessagingSource.compose(context: android.content.Context, channelId
     return files.size - taken.size
 }
 
-/** The words shared with [conversation]'s agent, into its draft; held on disk until they are there, however often the chat is left meanwhile. */
+/**
+ * The words shared with [conversation]'s agent, over its draft, and the links sent to it from the
+ * share sheet, at its end; held on disk until they are there, however often the chat is left meanwhile.
+ */
 @Composable
 internal fun SharedWords(session: AgentSession, conversation: Conversation) {
     val words by session.sharedWords.text.collectAsStateWithLifecycle()
-    val here = words[conversation.agentId] ?: return
-    LaunchedEffect(conversation, here) {
+    val links by session.sharedLinks.text.collectAsStateWithLifecycle()
+    val here = words[conversation.agentId]
+    val linked = links[conversation.agentId]
+    if (here != null) LaunchedEffect(conversation, here) {
         conversation.putInDraft(here) {
             if (session.sharedWords.text.value[conversation.agentId] == here) session.sharedWords.change(conversation.agentId, "")
+        }
+    }
+    if (linked != null) LaunchedEffect(conversation, linked) {
+        conversation.appendToDraft(linked) {
+            if (session.sharedLinks.text.value[conversation.agentId] == linked) session.sharedLinks.change(conversation.agentId, "")
         }
     }
 }

@@ -362,6 +362,27 @@ final class ChatUltraKeyboard: NSObject {
             openOnceSettled(duration: duration)
             return
         }
+        // The composer's panel and the keyboard took each other's place: at
+        // the same height nothing moves, else one move, whatever time the
+        // system gives it. The keyboard isn't leaving, so the card keeps
+        // its shape.
+        if before > 0.5, notifiedHeight > 0.5, KeyboardHeightWatch.shared.isSwapping {
+            // Something of the keyboard before still stands over the panel,
+            // and the composer is taking it away: the card stays, and takes
+            // this height only if no other follows.
+            if let asks = KeyboardHeightWatch.shared.asks, notifiedCovered > asks + 1 {
+                generation &+= 1
+                let generation = generation, height = notifiedHeight
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                    guard let self, self.isActive, self.generation == generation, !self.isDriving else { return }
+                    self.notified(height: height, Change(transition: .keyboard(KeyboardHeightWatch.swapDuration), compensates: !held))
+                }
+                return
+            }
+            notified(height: notifiedHeight, Change(transition: .keyboard(max(duration, KeyboardHeightWatch.swapDuration)), compensates: !held))
+            watchKeys(for: max(0.3, duration))
+            return
+        }
         notified(height: notifiedHeight, Change(
             transition: duration > 0 ? .keyboard(duration) : eases ? .easeInOut(0.3) : .immediate,
             compensates: eases ? !held : nil,

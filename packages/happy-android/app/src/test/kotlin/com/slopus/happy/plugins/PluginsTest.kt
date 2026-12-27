@@ -53,6 +53,19 @@ class PluginsTest {
     private fun backend(server: Server, canManage: Boolean = true) = ClusterPlugins(AgentClient(server, "t", cloud = true)) { canManage }
 
     @Test
+    fun pluginsMadeOnTheServerReadByTheirInstallationId() = runBlocking {
+        val custom = """{"plugins":[],"customPlugins":[
+            {"id":"unifi","name":"UniFi","description":"Network.","image":{"digest":"sha256:cd","mime":"image/png","thumbhash":null},"owner":"me","installationId":"ci2","tools":[]},
+            {"id":"farm","name":"Farm","description":"Builds.","image":null,"owner":"team","installationId":"ci1","tools":[]},
+            {"id":"before","name":"Before","owner":"team"}]}"""
+        val snapshot = backend(Server(mapOf("GET /v0/plugins" to listOf(200 to custom), "GET /v0/plugins/installations" to listOf(200 to installations)))).read()!!
+        assertEquals(listOf("Farm" to false, "UniFi" to true), snapshot.custom.map { it.name to it.own })
+        assertEquals("ci2", snapshot.custom("custom:ci2")!!.installationId)
+        assertEquals("/v0/plugins/images/sha256%3Acd", snapshot.custom.last().image!!.path)
+        assertNull("its ID may be a catalog plugin's", snapshot.custom("farm"))
+    }
+
+    @Test
     fun theCatalogAndInstallationsReadAsTheServerSaysThem() = runBlocking {
         val snapshot = backend(Server(mapOf("GET /v0/plugins" to listOf(200 to catalog), "GET /v0/plugins/installations" to listOf(200 to installations))))
             .read()!!
@@ -148,6 +161,65 @@ class PluginsTest {
         )
     }
 
+    /**
+     * Whose each installation is and what it is connected to; and, for
+     * someone who manages plugins, who else has one of their own.
+     */
+    @Test
+    fun installationsSayWhoseTheyAre() = runBlocking {
+        val offered = """{"plugins":[
+            {"id":"mcp","name":"Remote MCP","kind":"integration","sharing":"private","auth":{"required":true,"methods":[]}},
+            {"id":"github","name":"GitHub","kind":"integration","sharing":"team_only","auth":{"required":true,"methods":[]}}]}"""
+        fun listed(canManage: Boolean, members: String) = """{"canManage":$canManage,"memberInstallations":$members,"installations":[
+            {"id":"i1","plugin":"mcp","pluginName":"Remote MCP","ordinal":1,"label":null,"status":"active","authMethod":"server","presentation":{"name":"Peec AI MCP"},"ownerUserId":null,"connectedTo":["mcp.peec.ai"],"connectedBy":{"userId":"u1","name":"Ada"},"enabled":false,"available":true},
+            {"id":"i2","plugin":"mcp","pluginName":"Remote MCP","ordinal":2,"label":"Peec AI","status":"active","authMethod":"server","presentation":{"name":"AppTweak"},"ownerUserId":"me","enabled":true,"available":true}]}"""
+        val members = """[{"plugin":"mcp","userId":"u2","name":"Zoe","status":"not_configured"},{"plugin":"mcp","userId":"u3","name":null,"status":"active"},{"plugin":"mcp","userId":"u1","name":"Ada","status":"active","enabled":false,"label":"Work","presentation":{"name":"Linear"},"connectedTo":["mcp.linear.app"]},{"plugin":"mcp","userId":"u1","name":"Ada","status":"not_configured","label":"Notion"}]"""
+        fun read(canManage: Boolean, members: String) = runBlocking {
+            backend(Server(mapOf("GET /v0/plugins" to listOf(200 to offered), "GET /v0/plugins/installations" to listOf(200 to listed(canManage, members))))).read()!!
+        }
+        val manager = read(true, members)
+        val (team, mine, others) = manager.groupsOf("mcp")
+        assertEquals(listOf("i1"), team.map { it.id })
+        assertFalse("switched off", team.single().enabled)
+        assertEquals("AppTweak", mine.single().connectedName)
+        assertEquals(listOf("mcp.peec.ai"), team.single().connectedTo)
+        assertEquals(Connector("u1", "Ada"), team.single().connectedBy)
+        assertNull("nobody known", mine.single().connectedBy)
+        assertEquals("a group each, by name, the nameless last", listOf("u1", "u2", "u3"), others.map { it.userId })
+        assertEquals(
+            listOf(
+                MemberInstallation("mcp", "u1", "Ada", InstallationStatus.Active, enabled = false, label = "Work", presentedName = "Linear", connectedTo = listOf("mcp.linear.app")),
+                MemberInstallation("mcp", "u1", "Ada", InstallationStatus.NeedsSetup, label = "Notion"),
+            ),
+            others.first().installations,
+        )
+        assertEquals(6, manager.countOf("mcp"))
+        val mcp = manager.plugin("mcp")!!
+        val github = manager.plugin("github")!!
+        assertTrue(manager.asksWhose(mcp))
+        assertFalse("only ever the team's", manager.asksWhose(github))
+        assertNull(manager.installsOwn(mcp))
+        // A member installs and changes their own alone, and hears of no one else's.
+        val member = read(false, "null")
+        assertEquals(2, member.countOf("mcp"))
+        assertTrue(member.mayInstall(mcp))
+        assertFalse(member.mayInstall(github))
+        assertFalse("nothing to ask: it can only be theirs", member.asksWhose(mcp))
+        assertEquals(true, member.installsOwn(mcp))
+        assertFalse(member.mayChange("i1"))
+        assertTrue(member.mayChange("i2"))
+        // What installing sends: the choice, or nothing for the plugin's own default.
+        val server = Server(mapOf("POST /v0/plugins/installations" to listOf(201 to """{"installation":{"id":"i9","plugin":"mcp"}}""")))
+        val writes = backend(server)
+        writes.install(mcp, true)
+        writes.install(mcp, false)
+        writes.install(mcp)
+        assertEquals(
+            listOf("""{"plugin":"mcp","private":true}""", """{"plugin":"mcp","private":false}""", """{"plugin":"mcp"}""").map { "POST /v0/plugins/installations $it" },
+            server.asked,
+        )
+    }
+
     @Test
     fun aServerWithoutPluginsSaysSo() = runBlocking {
         assertNull(backend(Server(mapOf("GET /v0/plugins" to listOf(501 to """{"error":"No.","code":"unsupported"}""")))).read())
@@ -184,6 +256,30 @@ class PluginsTest {
             ),
             server.asked,
         )
+    }
+
+    /** Remote MCP: a URL whose server signs people in is saved, and names the sign-in that continues the form. */
+    @Test
+    fun aServerThatSignsPeopleInGoesOnWithItsSignIn() = runBlocking {
+        val server = Server(
+            mapOf(
+                "POST /v0/plugins/installations/i1/configure" to listOf(
+                    409 to """{"error":"This server signs people in: continue by signing in.","code":"sign_in_required","method":"sign_in"}""",
+                    409 to """{"error":"Busy.","code":"conflict","method":"sign_in"}""",
+                ),
+            ),
+        )
+        val plugins = backend(server)
+        assertEquals("sign_in", plugins.configure("i1", "server", mapOf("url" to "https://mcp.example.com/mcp")))
+        // Any other conflict stays a refusal.
+        try {
+            plugins.configure("i1", "server", emptyMap())
+            fail("not refused")
+        } catch (e: PluginsException) {
+            assertEquals(PluginRefusal.Said("Busy."), e.refusal)
+        }
+        val method = ClusterPlugins.method(kotlinx.serialization.json.Json.parseToJsonElement("""{"type":"oauth","id":"sign_in","label":"Sign in","scopes":[],"after":"server"}""") as JsonObject)
+        assertEquals(PluginAuthMethod.OAuth("sign_in", "Sign in", emptyList(), after = "server"), method)
     }
 
     @Test

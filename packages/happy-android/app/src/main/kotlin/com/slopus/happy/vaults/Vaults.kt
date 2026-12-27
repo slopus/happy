@@ -25,7 +25,10 @@ class Vaults(
     private val local = MutableSharedFlow<VaultEvent>(extraBufferCapacity = 256)
 
     /** Every vault event, the journal's and the phone's own answers. */
-    val events: Flow<VaultEvent> = merge(journal.mapNotNull(VaultEvent::of), local)
+    val events: Flow<VaultEvent> = merge(
+        journal.mapNotNull { event -> VaultEvent.of(event)?.let { if (it is VaultEvent.Created) VaultEvent.Created(routes.here(it.item)) else it } },
+        local,
+    )
 
     val uploads = VaultUploads(routes, scope, placed = ::known)
 
@@ -34,20 +37,26 @@ class Vaults(
         local.tryEmit(VaultEvent.Known(entry))
     }
 
+    /** The person lost [lost]; with some [back], whatever is open is read again. */
+    internal suspend fun access(lost: Set<String>, back: Set<String>) {
+        lost.forEach { local.emit(VaultEvent.AccessLost(it)) }
+        if (back.isNotEmpty()) local.emit(VaultEvent.Resync)
+    }
+
     /** Settings this phone just saved: the settings page shows them at once. */
-    fun settingsChanged(surfaceId: String) {
-        local.tryEmit(VaultEvent.SettingsUpdated(surfaceId))
+    fun settingsChanged(vaultId: String) {
+        local.tryEmit(VaultEvent.SettingsUpdated(vaultId))
     }
 
     private val sorts = java.util.concurrent.ConcurrentHashMap<String, VaultSort>()
 
     /** The order a vault's folders were last put in, for the next folder opened. */
-    fun sort(surfaceId: String): VaultSort = sorts[surfaceId] ?: VaultSort()
+    fun sort(vaultId: String): VaultSort = sorts[vaultId] ?: VaultSort()
 
-    fun setSort(surfaceId: String, sort: VaultSort) {
-        sorts[surfaceId] = sort
+    fun setSort(vaultId: String, sort: VaultSort) {
+        sorts[vaultId] = sort
     }
 
-    fun folder(feedScope: CoroutineScope, surfaceId: String, parentId: String?, sort: VaultSort = VaultSort()): VaultFolderFeed =
-        VaultFolderFeed(feedScope, routes, events, surfaceId, parentId, sort, kept, keep)
+    fun folder(feedScope: CoroutineScope, vaultId: String, parentId: String?, sort: VaultSort = VaultSort()): VaultFolderFeed =
+        VaultFolderFeed(feedScope, routes, events, vaultId, parentId, sort, kept, keep)
 }

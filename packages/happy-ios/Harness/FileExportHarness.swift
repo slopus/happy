@@ -117,6 +117,7 @@ private actor FileExportComputer: AgentTransport {
         case "/v0/surfaces/vault/team-docs/files/plan/versions/1/content", "/v0/surfaces/vault/team-docs/files/plan/versions/latest/content":
             return Self.ranged(Data(Self.plan.utf8), headers)
         default:
+            if let answer = SideInsetsScreens.answer(route) { return answer }
             throw URLError(.cannotConnectToHost)
         }
     }
@@ -183,6 +184,7 @@ final class FileExportHarness {
             AppCoordinator.applyAppearance(to: navigation.navigationBar)
             window.rootViewController = navigation
             window.layoutIfNeeded()
+            if await SideInsetsScreens.open(show, session: session, context: context, connection: connection.id, navigation: navigation, picture: picture) { return }
             switch show {
             case "picture":
                 let pictures = FileExportPictures(picture: picture)

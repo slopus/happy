@@ -31,9 +31,6 @@ class ConnectLayoutTest {
     @get:Rule
     val rule = createComposeRule()
 
-    /** The card's hairline border insets its content by one physical pixel. */
-    private val hairline = (1 / 3f).dp
-
     @Test
     fun terminalConfirmSpec() {
         var accepted = 0
@@ -44,7 +41,7 @@ class ConnectLayoutTest {
         val heroCard = rule.onAllNodesWithTag(ItemGroupTags.CARD, useUnmergedTree = true)[0].bounds
         assertBox("hero card", heroCard, 16.dp, (64 + 16).dp + GlassSpec.feather, (PHONE_WIDTH - 32).dp, heroCard.bottom - heroCard.top)
         val icon = rule.node(TerminalScreenTags.HERO_ICON).bounds
-        assertBox("terminal icon", icon, ((PHONE_WIDTH - 48) / 2f).dp, heroCard.top + hairline + 24.dp, 48.dp, 48.dp)
+        assertBox("terminal icon", icon, ((PHONE_WIDTH - 48) / 2f).dp, heroCard.top + 24.dp, 48.dp, 48.dp)
 
         rule.onNodeWithText("abcdefghijkl...").assertExists()
         rule.onNodeWithText("End-to-end encrypted").assertExists()
@@ -65,7 +62,7 @@ class ConnectLayoutTest {
         rule.setHappyContent { TerminalConfirmScreen(publicKey = "abcdefghijklmnop", connecting = false, onAccept = {}, onReject = {}, account = "@kirill") }
         val details = rule.onAllNodesWithTag(ItemGroupTags.CARD, useUnmergedTree = true)[1].bounds
         val account = rule.node(TerminalScreenTags.ACCOUNT).bounds
-        assertBox("account row", account, details.left + hairline, details.top + hairline, details.right - details.left - hairline * 2, account.bottom - account.top)
+        assertBox("account row", account, details.left, details.top, details.right - details.left, account.bottom - account.top)
         rule.onNodeWithText("Account").assertExists()
         rule.onNodeWithText("@kirill").assertExists()
         rule.onNodeWithText("abcdefghijkl...").assertExists()
@@ -85,7 +82,7 @@ class ConnectLayoutTest {
         rule.node(TerminalScreenTags.ACTIONS).assertDoesNotExist()
         val card = rule.node(ItemGroupTags.CARD).bounds
         val icon = rule.node(TerminalScreenTags.HERO_ICON).bounds
-        assertBox("warning icon", icon, ((PHONE_WIDTH - 48) / 2f).dp, card.top + hairline + 32.dp, 48.dp, 48.dp)
+        assertBox("warning icon", icon, ((PHONE_WIDTH - 48) / 2f).dp, card.top + 32.dp, 48.dp, 48.dp)
     }
 
     @Test
@@ -94,6 +91,6 @@ class ConnectLayoutTest {
         rule.onNodeWithText("Web Browser Required").assertExists()
         val card = rule.node(ItemGroupTags.CARD).bounds
         val icon = rule.node(TerminalScreenTags.HERO_ICON).bounds
-        assertBox("laptop icon", icon, ((PHONE_WIDTH - 64) / 2f).dp, card.top + hairline + 32.dp, 64.dp, 64.dp)
+        assertBox("laptop icon", icon, ((PHONE_WIDTH - 64) / 2f).dp, card.top + 32.dp, 64.dp, 64.dp)
     }
 }

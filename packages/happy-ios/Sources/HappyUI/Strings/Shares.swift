@@ -7,10 +7,25 @@ extension Strings {
     /// `TranslationCatalog.nativeSources` (`sharesSources`).
     enum Shares {
 
-        /// The menu's item that opens the people picker.
+        /// Every Share menu's last item: the system share sheet with the link.
         static var share: String { L.native_shares_share }
+        /// Share's sheet's title, naming what it shares.
+        static func shareNamed(_ name: String) -> String { L.native_shares_shareNamed(name: name) }
+        /// A held photo's, recording's or file's: the file itself, by the system's sheet.
+        static var shareFile: String { L.native_shares_shareFile }
+        /// A Space's or an automaton's item that opens the people picker.
+        static var access: String { L.native_shares_access }
         /// The system share sheet with the item's link.
         static var shareLink: String { L.native_shares_shareLink }
+        /// Every Share sheet's: the link copied, and the chat picker that
+        /// opens one chat with the link in its composer.
+        static var copyLink: String { L.native_shares_copyLink }
+        static var sendTo: String { L.native_shares_sendTo }
+        /// What a message's link is called where it is shared.
+        static func messageIn(_ name: String) -> String { L.native_happyCards_messageIn(name: name) }
+        /// A vault file's link whose file is gone, or never was the reader's.
+        static var fileGoneTitle: String { L.native_shares_fileGoneTitle }
+        static var fileGone: String { L.native_shares_fileGone }
         /// The picker's title.
         static var title: String { L.native_shares_title }
         /// The picker's button that shares.

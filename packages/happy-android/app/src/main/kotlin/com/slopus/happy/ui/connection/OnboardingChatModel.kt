@@ -20,6 +20,7 @@ import com.slopus.happy.connection.OnboardingChatApi
 import com.slopus.happy.connection.OnboardingChatException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -41,7 +43,7 @@ enum class ChatProblem {
     /** The transcript couldn't be read and trying again won't help (the session, the server gone): Try again reads it again. */
     Read,
 
-    /** Complete was refused: Try again completes again. */
+    /** Complete was refused, or didn't go through in its time: Try again completes again, the same if it had. */
     Complete,
 
     /** A step result was refused. Try again only while the same card is live. */
@@ -110,13 +112,13 @@ private val OnboardingChatState.closed: Boolean
 
 /**
  * The agent item words answer now, or null where none are taken: the field is the agent's to offer, with a text input,
- * or with options or a step's card where the server says words are taken too (`text_open`). Gone while an answer is
- * on its way and while the agent writes, until it offers words again.
+ * or with options or a step's card where the server says words are taken too (`text_open`), and at once for a step this
+ * phone has no card for. Gone while an answer is on its way and while the agent writes, until it offers words again.
  */
 val OnboardingChatState.textReplyTo: String?
     get() = when (val input = shownInput) {
         ChatInput.None -> awaiting.takeIf { textOpen || stalled }
-        is ChatInput.Step -> awaiting.takeIf { textOpen || stalled && !input.doneHere }
+        is ChatInput.Step -> awaiting.takeIf { textOpen || !input.doneHere }
         is ChatInput.Text -> awaiting
         else -> awaiting.takeIf { textOpen }
     }.takeUnless { closed }
@@ -136,7 +138,7 @@ private val ChatInput.emptyChoice: Boolean
 /** Whether nothing the agent offers can be answered on this phone, so a wait on it would never end ([OnboardingChatState.stalled]). */
 internal val OnboardingChatState.offersNothing: Boolean
     get() = status == ChatStatus.Waiting && pending == null && !completing && problem == null && awaiting != null && !textOpen &&
-        (input == ChatInput.None || input.emptyChoice || (input as? ChatInput.Step)?.doneHere == false)
+        (input == ChatInput.None || input.emptyChoice)
 
 /** The field shows: only while the agent's input offers words. */
 val OnboardingChatState.textShown: Boolean get() = textReplyTo != null
@@ -206,8 +208,9 @@ class PrefsPendingAnswers(private val prefs: SharedPreferences) : PendingAnswers
 /**
  * One server's onboarding chat: reads it, long-polling while [show]n and
  * never otherwise, and sends what the person writes or picks. An answer and
- * Complete are tried again with the same body, without end while shown
- * (1 s, doubling to 30 s, with jitter), until the server answers for good.
+ * Complete are tried again with the same body while shown (1 s, doubling to
+ * 30 s, with jitter), until the server answers for good: an answer without
+ * end, Complete for [COMPLETE_MS] before it has failed ([ChatProblem.Complete]).
  * Outlives a rotation (it is the chat page's ViewModel); the answer on its
  * way outlives the process too ([answers]).
  */
@@ -229,6 +232,8 @@ class OnboardingChatModel(
     private var delivering: Job? = null
     private var completing: Job? = null
     private var done: ((CloudServer) -> Unit)? = null
+    /** Complete went through and [done] was told: its server is opening. */
+    private var over = false
     private var watching: Job? = null
 
     init {
@@ -266,7 +271,7 @@ class OnboardingChatModel(
         metrics?.opened()
         poll()
         deliver()
-        if (state.value.completing) completing = finish()
+        if (state.value.completing && !over) completing = finish()
     }
 
     /** Off screen: nothing is read or sent until it shows again. */
@@ -486,7 +491,7 @@ class OnboardingChatModel(
         }
     }
 
-    /** Complete: [done] with the server under its real name, tried until the server answers. */
+    /** Complete: [done] with the server under its real name, tried until the server answers or its time is up. */
     fun complete(done: (CloudServer) -> Unit) {
         this.done = done
         if (state.value.completing || state.value.status == ChatStatus.Completed) return
@@ -496,14 +501,19 @@ class OnboardingChatModel(
     }
 
     private fun finish() = viewModelScope.launch {
+        // Waited for apart: a request blocked on its socket can't be cut short, and must not hold the page past the time.
+        val call = viewModelScope.async { persistently(ChatFailedAction.Complete) { api.complete(server) } }
         val named = try {
-            persistently(ChatFailedAction.Complete) { api.complete(server) }
+            withTimeoutOrNull(COMPLETE_MS) { call.await() } ?: throw CloudException(CloudException.Reason.Unreachable)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            mutableState.update { it.copy(completing = false, problem = ChatProblem.Complete) }
+            mutableState.update { it.copy(completing = false, reconnecting = false, problem = ChatProblem.Complete) }
             return@launch
+        } finally {
+            call.cancel()
         }
+        over = true
         metrics?.completed()
         done?.invoke(named)
     }
@@ -529,6 +539,8 @@ class OnboardingChatModel(
         private const val WORKING_PATIENCE_MS = 45_000L
         private const val FIRST_RETRY_MS = 1_000L
         private const val MAX_RETRY_MS = 30_000L
+        /** How long Complete is tried before it has failed: the connect flow's own limit for a call. */
+        private const val COMPLETE_MS = 30_000L
         /** The most options one answer ticks: the contract's. */
         private const val MAX_PICKS = 8
         /** Failed tries in a row before "Reconnecting…" shows. */

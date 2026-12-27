@@ -118,8 +118,8 @@ class AgentThemeRowsTest {
         rule.waitForIdle()
         val image = rule.onRoot().captureToImage()
         val pixels = image.asAndroidBitmap()
-        // Below the bar, at the page's edge: the theme's floor.
-        assertEquals(Color(0xFF1D2021).toArgb(), pixels.getPixel(2, pixels.height - 4))
+        // Below the bar, at the page's edge: the theme's surface, as home's page.
+        assertEquals(Color(0xFF282828).toArgb(), pixels.getPixel(2, pixels.height - 4))
         System.getenv("HAPPY_SHOTS_DIR")?.let(::File)?.let { dir ->
             dir.mkdirs()
             File(dir, "appearance-gruvbox-dark.png").outputStream().use { pixels.compress(Bitmap.CompressFormat.PNG, 100, it) }

@@ -76,6 +76,10 @@ import com.slopus.happy.ui.plugins.PluginInstallationRoute
 import com.slopus.happy.ui.plugins.PluginRoute
 import com.slopus.happy.ui.plugins.PluginSetupRoute
 import com.slopus.happy.ui.plugins.PluginsRoute
+import com.slopus.happy.ui.policies.PluginPoliciesRoute
+import com.slopus.happy.ui.policies.PoliciesRoute
+import com.slopus.happy.ui.policies.PolicyRoute
+import com.slopus.happy.ui.policies.ToolPoliciesRoute
 import com.slopus.happy.ui.settings.AccountRoute
 import com.slopus.happy.ui.settings.AgentsRoute
 import com.slopus.happy.ui.settings.AppearanceRoute
@@ -83,6 +87,7 @@ import com.slopus.happy.ui.settings.BackupRoute
 import com.slopus.happy.ui.settings.ChangelogRoute
 import com.slopus.happy.ui.settings.LanguageRoute
 import com.slopus.happy.ui.start.InstallDesktopRoute
+import com.slopus.happy.ui.start.ServerSetupRoute
 import com.slopus.happy.ui.start.UnlockAccountRoute
 import com.slopus.happy.ui.vaults.VaultFolderRoute
 import com.slopus.happy.ui.vaults.VaultSettingsRoute
@@ -177,7 +182,7 @@ internal object ScreenViews {
 
     /** The pages that are onboarding steps or a server's walk, not screens. */
     private val steps = listOf(
-        StartRoute::class, InstallDesktopRoute::class, CloudRoute::class, CloudEmailRoute::class, CloudEmailCodeRoute::class,
+        StartRoute::class, ServerSetupRoute::class, InstallDesktopRoute::class, CloudRoute::class, CloudEmailRoute::class, CloudEmailCodeRoute::class,
         CloudCreateRoute::class, CloudWaitlistRoute::class, ServerSignInRoute::class, CloudInviteRoute::class,
         CloudOnboardingRoute::class, RestoreRoute::class, RestoreManualRoute::class, ServerRoute::class,
     )
@@ -236,6 +241,8 @@ internal object ScreenViews {
             destination.hasRoute<CloudPushSettingsRoute>() -> Screen.SettingsNotifications
             destination.hasRoute<CloudInstructionsRoute>() -> Screen.SettingsInstructions
             destination.hasRoute<CloudSecretsRoute>() -> Screen.SettingsSecrets
+            destination.hasRoute<PoliciesRoute>() || destination.hasRoute<PolicyRoute>() ||
+                destination.hasRoute<PluginPoliciesRoute>() || destination.hasRoute<ToolPoliciesRoute>() -> Screen.SettingsPolicies
             destination.hasRoute<SystemMonitorRoute>() -> Screen.SettingsSystemMonitor
             destination.hasRoute<PolicyDocumentRoute>() ->
                 if (entry.toRoute<PolicyDocumentRoute>().document == com.slopus.happy.agent.PolicyDocument.Instructions.id) Screen.SettingsInstructions

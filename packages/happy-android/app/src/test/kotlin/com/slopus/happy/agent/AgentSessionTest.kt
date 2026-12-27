@@ -289,7 +289,7 @@ class AgentSessionTest {
                             assertEquals(5_000L, timeoutMillis)
                             used += number
                             val path = bytes.toString(Charsets.UTF_8)
-                            val body = if (path.contains("/bootstrap")) """{"agent":{"id":"at1","status":"idle"},"pending":[]}""" else """{"runs":[],"hasMore":false}"""
+                            val body = if (path.contains("/bootstrap")) """{"agent":{"id":"at1","status":"idle"},"pending":[],"cursor":"c0"}""" else """{"runs":[],"hasMore":false,"cursor":"c0"}"""
                             input.put("HTTP/1.1 200 OK\r\nContent-Length: ${body.toByteArray().size}\r\n\r\n$body".toByteArray())
                         }
                         override fun close() { input.offer(ByteArray(0)) }
@@ -326,7 +326,7 @@ class AgentSessionTest {
             eventually({ used.size }) { it == 2 }
             assertEquals(0, pool.count)
             releaseChat.countDown()
-            session.takeChatRead("at1")!!
+            session.ChatReader("at1").take()!!
             assertEquals(2, pool.count)
             assertEquals(2, opened.get())
             // Reconnect with both flows idle. A chat left open immediately takes

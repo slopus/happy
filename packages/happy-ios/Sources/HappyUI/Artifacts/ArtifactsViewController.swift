@@ -67,6 +67,8 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        // Opened on Spaces, the catalog says so as it shows (`showSection`).
+        if !opensOnSpaces || !session.snapshot.references.servesSpaces { sidebarVisited(.item("nav:artifacts"), session: session) }
         followsTextSize()
         view.backgroundColor = UIColor(Palette.groupedGround)
         view.accessibilityIdentifier = "direct-artifacts"
@@ -128,6 +130,8 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
         guard showSpaces != (spaces != nil) else { return }
         list.isHidden = showSpaces
         if showSpaces {
+            // The Spaces catalog, a page of its own in the sidebar.
+            sidebarVisited(.item("nav:spaces"), session: session)
             let panel = SpacesViewController(session: session)
             spaces = panel
             addChild(panel)
@@ -141,6 +145,7 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
             searchController.searchResultsUpdater = panel
             panel.updateSearchResults(for: searchController)
         } else {
+            sidebarVisited(.item("nav:artifacts"), session: session)
             spaces?.willMove(toParent: nil)
             spaces?.view.removeFromSuperview()
             spaces?.removeFromParent()
@@ -293,6 +298,9 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
     private func makeOverlay(_ overlay: CardOverlay, id: String) -> UIView? {
         guard let artifact = artifacts[id] else { return nil }
         let scale = traitCollection.displayScale
+        if overlay.kind == ArtifactListItems.faceKind, case .icon(let path, let face)? = artifact.faceMark {
+            return EntityIconTileView(path: path, face: face, frame: overlay.frame, radius: overlay.radius, displayScale: scale, images: session.images, tiled: false)
+        }
         if overlay.kind == ArtifactListItems.pictureKind, let path = artifact.imagePath {
             return FeedCoverView(image: path, width: 0, height: 0, thumbhash: artifact.imageThumbhash,
                                  frame: overlay.frame, radius: overlay.radius, displayScale: scale, images: session.images)

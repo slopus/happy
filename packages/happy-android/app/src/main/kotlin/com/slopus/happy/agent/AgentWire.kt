@@ -53,6 +53,8 @@ data class WireAgent(
     val archivedAt: Long? = null,
     /** Set while its cleanup runs before it is archived (API.md, "Archiving"); null once archived, or with no cleanup. */
     val archivingAt: Long? = null,
+    /** What its task's content is, as sent ([com.slopus.happy.content.ContentKind]); anything here, or nothing, is an agent all the same. */
+    val about: JsonElement? = null,
 ) {
     val visible: Boolean get() = userVisible ?: (parentAgentId == null)
     /** Archived, or being archived: either way out of every list ([isArchived]). */
@@ -148,7 +150,11 @@ data class WireProfilePhoto(val thumbhash: String? = null)
 
 /** `GET /v0/profile`'s person: [email] is a team member's, as the server has it. */
 @Serializable
-data class WireProfile(val userId: String? = null, val name: String? = null, val photo: WireProfilePhoto? = null, val version: String? = null, val email: String? = null)
+data class WireProfile(
+    val userId: String? = null, val name: String? = null, val photo: WireProfilePhoto? = null, val version: String? = null, val email: String? = null,
+    /** Their own status (`capabilities.userStatus`); null for none. */
+    val status: com.slopus.happy.presence.UserStatus? = null,
+)
 
 /**
  * `GET /v0/bootstrap/desktop`, the part home reads: everything is kept as

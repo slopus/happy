@@ -24,6 +24,7 @@ import com.slopus.happy.ui.components.AlertButton
 import com.slopus.happy.ui.components.HappyAlert
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.page
+import com.slopus.happy.ui.clienttools.clientToolSettingsRoutes
 import com.slopus.happy.ui.settings.SettingsCard
 import com.slopus.happy.ui.settings.SettingsEntry
 import com.slopus.happy.ui.settings.SettingsSection
@@ -42,6 +43,7 @@ import kotlinx.serialization.Serializable
 internal fun NavGraphBuilder.dataStorageRoutes(graph: AppGraph, nav: NavHostController) {
     connectionDiagnosticsRoutes(graph, nav)
     privacyRoutes(graph, nav)
+    clientToolSettingsRoutes(graph, nav)
     page<LegacyDataStorageRoute> {
         val auth by graph.auth.state.collectAsStateWithLifecycle()
         val open by graph.openAccount.collectAsStateWithLifecycle()

@@ -101,6 +101,19 @@ class UserEnvironmentReports {
     val sendingDeviceId: String? get() = if (served == true) deviceId else null
 
     /**
+     * The computer's health says it takes reports: sends name [deviceId] from
+     * here on, before the first report, as a message queued before the app was
+     * opened goes out as soon as the link is verified. A computer that refused
+     * a report since is taken at that word.
+     */
+    @Synchronized
+    fun takes(deviceId: String) {
+        if (served != null) return
+        served = true
+        this.deviceId = deviceId
+    }
+
+    /**
      * Tells [client]'s computer [environment] as device [deviceId]
      * (`PUT /v0/environment`), when its health says it takes reports and it
      * changed since it was last told. Health is asked until it says yes: a

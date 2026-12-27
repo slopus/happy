@@ -91,6 +91,7 @@ object ToolCallTags {
     const val HEADER = "tool.header"
     const val HEADER_TITLE = "tool.header.title"
     const val TILE = "tool.header.tile"
+    const val TIME = "toolCall.time"
     const val STATUS = "tool.status"
     const val SECTION = "tool.section"
     const val HEADING = "tool.heading"
@@ -183,6 +184,10 @@ data class ToolCallScreenState(
     val error: String? = null,
     /** One file of its edit, alone: the screen is that file's diff. */
     val file: String? = null,
+    /** While it runs, when it began (ms since 1970): its clock counts under the pill. */
+    val startedAt: Long? = null,
+    /** Once over, how long it took, where known. */
+    val tookMs: Long? = null,
 )
 
 class ToolCallActions(
@@ -247,7 +252,7 @@ private fun DiffBody(call: Block.ToolCall, diff: Presentation.FileDiff, state: T
     DiffFilesList(
         items = items,
         header = if (alone) null else {
-            { Column(width.padding(horizontal = ToolCallSpec.side).padding(top = ToolCallSpec.top, bottom = ToolCallSpec.sectionTop)) { HeaderCard(call) } }
+            { Column(width.padding(horizontal = ToolCallSpec.side).padding(top = ToolCallSpec.top, bottom = ToolCallSpec.sectionTop)) { HeaderCard(call, state) } }
         },
         footer = {
             Column(width.padding(horizontal = ToolCallSpec.side)) {
@@ -287,7 +292,7 @@ private fun PlainBody(call: Block.ToolCall, state: ToolCallScreenState) {
                 .padding(horizontal = ToolCallSpec.side)
                 .padding(top = ToolCallSpec.top, bottom = ToolCallSpec.bottom),
         ) {
-            HeaderCard(call)
+            HeaderCard(call, state)
             Content(call)
             Trailer(call, state)
         }
@@ -312,7 +317,7 @@ private fun ColumnScope.Trailer(call: Block.ToolCall, state: ToolCallScreenState
 
 /** What the call is and where it stands. */
 @Composable
-private fun HeaderCard(call: Block.ToolCall) {
+private fun HeaderCard(call: Block.ToolCall, state: ToolCallScreenState) {
     val colors = HappyTheme.colors
     val res = LocalContext.current.resources
     val kind = ToolKind.of(call.name, call.presentation)
@@ -346,7 +351,16 @@ private fun HeaderCard(call: Block.ToolCall) {
             }
         }
         Spacer(Modifier.width(8.dp))
-        StatusPill(call.status)
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            StatusPill(call.status)
+            // Ends where the pill's words do, not at its edge.
+            val time = Modifier.padding(end = ToolCallSpec.pillPadding).testTag(ToolCallTags.TIME)
+            if (call.running && state.startedAt != null) {
+                ToolClock(state.startedAt, colors.textSecondary, time)
+            } else if (!call.running && state.tookMs != null && state.tookMs >= 1_000) {
+                Text(turnDuration(state.tookMs), style = TurnRowSpec.count, color = colors.textSecondary, maxLines = 1, softWrap = false, modifier = time)
+            }
+        }
     }
 }
 

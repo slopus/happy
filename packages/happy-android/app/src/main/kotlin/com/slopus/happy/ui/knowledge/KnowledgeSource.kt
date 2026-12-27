@@ -5,6 +5,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.slopus.happy.AppGraph
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentEvent
@@ -20,11 +22,14 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 
 /**
- * What the Handbook and Memory pages read through, for one connection: its
+ * What the Handbook, Memory and policy pages read through, for one connection: its
  * routes ([get]), its events, what the phone kept of them for offline use,
  * the team's people and pictures for faces, and [onNotInstalled], told when
  * a route says the person's feature plugin is gone. A debug fixture passes
@@ -76,7 +81,9 @@ sealed interface Live<out T> {
  * [path] read while the page shows: what the phone kept under [keepAs]
  * first, then the route, again on each connect and a moment after any event
  * [changes] says is about it (several at once make one read). A failed read
- * keeps what was shown; with nothing shown it says why.
+ * keeps what was shown; with nothing shown it says why. One [passing] says
+ * will mend without an event is tried again every [PASSING_RETRY_MS] while
+ * the app is on screen.
  */
 @Composable
 fun <T : Any> rememberLive(
@@ -87,31 +94,46 @@ fun <T : Any> rememberLive(
     parse: (JsonObject) -> T?,
     /** The feature plugin the route belongs to, whose refusal as not installed is passed on. */
     feature: String? = null,
-): State<Live<T>> = produceState<Live<T>>(Live.Loading, source, path) {
-    if (keepAs != null) source.kept(keepAs)?.let(parse)?.let { value = Live.Ready(it, fresh = false) }
-    suspend fun read() {
-        try {
-            val answer = source.get(path)
-            val parsed = withContext(Dispatchers.Default) { parse(answer) } ?: throw IllegalStateException("Unexpected answer")
-            value = Live.Ready(parsed, fresh = true)
-            if (keepAs != null) source.keep(keepAs, answer)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (feature != null && com.slopus.happy.agent.Feature.notInstalled(e, feature)) source.onNotInstalled(feature)
-            // A page the server no longer has for the reader goes, kept copy and all; anything else keeps what is shown.
-            val gone = (e as? AgentApiException)?.status.let { it == 403 || it == 404 }
-            if (value !is Live.Ready || gone) value = Live.Failed(e)
+    passing: (Throwable) -> Boolean = { false },
+): State<Live<T>> {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    return produceState<Live<T>>(Live.Loading, source, path) {
+        if (keepAs != null) source.kept(keepAs)?.let(parse)?.let { value = Live.Ready(it, fresh = false) }
+        /** Reads once; true when it failed in a way that passes. */
+        suspend fun read(): Boolean {
+            try {
+                val answer = source.get(path)
+                val parsed = withContext(Dispatchers.Default) { parse(answer) } ?: throw IllegalStateException("Unexpected answer")
+                value = Live.Ready(parsed, fresh = true)
+                if (keepAs != null) source.keep(keepAs, answer)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (feature != null && com.slopus.happy.agent.Feature.notInstalled(e, feature)) source.onNotInstalled(feature)
+                // A page the server no longer has for the reader goes, kept copy and all; anything else keeps what is shown.
+                val gone = (e as? AgentApiException)?.status.let { it == 403 || it == 404 }
+                if (value !is Live.Ready || gone) value = Live.Failed(e)
+                return passing(e)
+            }
+            return false
+        }
+        suspend fun readUntilPassed() {
+            while (read()) {
+                delay(PASSING_RETRY_MS)
+                lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.STARTED) }
+            }
+        }
+        // An event cuts a wait short: it reads at once and starts the wait over.
+        val changed = source.events.filter { it.type == AgentEvent.HELLO || changes(it) }.map { EVENT_SETTLE_MS }
+        changed.onStart { emit(0L) }.collectLatest { settle ->
+            delay(settle)
+            readUntilPassed()
         }
     }
-    read()
-    source.events
-        .filter { it.type == AgentEvent.HELLO || changes(it) }
-        .collectLatest {
-            delay(EVENT_SETTLE_MS)
-            read()
-        }
 }
 
 /** How long after an event the page reads again, so a burst of them makes one read. */
 private const val EVENT_SETTLE_MS = 300L
+
+/** How long between two tries of a read whose failure passes by itself. */
+internal const val PASSING_RETRY_MS = 15_000L

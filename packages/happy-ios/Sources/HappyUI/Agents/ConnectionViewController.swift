@@ -187,11 +187,16 @@ final class ConnectionViewController: UIViewController, AnalyticsPlaced {
         view.setNeedsLayout()
     }
 
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        view.setNeedsLayout()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         guard let page else { return }
         scroll.frame = view.bounds
-        let width = view.bounds.width
+        let width = scroll.readableColumn(width: view.bounds.width, maxWidth: .greatestFiniteMagnitude)
         let layout = ConnectionLayout(width: width, cards: page.cards.map { card in
             ConnectionLayout.CardSpec(
                 header: card.header.map { Self.measured($0.uppercased(), Self.noteFont) },

@@ -69,9 +69,8 @@ gateways.
   "Done, as Draft"); on, they are sent as soon as they are back, unless
   the composer differs when the words come back, its text from what was
   there at the press or its pictures from when the wait began, or a
-  forwarded message was attached or let go since the press, or the New Tab
-  page's words go somewhere else now; then everything stays a draft (an
-  edit undone in the meantime sends nothing extra, so it doesn't count). Stop always leaves a draft. Dictation on the iPhone sends as before.
+  forwarded message or a reply was attached or let go since the press;
+  then everything stays a draft (an edit undone in the meantime sends nothing extra, so it doesn't count). Stop always leaves a draft. Dictation on the iPhone sends as before.
 - With either backend, words said in a Private task are only sent while it
   is known to be private still. If it was shared meanwhile, here or on
   another device, or home doesn't list the draft task (yet), they stay a

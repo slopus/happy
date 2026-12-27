@@ -72,6 +72,8 @@ public enum AgentDefaults {
     static let claudeModelBeforeOpus55 = "claude-opus-5"
     /// Fable 5.2 needs this happy-cli or newer (its Agent SDK knows the model).
     public static let cliVersionWithFable52 = "1.2.7-beta.0"
+    /// Opus 5.6 and Sonnet 5.6 need this happy-cli or newer (its bundled Claude knows them).
+    public static let cliVersionWithClaude56 = "1.2.10-beta.0"
     /// Gemini 4 model+effort expansion in agy needs this happy-cli or newer.
     public static let cliVersionWithAgyGemini4 = "1.2.7-beta.0"
     static let agyModelBeforeGemini4 = "Gemini 3.8 Flash"
@@ -224,8 +226,10 @@ public enum AgentDefaults {
                 Option("claude-fable-5-2", "Fable 5.2"),
                 Option("claude-fable-5-1", "Fable 5.1", "1M context"),
                 Option("claude-fable-5", "Fable 5"),
+                Option("claude-opus-5-6", "Opus 5.6"),
                 Option("claude-opus-5-5", "Opus 5.5"),
                 Option("claude-opus-5", "Opus 5"),
+                Option("claude-sonnet-5-6", "Sonnet 5.6"),
                 Option("claude-sonnet-5-5", "Sonnet 5.5"),
                 Option("claude-haiku-5-5", "Haiku 5.5"),
             ]

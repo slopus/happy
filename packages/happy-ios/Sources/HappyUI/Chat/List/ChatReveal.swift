@@ -30,7 +30,7 @@ enum ChatRevealMapping {
                 lines += layout.revealLines(at: frame.origin)
             case .box(let box):
                 // A bubble is drawn whole under the words, not as part of a block in it.
-                if let radii = box.radii, box.fill == Palette.otherBubble { grounds.append(.init(frame: box.frame, corners: radii)) } else { boxes.append(box.frame) }
+                if let radii = box.radii, box.fill == Palette.agentBubble || box.fill == Palette.otherBubble { grounds.append(.init(frame: box.frame, corners: radii)) } else { boxes.append(box.frame) }
             case .icon, .sheen:
                 continue
             case .scroller(let content, let frame, _, _):
@@ -358,6 +358,11 @@ private final class ChatRevealTarget: NSObject {
 @MainActor
 final class ChatRevealPresenter {
     private weak var content: UIView?
+    /// The room beside the row a strip across it runs through
+    /// (`ScreenStrip`), which the mask shows as far as the strip.
+    var sides = LayoutInsets.zero {
+        didSet { if sides != oldValue { updateMask() } }
+    }
     /// Glyph copies, over the drawing, in its coordinates.
     let overlay = CALayer()
     /// The words' bubbles as far as they have come, under the drawing, whose
@@ -574,10 +579,15 @@ final class ChatRevealPresenter {
         fading.append(Fading(end: end, layer: layer, until: now + StreamingRevealMotion.fadeDuration))
     }
 
+    /// `rect`, through the row's sides where it goes right across the row.
+    private func reaching(_ rect: CGRect) -> CGRect {
+        ScreenStrip(frame: rect, rowWidth: map?.size.width ?? 0, sides: sides).frame
+    }
+
     private func maskRect(_ rect: CGRect) -> CALayer {
         let layer = CALayer()
         layer.backgroundColor = UIColor.white.cgColor
-        layer.frame = rect
+        layer.frame = reaching(rect)
         mask.addSublayer(layer)
         return layer
     }
@@ -605,7 +615,7 @@ final class ChatRevealPresenter {
         for (index, view) in bubbles.enumerated() {
             view.isHidden = index >= next.count
             guard index < next.count else { continue }
-            let box = ChatBox(frame: next[index].frame, fill: Palette.otherBubble, radius: MessageLayout.Metrics.messagingRadius, radii: next[index].corners, depth: Palette.bubbleDepth)
+            let box = ChatBox(frame: next[index].frame, fill: Palette.agentBubble, radius: MessageLayout.Metrics.messagingRadius, radii: next[index].corners, depth: Palette.bubbleDepth)
             view.setLayoutFrame(box.frame)
             view.shape(box, traits: ground.traitCollection)
         }
@@ -634,7 +644,7 @@ final class ChatRevealPresenter {
         }
         for (index, layer) in rects.enumerated() {
             if index < frames.count {
-                layer.frame = frames[index]
+                layer.frame = reaching(frames[index])
                 layer.isHidden = false
             } else {
                 layer.isHidden = true

@@ -204,6 +204,21 @@ final class TeamManagementTests: XCTestCase {
 
     // MARK: The directory
 
+    /// Shared bots and automata beside the members wear their union
+    /// avatar, by user ID and by their own; a shared bot is on its team's page.
+    func testSharedBotsAndAutomataWearTheirFaces() async throws {
+        let server = Server()
+        await server.answer("GET /v0/members", 200, ##"{"members":[{"accountId":"acc-ada","userId":"ada","name":"Ada"}],"bots":[{"botId":"b1","userId":"u-b1","name":"Scout","avatar":{"kind":"emoji","emoji":"🚀"}}],"automata":[{"automatonId":"a1","userId":"u-a1","name":"Digest","avatar":{"kind":"icon","source":"catalog","name":"rocket","color":"#1a73e8","darkColor":"#8ab4f8"}},{"automatonId":"a2","userId":"u-a2","name":"Plain","avatar":null}]}"##)
+        let client = AgentClient(transport: server, token: "t")
+        let read = try await client.membersAndFaces()
+        XCTAssertEqual(read.members.map(\.accountId), ["acc-ada"])
+        XCTAssertEqual(read.faces["u-b1"], .icon(path: "/v0/bots/b1/avatar", face: EntityFace(emoji: "🚀")))
+        XCTAssertEqual(read.faces["a1"], .icon(path: "/v0/automata/a1/avatar", face: EntityFace(color: "#1a73e8", darkColor: "#8ab4f8")))
+        XCTAssertEqual(read.faces["u-a2"], .placeholder(seed: "a2"))
+        let page = try JSONDecoder().decode(TeamPage.self, from: Data(#"{"team":{"id":"shared_bots","kind":"shared_bots","name":"Shared bots"},"members":[{"botId":"b1","userId":"u-b1","name":"Scout"}]}"#.utf8))
+        XCTAssertEqual(page.members.map(\.accountId), ["b1"])
+    }
+
     @MainActor
     func testTheMembersPageReadsTeamsAndFacesAndInvitesWhenAsked() async throws {
         let server = Server()

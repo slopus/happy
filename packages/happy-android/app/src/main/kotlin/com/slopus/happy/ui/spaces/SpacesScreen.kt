@@ -67,7 +67,7 @@ internal fun SpaceCard(result: SpaceResult, open: (SpaceResult) -> Unit, modifie
 @Composable
 internal fun SpaceTile(space: Space) {
     val icon = space.icon
-    if (icon != null) AgentPicture(icon.path, icon.thumbhash, CardListSpec.tile, CardListSpec.tileRadius)
+    if (icon != null) com.slopus.happy.ui.connection.EntityIconMark(icon, CardListSpec.tile, CardListSpec.tileRadius)
     else CardTile(Ionicon.LayersOutline, if (space.previewOnly) RowTile.Indigo else RowTile.Blue)
 }
 
@@ -95,12 +95,11 @@ internal fun SpacesScreen(
     onDraft: (Space, Boolean) -> Unit = { _, _ -> },
     onFork: (SpaceTarget) -> Unit = {},
     onMemory: (SpaceTarget) -> Unit = {},
-    /** Share… for a Space the reader may share; null where the server has no shares. */
+    /** Share for a Space the reader may share; null where the server has no shares. */
     onShareWith: ((Space) -> Unit)? = null,
     onShareLink: ((Space) -> Unit)? = null,
-    /** Change icon… for a Space the reader manages; null where the server keeps no icons. */
-    onChangeIcon: ((Space) -> Unit)? = null,
-    onRemoveIcon: ((Space) -> Unit)? = null,
+    /** Edit name and icon… for a Space the reader manages; null where the server keeps no icons. */
+    onEditIcon: ((Space) -> Unit)? = null,
 ) {
     val focus = LocalFocusManager.current
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -150,8 +149,7 @@ internal fun SpacesScreen(
                                         fork = onFork, memory = onMemory,
                                         shareWith = onShareWith?.takeIf { space.canShare && space.publishedVersion != null }?.let { { it(space) } },
                                         shareLink = onShareLink?.takeIf { space.publishedVersion != null }?.let { { it(space) } },
-                                        changeIcon = onChangeIcon?.takeIf { space.managed }?.let { { it(space) } },
-                                        removeIcon = onRemoveIcon?.takeIf { space.managed && space.icon != null }?.let { { it(space) } })
+                                        editIcon = onEditIcon?.let { { it(space) } }, editable = space.editable)
                                 }
                             }
                         },

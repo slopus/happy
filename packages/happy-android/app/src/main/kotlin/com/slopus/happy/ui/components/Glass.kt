@@ -64,6 +64,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import com.slopus.happy.BuildConfig
 import com.slopus.happy.ui.FirstFrame
+import com.slopus.happy.ui.theme.HappyColors
+import com.slopus.happy.ui.theme.themed
 import java.io.File
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -211,6 +213,10 @@ data class GlassColors(val tint: Color, val edge: Color, val alpha: Float = Glas
         fun of(dark: Boolean): GlassColors =
             if (dark) GlassColors(tint = Color(0xFF2C2C2E), edge = Color.White.copy(alpha = 0x20 / 255f), alpha = GlassSpec.ALPHA_DARK)
             else GlassColors(tint = Color(0xFFF2F2F4), edge = Color.Black.copy(alpha = 0.09f))
+
+        /** [of], tinted with a library theme's `input-background`: the composer is what this glass mostly is. */
+        fun of(colors: HappyColors): GlassColors =
+            of(colors.dark).let { own -> colors.themed("input-background")?.let { own.copy(tint = it) } ?: own }
     }
 }
 

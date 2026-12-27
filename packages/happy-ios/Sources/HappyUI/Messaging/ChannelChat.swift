@@ -78,6 +78,7 @@ enum ChannelChat {
             // A member's agent's message is Happy's, in the agent's own words (Markdown).
             var item = ChatItem(id: message.id, role: message.isAgent ? .agent : .user, pieces: pieces, delivery: .sent, time: message.createdAt, author: message.authorUserId)
             item.agentOwner = message.agent?.ownerUserId
+            item.withAI = message.viaAgent != nil
             if !deleted {
                 item.replyTo = message.replyToId.map { quote($0, held[$0], references: references) }
                 item.forwarded = message.forwardedFrom.map { ChatItem.Forwarded($0, channels: channels) }
@@ -151,28 +152,8 @@ enum ChannelChat {
         return pieces + embeds(message)
     }
 
-    /// What an agent's message carries besides its words and files, as the
-    /// chat's pieces: an artifact's or Space's card, and a Gen UI card
-    /// whose pictures are the channel's files by digest.
     nonisolated static func embeds(_ message: MessagingWire.Message) -> [ChatItem.Piece] {
-        message.embeds.enumerated().map { index, embed -> ChatItem.Piece in
-            switch embed {
-            case .artifact(let id, let version, let title, let kind):
-                var artifact = Artifact(id: id, version: version ?? 1, type: kind, title: title, followsLatest: version == nil)
-                artifact.pinned = version != nil
-                return .artifact(artifact)
-            case .space(let id, let title):
-                return .space(id: id, title: title)
-            case .genui(let json, let media):
-                var pictures: [String: GenUIPicture] = [:]
-                for one in media {
-                    var picture = GenUIPicture(file: "media/\(one.index)", index: one.index, mimeType: "image/*", width: one.width.map(Double.init), height: one.height.map(Double.init))
-                    picture.digest = one.digest
-                    pictures[picture.file] = picture
-                }
-                return .genUI(toolCallId: "\(message.id)#\(index)", document: GenUIMessage.document(json, pictures: Set(pictures.keys)), pictures: pictures)
-            }
-        }
+        MessageForward.embeds(message.embeds, messageId: message.id)
     }
 
     /// The quote over a reply: who wrote what it answers, its words on one
@@ -181,7 +162,7 @@ enum ChannelChat {
     nonisolated static func quote(_ id: String, _ original: MessagingWire.Message?, references: References = References()) -> ChatItem.ReplyQuote {
         guard let original else { return ChatItem.ReplyQuote(messageId: id, author: nil, text: "") }
         guard original.status == .active else { return ChatItem.ReplyQuote(messageId: id, author: nil, text: Strings.Messaging.deletedMessage, deleted: true) }
-        return ChatItem.ReplyQuote(messageId: id, author: original.authorUserId, byAgent: original.isAgent, text: excerpt(original, references: references),
+        return ChatItem.ReplyQuote(messageId: id, author: original.authorUserId, byAgent: original.isAgent, withAI: original.viaAgent != nil, text: excerpt(original, references: references),
                                    media: MessageExcerpt.thumbnail(original).map(media))
     }
 

@@ -50,6 +50,8 @@ fun PhotoEditor(
     edit: PhotoEdit?,
     mode: PhotoEditMode,
     saving: Boolean = false,
+    /** The crop's frame always keeps this ratio (an avatar's square, 1); 0 is free. */
+    locked: Float = 0f,
     onCancel: () -> Unit,
     onDone: (PhotoEdit) -> Unit,
 ) {
@@ -68,7 +70,7 @@ fun PhotoEditor(
                 if (photo == null) {
                     CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(24.dp).align(Alignment.Center))
                 } else {
-                    val start = edit ?: PhotoEdit(PhotoCrop.whole(photo.width, photo.height))
+                    val start = edit ?: PhotoEdit(PhotoCrop.whole(photo.width, photo.height).locked(locked))
                     when (mode) {
                         PhotoEditMode.Crop -> {
                             // The drawing turns and is cut with the photo.
@@ -78,7 +80,7 @@ fun PhotoEditor(
                                 value = withContext(Dispatchers.Default) { PhotoPainting.preview(photo, start.strokes, pixels) }
                             }
                             preview?.let {
-                                PhotoCropScreen(photo, it, start.crop, onCancel, onDone = { onDone(start.copy(crop = it)) })
+                                PhotoCropScreen(photo, it, start.crop, onCancel, onDone = { onDone(start.copy(crop = it)) }, locked = locked)
                             } ?: run {
                                 CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(24.dp).align(Alignment.Center))
                             }

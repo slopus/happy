@@ -30,6 +30,8 @@ enum SettingsLinks {
             controller.navigationController?.pushViewController(MembersViewController(session: session), animated: true)
         case .teams:
             controller.navigationController?.pushViewController(TeamsViewController(session: session), animated: true)
+        case .policies:
+            controller.navigationController?.pushViewController(PoliciesViewController(session: session), animated: true)
         case .web(let url):
             // In Safari over the app, never the system's open: the app claims
             // its servers' addresses, so that would come straight back here.
@@ -37,6 +39,12 @@ enum SettingsLinks {
         case .providers(let page):
             ProvidersViewController.open(page, options: options, session: session, from: controller)
         }
+    }
+
+    /// A settings page's Share: its link, `happy://settings/<page>`, which
+    /// names no server and opens the same page in whoever's app reads it.
+    static func shareItem(_ page: HappyLink.SettingsPage, title: String, session: Session, from controller: UIViewController) -> UIBarButtonItem? {
+        ShareActions.barItem(ShareSubject(.settings(page), title: title), session: session, from: controller, identifier: "settings-share")
     }
 }
 #endif

@@ -119,14 +119,28 @@ public struct UserEnvironment: Equatable, Sendable {
 /// `capabilities.userEnvironment`, or a report it took.
 public final class UserEnvironmentReports: @unchecked Sendable {
     private let lock = NSLock()
+    private let health: ServedHealth
+    private let device: (@Sendable () -> String?)?
     private var served: Bool?
     private var deviceId: String?
     private var reported: UserEnvironment?
 
-    public init() {}
+    /// `device` reads this device's id for a send made before the first report.
+    init(health: ServedHealth, device: (@Sendable () -> String?)? = nil) {
+        self.health = health
+        self.device = device
+    }
 
-    /// What to name the sending device as on a send, once the computer takes it.
-    public var sendingDeviceId: String? { lock.withLock { served == true ? deviceId : nil } }
+    /// What to name the sending device as on a send, once the computer takes
+    /// it. The first message after a launch can go out before the first
+    /// report, as soon as health is there, and names the device all the same:
+    /// until this launch's client tools are registered, that is all an agent
+    /// has to find the app by.
+    public var sendingDeviceId: String? {
+        let (served, deviceId) = lock.withLock { (served, deviceId) }
+        if let served { return served ? deviceId : nil }
+        return health.said?["capabilities"]?["userEnvironment"]?.boolValue == true ? device?() : nil
+    }
 
     /// Whether the computer said it takes reports; nil before it said either way.
     var takesReports: Bool? { lock.withLock { served } }

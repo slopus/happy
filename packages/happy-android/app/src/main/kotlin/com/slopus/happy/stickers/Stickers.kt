@@ -141,12 +141,17 @@ data class StickerPack(
     }
 }
 
-/** What the picker shows: the member's packs in their order, and what they and the server used last. */
+/**
+ * What the picker shows: the member's packs in their order, and what they
+ * and the server used last. [available] is the server's word on whether the
+ * member has any to send; it is never worked out from the lists.
+ */
 @Immutable
 data class StickerLibrary(
     val packs: List<StickerPack> = emptyList(),
     val recent: List<Sticker> = emptyList(),
     val serverRecent: List<Sticker> = emptyList(),
+    val available: Boolean = false,
 ) {
     /** The member has no pack of their own yet. */
     val ownless: Boolean get() = packs.none { it.personal }
@@ -200,6 +205,7 @@ data class StickerLibrary(
             packs = body["packs"].arr.orEmpty().mapNotNull(StickerPack::parse).distinctBy { it.id },
             recent = Sticker.parseAll(body["recent"]),
             serverRecent = Sticker.parseAll(body["serverRecent"]),
+            available = body["available"].bool == true,
         )
     }
 }

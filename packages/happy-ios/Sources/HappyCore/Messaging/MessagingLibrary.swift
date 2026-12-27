@@ -62,6 +62,11 @@ public actor MessagingLibrary {
         public var failed = false
         /// Everyone the rows and transcripts name, by ID.
         public var people: [String: TeamUser] = [:]
+        /// Every public channel on the server, as last read (`browse`,
+        /// `readPublic`), joined or not: what a `#` offers after the joined
+        /// ones, and what names a channel link. Kept while the app runs,
+        /// not between launches.
+        public var browsed: [MessagingWire.Channel] = []
 
         public init() {}
 
@@ -86,13 +91,28 @@ public actor MessagingLibrary {
     private var channelReads: Set<String> = []
     private var readChannelAgain: Set<String> = []
     private var peopleAsked: Set<String> = []
+    /// The public channels' read in flight, and when the last one ended.
+    private var publicRead: Task<Void, Never>?
+    private var publicReadAt: Date?
     /// Who the person is: their own messages aren't unread.
     public private(set) var me: String?
     private nonisolated let feeds = FeedRegistry()
+    private nonisolated let published = Published()
     private var queuedChannels: Set<String> = []
     private var queueSave: Task<Void, Never>?
     private var online = false
     private var keptRead = false
+
+    /// The state as listeners last had it, for `latest`.
+    private final class Published: @unchecked Sendable {
+        private let lock = NSLock()
+        private var state = State()
+
+        var value: State {
+            get { lock.withLock { state } }
+            set { lock.withLock { state = newValue } }
+        }
+    }
 
     /// A screen can get the account's one feed per channel synchronously;
     /// every read, write, and observation of its content is on the feed actor.
@@ -121,6 +141,10 @@ public actor MessagingLibrary {
 
     public var routesForScreens: any MessagingRoutes { routes }
 
+    /// The state last published, read without waiting: what a screen shows
+    /// on its first frame, before `states()` first answers it.
+    public nonisolated var latest: State { published.value }
+
     public func states() -> AsyncStream<State> {
         let id = UUID()
         let (stream, continuation) = AsyncStream.makeStream(of: State.self, bufferingPolicy: .bufferingNewest(1))
@@ -135,6 +159,7 @@ public actor MessagingLibrary {
     private func unlisten(_ id: UUID) { listeners[id] = nil }
 
     private func publish() {
+        published.value = state
         for listener in listeners.values { listener.yield(state) }
     }
 
@@ -556,7 +581,27 @@ public actor MessagingLibrary {
         (try? await routes.channelMentionsOffered()) ?? false
     }
 
+    /// Reads every public channel on the server, for `#` and channel links:
+    /// the first time, and again when a `#` starts and the last read is
+    /// over a minute old. One read at a time, which every caller waits on;
+    /// a failure keeps what was read.
+    public func readPublic() async {
+        if let publicRead { return await publicRead.value }
+        guard state.available, publicReadAt.map({ Date().timeIntervalSince($0) > 60 }) ?? true else { return }
+        let read = Task { _ = try? await browse() }
+        publicRead = read
+        await read.value
+        publicRead = nil
+    }
+
     public func browse() async throws -> [MessagingWire.Channel] {
-        try await routes.browseChannels()
+        let list = try await routes.browseChannels()
+        publicReadAt = Date()
+        let browsed = list.filter { $0.kind == .channel && $0.visibility == .public && $0.archivedAt == nil }
+        if browsed != state.browsed {
+            state.browsed = browsed
+            publish()
+        }
+        return list
     }
 }

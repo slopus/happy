@@ -2,7 +2,6 @@
 <resources>
     <string name="sidebar_new_bot">새 봇</string>
     <string name="sidebar_new_bot_ask">"새 봇을 만들도록 도와주세요. 설정하기 전에 필요한 것을 먼저 물어봐 주세요. 제가 원하는 봇은 "</string>
-    <string name="sidebar_rename_bot">봇 이름 변경</string>
     <string name="sidebar_bot_change_failed">봇을 변경하지 못했습니다. 다시 시도하세요.</string>
     <string name="messaging_join_channel">#%1$s 참여</string>
     <string name="settings_hide_subtasks">하위 작업 숨기기</string>
@@ -24,6 +23,4 @@
     <string name="inbox_pinned">%1$s 님이 내 메시지를 고정했습니다</string>
     <string name="inbox_pinned_in">%1$s 님이 %2$s에서 내 메시지를 고정했습니다</string>
     <string name="inbox_more">이전 항목 보기</string>
-    <string name="sidebar_ask_chief_picture">%1$s에게 새 사진 요청</string>
-    <string name="sidebar_ask_chief_rename">%1$s에게 이름 변경 요청</string>
 </resources>

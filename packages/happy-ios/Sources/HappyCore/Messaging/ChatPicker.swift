@@ -77,8 +77,9 @@ public struct ChatPicker: Codable, Equatable, Sendable {
     // MARK: Making
 
     /// From what the app holds. `agents`: agent conversations are places
-    /// too. `plain`: a message's words as they read, tags and links named.
-    public static func make(home: HomeSnapshot, messaging: MessagingLibrary.State, teammates: [TeamUser], agents: Bool, plain: (String) -> String = { $0 }) -> ChatPicker {
+    /// too; `subtasks`: those under a task as well (Send to…'s).
+    /// `plain`: a message's words as they read, tags and links named.
+    public static func make(home: HomeSnapshot, messaging: MessagingLibrary.State, teammates: [TeamUser], agents: Bool, subtasks: Bool = false, plain: (String) -> String = { $0 }) -> ChatPicker {
         let me = home.userId
         var people = messaging.people
         for user in teammates where people[user.id] == nil { people[user.id] = user }
@@ -97,7 +98,7 @@ public struct ChatPicker: Codable, Equatable, Sendable {
         }
         let arranged = (home.arranged ?? []).filter { $0.depth == 0 && $0.arranged != nil }
         if agents {
-            for row in home.allRows + arranged.flatMap({ [$0] + $0.tiles }) where row.depth == 0 {
+            for row in home.allRows + arranged.flatMap({ [$0] + $0.tiles }) where row.depth == 0 || subtasks {
                 guard let chat = chat(row, archiving: home.archivingTasks) else { continue }
                 // An archived automaton takes no messages.
                 if let agentId = row.agentId, home.automataArchived[agentId] != nil { continue }
@@ -108,7 +109,7 @@ public struct ChatPicker: Codable, Equatable, Sendable {
             for automaton in home.automataListed ?? [] where automaton.archivedAt == nil {
                 guard let agentId = automaton.agentId else { continue }
                 let name = automaton.name.isEmpty ? automaton.username ?? "" : automaton.name
-                let mark: Row.Mark = automaton.avatarPath.map { .image(path: $0, thumbhash: automaton.avatar.flatMap { $0.isEmpty ? nil : $0 }) } ?? .placeholder(seed: automaton.id)
+                let mark = automaton.mark
                 hold(Chat(destination: .agent(agentId), kind: .automaton, title: name, mark: mark, time: automaton.status?.updatedAt), at: automaton.status?.updatedAt)
             }
         }
@@ -228,12 +229,11 @@ public struct ChatPicker: Codable, Equatable, Sendable {
         public var chats: [Chat]
     }
 
-    /// The sections shown for `query`, empty ones left out. `excluding` is
-    /// left out of the list, and still found.
-    public func sections(query: String = "", excluding: Destination? = nil) -> [Section] {
+    /// The sections shown for `query`, empty ones left out.
+    public func sections(query: String = "") -> [Section] {
         let sections: [Section]
         if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            sections = [Section(title: .pinned, chats: pinned.filter { $0.id != excluding }), Section(title: .recent, chats: recent.filter { $0.id != excluding })]
+            sections = [Section(title: .pinned, chats: pinned), Section(title: .recent, chats: recent)]
         } else {
             sections = [Section(title: nil, chats: Search.ranked(pinned + recent + others, query: query, limit: .max, title: \.title)),
                         Section(title: .people, chats: Search.ranked(people, query: query, limit: .max, title: \.title))]

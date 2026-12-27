@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_presence.xml in ja: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="presence_last_seen_just_now">最終オンライン: たった今</string>
+    <plurals name="presence_last_seen_minutes">
+        <item quantity="other">最終オンライン: %1$d分前</item>
+    </plurals>
+    <string name="presence_last_seen_today">最終オンライン: %1$s</string>
+    <string name="presence_last_seen_yesterday">最終オンライン: 昨日 %1$s</string>
+    <string name="presence_last_seen_date">最終オンライン: %1$s</string>
+    <string name="presence_status_set">ステータスを設定</string>
+    <string name="presence_status_placeholder">今どうしていますか？</string>
+    <string name="presence_status_clear">ステータスを消去</string>
+    <string name="presence_status_choose_emoji">下から絵文字を選択</string>
+    <string name="presence_status_remove_emoji">絵文字を削除</string>
+    <string name="presence_status_failed">ステータスを変更できませんでした</string>
+    <string name="messaging_with_ai">AIを使用</string>
+    <string name="messaging_name_with_ai">%1$s（AIを使用）</string>
+</resources>

@@ -9,6 +9,7 @@
         <item quantity="other">%1$d человека</item>
     </plurals>
     <string name="cloud_members_reading">Загружаем участников…</string>
+    <string name="cloud_members_agents">Боты и автоматизации</string>
     <string name="cloud_teams_reading">Загружаем команды…</string>
     <string name="cloud_teams_built_in">Встроенная</string>
     <string name="cloud_teams_everyone">Все на сервере</string>
@@ -17,7 +18,6 @@
     <string name="cloud_teams_create">Создать команду</string>
     <string name="cloud_teams_read_only">Менять команды могут только те, чьи команды управляют командами.</string>
     <string name="cloud_team_more">Ещё</string>
-    <string name="cloud_team_rename_title">Переименовать команду</string>
     <string name="cloud_team_delete">Удалить команду</string>
     <string name="cloud_team_delete_title">Удалить %1$s?</string>
     <string name="cloud_team_delete_message">Её участники потеряют то, что она давала. Она исчезнет из всех команд, хранилищ и секретов, где указана.</string>

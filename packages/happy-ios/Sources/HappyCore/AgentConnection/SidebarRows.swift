@@ -25,8 +25,14 @@ public enum SidebarRows {
     /// (`TaskAccess`), with when: listed, live and first in Tasks, until
     /// the server says. `shares`: what was shared with the person, newest
     /// first (`Shares`), merged into Tasks' Recent by when it was shared.
+    /// `serverProjects`: a Happy Cloud server's projects (`ServerProject`),
+    /// in the person's order, nil where its flag is off: each a tab only the
+    /// server's sidebar layout draws, as its `project:<id>` item
+    /// (`SidebarArrangementRows`), and all of them in a Projects section,
+    /// which only the old list draws (Steve, 2026-12-26) and search reads.
     public static func make(_ desktop: DesktopSnapshot, settings: [String: JSONValue], users: [String: TeamUser] = [:], feed: FeedRow? = nil, openedSpaces: [SpaceApp.Opened] = [], plugins: Bool = false, pipelines: Bool = false,
-                            automations: Bool = false, widgets: Bool = false, handbook: Bool = false, memory: Bool = false, files: Bool = false, messaging: [Row] = [], brought: [String: Double] = [:], shares: [Shares.Entry] = []) -> [Row] {
+                            automations: Bool = false, widgets: Bool = false, handbook: Bool = false, memory: Bool = false, files: Bool = false, messaging: [Row] = [], brought: [String: Double] = [:], shares: [Shares.Entry] = [],
+                            serverProjects: [ServerProject]? = nil, documents: Bool = false) -> [Row] {
         var rows: [Row] = []
         var descendants = Set<String>()
         // Subtasks stay out, as the person asked (§11): reached from their parent instead.
@@ -74,8 +80,10 @@ public enum SidebarRows {
                 status: muted ? .none : status(agent), unread: !muted && (agent.unread != nil || (kind == "task" && owner.map { unreadTasks.contains($0.id) } == true)),
                 isHappy: owner?.systemKey == "chief_of_staff", agentId: agent.id, workspaceId: agent.workspaceId, targetKind: kind)
             row.targetId = owner?.id
+            row.forwardOwnerUserId = owner?.ownerUserId
             // The Chief of Staff never, whatever an older server says.
             row.canArchive = owner?.systemKey != "chief_of_staff" && owner?.canArchive == true
+            row.canEdit = owner?.canEdit
             row.activityTime = agent.activityAt.map(Rows.minute)
             row.muted = muted
             row.activity = status(agent)
@@ -94,7 +102,11 @@ public enum SidebarRows {
                     row.label = L.native_agents_newWork
                     row.isPlaceholder = true
                 }
-                row.ownIcon = owner?.avatar?.kind == "image"
+                if documents, let owner { wear(owner, on: &row) }
+                row.ownIcon = owner?.avatar?.isOwn == true
+                row.builtInIcon = owner?.avatar?.builtIn
+                row.customIconColor = owner?.avatar?.isCustomIcon == true ? owner?.avatar?.iconColor : nil
+                row.avatarPick = owner?.avatar?.pick
                 row.isPrivate = owner?.isPrivate == true
                 row.selfDestructAt = row.isPrivate ? owner?.selfDestructAt : nil
             }
@@ -126,17 +138,18 @@ public enum SidebarRows {
         }
         if let feed {
             // Bold while something is unread, with how many beside it.
-            var row = Row(id: "direct:feed", nodeId: "direct:feed", kind: .space, label: L.native_sidebarRows_activity, mark: .glyph("feed"), unread: feed.unread > 0, targetKind: "feed")
+            var row = PlaceRows.activity()
+            row.unread = feed.unread > 0
             row.count = feed.unread > 0 ? feed.unread : nil
             rows.append(row)
         }
-        rows.append(Row(id: "direct:artifacts", nodeId: "direct:artifacts", kind: .space, label: L.native_sidebarRows_artifacts, mark: .glyph("doc"), targetKind: "artifacts"))
+        rows.append(PlaceRows.artifacts())
         // Desktop's Automations, under Artifacts, on a server that has automata.
         if automations {
-            rows.append(Row(id: "direct:automations", nodeId: "direct:automations", kind: .space, label: L.native_sidebarRows_automations, mark: .glyph(Rows.automatonGlyph), targetKind: "automations"))
+            rows.append(PlaceRows.automations())
         }
         if plugins {
-            rows.append(Row(id: "direct:plugins", nodeId: "direct:plugins", kind: .space, label: L.native_sidebarRows_plugins, mark: .glyph("plugin"), targetKind: "plugins"))
+            rows.append(PlaceRows.plugins())
         }
         if pipelines {
             rows.append(Row(id: "direct:pipelines", nodeId: "direct:pipelines", kind: .space, label: L.native_sidebarRows_pipelines, mark: .glyph("pipeline"), targetKind: "pipelines"))
@@ -210,6 +223,11 @@ public enum SidebarRows {
             heading("direct:shared", L.native_sidebarRows_recent, add: nil)
             flushShares(after: nil)
         }
+        // The server's projects, each a tab (`project:<id>`) the sidebar
+        // layout places and the old list leaves out (`Drawer.home`), then
+        // their own section, the old list's alone; apart from Happy Agent's below.
+        rows += (serverProjects ?? []).map { $0.row() }
+        rows += ServerProject.section(serverProjects ?? [], title: L.native_sidebarRows_projects)
         if !DesktopSettingKeys.projectsHidden(settings) {
             let projects = desktop.projects.filter { $0.status != "archived" && $0.status != "archiving" }.sorted { ($0.orderKey, $0.id) < ($1.orderKey, $1.id) }
             // The phone makes no projects: a title over them, no "+", and
@@ -242,6 +260,11 @@ public enum SidebarRows {
         case .automaton(let automatonId):
             row = Row(id: id, nodeId: id, kind: .space, label: share.title.isEmpty ? L.native_sidebarRows_automaton : share.title, mark: .glyph(Rows.automatonGlyph), agentId: share.agentId, targetKind: "automaton")
             row.targetId = automatonId
+        case .folder(let folderId):
+            // Never listed here (`Shares.Entry.opens`): the new sidebar draws its own row.
+            row = Row(id: id, nodeId: id, kind: .space, label: share.title.isEmpty ? SidebarArrangement.folderName : share.title, mark: .glyph("folder-outline"),
+                      targetKind: SidebarArrangementRows.folderKind)
+            row.targetId = folderId
         }
         row.isNew = share.new
         row.share = share
@@ -271,23 +294,26 @@ public enum SidebarRows {
             guard let member = surface.members.first(where: { $0.userId == desktop.profile?.userId }) else { return nil }
             return (surface, member.orderKey)
         }.sorted { ($0.1, $0.0.id) < ($1.1, $1.0.id) }
-        return joined.map { surface, _ in
-            var row = Row(id: "surface:\(surface.id)", nodeId: "surface:\(surface.id)", kind: .space,
-                label: surface.name, mark: .glyph(Rows.surfaceGlyph(surface.type, access: surface.access, policyVault: surface.policyVault)), agentId: surface.chatAgentId, targetKind: "surface")
-            row.targetId = surface.id
-            row.surfaceType = surface.type
-            // One kept for an artifact, bot or task opens what it points
-            // at, not a chat of its own (desktop's `surfaceTargetOpen`);
-            // one the reader can't see, nothing.
-            if ["artifact", "bot", "task"].contains(surface.type) {
-                let target = surface.target.flatMap { $0.available ? $0 : nil }
-                let owners = surface.type == "bot" ? desktop.bots : desktop.tasks
-                let ownerId = surface.type == "bot" ? target?.botId : target?.taskId
-                row.artifactId = surface.type == "artifact" ? target?.artifactId : nil
-                row.agentId = ownerId.flatMap { id in owners?.first { $0.id == id }?.agent?.id }
-            }
-            return row
+        return joined.map { surface, _ in surfaceRow(surface, desktop: desktop) }
+    }
+
+    /// A Surface's row, the person in it or not (`SidebarPlacedItems`).
+    static func surfaceRow(_ surface: DesktopSnapshot.Surface, desktop: DesktopSnapshot) -> Row {
+        var row = Row(id: "surface:\(surface.id)", nodeId: "surface:\(surface.id)", kind: .space,
+            label: surface.name, mark: .glyph(Rows.surfaceGlyph(surface.type, access: surface.access)), agentId: surface.chatAgentId, targetKind: "surface")
+        row.targetId = surface.id
+        row.surfaceType = surface.type
+        // One kept for an artifact, bot or task opens what it points
+        // at, not a chat of its own (desktop's `surfaceTargetOpen`);
+        // one the reader can't see, nothing.
+        if ["artifact", "bot", "task"].contains(surface.type) {
+            let target = surface.target.flatMap { $0.available ? $0 : nil }
+            let owners = surface.type == "bot" ? desktop.bots : desktop.tasks
+            let ownerId = surface.type == "bot" ? target?.botId : target?.taskId
+            row.artifactId = surface.type == "artifact" ? target?.artifactId : nil
+            row.agentId = ownerId.flatMap { id in owners?.first { $0.id == id }?.agent?.id }
         }
+        return row
     }
 
     /// What of an agent's row its agent draws (`make`): its status, its
@@ -299,6 +325,8 @@ public enum SidebarRows {
         var title: String?
         var minute: Double?
         var archived: Bool
+        /// The content it has: one that takes some is another row.
+        var about: AgentWire.About?
 
         init(_ agent: AgentWire.Agent) {
             status = Rows.activity(agent)
@@ -306,6 +334,7 @@ public enum SidebarRows {
             title = agent.title
             minute = agent.activityAt.map(Rows.minute)
             archived = agent.isArchived
+            about = agent.about
         }
     }
 
@@ -342,12 +371,28 @@ public enum SidebarRows {
         return .placeholder(seed: id)
     }
 
+    /// A task that is a document or todo list, on its row: without a
+    /// picture of its own it wears its kind's glyph, and without a name yet
+    /// what an unnamed one is shown as.
+    private static func wear(_ task: DesktopSnapshot.Owner, on row: inout Row) {
+        guard let ref = task.document, ref.id == row.agentId else { return }
+        row.about = ref
+        if AgentWire.Avatar.icon(task.avatar, path: EntityIconTarget.task(task.id).path) == nil { row.mark = .glyph(ref.kind.glyph) }
+        if ServerDocument.isUnnamed(task.name), ServerDocument.isUnnamed(task.agent?.title) {
+            row.label = ref.kind.untitled
+            row.isPlaceholder = true
+        }
+    }
+
     /// A bot's or task's face, as its home row wears it: a bot's picture, a
     /// task's own icon, else a team task's author, the Chief of Staff's own
     /// picture where its computer serves none, else the placeholder its ID picks.
     static func ownerMark(kind: String, _ owner: DesktopSnapshot.Owner, profile: DesktopSnapshot.Profile?, users: [String: TeamUser]) -> Row.Mark {
         if kind == "bot", let avatar = owner.avatar {
-            return .image(path: "/v0/bots/\(AgentClient.escape(owner.id))/avatar", thumbhash: avatar.thumbhash)
+            let path = EntityIconTarget.bot(owner.id).path
+            // An icon on its tinted tile; any other picture, an older one's too, as a picture.
+            if avatar.face != nil, let icon = AgentWire.Avatar.icon(avatar, path: path) { return icon }
+            return .image(path: path, thumbhash: avatar.thumbhash)
         }
         if kind == "task", let icon = AgentWire.Avatar.icon(owner.avatar, path: EntityIconTarget.task(owner.id).path) { return icon }
         if kind == "task", let author = authorMark(owner, profile: profile, users: users) { return author }
@@ -396,7 +441,7 @@ public enum SidebarRows {
     /// The active tasks the person isn't in, as rows that open their
     /// conversations: what desktop's palette finds among its task
     /// directory, which home doesn't list.
-    public static func unjoinedTasks(_ desktop: DesktopSnapshot) -> [Row] {
+    public static func unjoinedTasks(_ desktop: DesktopSnapshot, documents: Bool = false) -> [Row] {
         let joined = Set((desktop.taskMemberships ?? []).map(\.taskId))
         return (desktop.tasks ?? []).compactMap { task in
             guard !joined.contains(task.id), !task.isArchived, let agent = task.agent, !agent.isArchived else { return nil }
@@ -404,6 +449,15 @@ public enum SidebarRows {
                           agentId: agent.id, workspaceId: agent.workspaceId, targetKind: "task")
             row.targetId = task.id
             row.activityTime = agent.activityAt
+            // What its detail's Edit starts from.
+            row.canEdit = task.canEdit
+            row.ownIcon = task.avatar?.isOwn == true
+            row.customIconColor = task.avatar?.isCustomIcon == true ? task.avatar?.iconColor : nil
+            row.avatarPick = task.avatar?.pick
+            if documents {
+                row.mark = AgentWire.Avatar.icon(task.avatar, path: EntityIconTarget.task(task.id).path) ?? row.mark
+                wear(task, on: &row)
+            }
             return row
         }
     }

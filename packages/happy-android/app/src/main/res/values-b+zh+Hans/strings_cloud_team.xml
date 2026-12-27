@@ -6,6 +6,7 @@
         <item quantity="other">%1$d 人</item>
     </plurals>
     <string name="cloud_members_reading">正在读取成员…</string>
+    <string name="cloud_members_agents">机器人和自动化</string>
     <string name="cloud_teams_reading">正在读取团队…</string>
     <string name="cloud_teams_built_in">内置</string>
     <string name="cloud_teams_everyone">服务器上的所有人</string>
@@ -14,7 +15,6 @@
     <string name="cloud_teams_create">创建团队</string>
     <string name="cloud_teams_read_only">只有所在团队可以管理团队的人才能更改团队。</string>
     <string name="cloud_team_more">更多选项</string>
-    <string name="cloud_team_rename_title">重命名团队</string>
     <string name="cloud_team_delete">删除团队</string>
     <string name="cloud_team_delete_title">删除 %1$s？</string>
     <string name="cloud_team_delete_message">其成员将失去它所授予的权限。它会从列出它的每个团队、保管库和密钥中移除。</string>

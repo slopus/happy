@@ -27,6 +27,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
@@ -50,7 +52,10 @@ import com.slopus.happy.ui.components.HappyMenuDivider
 import com.slopus.happy.ui.components.HappyMenuItem
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
+import com.slopus.happy.ui.components.LocalBarOnGlass
 import com.slopus.happy.ui.components.RoundButton
+import com.slopus.happy.ui.components.StackHeader
+import com.slopus.happy.ui.components.TopBar
 import com.slopus.happy.ui.components.RoundButtonDisplay
 import com.slopus.happy.ui.onboarding.GetHelpAlert
 import com.slopus.happy.ui.theme.HappyTheme
@@ -69,9 +74,11 @@ object StartTags {
     const val TOGGLE_SELF_HOSTED = "start.toggle.selfHosted"
     /** The faint "or" between Start and Scan QR code. */
     const val OR = "start.or"
+    const val SCAN_HINT = "start.scanHint"
     const val SCAN = "start.scan"
-    /** The ⋮ drop-down ([StartMenu]) and its rows; all but Get help only in the self-hosted flow's. */
+    /** The ⋮ drop-down ([StartMenu]) and its rows. */
     const val MENU = "start.menu"
+    const val SET_UP_SERVER = "start.setUpServer"
     const val ENTER_LINK = "start.enterLink"
     const val RESTORE = "start.restore"
     const val SERVER = "start.server"
@@ -121,18 +128,9 @@ object StartSpec {
 }
 
 /**
- * The first screen, shown while there is no Happy account and no agent
- * connection, on first launch too (Steve, 2026-12-14); also Connect's (the account menu's and Settings',
- * [com.slopus.happy.ui.connection.ConnectRoute]) with ✕ at the top left
- * ([onClose]): one screen asks where agents run, however the person comes
- * to it, as iOS's StartViewController. No header (Steve's exception,
- * AGENTS.md): the Grain Gradient fills the window behind the system bars;
- * everything else keeps out of the bars and the cutout. It ignores the
- * keyboard. Its ⋮ is the self-hosted flow's ([StartMore], as
- * [InstallDesktopScreen]'s and the scanner's): the other ways in, then Get
- * help.
+ * The original welcome and Add's ✕, also opened from [ConnectScreen]'s
+ * Set up a server with Back instead of the original controls.
  *
- *   ✕ (top left)   Connect's close, a 48 target 4 in; none on first launch
  *   ⋮ (top right)  [StartMore], a 48 target 4 in
  *   slides         [StartGallery], centred between the ⋮'s row (no logotype,
  *                  Steve) and the toggle:
@@ -168,10 +166,116 @@ fun StartScreen(
     onServer: (() -> Unit)? = null,
     /** A Happy Cloud server keeps this phone on its waitlist: its toggle's tag says so. */
     waitlist: Boolean = false,
+    onBack: (() -> Unit)? = null,
+) {
+    var way by rememberSaveable { mutableStateOf(initialWay) }
+    StartFrame(
+        modifier = modifier,
+        controls = { tint ->
+            val more: @Composable () -> Unit = {
+                StartMore(
+                    tint = tint,
+                    modifier = Modifier.testTag(StartTags.MORE),
+                    enabled = !connecting,
+                    customServerLabel = customServerLabel,
+                    onEnterLink = onEnterLink,
+                    onRestore = onRestore,
+                    onServer = onServer,
+                )
+            }
+            if (onBack != null) {
+                CompositionLocalProvider(LocalBarOnGlass provides true) {
+                    StackHeader(title = "", onBack = onBack, fullWidth = true) { more() }
+                }
+            } else {
+                Row(modifier = Modifier.fillMaxWidth().padding(StartSpec.controlsPadding)) {
+                    if (onClose != null) StartClose(tint, onClose)
+                    Spacer(Modifier.weight(1f))
+                    more()
+                }
+            }
+        },
+        actions = { tint ->
+            StartActions(way, { way = it }, connecting, { onStart(way) }, onScan, tint, waitlist = waitlist)
+        },
+    )
+}
+
+@Composable
+private fun StartClose(tint: Color, onClose: () -> Unit) {
+    StartControl(Ionicon.Close, stringResource(R.string.start_close), tint, {
+        com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Close)
+        onClose()
+    }, Modifier.testTag(StartTags.CLOSE))
+}
+
+/**
+ * First launch and Add keep the original four slides. The instruction stays
+ * above one filled Scan QR code pill on every slide. Only Add has Close.
+ */
+@Composable
+internal fun ConnectScreen(
+    scanning: Boolean,
+    onScan: () -> Unit,
+    onSetUpServer: () -> Unit,
+    onClose: (() -> Unit)? = null,
+) {
+    StartFrame(
+        controls = { tint ->
+            TopBar(
+                navigationIcon = {
+                    if (onClose != null) StartClose(tint, onClose)
+                },
+                title = {},
+            ) {
+                StartMore(
+                    tint = tint,
+                    modifier = Modifier.testTag(StartTags.MORE),
+                    enabled = !scanning,
+                    onSetUpServer = onSetUpServer,
+                )
+            }
+        },
+        actions = { tint ->
+            Text(
+                text = emphasized(
+                    stringResource(R.string.onboarding_scan_hint), tint,
+                    stringResource(R.string.onboarding_install_body_link),
+                ),
+                style = happyTextStyle(fontSize = 15, lineHeight = 20).copy(lineBreak = LineBreak.Heading),
+                color = tint.copy(alpha = StartSpec.SECONDARY_ALPHA),
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .padding(horizontal = StartGallerySpec.sidePadding)
+                    .widthIn(max = 320.dp)
+                    .testTag(StartTags.SCAN_HINT),
+            )
+            Spacer(Modifier.height(16.dp))
+            RoundButton(
+                title = stringResource(R.string.onboarding_scan_button),
+                onClick = onScan,
+                loading = scanning,
+                wraps = true,
+                modifier = Modifier
+                    .padding(horizontal = StartGallerySpec.sidePadding)
+                    .padding(bottom = StartSpec.cloudBottomPadding)
+                    .widthIn(min = StartSpec.connectMinWidth)
+                    .width(IntrinsicSize.Max)
+                    .testTag(StartTags.SCAN),
+            )
+        },
+    )
+}
+
+/** The gallery centres in the space left by each screen's actual actions. */
+@Composable
+private fun StartFrame(
+    modifier: Modifier = Modifier,
+    controls: @Composable (Color) -> Unit,
+    actions: @Composable (Color) -> Unit,
 ) {
     val dark = HappyTheme.colors.dark
     val tint = if (dark) StartSpec.darkText else StartSpec.lightText
-    var way by rememberSaveable { mutableStateOf(initialWay) }
     Box(modifier = modifier.fillMaxSize()) {
         GrainGradient(
             palette = if (dark) StartSpec.darkPalette else StartSpec.lightPalette,
@@ -208,23 +312,9 @@ fun StartScreen(
                 )
                 Spacer(Modifier.weight(1f))
                 Spacer(Modifier.height(StartGallerySpec.margin))
-                StartActions(way, { way = it }, connecting, { onStart(way) }, onScan, tint, waitlist = waitlist)
+                actions(tint)
             }
-            Row(modifier = Modifier.fillMaxWidth().padding(StartSpec.controlsPadding)) {
-                if (onClose != null) {
-                    StartControl(Ionicon.Close, stringResource(R.string.start_close), tint, { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Close); onClose() }, Modifier.testTag(StartTags.CLOSE))
-                }
-                Spacer(Modifier.weight(1f))
-                StartMore(
-                    tint = tint,
-                    modifier = Modifier.testTag(StartTags.MORE),
-                    enabled = !connecting,
-                    customServerLabel = customServerLabel,
-                    onEnterLink = onEnterLink,
-                    onRestore = onRestore,
-                    onServer = onServer,
-                )
-            }
+            controls(tint)
         }
     }
 }
@@ -326,12 +416,7 @@ internal fun StartControl(icon: Ionicon, description: String, tint: Color, onCli
     }
 }
 
-/**
- * A ⋮ in the palette's [tint] ([StartControl]) opening [StartMenu]: with
- * [onEnterLink], [onRestore] and [onServer], the first screen's and the
- * self-hosted flow's ([InstallDesktopScreen]), the other ways in then Get
- * help; without, Happy Cloud's sign-in's, Get help alone.
- */
+/** [ConnectScreen] offers setup, [StartScreen] and [InstallDesktopScreen] offer recovery. All have help. */
 @Composable
 internal fun StartMore(
     tint: Color,
@@ -341,6 +426,7 @@ internal fun StartMore(
     onEnterLink: (() -> Unit)? = null,
     onRestore: (() -> Unit)? = null,
     onServer: (() -> Unit)? = null,
+    onSetUpServer: (() -> Unit)? = null,
 ) {
     Box {
         var open by remember { mutableStateOf(false) }
@@ -353,15 +439,16 @@ internal fun StartMore(
             onEnterLink = onEnterLink,
             onRestore = onRestore,
             onServer = onServer,
+            onSetUpServer = onSetUpServer,
         )
     }
 }
 
 /**
  * The ⋮ drop-down ([StartMore]): the ways in besides scanning where the
- * screen has them (the first screen, [InstallDesktopScreen], as the
+ * screen has them ([StartScreen], [InstallDesktopScreen], as the
  * scanner's ⋮), then Get help ([GetHelpAlert]). Happy Cloud isn't here:
- * its way in is the first screen's toggle.
+ * its way in is the setup screen's toggle.
  */
 @Composable
 internal fun StartMenu(
@@ -372,6 +459,7 @@ internal fun StartMenu(
     onEnterLink: (() -> Unit)?,
     onRestore: (() -> Unit)?,
     onServer: (() -> Unit)?,
+    onSetUpServer: (() -> Unit)?,
 ) {
     var help by remember { mutableStateOf(false) }
     HappyDropdownMenu(
@@ -394,6 +482,10 @@ internal fun StartMenu(
                 // The menu's max width cuts longer languages' labels (ru's Restore) on one line.
                 labelMaxLines = 2,
             )
+        }
+        if (onSetUpServer != null) {
+            item(stringResource(R.string.onboarding_set_up_server), Ionicon.ServerOutline, StartTags.SET_UP_SERVER, onClick = onSetUpServer)
+            HappyMenuDivider()
         }
         if (onEnterLink != null) {
             item(stringResource(R.string.start_enter_link), Ionicon.LinkOutline, StartTags.ENTER_LINK, onClick = onEnterLink)

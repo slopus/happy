@@ -109,7 +109,8 @@ enum ChatSpans {
 
     /// `attributes` for words linking to `url`: underlined and carrying it
     /// where a tap goes somewhere, marked busy where its agent works; a
-    /// person in the strong face and the mention's ink, on a tint when it
+    /// person, a channel or anything else a `happy://` reference names in
+    /// the strong face and the mention's ink, a person on a tint when it
     /// is the reader. A team server's code is inert text: only the scanner
     /// takes one.
     private static func link(
@@ -127,12 +128,31 @@ enum ChatSpans {
             return everyLink || LegacyMarkdown.isHTTPLink(url) || ChatLinks.drawn(url) ? linked() : attributes
         }
         switch ChatLinks.kind(url, references: links) {
-        case .web, .elsewhere: return linked()
-        case .here(_, let busy): return linked(busy: busy)
+        case .web, .elsewhere, .contextFile: return linked()
+        case .here(let link, let busy):
+            // What a `happy://` reference names (a task, bot, automaton,
+            // chat, artifact, Space or Surface) reads as a mention does,
+            // under its live name, and opens on a tap; a file, settings or
+            // message link, and a share link written out, stay links.
+            guard case .reference = link.target, HappyLink.isHappyURL(url) else { return linked(busy: busy) }
+            attributes[.foregroundColor] = UIColor(Palette.mention)
+            attributes[.font] = style.with(style.strongFace).font(in: environment)
+            attributes[.chatMention] = true
+            attributes[.chatLink] = url
+            if busy { attributes[.chatBusy] = true }
+            return attributes
         case .mention(let me):
             attributes[.foregroundColor] = UIColor(Palette.mention)
             attributes[.font] = style.with(style.strongFace).font(in: environment)
+            attributes[.chatMention] = true
             if me { attributes[.backgroundColor] = UIColor(Palette.mentionMe) }
+            return attributes
+        case .channel:
+            // A channel reads as a mention does, and opens on a tap.
+            attributes[.foregroundColor] = UIColor(Palette.mention)
+            attributes[.font] = style.with(style.strongFace).font(in: environment)
+            attributes[.chatMention] = true
+            attributes[.chatLink] = url
             return attributes
         case .words: return everyLink ? linked() : attributes
         }
@@ -169,6 +189,10 @@ extension NSAttributedString.Key {
     /// A link to a conversation whose work runs now: its words carry the
     /// band (`ChatSheen`). TextKit ignores it.
     static let chatBusy = NSAttributedString.Key("HappyChatBusy")
+    /// A person or channel named in a message, in the mention's ink: a
+    /// filled bubble draws it in its own ink instead (`ChatPlanner.inked`).
+    /// TextKit ignores it.
+    static let chatMention = NSAttributedString.Key("HappyChatMention")
     /// The pixels per point of the screen text made at a text size is drawn
     /// on (`TextEnvironment.displayScale`), so `ChatTextLayout` rounds its
     /// box up to that screen's pixels. TextKit ignores it.
@@ -446,6 +470,22 @@ final class MeasuredText {
     /// the width of what it measures.
     var trailing: Measurable {
         Measurable { [self] width in CGSize(width: layout(width: width).trailingWidth, height: 0) }
+    }
+
+    /// Its widest piece no line can break inside (a word, without the
+    /// spaces after it), on one line.
+    var widestWord: CGFloat {
+        let text = string.string as NSString
+        guard text.length > 0 else { return 0 }
+        let tokens = CFStringTokenizerCreate(nil, text as CFString, CFRange(location: 0, length: text.length), kCFStringTokenizerUnitLineBreak, nil)
+        var widest: CGFloat = 0
+        while !CFStringTokenizerAdvanceToNextToken(tokens).isEmpty {
+            let token = CFStringTokenizerGetCurrentTokenRange(tokens)
+            var range = NSRange(location: token.location, length: token.length)
+            while range.length > 0, let last = Unicode.Scalar(text.character(at: NSMaxRange(range) - 1)), CharacterSet.whitespacesAndNewlines.contains(last) { range.length -= 1 }
+            if range.length > 0 { widest = max(widest, string.attributedSubstring(from: range).size().width) }
+        }
+        return widest
     }
 
     /// How far its last line's glyphs are raised off the line's foot: the

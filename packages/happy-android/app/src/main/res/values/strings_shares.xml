@@ -4,7 +4,7 @@
   Translated in values-*/ (AndroidStringsTranslatedTest).
 -->
 <resources>
-    <string name="shares_share">Share…</string>
+    <string name="shares_share">Share</string>
     <string name="shares_share_link">Share link</string>
     <string name="shares_title">Share “%1$s”</string>
     <string name="shares_search_people">Search people</string>

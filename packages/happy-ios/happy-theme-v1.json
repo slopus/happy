@@ -629,14 +629,14 @@
       "group": "chat",
       "light": "#f0eee6",
       "dark": "#2c2c2e",
-      "description": "The person's own chat bubbles."
+      "description": "The person's own chat bubbles. Left out, they keep the apps' blue with white text."
     },
     {
       "role": "user-message-text",
       "group": "chat",
       "light": "#000000",
       "dark": "#ffffff",
-      "description": "Text in the person's own bubbles."
+      "description": "Text in the person's own bubbles. Set it with user-message-background."
     },
     {
       "role": "agent-message-text",
@@ -650,6 +650,27 @@
       "group": "chat",
       "light": "#666666",
       "dark": "#8e8e93"
+    },
+    {
+      "role": "incoming-message-background",
+      "group": "chat",
+      "light": "#ffffff",
+      "dark": "#2c2c2e",
+      "description": "Everyone else's bubbles in a channel or direct message. Left out, it takes the theme's surface on a light base, and its surface-highest, else its surface, on a dark one."
+    },
+    {
+      "role": "agent-message-background",
+      "group": "chat",
+      "light": "#ffffff",
+      "dark": "#2c2c2e",
+      "description": "An agent's bubbles in a channel or direct message. Left out, it takes incoming-message-background."
+    },
+    {
+      "role": "channel-background",
+      "group": "chat",
+      "light": "#eef0f3",
+      "dark": "#181818",
+      "description": "The ground of a channel or direct message, under its bubbles; its doodles are tinted from it. Left out, it takes the theme's groupped-background."
     },
     {
       "role": "syntax-keyword",

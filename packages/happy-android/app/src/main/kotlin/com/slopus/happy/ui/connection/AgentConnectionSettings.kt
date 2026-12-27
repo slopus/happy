@@ -8,12 +8,17 @@ import com.slopus.happy.connection.HappyCloud
 import com.slopus.happy.ui.tablet.BackOrSidebarToggle
 import com.slopus.happy.ui.plugins.PluginsRoute
 import com.slopus.happy.ui.plugins.PluginsTags
+import com.slopus.happy.ui.policies.PoliciesRoute
+import com.slopus.happy.ui.policies.PolicyTags
 import com.slopus.happy.ui.monitor.SystemMonitorRoute
 import com.slopus.happy.ui.monitor.SystemMonitorTags
 import com.slopus.happy.ui.settings.SettingsTags
 import com.slopus.happy.ui.settings.LanguageRoute
 import com.slopus.happy.model.settings.Languages
 import com.slopus.happy.call.CallAllowance
+import com.slopus.happy.ui.clienttools.ClientToolSettingsRoute
+import com.slopus.happy.ui.clienttools.ClientToolSettingsTags
+import com.slopus.happy.ui.clienttools.clientToolsAvailable
 import com.slopus.happy.ui.components.ProvideRowReveal
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -119,7 +124,7 @@ data class AgentSettingsRow(val id: String, val title: String, val icon: Ionicon
  * connection away. The titles are the page's own (`AgentSettingsIndexTest`).
  */
 @Composable
-fun agentSettingsIndex(projectsAvailable: Boolean = true, notificationsAvailable: Boolean = false, providerAccountsAvailable: Boolean = false, cloud: Boolean = false, billingAvailable: Boolean = false, hideSubtasksAvailable: Boolean = false, receiptsAvailable: Boolean = false, serverAvailable: Boolean = false): List<AgentSettingsRow> {
+fun agentSettingsIndex(projectsAvailable: Boolean = true, notificationsAvailable: Boolean = false, providerAccountsAvailable: Boolean = false, cloud: Boolean = false, billingAvailable: Boolean = false, hideSubtasksAvailable: Boolean = false, receiptsAvailable: Boolean = false, serverAvailable: Boolean = false, clientToolsAvailable: Boolean = false): List<AgentSettingsRow> {
     fun row(id: String, title: String, icon: Ionicon, place: AgentSettingsPlace = AgentSettingsPlace.Settings, ask: String? = null) =
         AgentSettingsRow(id, title, icon, place, ask)
     return listOfNotNull(
@@ -135,22 +140,22 @@ fun agentSettingsIndex(projectsAvailable: Boolean = true, notificationsAvailable
         row(AgentPagesTags.HIGHLIGHT_SUBTASKS_ROW, stringResource(R.string.agent_settings_highlight_subtasks), Ionicon.GitBranchOutline, AgentSettingsPlace.Appearance),
         row(AgentPagesTags.MESSAGE_SOUND_ROW, stringResource(R.string.agent_settings_message_sound), Ionicon.ChatbubbleEllipsesOutline, AgentSettingsPlace.Appearance).takeIf { cloud },
         row(AgentSettingsTags.PROFILE, stringResource(R.string.settings_account_profile), Ionicon.PersonCircleOutline),
-        row(AgentSettingsTags.ASK_NAME, stringResource(R.string.agent_settings_edit_name), Ionicon.CreateOutline, AgentSettingsPlace.Ask, stringResource(R.string.agent_settings_edit_name_prefix)),
-        row(AgentSettingsTags.ASK_AVATAR, stringResource(R.string.agent_settings_edit_avatar), Ionicon.ImageOutline, AgentSettingsPlace.Ask, stringResource(R.string.agent_settings_edit_avatar_prefix)),
         row(AgentVoiceTags.ROW, stringResource(R.string.agent_voice_title), Ionicon.MicOutline),
         row(DataStorageTags.ROW, stringResource(R.string.data_storage_title), Ionicon.ServerOutline),
         // Sharing is notifications: one row, and the page's own switches by their titles.
         row(AgentSharingTags.ROW, stringResource(R.string.cloud_push_title), Ionicon.NotificationsOutline),
         row(CloudPushTags.SERVER, stringResource(R.string.cloud_push_server), Ionicon.NotificationsOutline, AgentSettingsPlace.Notifications).takeIf { notificationsAvailable },
         row(AgentSharingTags.row(AutoJoinKind.Tasks), stringResource(R.string.sharing_tasks), Ionicon.PeopleOutline, AgentSettingsPlace.Notifications),
-        row(AgentSharingTags.row(AutoJoinKind.Surfaces), stringResource(R.string.sharing_surfaces), Ionicon.PeopleOutline, AgentSettingsPlace.Notifications),
+        row(AgentSharingTags.row(AutoJoinKind.Surfaces), stringResource(R.string.sharing_surfaces), Ionicon.PeopleOutline, AgentSettingsPlace.Notifications).takeIf { !cloud },
         row(AgentVoiceTags.SUPPORT, stringResource(R.string.agent_voice_support_title), Ionicon.Heart),
         row(AgentAgentsTags.ROW, stringResource(R.string.settings_agents), Ionicon.OptionsOutline),
         row(ProviderAccountsTags.ROW, stringResource(R.string.provider_accounts_title), Ionicon.KeyOutline).takeIf { providerAccountsAvailable },
         row(AgentSettingsTags.SECRETS, stringResource(R.string.cloud_settings_secrets), Ionicon.LockClosedOutline).takeIf { cloud },
         row(AgentUsageTags.ROW, stringResource(R.string.usage_title), Ionicon.AnalyticsOutline),
+        row(PolicyTags.ROW, stringResource(R.string.policies_title), Ionicon.ShieldOutline).takeIf { cloud },
         row(AgentBillingTags.ROW, stringResource(R.string.billing_title), Ionicon.CardOutline).takeIf { billingAvailable },
         row(PrivacyTags.ROW, stringResource(R.string.settings_account_privacy), Ionicon.LockClosedOutline),
+        row(ClientToolSettingsTags.ROW, stringResource(R.string.client_tools_title), Ionicon.PhonePortraitOutline).takeIf { clientToolsAvailable },
         row(SettingsPageTags.ADD_AGENT, stringResource(R.string.settings_add_agent), Ionicon.Add),
         row(SettingsTags.WHATS_NEW, stringResource(R.string.settings_whats_new), Ionicon.SparklesOutline),
         row(SettingsTags.GITHUB, stringResource(R.string.settings_github), Ionicon.LogoGithub),
@@ -219,6 +224,8 @@ class AgentSettingsActions(
     val onMembers: (() -> Unit)? = null,
     /** Teams: this Happy Cloud server's teams and who is in them; null for any other connection. */
     val onTeams: (() -> Unit)? = null,
+    /** Policies: what this Happy Cloud server allows and refuses, to read; null for any other connection. */
+    val onPolicies: (() -> Unit)? = null,
     /** Inference on a Happy Agent: where each Codex, Claude and Grok account's login comes from, and signing it in again; null where the agent doesn't offer it. */
     val onProviderAccounts: (() -> Unit)? = null,
     /** AI providers: the Happy Cloud server's connections, and adding ChatGPT, Claude and API keys; null for any other connection. */
@@ -242,6 +249,8 @@ class AgentSettingsActions(
     val onNotificationsRow: ((reveal: String) -> Unit)? = null,
     /** Privacy: this phone's Analytics switch. */
     val onPrivacy: () -> Unit = {},
+    /** What agents may always do in this app; null where the server's agents have no client tools. */
+    val onClientTools: (() -> Unit)? = null,
     /** Disconnects this connection; asked for only after the person confirmed. */
     val onRemove: () -> Unit = {},
     /** Opens this connection's Chief of Staff with [prefix] typed, unsent; null where the person's role can't write to it. */
@@ -264,7 +273,7 @@ data class AgentPerson(val name: String = "", val photo: ImageBitmap? = null, va
  * Data and Storage; Notifications, which is Sharing and on a Cloud server
  * its push settings too), Support Happy's boba row under it, Agents
  * (Agents, Inference: a Happy Agent's accounts or Cloud's providers, Compute, Usage, Plugins), Server (Members,
- * Teams, on Cloud; System monitor where the agent serves one; Billing where
+ * Teams and Policies, on Cloud; System monitor where the agent serves one; Billing where
  * the server answers `GET /v0/payments`); Privacy;
  * the agent's version; About; Disconnect, after a
  * confirm. A device token can't reach
@@ -293,23 +302,19 @@ fun AgentConnectionSettingsScreen(
     voice: AgentVoiceSummary = AgentVoiceSummary(CallAllowance.FREE_MILLIS),
     /** The Language row's value: the language picked, or System's with the one it gives. */
     languageDetail: String? = null,
+    /** The picture's Edit: the server's name and avatar in the picker, the only way to change either. */
+    onEditServer: (() -> Unit)? = null,
+    /** Whether the person may change the server's avatar (`config.manage`): Edit is greyed where not, never hidden. */
+    serverEditable: Boolean = true,
 ) {
-    val namePrefix = stringResource(R.string.agent_settings_edit_name_prefix)
-    val avatarPrefix = stringResource(R.string.agent_settings_edit_avatar_prefix)
-    val changeAvatar = stringResource(R.string.settings_change_avatar)
-    val editName = stringResource(R.string.settings_edit_name)
-    val edit = actions.onAskChief?.let { ask ->
-        listOf(
-            SettingsEditItem(changeAvatar, Ionicon.ImageOutline, SettingsPageTags.EDIT_AVATAR) { ask(avatarPrefix) },
-            SettingsEditItem(editName, Ionicon.Pencil, SettingsPageTags.EDIT_NAME) { ask(namePrefix) },
-        )
-    }
+    val editWord = stringResource(R.string.entity_icon_edit)
+    val edit = onEditServer?.let { listOf(SettingsEditItem(editWord, Ionicon.CreateOutline, SettingsPageTags.EDIT_SERVER, serverEditable, it)) }
     val search = rememberSettingsSearch()
     // Desktop's sidebar, group for group (AppHappyAgentSettingsView): its
     // unheaded first group (General, here Appearance; Account, here Profile;
     // Voice; the phone's Data and Storage; and Notifications, Steve's
     // "Sharing is notifications"), then Agents (what new sessions start on, Inference,
-    // Compute, Secrets, Usage, Plugins) and Server (Members, Teams, System monitor; with none, no header). The phone's own cards keep their places: the accounts at the top,
+    // Compute, Secrets, Usage, Plugins) and Server (Members, Teams, Policies, System monitor; with none, no header). The phone's own cards keep their places: the accounts at the top,
     // Support Happy under the first group, Privacy and About at the end.
     val sections = listOf(
         SettingsSection(
@@ -479,6 +484,15 @@ fun AgentConnectionSettingsScreen(
                         onClick = open,
                     )
                 },
+                actions.onPolicies?.let { open ->
+                    SettingsEntry(
+                        id = PolicyTags.ROW,
+                        target = com.slopus.happy.analytics.Screen.SettingsPolicies,
+                        title = stringResource(R.string.policies_title),
+                        icon = { SettingsTile(Ionicon.ShieldOutline, SettingsTiles.blue) },
+                        onClick = open,
+                    )
+                },
                 // Desktop's Server group: the machine the agent runs on (ce24ec454), no Surface of its own.
                 actions.onSystemMonitor?.let { open ->
                     SettingsEntry(
@@ -502,7 +516,7 @@ fun AgentConnectionSettingsScreen(
             ),
             title = stringResource(R.string.settings_group_team),
         ),
-        privacySection(actions.onPrivacy),
+        privacySection(actions.onPrivacy, actions.onClientTools),
         SettingsSection(
             listOfNotNull(
                 daemonVersion?.takeIf(String::isNotBlank)?.let { version ->
@@ -528,7 +542,7 @@ fun AgentConnectionSettingsScreen(
             } else {
                 AgentTopBar(
                     tag = AgentSettingsTags.BAR,
-                    container = HappyTheme.colors.grouped.background,
+                    container = HappyTheme.colors.surface,
                     navigationIcon = { BackOrSidebarToggle { BarIconButton(Ionicon.ArrowBack, stringResource(R.string.common_back), actions.onBack) } },
                     title = { Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.titleLarge, maxLines = 1) },
                     actions = { SettingsSearchButton(search) },
@@ -538,12 +552,7 @@ fun AgentConnectionSettingsScreen(
         avoidKeyboard = search.searching,
     ) {
         if (search.searching) {
-            // The picture's two asks, found here, run: the Chief of Staff's chat opens with the words typed in.
-            val ask = actions.onAskChief
-            val asks = if (ask == null) emptyList() else listOf(
-                SettingsEntry(AgentSettingsTags.ASK_NAME, stringResource(R.string.agent_settings_edit_name), icon = { SettingsTile(Ionicon.CreateOutline, SettingsTiles.blue) }, chevron = false, onClick = { ask(namePrefix) }, closesSearch = true),
-                SettingsEntry(AgentSettingsTags.ASK_AVATAR, stringResource(R.string.agent_settings_edit_avatar), icon = { SettingsTile(Ionicon.ImageOutline, SettingsTiles.orange) }, chevron = false, onClick = { ask(avatarPrefix) }, closesSearch = true),
-            )
+            val asks = emptyList<SettingsEntry>()
             val profiles = settingsProfileEntries(accounts, accountActions.onSwitch)
             // Notifications' switches by their own titles: found, the page opens on the row.
             val notifications = actions.onNotificationsRow?.let { open ->
@@ -552,7 +561,7 @@ fun AgentConnectionSettingsScreen(
                 listOfNotNull(
                     entry(CloudPushTags.SERVER, stringResource(R.string.cloud_push_server), Ionicon.NotificationsOutline).takeIf { actions.onNotifications != null },
                     entry(AgentSharingTags.row(AutoJoinKind.Tasks), stringResource(R.string.sharing_tasks), Ionicon.PeopleOutline),
-                    entry(AgentSharingTags.row(AutoJoinKind.Surfaces), stringResource(R.string.sharing_surfaces), Ionicon.PeopleOutline),
+                    entry(AgentSharingTags.row(AutoJoinKind.Surfaces), stringResource(R.string.sharing_surfaces), Ionicon.PeopleOutline).takeIf { actions.onMembers == null },
                 )
             }.orEmpty()
             val rows = listOf(addAgentEntry(accountActions), supportBobaEntry(aboutActions.onSupport)) + sections.flatMap { it.rows } + appearance + notifications
@@ -706,7 +715,13 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
     val billing = canBill && session?.billingAvailable?.collectAsStateWithLifecycle()?.value == true
     // Asked of the server's health each time Settings shows: only a Cloud server that lists the account's devices has the row.
     val devices by produceState(false, session, cloud) { value = cloud && session?.client?.let(::AccountDevicesSource)?.offered() == true }
-    val actions = remember(graph, nav, connectionId, switcher, cloud, push, askChief, compute, policy, providerAccounts, plugins, monitor, billing, devices, server) {
+    val clientTools = clientToolsAvailable(graph, connectionId, session)
+    // The server's own Edit, where it takes every avatar kind: greyed for whoever may not manage its configuration.
+    val everywhere = session?.entityAvatarsEverywhereAvailable?.collectAsStateWithLifecycle()?.value == true
+    val serverEdits = session?.let { rememberEntityAvatarEdits(it) }
+    val (face, faceDark) = com.slopus.happy.ui.home.serverFace(agent)
+    val serverEditable = agent.nodeCanEdit ?: (permissions?.allows(Permission.CONFIG_MANAGE) == true)
+    val actions = remember(graph, nav, connectionId, switcher, cloud, push, askChief, compute, policy, providerAccounts, plugins, monitor, billing, devices, server, clientTools) {
         AgentSettingsActions(
             onBack = { nav.popBackStack() },
             onProfile = { nav.navigate(AgentProfileRoute(connectionId)) },
@@ -720,6 +735,7 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
             onAgents = { nav.navigate(AgentAgentsRoute(connectionId)) },
             onMembers = if (cloud) ({ nav.navigate(CloudMembersRoute(connectionId)) }) else null,
             onTeams = if (cloud) ({ nav.navigate(CloudTeamsRoute(connectionId)) }) else null,
+            onPolicies = if (cloud) ({ nav.navigate(PoliciesRoute(connectionId)) }) else null,
             onProviderAccounts = if (providerAccounts) ({ nav.navigate(ProviderAccountsRoute(connectionId)) }) else null,
             onProviders = if (cloud) ({ nav.openCloudProviders(connectionId) }) else null,
             onPolicy = if (policy) ({ document -> nav.navigate(PolicyDocumentRoute(connectionId, document.id)) }) else null,
@@ -732,6 +748,7 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
             onNotifications = if (push) ({ nav.navigate(CloudPushSettingsRoute(connectionId)) }) else null,
             onNotificationsRow = { reveal -> nav.navigate(AgentSharingRoute(connectionId, reveal = reveal)) },
             onPrivacy = { nav.navigate(PrivacyRoute) },
+            onClientTools = if (clientTools) ({ nav.navigate(ClientToolSettingsRoute(connectionId)) }) else null,
             onAskChief = if (askChief) ({ prefix -> nav.openChiefOfStaff(connectionId, prefix) }) else null,
             onRemove = {
                 if (switcher != null) switcher.removingFromSettings { removeAgentConnection(graph, connectionId) }
@@ -747,6 +764,8 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
             subtitle = kindSubtitle(stringResource(R.string.account_kind_agent), statusText(status)),
             imageUri = agent.avatarFile?.let { "file://$it" },
             thumbhash = agent.thumbhash,
+            face = face,
+            faceDark = faceDark,
         ),
         accounts = accounts,
         actions = actions,
@@ -770,5 +789,23 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
         daemonVersion = agent.daemonVersion,
         languageDetail = Languages.byCode(language)?.nativeName
             ?: stringResource(R.string.settings_language_system_named, Languages.detectedName(graph.language.deviceLocales())),
+        onEditServer = if (session != null && serverEdits != null) ({ editServer(session, serverEdits, agent, everywhere, renames = cloud && serverEditable) }) else null,
+        serverEditable = serverEditable,
     )
+}
+
+/**
+ * The server's Edit (`capabilities.entityAvatarsEverywhere`): its picture, icon, art or emoji in the
+ * picker (`/v0/node/avatar`); its connection keeps what the server answers.
+ */
+private fun editServer(session: com.slopus.happy.agent.AgentSession, edits: EntityAvatarEdits, agent: com.slopus.happy.connection.AgentConnection, icons: Boolean, renames: Boolean) {
+    val own = agent.face?.let { com.slopus.happy.agent.EntityIcon.of(com.slopus.happy.agent.EntityIcon.NODE_PATH, it) }
+        ?: agent.avatarFile?.let { com.slopus.happy.agent.EntityIcon(com.slopus.happy.agent.EntityIcon.NODE_PATH, agent.thumbhash) }
+    val target = EntityIconTarget(agent.id, agent.name, own) { size, radius ->
+        com.slopus.happy.ui.components.avatar.PlaceholderAvatar(agent.id, size, shape = androidx.compose.foundation.shape.RoundedCornerShape(radius))
+    }
+    edits.edit(target, change = { change ->
+        val answer = com.slopus.happy.agent.EntityAvatarChange.send(session.client, com.slopus.happy.agent.EntityIcon.NODE_PATH, change)
+        (com.slopus.happy.agent.AgentClient.json.parseToJsonElement(answer.text) as? kotlinx.serialization.json.JsonObject)?.let { session.noteNodeAvatar(it) }
+    }, rename = if (renames) ({ name -> name.trim().takeIf { it.isNotEmpty() && it != agent.name }?.let { session.renameNode(it) } }) else null, icons = icons)
 }

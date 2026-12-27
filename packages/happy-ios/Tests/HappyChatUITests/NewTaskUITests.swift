@@ -1,8 +1,8 @@
 import XCTest
 
 /// Home's compose on the grouped home (`-screen groupedHome`, whose
-/// computer shows every task asked of it as a row of its own): compose and
-/// back leaves no row; what was typed comes back with compose; and the
+/// computer shows every task asked of it as a row of its own): its list's Thread
+/// and back leaves no row; what was typed comes back with the next; and the
 /// first message, sent with a quick double tap, makes one task, which
 /// names the open conversation as it names itself.
 @MainActor
@@ -26,16 +26,23 @@ final class NewTaskUITests: XCTestCase {
         XCTAssertTrue(compose.waitForExistence(timeout: 5))
 
         // Compose, type, back: nothing was made.
-        compose.tap()
+        let thread = app.buttons["new-tab-thread"]
+        func openThread() {
+            compose.tap()
+            XCTAssertTrue(thread.waitForExistence(timeout: 10))
+            sleep(1)
+            thread.tap()
+        }
+        openThread()
         let composer = app.textViews["composer"]
         XCTAssertTrue(composer.waitForExistence(timeout: 10))
-        // New work opens with the keyboard down; a tap brings it up.
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "new work didn't bring the keyboard up")
         sleep(1)
-        XCTAssertFalse(app.keyboards.firstMatch.exists, "new work brought the keyboard up")
-        composer.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         composer.typeText("Half a thought")
         capture("new-task-typed")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(thread.waitForExistence(timeout: 10), "Back before a message isn't the New Tab page")
+        sleep(1)
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(row("Fix login crash").waitForExistence(timeout: 10))
         sleep(2)
@@ -44,7 +51,7 @@ final class NewTaskUITests: XCTestCase {
         capture("new-task-back")
 
         // Compose again: the same new task, with what was typed.
-        compose.tap()
+        openThread()
         XCTAssertTrue(composer.waitForExistence(timeout: 10))
         XCTAssertEqual(composer.value as? String, "Half a thought", "what was typed didn't come back")
         // Tapped past its words, so the caret is at their end.
@@ -53,9 +60,11 @@ final class NewTaskUITests: XCTestCase {
         composer.typeText(" about billing")
         let send = app.buttons["Send"]
         XCTAssertTrue(send.waitForExistence(timeout: 5))
-        // A quick double tap.
-        send.tap()
-        if send.exists { send.tap() }
+        // A quick double tap, where Send stands: it may be gone by the second.
+        sleep(1)
+        let place = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: send.frame.midX, dy: send.frame.midY))
+        place.tap()
+        place.tap()
         let title = "Half a thought about billing"
         let named = app.navigationBars.staticTexts[title]
         XCTAssertTrue(named.waitForExistence(timeout: 10), "the open conversation wasn't named after its task")

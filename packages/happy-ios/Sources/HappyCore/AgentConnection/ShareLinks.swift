@@ -7,7 +7,9 @@ import HappyWire
 ///
 ///     https://link.happy.page/#1/<instanceId>/<rest>[?<param>=<value>&…]
 ///
-/// opens `happy://<instanceId>/<rest>`. The parameters are `as` (what an
+/// opens `happy://<instanceId>/<rest>`: an entity, a Space
+/// (`spaces/<id>`), one message (`agents|channels/<id>/messages/<id>`), or a
+/// file in a workspace or a vault (`…/files/<path>`). The parameters are `as` (what an
 /// agent is, for the page to say), `version` (an artifact's), and `lines`
 /// (a file's); nothing else, no titles and no actions. The grammar is the
 /// page's own, `link.happy.page/src/link.ts` in slopus/happy-link, as
@@ -128,11 +130,15 @@ public enum HappyShareLink {
     private enum ShareTarget: Equatable {
         case agent(id: String, role: Role?)
         case artifact(id: String, version: Int?)
-        /// A workspace, project, surface or user, by its host (`workspaces`).
+        /// A workspace, project, surface, user or sidebar folder, by its host (`workspaces`).
         case entity(host: String, id: String)
         case service(workspaceId: String, id: String)
-        /// `path` decoded, relative to the workspace root; `owner` is `agents` or `workspaces`.
+        /// `path` decoded, relative to the workspace root; `owner` is
+        /// `agents`, `workspaces` or `surfaces` (a vault's).
         case file(owner: String, ownerId: String, path: String, lines: Lines?)
+        case space(id: String)
+        /// `conversation` is `agents` or `channels`.
+        case message(conversation: String, id: String, messageId: String)
     }
 
     private struct ShareLink {
@@ -144,14 +150,16 @@ public enum HappyShareLink {
     private static let number = "[1-9][0-9]{0,8}"
     private static let instance = "[a-z][a-z0-9]{23}"
     private static let encodedPath = "[A-Za-z0-9\\-._~!$&'*+,;=:@%/]+"
-    private static let hosts = "agents|artifacts|workspaces|projects|surfaces|users"
+    private static let hosts = "agents|artifacts|workspaces|projects|surfaces|users|folders"
 
     // `\z`, not `$`: ICU's `$` also matches before a final line break.
     private static let versioned = regex("^([0-9]+)/")
     private static let instancePrefix = regex("^(\(instance))/")
     private static let entity = regex("^(\(hosts))/(\(id))\\z")
     private static let service = regex("^workspaces/(\(id))/services/(\(id))\\z")
-    private static let file = regex("^(agents|workspaces)/(\(id))/files/(\(encodedPath))\\z")
+    private static let file = regex("^(agents|workspaces|surfaces)/(\(id))/files/(\(encodedPath))\\z")
+    private static let space = regex("^spaces/(\(id))\\z")
+    private static let message = regex("^(agents|channels)/(\(id))/messages/(\(id))\\z")
     private static let param = regex("^([a-z]+)=([A-Za-z0-9\\-._~%]+)\\z")
     private static let numberOnly = regex("^\(number)\\z")
     private static let lines = regex("^(\(number))(?:-(\(number)))?\\z")
@@ -160,7 +168,7 @@ public enum HappyShareLink {
 
     private static let happyInstanceURL = regex("^happy://(\(instance))/(.+)\\z", [.dotMatchesLineSeparators])
     private static let happyEntity = regex("^(\(hosts))/(\(id))(?:\\?version=(\(number)))?\\z")
-    private static let happyFile = regex("^(agents|workspaces)/(\(id))/files/(\(encodedPath))(?:#L(\(number))(?:-L(\(number)))?)?\\z")
+    private static let happyFile = regex("^(agents|workspaces|surfaces)/(\(id))/files/(\(encodedPath))(?:#L(\(number))(?:-L(\(number)))?)?\\z")
 
     // A share link as Markdown can hold it: up to what the grammar allows,
     // which never includes whitespace, brackets, parentheses, or quotes.
@@ -196,6 +204,10 @@ public enum HappyShareLink {
         case .file(let owner, let ownerId, let path, let lines):
             rest = "\(owner)/\(ownerId)/files/" + split(path, "/").map(segmentEncode).joined(separator: "/")
             if let lines { params.append("lines=\(linesFormat(lines, ""))") }
+        case .space(let id):
+            rest = "spaces/\(id)"
+        case .message(let conversation, let id, let messageId):
+            rest = "\(conversation)/\(id)/messages/\(messageId)"
         }
         let query = params.isEmpty ? "" : "?" + params.joined(separator: "&")
         let payload = "\(payloadVersion)/\(link.instanceId)/\(rest)\(query)"
@@ -214,13 +226,13 @@ public enum HappyShareLink {
             guard matches(idOnly, id), version.map(numberValid) ?? true else { return nil }
             rest = "artifacts/\(id)" + (version.map { "?version=\($0)" } ?? "")
         case .entity(let host, let id):
-            guard ["workspaces", "projects", "surfaces", "users"].contains(host), matches(idOnly, id) else { return nil }
+            guard ["workspaces", "projects", "surfaces", "users", "folders"].contains(host), matches(idOnly, id) else { return nil }
             rest = "\(host)/\(id)"
         case .service(let workspaceId, let id):
             guard matches(idOnly, workspaceId), matches(idOnly, id) else { return nil }
             rest = "workspaces/\(workspaceId)/services/\(id)"
         case .file(let owner, let ownerId, let path, let lines):
-            guard owner == "agents" || owner == "workspaces", matches(idOnly, ownerId) else { return nil }
+            guard ["agents", "workspaces", "surfaces"].contains(owner), matches(idOnly, ownerId) else { return nil }
             let segments = split(path, "/")
             guard segments.allSatisfy(segmentValid) else { return nil }
             var suffix = ""
@@ -229,6 +241,12 @@ public enum HappyShareLink {
                 suffix = "#" + linesFormat(lines, "L")
             }
             rest = "\(owner)/\(ownerId)/files/" + segments.map(segmentEncode).joined(separator: "/") + suffix
+        case .space(let id):
+            guard matches(idOnly, id) else { return nil }
+            rest = "spaces/\(id)"
+        case .message(let conversation, let id, let messageId):
+            guard conversation == "agents" || conversation == "channels", matches(idOnly, id), matches(idOnly, messageId) else { return nil }
+            rest = "\(conversation)/\(id)/messages/\(messageId)"
         }
         let url = "happy://\(link.instanceId)/\(rest)"
         return url.utf16.count <= maxPayloadLength ? url : nil
@@ -250,6 +268,10 @@ public enum HappyShareLink {
             target = .service(workspaceId: service[1] ?? "", id: service[2] ?? "")
         } else if let file = groups(happyFile, rest) {
             target = fileTarget(file[1] ?? "", file[2] ?? "", file[3] ?? "", file[4], file[5])
+        } else if let space = groups(space, rest) {
+            target = .space(id: space[1] ?? "")
+        } else if let message = groups(message, rest) {
+            target = .message(conversation: message[1] ?? "", id: message[2] ?? "", messageId: message[3] ?? "")
         }
         guard var target else { return nil }
         if let role {
@@ -296,6 +318,10 @@ public enum HappyShareLink {
                 range = found
             }
             target = fileTarget(file[1] ?? "", file[2] ?? "", file[3] ?? "", range?[1] ?? nil, range?[2] ?? nil)
+        } else if let space = groups(space, rest) {
+            target = .space(id: space[1] ?? "")
+        } else if let message = groups(message, rest) {
+            target = .message(conversation: message[1] ?? "", id: message[2] ?? "", messageId: message[3] ?? "")
         }
         guard let target, params.keys.allSatisfy(allowed.contains) else { return nil }
         return target
@@ -317,7 +343,7 @@ public enum HappyShareLink {
         switch host {
         case "agents": .agent(id: id, role: nil)
         case "artifacts": .artifact(id: id, version: nil)
-        case "workspaces", "projects", "surfaces", "users": .entity(host: host, id: id)
+        case "workspaces", "projects", "surfaces", "users", "folders": .entity(host: host, id: id)
         default: nil
         }
     }
@@ -335,7 +361,7 @@ public enum HappyShareLink {
             guard last >= first else { return nil }
             lines = Lines(start: first, end: last)
         }
-        return .file(owner: host == "agents" ? "agents" : "workspaces", ownerId: ownerId, path: segments.joined(separator: "/"), lines: lines)
+        return .file(owner: ["agents", "surfaces"].contains(host) ? host : "workspaces", ownerId: ownerId, path: segments.joined(separator: "/"), lines: lines)
     }
 
     private static func linesFormat(_ lines: Lines, _ prefix: String) -> String {

@@ -375,6 +375,11 @@ final class ChangesMessageView: UIView {
         fatalError("init(coder:) is not supported")
     }
 
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        setNeedsLayout()
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         var items = [CenteredStackLayout.Item(label.measurable)]
@@ -383,7 +388,7 @@ final class ChangesMessageView: UIView {
             let padded = CGSize(width: retrySize.width + Self.retryPadding * 2, height: retrySize.height + Self.retryPadding * 2)
             items.append(.init(.fixed(padded), spacingBefore: Self.retrySpacing))
         }
-        let frames = CenteredStackLayout(.init(size: bounds.size, padding: Self.padding, items: items)).items
+        let frames = CenteredStackLayout(.init(size: bounds.size, padding: Self.padding, items: items, sides: LayoutInsets(safeAreaInsets))).items
         label.setLayoutFrame(frames[0])
         if frames.count > 1 {
             retry.setLayoutFrame(frames[1])

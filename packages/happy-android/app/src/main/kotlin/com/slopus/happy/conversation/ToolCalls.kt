@@ -293,7 +293,15 @@ object ToolPatch {
 }
 
 /** A tool call as a conversation holds it, with the run it is in and the run after it, which find it in history. */
-data class LocatedCall(val call: Block.ToolCall, val runId: String?, val nextRunId: String?)
+data class LocatedCall(
+    val call: Block.ToolCall,
+    val runId: String?,
+    val nextRunId: String?,
+    /** While it runs, when it began (ms since 1970). */
+    val startedAt: Long? = null,
+    /** Once over, how long it took, where this phone saw it end. */
+    val tookMs: Long? = null,
+)
 
 /**
  * Reads one tool call whole from history (`omitToolData=false`): the run

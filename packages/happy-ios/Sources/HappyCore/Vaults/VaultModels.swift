@@ -1,9 +1,23 @@
 import Foundation
 import HappyWire
 
-// A vault Surface's records as the computer sends them (happy-agent
+// A vault's records as the computer sends them (happy-agent
 // API.md, "Vault Surfaces"). Optional fields the contract makes `null`
-// are encoded as `null`, so a kept copy reads back the same.
+// are encoded as `null`, so a kept copy reads back the same. Its vault is
+// `vaultId` from a cluster, `surfaceId` from a Happy Agent and in a kept copy.
+
+private struct VaultIdKey: CodingKey {
+    let stringValue: String
+    var intValue: Int? { nil }
+    init(stringValue: String) { self.stringValue = stringValue }
+    init?(intValue: Int) { nil }
+
+    static func read(_ decoder: Decoder) throws -> String {
+        let container = try decoder.container(keyedBy: VaultIdKey.self)
+        if let id = try container.decodeIfPresent(String.self, forKey: .init(stringValue: "vaultId")) { return id }
+        return try container.decode(String.self, forKey: .init(stringValue: "surfaceId"))
+    }
+}
 
 /// Who made a change: the person, the agent, both or neither.
 public struct VaultActor: Codable, Equatable, Hashable, Sendable {
@@ -58,6 +72,9 @@ public struct VaultEntry: Codable, Equatable, Hashable, Sendable, Identifiable {
         case folder
         case file
         case artifact
+        /// A `.artifact` on a cluster, which has no apps in its vaults: one
+        /// made before is a file like any other, whose bytes are its zip.
+        case bundle
     }
 
     public var id: String
@@ -102,6 +119,30 @@ public struct VaultEntry: Codable, Equatable, Hashable, Sendable, Identifiable {
         self.version = version
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case id, surfaceId, parentId, name, kind, latestVersion, size, sha256, mediaType, artifact, createdAt, createdBy, updatedAt, updatedBy, deletedAt, version
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        surfaceId = try VaultIdKey.read(decoder)
+        parentId = try c.decodeIfPresent(String.self, forKey: .parentId)
+        name = try c.decode(String.self, forKey: .name)
+        kind = try c.decode(Kind.self, forKey: .kind)
+        latestVersion = try c.decodeIfPresent(Int.self, forKey: .latestVersion)
+        size = try c.decodeIfPresent(Int.self, forKey: .size)
+        sha256 = try c.decodeIfPresent(String.self, forKey: .sha256)
+        mediaType = try c.decodeIfPresent(String.self, forKey: .mediaType)
+        artifact = try c.decodeIfPresent(VaultArtifact.self, forKey: .artifact)
+        createdAt = try c.decode(Double.self, forKey: .createdAt)
+        createdBy = try c.decode(VaultActor.self, forKey: .createdBy)
+        updatedAt = try c.decode(Double.self, forKey: .updatedAt)
+        updatedBy = try c.decode(VaultActor.self, forKey: .updatedBy)
+        deletedAt = try c.decodeIfPresent(Double.self, forKey: .deletedAt)
+        version = try c.decode(String.self, forKey: .version)
+    }
+
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(id, forKey: .id)
@@ -134,12 +175,27 @@ public struct VaultEntry: Codable, Equatable, Hashable, Sendable, Identifiable {
 
     public var isFolder: Bool { kind == .folder }
 
+    /// The entry as a cluster's: an app it still lists is a file there.
+    var onCluster: VaultEntry {
+        guard kind == .artifact else { return self }
+        var entry = self
+        entry.kind = .bundle
+        return entry
+    }
+
+    /// Whether it can be given a new version: a cluster takes no change to
+    /// what a `.artifact` holds, a restored version included.
+    public var takesVersions: Bool { kind != .folder && kind != .bundle }
+
+    /// The name its bytes are saved under: a `.artifact` of a cluster's is a zip.
+    public var fileName: String { kind == .bundle ? name + ".zip" : name }
+
     /// Every app's stored name ends in this, and nothing else's.
     public static let artifactSuffix = ".artifact"
 
     /// The name people see: an app's without its `.artifact`, which its
     /// icon and live preview already tell apart.
-    public var shownName: String { Self.shownName(name) }
+    public var shownName: String { kind == .artifact ? Self.shownName(name) : name }
 
     public static func shownName(_ name: String) -> String {
         kind(named: name) == .artifact ? String(name.dropLast(artifactSuffix.count)) : name
@@ -150,8 +206,8 @@ public struct VaultEntry: Codable, Equatable, Hashable, Sendable, Identifiable {
         kind(named: typed) == .artifact ? typed : typed + artifactSuffix
     }
 
-    /// What an upload named `name` becomes: an app when it ends in
-    /// `.artifact`, whatever the case, else a file.
+    /// What an upload named `name` becomes on a Happy Agent: an app when it
+    /// ends in `.artifact`, whatever the case, else a file.
     public static func kind(named name: String) -> Kind {
         name.lowercased().hasSuffix(artifactSuffix) && name.count > artifactSuffix.count ? .artifact : .file
     }
@@ -218,6 +274,21 @@ public struct VaultVersion: Codable, Equatable, Hashable, Sendable, Identifiable
         self.createdAt = createdAt
         self.actor = actor
         self.source = source
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        entryId = try c.decode(String.self, forKey: .entryId)
+        surfaceId = try VaultIdKey.read(decoder)
+        number = try c.decode(Int.self, forKey: .number)
+        size = try c.decode(Int.self, forKey: .size)
+        sha256 = try c.decodeIfPresent(String.self, forKey: .sha256)
+        artifact = try c.decodeIfPresent(VaultArtifact.self, forKey: .artifact)
+        pinned = try c.decode(Bool.self, forKey: .pinned)
+        restoredFrom = try c.decodeIfPresent(Int.self, forKey: .restoredFrom)
+        createdAt = try c.decode(Double.self, forKey: .createdAt)
+        actor = try c.decode(VaultActor.self, forKey: .actor)
+        source = try c.decode(String.self, forKey: .source)
     }
 }
 
@@ -350,5 +421,15 @@ public struct VaultSettings: Codable, Equatable, Sendable {
         self.retention = retention
         self.updatedAt = updatedAt
         self.version = version
+    }
+
+    private enum CodingKeys: String, CodingKey { case surfaceId, retention, updatedAt, version }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        surfaceId = try VaultIdKey.read(decoder)
+        retention = try c.decode(VaultRetention.self, forKey: .retention)
+        updatedAt = try c.decode(Double.self, forKey: .updatedAt)
+        version = try c.decode(String.self, forKey: .version)
     }
 }

@@ -25,6 +25,9 @@ import Foundation
 ///   a phone to approve its Happy Cloud sign-in. Retired (`#1/sign-in?`
 ///   took its place, with another protocol), so it is told apart only to
 ///   say so (`Problem.retiredDesktopSignIn`).
+/// - `https://link.happy.engineering/download`: Happy Desktop's code for
+///   getting this app (`HAPPY_MOBILE_DOWNLOAD_URL`), and the App Store and
+///   Google Play listings its releases before 2026.12.4 showed instead.
 public enum HappyCode: Equatable, Sendable {
     /// A computer asking to be connected to a Happy account.
     case terminal(publicKey: Data)
@@ -40,6 +43,8 @@ public enum HappyCode: Equatable, Sendable {
     case server(ServerLink)
     /// A Happy link whose content is broken, expired or from a newer app.
     case invalid(Problem)
+    /// Where to download this app, scanned with it already here.
+    case download
     /// Not a Happy code at all.
     case notHappy
 
@@ -100,9 +105,19 @@ public enum HappyCode: Equatable, Sendable {
             self = .invalid(.account)
         } else if let key = Self.webTerminalKey(text) {
             self = key.map { .terminal(publicKey: $0) } ?? .invalid(.terminal)
+        } else if Self.isDownload(text) {
+            self = .download
         } else {
             self = .notHappy
         }
+    }
+
+    private static func isDownload(_ text: String) -> Bool {
+        [
+            #"^https://link\.happy\.engineering/download/?([?#].*)?$"#,
+            #"^https://apps\.apple\.com/([^?#]*/)?id6748571505([/?#].*)?$"#,
+            #"^https://play\.google\.com/store/apps/details\?([^#]*&)?id=com\.ex3ndr\.happy([&#].*)?$"#,
+        ].contains { text.range(of: $0, options: [.regularExpression, .caseInsensitive]) != nil }
     }
 
     /// The key of happy-cli's web sign-in link; `.some(nil)` when the link

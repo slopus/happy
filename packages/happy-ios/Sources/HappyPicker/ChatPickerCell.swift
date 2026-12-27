@@ -111,6 +111,12 @@ final class ChatPickerCell: UITableViewCell {
             picture.contentMode = .center
             picture.layer.cornerRadius = 0
             picture.image = Glyphs.image(name, size: GroupedSidebarMetrics.tileGlyph)
+        case .icon(let path, let face):
+            // On its tinted tile, two thirds of it (`layoutSubviews`).
+            tile.backgroundColor = tint.map { UIColor($0.fill) }
+            picture.contentMode = .scaleAspectFit
+            picture.layer.cornerRadius = 0
+            markPicture.loadIcon(path, face: face, points: Metrics.mark, scale: traitCollection.displayScale, images: images, into: picture)
         case .image(let path, let thumbhash):
             markPicture.load(path, thumbhash: thumbhash, pixels: Int(Metrics.mark * 3), images: images, into: picture)
         case .placeholder(let seed):
@@ -127,6 +133,7 @@ final class ChatPickerCell: UITableViewCell {
         let layout = ChatPickerLayout(width: contentView.bounds.width, titleHeight: title.font.lineHeight.rounded(.up), lineHeight: line.font.lineHeight.rounded(.up),
                                       time: time.isHidden ? nil : time.sizeThatFits(.zero), hasLine: !line.isHidden)
         for view in [tile, picture, seedling] { view.frame = layout.mark }
+        if chat?.mark.isIcon == true { picture.frame = EntityIconMark.icon(in: layout.mark) }
         title.frame = layout.title
         if let frame = layout.time { time.frame = frame }
         if let frame = layout.line { line.frame = frame }

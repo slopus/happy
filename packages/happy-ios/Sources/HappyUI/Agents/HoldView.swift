@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyCore
 import HappyLayout
 import UIKit
 
@@ -6,8 +7,15 @@ import UIKit
 struct MenuItem {
     var title: String
     var icon: String
+    /// The picture it wears in place of `icon`: a folder's.
+    var picture: (mark: Row.Mark, images: Images?)? = nil
     var destructive = false
-    var run: () -> Void
+    /// Shown greyed and not picked: the person may not do it here.
+    var disabled = false
+    /// A submenu (Share's): picked, the menu shows these in its place,
+    /// under a row back to it.
+    var children: [MenuItem] = []
+    var run: () -> Void = {}
 }
 
 /// A conversation a hold shows or opens: where its rows show, and word
@@ -78,6 +86,7 @@ final class HoldOverlay: UIView, UIGestureRecognizerDelegate {
         frozen = preview == nil ? nil : (host?.view ?? window).snapshotView(afterScreenUpdates: false)
         super.init(frame: window.bounds)
         menuView.onPick = { [weak self] item in self?.close(animated: true) { item.run() } }
+        menuView.onResize = { [weak self] in self?.setNeedsLayout() }
         autoresizingMask = [.flexibleWidth, .flexibleHeight]
         accessibilityViewIsModal = true
         backdrop.frame = bounds
@@ -102,7 +111,7 @@ final class HoldOverlay: UIView, UIGestureRecognizerDelegate {
 
         let insets = window.safeAreaInsets
         let cardSize = preview?.preferredContentSize
-        let layout = HoldLayout(screen: window.bounds.size, top: insets.top, bottom: insets.bottom, source: source, card: cardSize, menu: items.isEmpty ? .zero : menuView.layout.size)
+        let layout = HoldLayout(screen: window.bounds.size, top: insets.top, bottom: insets.bottom, sides: ChatScreenLayout.sides(size: window.bounds.size, safeArea: LayoutInsets(insets)), source: source, card: cardSize, menu: items.isEmpty ? .zero : menuView.layout.size)
         card.frame = layout.card
         card.layer.cornerCurve = .continuous
         card.clipsToBounds = true
@@ -382,15 +391,17 @@ private final class HoldDim: UIView {
 /// a line.
 final class HoldMenuView: UIView {
     var onPick: ((MenuItem) -> Void)?
-    let layout: HoldLayout.Menu
+    /// Its size changed for a submenu, or back.
+    var onResize: (() -> Void)?
+    private(set) var layout: HoldLayout.Menu
     private let items: [[MenuItem]]
     private let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterial))
+    private var rows: [UIView] = []
     private static let font = UIFont.systemFont(ofSize: 17)
 
     init(items: [[MenuItem]]) {
         self.items = items
-        let titles = items.map { group in group.map { ($0.title as NSString).size(withAttributes: [.font: Self.font]).width } }
-        layout = HoldLayout.Menu(titles: titles, titleHeight: Self.font.lineHeight)
+        layout = Self.layout(items)
         super.init(frame: CGRect(origin: .zero, size: layout.size))
         accessibilityIdentifier = "hold-menu"
         layer.cornerRadius = layout.corner
@@ -400,19 +411,65 @@ final class HoldMenuView: UIView {
         blur.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         blur.contentView.backgroundColor = UIColor(Palette.holdMenu)
         addSubview(blur)
+        show(items)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    private static func layout(_ items: [[MenuItem]]) -> HoldLayout.Menu {
+        let titles = items.map { group in group.map { ($0.title as NSString).size(withAttributes: [.font: font]).width } }
+        return HoldLayout.Menu(titles: titles, titleHeight: font.lineHeight)
+    }
+
+    /// Shows `groups`; a submenu's item opens it in place, its top kept
+    /// (its bottom, where it would leave the screen).
+    private func show(_ groups: [[MenuItem]]) {
+        rows.forEach { $0.removeFromSuperview() }
+        rows = []
+        let next = Self.layout(groups)
+        if next != layout {
+            layout = next
+            var frame = self.frame
+            frame.size = next.size
+            if let bounds = superview?.bounds, frame.maxY > bounds.maxY - 24 { frame.origin.y = max(bounds.minY + 24, bounds.maxY - 24 - frame.height) }
+            self.frame = frame
+            onResize?()
+        }
         for line in layout.separators {
             let separator = UIView(frame: line)
             separator.backgroundColor = UIColor(Palette.holdSeparator)
             addSubview(separator)
+            rows.append(separator)
         }
-        for (group, frames) in zip(items, layout.items) {
+        for (group, frames) in zip(groups, layout.items) {
             for (item, frame) in zip(group, frames) {
-                addSubview(HoldMenuItemView(item: item, frame: frame, font: Self.font) { [weak self] in self?.onPick?(item) })
+                let row = HoldMenuItemView(item: item, frame: frame, font: Self.font) { [weak self] in self?.picked(item) }
+                addSubview(row)
+                rows.append(row)
             }
         }
+        UIAccessibility.post(notification: .layoutChanged, argument: rows.first { $0 is HoldMenuItemView })
     }
 
-    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+    private func pick(_ item: MenuItem) {
+        guard !item.children.isEmpty else { return onPick?(item) ?? () }
+        // A submenu in place, under a row back to the menu.
+        let items = self.items
+        let back = MenuItem(title: item.title, icon: "chevron-back") { [weak self] in self?.show(items) }
+        opened = back
+        show([[back], item.children])
+    }
+
+    /// The submenu's back row, which shows the menu again rather than being picked.
+    private var opened: MenuItem?
+
+    fileprivate func picked(_ item: MenuItem) {
+        if let opened, item.title == opened.title, item.icon == opened.icon, item.children.isEmpty {
+            self.opened = nil
+            return item.run()
+        }
+        pick(item)
+    }
 }
 
 private final class HoldMenuItemView: UIControl {
@@ -422,16 +479,24 @@ private final class HoldMenuItemView: UIControl {
     init(item: MenuItem, frame: HoldLayout.Menu.Item, font: UIFont, pick: @escaping () -> Void) {
         self.pick = pick
         super.init(frame: frame.frame)
-        let ink = UIColor(item.destructive ? Palette.holdDestructive : Palette.holdInk)
+        let ink = UIColor(item.destructive ? Palette.holdDestructive : Palette.holdInk).withAlphaComponent(item.disabled ? 0.35 : 1)
+        isEnabled = !item.disabled
         highlight.frame = bounds
         highlight.backgroundColor = UIColor(Palette.holdHighlight)
         highlight.alpha = 0
         highlight.isUserInteractionEnabled = false
         addSubview(highlight)
         let origin = frame.frame.origin
-        let icon = UIImageView(image: Glyphs.image(item.icon, size: HoldLayout.Metrics.iconSize).withRenderingMode(.alwaysTemplate))
-        icon.tintColor = ink
-        icon.contentMode = .center
+        let icon: UIView
+        if let picture = item.picture {
+            icon = FeedFaceView(face: .mark(picture.mark, round: false), radius: HoldLayout.Metrics.pictureRadius, ringed: false,
+                                side: HoldLayout.Metrics.iconSize, images: picture.images)
+        } else {
+            let glyph = UIImageView(image: Glyphs.image(item.icon, size: HoldLayout.Metrics.iconSize).withRenderingMode(.alwaysTemplate))
+            glyph.tintColor = ink
+            glyph.contentMode = .center
+            icon = glyph
+        }
         icon.frame = frame.icon.offsetBy(dx: -origin.x, dy: -origin.y)
         addSubview(icon)
         let title = UILabel(frame: frame.title.offsetBy(dx: -origin.x, dy: -origin.y))
@@ -440,9 +505,16 @@ private final class HoldMenuItemView: UIControl {
         title.textColor = ink
         title.lineBreakMode = .byTruncatingTail
         addSubview(title)
+        if !item.children.isEmpty {
+            let more = UIImageView(image: Glyphs.image("chevron-forward", size: 14).withRenderingMode(.alwaysTemplate))
+            more.tintColor = UIColor(Palette.holdInk).withAlphaComponent(0.5)
+            more.contentMode = .center
+            more.frame = CGRect(x: bounds.width - 30, y: 0, width: 20, height: bounds.height)
+            addSubview(more)
+        }
         isAccessibilityElement = true
         accessibilityLabel = item.title
-        accessibilityTraits = .button
+        accessibilityTraits = item.disabled ? [.button, .notEnabled] : .button
         addAction(UIAction { [weak self] _ in self?.pick() }, for: .touchUpInside)
     }
 

@@ -6,20 +6,9 @@ final class HomeScrollDiagnosticUITests: XCTestCase {
 
     func testHeldFingerUpdateMatrix() throws { try run(phase: "drag") }
     func testDecelerationUpdateMatrix() throws { try run(phase: "momentum") }
-    func testGroupedHeldFingerUpdateMatrix() throws {
-        try run(phase: "drag", modes: ["none", "statusOnly", "titleOnly", "statusSingle", "status", "resizeAbove", "insertAbove", "deleteAbove", "deleteAnchor", "reorderAnchor", "swapAnchor"], style: "grouped")
-    }
-    func testGroupedDecelerationUpdateMatrix() throws {
-        try run(phase: "momentum", modes: ["none", "statusOnly", "titleOnly", "statusSingle", "status", "resizeAbove", "insertAbove", "deleteAbove", "deleteAnchor", "reorderAnchor", "swapAnchor"], style: "grouped")
-    }
+    func testGroupedHeldFingerUpdateMatrix() throws { try run(phase: "drag", style: "grouped") }
+    func testGroupedDecelerationUpdateMatrix() throws { try run(phase: "momentum", style: "grouped") }
     func testUpdateDuringFoldAnimation() throws { try run(phase: "fold") }
-    func testSingleRowStatusDuringScrolling() throws {
-        try run(phase: "drag", modes: ["none", "statusOnly", "titleOnly", "statusSingle", "status"])
-        try run(phase: "momentum", modes: ["none", "statusOnly", "titleOnly", "statusSingle", "status"])
-    }
-    func testSingleRowStatusDuringFoldAnimation() throws {
-        try run(phase: "fold", modes: ["foldControl", "foldSingle", "foldOverlap"])
-    }
 
     func testTypographyMatchesLegacy() throws {
         let app = XCUIApplication()
@@ -43,14 +32,17 @@ final class HomeScrollDiagnosticUITests: XCTestCase {
         app.terminate()
     }
 
-    private func run(phase: String, modes requestedModes: [String]? = nil, style: String = "plain") throws {
-        let modes = requestedModes ?? (phase == "fold" ? ["foldControl", "foldOverlap"] : ["none", "status", "resizeAbove", "insertAbove", "deleteAbove", "deleteAnchor", "reorderAnchor", "swapAnchor"])
-        for mode in modes {
-            let app = XCUIApplication()
-            app.launchArguments = ["-homeScrollDiagnostic", "-diagnosticMode", mode, "-diagnosticPhase", phase, "-diagnosticStyle", style]
-            app.launch()
-            let list = app.scrollViews["home-diagnostic-list"]
-            XCTAssertTrue(list.waitForExistence(timeout: 20))
+    private func run(phase: String, style: String = "plain") throws {
+        let modes = phase == "fold"
+            ? ["foldControl", "foldSingle", "foldOverlap"]
+            : ["none", "statusOnly", "titleOnly", "statusSingle", "status", "resizeAbove", "insertAbove", "deleteAbove", "deleteAnchor", "reorderAnchor", "swapAnchor"]
+        let app = XCUIApplication()
+        app.launchArguments = ["-homeScrollDiagnostic", "-diagnosticMode", modes.joined(separator: ","), "-diagnosticPhase", phase, "-diagnosticStyle", style]
+        app.launch()
+        defer { app.terminate() }
+        XCTAssertTrue(app.scrollViews["home-diagnostic-list"].waitForExistence(timeout: 20))
+        for (index, mode) in modes.enumerated() {
+            if index > 0 { app.buttons["home-diagnostic-next"].tap() }
             let window = app.windows.firstMatch
             let from = window.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.76))
             let to = window.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.26))
@@ -59,11 +51,20 @@ final class HomeScrollDiagnosticUITests: XCTestCase {
             } else {
                 from.press(forDuration: 0.05, thenDragTo: to, withVelocity: XCUIGestureVelocity(rawValue: phase == "drag" ? 180 : 1400), thenHoldForDuration: phase == "drag" ? 0.5 : 0)
             }
-            Thread.sleep(forTimeInterval: 1.5)
-            let value = try XCTUnwrap(app.otherElements["home-diagnostic-probe"].value as? String)
-            let data = Data(value.utf8)
-            let result = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-            let events = try XCTUnwrap(result["events"] as? [[String: Any]])
+            // The harness applies one update per gesture. Dragging usually
+            // records it before the finger lifts, momentum only afterwards.
+            let probe = app.otherElements["home-diagnostic-probe"]
+            let deadline = ContinuousClock.now + .seconds(3)
+            var data: Data
+            var events: [[String: Any]]
+            repeat {
+                data = Data(try XCTUnwrap(probe.value as? String).utf8)
+                let result = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+                XCTAssertEqual(result["style"] as? String, style)
+                events = try XCTUnwrap(result["events"] as? [[String: Any]])
+                if !events.isEmpty { break }
+                Thread.sleep(forTimeInterval: 0.05)
+            } while ContinuousClock.now < deadline
             XCTAssertEqual(events.count, 1, "\(mode): the intended gesture phase was not observed")
             let trace = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")
             trace.name = "home-diagnostic-\(style)-\(phase)-\(mode)"; trace.lifetime = .keepAlways; add(trace)
@@ -71,6 +72,8 @@ final class HomeScrollDiagnosticUITests: XCTestCase {
             shot.name = "home-diagnostic-\(phase)-\(mode)"; shot.lifetime = .keepAlways; add(shot)
             print("HOME_DIAGNOSTIC \(style) \(phase) \(mode) \(events)")
             let event = try XCTUnwrap(events.first)
+            XCTAssertEqual(event["mode"] as? String, mode)
+            XCTAssertEqual(event["phase"] as? String, phase)
             let jump = try XCTUnwrap(event["medianVisibleJump"] as? Double)
             XCTAssertEqual(jump, 0, accuracy: 0.5, "\(phase) \(mode): the update displaced the surviving visible rows")
             if ["none", "statusOnly", "titleOnly", "statusSingle", "status", "foldControl", "foldSingle", "foldOverlap"].contains(mode) {
@@ -81,7 +84,6 @@ final class HomeScrollDiagnosticUITests: XCTestCase {
             } else if phase == "momentum" {
                 XCTAssertEqual(event["decelerating"] as? Bool, true, "\(mode): update must run during deceleration")
             }
-            app.terminate()
         }
     }
 }

@@ -2,6 +2,7 @@
 import HappyCore
 import HappyIcons
 import HappyLayout
+import HappyWire
 import UIKit
 
 /// One row, fully measured and placed, ready to draw: a short list of
@@ -42,8 +43,16 @@ final class ChatRowPlan: @unchecked Sendable {
     /// The words a person can select once the message is lifted, and the
     /// whole message as Copy copies it; nil where there are none.
     let selection: ChatSelectable?
+    /// Its bubble holds the message's reactions: none go under it.
+    let holdsReactions: Bool
+    /// A strip in it runs to the screen's edges, past the row's sides
+    /// (`ScreenStrip`).
+    let crossesScreen: Bool
 
-    init(id: String, size: CGSize, items: [ChatDrawItem], hits: [ChatHit] = [], alpha: CGFloat = 1, accessibilityLabel: String? = nil, proposals: [(artifactId: String, layout: SidebarProposalLayout, frame: CGRect)] = [], toggles: String? = nil, flight: ChatRowFlight? = nil, mine: Bool = false, fromAnotherPerson: Bool = false, revealable: Bool = false, selection: ChatSelectable? = nil) {
+    /// A table's strip, inside its row's `.scroller`.
+    static let tableId = "table"
+
+    init(id: String, size: CGSize, items: [ChatDrawItem], hits: [ChatHit] = [], alpha: CGFloat = 1, accessibilityLabel: String? = nil, proposals: [(artifactId: String, layout: SidebarProposalLayout, frame: CGRect)] = [], toggles: String? = nil, flight: ChatRowFlight? = nil, mine: Bool = false, fromAnotherPerson: Bool = false, revealable: Bool = false, selection: ChatSelectable? = nil, holdsReactions: Bool = false) {
         self.id = id
         self.size = size
         self.items = items
@@ -57,6 +66,10 @@ final class ChatRowPlan: @unchecked Sendable {
         self.fromAnotherPerson = fromAnotherPerson
         self.revealable = revealable
         self.selection = selection
+        self.holdsReactions = holdsReactions
+        crossesScreen = items.contains { item in
+            if case .scroller(_, let frame, _, false) = item { ScreenStrip.crosses(frame, rowWidth: size.width) } else { false }
+        }
     }
 
     /// Where its words are, in reading order, for a revealable plan. Worked
@@ -95,6 +108,36 @@ private final class ChatRevealMapBox: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return map
+    }
+}
+
+extension ChatRowPlan {
+    /// What a hold on the message takes, or its bubble or blocks as they are sent.
+    private var heldFrame: CGRect? {
+        hits.first { if case .copyMenu = $0.action { $0.hold } else { false } }?.frame ?? flight?.bubble.frame
+    }
+
+    /// Where the message is in its row: its words, or the pictures or files
+    /// it is alone, not its author's face.
+    var messageFrame: CGRect {
+        if let frame = selection?.frame ?? heldFrame, !frame.isNull { return frame }
+        let marks = items.reduce(CGRect.null) { frame, item in
+            if case .face = item { frame } else { frame.union(item.markFrame) }
+        }
+        return marks.isNull ? CGRect(origin: .zero, size: size) : marks
+    }
+
+    /// What lifts when a picture, recording or file at `held` is held: the
+    /// whole message, as its words lift it, with every tile of it.
+    func lifting(held: CGRect) -> ChatSelectable {
+        let tiles = items.reduce(held) { frame, item in
+            if case .media(_, let tile) = item { frame.union(tile) } else { frame }
+        }
+        if var selection {
+            selection.frame = selection.frame.union(tiles)
+            return selection
+        }
+        return .wordless((heldFrame ?? .null).union(tiles))
     }
 }
 
@@ -206,6 +249,8 @@ enum ChatDrawItem {
     /// A running tool's timer: whole seconds since `since` (ms), as "12.0s",
     /// at the row's text size (nil: the designed size).
     case elapsed(since: Int64, frame: CGRect, text: TextEnvironment?)
+    /// A running call's clock at its line's far right (`ChatToolClockLabel`).
+    case clock(ChatToolClock, frame: CGRect)
     /// A ring whose opacity breathes while a reply is on its way
     /// (PermissionFooter's loading ring).
     case pulse(ChatBox)
@@ -425,9 +470,9 @@ enum ChatRowAction: Equatable, Sendable {
     case openSpace(id: String, title: String)
     /// The quote over a reply in a channel: the message it answers.
     case openReply(messageId: String)
-    /// "Forwarded from" over a channel's message: the original, in the
-    /// public channel it was in.
-    case openForwarded(channelId: String, messageId: String)
+    /// "Forwarded from" over a message: the original, in the conversation,
+    /// channel or DM it is in.
+    case openForwarded(HappyLink.Message)
     /// An animated sticker, by its `ChatSticker.id`: it plays once more.
     case playSticker(String)
 

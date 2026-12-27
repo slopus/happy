@@ -78,6 +78,8 @@ public struct StartLayout: Equatable, Sendable {
     public var button: CGRect
     /// The toggle over Start, as wide as Start; zero without one.
     public var toggle: CGRect = .zero
+    /// QR first's instruction, measured at the words' column width.
+    public var hint: CGRect = .zero
     /// The second action under Start (the first screen's Scan QR code,
     /// the welcome's GitHub); zero without one.
     public var cloud: CGRect = .zero
@@ -123,11 +125,13 @@ public struct StartLayout: Equatable, Sendable {
     /// as they fit (Happy Cloud's welcome, at the first screen's slides
     /// over its taller block of buttons); nil centres them.
     public init(size: CGSize, safeArea: LayoutInsets, button buttonSize: CGSize, cloud cloudSize: CGSize = .zero, separator separatorSize: CGSize = .zero,
-                slides: [Slide] = [], dots dotsSize: CGSize = .zero, toggle toggleHeight: CGFloat = 0, galleryTop: CGFloat? = nil) {
+                slides: [Slide] = [], dots dotsSize: CGSize = .zero, toggle toggleHeight: CGFloat = 0, galleryTop: CGFloat? = nil,
+                hint: Measurable? = nil, compactGallery: Bool = false) {
         typealias M = Metrics
         let left = safeArea.left, width = max(0, size.width - safeArea.left - safeArea.right)
         let viewport = max(0, size.height - safeArea.top - safeArea.bottom)
-        let compact = viewport < M.compactHeight
+        let compact = compactGallery || viewport < M.compactHeight
+        let galleryMargin: CGFloat = compactGallery ? 6 : M.galleryMargin
         let regular = !compact && width >= M.regularWidth && viewport >= M.regularHeight
         let side = regular ? M.artRegular : compact ? M.artCompact : M.art
         let artGap = compact ? M.artGapCompact : M.artGap
@@ -151,13 +155,17 @@ public struct StartLayout: Equatable, Sendable {
         let gap = separated ? M.separatorGap * 2 + ceil(separatorSize.height) : M.buttonGap
         // Start keeps its 48 unless the second action and its own 24 need more.
         let bottom = cloudSize.height > 0 ? max(M.bottomPadding, gap + cloudSize.height + M.cloudBottomPadding) : M.bottomPadding
-        let toggleRoom = toggleHeight > 0 ? toggleHeight + M.toggleGap : 0
-        let fixed = top + M.galleryMargin * 2 + galleryHeight + toggleRoom + buttonSize.height + bottom
+        let hintHeight = hint?.height(fitting: column) ?? 0
+        let aboveButton = max(toggleHeight, hintHeight)
+        let aboveRoom = aboveButton > 0 ? aboveButton + M.toggleGap : 0
+        let fixed = top + galleryMargin * 2 + galleryHeight + aboveRoom + buttonSize.height + bottom
         let height = max(viewport, fixed)
         let buttonY = safeArea.top + height - bottom - buttonSize.height
         button = CGRect(x: left + (width - buttonWidth) / 2, y: buttonY, width: buttonWidth, height: buttonSize.height)
         if toggleHeight > 0 {
             toggle = CGRect(x: button.minX, y: buttonY - M.toggleGap - toggleHeight, width: buttonWidth, height: toggleHeight)
+        } else if hintHeight > 0 {
+            self.hint = CGRect(x: left + (width - column) / 2, y: buttonY - M.toggleGap - hintHeight, width: column, height: hintHeight)
         }
         if cloudSize.height > 0 {
             cloud = CGRect(x: button.minX, y: button.maxY + gap, width: buttonWidth, height: cloudSize.height)
@@ -168,10 +176,10 @@ public struct StartLayout: Equatable, Sendable {
                                width: width, height: ceil(separatorSize.height))
         }
         bottomPadding = bottom
-        let free = max(0, buttonY - toggleRoom - safeArea.top - top - galleryHeight)
+        let free = max(0, buttonY - aboveRoom - safeArea.top - top - galleryHeight)
         let centred = safeArea.top + top + free / 2
         // Where it is asked for, but clear of what is under it, and never over the top row.
-        let lowest = max(centred, buttonY - toggleRoom - M.galleryMargin - galleryHeight)
+        let lowest = max(centred, buttonY - aboveRoom - galleryMargin - galleryHeight)
         let galleryY = galleryTop.map { min(max($0, safeArea.top + top), lowest) } ?? centred
         gallery = CGRect(x: left, y: galleryY, width: width, height: galleryHeight)
         pager = CGRect(x: 0, y: 0, width: width, height: pagerHeight)

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_presence.xml in pt: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="presence_last_seen_just_now">última atividade agora mesmo</string>
+    <plurals name="presence_last_seen_minutes">
+        <item quantity="one">última atividade há %1$d minuto</item>
+        <item quantity="many">última atividade há %1$d minutos</item>
+        <item quantity="other">última atividade há %1$d minutos</item>
+    </plurals>
+    <string name="presence_last_seen_today">última atividade às %1$s</string>
+    <string name="presence_last_seen_yesterday">última atividade ontem às %1$s</string>
+    <string name="presence_last_seen_date">última atividade: %1$s</string>
+    <string name="presence_status_set">Definir um status</string>
+    <string name="presence_status_placeholder">O que está acontecendo?</string>
+    <string name="presence_status_clear">Limpar status</string>
+    <string name="presence_status_choose_emoji">Escolha um emoji abaixo</string>
+    <string name="presence_status_remove_emoji">Remover emoji</string>
+    <string name="presence_status_failed">Não foi possível alterar seu status</string>
+    <string name="messaging_with_ai">com IA</string>
+    <string name="messaging_name_with_ai">%1$s (com IA)</string>
+</resources>

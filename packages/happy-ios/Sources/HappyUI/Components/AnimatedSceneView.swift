@@ -116,10 +116,10 @@ public final class AnimatedSceneView: UIView {
         }
     }
 
-    /// New work's art and the New Tab page's cards, from app launch.
+    /// New work's art and the New Tab page's rows, from app launch.
     public static func preloadNewWork() {
         preload([.magicWand, .robot, .monkeyHearNoEvil], size: NewWorkLayout.Metrics.art)
-        preload(NewTabView.scenes, size: NewTabLayout.Metrics.cardIcon)
+        preload(NewTabViewController.scenes, size: NewTabLayout.Metrics.icon)
     }
 
     private func load() {

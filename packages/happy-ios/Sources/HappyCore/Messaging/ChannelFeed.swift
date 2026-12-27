@@ -44,9 +44,9 @@ public actor ChannelFeed {
         public var referenced: [String: MessagingWire.Message] = [:]
         /// Progress is UI-only; the server's range probe restores it.
         public var uploads: [String: Double] = [:]
-        /// A forward was refused since its message was deleted: it went, and
-        /// the person is told (`saidForwardDeleted`).
-        public var forwardDeleted = false
+        /// An explanation to show once, including a retryable unfinished message.
+        public var forwardRefusal: String?
+        public var forwardDeleted: Bool { forwardRefusal == L.native_messaging_messageDeleted }
         /// Older messages are there to read.
         public var hasOlder = false
         public var loadingOlder = false
@@ -586,10 +586,10 @@ public actor ChannelFeed {
         return id
     }
 
-    /// The person heard that a message to be forwarded was deleted.
+    /// The person heard why the forward was refused.
     public func saidForwardDeleted() {
-        guard state.forwardDeleted else { return }
-        state.forwardDeleted = false
+        guard state.forwardRefusal != nil else { return }
+        state.forwardRefusal = nil
         publishState()
     }
 
@@ -674,11 +674,14 @@ public actor ChannelFeed {
                 refer(answer.referencedMessages)
                 if let merged = MessagingRules.merge([answer.message], into: state.messages) { state.messages = merged }
                 publish()
-            } catch AgentClientError.status(409, code: "deleted", _) where next.forward != nil {
-                // There is nothing to forward any more: it goes, and what
-                // waits after it goes on.
+            } catch let error as AgentClientError where next.forward != nil && MessageForward.isRefused(error) {
+                state.forwardRefusal = MessageForward.refusal(error)
+                if case .status(409, "unfinished"?, _) = error {
+                    // The same reference can go again after the source finishes.
+                    markFailed(from: next.id)
+                    return
+                }
                 state.pending.removeAll { $0.id == next.id }
-                state.forwardDeleted = true
                 attempt = 0
                 publish()
             } catch AgentClientError.status(409, code: "reply_deleted", _) {

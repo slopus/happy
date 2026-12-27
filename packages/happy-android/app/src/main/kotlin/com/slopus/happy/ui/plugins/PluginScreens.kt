@@ -54,7 +54,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
+import com.slopus.happy.agent.TeamUser
 import com.slopus.happy.chat.markdown.parseMarkdown
+import com.slopus.happy.plugins.CustomPlugin
 import com.slopus.happy.plugins.Installability
 import com.slopus.happy.plugins.InstallationStatus
 import com.slopus.happy.plugins.Plugin
@@ -79,6 +81,9 @@ import com.slopus.happy.ui.connection.RowTile
 import com.slopus.happy.ui.connection.TileMark
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
+import com.slopus.happy.ui.policies.PolicyTags
+import com.slopus.happy.ui.settings.SettingsTile
+import com.slopus.happy.ui.settings.SettingsTiles
 import com.slopus.happy.ui.theme.HappyTheme
 
 object PluginsTags {
@@ -124,9 +129,9 @@ internal fun PluginMark(image: PluginImage?, size: Dp, radius: Dp? = null) {
     else TileMark(Ionicon.ExtensionPuzzleOutline, RowTile.Orange, size)
 }
 
-/** How one installation is named to people: the plugin's name, with its label when it has one. */
+/** How one installation is named to people: what it is connected to, with its label when it has one. */
 internal fun installationTitle(installation: PluginInstallation): String =
-    installation.label?.let { "${installation.name} · $it" } ?: installation.name
+    installation.label?.let { "${installation.connectedName} · $it" } ?: installation.connectedName
 
 @Composable
 internal fun statusWords(installation: PluginInstallation): String = when {
@@ -165,11 +170,12 @@ internal val Plugin.madeByTeam: Boolean get() = store?.publisher?.builtIn != tru
  * Google Play's listing on a phone: a 48 search pill, then the Discover,
  * Installed and Made by your team chips (32, 8 apart), then on Discover the
  * featured cards (300 × 168, radius 20, scrolling sideways) and one shelf
- * per category in the server's order, rows by name: only plugins not yet
- * installed (one waiting for setup counts as installed), which the
- * Installed chip lists with Open or Configure (Steve).
+ * per category in the server's order, rows by name: every plugin, installed
+ * or not, since one may be installed more than once (Kirill). The Installed
+ * chip lists the installed ones alone.
  * A row (at least 80) is the plugin's 56 squircle, its name (16/22) over its
- * tagline (14/20, two lines) or its state, and one pill: Install, Configure
+ * tagline (14/20, two lines) or its state, how many times it is installed,
+ * and one pill: Install, Configure
  * or Open ([onAction]); the rest of the row opens the plugin's page.
  * A search reads names and taglines in the chosen view. A member who may not
  * manage plugins reads why under the shelves.
@@ -215,47 +221,52 @@ private fun Store(snapshot: PluginsSnapshot, onOpen: (String) -> Unit, onAction:
     // Installations of a plugin the server stopped offering, still listed where they are.
     val orphans = snapshot.installations.filter { snapshot.plugin(it.pluginKey) == null }
     val team = snapshot.plugins.filter { it.madeByTeam }
-    // Discover offers only what isn't installed; one waiting for setup counts as installed.
-    val notInstalled = snapshot.plugins.filter { snapshot.installOf(it).state == PluginInstall.State.NotInstalled }
     val words = query.trim()
     fun Plugin.matches() = words.isEmpty() || name.contains(words, ignoreCase = true) || tagline.contains(words, ignoreCase = true)
     val row: @Composable (Plugin) -> Unit = { plugin -> PluginRow(plugin, snapshot, onOpen, onAction, pending == plugin.key) }
     ItemList(modifier = Modifier.testTag(PluginsTags.LIST), ground = colors.surface) {
         val layout = LocalWindowLayout.current
         Column(Modifier.fillMaxWidth().contentMaxWidth(layout)) {
-            SearchPill(query, { query = it })
+            SearchPill(query, { query = it }, stringResource(R.string.plugins_search), PluginsTags.SEARCH, PluginsTags.SEARCH_FIELD)
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = StoreSpec.margin).padding(top = StoreSpec.chipsTop),
                 horizontalArrangement = Arrangement.spacedBy(StoreSpec.chipGap),
             ) {
                 StoreChip(stringResource(R.string.plugins_tab_discover), null, tab == StoreTab.Discover, Modifier.testTag(PluginsTags.tab(StoreTab.Discover))) { tab = StoreTab.Discover }
                 StoreChip(stringResource(R.string.plugins_installed), installed.size + orphans.size, tab == StoreTab.Installed, Modifier.testTag(PluginsTags.tab(StoreTab.Installed))) { tab = StoreTab.Installed }
-                StoreChip(stringResource(R.string.plugins_tab_team), team.size, tab == StoreTab.Team, Modifier.testTag(PluginsTags.tab(StoreTab.Team))) { tab = StoreTab.Team }
+                StoreChip(stringResource(R.string.plugins_tab_team), team.size + snapshot.custom.size, tab == StoreTab.Team, Modifier.testTag(PluginsTags.tab(StoreTab.Team))) { tab = StoreTab.Team }
             }
             Spacer(Modifier.height(8.dp))
-            if (snapshot.plugins.isEmpty() && snapshot.installations.isEmpty()) {
+            if (snapshot.plugins.isEmpty() && snapshot.installations.isEmpty() && snapshot.custom.isEmpty()) {
                 Empty(stringResource(R.string.plugins_empty))
                 return@Column
             }
             when {
                 words.isNotEmpty() -> {
                     val pool = when (tab) {
-                        StoreTab.Discover -> notInstalled
+                        StoreTab.Discover -> snapshot.plugins
                         StoreTab.Installed -> installed
                         StoreTab.Team -> team
                     }.filter { it.matches() }
-                    if (pool.isEmpty()) Empty(stringResource(R.string.plugins_search_empty, words)) else pool.forEach { row(it) }
+                    val custom = snapshot.custom.filter { tab == StoreTab.Team && (it.name.contains(words, ignoreCase = true) || it.description.contains(words, ignoreCase = true)) }
+                    if (pool.isEmpty() && custom.isEmpty()) Empty(stringResource(R.string.plugins_search_empty, words))
+                    pool.forEach { row(it) }
+                    custom.forEach { CustomRow(it, onOpen) }
                 }
                 tab == StoreTab.Installed -> {
                     if (installed.isEmpty() && orphans.isEmpty()) Empty(stringResource(R.string.plugins_installed_empty))
                     installed.forEach { row(it) }
                     orphans.forEach { OrphanRow(it, onOpen) }
                 }
-                tab == StoreTab.Team -> if (team.isEmpty()) Empty(stringResource(R.string.plugins_team_empty)) else team.forEach { row(it) }
-                notInstalled.isEmpty() -> Empty(stringResource(R.string.plugins_discover_empty))
-                else -> Discover(snapshot, notInstalled, row, onOpen, onAction, pending)
+                tab == StoreTab.Team -> {
+                    if (team.isEmpty() && snapshot.custom.isEmpty()) Empty(stringResource(R.string.plugins_team_empty))
+                    team.forEach { row(it) }
+                    snapshot.custom.forEach { CustomRow(it, onOpen) }
+                }
+                else -> Discover(snapshot, snapshot.plugins, row, onOpen, onAction, pending)
             }
-            if (!snapshot.canManage && snapshot.plugins.any { !it.feature && snapshot.installOf(it).state == PluginInstall.State.NotInstalled }) {
+            // A member who may install their own reads who a plugin is for on its page.
+            if (!snapshot.canManage && snapshot.plugins.any { !it.feature } && snapshot.plugins.none { !it.feature && snapshot.mayInstall(it) }) {
                 Text(
                     stringResource(R.string.plugins_manage_note),
                     style = StoreSpec.note,
@@ -316,18 +327,21 @@ private fun Empty(text: String) {
     )
 }
 
-/** One plugin's row: its state as the second line once installed, else its tagline. */
+/** One plugin's row: its state as the second line once installed, else its tagline, and how many times it is installed. */
 @Composable
 private fun PluginRow(plugin: Plugin, snapshot: PluginsSnapshot, onOpen: (String) -> Unit, onAction: (Plugin, StoreAction) -> Unit, loading: Boolean) {
     val install = snapshot.installOf(plugin)
     val action = install.state.action()
+    val count = if (plugin.feature) 0 else snapshot.countOf(plugin.key)
+    val installed = if (count > 0) pluralStringResource(R.plurals.plugins_installed_count, count, count) else null
     StoreRow(
         name = plugin.name,
         line = {
             when (install.state) {
-                PluginInstall.State.NotInstalled -> Tagline(plugin.tagline)
-                PluginInstall.State.Ready -> StatusLine(stringResource(R.string.plugins_status_ready), HappyTheme.colors.textSecondary, HappyTheme.colors.success)
-                PluginInstall.State.NeedsSetup -> attentionColors().let { StatusLine(stringResource(R.string.plugins_status_needs_setup), it.ink, it.ink) }
+                PluginInstall.State.NotInstalled -> Tagline(listOfNotNull(installed, plugin.tagline.ifBlank { null }).joinToString(" · "))
+                PluginInstall.State.Ready ->
+                    StatusLine(listOfNotNull(stringResource(R.string.plugins_status_ready), installed).joinToString(" · "), HappyTheme.colors.textSecondary, HappyTheme.colors.success)
+                PluginInstall.State.NeedsSetup -> attentionColors().let { StatusLine(listOfNotNull(stringResource(R.string.plugins_status_needs_setup), installed).joinToString(" · "), it.ink, it.ink) }
             }
         },
         image = plugin.image,
@@ -350,16 +364,28 @@ private fun OrphanRow(installation: PluginInstallation, onOpen: (String) -> Unit
     ) {}
 }
 
-/** The listing's search: a 48 pill on the raised grey, the glyph 16 in, the words 12 after it. */
+/** A plugin made on the server: nothing to install, so no pill. */
 @Composable
-private fun SearchPill(query: String, onQuery: (String) -> Unit) {
+private fun CustomRow(plugin: CustomPlugin, onOpen: (String) -> Unit) {
+    StoreRow(
+        name = plugin.name,
+        line = { Tagline(plugin.description) },
+        image = plugin.image,
+        onOpen = { onOpen(plugin.key) },
+        modifier = Modifier.fillMaxWidth().testTag(PluginsTags.available(plugin.key)),
+    ) {}
+}
+
+/** The listing's search, and a tool's on the policies pages: a 48 pill on the raised grey, the glyph 16 in, the words 12 after it. */
+@Composable
+internal fun SearchPill(query: String, onQuery: (String) -> Unit, placeholder: String, tag: String, fieldTag: String) {
     val colors = HappyTheme.colors
     Row(
         Modifier
             .padding(horizontal = StoreSpec.margin)
             .padding(top = StoreSpec.searchTop)
             .fillMaxWidth()
-            .testTag(PluginsTags.SEARCH)
+            .testTag(tag)
             .heightIn(min = StoreSpec.searchHeight)
             .clip(RoundedCornerShape(50))
             .background(colors.surfaceHighest)
@@ -369,7 +395,7 @@ private fun SearchPill(query: String, onQuery: (String) -> Unit) {
         Icon(Ionicon.SearchOutline, StoreSpec.searchGlyph, colors.textSecondary)
         Spacer(Modifier.width(12.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (query.isEmpty()) Text(stringResource(R.string.plugins_search), style = StoreSpec.search, color = colors.textSecondary, maxLines = 1)
+            if (query.isEmpty()) Text(placeholder, style = StoreSpec.search, color = colors.textSecondary, maxLines = 1)
             BasicTextField(
                 query,
                 onQuery,
@@ -377,7 +403,7 @@ private fun SearchPill(query: String, onQuery: (String) -> Unit) {
                 textStyle = StoreSpec.search.copy(color = colors.text),
                 cursorBrush = SolidColor(colors.text),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                modifier = Modifier.fillMaxWidth().testTag(PluginsTags.SEARCH_FIELD),
+                modifier = Modifier.fillMaxWidth().testTag(fieldTag),
             )
         }
         if (query.isNotEmpty()) {
@@ -457,11 +483,13 @@ private fun FeaturedCard(plugin: Plugin, snapshot: PluginsSnapshot, onOpen: (Str
  * squircle beside its name (22/28), tagline and maker; a "setup needed"
  * banner while it waits for a sign-in; the facts strip (actions, pricing
  * kind, setup, maker, then the plugin's own, scrolling sideways); the one
- * full-width 48 button (Install, Configure or Open) with its note; the
- * phone previews in one row 296 high; what agents can do, each group
- * opening onto its actions; About; Information; and, for someone who
- * manages plugins, its installations. A plugin without a store page wears
- * its description and tools instead.
+ * full-width 48 button (Install, Configure or Open; Install another once
+ * there are several) with its note; its installations, the team's then
+ * people's own ([Installations]); the phone previews in one row 296 high;
+ * what agents can do, each group opening onto its actions; the policies on
+ * each installation the reader may see ([PoliciesItem]); About;
+ * Information. A plugin without a store page wears its description and
+ * tools instead.
  */
 @Composable
 fun PluginScreen(
@@ -475,14 +503,20 @@ fun PluginScreen(
     onOpen: (Plugin, installationId: String) -> Unit = { _, _ -> },
     onUninstall: (Plugin) -> Unit = {},
     onLink: (String) -> Unit = {},
-    installationRow: @Composable (PluginInstallation) -> Unit = { DefaultInstallationRow(it) },
+    /** The team's people, for the names and faces of those with one of their own. */
+    people: Map<String, TeamUser> = emptyMap(),
+    onInstallation: (PluginInstallation) -> Unit = {},
+    /** Opens the policies on one installation; null where the server has none. */
+    onPolicies: ((PluginInstallation) -> Unit)? = null,
+    onCustomPolicies: ((CustomPlugin) -> Unit)? = null,
 ) {
     val snapshot = (state as? PluginsState.Loaded)?.snapshot
     val plugin = snapshot?.plugin(pluginKey)
     val installations = snapshot?.installationsOf(pluginKey).orEmpty()
     val scroll = rememberScrollState()
     val heroBottom = with(LocalDensity.current) { 96.dp.toPx() }
-    val title = plugin?.name ?: installations.firstOrNull()?.name ?: stringResource(R.string.plugins_title)
+    val custom = snapshot?.custom(pluginKey)
+    val title = plugin?.name ?: custom?.name ?: installations.firstOrNull()?.name ?: stringResource(R.string.plugins_title)
     Screen(
         header = { StackHeader(title, onBack, titleAlpha = { ((scroll.value - heroBottom / 2) / (heroBottom / 2)).coerceIn(0f, 1f) }) },
         ground = HappyTheme.colors.surface,
@@ -493,16 +527,17 @@ fun PluginScreen(
                 state == PluginsState.Failed -> ItemGroup {
                     Item(title = stringResource(R.string.plugins_failed), subtitle = stringResource(R.string.plugins_tap_to_retry), onClick = onRetry, showChevron = false)
                 }
+                custom != null -> Column(Modifier.fillMaxWidth().contentMaxWidth(LocalWindowLayout.current)) { CustomPage(custom, onCustomPolicies) }
                 snapshot == null || (plugin == null && installations.isEmpty()) ->
                     ItemGroup { Item(title = stringResource(R.string.plugins_not_offered), titleColor = HappyTheme.colors.textSecondary, showChevron = false) }
                 plugin == null -> {
                     Hero(installations.first().name, null, null, installations.first().image)
                     ItemGroup(title = stringResource(R.string.plugins_installed), footer = stringResource(R.string.plugins_no_longer_offered)) {
-                        installations.forEach { installationRow(it) }
+                        installations.forEach { OrphanInstallation(it) }
                     }
                 }
                 else -> Column(Modifier.fillMaxWidth().contentMaxWidth(LocalWindowLayout.current)) {
-                    PluginPage(plugin, snapshot, installations, acts, onInstall, onConfigure, onOpen, onUninstall, onLink, installationRow)
+                    PluginPage(plugin, snapshot, installations, acts, onInstall, onConfigure, onOpen, onUninstall, onLink, people, onInstallation, onPolicies)
                 }
             }
         }
@@ -520,18 +555,38 @@ private fun PluginPage(
     onOpen: (Plugin, String) -> Unit,
     onUninstall: (Plugin) -> Unit,
     onLink: (String) -> Unit,
-    installationRow: @Composable (PluginInstallation) -> Unit,
+    people: Map<String, TeamUser>,
+    onInstallation: (PluginInstallation) -> Unit,
+    onPolicies: ((PluginInstallation) -> Unit)?,
 ) {
     val store = plugin.store
     val install = snapshot.installOf(plugin)
     val colors = HappyTheme.colors
     Hero(plugin.name, plugin.tagline.ifBlank { null }, store?.publisher?.name?.takeIf { it.isNotBlank() }, plugin.image, store?.publisher?.url?.let { url -> { onLink(url) } })
-    if (install.state == PluginInstall.State.NeedsSetup && !plugin.feature) {
+    // Of several, each row says where it stands.
+    if (install.state == PluginInstall.State.NeedsSetup && !plugin.feature && installations.size < 2) {
         val id = install.installationId
-        SetupBanner(plugin.name, if (snapshot.canManage && id != null) ({ onConfigure(plugin, id) }) else null)
+        SetupBanner(plugin.name, if (id != null && snapshot.mayChange(id)) ({ onConfigure(plugin, id) }) else null)
     }
     Facts(plugin)
-    MainButton(plugin, snapshot, install, acts, onInstall, onConfigure, onOpen, onUninstall)
+    val several = !plugin.feature && installations.size > 1
+    val another = !plugin.feature && plugin.multiInstance && snapshot.mayInstall(plugin) && plugin.installability == Installability.Installable
+    MainButton(plugin, snapshot, install, installations, another && several, acts, onInstall, onConfigure, onOpen, onUninstall)
+    val count = if (plugin.feature) 0 else snapshot.countOf(plugin.key)
+    if (count > 0) {
+        PageSection(pluralStringResource(R.plurals.plugins_installed_count, count, count)) {
+            if (another && !several && installations.isNotEmpty()) {
+                Text(
+                    stringResource(R.string.plugins_install_again),
+                    style = StoreSpec.heroMaker,
+                    color = colors.textLink,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = acts.pending == null) { onInstall(plugin) }
+                        .padding(4.dp).testTag(PluginActionTags.INSTALL_AGAIN),
+                )
+            }
+        }
+        Card { Installations(plugin, snapshot, people, onInstallation) }
+    }
     val previews = store?.previews.orEmpty().filter { it.phone }
     if (previews.isNotEmpty()) {
         PageSection(stringResource(R.string.plugins_preview))
@@ -565,27 +620,47 @@ private fun PluginPage(
             }
         }
     }
+    if (onPolicies != null && installations.isNotEmpty() && !plugin.feature) {
+        Spacer(Modifier.height(StoreSpec.sectionGap))
+        Card { installations.forEach { PoliciesItem(it, named = installations.size > 1, onPolicies) } }
+    }
     if (store != null && store.about.isNotBlank()) {
         PageSection(stringResource(R.string.plugins_about))
         MarkdownView(parseMarkdown(store.about), Modifier.padding(horizontal = StoreSpec.margin), onLink = onLink)
     }
-    Information(plugin)
-    val manage = snapshot.canManage && !plugin.feature
-    if (manage && installations.isNotEmpty() && (plugin.multiInstance || installations.size > 1)) {
-        PageSection(stringResource(R.string.plugins_installations)) {
-            if (plugin.multiInstance && plugin.installability == Installability.Installable) {
-                Text(
-                    stringResource(R.string.plugins_install_again),
-                    style = StoreSpec.heroMaker,
-                    color = colors.textLink,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = acts.pending == null) { onInstall(plugin) }
-                        .padding(4.dp).testTag(PluginActionTags.INSTALL_AGAIN),
-                )
-            }
-        }
-        Card { installations.forEachIndexed { index, it -> installationRow(it); if (index < installations.lastIndex) Divider(start = 16.dp) } }
+    Information(plugin, installations)
+    Spacer(Modifier.height(24.dp))
+}
+
+/** A plugin made on the server: what it is, whose, and the policies on it. */
+@Composable
+private fun CustomPage(plugin: CustomPlugin, onPolicies: ((CustomPlugin) -> Unit)?) {
+    Hero(plugin.name, null, null, plugin.image)
+    val about = listOfNotNull(plugin.description.ifBlank { null }, if (plugin.own) stringResource(R.string.plugins_note_private_only) else null)
+    about.forEach {
+        Text(it, style = StoreSpec.groupBody, color = HappyTheme.colors.textSecondary, modifier = Modifier.padding(horizontal = StoreSpec.margin).padding(top = 16.dp))
+    }
+    if (onPolicies != null) {
+        Spacer(Modifier.height(StoreSpec.sectionGap))
+        Card { PoliciesItem(plugin.installationId, null) { onPolicies(plugin) } }
     }
     Spacer(Modifier.height(24.dp))
+}
+
+/** The way to the policies on [installation]; it says which one where there are several ([named]). */
+@Composable
+internal fun PoliciesItem(installation: PluginInstallation, named: Boolean, onOpen: (PluginInstallation) -> Unit) =
+    PoliciesItem(installation.id, if (named) installationTitle(installation) else null) { onOpen(installation) }
+
+@Composable
+private fun PoliciesItem(installationId: String, name: String?, onOpen: () -> Unit) {
+    Item(
+        title = stringResource(R.string.policies_title),
+        subtitle = name,
+        icon = { SettingsTile(Ionicon.ShieldOutline, SettingsTiles.blue) },
+        onClick = onOpen,
+        modifier = Modifier.testTag(PolicyTags.entry(installationId)),
+    )
 }
 
 /** The page's head: the 80 squircle, 16, then the name, the tagline and the maker in the link colour. */
@@ -718,6 +793,9 @@ private fun MainButton(
     plugin: Plugin,
     snapshot: PluginsSnapshot,
     install: PluginInstall,
+    installations: List<PluginInstallation>,
+    /** There are several, each with its own row: one button could only guess which is meant, so it installs another. */
+    another: Boolean,
     acts: PluginActs,
     onInstall: (Plugin) -> Unit,
     onConfigure: (Plugin, String) -> Unit,
@@ -729,6 +807,9 @@ private fun MainButton(
     val refused = plugin.installability as? Installability.Refused
     val pricing = plugin.store?.pricing?.note
     val buttonModifier = Modifier.fillMaxWidth()
+    val mayInstall = snapshot.mayInstall(plugin)
+    val mayChange = id?.let(snapshot::mayChange) ?: snapshot.canManage
+    val mine = installations.singleOrNull()?.own == true
     var note: String? = null
     Column(Modifier.fillMaxWidth().padding(horizontal = StoreSpec.margin).padding(top = StoreSpec.buttonTop), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when {
@@ -740,19 +821,27 @@ private fun MainButton(
                 }
                 note = stringResource(R.string.plugins_feature_note, plugin.name)
             }
+            another -> {
+                StoreButton(stringResource(R.string.plugins_install_again), { onInstall(plugin) }, buttonModifier.testTag(PluginsTags.BUTTON), loading = acts.pending == PluginActionTags.INSTALL, enabled = acts.pending == null)
+                note = whoWords(plugin)
+            }
             refused != null && install.state == PluginInstall.State.NotInstalled -> note = refused.reason ?: stringResource(R.string.plugins_not_installable)
             install.state == PluginInstall.State.NotInstalled -> {
-                StoreButton(stringResource(R.string.plugins_install), { onInstall(plugin) }, buttonModifier.testTag(PluginsTags.BUTTON), loading = acts.pending == PluginActionTags.INSTALL, enabled = snapshot.canManage && acts.pending == null)
-                note = if (snapshot.canManage) listOfNotNull(stringResource(R.string.plugins_note_install), pricing?.let(::sentence)).joinToString(" ")
+                StoreButton(stringResource(R.string.plugins_install), { onInstall(plugin) }, buttonModifier.testTag(PluginsTags.BUTTON), loading = acts.pending == PluginActionTags.INSTALL, enabled = mayInstall && acts.pending == null)
+                note = if (mayInstall) listOfNotNull(whoWords(plugin), pricing?.let(::sentence)).joinToString(" ")
                 else stringResource(R.string.plugins_manage_note)
             }
             install.state == PluginInstall.State.NeedsSetup -> {
-                StoreButton(stringResource(R.string.plugins_configure), { id?.let { onConfigure(plugin, it) } }, buttonModifier.testTag(PluginsTags.BUTTON), attention = true, enabled = snapshot.canManage && id != null)
-                note = if (snapshot.canManage) stringResource(R.string.plugins_note_needs_setup) else stringResource(R.string.plugins_manage_note)
+                StoreButton(stringResource(R.string.plugins_configure), { id?.let { onConfigure(plugin, it) } }, buttonModifier.testTag(PluginsTags.BUTTON), attention = true, enabled = mayChange && id != null)
+                note = when {
+                    !mayChange -> stringResource(R.string.plugins_manage_note)
+                    mine -> listOf(stringResource(R.string.plugins_installed_for_you), stringResource(R.string.plugins_connect_to_turn_on)).joinToString(" ")
+                    else -> stringResource(R.string.plugins_note_needs_setup)
+                }
             }
             else -> {
                 StoreButton(stringResource(R.string.plugins_open), { id?.let { onOpen(plugin, it) } }, buttonModifier.testTag(PluginsTags.BUTTON), enabled = id != null)
-                note = listOfNotNull(stringResource(R.string.plugins_note_installed), pricing?.let(::sentence)).joinToString(" ")
+                note = listOfNotNull(stringResource(if (mine) R.string.plugins_installed_for_you else R.string.plugins_note_installed), pricing?.let(::sentence)).joinToString(" ")
             }
         }
         note?.let { Text(it, style = StoreSpec.note, color = colors.textSecondary, modifier = Modifier.fillMaxWidth().testTag(if (plugin.feature) PluginActionTags.FEATURE_NOTE else PluginsTags.NOTE)) }
@@ -781,7 +870,7 @@ private fun Card(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Divider(start: Dp) {
+internal fun Divider(start: Dp) {
     Box(Modifier.padding(start = start).fillMaxWidth().height(hairline()).background(HappyTheme.colors.divider))
 }
 
@@ -848,13 +937,16 @@ private fun GroupRow(group: ToolGroup, index: Int, last: Boolean) {
 
 /** Information: each fact on its 48 row, its name at the start and its value at the end. */
 @Composable
-private fun Information(plugin: Plugin) {
+private fun Information(plugin: Plugin, installations: List<PluginInstallation>) {
     val colors = HappyTheme.colors
     val store = plugin.store
     val rows = buildList {
         store?.publisher?.name?.takeIf { it.isNotBlank() }?.let { add(stringResource(R.string.plugins_fact_made_by) to it) }
         store?.category?.let { add(stringResource(R.string.plugins_info_category) to it.title) }
-        add(stringResource(R.string.plugins_info_installed_for) to stringResource(if (plugin.feature) R.string.plugins_just_you else R.string.plugins_whole_team))
+        // Of several, the rows above say whose each is.
+        installations.singleOrNull()?.let {
+            add(stringResource(R.string.plugins_info_installed_for) to stringResource(if (plugin.feature || it.own) R.string.plugins_just_you else R.string.plugins_whole_team))
+        }
         plugin.version.takeIf { it.isNotBlank() }?.let { add(stringResource(R.string.plugins_info_version) to it) }
         store?.publisher?.url?.let { add(stringResource(R.string.plugins_info_website) to it.removePrefix("https://").trimEnd('/')) }
     }
@@ -872,7 +964,7 @@ private fun Information(plugin: Plugin) {
 }
 
 @Composable
-private fun DefaultInstallationRow(installation: PluginInstallation) {
+private fun OrphanInstallation(installation: PluginInstallation) {
     Item(
         title = installationTitle(installation),
         subtitle = statusWords(installation),

@@ -79,6 +79,19 @@ final class AccountSwitcher: NSObject {
     /// screen places it once and it keeps itself up to date.
     var barItem: UIBarButtonItem { item }
 
+    /// The picture alone, with the same menu: a plain item, as a vertical
+    /// bar (an iPhone Duo's) takes no view of ours.
+    private(set) lazy var iconItem: UIBarButtonItem = {
+        let icon = UIBarButtonItem(image: button.picture, menu: menu)
+        icon.accessibilityIdentifier = "account-switcher"
+        icon.accessibilityLabel = button.accessibilityLabel
+        icon.accessibilityValue = button.accessibilityValue
+        madeIcon = icon
+        return icon
+    }()
+    /// `iconItem` once a screen has asked for it.
+    private var madeIcon: UIBarButtonItem?
+
     /// The bar's buttons stand up a vertical bar (an iPhone Duo's), not
     /// beside the title: it has the bar's width.
     var buttonsAside = false {
@@ -142,6 +155,7 @@ final class AccountSwitcher: NSObject {
         guard let active = current(in: accounts) else { return }
         button.title = name(active)
         button.picture = images[active.id] ?? Self.fallback(active)
+        madeIcon?.image = button.picture
         button.liveSeed = ProfilePictures.liveSeed(active, context: context)
         describe()
         button.frame.size = button.sizeThatFits(.zero)
@@ -156,6 +170,8 @@ final class AccountSwitcher: NSObject {
         button.accessibilityLabel = Strings.AccountSwitcher.switcher
         let status = Strings.HeaderStatus.title(link)
         button.accessibilityValue = [status, name(active)].compactMap { $0 }.joined(separator: ", ")
+        madeIcon?.accessibilityLabel = button.accessibilityLabel
+        madeIcon?.accessibilityValue = button.accessibilityValue
     }
 
     /// Says the change aloud once it has stood half a second, and only
@@ -184,7 +200,11 @@ final class AccountSwitcher: NSObject {
 
     func layout() {
         guard let controller, let navigation = controller.navigationController else { return }
+        button.screen = navigation.view
         if isTitle {
+            button.centreOnContent()
+            // The bar lays its title out after the screen under it.
+            button.centreSoon()
             button.maximumWidth = AccountSwitcherLayout.centredWidth(
                 barWidth: navigation.navigationBar.bounds.width,
                 safeArea: LayoutInsets(navigation.navigationBar.safeAreaInsets),
@@ -479,24 +499,53 @@ final class AccountSwitcherButton: UIButton {
         didSet { if centresOnContent != oldValue { centreOnContent() } }
     }
 
-    override var center: CGPoint {
-        didSet { if center != oldValue { centreOnContent() } }
+    /// The navigation's view, as wide as the screen: beside a vertical bar
+    /// the title's own bar is narrower, and its middle isn't the content's.
+    weak var screen: UIView? {
+        didSet { if screen !== oldValue { centreOnContent() } }
     }
+
+    override var center: CGPoint {
+        didSet { if center != oldValue { moved() } }
+    }
+
+    /// The bar sets the title's frame, which UIKit reads through the
+    /// transform: the shift is worked out again from where that left it.
+    override var frame: CGRect {
+        didSet { moved() }
+    }
+
+    private func moved() {
+        guard centresOnContent else { return }
+        centreOnContent()
+        centreSoon()
+    }
+
+    /// Again once the bar is done: it moves what holds the title after the
+    /// title itself.
+    fileprivate func centreSoon() {
+        guard !centresSoon else { return }
+        centresSoon = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            centresSoon = false
+            centreOnContent()
+        }
+    }
+    private var centresSoon = false
 
     override func safeAreaInsetsDidChange() {
         super.safeAreaInsetsDidChange()
         centreOnContent()
     }
 
-    private func centreOnContent() {
-        var ancestor = superview
-        while let view = ancestor, !(view is UINavigationBar) { ancestor = view.superview }
-        guard centresOnContent, let bar = ancestor, let superview else {
+    fileprivate func centreOnContent() {
+        guard centresOnContent, let screen, let superview, isDescendant(of: screen) else {
             if transform != .identity { transform = .identity }
             return
         }
-        let content = ChatScreenLayout.sides(size: bar.bounds.size, safeArea: LayoutInsets(bar.safeAreaInsets)).sides(of: bar.bounds.size)
-        let placed = superview.convert(center, to: bar).x
+        let content = ChatScreenLayout.sides(size: screen.bounds.size, safeArea: LayoutInsets(screen.safeAreaInsets)).sides(of: screen.bounds.size)
+        let placed = superview.convert(center, to: screen).x
         let shift = (content.midX - placed).rounded()
         let moved = CGAffineTransform(translationX: shift, y: 0)
         if transform != moved { transform = moved }

@@ -193,10 +193,11 @@ public final class LocalSettings: Sendable {
         set { storage.set(newValue ? nil : "false", forKey: Keys.alwaysBubbles) }
     }
 
-    /// The tab the composer's emoji and stickers panel was last on.
+    /// The tab the composer's emoji and stickers panel was last put on:
+    /// stickers until one is chosen.
     public var composerPanelStickers: Bool {
-        get { storage.string(forKey: Keys.composerPanel) == "stickers" }
-        set { storage.set(newValue ? "stickers" : nil, forKey: Keys.composerPanel) }
+        get { storage.string(forKey: Keys.composerPanel) != "emoji" }
+        set { storage.set(newValue ? "stickers" : "emoji", forKey: Keys.composerPanel) }
     }
 
     /// The emoji last put into a message from that panel, the newest first.

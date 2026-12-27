@@ -100,6 +100,7 @@ class StartLayoutTest {
     @Test
     fun phoneLayout() {
         show()
+        rule.node(StartTags.SCAN_HINT).assertDoesNotExist()
         // No header: the gradient fills the window, and so does the content with no insets.
         rule.node(HeaderTags.BAR).assertDoesNotExist()
         assertBox("background", rule.node(StartTags.BACKGROUND).bounds, 0.dp, 0.dp, PHONE_WIDTH.dp, PHONE_HEIGHT.dp)

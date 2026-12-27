@@ -258,4 +258,55 @@ class ConversationStartupTest {
         eventually { chat.state.value.synced && chat.state.value.title == "Later hello" }
         assertEquals(3, agent.calls.count { "/messages?" in it })
     }
+
+    @Test fun lateSubscriberRejectsAPreloadMissingTheMessagesCursor() = runBlocking {
+        fresh("Stale")
+        agent.resources["/v0/agents/at1/bootstrap"] = agent.resources.getValue("/v0/agents/at1/bootstrap").with("cursor", "c0")
+        val replied = AtomicInteger()
+        val manager = manager { object : Transport by agent {
+            override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
+                val response = agent.request(method, path, credential, body, headers, category)
+                if (path.startsWith("/v0/agents/at1/")) replied.incrementAndGet()
+                return response
+            }
+        } }
+        manager.setOpenChat(id, "at1")
+        val session = manager.session(id)!!
+        eventually { replied.get() == 2 }
+        fresh("Current", "New")
+        agent.frames.send(Wire.hello("c0"))
+        eventually { session.phase.value == SyncPhase.Verified }
+        val chat = conversation(session)
+        eventually { chat.state.value.synced }
+        assertEquals("Current", chat.state.value.title)
+        assertEquals(2, agent.calls.count { "/messages?" in it })
+    }
+
+    @Test fun aHelloAheadOfAnInFlightPreloadReadsAgainWithoutPublishingTheStalePair() = runBlocking {
+        fresh("Stale")
+        val boot = "/v0/agents/at1/bootstrap"
+        val messages = "/v0/agents/at1/messages?limit=100&omitToolData=true"
+        agent.resources[boot] = agent.resources.getValue(boot).with("cursor", "c0")
+        agent.resources[messages] = agent.resources.getValue(messages).with("cursor", "c1")
+        val replied = AtomicInteger()
+        val gate = CompletableDeferred<Unit>()
+        val manager = manager { object : Transport by agent {
+            override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
+                val response = agent.request(method, path, credential, body, headers, category)
+                if (path.startsWith("/v0/agents/at1/") && replied.incrementAndGet() <= 2) gate.await()
+                return response
+            }
+        } }
+        manager.setOpenChat(id, "at1")
+        val session = manager.session(id)!!
+        val chat = conversation(session)
+        eventually { replied.get() == 2 && chat.state.value.syncing }
+        fresh("Current", "New")
+        agent.frames.send(Wire.hello("c1"))
+        eventually { session.phase.value == SyncPhase.Verified }
+        gate.complete(Unit)
+        eventually { chat.state.value.synced }
+        assertEquals("Current", chat.state.value.title)
+        assertEquals(2, agent.calls.count { "/messages?" in it })
+    }
 }

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="shares_share">Поделиться…</string>
+    <string name="shares_share">Поделиться</string>
     <string name="shares_share_link">Поделиться ссылкой</string>
     <string name="shares_title">Поделиться «%1$s»</string>
     <string name="shares_search_people">Поиск людей</string>

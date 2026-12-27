@@ -64,7 +64,7 @@ internal object ChatPickerFixtures {
     fun words(context: Context = ApplicationProvider.getApplicationContext()) = ChatPickerWords(context.resources, ME, people)
 
     fun content(
-        kinds: ChatPickerKinds = ChatPickerKinds.Messaging, messaging: MessagingList = list, space: SidebarSpace? = this.space, leftOut: ChatDestination? = null, feed: AgentFeed = this.feed,
+        kinds: ChatPickerKinds = ChatPickerKinds.Messaging, messaging: MessagingList = list, space: SidebarSpace? = this.space, feed: AgentFeed = this.feed,
         automata: List<com.slopus.happy.shares.AutomatonInfo> = emptyList(),
-    ) = chatPickerContent(kinds, feed, messaging, space, people, ME, words(), leftOut, automata = automata)
+    ) = chatPickerContent(kinds, feed, messaging, space, people, ME, words(), automata = automata)
 }

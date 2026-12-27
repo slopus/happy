@@ -66,6 +66,7 @@ private final class EveryNetwork: HTTPTransport, @unchecked Sendable {
         case "POST /v1/auth": return ok(#"{"success":true,"token":"token-\#(UUID().uuidString)"}"#)
         case "GET /v1/auth/request/status": return ok(#"{"status":"pending","supportsV2":true}"#)
         case "POST /v1/auth/response", "POST /v1/auth/account/response": return ok(#"{"success":true}"#)
+        case "POST /v1/invites/preview": return ok(#"{"server":{"name":"acme"},"roleName":"Viewer"}"#)
         case "POST /v1/phone-pairing/claim": return ok(#"{"emoji":["🐶","🍕","🚀","🌵"],"expiresAt":4102444800000}"#)
         case "POST /v1/phone-pairing/redeem":
             let (status, body) = redeem
@@ -174,7 +175,7 @@ final class HostedQRScannerTests: XCTestCase {
     /// The output reports the same code frame after frame until the
     /// scanner is gone: only the first counts.
     func testACodeReadOverAndOverFinishesOnce() async throws {
-        var reads: [QRScannerViewController.Reading?] = []
+        var reads: [String?] = []
         let (navigation, scanner) = try await openScanner { host in
             Task { reads.append(await HappyScan.read(from: host)) }
         }
@@ -182,7 +183,7 @@ final class HostedQRScannerTests: XCTestCase {
         deliver([ScannedQR.make("happy:///account?other")], to: scanner)
         try await wait { !reads.isEmpty && navigation.presentedViewController == nil }
         try await Task.sleep(for: .milliseconds(200))
-        XCTAssertEqual(reads, [.text(cliCode)])
+        XCTAssertEqual(reads, [cliCode])
     }
 
     /// A batch with nothing readable in it (a code whose bytes aren't text)
@@ -244,6 +245,7 @@ final class HostedQRScannerTests: XCTestCase {
             transport: network, connector: NoSockets())
         controller.agentConnections.tokens = OAuthTokenClient(http: network)
         let context = AppContext(account: controller, variant: .development, version: "test")
+        context.welcomeVariant = .qrFirst
         addTeardownBlock { @MainActor in
             CloudScreens.account = nil
             let connections = controller.agentConnections
@@ -332,6 +334,241 @@ final class HostedQRScannerTests: XCTestCase {
         XCTAssertEqual(said, "\(Strings.Scan.retiredDesktopSignInTitle) | \(Strings.Scan.retiredDesktopSignIn)")
         XCTAssertEqual(network.requests.count, 0, "the retired code is sent nowhere")
         stack.presentedViewController?.dismiss(animated: false)
+    }
+
+    /// A fresh install. Drive the actual Connect button, camera and URL
+    /// entry. A switch prompt here would ask about a way never chosen.
+    func testConnectRoutesScansAndLinksWithoutChoosingAWay() async throws {
+        let network = EveryNetwork()
+        let context = everything(network)
+        let original = OnboardingScan.confirm
+        let inviteHTTP = CloudScreens.inviteHTTP
+        defer { OnboardingScan.confirm = original; CloudScreens.inviteHTTP = inviteHTTP }
+        OnboardingScan.confirm = { _, _ in XCTFail("No setup to switch from"); return false }
+        CloudScreens.inviteHTTP = network
+        CloudScreens.account = nil
+        let scene = try await hostedActiveScene()
+        let previous = scene.keyWindow
+        let window = UIWindow(windowScene: scene)
+        self.window = window
+        let coordinator = AppCoordinator(window: window, context: context)
+        coordinator.start()
+        defer { window.isHidden = true; previous?.makeKey() }
+        let shell = try XCTUnwrap(window.rootViewController as? ShellViewController)
+        let navigation = shell.phone
+        try await wait { navigation.topViewController is StartViewController && navigation.transitionCoordinator == nil }
+        let connect = try XCTUnwrap(navigation.topViewController as? StartViewController)
+        func ready() async throws {
+            try await wait { navigation.topViewController === connect && navigation.transitionCoordinator == nil &&
+                connect.viewIfLoaded?.window != nil && shell.presentedViewController == nil }
+            XCTAssertTrue(context.account.accounts.isEmpty)
+        }
+        func scan(_ code: String) async throws {
+            try await ready()
+            connect.scan.tapped()
+            try await wait { (shell.presentedViewController as? QRScannerViewController)?.isBeingPresented == false }
+            let scanner = try XCTUnwrap(shell.presentedViewController as? QRScannerViewController)
+            XCTAssertEqual(scanner.otherWays.map(\.title), [Strings.Start.enterLink])
+            deliver([ScannedQR.make(code)], to: scanner)
+        }
+        func open(_ code: String) throws {
+            XCTAssertTrue(coordinator.open(try XCTUnwrap(URL(string: code))))
+        }
+        let direct = try directCodes()
+        let invite = "https://acme.\(HappyCloud.web)/join#" + String(repeating: "A", count: 43)
+        for camera in [true, false] {
+            try await ready()
+            if camera { try await scan(direct.wrapped) } else { try open(direct.raw) }
+            try await wait { navigation.topViewController is AgentPairingViewController && navigation.transitionCoordinator == nil }
+            navigation.popViewController(animated: false)
+
+            try await ready()
+            if camera { try await scan(cloudCode) } else { try open(cloudCode) }
+            try await wait { self.pairingStep(over: shell)?.stage == .confirming(["🐶", "🍕", "🚀", "🌵"]) }
+            let pairing = try XCTUnwrap(pairingStep(over: shell))
+            try await wait { pairing.navigationController?.isBeingPresented == false }
+            pairing.secondary?.tapped()
+
+            try await ready()
+            if camera { try await scan(invite) } else { try open(invite) }
+            try await wait {
+                guard let page = navigation.topViewController as? CloudInviteViewController,
+                      case .offered(let preview) = page.phase else { return false }
+                return preview.server.name == "acme" && navigation.transitionCoordinator == nil
+            }
+            XCTAssertEqual(navigation.viewControllers.count, 2)
+            XCTAssertNil(CloudScreens.pendingJoin)
+            XCTAssertTrue(network.asked("POST /v1/invites/accept").isEmpty)
+            navigation.popViewController(animated: false)
+        }
+        try await ready()
+        XCTAssertEqual(network.asked("POST /v1/invites/preview").count, 2)
+        XCTAssertEqual(network.asked("POST /v1/phone-pairing/claim").count, 2)
+        XCTAssertFalse(coordinator.open(try XCTUnwrap(URL(string: "https://example.invalid/other"))))
+        try await scan("not a Happy code")
+        try await wait { (shell.presentedViewController as? UIAlertController)?.title == Strings.Scan.notHappyTitle }
+        shell.dismiss(animated: false)
+        try await ready()
+        try open("happy://cloud/join#short")
+        try await wait { (navigation.topViewController as? CloudInviteViewController)?.phase == .refused(CloudInviteRefusal(.invalid)) }
+        XCTAssertEqual(network.asked("POST /v1/invites/preview").count, 2)
+        XCTAssertTrue(context.account.accounts.isEmpty)
+    }
+
+    func testAssignedProvidersKeepTheirSessionAndStopAtQRWithoutListingServers() async throws {
+        for variant in [WelcomeVariant.authFirst, .authMenu, .authRequired] {
+            let network = EveryNetwork()
+            let context = everything(network)
+            context.welcomeVariant = variant
+            CloudScreens.account = nil
+            let window = UIWindow(windowScene: try await hostedActiveScene())
+            self.window = window
+            defer { window.isHidden = true }
+            let coordinator = AppCoordinator(window: window, context: context)
+            coordinator.start()
+            let shell = try XCTUnwrap(window.rootViewController as? ShellViewController)
+            let navigation = shell.phone
+            try await wait { navigation.topViewController is CloudWelcomeViewController && navigation.transitionCoordinator == nil }
+            let welcome = try XCTUnwrap(navigation.topViewController as? CloudWelcomeViewController)
+            XCTAssertEqual(welcome.entry, variant)
+            XCTAssertEqual(welcome.skip != nil, variant == .authFirst)
+            if variant == .authRequired {
+                welcome.continueWithoutAccount()
+                XCTAssertTrue(navigation.topViewController === welcome)
+            } else {
+                welcome.continueWithoutAccount()
+                try await wait { navigation.topViewController is StartViewController && navigation.transitionCoordinator == nil }
+                XCTAssertNil(CloudScreens.account)
+                XCTAssertTrue(context.account.accounts.isEmpty)
+                XCTAssertNil((navigation.topViewController as? StartViewController)?.welcomeVariant)
+                navigation.popViewController(animated: false)
+            }
+            let session = CloudAccount.preview(token: "fixture", http: network)
+            await welcome.signIn(with: .github) { session }
+            try await wait { navigation.topViewController is StartViewController && navigation.transitionCoordinator == nil }
+            let qr = try XCTUnwrap(navigation.topViewController as? StartViewController)
+            XCTAssertEqual(qr.role, .connect)
+            XCTAssertNil(qr.welcomeVariant)
+            XCTAssertEqual(navigation.viewControllers.count, 1)
+            XCTAssertNil(shell.presentedViewController)
+            XCTAssertTrue(CloudScreens.account === session)
+            XCTAssertTrue(network.asked("GET /v1/servers").isEmpty)
+            let again = try XCTUnwrap(WelcomeEntry.first(context: context) as? StartViewController)
+            XCTAssertEqual(again.role, .connect)
+            XCTAssertNil(again.welcomeVariant)
+            if variant == .authFirst {
+                let screenshot = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+                    window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+                }
+                let attachment = XCTAttachment(image: screenshot)
+                attachment.name = "auth-success-qr"
+                attachment.lifetime = .keepAlways
+                add(attachment)
+            }
+        }
+    }
+
+    func testRequiredColdAgentLinkWaitsForSignInAndThenOpensPairing() async throws {
+        let network = EveryNetwork()
+        let context = everything(network)
+        context.welcomeVariant = .authRequired
+        CloudScreens.account = nil
+        let window = UIWindow(windowScene: try await hostedActiveScene())
+        self.window = window
+        let coordinator = AppCoordinator(window: window, context: context)
+        let direct = try directCodes().wrapped
+        XCTAssertTrue(coordinator.open(try XCTUnwrap(URL(string: direct))))
+        coordinator.start()
+        let shell = try XCTUnwrap(window.rootViewController as? ShellViewController)
+        let navigation = shell.phone
+        try await wait { (navigation.topViewController as? CloudWelcomeViewController)?.deferredCode != nil }
+        let welcome = try XCTUnwrap(navigation.topViewController as? CloudWelcomeViewController)
+        XCTAssertFalse(welcome.bypassedByLink)
+        await welcome.signIn(with: .github) { throw OAuthError.cancelled }
+        XCTAssertTrue(navigation.topViewController === welcome)
+        XCTAssertTrue(context.account.accounts.isEmpty)
+        XCTAssertNil(CloudScreens.account)
+        await welcome.signIn(with: .google) { CloudAccount.preview(token: "fixture", http: network) }
+        try await wait { navigation.topViewController is AgentPairingViewController && navigation.transitionCoordinator == nil }
+        XCTAssertTrue(navigation.viewControllers.first is StartViewController)
+        XCTAssertNil(welcome.deferredCode)
+        XCTAssertTrue(context.account.accounts.isEmpty)
+        XCTAssertTrue(network.asked("GET /v1/servers").isEmpty)
+    }
+
+    func testRequiredWarmCLILinkStillAsksBeforeCreatingAnAccount() async throws {
+        let network = EveryNetwork()
+        let context = everything(network)
+        context.welcomeVariant = .authRequired
+        CloudScreens.account = nil
+        let window = UIWindow(windowScene: try await hostedActiveScene())
+        self.window = window
+        let coordinator = AppCoordinator(window: window, context: context)
+        coordinator.start()
+        let shell = try XCTUnwrap(window.rootViewController as? ShellViewController)
+        let navigation = shell.phone
+        try await wait { navigation.topViewController is CloudWelcomeViewController && navigation.transitionCoordinator == nil }
+        let welcome = try XCTUnwrap(navigation.topViewController as? CloudWelcomeViewController)
+        XCTAssertTrue(coordinator.open(try XCTUnwrap(URL(string: cliCode))))
+        XCTAssertNotNil(welcome.deferredCode)
+        XCTAssertNil(shell.presentedViewController)
+        XCTAssertTrue(network.asked("POST /v1/auth").isEmpty)
+        let email = CloudEmailViewController(context: context, http: network, happyAccount: true)
+        navigation.pushViewController(email, animated: false)
+        let code = CloudEmailCodeViewController(context: context, email: "user@example.com", http: network, sentAt: Date())
+        navigation.pushViewController(code, animated: false)
+        try await wait { code.viewIfLoaded?.window != nil && navigation.transitionCoordinator == nil }
+        XCTAssertTrue(WelcomeEntry.signIn(for: code) === welcome)
+        let session = CloudAccount.preview(token: "fixture", http: network)
+        await CloudScreens.signedIn(session, method: .email, context: context, from: code)
+        try await wait { navigation.topViewController is StartViewController && navigation.transitionCoordinator == nil }
+        let host = try XCTUnwrap(navigation.topViewController as? StartViewController)
+        XCTAssertTrue(CloudScreens.account === session)
+        XCTAssertNil(welcome.deferredCode)
+        try await wait { host.presentedViewController is UIAlertController && host.presentedViewController?.transitionCoordinator == nil }
+        let prompt = try XCTUnwrap(host.presentedViewController as? UIAlertController)
+        XCTAssertEqual(prompt.title, Strings.Modals.authenticateTerminal)
+        XCTAssertEqual(prompt.message, Strings.OnboardingScanSwitch.prompt(.newCLI).message)
+        XCTAssertTrue(network.asked("POST /v1/auth").isEmpty)
+        XCTAssertTrue(context.account.accounts.isEmpty)
+        let cancel = try XCTUnwrap(prompt.actions.first { $0.style == .cancel })
+        typealias Handler = @convention(block) (UIAlertAction) -> Void
+        let handler = try XCTUnwrap(cancel.value(forKey: "handler") as AnyObject?)
+        prompt.dismiss(animated: false) { unsafeBitCast(handler, to: Handler.self)(cancel) }
+        try await wait { host.presentedViewController == nil }
+        XCTAssertTrue(context.account.accounts.isEmpty)
+        XCTAssertTrue(network.asked("GET /v1/servers").isEmpty)
+    }
+
+    func testExternalCodeOverAddKeepsItsHostAndAccount() async throws {
+        let network = EveryNetwork()
+        let context = everything(network)
+        try await context.account.signIn(Credentials(token: "test", secret: Data(repeating: 1, count: 32)))
+        let previous = try XCTUnwrap(context.account.session)
+        let window = UIWindow(windowScene: try await hostedActiveScene())
+        self.window = window
+        let coordinator = AppCoordinator(window: window, context: context)
+        coordinator.start()
+        let shell = try XCTUnwrap(window.rootViewController as? ShellViewController)
+        try await wait { shell.phone.topViewController is LegacyHomeViewController }
+        let home = try XCTUnwrap(shell.phone.topViewController)
+        AccountAdding.connect(context: context, from: home)
+        try await wait { (shell.presentedViewController as? CloudNavigationController)?.isBeingPresented == false }
+        let modal = try XCTUnwrap(shell.presentedViewController as? CloudNavigationController)
+        let connect = try XCTUnwrap(modal.topViewController as? StartViewController)
+        connect.scan.tapped()
+        try await wait { (modal.presentedViewController as? QRScannerViewController)?.isBeingPresented == false }
+        let direct = try directCodes()
+        XCTAssertTrue(coordinator.open(try XCTUnwrap(URL(string: direct.wrapped))))
+        try await wait { modal.topViewController is AgentPairingViewController && modal.transitionCoordinator == nil }
+        XCTAssertTrue(shell.presentedViewController === modal)
+        modal.popViewController(animated: false)
+        XCTAssertTrue(modal.topViewController === connect)
+        connect.navigationItem.leftBarButtonItem?.primaryAction?.performWithSender(nil, target: nil)
+        try await wait { shell.presentedViewController == nil }
+        XCTAssertTrue(shell.phone.topViewController === home)
+        XCTAssertTrue(context.account.session === previous)
+        XCTAssertFalse(context.account.isAddingAccount)
     }
 
     /// The first screen's scanner (Add, with nothing here yet): the
@@ -465,7 +702,7 @@ final class HostedQRScannerTests: XCTestCase {
         let network = EveryNetwork()
         let context = everything(network)
         let local = InstallDesktopViewController(context: context)
-        let cloud = StartViewController(context: context, way: .cloud)
+        let cloud = StartViewController(context: context, role: .setup(.cloud))
         let navigation = UINavigationController(rootViewController: local)
         window = hostedKeyWindow(in: try await hostedActiveScene(), root: navigation)
         let original = OnboardingScan.confirm
@@ -542,14 +779,14 @@ final class HostedQRScannerTests: XCTestCase {
         let sheet = UIViewController()
         navigation.present(sheet, animated: false)
         let host = try XCTUnwrap(navigation.topViewController)
-        var read: QRScannerViewController.Reading??
+        var read: String??
         Task { read = await HappyScan.read(from: host) }
         try await wait { sheet.presentedViewController is QRScannerViewController }
         let scanner = try XCTUnwrap(sheet.presentedViewController as? QRScannerViewController)
         try await wait { !scanner.isBeingPresented }
         deliver([ScannedQR.make(cliCode)], to: scanner)
         try await wait { read != nil }
-        XCTAssertEqual(read, .some(.text(cliCode)))
+        XCTAssertEqual(read, .some(cliCode))
     }
 }
 

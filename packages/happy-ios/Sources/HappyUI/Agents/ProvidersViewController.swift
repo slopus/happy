@@ -38,6 +38,9 @@ final class ProvidersViewController: SettingsPageViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.accessibilityIdentifier = "providers"
+        if navigationItem.rightBarButtonItem == nil {
+            navigationItem.rightBarButtonItem = SettingsLinks.shareItem(.providers, title: title ?? "", session: session, from: self)
+        }
         accessWatch = session.watchAccess { [weak self] in self?.reload() }
         watch = Task { @MainActor [weak self] in
             guard let store = self?.session.store else { return }

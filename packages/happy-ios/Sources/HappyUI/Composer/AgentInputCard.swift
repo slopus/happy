@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import AVFoundation
 import HappyCore
 import HappyIcons
 import HappyLayout
@@ -203,18 +204,25 @@ public struct AgentInputAttachmentPreview: Equatable, Sendable {
     public var fileURL: URL
     public var name: String?
     public var mimeType: String?
+    /// It is a video, whatever `fileURL` is while it is being read.
+    public var isVideo: Bool
+    /// A video's length in seconds when it is known; else its file says.
+    public var duration: TimeInterval?
     /// Still being read: `fileURL` is its thumbnail, under a turning ring.
     public var preparing: Bool
     /// A staged file that is now in the outbox, still shown while uploading.
     public var uploadProgress: Double?
     public var canRemove: Bool
 
-    public init(id: String, fileURL: URL, name: String? = nil, mimeType: String? = nil, preparing: Bool = false,
+    public init(id: String, fileURL: URL, name: String? = nil, mimeType: String? = nil,
+                isVideo: Bool? = nil, duration: TimeInterval? = nil, preparing: Bool = false,
                 uploadProgress: Double? = nil, canRemove: Bool = true) {
         self.id = id
         self.fileURL = fileURL
         self.name = name
         self.mimeType = mimeType
+        self.isVideo = isVideo ?? (mimeType?.hasPrefix("video/") == true)
+        self.duration = duration
         self.preparing = preparing
         self.uploadProgress = uploadProgress
         self.canRemove = canRemove
@@ -284,7 +292,7 @@ public struct AgentInputCardConfiguration: Equatable, Sendable {
     /// the compact card a row in the options menu. The delegate hears
     /// `agentInputCardDidToggleRow`; its owner sets `compact`.
     public var offersRowToggle: Bool
-    /// The smiley at the text's end, which opens the emoji and stickers
+    /// The smiley in the row before send, which opens the emoji and stickers
     /// panel; the delegate hears `agentInputCardDidPressEmoji`. Not on the
     /// flat panel.
     public var showsEmoji: Bool
@@ -476,7 +484,7 @@ public final class AgentInputCardView: UIView {
     private let expandButton = ComposerLineIconButton(.expand, size: AgentInputCardLayout.Metrics.expandIconSize)
     private let attachmentStrip = AttachmentStripView()
     private let addButton = ComposerIconButton(icon: .ionicons("add"), size: MobileComposerMetrics.mobile.addIconSize)
-    private let emojiButton = ComposerIconButton(icon: .ionicons("happy-outline"), size: AgentInputCardLayout.Metrics.emojiIconSize)
+    private let emojiButton = ComposerEmojiButton()
     /// The "+", for what it opens to sit over (the iPad's attachment card).
     var addControl: UIView { addButton }
     /// The round send button, for an owner that names it (the "+" menu's caption).
@@ -706,7 +714,6 @@ public final class AgentInputCardView: UIView {
         actionsGroup.addSubview(addButton)
 
         emojiButton.accessibilityIdentifier = "composer-emoji"
-        emojiButton.tint = Palette.textSecondary
         emojiButton.addAction(UIAction { [weak self] _ in
             guard let self else { return }
             delegate?.agentInputCardDidPressEmoji(self)
@@ -1708,7 +1715,7 @@ public final class AgentInputCardView: UIView {
         // The glyph turns blue while pictures are attached.
         addButton.tint = config.attachments.isEmpty ? Palette.text : Palette.radioActive
         attachmentStrip.attachments = config.attachments
-        emojiButton.icon = .ionicons(config.emojiPanelUp ? "keypad-outline" : "happy-outline")
+        emojiButton.showsKeyboard = config.emojiPanelUp
         emojiButton.accessibilityLabel = config.emojiPanelUp ? Strings.Stickers.keyboard : Strings.Stickers.open
 
         for chip in [permissionChip, modelChip, effortChip] {
@@ -2056,6 +2063,47 @@ final class ComposerLineIconButton: ComposerPressableButton {
     override func layoutSubviews() {
         super.layoutSubviews()
         iconView.frame = CGRect(x: (bounds.width - size) / 2, y: (bounds.height - size) / 2, width: size, height: size)
+    }
+}
+
+/// The smiley, and the keyboard it brings back while the panel is up, one
+/// fading into the other where it stands.
+final class ComposerEmojiButton: ComposerPressableButton {
+    private let smiley = IconView(.ionicons("happy-outline"), size: AgentInputCardLayout.Metrics.emojiIconSize, tint: Palette.textSecondary)
+    private let keyboard = LineIconView(.keyboard, tint: Palette.textSecondary)
+
+    var showsKeyboard = false {
+        didSet {
+            guard showsKeyboard != oldValue else { return }
+            let show = { [self] in
+                smiley.alpha = showsKeyboard ? 0 : 1
+                keyboard.alpha = showsKeyboard ? 1 : 0
+            }
+            guard window != nil else { return show() }
+            UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseInOut], animations: show)
+        }
+    }
+
+    init() {
+        super.init(frame: .zero)
+        keyboard.alpha = 0
+        addSubview(smiley)
+        addSubview(keyboard)
+        accessibilityTraits = .button
+        isAccessibilityElement = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        layer.cornerRadius = bounds.height / 2
+        smiley.frame = bounds
+        let size = AgentInputCardLayout.Metrics.emojiIconSize
+        keyboard.frame = CGRect(x: (bounds.width - size) / 2, y: (bounds.height - size) / 2, width: size, height: size)
     }
 }
 
@@ -2649,17 +2697,24 @@ final class AttachmentStripView: UIScrollView {
 }
 
 /// One thumbnail: the picture (cover, radius 8) in a 1pt divider ring,
-/// and an 18pt remove button.
+/// and an 18pt remove button. A video's is its first frame, with what says
+/// so and its length in the corner.
 final class AttachmentThumbnailView: UIView {
     var attachment: AgentInputAttachmentPreview {
         didSet {
             guard attachment != oldValue else { return }
             if attachment.fileURL != oldValue.fileURL { load() }
+            applyVideo()
             applyPreparing()
         }
     }
     var onRemove: ((String) -> Void)?
     private let imageView = UIImageView()
+    /// A video's badge, and the length its file gave.
+    private(set) var videoBadge: AttachmentVideoBadgeView?
+    private var measured: TimeInterval?
+    /// The picture as it is drawn, for tests.
+    var shownImage: UIImage? { imageView.image }
     /// Telegram's ring, turning while the picture is still being read.
     private var progress: MediaRingView?
     /// The ring is a view of its own under the remove button: a layer's
@@ -2690,7 +2745,25 @@ final class AttachmentThumbnailView: UIView {
             self.applyColors()
         }
         load()
+        applyVideo()
         applyPreparing()
+    }
+
+    /// The badge, with the length once it is known.
+    private func applyVideo() {
+        guard attachment.isVideo else {
+            videoBadge?.removeFromSuperview()
+            videoBadge = nil
+            return
+        }
+        let badge = videoBadge ?? AttachmentVideoBadgeView()
+        if videoBadge == nil {
+            videoBadge = badge
+            insertSubview(badge, belowSubview: ring)
+        }
+        badge.length = (attachment.duration ?? measured).map { LibraryPickerLayout.duration(seconds: $0) }
+        accessibilityLabel = badge.length.map { Strings.Library.video($0, index: nil) } ?? attachment.name
+        setNeedsLayout()
     }
 
     private func applyPreparing() {
@@ -2726,16 +2799,32 @@ final class AttachmentThumbnailView: UIView {
     }
 
     private func load() {
-        if let mime = attachment.mimeType, !mime.hasPrefix("image/") {
-            imageView.image = UIImage.icon(.ionicons(mime.hasPrefix("video/") ? "videocam" : "document-outline"), size: AgentInputCardLayout.Metrics.attachmentSize)
-            imageView.contentMode = .scaleAspectFit
-            imageView.tintColor = UIColor(Palette.textSecondary)
-            imageView.alpha = 1
-            accessibilityLabel = attachment.name
-            return
-        }
         let url = attachment.fileURL
         let side = AgentInputCardLayout.Metrics.attachmentSize * max(1, traitCollection.displayScale)
+        if let mime = attachment.mimeType, !mime.hasPrefix("image/") {
+            let video = mime.hasPrefix("video/")
+            // Read from the library, a video keeps the thumbnail it came
+            // with until its own frame is drawn, and if it can't be.
+            if imageView.image == nil {
+                imageView.image = UIImage.icon(.ionicons(video ? "videocam" : "document-outline"), size: AgentInputCardLayout.Metrics.attachmentSize)
+                imageView.contentMode = .scaleAspectFit
+                imageView.tintColor = UIColor(Palette.textSecondary)
+                imageView.alpha = 1
+            }
+            if !video { accessibilityLabel = attachment.name }
+            guard video else { return }
+            Task { [weak self] in
+                let (image, length) = await Self.poster(url, side: side)
+                guard let self, attachment.fileURL == url else { return }
+                measured = length
+                applyVideo()
+                guard let image else { return }
+                imageView.image = image
+                imageView.contentMode = .scaleAspectFill
+                imageView.alpha = 1
+            }
+            return
+        }
         Task { [weak self] in
             let image = await Task.detached(priority: .userInitiated) { () -> UIImage? in
                 guard let image = UIImage(contentsOfFile: url.path) else { return nil }
@@ -2743,18 +2832,32 @@ final class AttachmentThumbnailView: UIView {
                 let size = CGSize(width: image.size.width * min(1, scale), height: image.size.height * min(1, scale))
                 return image.preparingThumbnail(of: size) ?? image
             }.value
-            guard let self, let image else { return }
+            guard let self, let image, attachment.fileURL == url else { return }
             self.imageView.image = image
             // expo-image's `transition={150}`.
             UIView.animate(withDuration: 0.15) { self.imageView.alpha = 1 }
         }
     }
 
+    /// A video's first frame, upright and about as large as a tile
+    /// `side` pixels wide fills with it, and its length: either nil when
+    /// the file doesn't give it. Off the main thread.
+    private nonisolated static func poster(_ url: URL, side: CGFloat) async -> (UIImage?, TimeInterval?) {
+        let asset = AVURLAsset(url: url)
+        let seconds = (try? await asset.load(.duration)).map(CMTimeGetSeconds).flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: side * 2, height: side * 2)
+        let frame = try? await generator.image(at: .zero)
+        return (frame.map { UIImage(cgImage: $0.image) }, seconds)
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         imageView.frame = bounds
         ring.frame = bounds
-        progress?.frame = AgentInputCardLayout.attachmentProgress
+        progress?.frame = attachment.isVideo ? AgentInputCardLayout.attachmentVideoProgress : AgentInputCardLayout.attachmentProgress
+        videoBadge?.place()
         removeButton.frame = AgentInputCardLayout.attachmentRemoveButton
     }
 
@@ -2764,6 +2867,45 @@ final class AttachmentThumbnailView: UIView {
 
     @objc private func removeTapped() {
         onRemove?(attachment.id)
+    }
+}
+
+/// What says a thumbnail is a video (`AttachmentVideoBadge`): a camera
+/// glyph and the length on a dark capsule.
+final class AttachmentVideoBadgeView: UIView {
+    var length: String? {
+        didSet {
+            guard length != oldValue else { return }
+            label.text = length
+            place()
+        }
+    }
+    private let icon = UIImageView(image: UIImage.icon(.ionicons("videocam"), size: 12))
+    private let label = UILabel()
+
+    init() {
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        backgroundColor = UIColor(Palette.mediaBadge)
+        icon.tintColor = UIColor(Palette.mediaBadgeText)
+        icon.contentMode = .scaleAspectFit
+        label.font = .monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+        label.textColor = UIColor(Palette.mediaBadgeText)
+        addSubview(icon)
+        addSubview(label)
+        accessibilityIdentifier = "composer-attachment-video"
+        place()
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    func place() {
+        let layout = AgentInputCardLayout.AttachmentVideoBadge(length: length == nil ? nil : label.intrinsicContentSize)
+        frame = layout.frame
+        layer.cornerRadius = layout.frame.height / 2
+        icon.frame = layout.icon
+        label.isHidden = layout.length == nil
+        label.frame = layout.length ?? .zero
     }
 }
 #endif

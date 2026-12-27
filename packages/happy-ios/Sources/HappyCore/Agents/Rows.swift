@@ -91,6 +91,15 @@ public struct Row: Equatable, Sendable, Identifiable {
         case clay(String)
         /// A picture read from the daemon, drawn as a rounded square.
         case image(path: String, thumbhash: String?)
+        /// An icon (`capabilities.entityIcons`), a catalog one or a custom
+        /// one, read from `path` as the server renders it (its margin baked
+        /// in), drawn over the whole of a tile tinted with its own colour
+        /// (`face`), as a glyph's tile is; art and an emoji the same, on a
+        /// neutral tile. The tile is its placeholder; it has no thumbhash.
+        case icon(path: String, face: EntityFace)
+
+        /// A built-in icon, drawn inset on its tinted tile.
+        public var isIcon: Bool { if case .icon = self { true } else { false } }
         /// A bot, task or agent with no picture or icon of its own: the
         /// placeholder its ID picks (`AvatarPlaceholder`), drawn as a
         /// picture is.
@@ -124,12 +133,17 @@ public struct Row: Equatable, Sendable, Identifiable {
     public var collapsed: Bool?
     /// Happy's own row, which never goes under another.
     public var isHappy: Bool
+    /// Whom an agent writes for, including in a shared task.
+    public var forwardOwnerUserId: String?
     /// Where the row opens: its conversation and the workspace it runs in.
     public var agentId: String?
     public var workspaceId: String?
     public var spaceId: String?
-    /// `task`, `bot`, `surface` or `agent` for a space's row.
+    /// `task`, `bot`, `vault`, `surface` or `agent` for a space's row.
     public var targetKind: String?
+    /// A Happy Agent's Surface or a cluster's vault: a row with a screen of
+    /// its own (`surfaceType`), not a conversation.
+    public var isSurface: Bool { targetKind == "surface" || targetKind == "vault" }
     /// New work nobody named yet, which "Close new work" may close.
     public var isUntouchedSeedling: Bool
     /// The task or bot the row stands for, and whether the person may archive
@@ -162,12 +176,26 @@ public struct Row: Equatable, Sendable, Identifiable {
     /// A bot the person may rename and whose picture they may change or
     /// remove (its `canRename`), even where its instructions are not theirs.
     public var canRename = false
+    /// The server's word on whether the person may change it
+    /// (`capabilities.entityCanEdit`): a task's or channel's name and
+    /// avatar, a bot's or automaton's picture; nil from an older server.
+    public var canEdit: Bool?
     /// A task's or channel's mark is an icon of its own
     /// (`capabilities.entityAvatars`), which Remove Icon takes away.
     public var ownIcon = false
+    /// The server's built-in icon it wears, if it does
+    /// (`capabilities.entityIcons`): the picker starts from it.
+    public var builtInIcon: EntityIcon?
+    /// The colour of the custom icon it wears, if it does: the picker
+    /// re-tints it.
+    public var customIconColor: String?
+    /// What the picker starts from: the catalog icon, art or emoji it wears.
+    public var avatarPick: EntityPick?
     /// A channel's row, not a DM's, whether it wears the hash, the lock or
     /// an icon of its own.
     public var isChannel = false
+    /// A channel's members, as the server counted them; nil where it didn't.
+    public var memberCount: Int?
     /// A channel the person is an admin of, who may change its icon.
     public var channelAdmin = false
     /// A count at the row's end, as iOS's lists show one (the Feed's unread
@@ -190,6 +218,10 @@ public struct Row: Equatable, Sendable, Identifiable {
     /// The label is a placeholder, not a name: a draft task with none yet
     /// says "New Tab", in italic and muted, until it has one.
     public var isPlaceholder = false
+    /// The document or todo list the task is (`ServerDocument`): it opens
+    /// that, with its conversation beside it. Nil for a plain task, one of a
+    /// kind this app doesn't know among them.
+    public var about: ServerDocument.Ref?
     /// A private task, its owner's alone for good (`private`).
     public var isPrivate = false
     /// A private task's self-destruct time (ms); nil for no timer.
@@ -228,18 +260,25 @@ public struct Row: Equatable, Sendable, Identifiable {
     public var arranged: Arranged?
     public struct Arranged: Equatable, Sendable {
         /// The item it stands for (`bot:<id>` …); nil for a widget's own
-        /// row: its tiles, or its empty place.
+        /// row: its tiles, or its empty place (a folder's too).
         public var item: String?
-        /// The widget it is pinned in; nil in the recents.
+        /// The widget it is pinned in; nil in the recents or a folder.
         public var widgetId: String?
         /// The server placed it there; false for one drawn on top of the
         /// recents until the server does.
         public var placed: Bool
-        public init(item: String?, widgetId: String?, placed: Bool) {
+        /// The folder it stands in, under the folder's row; nil elsewhere.
+        public var folderId: String?
+        public init(item: String?, widgetId: String?, placed: Bool, folderId: String? = nil) {
             self.item = item
             self.widgetId = widgetId
             self.placed = placed
+            self.folderId = folderId
         }
+
+        /// Where it stands, as a carry names it: its folder's item, its
+        /// widget, or nil for the recents.
+        public var place: String? { folderId.map { "folder:\($0)" } ?? widgetId }
     }
     /// An icons widget's items, as the tiles of its one row (`Kind.tiles`);
     /// a split's two halves (`Kind.split`).
@@ -458,6 +497,9 @@ public enum Rows {
     /// its glyph.
     static func mark(_ space: AgentWire.Space, places: Places) -> Row.Mark {
         if places.isHappy(space), places.bot(space.target.id)?.avatar == nil { return .happy }
+        // A bot in an icon of its own: its tinted tile, wherever it is drawn.
+        if space.target.kind == "bot", let bot = places.bot(space.target.id), bot.avatar?.face != nil,
+           let icon = AgentWire.Avatar.icon(bot.avatar, path: EntityIconTarget.bot(bot.id).path) { return icon }
         switch space.icon {
         case .seedling?: return .seedling(seed: space.id)
         case .library(let slug)? where ClayIcons.contains(slug): return .clay(slug)
@@ -473,17 +515,16 @@ public enum Rows {
         switch space.target.kind {
         case "surface":
             let surface = places.surface(space.target.id)
-            return .glyph(surfaceGlyph(surface?.type, access: surface?.access, policyVault: surface?.policyVault))
+            return .glyph(surfaceGlyph(surface?.type, access: surface?.access))
         case "task", "bot", "agent": return .placeholder(seed: space.target.id)
         default: return .glyph("agents")
         }
     }
 
     /// The glyph desktop's Create menu gives each kind of Surface; a vault
-    /// the person's role may not open, or the server's Policy vault, wears
-    /// a lock. The mark says nothing about whether its documents can be edited.
-    public static func surfaceGlyph(_ type: String?, access: String? = nil, policyVault: Bool? = nil) -> String {
-        if type == "vault", access == VaultAccess.Level.none.rawValue || policyVault == true { return lockGlyph }
+    /// the person's role may not open wears a lock.
+    public static func surfaceGlyph(_ type: String?, access: String? = nil) -> String {
+        if type == "vault", access == VaultAccess.Level.none.rawValue { return lockGlyph }
         return switch type {
         case "todo": "tasks"
         case "calendar": "calendar"

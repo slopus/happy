@@ -83,14 +83,14 @@ final class MentionsTests: XCTestCase {
     func testASavedDraftShowsItsPeopleAsTheirNames() {
         let saved = "ask [Steve](happy://users/u-steve) and [@Ada](happy://users/u-ada) about [the plan](happy://artifacts/a1), `[Bo](happy://users/u-bo)`"
         let shown = Mentions.shown(saved)
-        XCTAssertEqual(shown.text, "ask @Steve and @Ada about [the plan](happy://artifacts/a1), `[Bo](happy://users/u-bo)`")
-        XCTAssertEqual(shown.links, ["@Steve": "[Steve](happy://users/u-steve)", "@Ada": "[@Ada](happy://users/u-ada)"])
+        XCTAssertEqual(shown.text, "ask @Steve and @Ada about @the plan, `[Bo](happy://users/u-bo)`")
+        XCTAssertEqual(shown.links, ["@Steve": "[Steve](happy://users/u-steve)", "@Ada": "[@Ada](happy://users/u-ada)", "@the plan": "[the plan](happy://artifacts/a1)"])
         // And back, exactly as saved.
         XCTAssertEqual(Mentions.markdown(shown.text, links: shown.links), saved)
     }
 
     func testABotsAskShowsTheBotAsItsName() {
-        let ask = ChatPrefill.botRename(agentId: "a1", name: "Scout").prefix
+        let ask = "Rename the bot [Scout](happy://agents/a1) to "
         let shown = Mentions.shown(ask)
         XCTAssertEqual(shown.text, "Rename the bot @Scout to ")
         XCTAssertEqual(Mentions.markdown(shown.text, links: shown.links), ask)

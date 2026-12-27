@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -36,6 +37,20 @@ data class MessagingList(
     val loaded: Boolean = false,
 ) {
     operator fun get(channelId: String): JoinedChannel? = channels.firstOrNull { it.id == channelId }
+
+    /**
+     * The channels a `#` names, joined or not: the reader's own channels (never
+     * a DM or an archived one) in [named]'s order, then [browsed]'s public ones
+     * they aren't in, by name. Each with whether the reader is in it.
+     */
+    fun linkable(browsed: List<Channel>): List<Pair<Channel, Boolean>> {
+        val joined = named.filter { it.channel.archivedAt == null && !it.channel.name.isNullOrBlank() }.map { it.channel to true }
+        val ids = joined.mapTo(HashSet()) { it.first.id }
+        val others = browsed.filter { it.id !in ids && !it.isDm && !it.isPrivate && it.archivedAt == null && !it.name.isNullOrBlank() }
+            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name.orEmpty() })
+            .map { it to false }
+        return joined + others
+    }
 
     /** Default channel first, then channels by name. */
     val named: List<JoinedChannel> get() = channels.filter { !it.channel.isDm }.sortedWith(
@@ -112,6 +127,14 @@ class MessagingSource(
     }
     private val state = MutableStateFlow(MessagingList())
     val list: StateFlow<MessagingList> = state.asStateFlow()
+
+    private val browsedState = MutableStateFlow<List<Channel>>(emptyList())
+    /**
+     * Every public channel on the server, joined or not, as the last [browse]
+     * or [readPublic] found them: a `#` offers them, and a link to one reads
+     * as a chip that opens it. Kept while the app runs, not across launches.
+     */
+    val browsed: StateFlow<List<Channel>> = browsedState.asStateFlow()
 
     private val workingState = MutableStateFlow<Map<String, List<AgentWorking>>>(emptyMap())
     /** Each channel's @happy agents at work now: every snapshot's `agentsWorking`, and `messaging.agent_working` between. */
@@ -344,7 +367,7 @@ class MessagingSource(
         if (message.seq <= joined.read.lastSeq) {
             // A send echo can arrive after another person's message. Only the server
             // knows how much of the unread count lies after the send.
-            if (message.writtenBy(me()) && message.seq > joined.read.readSeq) refresh()
+            if (message.writtenBy(me()) && message.viaAgent == null && message.seq > joined.read.readSeq) refresh()
             return
         }
         if (message.seq > joined.channel.lastSeq) hear(message)
@@ -353,6 +376,8 @@ class MessagingSource(
         val advanced = joined.read.copy(lastSeq = message.seq)
         val read = when {
             message.isService || message.deleted || message.seq <= advanced.readSeq -> advanced
+            // What an agent sent as the reader is theirs, so never unread, but they read nothing by it.
+            message.writtenBy(me()) && message.viaAgent != null -> advanced
             message.writtenBy(me()) -> advanced.copy(readSeq = message.seq, unread = 0, mentions = 0, markedUnread = false)
             else -> advanced.copy(
                 unread = (advanced.unread + 1).coerceAtMost(ReadState.CAP),
@@ -429,7 +454,38 @@ class MessagingSource(
 
     suspend fun openDm(userIds: List<String>): JoinedChannel = backend.openDm(userIds).also(::put)
 
-    suspend fun browse(): List<Channel> = backend.browse().filter { state.value[it.id] == null && it.archivedAt == null }
+    suspend fun browse(): List<Channel> = backend.browse()
+        .also { found -> browsedState.value = found.filter { !it.isDm && !it.isPrivate && it.archivedAt == null } }
+        .filter { state.value[it.id] == null && it.archivedAt == null }
+
+    private val publicRead = kotlinx.coroutines.sync.Mutex()
+    @Volatile private var publicLoaded = false
+
+    /**
+     * Reads the server's public channels into [browsed] once while the app
+     * runs (`GET /v0/messaging/channels/browse`), for a `#` and its chips;
+     * one read at a time, and a failed one is tried again the next time
+     * it is asked for. Never throws.
+     */
+    suspend fun readPublic() {
+        if (publicLoaded) return
+        publicRead.withLock {
+            if (publicLoaded) return
+            try {
+                browse()
+                publicLoaded = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Offline or refused: the joined channels still offer, and the next `#` asks again.
+            }
+        }
+    }
+
+    /** [readPublic] in the source's own scope, for a reader that can't wait. */
+    fun askPublic() {
+        if (!publicLoaded) scope.launch { readPublic() }
+    }
 
     /** [change] to [channel] against the version shown; a stale one is read again and tried once more. */
     suspend fun update(channel: Channel, change: ChannelChange, mutationId: String = AgentClient.newId()): Channel {
@@ -444,8 +500,8 @@ class MessagingSource(
         return updated
     }
 
-    /** Puts [jpeg] on a channel as its own icon, or takes its icon away with null; the answer stands here at once. */
-    suspend fun setIcon(channelId: String, jpeg: ByteArray?): Channel = backend.setAvatar(channelId, jpeg).also(::putChannel)
+    /** Puts [change] on a channel as its own icon, or takes its icon away with null; the answer stands here at once. */
+    suspend fun setIcon(channelId: String, change: com.slopus.happy.agent.EntityAvatarChange?): Channel = backend.setAvatar(channelId, change).also(::putChannel)
 
     suspend fun addMembers(channelId: String, userIds: List<String>, mutationId: String = AgentClient.newId()): List<ChannelMember> =
         backend.addMembers(channelId, userIds, mutationId)
@@ -458,23 +514,6 @@ class MessagingSource(
     /** The open channel's own feed, for as long as its [scope] lives. */
     fun feed(channelId: String, scope: CoroutineScope): ChannelFeed = ChannelFeed(this, channelId, scope)
 
-    /** The message a forward picker is up for, as the page it was picked on held it. */
-    @Volatile private var forwarding: PendingForward? = null
-
-    /** Forward was chosen on [message], of a channel that is [public] or not. */
-    fun pickForward(message: ChannelMessage, public: Boolean) {
-        forwarding = PendingForward.of(message, public)
-    }
-
-    /** What was picked to forward: held since [pickForward], else (the process was gone meanwhile) read again. */
-    suspend fun pickedForward(channelId: String, messageId: String): PendingForward {
-        forwarding?.takeIf { it.message.id == messageId && it.message.channelId == channelId }?.let { return it }
-        val message = backend.messagesAround(channelId, messageId, limit = 1).messages.firstOrNull { it.id == messageId } ?: throw MessagingException(MessagingRefusal.NotFound)
-        if (!message.isQuotable) throw MessagingException(MessagingRefusal.Conflict(ClusterMessaging.DELETED, null))
-        val channel = state.value[channelId]?.channel ?: backend.preview(channelId)
-        return PendingForward.of(message, channel?.isPrivate == false).also { forwarding = it }
-    }
-
     /** The channel whose composer is to take the focus as its page shows: something was just put over it from elsewhere. */
     internal val composing = MutableStateFlow<String?>(null)
 
@@ -484,9 +523,18 @@ class MessagingSource(
         composing.value = channelId
     }
 
+    /** The next message to [agentId] answers [message], over its composer. */
+    fun attachReply(agentId: String, message: com.slopus.happy.conversation.RepliedMessage) {
+        drafts.answer(agentDraft(agentId), message)
+        composing.value = agentDraft(agentId)
+    }
+
     companion object {
-        /** The key an agent conversation's forward waits under in [drafts], beside the channels' own IDs. */
+        /** The key an agent conversation's reply or forward waits under in [drafts], beside the channels' own IDs. */
         fun agentDraft(agentId: String) = "agent:$agentId"
+
+        /** The key the message the share sheet is up to forward waits under in [drafts], so the sheet comes back with it when the process is gone meanwhile. */
+        const val PICKING = "picking"
 
         const val RESOURCE = "messaging"
         const val CHANNEL_UPDATED = "messaging.channel.updated"
@@ -525,7 +573,8 @@ class MessagingSource(
                 put("isDefault", c.isDefault)
                 c.defaultNotify?.let { put("defaultNotify", it.wire) }
                 c.version?.let { put("version", it) }
-                c.icon?.let { icon -> put("avatar", buildJsonObject { put("kind", "image"); icon.thumbhash?.let { put("thumbhash", it) } }) }
+                c.icon?.let { put("avatar", it.toJson()) }
+                c.canEdit?.let { put("canEdit", it) }
             })
             put("membership", buildJsonObject {
                 put("role", joined.membership.role.wire)

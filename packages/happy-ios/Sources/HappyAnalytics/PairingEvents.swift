@@ -73,7 +73,7 @@ extension Analytics {
         case .invalidServer: .signInFailed(method: .teamServer, errorCode: .invalidAddress)
         case .invalidPhonePairing, .invalidSignInRequest: .signInFailed(method: .happyCloud, errorCode: .invalidToken)
         case .retiredDesktopSignIn: .signInFailed(method: .happyCloud, errorCode: .expired)
-        case .notHappy, .invalidTerminal, .invalidAccount: .mobilePairingFailed(method: .relay, start: start, errorCode: .invalidCode)
+        case .notHappy, .downloadCode, .invalidTerminal, .invalidAccount: .mobilePairingFailed(method: .relay, start: start, errorCode: .invalidCode)
         case .deviceNeedsAccount: .mobilePairingFailed(method: .relay, start: start, errorCode: .signInRequired)
         case .accountNotShareable: .mobilePairingFailed(method: .relay, start: start, errorCode: .rejected)
         }

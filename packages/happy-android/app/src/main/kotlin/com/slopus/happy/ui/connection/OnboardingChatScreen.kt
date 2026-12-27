@@ -188,6 +188,8 @@ internal fun OnboardingChatPage(
     onCompleted: (CloudServer) -> Unit,
     onBack: () -> Unit,
     canGoBack: Boolean,
+    /** Leaves the page with the account still signed in and the chat as it is: Back once Complete failed, where [canGoBack] has no servers to go to. */
+    onLeave: () -> Unit = {},
     /** The setup steps' and the theme input's doing ([SetupStepHost]); null, the cards show with nothing to do them. */
     steps: SetupStepHost? = null,
     /** The chat's first read is on screen, with whose face it has: the page's arrival, told once. */
@@ -218,6 +220,8 @@ internal fun OnboardingChatPage(
     // Another device may finish from any turn, including while Complete is on screen.
     state.completedServer?.let { named -> LaunchedEffect(model, named) { onCompleted(named) } }
     if (state.items.isNotEmpty()) onRead(state.avatar)
+    // Complete failed: never a page with no way out.
+    val stopped = state.status == ChatStatus.Completable && state.problem != null
     // The chat's own media is read as the chat is, at its own route.
     val media = remember(api, server.id) { ChatMedia(load = { image -> image.media?.let { api.media(server.id, it) } }) }
     OnboardingChatScreen(
@@ -235,10 +239,10 @@ internal fun OnboardingChatPage(
             model.retry(onCompleted)
         },
         onBack = {
-            if (canGoBack && state.items.isNotEmpty()) Analytics.control(Control.Back)
-            onBack()
+            if ((canGoBack || stopped) && state.items.isNotEmpty()) Analytics.control(Control.Back)
+            if (canGoBack) onBack() else onLeave()
         },
-        canGoBack = canGoBack,
+        canGoBack = canGoBack || stopped,
         steps = steps,
         metrics = model.metrics,
     )
@@ -251,8 +255,8 @@ internal fun OnboardingChatPage(
  * iOS's is ([SteadyChatPage]): its first row, the agent's dots before the
  * first read included, reads from 30% down, and every batch after it does too.
  * No title and no ⋮ (Steve); back, the Cloud steps' round glass control,
- * only where the account has other servers ([canGoBack]), and otherwise
- * system back stays on the chat.
+ * only where the account has other servers or Complete failed ([canGoBack]),
+ * and otherwise system back stays on the chat.
  *
  * Spec: the agent's messages are bubbles at the start, the surface at 96%
  * with a soft shadow and a light hairline ([agentBubble]), its Markdown (paragraphs, bold,
@@ -312,7 +316,7 @@ internal fun OnboardingChatScreen(
     onComplete: () -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
-    /** The account has other servers to go back to: a round glass back at the top. Without, there is no way back (Steve). */
+    /** The account has other servers to go back to, or Complete failed: a round glass back at the top. Without, there is no way back (Steve). */
     canGoBack: Boolean = false,
     steps: SetupStepHost? = null,
     /** Several options ticked together, by id in the options' order: a `multiple` input's Continue. */
@@ -325,7 +329,7 @@ internal fun OnboardingChatScreen(
 ) {
     // Every Happy Cloud step holds a phone upright.
     PortraitOnPhone()
-    // Steve, 2026-12-17: back only where other servers exist; otherwise system back stays on the chat.
+    // Steve, 2026-12-17: back only where other servers exist (or Complete failed); otherwise system back stays on the chat.
     BackHandler { if (canGoBack) onBack() }
     val draft = rememberSaveable { mutableStateOf("") }
     // Rows there when the transcript first had any don't enter: only what comes while it is watched does.
