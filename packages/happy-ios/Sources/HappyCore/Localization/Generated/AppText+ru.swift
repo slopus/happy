@@ -507,6 +507,7 @@ extension RussianText {
         "Не удалось запустить задачу. \(reason) Ваш текст и вложения на месте."
     }
     public var newWork_taskNote: String { "Задача — это одна работа, большая или маленькая. Она может охватывать несколько проектов и передавать части подзадачам." }
+    public var onboarding_continueWithoutAccount: String { "Продолжить без аккаунта" }
     public var onboarding_createAccount: String { "Создать аккаунт" }
     public var onboarding_drawerEmpty: String { "Пока здесь ничего нет. Ваша активность, плагины и многое другое появятся здесь, когда вы завершите настройку." }
     public var onboarding_getHelp: String { "Помощь" }
