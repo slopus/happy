@@ -15,7 +15,9 @@ import UIKit
 /// the header going up out of its way (`HomeSearchHeader`); what it finds
 /// shows over home. Compose and the microphone are in UIKit's bottom
 /// toolbar, or compose alone at the foot of the vertical bar where there is
-/// one (an iPhone Duo).
+/// one (an iPhone Duo). Folded, a Duo has no title and no field in the list
+/// either (`HomeRail.isCompact`): the account's picture, under the clock,
+/// and search are buttons up that bar.
 ///
 /// On an iPhone the face is the bar's title, centred, ☰ is at the left and
 /// opens the drawer (`PhoneDrawer`), as a swipe in from the edge does; the drawer holds the
@@ -440,16 +442,18 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
             navigationItem.titleView = nil
             return
         }
-        navigationItem.leftBarButtonItems = usesDrawer ? [menuItem] : [switcher.barItem]
         let upTheSide = hasVerticalBar && !sidebar && !showsSignedOut
+        let compact = isCompactRail
+        shownCompactRail = compact
+        navigationItem.leftBarButtonItems = compact ? [switcher.iconItem, menuItem] : usesDrawer ? [menuItem] : [switcher.barItem]
         switcher.buttonsAside = upTheSide
         shownSpaces = Self.spacesShown && v2.arrangement != nil && !showsSignedOut
         let spaces = shownSpaces ? spacesItem : nil
         railCompose.isHidden = !(upTheSide && mayWrite)
         if upTheSide {
-            // Down the vertical bar under ☰: the call, spaces.
+            // Down the vertical bar under ☰: the call, search when folded, spaces.
             // Compose is home's own, at the bar's foot (`railCompose`).
-            navigationItem.rightBarButtonItems = [spaces].compactMap { $0 } + (mayWrite ? [callItem] : [])
+            navigationItem.rightBarButtonItems = [spaces, compact ? searchItem : nil].compactMap { $0 } + (mayWrite ? [callItem] : [])
         } else {
             navigationItem.rightBarButtonItems = HeaderBar.trailing([
                 .spaces: spaces,
@@ -458,8 +462,17 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
             ].compactMapValues { $0 })
         }
         switcher.isTitle = usesDrawer
-        navigationItem.titleView = usesDrawer ? switcher.view : nil
+        navigationItem.titleView = usesDrawer && !compact ? switcher.view : nil
     }
+
+    /// Beside a vertical bar with no room for a header (a folded iPhone
+    /// Duo): the switcher and search are the bar's buttons.
+    private var isCompactRail: Bool {
+        usesDrawer && hasVerticalBar && !traitCollection.isSidebarColumn && !showsSignedOut && HomeRail.isCompact(size: view.bounds.size)
+    }
+    /// As the bar last had it: folding and opening change it.
+    private var shownCompactRail = false
+    private lazy var searchItem = HeaderBar.searchItem { [weak self] in self?.search.begin() }
 
     /// An iPhone's: the iPad keeps its sidebar, and Settings in the bar
     /// where it shows none.
@@ -657,6 +670,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        if isCompactRail != shownCompactRail { updateBar() }
         switcher?.layout()
         let safeArea = LayoutInsets(view.safeAreaInsets)
         let control: CGRect?
@@ -695,10 +709,12 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     }
 
     private func searchLayout(chromeTop: CGFloat, scrolled: CGFloat) -> HomeSearchLayout {
-        let sides = HomeLayout(size: view.bounds.size, contentTop: 0, chromeTop: 0, listBottom: 0, maxWidth: ContentWidth.maxWidth, sides: LayoutInsets(view.safeAreaInsets))
+        // The sides the list's cards keep (`SidebarList`), even on an open Duo.
+        let sides = ChatScreenLayout.sides(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets))
+        let home = HomeLayout(size: view.bounds.size, contentTop: 0, chromeTop: 0, listBottom: 0, maxWidth: ContentWidth.maxWidth, sides: sides)
         return HomeSearchLayout(
-            column: sides.column, headerTop: searchHeader.top(in: view) ?? chromeTop, chromeTop: chromeTop, scrolled: scrolled,
-            progress: searchIsUp ? 1 : 0, placeholder: search.placeholderSize,
+            column: home.column, headerTop: searchHeader.top(in: view) ?? chromeTop, chromeTop: chromeTop, scrolled: scrolled,
+            progress: searchIsUp ? 1 : 0, placeholder: search.placeholderSize, restsInList: !isCompactRail,
             rightToLeft: view.effectiveUserInterfaceLayoutDirection == .rightToLeft
         )
     }

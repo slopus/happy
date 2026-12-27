@@ -72,6 +72,15 @@ enum HeaderBar {
         return item
     }
 
+    /// Home's search where it has no field in the list: up a folded iPhone
+    /// Duo's vertical bar.
+    static func searchItem(_ action: @escaping () -> Void) -> UIBarButtonItem {
+        let item = UIBarButtonItem(image: .icon(.ionicons("search-outline"), size: 22), primaryAction: UIAction { _ in action() })
+        item.accessibilityLabel = Strings.search
+        item.accessibilityIdentifier = "search"
+        return item
+    }
+
     static func settingsItem(_ action: @escaping () -> Void) -> UIBarButtonItem {
         let item = UIBarButtonItem(image: .icon(.ionicons("settings-outline"), size: 22), primaryAction: UIAction { _ in action() })
         item.accessibilityLabel = Strings.openSettings

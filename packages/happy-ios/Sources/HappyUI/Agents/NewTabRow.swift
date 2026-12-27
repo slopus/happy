@@ -4,7 +4,7 @@ import HappyLayout
 import UIKit
 
 /// A row of the New Tab page: its animated emoji, its name over one line of
-/// what it does, and a quiet chevron, as every row leads somewhere. The
+/// what it does, with no chevron and no line between rows (Steve). The
 /// emoji (`AnimatedSceneView`, pre-rendered from its Lottie) plays once as
 /// the page appears and again on a tap, holding its still frame otherwise
 /// and, with Reduce Motion, only that; it draws in its own fixed square, so
@@ -15,9 +15,6 @@ final class NewTabRow: UIControl {
     private let iconBox = UIView()
     private let name = UILabel()
     private let detail = UILabel()
-    private let chevron = NewTabRow.makeChevron()
-    private let separator = UIView()
-    var showsSeparator = true { didSet { separator.isHidden = !showsSeparator } }
 
     init(name text: String, detail words: String, scene: StateScene) {
         icon = AnimatedSceneView(scene: scene, size: NewTabLayout.Metrics.icon, play: .onAppear, replayLabel: text, immediate: true)
@@ -30,8 +27,7 @@ final class NewTabRow: UIControl {
         detail.text = words
         detail.textColor = UIColor(Palette.textSecondary)
         detail.lineBreakMode = .byTruncatingTail
-        separator.backgroundColor = UIColor(Palette.itemDivider)
-        for view in [iconBox, name, detail, chevron, separator] {
+        for view in [iconBox, name, detail] {
             view.isUserInteractionEnabled = false
             addSubview(view)
         }
@@ -52,6 +48,7 @@ final class NewTabRow: UIControl {
         NewTabLayout.rowHeight(name: nameFont(at: scale).lineHeight, detail: detailFont(at: scale).lineHeight)
     }
 
+    /// A picker row's (`MessagingPickerViewController`).
     static func makeChevron() -> UIImageView {
         let view = UIImageView(image: Glyphs.image("chevron-right", size: NewTabLayout.Metrics.chevron).withRenderingMode(.alwaysTemplate))
         view.contentMode = .center
@@ -90,13 +87,11 @@ final class NewTabRow: UIControl {
         super.layoutSubviews()
         let text = TextEnvironment(traitCollection)
         (name.font, detail.font) = (Self.nameFont(at: text.scale), Self.detailFont(at: text.scale))
-        let parts = NewTabLayout.row(size: bounds.size, name: name.font.lineHeight, detail: detail.font.lineHeight, pixel: 1 / text.displayScale)
+        let parts = NewTabLayout.row(size: bounds.size, name: name.font.lineHeight, detail: detail.font.lineHeight, hasAccessory: false, pixel: 1 / text.displayScale)
         iconBox.frame = parts.icon
         icon.frame = iconBox.bounds
         name.frame = parts.name
         detail.frame = parts.detail
-        chevron.frame = parts.accessory
-        separator.frame = parts.separator
     }
 }
 #endif

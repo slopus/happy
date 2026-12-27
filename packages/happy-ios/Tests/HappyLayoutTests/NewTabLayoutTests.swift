@@ -62,4 +62,16 @@ final class NewTabLayoutTests: XCTestCase {
         XCTAssertEqual(row.name.minY, 8)
         XCTAssertEqual(row.detail.maxY, 72)
     }
+
+    /// The page's rows have no chevron: their words run to the row's side.
+    func testWithoutAChevronTheWordsHaveItsRoom() {
+        let size = CGSize(width: 402, height: 56)
+        let with = NewTabLayout.row(size: size, name: 20, detail: 16, pixel: 0.5)
+        let without = NewTabLayout.row(size: size, name: 20, detail: 16, hasAccessory: false, pixel: 0.5)
+        XCTAssertEqual(with.name.maxX, 354)
+        XCTAssertEqual(without.name.maxX, 386)
+        XCTAssertEqual(without.detail.maxX, 386)
+        XCTAssertEqual(without.icon, with.icon)
+        XCTAssertEqual(without.name.minX, with.name.minX)
+    }
 }

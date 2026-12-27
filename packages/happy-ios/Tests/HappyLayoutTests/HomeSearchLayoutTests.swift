@@ -103,6 +103,41 @@ final class HomeSearchLayoutTests: XCTestCase {
         XCTAssertEqual(open.resultsTop, 58)
     }
 
+    /// An iPhone Duo open, its vertical bar in the right 86: the pill has
+    /// the cards' even sides, not the whole room beside the bar.
+    func testOnAnOpenDuoThePillIsAsWideAsTheCards() {
+        let size = CGSize(width: 951, height: 669)
+        let sides = ChatScreenLayout.sides(size: size, safeArea: LayoutInsets(top: 80, right: 86))
+        let home = HomeLayout(size: size, contentTop: 0, chromeTop: 0, listBottom: 0, sides: sides)
+        let rest = HomeSearchLayout(column: home.column, headerTop: 24, chromeTop: 80, scrolled: 0, progress: 0, placeholder: CGSize(width: 53, height: 20))
+        XCTAssertEqual(rest.field, CGRect(x: 102, y: 84, width: 747, height: 44))
+        XCTAssertEqual(rest.field.midX, 475.5, "on the screen's middle, as the title is")
+    }
+
+    /// Folded, search is a button up the bar: no pill and no room for one,
+    /// and the open row fades in where it stands.
+    func testWithoutAPillTheListStartsAtTheHeadersFoot() {
+        func layout(_ progress: CGFloat, scrolled: CGFloat = 0) -> HomeSearchLayout {
+            HomeSearchLayout(column: CGRect(x: 0, y: 0, width: 380, height: 678), headerTop: 24, chromeTop: 80, scrolled: scrolled, progress: progress,
+                             placeholder: CGSize(width: 53, height: 20), restsInList: false)
+        }
+        XCTAssertEqual(layout(0).listTop, 80)
+        XCTAssertEqual(layout(0).alpha, 0)
+        XCTAssertEqual(layout(0, scrolled: -40).alpha, 0, "a pull brings none out")
+        XCTAssertEqual(layout(0.5).alpha, 0.5)
+        XCTAssertEqual(layout(1, scrolled: 300).lift, 0)
+        XCTAssertEqual(layout(1).field, CGRect(x: 16, y: 24, width: 296, height: 44))
+        XCTAssertEqual(layout(1).close, CGRect(x: 320, y: 24, width: 44, height: 44))
+        XCTAssertEqual(layout(1).alpha, 1)
+    }
+
+    func testOnlyAFoldedDuoIsCompactEitherWayUp() {
+        XCTAssertTrue(HomeRail.isCompact(size: CGSize(width: 466, height: 678)))
+        XCTAssertTrue(HomeRail.isCompact(size: CGSize(width: 678, height: 466)))
+        XCTAssertFalse(HomeRail.isCompact(size: CGSize(width: 951, height: 669)))
+        XCTAssertFalse(HomeRail.isCompact(size: CGSize(width: 669, height: 951)))
+    }
+
     /// Large text on the narrowest phone: the word gives way before the ends do.
     func testWordsTooWideAreCutInsideThePill() {
         let tight = HomeSearchLayout(column: CGRect(x: 0, y: 0, width: 200, height: 568), headerTop: 20, chromeTop: 74, scrolled: 0, progress: 0, placeholder: CGSize(width: 400, height: 30))
