@@ -50,7 +50,7 @@ class ConnectScreenTest {
         rule.node(StartTags.SCAN_HINT).assertIsDisplayed().assertHasNoClickAction()
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
         val layout = results.single()
-        assertEquals("the English hint keeps its three lines", 3, layout.lineCount)
+        assertEquals("the English website instruction fits two lines", 2, layout.lineCount)
         val domain = "happy.engineering"
         val text = layout.layoutInput.text
         val start = text.text.indexOf(domain)
