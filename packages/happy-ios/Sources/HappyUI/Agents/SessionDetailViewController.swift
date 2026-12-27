@@ -434,6 +434,13 @@ final class SessionDetailViewController: UIViewController, UIScrollViewDelegate 
         let settled = detail?.completed.count ?? 0
         var shownSections = permissionChoice?().map { [ProfileSection(id: "controls", rows: [Self.permissionRow($0) { [weak self] in self?.permissionChoice?() } relaid: { [weak self] in self?.view.setNeedsLayout() }])] } ?? []
         if let workspaceId = row?.workspaceId { shownSections.append(ProfileSection(id: "workspace", rows: [changesRow(workspaceId)])) }
+        if let folder = session.client.contextFolder(agentId: agentId, role: linkRole) {
+            let files = SettingsRow(id: "task-files", title: Strings.Files.title, icon: ("folder-outline", .blue), value: folder.path, accessory: .chevron, action: { [weak self] in
+                guard let self else { return }
+                navigationController?.pushViewController(ContextFolderViewController(client: session.client, folder: folder), animated: true)
+            })
+            shownSections.append(ProfileSection(id: "task-files", rows: [files]))
+        }
         if row?.isHappy == true, session.isCloud { shownSections.append(ProfileSection(id: "providers", rows: [providersRow()])) }
         if let row, row.targetKind == "bot" {
             var rows = row.editable || row.canRename ? row.targetId.map { [editBotRow($0, mark: row.mark)] } ?? [] : []
