@@ -824,6 +824,7 @@
     <string name="onboarding_set_up_server">サーバーを設定</string>
     <string name="onboarding_sign_up_title">Happy に登録</string>
     <string name="onboarding_sign_up_body">次に、QR コードをスキャンしてパソコンやサーバーに接続します。</string>
+    <string name="onboarding_sign_up_email_body">Happy へのログインまたはアカウント作成に使うコードをメールでお送りします。</string>
     <string name="onboarding_continue_without_account">アカウントなしで続ける</string>
     <string name="onboarding_scan_hint">happy.engineering から Happy Desktop を入手し、「モバイルアプリをリンク」を選びます。</string>
     <string name="onboarding_scan_button">QR コードをスキャン</string>

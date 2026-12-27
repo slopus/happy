@@ -831,6 +831,7 @@
     "onboarding.setUpServer": "設定伺服器",
     "onboarding.signUpTitle": "註冊 Happy 帳號",
     "onboarding.signUpBody": "接下來，掃描 QR 碼連接電腦或伺服器。",
+    "onboarding.signUpEmailBody": "我們會以電子郵件傳送驗證碼，供你登入或建立 Happy 帳號。",
     "onboarding.continueWithoutAccount": "不使用帳號繼續",
     "onboarding.scanHint": "從 happy.engineering 下載 Happy Desktop，選擇「連結手機 App」。",
     "onboarding.scanButton": "掃描 QR 碼",

@@ -567,6 +567,7 @@ extension TraditionalChineseText {
     public var onboarding_settingsServerDefault: String { "預設" }
     public var onboarding_settingsTitle: String { "設定" }
     public var onboarding_signUpBody: String { "接下來，掃描 QR 碼連接電腦或伺服器。" }
+    public var onboarding_signUpEmailBody: String { "我們會以電子郵件傳送驗證碼，供你登入或建立 Happy 帳號。" }
     public var onboarding_signUpTitle: String { "註冊 Happy 帳號" }
     public var onboarding_terminalComment: String { "# 偏好使用終端機？" }
     public var onboarding_terminalInstall: String { "npm install -g happy" }
