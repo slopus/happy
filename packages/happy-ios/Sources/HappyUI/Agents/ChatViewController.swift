@@ -221,6 +221,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         known.subagents = chat.subagentTitles
         known.instanceId = session.instanceId
         known.server = HappyCloud.serverName(session.server)
+        known.contextAgentId = session.client.workspaceless ? media.agentId : nil
         known.closedFiles = closedFiles
         // Only the work of what the messages link shows: another agent
         // starting or stopping plans nothing again.
@@ -3643,15 +3644,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// or file in Quick Look once its bytes are here.
     private func open(_ key: String) {
         if let file = media.media(key), !file.isVisual {
-            let preview = FilePreview(loader: media, media: file)
-            self.preview = preview
-            Task { [weak self] in
-                guard let controller = await preview.controller() else {
-                    self?.showFileUnavailable()
-                    return
-                }
-                self?.present(controller, animated: true)
-            }
+            open(FilePreview(loader: media, media: file))
             return
         }
         // A recording plays as soon as its first range is here, streaming.
@@ -3763,9 +3756,20 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         Task { await conversation.loadOlder() }
     }
 
+    private func open(_ preview: FilePreview) {
+        self.preview = preview
+        Task { [weak self] in
+            let controller = await preview.controller()
+            guard let self, self.preview === preview, viewIfLoaded?.window != nil, presentedViewController == nil else { return }
+            guard let controller else { return showFileUnavailable() }
+            present(controller, animated: true)
+        }
+    }
+
     /// A link in a row: a Happy link in the app, else the web.
     private func open(link: String) {
-        if openHappyLink(link, references: subagentReferences, rows: sidebarRows, session: session, file: { [weak self] in self?.open($0) }) { return }
+        if openHappyLink(link, references: subagentReferences, rows: sidebarRows, session: session,
+                         file: { self.open($0) }, contextFile: { self.open(FilePreview(client: self.session.client, file: $0)) }) { return }
         guard let url = URL(string: link) else { return }
         // A page on the agent's computer opens on the browser's page.
         if pagesOn, !BrowserPolicy.opensLocally(url), BrowserPolicy.route(url, connected: true) != .system { return openOnPage(url) }
