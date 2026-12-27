@@ -8,11 +8,11 @@ The [mobile welcome experiment](product-analytics.md#mobile-welcome-experiment) 
 | --- | --- | --- |
 | A · Classic | Existing gallery and setup choices | Choose **Scan QR code** or follow the current setup. |
 | B · QR first | Gallery, website instructions and one **Scan QR code** button | Tap the button. |
-| C · Optional signup | Happy signup and **Continue without an account** | Sign in or press the button to reach the QR screen. |
-| D · Skip in menu | Happy signup and a three-dot menu | Sign in or choose **⋯ → Continue without an account** to reach the QR screen. |
-| E · Account required | Happy signup with no skip option | Sign in to reach the QR screen. |
+| C · Visible skip | Welcome to Happy and **Continue without an account** | Sign in or press the button to reach the QR screen. |
+| D · Skip in menu | Welcome to Happy and a three-dot menu | Sign in or choose **⋯ → Continue without an account** to reach the QR screen. |
+| E · Account required | Welcome to Happy with no skip option | Sign in to reach the QR screen. |
 
-C, D and E start with **Sign up for Happy**. A person can create an account or sign in to an existing one. A valid Happy account session already satisfies this step. Continuing without an account creates no session. Signup alone never creates, selects or joins a server.
+C, D and E start with **Welcome to Happy** for new and returning users. A valid Happy session already satisfies this step. Continuing without an account creates no session. Authentication alone never creates, selects or joins a server. The session stays in memory, so a restart before connecting may require another sign-in.
 
 All three lead to the same QR screen as B. The QR code or invitation identifies the destination. On the QR screen, **⋯ → Set up a server** opens the existing choices, including Happy CLI recovery and server settings. Back returns to the gallery. The camera opens only after a tap.
 
