@@ -78,7 +78,7 @@ class ConnectFlow internal constructor(
     /** Asked before a terminal code is approved; false leaves it (the migration screen's Happy server code). */
     internal var confirmTerminal: (suspend () -> Boolean)? = null
 
-    /** No scanner on this device: instead of saying so, Add asks for the link. */
+    /** Alternative to a scan failure alert outside Add, which always asks for a link. */
     internal var onUnavailable: (() -> Unit)? = null
 
     /** The open Add prompt keeps the scanner's terminal approval policy until paste or cancellation. */
@@ -91,7 +91,7 @@ class ConnectFlow internal constructor(
 
     /**
      * connectTerminal / connectAccount: opens the scanner and routes the
-     * code it reads ([route]). Only a cancel does nothing. Unlike happy-app,
+     * code it reads ([open]). Only a cancel does nothing. Unlike happy-app,
      * a code of another kind or a failed scan says so. [request]: what the
      * scanner shows, this flow's own unless a screen asks otherwise (Happy
      * Cloud's Scan an invite, through the app's one Add flow).
@@ -486,7 +486,7 @@ fun EnterTerminalUrlPrompt(flow: ConnectFlow, onDismiss: () -> Unit) {
             placeholder = "happy://terminal?...",
             inputType = PromptInputType.SecretLink,
             confirmText = stringResource(R.string.common_authenticate),
-            onResult = { url -> url?.trim()?.takeIf { it.isNotEmpty() }?.let(submit) },
+            onResult = { url -> url?.trim()?.takeIf { it.isNotEmpty() }?.let(flow::connectWithUrl) },
         ),
         onDismiss = onDismiss,
     )
