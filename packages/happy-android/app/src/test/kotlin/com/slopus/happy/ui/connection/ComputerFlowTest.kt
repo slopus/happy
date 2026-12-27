@@ -251,6 +251,50 @@ class ComputerFlowTest {
         if (opens != null) awaitTag(ComputerSignInTags.EMOJI)
     }
 
+    @Test
+    fun signingOutOneHappyAccountRemovesOnlyItsServersAndLeavesTheQrSessionOpen() = runBlocking {
+        val qr = signedIn()
+        val account = graph.cloudAccount!!
+        withTimeout(5_000) { account.ready.first { it } }
+        suspend fun login(member: String) {
+            servers.answer = { path, _ ->
+                when (path) {
+                    "/v2/auth/password" -> Triple(200, """{"id_token":"${jwt("happy", tag = member)}"}""", null)
+                    "/v1/session" -> Triple(200, """{"access_token":"${jwt(HappyCloud.api!!.value, tag = member)}","refresh_token":"refresh-$member","expires_in":3600}""", null)
+                    "/v1/me" -> Triple(200, """{"account":{"id":"$member"}}""", null)
+                    else -> Triple(204, "", null)
+                }
+            }
+            account.signInWithPassword(member, "test")
+            assertEquals(member, account.selected?.id)
+        }
+        suspend fun attach(origin: AgentOrigin, server: String): String {
+            val membership = checkNotNull(account.membership(server))
+            val user = membership.accountId
+            val credentials = OAuthCredential("happy-accounts", CloudAccount.CLIENT_ID, "${HappyCloud.api!!.value}/token",
+                "$server-$user", "${origin.value}/", user, membership)
+            return connections.addServer(origin, credentials, AccessToken(jwt(origin.value, tag = user), null), server).id
+        }
+        login("sam")
+        val first = attach(tenantOrigin, "acme")
+        val second = attach(orchardOrigin, "orchard")
+        account.leavePicker()
+        login("kim")
+        val other = attach(tenantOrigin, "acme")
+        assertEquals(4, connections.accounts.value.size)
+        graph.signOutCloud("sam").await()
+        assertEquals(qr, graph.openAgentId.value)
+        assertEquals("kim", account.selected?.id)
+        assertEquals(listOf("kim"), account.profiles.value.map { it.me.id })
+        assertEquals(setOf(qr, other), connections.accounts.value.map { it.id }.toSet())
+        assertEquals("acme-kim", connections.credentials(other)?.oauth?.refreshToken)
+        assertEquals("kept-refresh", connections.credentials(qr)?.oauth?.refreshToken)
+        assertEquals(null, connections.credentials(first))
+        assertEquals(null, connections.credentials(second))
+        withTimeout(5_000) { while (count("/revoke") < 3) kotlinx.coroutines.delay(5) }
+        assertEquals(3, count("/revoke"))
+    }
+
     private fun grantedTo(token: String) {
         settle { count(FakeSignInServers.RESULT) == 1 }
         assertEquals("Bearer $token", servers.asked.single { it.path == FakeSignInServers.GRANTS }.auth)

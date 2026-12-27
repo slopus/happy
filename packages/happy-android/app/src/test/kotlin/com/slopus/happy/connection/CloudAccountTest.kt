@@ -121,8 +121,11 @@ class CloudAccountTest {
         assertTrue(account.choose("one"))
         now += 3_600_000L
         for (status in listOf(302, 400, 403, 408, 429, 502, 503, 504)) {
-            server.enqueue(json("""{"error":"temporarily_unavailable"}""", status))
+            // Give OkHttp an explicit delay so a 408 does not immediately replay this POST on its own.
+            server.enqueue(MockResponse.Builder().code(status).addHeader("Retry-After", "30")
+                .body("""{"error":"temporarily_unavailable"}""").build())
             assertFails(CloudException.Reason.Unreachable) { account.servers() }
+            assertTrue(server.takeRequest().body!!.utf8().contains("refresh_token=refresh-one"))
             assertTrue(account.signedIn())
             assertTrue(saved().contains("refresh-one"))
         }
