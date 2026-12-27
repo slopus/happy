@@ -48,6 +48,8 @@ final class Session {
     private(set) var permissions: Permissions?
     /// What each vault lets the person do, by Surface ID (cloud only).
     private(set) var vaultAccesses: [String: VaultAccess] = [:]
+    /// Each vault's name as a cluster last listed it.
+    private(set) var vaultNames: [String: String] = [:]
     private var accessWatchers: [UUID: () -> Void] = [:]
     /// What the controls permissions decide follow: a computer gates nothing.
     var gate: RoleGate { isCloud ? .cloud(permissions) : .open }
@@ -512,8 +514,10 @@ final class Session {
 
     private func adopt(vaults surfaces: [AgentWire.Surface]) {
         let next = Dictionary(surfaces.filter { $0.type == "vault" }.map { ($0.id, $0.vaultAccess) }, uniquingKeysWith: { first, _ in first })
-        guard next != vaultAccesses else { return }
+        let names = Dictionary(surfaces.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        guard next != vaultAccesses || names != vaultNames else { return }
         vaultAccesses = next
+        vaultNames = names
         for watcher in accessWatchers.values { watcher() }
     }
 
@@ -525,7 +529,7 @@ final class Session {
         return vaultAccesses[surfaceId] ?? VaultAccess(level: .read)
     }
 
-    /// Calls `watch` whenever the permissions or a vault's access change.
+    /// Calls `watch` whenever the permissions, or a vault's access or name, change.
     func watchAccess(_ watch: @escaping () -> Void) -> Watch {
         let id = UUID()
         accessWatchers[id] = watch
