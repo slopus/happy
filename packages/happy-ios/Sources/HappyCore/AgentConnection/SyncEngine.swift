@@ -1625,6 +1625,9 @@ public actor SyncEngine {
         // were sending it; the sidebar's place for it is the server's.
         await vaults.access(lost: before.subtracting(listed), gained: listed.subtracting(before))
         try? await database().forgetVaults(except: listed)
+        // Its pictures, recordings and documents opened here too.
+        guard let media else { return }
+        for id in media.vaults().subtracting(listed) { await MediaLibrary.forget(.vault(id), in: media) }
     }
 
     private func holdVaults(_ vaults: [AgentWire.Vault]?) async {
@@ -1785,6 +1788,7 @@ public actor SyncEngine {
         }
         guard !stopped else { return }
         try? await database().forgetConversation("conversation:\(ref.id)")
+        if let media { await MediaLibrary.forget(.conversation(ref.id), in: media) }
         // Last: until all of it went, the next launch tries again.
         guard lostContent.contains(ref.id), keptContent.removeValue(forKey: ref.key) != nil else { return }
         await saveKeptContent()

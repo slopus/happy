@@ -539,6 +539,18 @@ final class ServerDocumentTests: XCTestCase {
             await soon("\(why): the vaults are read") { await listsVault() }
             await soon("\(why): its folder is open") { await root()?.entries.map(\.id) == ["f1"] }
             await soon("\(why): and kept") { await keptFolder() }
+            // A picture of each opened, one read whole and one stopped half
+            // way, and a chat's of another task.
+            let media = try MediaLibrary(namespace: "lost-\(UUID().uuidString)", directory: XCTUnwrap(engine.media).directory)
+            let (ofVault, halfOfVault) = ("vault/v1/f1/1/cat.png", "vault/v1/f2/1/long.mp4")
+            let (ofDocument, elsewhere) = (Media.attachmentResource(agentId: "doc1", id: "a1"), Media.attachmentResource(agentId: "other", id: "a2"))
+            for id in [ofVault, ofDocument, elsewhere] { try media.store.keep(id, data: Data("cat".utf8)) }
+            try media.store.partial(halfOfVault).setTotal(6)
+            try media.store.partial(halfOfVault).write(Data("cat".utf8), at: 0)
+            func bytes(_ id: String) -> Bool {
+                let file = media.store.completeURL(id)
+                return ["", ".part", ".part.meta"].contains { FileManager.default.fileExists(atPath: file.path + $0) }
+            }
 
             if losesDocument { await cloud.shut(Self.notes) }
             if losesVault { await cloud.setVaults([]) }
@@ -566,6 +578,7 @@ final class ServerDocumentTests: XCTestCase {
             XCTAssertEqual(state?.entries.map(\.id), losesVault ? [] : ["f1"], why)
             XCTAssertEqual(held, !losesVault, why)
             XCTAssertEqual(listed, !losesVault, why)
+            XCTAssertEqual([ofVault, halfOfVault, ofDocument, elsewhere].map(bytes), [!losesVault, !losesVault, !losesDocument, true], why)
             await engine.stop()
         }
     }
