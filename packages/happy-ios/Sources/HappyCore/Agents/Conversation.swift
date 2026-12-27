@@ -812,6 +812,11 @@ public actor Conversation {
     /// The runs, their messages, the pending ones and the runs' times,
     /// found by key (`Transcript`).
     private var transcript = Transcript()
+    /// When each call running now was first seen, by call ID, in this
+    /// phone's ms. The wire doesn't time a call, and its message is stamped
+    /// before the model thinks, so that time stands in only for a call
+    /// already running when its message was read.
+    private var callStarts: [String: Double] = [:]
     /// When each run began and ended, and why it ended (`run.*` metadata).
     struct RunTime: Codable, Equatable, Sendable {
         var startedAt: Double?
@@ -1648,6 +1653,13 @@ public actor Conversation {
         reconcile()
     }
 
+    /// The calls of `message` still running, or every one it holds.
+    private static func runningCalls(_ message: AgentWire.Message?, all: Bool = false) -> Set<String> {
+        var calls: Set<String> = []
+        for case .toolCall(let id, _, let status, _, _, _, _, _) in message?.content ?? [] where all || status == "running" { calls.insert(id) }
+        return calls
+    }
+
     static func now() -> Double { Date().timeIntervalSince1970 * 1000 }
 
     // MARK: Reactions
@@ -1754,7 +1766,9 @@ public actor Conversation {
             let id = change.messageId
             let runId = payload["runId"]?.stringValue
             if let runId { streamRuns[id] = runId }
+            let calls = Self.runningCalls(transcript[message: id], all: true)
             streams.apply(change, to: &transcript, now: Self.now())
+            for call in Self.runningCalls(transcript[message: id]).subtracting(calls) where callStarts[call] == nil { callStarts[call] = Self.now() }
             switch change {
             case .created, .updated:
                 attachmentCleanup.insert(id)
@@ -3228,6 +3242,7 @@ public actor Conversation {
     /// The turn is over: nothing of it carries into the next one.
     private func settle() {
         activeRun = nil
+        callStarts = [:]
         status = "idle"
         wait = nil
         retrying = nil
@@ -3294,7 +3309,7 @@ public actor Conversation {
                 guard case .compaction(let compaction) = block else { return nil }
                 return compaction
             }.enumerated().map { index, compaction in
-                ChatItem(id: index == 0 ? message.id : "\(message.id)/\(index)", role: .tool(Self.compactionTool(compaction)), pieces: [], delivery: .sent, turn: turn, madeAt: message.createdAt).stamped()
+                ChatItem(id: index == 0 ? message.id : "\(message.id)/\(index)", role: .tool(Self.compactionTool(compaction, startedAt: message.createdAt)), pieces: [], delivery: .sent, turn: turn, madeAt: message.createdAt).stamped()
             }
             if !compactions.isEmpty { made.items = compactions; return }
             // A configuration change is a line per setting that changed.
@@ -3496,7 +3511,7 @@ public actor Conversation {
                     }
                 }
                 func tool() -> ChatItem.Tool {
-                    ChatItem.Tool(name: name, status: status, presentation: presentation, callId: id, arguments: arguments, result: result, review: review)
+                    ChatItem.Tool(name: name, status: status, presentation: presentation, callId: id, arguments: arguments, result: result, review: review, startedAt: callStarts[id] ?? message.createdAt)
                 }
                 if let added = call.shows {
                     shown.merge(added) { _, new in new }
@@ -3556,11 +3571,11 @@ public actor Conversation {
         }
     }
 
-    static func compactionTool(_ compaction: AgentWire.Compaction) -> ChatItem.Tool {
+    static func compactionTool(_ compaction: AgentWire.Compaction, startedAt: Double? = nil) -> ChatItem.Tool {
         let status = ["running", "completed", "failed"].contains(compaction.status) ? compaction.status : "completed"
         return ChatItem.Tool(name: "compact", status: status, presentation: AgentWire.Presentation(
             type: "compaction", tokensBefore: compaction.tokensBefore, tokensAfter: compaction.tokensAfter
-        ))
+        ), startedAt: startedAt)
     }
 
     /// What a call showed the person, as pieces of the message: pictures

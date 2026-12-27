@@ -40,6 +40,20 @@ final class TurnLayoutsTests: XCTestCase {
         XCTAssertEqual(long.deleted, CGRect(x: 360, y: 6, width: 14, height: 20))
     }
 
+    /// A running call's clock keeps the line's far right, and only the
+    /// subject gives way to it.
+    func testARunningCallsClockIsAtTheFarRight() {
+        let row = ToolRowLayout(width: 390, verbWidth: 40.3, textWidth: 200, clockWidth: 50.4)
+        XCTAssertEqual(row.size, CGSize(width: 390, height: 32))
+        XCTAssertEqual(row.clock, CGRect(x: 323, y: 6, width: 51, height: 20))
+        XCTAssertEqual(row.text, CGRect(x: 83, y: 6, width: 234, height: 20))
+        // An edit's counts stay by its name, short of the clock.
+        let edit = ToolRowLayout(width: 390, verbWidth: 40.3, textWidth: 300, addedWidth: 20.2, deletedWidth: 14, clockWidth: 50.4)
+        XCTAssertEqual(edit.deleted, CGRect(x: 303, y: 6, width: 14, height: 20))
+        XCTAssertEqual(edit.clock, row.clock)
+        XCTAssertNil(ToolRowLayout(width: 390, verbWidth: 40.3, textWidth: 200).clock)
+    }
+
     /// Group tool calls: a run summed up is a call's 32 line, its kinds
     /// then its duration right after them.
     func testASectionSumsUpOnTheLineACallTakes() {

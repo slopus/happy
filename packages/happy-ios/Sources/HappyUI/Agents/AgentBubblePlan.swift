@@ -293,6 +293,7 @@ extension ChatDrawItem {
         case .shimmer(let text, let frame): .shimmer(text, frame: at(frame))
         case .sheen(let layout, let frame, let run): .sheen(layout, frame: at(frame), run: run)
         case .elapsed(let since, let frame, let text): .elapsed(since: since, frame: at(frame), text: text)
+        case .clock(let clock, let frame): .clock(clock, frame: at(frame))
         case .diff(let plan, let frame, let toolId, let chunk, let radius, let corners): .diff(plan, frame: at(frame), toolId: toolId, chunk: chunk, radius: radius, corners: corners)
         case .diffHeader(let plan, let path, let frame): .diffHeader(plan, path: path, frame: at(frame))
         case .scroller(let plan, let frame, let radius, let vertical): .scroller(plan, frame: at(frame), radius: radius, vertical: vertical)
