@@ -2618,6 +2618,10 @@ extension KoreanText {
     public var native_chat_label_processes: String { "프로세스" }
     public var native_chat_label_tasks: String { "작업" }
     public var native_tools_commandNoOutput: String { "[명령이 출력 없이 완료되었습니다]" }
+    public var native_cloudConnect_accounts: String { "Happy 계정" }
+    public var native_cloudConnect_addAccount: String { "계정 추가" }
+    public var native_cloudConnect_signOut: String { "로그아웃" }
+    public var native_cloudConnect_signOutWarning: String { "이 계정의 서버를 이 기기에서 제거합니다. 다른 계정에는 영향을 주지 않습니다." }
     public var native_cloudConnect_appleFailed: String { "Apple로 로그인할 수 없습니다. 다시 시도하거나 다른 로그인 방법을 선택하십시오." }
     public var native_cloudConnect_text: String { "에이전트를 위한 강화된 고성능 컨트롤 플레인으로, Happy가 호스팅합니다." }
     public var native_cloudConnect_text_2: String { "팀을 위해 설계됨" }

@@ -2347,6 +2347,10 @@
     "t": "[Command completed with no output]",
     "note": "CommandView.tsx (not in en.ts)"
   },
+  "native.cloudConnect.accounts": "Happy accounts",
+  "native.cloudConnect.addAccount": "Add account",
+  "native.cloudConnect.signOut": "Sign out",
+  "native.cloudConnect.signOutWarning": "This removes this account’s servers from this device. Other accounts won’t change.",
   "native.cloudConnect.appleFailed": "Couldn’t sign in with Apple. Try again or choose another sign-in method.",
   "native.cloudConnect.text": {
     "t": "A hardened, high-performance control plane for your agents, hosted by Happy.",

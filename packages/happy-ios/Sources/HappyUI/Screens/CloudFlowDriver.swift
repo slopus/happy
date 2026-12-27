@@ -93,7 +93,7 @@ final class CloudFlowDriver {
             let email = screen.home?.account?.email
             answer(ticket, limit) { await self.keep(server, with: pass, email: email) }
         case .open(let server): open(server)
-        case .signOut: CloudScreens.account = nil
+        case .signOut: CloudScreens.account = nil; entered = [:]; invited = nil
         case .close: close()
         }
     }
@@ -105,7 +105,9 @@ final class CloudFlowDriver {
                 send(.answer(ticket, .failed))
             }
         }
+        let owner = CloudScreens.account
         Task {
+            guard CloudScreens.account === owner else { return }
             let (result, why) = await work()
             send(.answer(ticket, result), why: why)
         }
@@ -137,6 +139,8 @@ final class CloudFlowDriver {
     }
 
     func offScreen() {
+        entered = [:]
+        invited = nil
         if screen != .closed { send(.dismissed) }
         shown = []
         placed = []
@@ -300,7 +304,12 @@ final class CloudFlowDriver {
     /// is one server's.
     private func chatScreen(_ server: CloudFlowServer?) -> CloudOnboardingChatViewController {
         if let chat = shown.last as? CloudOnboardingChatViewController, chat.server == nil || chat.server?.id == server?.server.id { return chat }
-        let chat = made(CloudOnboardingChatViewController(context: context, api: chats ?? CloudScreens.account ?? Self.signedOutChats, store: chatPending))
+        let pending = chatPending
+        let owner = context.account.cloudDirectory?.entry(for: CloudScreens.account)?.id
+        let scoped = owner.map { id in
+            OnboardingChatPendingStore(load: { pending.load(id + ":" + $0) }, save: { pending.save(id + ":" + $0, $1) })
+        } ?? pending
+        let chat = made(CloudOnboardingChatViewController(context: context, api: chats ?? CloudScreens.account ?? Self.signedOutChats, store: scoped))
         chat.hosts = { [weak self] server in try await self?.stepHost(for: server) }
         return chat
     }
@@ -322,7 +331,11 @@ final class CloudFlowDriver {
 
     private func waitlistScreen(_ server: CloudFlowServer) -> CloudWaitlistViewController {
         if let waitlist = shown.last as? CloudWaitlistViewController, waitlist.reserved == nil || waitlist.reserved?.id == server.server.id { return waitlist }
-        let email = server.kept.flatMap { context.account.agentConnections.server(for: $0) }.flatMap { CloudScreens.waitlistEmails[$0] }
+        let email = server.kept.flatMap { id in
+            let connections = context.account.agentConnections
+            let key = connections.membership(for: id) == nil ? connections.server(for: id) ?? id : id
+            return CloudScreens.waitlistEmails[key]
+        }
         let waitlist = made(CloudWaitlistViewController(context: context, email: email, reserved: server.server, connection: server.kept ?? entered[server.server.id]))
         if server.kept != nil {
             Analytics.shared.cloudStepsOutsideFlow()
@@ -467,10 +480,11 @@ final class CloudFlowDriver {
         let asked = Date()
         do {
             let server = try await account.create(name, idempotencyKey: idempotencyKey)
+            guard account === CloudScreens.account else { throw CancellationError() }
             Analytics.shared.cloudServerCreated(nil, started: asked)
-            if let origin = server.origin {
-                OnboardingPresenter.created.insert(origin)
-                if let form { OnboardingPresenter.serverPictures[origin] = await form.picture.jpeg() }
+            if let key = CloudScreens.cacheKey(for: server, context: context) {
+                OnboardingPresenter.created.insert(key)
+                if let form { OnboardingPresenter.serverPictures[key] = await form.picture.jpeg() }
             }
             return (.created(CloudFlowServer(server)), nil)
         } catch {
@@ -507,6 +521,7 @@ final class CloudFlowDriver {
             if let kept = server.kept { return (.admitted(try await context.account.agentConnections.access(kept), .kept(kept)), nil) }
             guard let account = CloudScreens.account else { return (.expired, nil) }
             let admission = try await account.admission(to: server.server)
+            guard account === CloudScreens.account else { throw CancellationError() }
             return (.admitted(admission.access, .token(admission.token.0, admission.token.1)), nil)
         } catch CloudAccountError.signInRequired where server.kept == nil {
             return (.expired, nil)
@@ -523,9 +538,11 @@ final class CloudFlowDriver {
         }
         do {
             guard let controller = shown.last else { throw CloudScreens.NameNeeded() }
+            let owner = CloudScreens.account
             let saved = try await CloudScreens.enter(server.server, access: access, grant: grant, context: context, on: controller, makeFlow: makeFlow)
+            guard owner === CloudScreens.account else { throw CancellationError() }
             entered[server.server.id] = saved.id
-            if saved.added, let origin = server.server.origin, OnboardingPresenter.created.remove(origin) == nil {
+            if saved.added, let key = CloudScreens.cacheKey(for: server.server, context: context), OnboardingPresenter.created.remove(key) == nil {
                 Analytics.shared.cloudServerJoined(connection: saved.id, invite: invited == server.server.id)
             }
             return (.ready, nil)
@@ -539,19 +556,23 @@ final class CloudFlowDriver {
     /// left unsaved, the flow gone).
     private func joinFailed(_ error: any Error, _ server: CloudFlowServer) {
         if error is CloudScreens.NameNeeded || error is CancellationError { return }
-        if let origin = server.server.origin, OnboardingPresenter.created.contains(origin) { return }
+        if let key = CloudScreens.cacheKey(for: server.server, context: context), OnboardingPresenter.created.contains(key) { return }
         Analytics.shared.cloudServerJoinFailed(error, invite: invited == server.server.id)
     }
 
     func keep(_ server: CloudFlowServer, with pass: CloudFlowPass, email: String?) async -> Answer {
         guard case .token(let access, let grant) = pass else { return (.ready, nil) }
         let accounts = context.account
+        let owner = CloudScreens.account
         do {
             guard let origin = server.server.origin else { throw ServerSignInError.invalidURL }
             let signedIn = try await makeFlow(origin).signedInWaitlisted(access: access, grant: grant)
-            entered[server.server.id] = try await accounts.addServer(signedIn, open: false, waitlisted: true).id
-            OnboardingCache.keepTitle(server.server.shownTitle, for: signedIn.origin.value)
-            CloudScreens.waitlistEmails[signedIn.origin.value] = email
+            guard owner === CloudScreens.account else { throw CancellationError() }
+            let id = try await accounts.addServer(signedIn, open: false, waitlisted: true, owner: owner, serverID: server.server.id).id
+            guard owner === CloudScreens.account else { throw CancellationError() }
+            entered[server.server.id] = id
+            OnboardingCache.keepTitle(server.server.shownTitle, for: id)
+            CloudScreens.waitlistEmails[accounts.agentConnections.membership(for: id) == nil ? signedIn.origin.value : id] = email
             return (.ready, nil)
         } catch {
             return (.failed, error)

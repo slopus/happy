@@ -2618,6 +2618,10 @@ extension CatalanText {
     public var native_chat_label_processes: String { "processos" }
     public var native_chat_label_tasks: String { "tasques" }
     public var native_tools_commandNoOutput: String { "[L’ordre s’ha completat sense sortida]" }
+    public var native_cloudConnect_accounts: String { "Comptes de Happy" }
+    public var native_cloudConnect_addAccount: String { "Afegeix un compte" }
+    public var native_cloudConnect_signOut: String { "Tanca la sessió" }
+    public var native_cloudConnect_signOutWarning: String { "S’eliminaran els servidors d’aquest compte d’aquest dispositiu. La resta de comptes no canviaran." }
     public var native_cloudConnect_appleFailed: String { "No s’ha pogut iniciar la sessió amb Apple. Torna-ho a provar o tria un altre mètode d’inici de sessió." }
     public var native_cloudConnect_text: String { "Un pla de control robust i d’alt rendiment per als teus agents, allotjat per Happy." }
     public var native_cloudConnect_text_2: String { "Pensat per a equips" }

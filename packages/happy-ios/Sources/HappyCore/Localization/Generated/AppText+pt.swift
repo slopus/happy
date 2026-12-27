@@ -2618,6 +2618,10 @@ extension PortugueseText {
     public var native_chat_label_processes: String { "processos" }
     public var native_chat_label_tasks: String { "tarefas" }
     public var native_tools_commandNoOutput: String { "[Comando concluído sem saída]" }
+    public var native_cloudConnect_accounts: String { "Contas do Happy" }
+    public var native_cloudConnect_addAccount: String { "Adicionar conta" }
+    public var native_cloudConnect_signOut: String { "Sair" }
+    public var native_cloudConnect_signOutWarning: String { "Os servidores desta conta serão removidos deste dispositivo. As outras contas não serão alteradas." }
     public var native_cloudConnect_appleFailed: String { "Não foi possível entrar com a Apple. Tente de novo ou escolha outro método de login." }
     public var native_cloudConnect_text: String { "Um plano de controle reforçado e de alto desempenho para os seus agentes, hospedado pelo Happy." }
     public var native_cloudConnect_text_2: String { "Feito para equipes" }

@@ -2618,6 +2618,10 @@ extension TraditionalChineseText {
     public var native_chat_label_processes: String { "個處理程序" }
     public var native_chat_label_tasks: String { "個任務" }
     public var native_tools_commandNoOutput: String { "［指令已完成，沒有輸出］" }
+    public var native_cloudConnect_accounts: String { "Happy 帳號" }
+    public var native_cloudConnect_addAccount: String { "新增帳號" }
+    public var native_cloudConnect_signOut: String { "登出" }
+    public var native_cloudConnect_signOutWarning: String { "此帳號的伺服器將從此裝置移除。其他帳號不受影響。" }
     public var native_cloudConnect_appleFailed: String { "無法使用 Apple 登入。請再試一次，或選擇其他登入方式。" }
     public var native_cloudConnect_text: String { "由 Happy 代管、強化安全且高效能的代理控制平台。" }
     public var native_cloudConnect_text_2: String { "為團隊打造" }

@@ -2618,6 +2618,10 @@ extension EnglishText {
     public var native_chat_label_processes: String { "processes" }
     public var native_chat_label_tasks: String { "tasks" }
     public var native_tools_commandNoOutput: String { "[Command completed with no output]" }
+    public var native_cloudConnect_accounts: String { "Happy accounts" }
+    public var native_cloudConnect_addAccount: String { "Add account" }
+    public var native_cloudConnect_signOut: String { "Sign out" }
+    public var native_cloudConnect_signOutWarning: String { "This removes this account’s servers from this device. Other accounts won’t change." }
     public var native_cloudConnect_appleFailed: String { "Couldn’t sign in with Apple. Try again or choose another sign-in method." }
     public var native_cloudConnect_text: String { "A hardened, high-performance control plane for your agents, hosted by Happy." }
     public var native_cloudConnect_text_2: String { "Built for teams" }

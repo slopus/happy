@@ -2618,6 +2618,10 @@ extension JapaneseText {
     public var native_chat_label_processes: String { "プロセス" }
     public var native_chat_label_tasks: String { "タスク" }
     public var native_tools_commandNoOutput: String { "［コマンドは出力なしで完了しました］" }
+    public var native_cloudConnect_accounts: String { "Happy アカウント" }
+    public var native_cloudConnect_addAccount: String { "アカウントを追加" }
+    public var native_cloudConnect_signOut: String { "サインアウト" }
+    public var native_cloudConnect_signOutWarning: String { "このアカウントのサーバーをこのデバイスから削除します。他のアカウントには影響しません。" }
     public var native_cloudConnect_appleFailed: String { "Apple でサインインできませんでした。もう一度お試しいただくか、別のサインイン方法を選んでください。" }
     public var native_cloudConnect_text: String { "Happy がホストする、エージェント向けの堅牢で高性能なコントロールプレーンです。" }
     public var native_cloudConnect_text_2: String { "チーム向けに設計" }
