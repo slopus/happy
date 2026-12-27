@@ -507,6 +507,7 @@ extension PortugueseText {
         "Não foi possível iniciar a tarefa. \(reason) Seu texto e seus anexos continuam aqui."
     }
     public var newWork_taskNote: String { "Uma tarefa é um trabalho, grande ou pequeno. Ela pode abranger vários projetos e passar partes para subtarefas." }
+    public var onboarding_continueWithoutAccount: String { "Continuar sem conta" }
     public var onboarding_createAccount: String { "Criar conta" }
     public var onboarding_drawerEmpty: String { "Ainda não há nada aqui. Sua atividade, plugins e muito mais aparecerão aqui quando você concluir a configuração inicial." }
     public var onboarding_getHelp: String { "Obter ajuda" }
