@@ -114,6 +114,35 @@ final class HomeSearchLayoutTests: XCTestCase {
         XCTAssertEqual(rest.field.midX, 475.5, "on the screen's middle, as the title is")
     }
 
+    /// The Duo open and upright: its clock stands in the header's right
+    /// corner. Open, the row ends before it; closed, the pill is whole.
+    func testTheOpenRowKeepsClearOfTheClock() {
+        func layout(_ progress: CGFloat, sides: LayoutInsets = LayoutInsets(right: 125), rightToLeft: Bool = false) -> HomeSearchLayout {
+            HomeSearchLayout(column: CGRect(x: 0, y: 0, width: 669, height: 951), headerTop: 24, chromeTop: 80, scrolled: 0, progress: progress,
+                             openSides: sides, screenWidth: 669, placeholder: CGSize(width: 53, height: 20), rightToLeft: rightToLeft)
+        }
+        XCTAssertEqual(layout(0).field, CGRect(x: 16, y: 84, width: 637, height: 44))
+        XCTAssertEqual(layout(1).close, CGRect(x: 492, y: 24, width: 44, height: 44), "8 clear of the clock")
+        XCTAssertEqual(layout(1).field, CGRect(x: 16, y: 24, width: 468, height: 44))
+        for progress in stride(from: CGFloat(0), through: 1, by: 0.125) {
+            XCTAssertGreaterThanOrEqual(layout(progress).close.minX, layout(progress).field.maxX)
+        }
+        // Mirrored, the clock is where the field starts, or ✕ is.
+        XCTAssertEqual(layout(1, rightToLeft: true).close, CGRect(x: 16, y: 24, width: 44, height: 44))
+        XCTAssertEqual(layout(1, rightToLeft: true).field, CGRect(x: 68, y: 24, width: 468, height: 44))
+        XCTAssertEqual(layout(1, sides: LayoutInsets(left: 125), rightToLeft: true).close.minX, 133)
+        XCTAssertEqual(layout(1, sides: LayoutInsets(left: 125)).field.minX, 133)
+    }
+
+    /// Only an open Duo evens its sides out; folded, either way up, the
+    /// cards have all the room beside the bar (Steve).
+    func testAFoldedDuoHasNoGapOppositeItsBar() {
+        let beside = LayoutInsets(right: 86)
+        XCTAssertEqual(ChatScreenLayout.sides(size: CGSize(width: 466, height: 678), safeArea: beside).left, 0)
+        XCTAssertEqual(ChatScreenLayout.sides(size: CGSize(width: 678, height: 466), safeArea: beside).left, 0)
+        XCTAssertEqual(ChatScreenLayout.sides(size: CGSize(width: 951, height: 669), safeArea: beside).left, 86)
+    }
+
     /// Folded, search is a button up the bar: no pill and no room for one,
     /// and the open row fades in where it stands.
     func testWithoutAPillTheListStartsAtTheHeadersFoot() {

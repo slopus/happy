@@ -77,12 +77,16 @@ public struct HomeSearchLayout: Equatable, Sendable {
     ///     not yet taken (`HomeLayout.column`); only its sides are read.
     ///   - headerTop: the top of the header's buttons.
     ///   - chromeTop: the header's foot.
+    ///   - openSides: what the open row keeps clear of at the screen's own
+    ///     left and right, from its edges: an open iPhone Duo's clock stands
+    ///     in the header's corner, outside the safe area.
+    ///   - screenWidth: the screen's, which `openSides` is read against.
     ///   - placeholder: "Search", measured.
     ///   - restsInList: the pill is in the list while closed. Where search
     ///     is a button of the bar's instead (`HomeRail.isCompact`) there is
     ///     none: the list starts at the header's foot, and the open row
     ///     fades in where it stands with nothing going up.
-    public init(column: CGRect, headerTop: CGFloat, chromeTop: CGFloat, scrolled: CGFloat, progress: CGFloat, placeholder size: CGSize, restsInList: Bool = true, rightToLeft: Bool = false) {
+    public init(column: CGRect, headerTop: CGFloat, chromeTop: CGFloat, scrolled: CGFloat, progress: CGFloat, openSides: LayoutInsets = .zero, screenWidth: CGFloat = 0, placeholder size: CGSize, restsInList: Bool = true, rightToLeft: Bool = false) {
         typealias M = Metrics
         let progress = min(1, max(0, progress))
         func between(_ closed: CGFloat, _ open: CGFloat) -> CGFloat { closed + (open - closed) * progress }
@@ -101,8 +105,15 @@ public struct HomeSearchLayout: Equatable, Sendable {
 
         let left = column.minX + M.side
         let width = max(0, column.width - 2 * M.side)
-        let pill = max(0, width - (M.height + M.closeSpacing) * progress)
-        let end = left + width
+        let right = left + width
+        // Where the open row starts and ends; mirrored, as if read from the left.
+        var openLeft = openSides.left > 0 ? max(left, openSides.left + M.closeSpacing) : left
+        var openRight = openSides.right > 0 ? min(right, screenWidth - openSides.right - M.closeSpacing) : right
+        if rightToLeft { (openLeft, openRight) = (left + right - openRight, left + right - openLeft) }
+        let openPill = max(0, openRight - openLeft - M.height - M.closeSpacing)
+        let x = between(left, openLeft)
+        let pill = between(width, openPill)
+        let end = between(right, openRight)
         closeScale = progress
         let side = M.height * progress
         let closeX = end - side
@@ -119,7 +130,7 @@ public struct HomeSearchLayout: Equatable, Sendable {
             return CGRect(x: span.minX + span.maxX - rect.maxX, y: rect.minY, width: rect.width, height: rect.height)
         }
         let row = CGRect(x: left, y: y, width: width, height: M.height)
-        field = mirrored(CGRect(x: left, y: y, width: pill, height: M.height), in: row)
+        field = mirrored(CGRect(x: x, y: y, width: pill, height: M.height), in: row)
         close = mirrored(CGRect(x: closeX, y: y + (M.height - side) / 2, width: side, height: side), in: row)
         let inside = CGRect(x: 0, y: 0, width: pill, height: M.height)
         glyph = mirrored(glyphFrame, in: inside)

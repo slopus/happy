@@ -203,6 +203,8 @@ final class AccountSwitcher: NSObject {
         button.screen = navigation.view
         if isTitle {
             button.centreOnContent()
+            // The bar lays its title out after the screen under it.
+            button.centreSoon()
             button.maximumWidth = AccountSwitcherLayout.centredWidth(
                 barWidth: navigation.navigationBar.bounds.width,
                 safeArea: LayoutInsets(navigation.navigationBar.safeAreaInsets),
@@ -504,8 +506,33 @@ final class AccountSwitcherButton: UIButton {
     }
 
     override var center: CGPoint {
-        didSet { if center != oldValue { centreOnContent() } }
+        didSet { if center != oldValue { moved() } }
     }
+
+    /// The bar sets the title's frame, which UIKit reads through the
+    /// transform: the shift is worked out again from where that left it.
+    override var frame: CGRect {
+        didSet { moved() }
+    }
+
+    private func moved() {
+        guard centresOnContent else { return }
+        centreOnContent()
+        centreSoon()
+    }
+
+    /// Again once the bar is done: it moves what holds the title after the
+    /// title itself.
+    fileprivate func centreSoon() {
+        guard !centresSoon else { return }
+        centresSoon = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            centresSoon = false
+            centreOnContent()
+        }
+    }
+    private var centresSoon = false
 
     override func safeAreaInsetsDidChange() {
         super.safeAreaInsetsDidChange()

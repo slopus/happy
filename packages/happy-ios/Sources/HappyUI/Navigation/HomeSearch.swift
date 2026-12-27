@@ -257,8 +257,9 @@ enum HomeSearchMotion {
 /// put its own back and title in, and coming back an empty one.
 ///
 /// A vertical bar (an iPhone Duo's) is beside the field, not under it, and
-/// UIKit doesn't bring its buttons back once they are taken out: it stays
-/// as it is, and only the title fades (`keepsBarInSearch`).
+/// UIKit doesn't bring its buttons back once they are taken out: the items
+/// stay (`keepsBarInSearch`), and the title's bar goes out of sight, and so
+/// out of the way of touches on the field and ✕, as ever.
 @MainActor
 final class HomeSearchHeader {
     private unowned let host: AgentHomeViewController
@@ -280,6 +281,24 @@ final class HomeSearchHeader {
     }
     private var kept: CGFloat?
 
+    /// What the system draws over the ends of the header's row, in `view`:
+    /// an open iPhone Duo's clock and battery stand in its corner, in no
+    /// safe area. The bar keeps its own items clear; the field that opens
+    /// into its row has to ask.
+    func occludedSides(in view: UIView) -> LayoutInsets {
+        var sides = LayoutInsets.zero
+        #if compiler(>=6.4.1)
+        if #available(iOS 27.1, *), let top = top(in: view) {
+            let row = CGRect(x: 0, y: top, width: view.bounds.width, height: HomeSearchLayout.Metrics.height)
+            for region in view.reservedRegions(kind: .occlusion) where region.frame.intersects(row) {
+                if region.frame.midX > row.midX { sides.right = max(sides.right, row.maxX - region.frame.minX) }
+                else { sides.left = max(sides.left, region.frame.maxX) }
+            }
+        }
+        #endif
+        return sides
+    }
+
     /// It is open, and the bar out of sight: its items go.
     func didLeave() {
         guard !isAway, !host.keepsBarInSearch else { return }
@@ -297,14 +316,7 @@ final class HomeSearchHeader {
 
     /// The bar as search has it, while home is the screen.
     func place(lift: CGFloat, alpha: CGFloat) {
-        let keeps = host.keepsBarInSearch
-        host.titleAlpha = keeps ? alpha : 1
         guard isOnTop, host.isStanding, let bar else { return }
-        guard !keeps else {
-            bar.transform = .identity
-            bar.alpha = 1
-            return
-        }
         bar.transform = CGAffineTransform(translationX: 0, y: lift)
         bar.alpha = alpha
     }
@@ -312,7 +324,7 @@ final class HomeSearchHeader {
     /// Home is the screen again; with search still open, its bar is out of
     /// the field's way.
     func homeStands() {
-        guard host.isSearching, !host.keepsBarInSearch else { return }
+        guard host.isSearching else { return }
         didLeave()
         bar?.alpha = 0
     }
