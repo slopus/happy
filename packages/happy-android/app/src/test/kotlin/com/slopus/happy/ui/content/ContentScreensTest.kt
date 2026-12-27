@@ -673,6 +673,26 @@ class ContentScreensTest {
         until("nothing on the phone") { disk().isEmpty() }
     }
 
+    /** A refusal that isn't `no_access` says nothing of the document: it stays open and on the phone, and a later answer settles it. */
+    @Test fun anotherRefusalTakesNothingAway() {
+        server.put(list, "l", "Groceries", owner = "u2")
+        server.todos = SECRET
+        connect()
+        host(open("l"))
+        until("the todos, kept") { says(SECRET.first()) && disk().isNotEmpty() }
+        server.refusesReads = true
+        session.contents!!.refused("l")
+        until("asked") { server.calls.any { it == "GET /v0/agents/l" } }
+        aWhile()
+        assertEquals("open to read", listOf("home", "l"), stack())
+        assertTrue(says(SECRET.first()) && says("View only") && disk().isNotEmpty())
+        server.refusesReads = false
+        server.hide("l")
+        server.tell("policies.changed", JsonObject(emptyMap()))
+        until("it closed") { stack() == listOf("home") }
+        until("nothing on the phone") { disk().isEmpty() }
+    }
+
     /** Lost with a read of it under way: what the read brings afterwards is neither shown nor kept. */
     @Test fun aReadUnderWayAsItIsLostLeavesNothing() {
         server.put(list, "l", "Groceries", owner = "u2")

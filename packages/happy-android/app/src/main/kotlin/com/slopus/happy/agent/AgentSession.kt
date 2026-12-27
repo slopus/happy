@@ -1208,12 +1208,16 @@ class AgentSession internal constructor(
     /** Whether the server's tasks have content; none show any while it is off. */
     private val contentsOn: Flow<Boolean> = (contents?.offer ?: MutableStateFlow(null)).map { it?.on == true }.distinctUntilChanged()
 
-    /** Whether the person may read [agentId], as the server says now; one they may is in the catalog as it stands. */
+    /**
+     * Whether the person may read [agentId], as the server says now; one they may is in the catalog as it stands.
+     * Not theirs is `404`, or `403 no_access` where a policy or its privacy keeps a published one from them. Any
+     * other refusal is of the request, says nothing of the agent and is asked again.
+     */
     private suspend fun readsAgent(agentId: String): Boolean {
         val agent = try {
             client.decode<JsonObject>("GET", "/v0/agents/${AgentClient.escape(agentId)}")["agent"] as? JsonObject
         } catch (e: AgentApiException) {
-            if (e.status == 404 || e.status == 403) return false
+            if (e.status == 404 || (e.status == 403 && e.code == "no_access")) return false
             throw e
         } ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
         // One this phone doesn't hold stays out of its catalog, unless its page asks ([meetContent]).
