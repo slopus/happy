@@ -3144,7 +3144,10 @@ runs. `AgentBubbles.of` moves how the turn ended to the foot of its answer's
 bubble, at the start of the time's line, for display only: the state keeps
 its `TurnEnd` row. The page is the channels' wallpaper. A question, a
 failure and a message that can't be shown are in the words' bubble too, so
-everything the agent says starts at one edge. In the Chief of Staff's own
+everything the agent says starts at one edge, the composer's. Words stop
+36 short of the far side (`PeerSpec.opposite`), as the reader's own do;
+work, cards and attachments may reach the composer's other edge
+(`PeerSpec.far`), so a running call's line is as wide as the composer. In the Chief of Staff's own
 conversation its face (28, round) is beside the last of its bubbles, which
 all start after its lane (48 in); a column under 380 wide has neither
 (`AgentBubbleSpec.faceWidth`, iOS `AgentReplyLayout.faceWidth`; change both
@@ -5517,14 +5520,15 @@ way.
     come: the most anything may move is 0.
   - *Sides*: where names and faces show (a channel, a group DM) another
     person's bubble starts 48 in, after the face's lane (12, the 28 face,
-    8); in a DM with one person (`Person.named` false) theirs starts 20 in
-    and nobody has a name or a face. The reader's own ends 12 in
+    8); in a DM with one person (`Person.named` false) theirs starts 12 in
+    (the composer's edge) and nobody has a name or a face. The reader's own ends 12 in
     (`PeerSpec.far`) in every conversation: every own bubble, picture and
     file ends on that one line, and no face lane is kept at that side
     (`theReadersOwnEndOnOneLineInEveryConversationWhateverTheyHold`
     measures each, right to left too).
-  - *Width*: at most 76% of the row and never past 480, and no wider than
-    the longest line and the padding: a wrapped paragraph is laid out
+  - *Width*: everyone's stops 36 short of the side across from its own
+    (`PeerSpec.opposite`, iOS `messagingOpposite`; change both together),
+    never past 480, and no wider than the longest line and the padding: a wrapped paragraph is laid out
     again at its longest line's width (`Prose.tightened`, which keeps the
     first layout if a word would move) and a list is as wide as it draws,
     so a bubble never fills its share with the words short of its end.
