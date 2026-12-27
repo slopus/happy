@@ -54,7 +54,10 @@ class ConnectScreenTest {
         assertDp("centred", (PHONE_WIDTH / 2f).dp, (scan.left + scan.right) / 2)
         assertDp("24 above the bottom", rule.node(StartTags.CONTENT).bounds.bottom - 24.dp, scan.bottom)
         val gallery = rule.node(StartGalleryTags.GALLERY).bounds
-        assertDp("gallery centred above Scan", gallery.top - 52.dp, scan.top - gallery.bottom)
+        val hint = rule.node(StartTags.SCAN_HINT).assertIsDisplayed().bounds
+        assertDp("gallery centred above the hint", gallery.top - 52.dp, hint.top - gallery.bottom)
+        assertDp("hint centred", (PHONE_WIDTH / 2f).dp, (hint.left + hint.right) / 2)
+        assertDp("hint above Scan", 16, scan.top - hint.bottom)
         rule.onNodeWithText("Scan QR code").performClick()
         rule.node(StartTags.MORE).performClick()
         rule.onNodeWithText("Get help").assertIsDisplayed()
@@ -67,6 +70,7 @@ class ConnectScreenTest {
         var scans = 0
         rule.setHappyContent(dark = true) { ConnectScreen(false, { scans++ }, {}) }
         val scan = rule.node(StartTags.SCAN).bounds
+        val hint = rule.node(StartTags.SCAN_HINT).bounds
         val dots = rule.node(StartGalleryTags.DOTS).bounds
         for (page in 0..3) {
             if (page > 0) rule.node(StartGalleryTags.PAGER).performTouchInput { swipeLeft() }
@@ -75,6 +79,7 @@ class ConnectScreenTest {
             rule.node(StartGalleryTags.title(page)).assertIsDisplayed()
             rule.node(StartGalleryTags.body(page)).assertIsDisplayed()
             assertEquals(dots, rule.node(StartGalleryTags.DOTS).bounds)
+            assertEquals(hint, rule.node(StartTags.SCAN_HINT).bounds)
             assertEquals(scan, rule.node(StartTags.SCAN).bounds)
             rule.node(StartTags.TOGGLE).assertDoesNotExist()
             rule.node(StartTags.CONNECT).assertDoesNotExist()
@@ -92,10 +97,12 @@ class ConnectScreenTest {
         val more = rule.node(StartTags.MORE).bounds
         val gallery = rule.node(StartGalleryTags.GALLERY).bounds
         val scan = rule.node(StartTags.SCAN).bounds
+        val hint = rule.node(StartTags.SCAN_HINT).assertIsDisplayed().bounds
         rule.node(StartTags.CLOSE).performClick()
         rule.node(StartTags.CLOSE).assertDoesNotExist()
         assertEquals(more, rule.node(StartTags.MORE).bounds)
         assertEquals(gallery, rule.node(StartGalleryTags.GALLERY).bounds)
+        assertEquals(hint, rule.node(StartTags.SCAN_HINT).bounds)
         assertEquals(scan, rule.node(StartTags.SCAN).bounds)
     }
 
@@ -107,6 +114,7 @@ class ConnectScreenTest {
             }
         }
         rule.node(StartTags.SCAN).performScrollTo().assertIsDisplayed()
+        rule.node(StartTags.SCAN_HINT).assertIsDisplayed()
         rule.node(StartTags.MORE).assertIsDisplayed()
     }
 }

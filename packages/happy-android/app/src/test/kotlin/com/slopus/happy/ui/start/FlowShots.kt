@@ -51,8 +51,8 @@ class FlowShots {
         rule.mainClock.autoAdvance = false
         rule.setHappyContent {
             when (step) {
-                0 -> StartScreen(connecting = false, onStart = {}, onScan = {}, onBack = {}, initialWay = StartWay.SelfHosted)
-                1 -> StartScreen(connecting = false, onStart = {}, onScan = {}, onBack = {}, initialWay = StartWay.Cloud)
+                0 -> StartScreen(connecting = false, onStart = {}, onScan = {}, initialWay = StartWay.SelfHosted)
+                1 -> StartScreen(connecting = false, onStart = {}, onScan = {}, initialWay = StartWay.Cloud)
                 2 -> CloudScreen(
                     state = CloudAccountState.SignedOut(), servers = null, failure = null, here = emptySet(), joins = emptyMap(), image = { null },
                     onOpenBrowser = {}, onSignInWithGoogle = {}, onEmail = {}, signInWithPassword = { _, _ -> error("unused") }, onReload = {},

@@ -20,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.slopus.happy.AppGraph
+import com.slopus.happy.analytics.WelcomeVariant
 import com.slopus.happy.R
 import com.slopus.happy.accounts.LockedAccount
 import com.slopus.happy.ui.RestoreManualRoute
@@ -73,7 +74,10 @@ fun UnlockFailed(graph: AppGraph, nav: NavHostController, add: ConnectFlow, lock
             locked = locked,
             busy = unlocking || add.isLoading,
             more = listOfNotNull(
-                stringResource(R.string.account_unlock_failed_add) to { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.AccountAdd); nav.navigate(ConnectRoute) },
+                stringResource(R.string.account_unlock_failed_add) to {
+                    com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.AccountAdd)
+                    if (graph.welcomeVariant == WelcomeVariant.QrFirst) nav.navigate(ConnectRoute) else nav.navigate(InstallDesktopRoute)
+                },
                 cloud?.let { stringResource(R.string.start_cloud) to { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.WelcomeHappyCloud); it() } },
             ),
         )

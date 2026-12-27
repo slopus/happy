@@ -64,6 +64,7 @@ class OnboardingFlowTest {
             secureStoreKeys = SoftwareKeys(),
             databaseName = null,
         )
+        // Self Hosted is chosen first: Start pairs a computer.
         rule.setContent { HappyApp(graph) }
     }
 
@@ -75,7 +76,8 @@ class OnboardingFlowTest {
 
     @Test
     fun restoreByScanningTheCodeFromTheOtherPhone() {
-        rule.openServerSetup()
+        // Start's ways in are the next screen's ⋮.
+        rule.onNodeWithTag(StartTags.CONNECT).performClick()
         rule.onNodeWithContentDescription("More").performClick()
         rule.onNodeWithText("Restore Happy CLI account").performClick()
         rule.waitUntilAtLeastOneExists(hasTestTag(RestoreTags.QR_CODE), 5_000)
@@ -104,7 +106,8 @@ class OnboardingFlowTest {
      */
     @Test
     fun anApprovalWhileTheSecretKeyScreenIsOpenStillSignsIn() {
-        rule.openServerSetup()
+        // Start's ways in are the next screen's ⋮.
+        rule.onNodeWithTag(StartTags.CONNECT).performClick()
         rule.onNodeWithContentDescription("More").performClick()
         rule.onNodeWithText("Restore Happy CLI account").performClick()
         rule.waitUntilAtLeastOneExists(hasTestTag(RestoreTags.QR_CODE), 5_000)
@@ -125,7 +128,7 @@ class OnboardingFlowTest {
     fun aTerminalLinkOnTheFirstScreenCreatesAnAccountThatApprovesIt() {
         val terminal = Sodium.boxKeypair()
         server.addTerminalRequest(terminal.publicKey, supportsV2 = false)
-        rule.openServerSetup()
+        // Start's ways in are the next screen's ⋮.
         rule.onNodeWithTag(StartTags.CONNECT).performClick()
         rule.onNodeWithContentDescription("More").performClick()
         rule.onNodeWithText("Enter link manually").performClick()
@@ -152,7 +155,7 @@ class OnboardingFlowTest {
      */
     @Test
     fun aFailedTerminalApprovalOnTheFirstScreenKeepsNoAccount() {
-        rule.openServerSetup()
+        // Start's ways in are the next screen's ⋮.
         rule.onNodeWithTag(StartTags.CONNECT).performClick()
         rule.onNodeWithContentDescription("More").performClick()
         rule.onNodeWithText("Enter link manually").performClick()

@@ -46,8 +46,10 @@ class ConnectShots {
         StartSlides.mapNotNull { (it.art as? StartSlide.Art.Scene)?.raw }.forEach { StateCompositions.get(context, it) }
         var adding by mutableStateOf(false)
         var setup by mutableStateOf(false)
+        var classic by mutableStateOf(true)
         rule.setHappyContent(dark) {
-            if (setup) StartScreen(false, {}, {}, onBack = { setup = false }, onEnterLink = {}, onRestore = {}, onServer = {})
+            if (classic) StartScreen(false, {}, {}, onClose = if (adding) ({ adding = false }) else null, onEnterLink = {}, onRestore = {}, onServer = {})
+            else if (setup) StartScreen(false, {}, {}, onBack = { setup = false }, onEnterLink = {}, onRestore = {}, onServer = {})
             else ConnectScreen(false, {}, { setup = true }, onClose = if (adding) ({ adding = false }) else null)
         }
         fun save(name: String, menu: Boolean = false) {
@@ -64,6 +66,13 @@ class ConnectShots {
             }
             File(dir, "$size-$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
+        save("classic-welcome")
+        adding = true
+        save("classic-add")
+        rule.node(StartTags.MORE).performClick()
+        save("classic-menu", menu = true)
+        adding = false
+        classic = false
         save("welcome")
         for (slide in 1..3) {
             rule.node(StartGalleryTags.dot(slide)).performClick()

@@ -100,12 +100,12 @@ class NavMotionTest {
 
     private fun show(direction: LayoutDirection = LayoutDirection.Ltr) {
         graph = AppGraph(context, clientId = "android/test", defaultServerUrl = server.url, secureStoreKeys = SoftwareKeys(), databaseName = null)
+        // Self Hosted is chosen first: Start pairs a computer.
         rule.setContent {
             events = checkNotNull(LocalNavigationEventDispatcherOwner.current).navigationEventDispatcher
             CompositionLocalProvider(LocalLayoutDirection provides direction) { HappyApp(graph) }
         }
-        rule.openServerSetup()
-        rule.waitForIdle()
+        rule.waitUntilAtLeastOneExists(hasTestTag(StartTags.CONTENT), 5_000)
     }
 
     /** Start, a push to the next screen; the clock is held from the tap on. */
@@ -129,8 +129,7 @@ class NavMotionTest {
     // accessible just for this test; retained content keeps these nodes alive.
     private val measuredNodes = mutableMapOf<String, androidx.compose.ui.semantics.SemanticsNode>()
     private fun measured(tag: String): androidx.compose.ui.semantics.SemanticsNode? {
-        // Both the first page and setup retain the gallery. Cache only the visible page's node.
-        val found = rule.onAllNodes(hasTestTag(tag) and isOnActivePage, useUnmergedTree = true).fetchSemanticsNodes().singleOrNull()
+        val found = rule.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().singleOrNull()
         if (found != null) measuredNodes[tag] = found
         return found ?: measuredNodes[tag]
     }

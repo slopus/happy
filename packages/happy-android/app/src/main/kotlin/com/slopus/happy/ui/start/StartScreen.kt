@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -72,6 +73,7 @@ object StartTags {
     const val TOGGLE_SELF_HOSTED = "start.toggle.selfHosted"
     /** The faint "or" between Start and Scan QR code. */
     const val OR = "start.or"
+    const val SCAN_HINT = "start.scanHint"
     const val SCAN = "start.scan"
     /** The ⋮ drop-down ([StartMenu]) and its rows. */
     const val MENU = "start.menu"
@@ -125,8 +127,8 @@ object StartSpec {
 }
 
 /**
- * The welcome deck and choices under Set up a server. It keeps the original
- * gradient and actions, with Back to [ConnectScreen] and the full setup menu.
+ * The original welcome and Add's ✕, also opened from [ConnectScreen]'s
+ * Set up a server with Back instead of the original controls.
  *
  *   ⋮ (top right)  [StartMore], a 48 target 4 in
  *   slides         [StartGallery], centred between the ⋮'s row (no logotype,
@@ -153,9 +155,9 @@ fun StartScreen(
     connecting: Boolean,
     onStart: (StartWay) -> Unit,
     onScan: () -> Unit,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
     initialWay: StartWay = StartWay.SelfHosted,
+    onClose: (() -> Unit)? = null,
     /** The ⋮'s ways in ([StartMenu]); with none, it holds Get help alone. */
     customServerLabel: String? = null,
     onEnterLink: (() -> Unit)? = null,
@@ -163,22 +165,32 @@ fun StartScreen(
     onServer: (() -> Unit)? = null,
     /** A Happy Cloud server keeps this phone on its waitlist: its toggle's tag says so. */
     waitlist: Boolean = false,
+    onBack: (() -> Unit)? = null,
 ) {
     var way by rememberSaveable { mutableStateOf(initialWay) }
     StartFrame(
         modifier = modifier,
         controls = { tint ->
-            CompositionLocalProvider(LocalBarOnGlass provides true) {
-                StackHeader(title = "", onBack = onBack, fullWidth = true) {
-                    StartMore(
-                        tint = tint,
-                        modifier = Modifier.testTag(StartTags.MORE),
-                        enabled = !connecting,
-                        customServerLabel = customServerLabel,
-                        onEnterLink = onEnterLink,
-                        onRestore = onRestore,
-                        onServer = onServer,
-                    )
+            val more: @Composable () -> Unit = {
+                StartMore(
+                    tint = tint,
+                    modifier = Modifier.testTag(StartTags.MORE),
+                    enabled = !connecting,
+                    customServerLabel = customServerLabel,
+                    onEnterLink = onEnterLink,
+                    onRestore = onRestore,
+                    onServer = onServer,
+                )
+            }
+            if (onBack != null) {
+                CompositionLocalProvider(LocalBarOnGlass provides true) {
+                    StackHeader(title = "", onBack = onBack, fullWidth = true) { more() }
+                }
+            } else {
+                Row(modifier = Modifier.fillMaxWidth().padding(StartSpec.controlsPadding)) {
+                    if (onClose != null) StartClose(tint, onClose)
+                    Spacer(Modifier.weight(1f))
+                    more()
                 }
             }
         },
@@ -188,10 +200,17 @@ fun StartScreen(
     )
 }
 
+@Composable
+private fun StartClose(tint: Color, onClose: () -> Unit) {
+    StartControl(Ionicon.Close, stringResource(R.string.start_close), tint, {
+        com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Close)
+        onClose()
+    }, Modifier.testTag(StartTags.CLOSE))
+}
+
 /**
- * First launch and Add keep the original four slides. One filled Scan QR
- * code pill, at least 280 wide and 24 above the bottom inset, replaces
- * the whole setup group. Only Add has Close.
+ * First launch and Add keep the original four slides. The instruction stays
+ * above one filled Scan QR code pill on every slide. Only Add has Close.
  */
 @Composable
 internal fun ConnectScreen(
@@ -204,12 +223,7 @@ internal fun ConnectScreen(
         controls = { tint ->
             TopBar(
                 navigationIcon = {
-                    if (onClose != null) {
-                        StartControl(Ionicon.Close, stringResource(R.string.start_close), tint, {
-                            com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Close)
-                            onClose()
-                        }, Modifier.testTag(StartTags.CLOSE))
-                    }
+                    if (onClose != null) StartClose(tint, onClose)
                 },
                 title = {},
             ) {
@@ -221,7 +235,18 @@ internal fun ConnectScreen(
                 )
             }
         },
-        actions = {
+        actions = { tint ->
+            Text(
+                text = stringResource(R.string.onboarding_scan_hint),
+                style = happyTextStyle(fontSize = 15, lineHeight = 20),
+                color = tint.copy(alpha = StartSpec.SECONDARY_ALPHA),
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .padding(horizontal = StartGallerySpec.sidePadding)
+                    .widthIn(max = 320.dp)
+                    .testTag(StartTags.SCAN_HINT),
+            )
+            Spacer(Modifier.height(16.dp))
             RoundButton(
                 title = stringResource(R.string.onboarding_scan_button),
                 onClick = onScan,

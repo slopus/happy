@@ -81,7 +81,7 @@ class UnlockFailedTest {
         start()
         rule.waitUntilAtLeastOneExists(hasTestTag(UnlockFailedTags.PAGE), 5_000)
         rule.onNodeWithText("Couldn't unlock your account").assertExists()
-        rule.onNodeWithTag(StartTags.SCAN).assertDoesNotExist()
+        rule.onNodeWithTag(StartTags.CONNECT).assertDoesNotExist()
 
         keystore.failing = false
         rule.onNodeWithText("Retry").performClick()
@@ -105,7 +105,7 @@ class UnlockFailedTest {
         val item = rnItem
         rule.waitUntilAtLeastOneExists(hasTestTag(UnlockFailedTags.PAGE), 5_000)
         rule.onNodeWithText("Add account").performClick()
-        rule.waitUntilAtLeastOneExists(hasTestTag(StartTags.CLOSE), 5_000)
+        rule.waitUntilAtLeastOneExists(hasTestTag(InstallDesktopTags.CONTENT), 5_000)
         assertEquals(item, rnItem)
         assertTrue(graph.locked.value != null)
     }
@@ -194,7 +194,7 @@ class UnlockFailedTest {
         rule.onNodeWithText("Remove from this phone").performClick()
         rule.onNodeWithText("Remove").performClick()
         rule.waitUntilDoesNotExist(hasTestTag(UnlockFailedTags.PAGE), 5_000)
-        rule.onNodeWithTag(StartTags.SCAN).assertExists()
+        rule.onNodeWithTag(StartTags.CONNECT).assertExists()
         assertEquals(null, rnItem)
     }
 

@@ -199,7 +199,7 @@ class InstallDesktopScreenTest {
             if (install) {
                 InstallDesktopScreen(false, null, {}, {}, {}, {}, {}, {})
             } else {
-                StartScreen(connecting = false, onStart = {}, onScan = {}, onBack = {})
+                StartScreen(connecting = false, onStart = {}, onScan = {})
             }
         }
         val slideArt = rule.node(StartGalleryTags.art(0)).bounds
@@ -221,7 +221,7 @@ class InstallDesktopScreenTest {
             if (install) {
                 InstallDesktopScreen(false, null, {}, {}, {}, {}, {}, {})
             } else {
-                StartScreen(connecting = false, onStart = {}, onScan = {}, onBack = {})
+                StartScreen(connecting = false, onStart = {}, onScan = {})
             }
         }
         val help = rule.node(StartTags.MORE).bounds

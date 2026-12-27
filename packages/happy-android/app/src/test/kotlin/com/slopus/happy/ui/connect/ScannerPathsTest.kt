@@ -18,6 +18,7 @@ import androidx.navigation.toRoute
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.AppGraph
+import com.slopus.happy.analytics.WelcomeVariant
 import com.slopus.happy.auth.AuthState
 import com.slopus.happy.auth.TERMINAL_URL_PREFIX
 import com.slopus.happy.connection.PairingLink
@@ -90,6 +91,7 @@ class ScannerPathsTest {
         graph = AppGraph(
             ApplicationProvider.getApplicationContext(), "android/test", server.url, SoftwareKeys(), databaseName = null,
             cloudHttp = phoneCloud(cloudAsked), agentTransport = { offlineTransport },
+            welcomeVariant = WelcomeVariant.QrFirst,
         )
     }
 
@@ -223,6 +225,7 @@ class ScannerPathsTest {
     @Test fun serverSetupIsOnePushAndRetainsItsScanner() {
         launch()
         rule.openServerSetup()
+        rule.onNodeWithTag(StartTags.SCAN_HINT).assertDoesNotExist()
         rule.onNodeWithTag(StartTags.TOGGLE_CLOUD).performClick()
         camera.next = ScanResult.Cancelled
         rule.onNodeWithTag(StartTags.SCAN).performClick()

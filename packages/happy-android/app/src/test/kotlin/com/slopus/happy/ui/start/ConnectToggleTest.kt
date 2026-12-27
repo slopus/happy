@@ -11,6 +11,8 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.ui.PHONE
+import com.slopus.happy.ui.PHONE_WIDTH
+import com.slopus.happy.ui.assertBox
 import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
 import com.slopus.happy.ui.node
@@ -24,7 +26,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Server setup retains the welcome toggle and its secondary Scan QR code action. */
+/** The first screen: the toggle over Start, Scan QR code under it either way, and Connect's ✕. */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = PHONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -34,10 +36,11 @@ class ConnectToggleTest {
 
     private val started = mutableListOf<StartWay>()
     private var scans = 0
+    private var closed = 0
 
-    private fun show() {
+    private fun show(close: Boolean = false) {
         rule.setHappyContent {
-            StartScreen(connecting = false, onStart = { started += it }, onScan = { scans++ }, onBack = {})
+            StartScreen(connecting = false, onStart = { started += it }, onScan = { scans++ }, onClose = if (close) ({ closed++ }) else null)
         }
     }
 
@@ -98,5 +101,15 @@ class ConnectToggleTest {
         rule.node(StartTags.SCAN).performClick()
         assertEquals(2, scans)
         assertEquals(emptyList<StartWay>(), started)
+    }
+
+    /** Connect's: ✕ at the top left, mirroring ?. */
+    @Test
+    fun connectHasCloseAtTheTopLeft() {
+        show(close = true)
+        assertBox("close", rule.node(StartTags.CLOSE).bounds, 4.dp, 4.dp, 48.dp, 48.dp)
+        assertDp("⋮ still top right", (PHONE_WIDTH - 4 - 48).dp, rule.node(StartTags.MORE).bounds.left)
+        rule.node(StartTags.CLOSE).performClick()
+        assertEquals(1, closed)
     }
 }

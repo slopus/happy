@@ -9,6 +9,7 @@ import com.slopus.happy.analytics.OnboardingSteps
 import com.slopus.happy.analytics.OnboardingSurface
 import com.slopus.happy.analytics.OnboardingWay
 import com.slopus.happy.analytics.StartSurface
+import com.slopus.happy.analytics.WelcomeVariant
 import com.slopus.happy.ui.connection.LocalCloudConnect
 import androidx.activity.compose.ReportDrawn
 import androidx.compose.runtime.Composable
@@ -21,6 +22,7 @@ import com.slopus.happy.AppGraph
 import com.slopus.happy.ui.RestoreRoute
 import com.slopus.happy.ui.ServerRoute
 import com.slopus.happy.ui.connect.ConnectFlow
+import com.slopus.happy.ui.connect.DeepLinks
 import com.slopus.happy.ui.connect.ScanRequest
 import com.slopus.happy.ui.connect.ScannerWay
 import com.slopus.happy.ui.onboarding.DESKTOP_URL
@@ -32,11 +34,19 @@ import kotlinx.serialization.Serializable
 /** Self Hosted's Pair my computer ([InstallDesktopScreen]). */
 @Serializable data object InstallDesktopRoute
 
-/** First launch and Add share this neutral entrance to the app's one scanner. */
+/** Both roots use the same install assignment, available before the first frame. */
 @Composable
 fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: (() -> Unit)? = null) {
     ReportDrawn()
-    OnboardingStepShown(OnboardingStep.Welcome, surface = { graph.signInSurface() })
+    // A cold link can compose the base page underneath its destination before it opens.
+    val pending by DeepLinks.pending.collectAsStateWithLifecycle()
+    if (pending == null) {
+        OnboardingStepShown(OnboardingStep.Welcome, surface = { graph.signInSurface() }, welcomeVariant = graph.welcomeVariant)
+    }
+    if (graph.welcomeVariant == WelcomeVariant.Classic) {
+        ClassicWelcome(graph, nav, add, onClose = onClose)
+        return
+    }
     ConnectScreen(
         scanning = add.isLoading,
         onScan = {
@@ -63,12 +73,23 @@ private fun AppGraph.welcomeScan(control: Control, open: () -> Unit) {
 /** Set up a server opens the original welcome, including its full scanner and recovery menu. */
 @Composable
 fun ServerSetup(graph: AppGraph, nav: NavHostController, add: ConnectFlow) {
+    OnboardingStepShown(OnboardingStep.Welcome, surface = { graph.signInSurface() })
+    ClassicWelcome(graph, nav, add, onBack = { nav.popBackStack() })
+}
+
+@Composable
+private fun ClassicWelcome(
+    graph: AppGraph,
+    nav: NavHostController,
+    add: ConnectFlow,
+    onClose: (() -> Unit)? = null,
+    onBack: (() -> Unit)? = null,
+) {
     val cloud = LocalCloudConnect.current
     // A Happy Cloud server keeping this phone waiting tags Happy Cloud "Waitlist", but Sign up is still the sign-in:
     // the account may be let in to another server, and the waitlist opens only from its own server.
     val agents by graph.agentConnections.accounts.collectAsStateWithLifecycle()
     val waiting = agents.firstOrNull { it.waitlisted }
-    OnboardingStepShown(OnboardingStep.Welcome, surface = { graph.signInSurface() })
     StartScreen(
         connecting = add.isLoading,
         onStart = { way ->
@@ -83,7 +104,8 @@ fun ServerSetup(graph: AppGraph, nav: NavHostController, add: ConnectFlow) {
             }
         },
         onScan = { graph.welcomeScan(Control.WelcomeScanCode, add::scan) },
-        onBack = { nav.popBackStack() },
+        onBack = onBack,
+        onClose = onClose,
         customServerLabel = rememberCustomServerLabel(graph),
         onEnterLink = { graph.welcomeScan(Control.WelcomeEnterLink) { add.enterLink() } },
         onRestore = { Analytics.control(Control.WelcomeRestoreAccount); nav.navigate(RestoreRoute) },

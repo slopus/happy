@@ -62,10 +62,8 @@ class RestoreRetryTest {
 
     /** From the first screen, or the next one where its ways in are, under ⋮. */
     private fun openRestore() {
-        if (rule.onAllNodes(hasTestTag(InstallDesktopTags.CONTENT)).fetchSemanticsNodes().isEmpty()) {
-            rule.openServerSetup()
-            rule.onNodeWithTag(StartTags.CONNECT).performClick()
-        }
+        rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(StartTags.CONTENT) or hasTestTag(InstallDesktopTags.CONTENT)).fetchSemanticsNodes().isNotEmpty() }
+        if (rule.onAllNodes(hasTestTag(InstallDesktopTags.CONTENT)).fetchSemanticsNodes().isEmpty()) rule.onNodeWithTag(StartTags.CONNECT).performClick()
         rule.onNodeWithContentDescription("More").performClick()
         rule.onNodeWithText("Restore Happy CLI account").performClick()
     }
