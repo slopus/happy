@@ -94,9 +94,10 @@ The contract shared with Android, desktop and the backend is the accounts
 split contract (v1, frozen 2026-11-15).
 
 - **Where.** First launch, the account switcher's Add and Settings' Connect
-  open the four-slide welcome (`StartViewController`, `.connect`). Its one
-  filled Scan QR code button opens the
-  Add scanner. Its ⋯ keeps Enter link manually available without a camera.
+  share a local choice of four-slide welcome (`StartViewController`).
+  Classic opens the original `.setup` directly. QR first (`.connect`)
+  shows a hint above one filled Scan QR code button, which opens the Add
+  scanner. Its ⋯ keeps Enter link manually available without a camera.
   The screen's own ⋯ offers Set up a server and Get help. Set up a server
   pushes `.setup` with Back to Connect, the same welcome slides,
   Self Hosted / Happy Cloud choices, Scan QR code, and the full menu for

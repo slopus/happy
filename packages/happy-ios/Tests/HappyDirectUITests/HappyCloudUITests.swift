@@ -11,7 +11,10 @@ final class HappyCloudUITests: XCTestCase {
     private let app = XCUIApplication()
     private var env: [String: String] { ProcessInfo.processInfo.environment }
 
-    override func setUp() { continueAfterFailure = false }
+    override func setUp() {
+        continueAfterFailure = false
+        app.launchArguments = ["-HappyWelcomeVariant", "qr_first"]
+    }
 
     private func element(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id] }
 
@@ -696,7 +699,7 @@ final class HappyCloudUITests: XCTestCase {
         guard let link = env["INVITE_URL"].flatMap(URL.init(string:)), let login = env["QA_LOGIN"], let password = env["QA_PASSWORD"],
               let accounts = env["CLOUD_ACCOUNTS"], let base = env["CLOUD_BASE"], let web = env["CLOUD_WEB"]
         else { throw XCTSkip("no invite run") }
-        app.launchArguments = ["-HappyCloudAccounts", accounts, "-HappyCloudAPI", env["CLOUD_API"] ?? "https://api.\(base)", "-HappyCloudBase", base,
+        app.launchArguments += ["-HappyCloudAccounts", accounts, "-HappyCloudAPI", env["CLOUD_API"] ?? "https://api.\(base)", "-HappyCloudBase", base,
                                "-HappyCloudWeb", web]
         app.launch()
         require(first([element("account-switcher"), app.buttons["connect-scan"]], timeout: 30) != nil, "the app didn't start")
@@ -811,7 +814,7 @@ final class HappyCloudUITests: XCTestCase {
               let accounts = env["CLOUD_ACCOUNTS"], let base = env["CLOUD_BASE"], let web = env["CLOUD_WEB"]
         else { throw XCTSkip("no first-bootstrap run") }
         try skipCreating()
-        app.launchArguments = ["-HappyCloudAccounts", accounts, "-HappyCloudAPI", env["CLOUD_API"] ?? "https://api.\(base)", "-HappyCloudBase", base,
+        app.launchArguments += ["-HappyCloudAccounts", accounts, "-HappyCloudAPI", env["CLOUD_API"] ?? "https://api.\(base)", "-HappyCloudBase", base,
                                "-HappyCloudWeb", web]
         app.launch()
         signInWithTestAccount(login: login, password: password)

@@ -19,7 +19,7 @@ final class HeaderUITests: XCTestCase {
 
     func testTheAccountSwitcherOpensItsMenu() {
         let app = XCUIApplication()
-        app.launchArguments = ["-screen", "home", "-sessionCount", "40"]
+        app.launchArguments = ["-HappyWelcomeVariant", "qr_first", "-screen", "home", "-sessionCount", "40"]
         app.launch()
         let switcher = app.buttons["account-switcher"]
         XCTAssertTrue(switcher.waitForExistence(timeout: 20))

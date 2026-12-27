@@ -27,7 +27,10 @@ final class ServerSignInUITests: XCTestCase {
     /// Happy Desktop's code for the mock, its escapes in lowercase hex.
     private static let code = "happy://\(instance)/server?url=https%3a%2f%2flocalhost%3a\(port)%2f"
 
-    override func setUp() { continueAfterFailure = false }
+    override func setUp() {
+        continueAfterFailure = false
+        app.launchArguments = ["-HappyWelcomeVariant", "qr_first"]
+    }
 
     private func element(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id] }
 

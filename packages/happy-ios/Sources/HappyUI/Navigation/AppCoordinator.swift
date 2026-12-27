@@ -668,7 +668,11 @@ public final class AppCoordinator {
         } else if let session {
             root = LegacyHomeViewController(context: context, session: session)
         } else {
-            root = StartViewController(context: context)
+            let welcome = StartViewController(context: context)
+            // A queued link immediately opens over the signed-out root.
+            // Count the welcome only if the person returns to it.
+            welcome.bypassedByLink = pendingCloudLink != nil || pendingInstanceLink != nil || pendingLink != nil
+            root = welcome
         }
         // V2' settings stays on top while the profile it chose
         // takes over underneath. Anything presented goes with the old root,

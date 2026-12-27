@@ -245,6 +245,7 @@ final class HostedQRScannerTests: XCTestCase {
             transport: network, connector: NoSockets())
         controller.agentConnections.tokens = OAuthTokenClient(http: network)
         let context = AppContext(account: controller, variant: .development, version: "test")
+        context.welcomeVariant = .qrFirst
         addTeardownBlock { @MainActor in
             CloudScreens.account = nil
             let connections = controller.agentConnections

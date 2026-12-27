@@ -14,7 +14,7 @@ final class BrowserPreviewUITests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = true
-        app.launchArguments += ["-v2.direct", "YES"]
+        app.launchArguments += ["-v2.direct", "YES", "-HappyWelcomeVariant", "qr_first"]
     }
 
     func testPreviewOpensFromAChat() throws {

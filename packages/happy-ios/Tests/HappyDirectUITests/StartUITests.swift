@@ -4,7 +4,7 @@ import XCTest
 
 /// The first screen on a simulator with no account and no agent connection
 /// (a fresh install on a simulator of its own, never a phone with accounts):
-/// Start with its slides, the toggle over it and Scan QR code under it,
+/// Both assigned galleries, the QR instruction and scan, setup and its toggle,
 /// Restore pushed under
 /// a bar, the screen Start opens (get Happy for the computer) with the same
 /// ⋯, and the scanner its Scan QR code opens with the same ways under its
@@ -35,7 +35,7 @@ final class StartUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
         print("StartUITests skips quiescence: \(Self.skipsQuiescence)")
-        app.launch()
+        app.launchArguments = ["-HappyWelcomeVariant", "qr_first"]
     }
 
     /// `.context/evidence/start` in the repository this file is in.
@@ -73,7 +73,41 @@ final class StartUITests: XCTestCase {
         XCTAssertTrue(app.buttons["start-button"].waitForExistence(timeout: 5))
     }
 
+    func testInstalledWelcomeSurvivesRelaunch() {
+        app.launchArguments = []
+        app.launch()
+        XCTAssertTrue(app.pageIndicators["start-dots"].waitForExistence(timeout: 20))
+        let first = app.buttons["connect-scan"].exists
+        XCTAssertEqual(app.buttons["start-button"].exists, !first)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.pageIndicators["start-dots"].waitForExistence(timeout: 20))
+        XCTAssertEqual(app.buttons["connect-scan"].exists, first)
+        XCTAssertEqual(app.buttons["start-button"].exists, !first)
+    }
+
+    func testClassicRootKeepsBothWaysAndTheFullMenu() {
+        app.launchArguments = ["-HappyWelcomeVariant", "classic"]
+        app.launch()
+        XCTAssertTrue(app.buttons["start-button"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["start-toggle-cloud"].exists)
+        XCTAssertTrue(app.buttons["start-toggle-self-hosted"].exists)
+        XCTAssertTrue(app.buttons["start-scan"].isHittable)
+        XCTAssertFalse(app.buttons["connect-scan"].exists)
+        XCTAssertFalse(app.staticTexts["connect-hint"].exists)
+        XCTAssertEqual(app.navigationBars.buttons.count, 1)
+        pause(0.5)
+        capture("classic")
+        app.buttons["start-more"].tap()
+        XCTAssertTrue(app.buttons["Enter link manually"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Restore Happy CLI account"].exists)
+        XCTAssertFalse(app.buttons["Set up a server"].exists)
+        pause(0.5)
+        capture("classic-menu")
+    }
+
     func testConnectMenuSetupAndBack() {
+        app.launch()
         let scan = app.buttons["connect-scan"]
         XCTAssertTrue(scan.waitForExistence(timeout: 20))
         XCTAssertEqual(scan.label, "Scan QR code")
@@ -101,6 +135,7 @@ final class StartUITests: XCTestCase {
         setup.tap()
         XCTAssertTrue(app.buttons["start-toggle-cloud"].waitForExistence(timeout: 5))
         pause(0.6)
+        XCTAssertFalse(app.staticTexts["connect-hint"].exists)
         capture("server-setup")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(scan.waitForExistence(timeout: 5))
@@ -128,9 +163,17 @@ final class StartUITests: XCTestCase {
     }
 
     func testConnectKeepsOneScanButtonAcrossTheGallery() {
+        app.launch()
         let scan = app.buttons["connect-scan"]
         XCTAssertTrue(scan.waitForExistence(timeout: 20))
         let frame = scan.frame
+        let hint = app.staticTexts["connect-hint"]
+        XCTAssertTrue(hint.waitForExistence(timeout: 3))
+        let hintFrame = hint.frame
+        XCTAssertTrue(hint.label.contains("Happy Desktop"))
+        XCTAssertGreaterThanOrEqual(frame.minY - hintFrame.maxY, 14)
+        XCTAssertGreaterThanOrEqual(hintFrame.minY, app.pageIndicators["start-dots"].frame.maxY)
+        XCTAssertEqual(hintFrame.midX, frame.midX, accuracy: 1)
         let titles = ["Any\u{00A0}model. Your\u{00A0}team. One\u{00A0}app.", "Natively multiplayer",
                       "One\u{00A0}app. Every\u{00A0}agent.", "Yours\u{00A0}to\u{00A0}run. Yours\u{00A0}to\u{00A0}change."]
         for (index, title) in titles.enumerated() {
@@ -141,6 +184,7 @@ final class StartUITests: XCTestCase {
             XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == 'Scan QR code'")).count, 1)
             XCTAssertTrue(scan.isHittable)
             XCTAssertEqual(scan.frame, frame)
+            XCTAssertEqual(hint.frame, hintFrame)
             XCTAssertFalse(app.buttons["start-button"].exists)
             capture("connect-\(index + 1)")
             if index < titles.count - 1 { slide.swipeLeft() }
@@ -149,6 +193,7 @@ final class StartUITests: XCTestCase {
 
     /// Setup keeps both choices over desktop's welcome slides.
     func testTheToggleChoosesStartsNextStepUnderOneDeck() {
+        app.launch()
         openSetup()
         let start = app.buttons["start-button"]
         XCTAssertTrue(start.waitForExistence(timeout: 20), "Run on a fresh install with no accounts")
@@ -246,6 +291,7 @@ final class StartUITests: XCTestCase {
     /// Scan QR code opens the scanner at once on either side of the toggle:
     /// the side never has to be right.
     func testScanQRCodeOpensTheScannerOnEitherSide() {
+        app.launch()
         openSetup()
         let start = app.buttons["start-button"]
         XCTAssertTrue(start.waitForExistence(timeout: 20), "Run on a fresh install with no accounts")
@@ -300,6 +346,7 @@ final class StartUITests: XCTestCase {
     }
 
     func testStartItsMenuRestoreAndTheScanner() {
+        app.launch()
         openSetup()
         let start = app.buttons["start-button"]
         XCTAssertTrue(start.waitForExistence(timeout: 15), "no Start: the simulator has an account or a connection")

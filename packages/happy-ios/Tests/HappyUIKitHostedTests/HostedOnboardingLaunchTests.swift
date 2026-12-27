@@ -271,6 +271,7 @@ final class HostedOnboardingLaunchTests: XCTestCase {
             XCTAssertEqual(app.account.accounts.count, 1 + others.count)
             let home = try XCTUnwrap(home(app))
             let context = AppContext(account: app.account, variant: .preview, version: "test")
+            context.welcomeVariant = .qrFirst
             AccountAdding.connect(context: context, from: home)
             try await until("Connect") { (home.presentedViewController as? CloudNavigationController)?.isBeingPresented == false }
             let flow = try XCTUnwrap(home.presentedViewController as? CloudNavigationController)

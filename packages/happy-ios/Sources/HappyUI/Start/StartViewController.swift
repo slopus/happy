@@ -4,9 +4,8 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// The welcome gallery on first launch and Add. Connect has one filled
-/// Scan QR code button. Set up a server in ⋯ pushes the same gallery with
-/// the Self Hosted / Happy Cloud toggle, both actions and the full menu.
+/// The assigned welcome on first launch and Add. QR first has a hint and
+/// one filled Scan QR code button. Its ⋯ pushes the same setup as Classic.
 final class StartViewController: UIViewController {
     enum Colors {
         static let grain = GrainPalette(
@@ -35,6 +34,11 @@ final class StartViewController: UIViewController {
     }
 
     private(set) var role: Role
+    /// Explicit destinations (including setup pushed from ⋯) aren't an
+    /// arrival on the installation's assigned welcome.
+    private let assigned: WelcomeVariant?
+    var bypassedByLink = false
+    var welcomeVariant: WelcomeVariant? { bypassedByLink ? nil : assigned }
     let context: AppContext
     private let gradient = GrainGradientView(palette: Colors.grain)
     private let scroll = UIScrollView()
@@ -47,6 +51,7 @@ final class StartViewController: UIViewController {
     private lazy var start = RoundButton(title: Strings.Start.computerAction)
     /// Between Start and Scan QR code, faint.
     private lazy var or = StyledLabel(style: TextStyles.startSeparator, color: Palette.startTextFaint, lines: 1, alignment: .center)
+    private lazy var hint = StyledLabel(style: TextStyles.startSeparator, color: Palette.startTextSecondary, alignment: .center)
     /// The filled primary on Connect, secondary glass under Start in setup.
     let scan = RoundButton(title: Strings.Onboarding.scanButton)
     private lazy var more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: [
@@ -67,9 +72,10 @@ final class StartViewController: UIViewController {
         }
     }
 
-    init(context: AppContext, role: Role = .connect) {
+    init(context: AppContext, role: Role? = nil) {
         self.context = context
-        self.role = role
+        assigned = role == nil ? context.welcomeVariant : nil
+        self.role = role ?? (assigned == .qrFirst ? .connect : .setup(.computer))
         super.init(nibName: nil, bundle: nil)
         followsTextSize()
     }
@@ -102,6 +108,10 @@ final class StartViewController: UIViewController {
             scan.spinner.color = Colors.text
             toggle.choose(way.rawValue, animated: false)
             start.title = title(for: way)
+        } else {
+            hint.string = L.onboarding_scanHint
+            hint.accessibilityIdentifier = "connect-hint"
+            scroll.addSubview(hint)
         }
         scan.accessibilityIdentifier = role == .connect ? "connect-scan" : "start-scan"
         scan.onTap = { [weak self] in self?.startScan() }
@@ -140,7 +150,8 @@ final class StartViewController: UIViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         if onClose != nil { Analytics.shared.screenViewed(.accountAdd) }
-        Analytics.shared.onboardingStepViewed(.welcome, on: self)
+        Analytics.shared.onboardingStepViewed(.welcome, on: self, welcomeVariant: welcomeVariant)
+        bypassedByLink = false
         stepAppeared()
         gallery.isRunning = true
         // Happy Cloud's sign-in opens on the liquid metal cloud.
@@ -169,7 +180,8 @@ final class StartViewController: UIViewController {
         case .connect:
             layout = StartLayout(size: bounds.size, safeArea: LayoutInsets(insets),
                                  button: scan.layout(width: StartLayout.Metrics.buttonMinWidth).size,
-                                 slides: gallery.slides, dots: gallery.dotsSize)
+                                 slides: gallery.slides, dots: gallery.dotsSize, hint: hint.measurable)
+            hint.setLayoutFrame(layout.hint)
             scan.setLayoutFrame(layout.button)
         case .setup:
             layout = Self.layout(size: bounds.size, safeArea: LayoutInsets(insets), start: start, scan: scan, or: or, toggle: toggle,
@@ -259,6 +271,7 @@ final class StartViewController: UIViewController {
     }
 
     func setUpServer() {
+        guard role == .connect else { return }
         navigationController?.pushViewController(StartViewController(context: context, role: .setup(.computer)), animated: true)
     }
 

@@ -13,10 +13,11 @@ import XCTest
 /// no bar (no account switcher, no Settings) until a relaunch.
 @MainActor
 final class StartBarTests: XCTestCase {
-    private func start(close: (() -> Void)? = nil) -> (UIWindow, UINavigationController) {
+    private func start(variant: WelcomeVariant = .qrFirst, close: (() -> Void)? = nil) -> (UIWindow, UINavigationController) {
         let account = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
                                         credentialStore: InMemoryCredentialStore(), storeDirectory: nil)
         let context = AppContext(account: account, variant: .development, version: "test")
+        context.welcomeVariant = variant
         let start = StartViewController(context: context)
         start.onClose = close
         let navigation = UINavigationController(rootViewController: start)
@@ -47,12 +48,28 @@ final class StartBarTests: XCTestCase {
         XCTAssertEqual(closed, 1)
     }
 
-    func testConnectHasOneFilledActionAndNoChosenSetup() throws {
+    func testClassicIsSetupAtTheRootIncludingAdd() throws {
+        let (window, navigation) = start(variant: .classic) {}
+        defer { window.isHidden = true }
+        let classic = try XCTUnwrap(navigation.topViewController as? StartViewController)
+        XCTAssertEqual(classic.role, .setup(.computer))
+        XCTAssertEqual(classic.welcomeVariant, .classic)
+        XCTAssertEqual(classic.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "start-close")
+        XCTAssertEqual(classic.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "start-more")
+        XCTAssertEqual(classic.scan.accessibilityIdentifier, "start-scan")
+        XCTAssertEqual(OnboardingScan.source(classic, context: classic.context), .local)
+        XCTAssertEqual(StartViewController(context: classic.context).role, .setup(.computer))
+        classic.bypassedByLink = true
+        XCTAssertNil(classic.welcomeVariant)
+    }
+
+    func testConnectHasOneFilledActionAndNoChosenSetup() async throws {
         let (window, navigation) = start()
         defer { window.isHidden = true }
         let connect = try XCTUnwrap(navigation.topViewController as? StartViewController)
         let scroll = try XCTUnwrap(connect.view.subviews.first { $0 is UIScrollView })
         XCTAssertEqual(connect.role, .connect)
+        XCTAssertEqual(connect.welcomeVariant, .qrFirst)
         XCTAssertEqual(connect.scan.title, Strings.Onboarding.scanButton)
         XCTAssertNil(connect.scan.glass)
         XCTAssertTrue(connect.scan.display == .filled)
@@ -61,13 +78,18 @@ final class StartBarTests: XCTestCase {
         XCTAssertFalse(scroll.subviews.contains { $0 is ConnectToggle })
         let gallery = try XCTUnwrap(scroll.subviews.compactMap { $0 as? StartGalleryView }.first)
         XCTAssertEqual(gallery.slides.count, 4)
-        XCTAssertLessThanOrEqual(gallery.frame.maxY, connect.scan.frame.minY)
+        let hint = try XCTUnwrap(scroll.subviews.first { $0.accessibilityIdentifier == "connect-hint" } as? UILabel)
+        XCTAssertEqual(hint.numberOfLines, 0)
+        XCTAssertLessThanOrEqual(gallery.frame.maxY, hint.frame.minY)
+        XCTAssertLessThan(hint.frame.maxY, connect.scan.frame.minY)
         XCTAssertEqual(connect.scan.frame.width, 280, accuracy: 0.5)
         XCTAssertEqual(AccountAdding.otherWays(context: connect.context, from: connect).map(\.title), [Strings.Start.enterLink])
         UIView.performWithoutAnimation { connect.setUpServer() }
+        for _ in 0..<100 where navigation.transitionCoordinator != nil { try await Task.sleep(for: .milliseconds(10)) }
         let setup = try XCTUnwrap(navigation.topViewController as? StartViewController)
         setup.loadViewIfNeeded()
         XCTAssertEqual(setup.role, .setup(.computer))
+        XCTAssertNil(setup.welcomeVariant)
         XCTAssertNil(setup.navigationItem.leftBarButtonItem)
         XCTAssertFalse(setup.navigationItem.hidesBackButton)
         XCTAssertEqual(setup.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "start-more")

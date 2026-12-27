@@ -2674,12 +2674,12 @@ public enum CloudScreensPreview {
             invite.http = http
             navigation.setViewControllers([invite], animated: false)
         case "start", "connect":
-            let connect = StartViewController(context: context)
+            let connect = StartViewController(context: context, role: .connect)
             if screen == "connect" { connect.onClose = {} }
             navigation.setViewControllers([connect], animated: false)
         case "startComputer", "startWelcome", "startInstall":
             let setup = StartViewController(context: context, role: .setup(screen == "startWelcome" ? .cloud : .computer))
-            var stack: [UIViewController] = [StartViewController(context: context), setup]
+            var stack: [UIViewController] = [StartViewController(context: context, role: .connect), setup]
             if screen == "startWelcome" { stack.append(welcome) }
             if screen == "startInstall" { stack.append(InstallDesktopViewController(context: context)) }
             navigation.setViewControllers(stack, animated: false)

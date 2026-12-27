@@ -30,7 +30,7 @@ final class AccountKindNamingUITests: XCTestCase {
 
     private func launch(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-screen", "home", "-sessionCount", "6", "-accountMix"] + extra
+        app.launchArguments = ["-HappyWelcomeVariant", "qr_first", "-screen", "home", "-sessionCount", "6", "-accountMix"] + extra
         app.launch()
         XCTAssertTrue(app.buttons["account-switcher"].waitForExistence(timeout: 20))
         return app
