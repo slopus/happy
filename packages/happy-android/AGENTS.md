@@ -294,7 +294,7 @@ win:
   for explicit approval as a **new** Happy CLI account, even when a
   different account is open. Only Accept creates it. A tapped external
   link keeps the saved-account rules under “Deep links” below.
-- **Sign up for Happy** shows the Happy mark and the existing sign-in providers.
+- **Welcome to Happy** shows the Happy mark and the existing sign-in providers.
   It uses the account service without starting the Cloud server flow. Its
   email, verification and retry messages are for a Happy account. Explicit
   Cloud sign-in keeps its own gallery. `auth_first` shows Continue without an account as a
@@ -1632,7 +1632,7 @@ Pair my computer are `pair` as they open). Only the assigned welcome on
 first launch or Add carries `welcome_variant`, once per arrival. Classic
 and QR first tag `welcome`. The provider entries tag `sign_in` only while
 displayed. The subsequent QR page records a normal `welcome` step. A link
-or session bypassing the signup, the subsequent QR screen, nested setup and
+or session bypassing the provider screen, the subsequent QR screen, nested setup and
 other steps omit the variant. Model and effort ride on
 `message_sent`. Each event goes once its step worked (or failed, for the
 `*_failed`/`_error` ones). The "fires" rules are `AnalyticsRules.kt`:
