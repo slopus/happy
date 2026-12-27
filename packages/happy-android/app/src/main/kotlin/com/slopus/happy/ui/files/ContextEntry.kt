@@ -8,6 +8,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavHostController
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
@@ -21,16 +22,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
+/** Only the storage root has a localized name. A child named `context` keeps its own name. */
+@Composable
+internal fun ContextRoute.title(): String =
+    if (path == ContextFiles.ROOT) stringResource(R.string.common_files) else path.substringAfterLast('/')
+
+internal val ContextRoute.displayPath: String get() = path.removePrefix("${ContextFiles.ROOT}/")
+
 /** The existing folder and read-only file screens, using the conversation's Cloud storage only. */
 @Composable
 internal fun ContextEntry(graph: AppGraph, route: ContextRoute, nav: NavHostController) {
     val files = remember(route) {
         graph.agentSessions.session(route.connectionId)?.client?.takeIf { it.cloud }?.let { ContextFiles(it, route.agentId) }
     }
-    val name = route.path.substringAfterLast('/')
     if (route.directory) {
         val pages = remember(files) { files?.let { FolderPages(it::tree) } }
-        FolderEntry(pages, route.path, name, onBack = { nav.popBackStack() }) { entry ->
+        FolderEntry(pages, route.path, route.title(), onBack = { nav.popBackStack() }) { entry ->
             nav.navigate(route.copy(path = entry.path, directory = entry.directory))
         }
         return
@@ -48,7 +55,7 @@ internal fun ContextEntry(graph: AppGraph, route: ContextRoute, nav: NavHostCont
             ContextPreview(FileLoad.Failed(WorkspaceFolder.describe(e)))
         }
     }
-    FileScreen(shown.load, route.path, onBack = { nav.popBackStack() }, title = name, export = shown.export, onRetry = { attempt++ })
+    FileScreen(shown.load, route.path, onBack = { nav.popBackStack() }, title = route.title(), displayPath = route.displayPath, export = shown.export, onRetry = { attempt++ })
 }
 
 internal class ContextPreview(val load: FileLoad, val export: FileExport? = null)
