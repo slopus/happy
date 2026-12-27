@@ -16,18 +16,22 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.put
 
-/** What a person can be viewing (API.md, "Viewers"): a conversation, a Surface, an artifact, a channel, a Space or an automaton. */
+/** What a person can be viewing (API.md, "Viewers"): a conversation, a vault (a local daemon's Surface), an artifact, a channel, a Space or an automaton. */
 @Serializable
 enum class ViewerKind {
-    @SerialName("agent") Agent, @SerialName("surface") Surface, @SerialName("artifact") Artifact, @SerialName("channel") Channel,
+    @SerialName("agent") Agent, @SerialName("vault") Vault, @SerialName("surface") Surface, @SerialName("artifact") Artifact, @SerialName("channel") Channel,
     @SerialName("space") Space, @SerialName("automaton") Automaton,
 }
 
@@ -36,6 +40,8 @@ enum class ViewerKind {
 data class ViewerTarget(val type: ViewerKind, val id: String) {
     companion object {
         fun agent(id: String) = ViewerTarget(ViewerKind.Agent, id)
+        /** A Happy Cloud vault. */
+        fun vault(id: String) = ViewerTarget(ViewerKind.Vault, id)
         fun surface(id: String) = ViewerTarget(ViewerKind.Surface, id)
         fun artifact(id: String) = ViewerTarget(ViewerKind.Artifact, id)
         /** A channel or DM the member may read (docs/sidebar-folders-mentions-presence.md §5). */
@@ -84,11 +90,19 @@ enum class ViewerTier {
 
 /** The heartbeat route, apart so tests and the debug fixtures can answer it. */
 fun interface ViewersBackend {
-    /** `PUT /v0/viewers/streams/:streamId`: each target's viewers; null when the computer doesn't serve viewers (404). */
-    suspend fun put(streamId: String, targets: List<ViewerTarget>): Map<ViewerTarget, List<Viewer>>?
+    /**
+     * `PUT /v0/viewers/streams/:streamId`: each target's viewers; null when the computer doesn't serve viewers (404).
+     * [active] is whether the person is in the app now; null leaves it unsaid, as a server without `viewersPresence` needs.
+     */
+    suspend fun put(streamId: String, targets: List<ViewerTarget>, active: Boolean?): Map<ViewerTarget, List<Viewer>>?
 }
 
-@Serializable private class ViewersBody(val targets: List<ViewerTarget>)
+/** What a send says. A server without `viewersPresence` refuses the last two, so they are only there where they are said. */
+internal fun viewersBody(targets: List<ViewerTarget>, active: Boolean?, deviceKind: String?): JsonObject = buildJsonObject {
+    put("targets", AgentClient.json.encodeToJsonElement(ListSerializer(ViewerTarget.serializer()), targets))
+    if (active != null) put("active", active)
+    if (active != null && deviceKind != null) put("deviceKind", deviceKind)
+}
 
 /**
  * Reads what the computer sends one entry at a time: a target type this
@@ -98,8 +112,11 @@ internal object ViewersWire {
     private fun target(element: JsonElement?): ViewerTarget? {
         val target = element as? JsonObject ?: return null
         val id = (target["id"] as? JsonPrimitive)?.contentOrNull ?: return null
+        // Happy Cloud still calls a vault `surface` for older apps, and says which it is.
+        (target["vaultId"] as? JsonPrimitive)?.contentOrNull?.let { return ViewerTarget.vault(it) }
         return when ((target["type"] as? JsonPrimitive)?.contentOrNull) {
             "agent" -> ViewerTarget.agent(id)
+            "vault" -> ViewerTarget.vault(id)
             "surface" -> ViewerTarget.surface(id)
             "artifact" -> ViewerTarget.artifact(id)
             "channel" -> ViewerTarget.channel(id)
@@ -124,9 +141,13 @@ internal object ViewersWire {
     }
 }
 
-class AgentViewersBackend(private val client: AgentClient) : ViewersBackend {
-    override suspend fun put(streamId: String, targets: List<ViewerTarget>): Map<ViewerTarget, List<Viewer>>? = try {
-        val body = AgentClient.json.encodeToJsonElement(ViewersBody.serializer(), ViewersBody(targets))
+class AgentViewersBackend(
+    private val client: AgentClient,
+    /** What this device is, `phone` or `tablet`: never `desktop`, the one kind that holds pushes back. */
+    private val deviceKind: suspend () -> String = { "phone" },
+) : ViewersBackend {
+    override suspend fun put(streamId: String, targets: List<ViewerTarget>, active: Boolean?): Map<ViewerTarget, List<Viewer>>? = try {
+        val body = viewersBody(targets, active, if (active == null) null else deviceKind())
         ViewersWire.answer(client.decode<JsonObject>("PUT", "/v0/viewers/streams/${AgentClient.escape(streamId)}", body))
     } catch (e: AgentApiException) {
         if (e.status == 404) null else throw e
@@ -159,6 +180,13 @@ enum class ViewersAvailability {
  * vault's folders) never says it was left. Each answer replaces the lists,
  * and `viewers.updated` frames that come after it land on top in arrival
  * order; one that overtook it is healed by the next heartbeat.
+ *
+ * A server that hears presence ([hearsPresence]) is also told the person is
+ * in the app (`active: true`), on every screen, those that view nothing
+ * included: the heartbeat then goes on for as long as the app is in front.
+ * Leaving it ([left]) says `active: false` with no targets at once, and
+ * nothing more until it is back ([returned]). Any other server hears of
+ * targets alone, as before.
  */
 class Viewers(
     private val scope: CoroutineScope,
@@ -176,6 +204,8 @@ class Viewers(
         class Opened(val streamId: String?) : Event
         data object Closed : Event
         class Frame(val data: String) : Event
+        class Hears(val presence: Boolean) : Event
+        class Front(val front: Boolean) : Event
         class Answer(val send: Int, val result: Result<Map<ViewerTarget, List<Viewer>>?>) : Event
     }
 
@@ -206,10 +236,24 @@ class Viewers(
     /** A `viewers.updated` frame's data. */
     fun frame(data: String) { events.trySend(Event.Frame(data)) }
 
+    /** Whether the server takes `active` and `deviceKind` (health's `capabilities.viewersPresence`), at each bootstrap. */
+    fun hearsPresence(value: Boolean) { events.trySend(Event.Hears(value)) }
+
+    /** The app is in front again. */
+    fun returned() { events.trySend(Event.Front(true)) }
+
+    /** The app went to the background: the person is no longer in it. */
+    fun left() { events.trySend(Event.Front(false)) }
+
     fun stop() = owner.cancel()
 
     // Everything below belongs to the owner coroutine alone.
     private var streamId: String? = null
+    private var hears = false
+    /** The app is in front. A stream is only ever opened there, so it is until [left]. */
+    private var front = true
+    /** The last word of an app gone to the background, which outlives the stream it was said on; a later send waits for it. */
+    private var farewell: Job? = null
     private var served = ViewersAvailability.Unknown
     private val views = ArrayList<ViewerTarget>()
     /** Targets the stream was told of whose last screen left, until when they still count as viewed. */
@@ -220,12 +264,17 @@ class Viewers(
     private var sendNumber = 0
     /** What the last send asked for, answered or not. */
     private var sent: List<ViewerTarget>? = null
+    /** The `active` it said. */
+    private var sentActive: Boolean? = null
     /** When what is viewed has settled after a change. */
     private var changeAt: Long? = null
     /** When the lease is renewed: a heartbeat after the last send, or a retry after a failed one. */
     private var renewAt: Long? = null
 
-    private fun wanted(): List<ViewerTarget> = (views.asReversed() + leaving.keys.reversed()).distinct().take(MAX_TARGETS)
+    /** What a send says of the person now; null where the server doesn't hear it. */
+    private val active: Boolean? get() = if (hears) front else null
+
+    private fun wanted(): List<ViewerTarget> = if (active == false) emptyList() else (views.asReversed() + leaving.keys.reversed()).distinct().take(MAX_TARGETS)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val owner = scope.launch {
@@ -242,7 +291,8 @@ class Viewers(
             if (event == null) expire() else handle(event)
             val after = wanted().toSet()
             // Each change restarts the settle; a target left for good already waited out its handoff.
-            if (after != before && streamId != null) {
+            // Leaving the app and coming back to it aren't: each is said at once ([handle]).
+            if (after != before && streamId != null && event !is Event.Front) {
                 changeAt = if (event == null) now() else now() + settleMillis
             }
             if (sending == null) sendIfDue()
@@ -256,7 +306,7 @@ class Viewers(
         } else if (changeAt?.let { it <= time } == true) {
             changeAt = null
             // Changed and changed back since the last send: the lease it renewed still stands.
-            if (wanted().toSet() != sent?.toSet()) send()
+            if (wanted().toSet() != sent?.toSet() || active != sentActive) send()
         }
     }
 
@@ -276,7 +326,23 @@ class Viewers(
                 endStream()
                 streamId = event.streamId
                 if (served == ViewersAvailability.Refused) publishAvailability(ViewersAvailability.Unknown)
-                if (streamId != null && wanted().isNotEmpty()) changeAt = now()
+                if (streamId != null && (wanted().isNotEmpty() || active == true)) changeAt = now()
+            }
+            is Event.Hears -> {
+                if (event.presence == hears) return
+                hears = event.presence
+                if (streamId != null) changeAt = now()
+            }
+            is Event.Front -> {
+                if (event.front == front) return
+                if (event.front) {
+                    front = true
+                    if (hears && streamId != null) changeAt = now()
+                } else {
+                    val told = sentActive == true
+                    front = false
+                    if (hears && told) sayLeft()
+                }
             }
             Event.Closed -> {
                 endStream()
@@ -300,11 +366,41 @@ class Viewers(
         listsState.value = listsState.value - gone
     }
 
+    /**
+     * `active: false`, now: the link goes with the app, and the process may be frozen soon after. It waits only
+     * briefly for a send still out, which must not land after it.
+     */
+    private fun sayLeft() {
+        val stream = streamId ?: return
+        val out = sending
+        sending = null
+        sendNumber++
+        sent = null
+        sentActive = null
+        changeAt = null
+        renewAt = null
+        mayHold = false
+        farewell = scope.launch {
+            if (out != null) {
+                withTimeoutOrNull(FAREWELL_MILLIS) { out.join() }
+                out.cancel()
+            }
+            try {
+                backend.put(stream, emptyList(), false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // The stream's end, or the lease running out, says it too.
+            }
+        }
+    }
+
     private fun endStream() {
         sending?.cancel()
         sending = null
         sendNumber++
         sent = null
+        sentActive = null
         // The computer ends a stream's views with it, so nothing is left to hand off.
         leaving.clear()
         changeAt = null
@@ -317,18 +413,23 @@ class Viewers(
         val stream = streamId
         val targets = wanted()
         changeAt = null
-        if (stream == null || served == ViewersAvailability.Refused || (targets.isEmpty() && !mayHold)) {
+        val saying = active
+        if (stream == null || served == ViewersAvailability.Refused || saying == false || (targets.isEmpty() && saying != true && !mayHold)) {
             renewAt = null
             return
         }
         if (targets.isNotEmpty()) mayHold = true
         val number = ++sendNumber
         sent = targets
+        sentActive = saying
         // Renewed from when it went, so a slow answer never lets the computer's lease lapse.
-        renewAt = if (targets.isEmpty()) null else now() + heartbeatMillis
+        renewAt = if (targets.isEmpty() && saying != true) null else now() + heartbeatMillis
+        val last = farewell
+        farewell = null
         sending = scope.launch {
             val result = try {
-                Result.success(backend.put(stream, targets))
+                last?.join()
+                Result.success(backend.put(stream, targets, saying))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -372,6 +473,8 @@ class Viewers(
         /** Longer than a page's 450 ms push, so a screen handing its target to the next one keeps it. */
         const val HANDOFF_MILLIS = 600L
         const val RETRY_MILLIS = 3_000L
+        /** How long leaving the app waits for a send still out. */
+        const val FAREWELL_MILLIS = 1_000L
         const val MAX_TARGETS = 8
         const val MAX_VIEWERS = 50
 

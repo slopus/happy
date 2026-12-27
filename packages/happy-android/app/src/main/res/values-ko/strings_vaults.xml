@@ -149,5 +149,4 @@
     <string name="vaults_files_untitled">제목 없는 볼트</string>
     <string name="vaults_files_read_only">보기 전용</string>
     <string name="vaults_files_no_access">접근 권한 없음</string>
-    <string name="vaults_files_policy">정책 볼트</string>
 </resources>

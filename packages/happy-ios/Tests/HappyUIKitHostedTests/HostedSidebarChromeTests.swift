@@ -274,7 +274,7 @@ final class HostedSidebarChromeTests: XCTestCase {
         XCTAssertEqual(agentHome.navigationItem.rightBarButtonItems?.compactMap(\.accessibilityIdentifier), ["voice-call"], "the call alone beside the switcher")
         XCTAssertTrue(app.shell.sidebar.isToolbarHidden)
 
-        let search = agentHome.sidebarSearch
+        let search = agentHome.search
         XCTAssertFalse(search.isHidden)
         let width = agentHome.view.bounds.width
         let rest = SidebarSearchLayout(width: width, chromeTop: home.contentInsets.chromeTop, scrolled: 0, pinned: false, cancelWidth: nil)
@@ -287,7 +287,7 @@ final class HostedSidebarChromeTests: XCTestCase {
         // Read down, it goes with the rows, under the bar.
         home.homeList.setContentOffsetY(-home.homeList.contentInsets.top + 60)
         try await until("the field rode up") { self.frame(search.field, in: agentHome.view).minY < rest.field.minY - 30 }
-        XCTAssertLessThan(search.alpha, 1)
+        XCTAssertTrue(search.isDescendant(of: home.homeList.list), "the field is in the list")
         home.homeList.setContentOffsetY(-home.homeList.contentInsets.top)
         try await until("back at rest") { self.frame(search.field, in: agentHome.view) == rest.field }
 
@@ -305,12 +305,30 @@ final class HostedSidebarChromeTests: XCTestCase {
         agentHome.view.layoutIfNeeded()
         XCTAssertEqual(frame(search.field, in: agentHome.view).minY, rest.field.minY, "held at its rest while open")
         XCTAssertLessThan(frame(search.field, in: agentHome.view).width, rest.field.width, "Cancel beside it")
+        await results.list.settle()
         try await capture(app, "agent-sidebar-search")
+
+        // What it looks for, a row under the field from edge to edge: picked,
+        // the query stays and only that kind shows.
+        let open = SidebarSearchLayout(width: width, chromeTop: home.contentInsets.chromeTop, scrolled: 0, pinned: true, cancelWidth: nil, scopesHeight: search.scopes.height)
+        XCTAssertEqual(frame(search.scopes, in: agentHome.view), open.scopes)
+        XCTAssertEqual(search.scopes.scope, .everything)
+        func pick(_ scope: HappyCore.Search.Scope) throws {
+            try XCTUnwrap(search.scopes.scroll.subviews.compactMap { $0 as? UIControl }.first { $0.accessibilityIdentifier == "search-scope-\(scope.rawValue)" }).sendActions(for: .touchUpInside)
+        }
+        try pick(.artifacts)
+        try await until("no task among the artifacts") { !results.list.rows.contains { $0.id == "found:space:notes" } }
+        XCTAssertEqual(search.field.text, "notes")
+        await results.list.settle()
+        try await capture(app, "agent-sidebar-search-artifacts")
+        try pick(.everything)
+        try await until("Notes found among everything") { results.list.rows.contains { $0.id == "found:space:notes" } }
 
         search.cancel.sendActions(for: .primaryActionTriggered)
         try await until("closed") { !search.isActive && results.isHidden }
         XCTAssertEqual(home.homeList.alpha, 1)
         XCTAssertEqual(search.field.text, "")
+        XCTAssertEqual(search.scopes.scope, .everything, "closing forgets the kind")
         withExtendedLifetime(app.coordinator) {}
     }
 
@@ -331,7 +349,7 @@ final class HostedSidebarChromeTests: XCTestCase {
         try await until("settings in the main panel") { shell.main.viewControllers.first is SettingsViewController }
         try await settle(shell)
         agentHome.bottomBar.compose.sendActions(for: .primaryActionTriggered)
-        try await until("new work in the main panel") { shell.main.viewControllers.first is ChatViewController }
+        try await until("the New Tab page in the main panel") { shell.main.viewControllers.first is NewTabViewController }
         XCTAssertEqual(shell.sidebar.viewControllers, [agentHome], "the sidebar never pushes")
         withExtendedLifetime(app.coordinator) {}
     }
@@ -374,8 +392,8 @@ final class HostedSidebarChromeTests: XCTestCase {
 
     // MARK: Narrow
 
-    /// Narrowed to one stack, home is the phone's again: search and
-    /// compose in the toolbar, settings in the header, no bar at the foot;
+    /// Narrowed to one stack, home is the phone's again: its search
+    /// pill, compose in the toolbar, settings in the header, no bar at the foot;
     /// widened, the sidebar's.
     func testNarrowedAnAgentsHomeIsThePhonesAgain() async throws {
         let app = try await agentApp()
@@ -385,18 +403,18 @@ final class HostedSidebarChromeTests: XCTestCase {
         try await resize(app, width: 700)
         try await until("collapsed") { !shell.isExpanded }
         XCTAssertFalse(agentHome.traitCollection.isSidebarColumn)
-        XCTAssertTrue(agentHome.navigationItem.searchController === agentHome.search.controller, "search back in the bar")
+        XCTAssertEqual(agentHome.search.form, .phone, "the phone's pill")
         XCTAssertEqual(agentHome.navigationItem.rightBarButtonItems?.compactMap(\.accessibilityIdentifier), ["settings", "voice-call"])
         XCTAssertTrue(agentHome.toolbarItems?.contains { $0.accessibilityIdentifier == "compose" } == true)
         XCTAssertTrue(agentHome.bottomBar.isHidden)
-        XCTAssertTrue(agentHome.sidebarSearch.isHidden)
+        XCTAssertFalse(agentHome.search.isHidden)
 
         try await resize(app, width: wide)
         try await until("expanded") { shell.isExpanded }
         XCTAssertTrue(agentHome.traitCollection.isSidebarColumn)
-        XCTAssertNil(agentHome.navigationItem.searchController)
+        XCTAssertEqual(agentHome.search.form, .sidebar)
         XCTAssertFalse(agentHome.bottomBar.isHidden)
-        XCTAssertFalse(agentHome.sidebarSearch.isHidden)
+        XCTAssertFalse(agentHome.search.isHidden)
         withExtendedLifetime(app.coordinator) {}
     }
 

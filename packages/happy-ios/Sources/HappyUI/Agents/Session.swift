@@ -31,6 +31,7 @@ final class Session {
     /// (`OnboardingDriver`).
     private let setup: OnboardingDriver.Setup?
     private var cloudFollowing: Task<Void, Never>?
+    private var vaultsFollowing: Task<Void, Never>?
     /// The server's home cards, in memory only (`HomeCards`): read as home
     /// opens (`readHomeCards`) and again when the server says they changed.
     let homeCards: HomeCards
@@ -47,9 +48,8 @@ final class Session {
     private(set) var permissions: Permissions?
     /// What each vault lets the person do, by Surface ID (cloud only).
     private(set) var vaultAccesses: [String: VaultAccess] = [:]
-    /// The server serves its instructions and security policy from its
-    /// settings (`PolicyDocument.served`); nil until its permissions are read.
-    var policyDocuments: Bool? { PolicyDocument.served(permissions) }
+    /// Each vault's name as a cluster last listed it.
+    private(set) var vaultNames: [String: String] = [:]
     private var accessWatchers: [UUID: () -> Void] = [:]
     /// What the controls permissions decide follow: a computer gates nothing.
     var gate: RoleGate { isCloud ? .cloud(permissions) : .open }
@@ -79,6 +79,9 @@ final class Session {
     /// Where the reader left each conversation, to open there again while
     /// the app runs, as desktop keeps it; none for one left at its newest.
     var scrollPlaces: [String: AgentChatUltraList.Place] = [:]
+    /// The Spaces the person joined, as an `@` last read them
+    /// (`MentionPlacesFeed`): kept while the app runs.
+    var mentionSpaces: (read: Date, spaces: [SpaceApp])?
     /// The person's settings for this phone.
     let localSettings: LocalSettings
     /// What this computer's placeholder picture is picked by, when it has
@@ -92,6 +95,8 @@ final class Session {
     var profile: ProfileSource {
         if let madeProfile { return madeProfile }
         let source = ProfileSource(client: client, engine: engine, placeholderSeed: personSeed)
+        source.servesStatus = { [weak self] in self?.home.serves("userStatus") == true }
+        source.settings = localSettings
         madeProfile = source
         return source
     }
@@ -112,6 +117,14 @@ final class Session {
     private var connectionFollowing: Task<Void, Never>?
     /// What home lists for this computer (`SidebarRows`), as it last came.
     private(set) var home = HomeSnapshot()
+    /// The channels and DMs home lists, as links in messages read them.
+    private var channels: [String: References.Channel] = [:]
+    /// The server's projects home lists, by ID, as named (`ServerProject`);
+    /// nil while its `projects` flag is off.
+    private var serverProjects: [String: String]?
+    /// Automata named by what was opened from (the inbox, a search), by
+    /// agent, for a chat opened before home has read them.
+    var namedAutomata: [String: Automaton] = [:]
     /// The name this server's Chief of Staff goes by, said wherever the
     /// screens would say "Chief of Staff": the bootstrap's, else the one
     /// last heard here (`ChiefOfStaffName`), else the generic words.
@@ -176,6 +189,7 @@ final class Session {
     static func forget(_ accountID: String) {
         MediaLibrary.forget(namespace: "agent/\(accountID)")
         ChiefOfStaffName.forget(accountID)
+        ClientToolPermissions.shared.forget(accountID)
         // Its folder can hold a large media cache: deleted off the main thread.
         guard let session = sessions.removeValue(forKey: accountID) else {
             Task.detached(priority: .utility) { OfflineFile.remove(accountID) }
@@ -209,6 +223,8 @@ final class Session {
         }
         cloudFollowing?.cancel()
         cloudFollowing = nil
+        vaultsFollowing?.cancel()
+        vaultsFollowing = nil
         homeCardsFollowing?.cancel()
         homeCardsFollowing = nil
         formsFollowing?.cancel()
@@ -248,7 +264,7 @@ final class Session {
         self.offline = offline
         Task.detached(priority: .utility) { OfflineFile.removeLegacy(accountID) }
         store = engine.spaces
-        images = Images(client: client, offline: offline)
+        images = Images(client: client, offline: offline, cloud: isCloud)
         warm = WarmChats(client: client, store: store, syntax: syntax, persistence: engine)
         warm.groupsToolCalls = { [localSettings] in localSettings.groupsToolCalls }
         warm.showsThinking = { [localSettings] in localSettings.showsThinking }
@@ -261,12 +277,17 @@ final class Session {
         homeCards = HomeCards(client: client)
         forms = FormInbox.fixtures ?? FormInbox()
         warm.agentFace = { [weak self] in self?.agentFace($0) }
+        warm.automaton = { [weak self] agentId in self.flatMap { $0.home.automata[agentId] ?? $0.home.automataArchived[agentId] } }
         let updates = store.updates
         following = Task { [weak self] in
             for await snapshot in updates {
                 guard let self else { return }
                 // Back after a gap: the pictures it couldn't read then.
                 if snapshot.live, !self.snapshot.live { images.retryFailed(); reconnected() }
+                var snapshot = snapshot
+                // Its links name the person's channels and DMs too, as home lists them.
+                snapshot.references.chats = self.channels
+                snapshot.references.serverProjects = self.serverProjects
                 self.snapshot = snapshot
                 for watcher in self.watchers.values { watcher(snapshot) }
             }
@@ -330,25 +351,30 @@ final class Session {
 
     /// What a cloud server says of the person, read at once and again on
     /// each event that may change it: onboarding (`Onboarding.refreshEvents`),
-    /// permissions (`team.*`, `member.*`; `Permissions.refreshEvents`), and
-    /// the vaults' access (`surface.*`, `vault.settings.updated`);
+    /// permissions (`team.*`, `member.*`; `Permissions.refreshEvents`);
     /// everything on a resync. A reconnect reads the permissions and
     /// onboarding again too (`reconnected`).
     private func followCloud() {
-        let store = store
+        let store = store, engine = engine
+        // The vaults and what the person may do in each, as the engine reads them.
+        vaultsFollowing = Task { [weak self] in
+            for await vaults in await engine.vaultLists() {
+                guard !Task.isCancelled, let self else { return }
+                if let vaults { adopt(vaults: vaults.map(\.record)) }
+            }
+        }
         cloudFollowing = Task { [weak self] in
-            let events = await store.events(matching: Onboarding.refreshEvents + Permissions.refreshEvents + ["surface.", "vault.settings.updated", NotificationConsent.event], onResume: true)
-            self?.read([.onboarding, .permissions, .vaults])
+            let events = await store.events(matching: Onboarding.refreshEvents + Permissions.refreshEvents + [NotificationConsent.event], onResume: true)
+            self?.read([.onboarding, .permissions])
             for await event in events {
                 guard !Task.isCancelled, let self else { return }
                 guard case .event(let envelope) = event, let type = envelope["type"]?.stringValue else {
-                    read([.onboarding, .permissions, .vaults])
+                    read([.onboarding, .permissions])
                     continue
                 }
                 var parts: Set<CloudPart> = []
                 if Onboarding.refreshEvents.contains(where: { type == $0 || ($0.hasSuffix(".") && type.hasPrefix($0)) }) { parts.insert(.onboarding) }
                 if Permissions.refreshEvents.contains(where: { type == $0 || ($0.hasSuffix(".") && type.hasPrefix($0)) }) { parts.insert(.permissions) }
-                if type.hasPrefix("surface.") || type == "vault.settings.updated" { parts.insert(.vaults) }
                 if type == NotificationConsent.event, registersForPush {
                     let consent = envelope["payload"]?["consent"]?.stringValue.flatMap(NotificationConsent.init(rawValue:))
                     NotificationConsentFollow.follow(connection: accountID, client: client, consent: consent)
@@ -358,7 +384,7 @@ final class Session {
         }
     }
 
-    private enum CloudPart { case onboarding, permissions, vaults }
+    private enum CloudPart { case onboarding, permissions }
 
     /// Home opened (each launch, each switch to this server): its cards are
     /// read afresh.
@@ -426,7 +452,7 @@ final class Session {
         if registersForPush { NotificationConsentFollow.follow(connection: accountID, client: client) }
         // Back in the foreground, too: a sign-in on another phone moves
         // onboarding (`mobileApp`, `notifications`) without an event.
-        read([.onboarding, .permissions, .vaults])
+        read([.onboarding, .permissions])
     }
 
     /// This phone's push registration on the server, where it takes one
@@ -455,8 +481,6 @@ final class Session {
                     // isn't a permission taken away, and nothing is shown it
                     // never had.
                     if let read = try? await client.permissions(), read != self?.permissions { self?.adopt(read) }
-                case .vaults:
-                    if let surfaces = (try? await client.surfaces()) ?? nil { self?.adopt(vaults: surfaces) }
                 }
                 guard let self else { return }
                 reading.remove(part)
@@ -485,10 +509,15 @@ final class Session {
         for watcher in accessWatchers.values { watcher() }
     }
 
+    /// The sidebar item of the vault `id`: a Happy Agent keeps it as a Surface.
+    func vaultItem(_ id: String) -> String { isCloud ? Vaults.item(id) : "surface:\(id)" }
+
     private func adopt(vaults surfaces: [AgentWire.Surface]) {
         let next = Dictionary(surfaces.filter { $0.type == "vault" }.map { ($0.id, $0.vaultAccess) }, uniquingKeysWith: { first, _ in first })
-        guard next != vaultAccesses else { return }
+        let names = Dictionary(surfaces.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        guard next != vaultAccesses || names != vaultNames else { return }
         vaultAccesses = next
+        vaultNames = names
         for watcher in accessWatchers.values { watcher() }
     }
 
@@ -500,7 +529,7 @@ final class Session {
         return vaultAccesses[surfaceId] ?? VaultAccess(level: .read)
     }
 
-    /// Calls `watch` whenever the permissions or a vault's access change.
+    /// Calls `watch` whenever the permissions, or a vault's access or name, change.
     func watchAccess(_ watch: @escaping () -> Void) -> Watch {
         let id = UUID()
         accessWatchers[id] = watch
@@ -581,7 +610,22 @@ final class Session {
     /// A snapshot from the engine (or a test standing in for it).
     func receive(home snapshot: HomeSnapshot) {
         if snapshot.live, !home.live { images.retryFailed(); reconnected() }
+        let automata = snapshot.automata != home.automata || snapshot.automataArchived != home.automataArchived
+        let lost = snapshot.lostContent.subtracting(home.lostContent)
         home = snapshot
+        // Out of the person's reach: no event ends a run they no longer
+        // see, so what was read of its conversation is dropped.
+        for agentId in lost { warm.forget(agentId) }
+        if automata { warm.automataChanged() }
+        let channels = References.Channel.all(in: snapshot.allRows)
+        let serverProjects = snapshot.serverProjects.map { Dictionary($0.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }) }
+        if channels != self.channels || serverProjects != self.serverProjects {
+            self.channels = channels
+            self.serverProjects = serverProjects
+            self.snapshot.references.chats = channels
+            self.snapshot.references.serverProjects = serverProjects
+            for watcher in watchers.values { watcher(self.snapshot) }
+        }
         ChiefOfStaffName.keep(snapshot.chiefOfStaffName, for: accountID)
         madeProfile?.placeholderSeed = personSeed
         diagnose(snapshot)

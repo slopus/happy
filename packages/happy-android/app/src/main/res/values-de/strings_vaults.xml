@@ -149,5 +149,4 @@
     <string name="vaults_files_untitled">Vault ohne Titel</string>
     <string name="vaults_files_read_only">Nur ansehen</string>
     <string name="vaults_files_no_access">Kein Zugriff</string>
-    <string name="vaults_files_policy">Richtlinien-Vault</string>
 </resources>

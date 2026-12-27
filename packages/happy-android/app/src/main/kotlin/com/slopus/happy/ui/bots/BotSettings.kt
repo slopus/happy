@@ -67,7 +67,6 @@ import com.slopus.happy.ui.components.avatar.PlaceholderAvatar
 import com.slopus.happy.ui.connection.AgentPicture
 import com.slopus.happy.ui.connection.LocalAgentPictures
 import com.slopus.happy.ui.connection.rememberPhoto
-import com.slopus.happy.ui.connection.rememberProfilePhotoPicker
 import com.slopus.happy.ui.theme.HappyTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -114,12 +113,16 @@ data class BotSettingsState(
     val form: BotEditForm? = null,
     val picture: String? = null,
     val thumbhash: String? = null,
+    /** Its picture or built-in icon ([com.slopus.happy.agent.EntityIcon.bot]), drawn as home's rows draw it. */
+    val icon: com.slopus.happy.agent.EntityIcon? = null,
     val saving: Boolean = false,
     val photoBusy: Boolean = false,
     /** The bot is no longer the person's to change: everything reads only. */
     val editable: Boolean = true,
-    /** Its name and picture are the person's to change ([botCanRename]), its instructions maybe not. */
+    /** Its name is the person's to change ([botCanRename]), its instructions maybe not. */
     val renamable: Boolean = true,
+    /** Its Edit is the person's, its picture or its name ([com.slopus.happy.agent.botCanEdit]): greyed where not, never hidden. */
+    val avatarEditable: Boolean = true,
 )
 
 /**
@@ -166,8 +169,10 @@ internal class BotSettingsModel(private val session: AgentSession, private val b
                 form = it.form?.heard(next) ?: BotEditForm.of(next),
                 picture = avatar?.let { "/v0/bots/${AgentClient.escape(botId)}/avatar" },
                 thumbhash = avatar?.string("thumbhash"),
+                icon = com.slopus.happy.agent.EntityIcon.bot(next),
                 editable = botEditable(next),
                 renamable = botCanRename(next),
+                avatarEditable = com.slopus.happy.agent.botCanEdit(next),
             )
         }
     }
@@ -244,14 +249,13 @@ fun BotSettingsScreen(
     val focus = LocalFocusManager.current
     val form = state.form
     val editable = state.editable && !state.saving
-    val renamable = state.renamable && !state.saving
     var asking by remember { mutableStateOf(false) }
     val dirty = form?.changed == true
     BackHandler(enabled = dirty) { asking = true }
     Screen(
         header = {
             StackHeader(stringResource(R.string.bot_settings_title), { if (dirty) asking = true else onBack() }) {
-                if (form != null && (state.renamable || state.editable)) {
+                if (form != null && state.editable) {
                     TextButton(onClick = onSave, enabled = form.canSave && !state.saving, modifier = Modifier.testTag(BotSettingsTags.SAVE)) {
                         Text(stringResource(R.string.common_save))
                     }
@@ -275,29 +279,29 @@ fun BotSettingsScreen(
                     Modifier
                         .size(BotSettingsSpec.picture)
                         .clip(shape)
-                        .clickable(enabled = state.renamable && !state.photoBusy, role = Role.Button, onClick = onChangePhoto)
+                        .clickable(enabled = state.avatarEditable && !state.photoBusy, role = Role.Button, onClick = onChangePhoto)
                         .testTag(BotSettingsTags.PICTURE),
                 ) {
                     val picture = state.picture
                     when {
                         photo != null -> Image(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(BotSettingsSpec.picture))
+                        state.icon != null -> com.slopus.happy.ui.connection.EntityIconMark(state.icon, BotSettingsSpec.picture, BotSettingsSpec.pictureRadius)
                         picture != null -> AgentPicture(picture, state.thumbhash, BotSettingsSpec.picture, BotSettingsSpec.pictureRadius)
                         else -> PlaceholderAvatar(state.botId, BotSettingsSpec.picture, shape = shape)
                     }
                 }
-                if (state.renamable) {
-                    Box(
-                        Modifier
-                            .padding(top = BotSettingsSpec.buttonGap)
-                            .heightIn(min = BotSettingsSpec.buttonHeight)
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(enabled = !state.photoBusy, role = Role.Button, onClick = onChangePhoto)
-                            .testTag(BotSettingsTags.CHANGE_PHOTO)
-                            .padding(horizontal = BotSettingsSpec.buttonPadding),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(stringResource(R.string.settings_change_photo), style = ItemSpec.title, color = colors.textLink)
-                    }
+                // Greyed, never hidden, as the menus' Edit is.
+                Box(
+                    Modifier
+                        .padding(top = BotSettingsSpec.buttonGap)
+                        .heightIn(min = BotSettingsSpec.buttonHeight)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(enabled = state.avatarEditable && !state.photoBusy, role = Role.Button, onClick = onChangePhoto)
+                        .testTag(BotSettingsTags.CHANGE_PHOTO)
+                        .padding(horizontal = BotSettingsSpec.buttonPadding),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(stringResource(R.string.entity_icon_edit), style = ItemSpec.title, color = if (state.avatarEditable) colors.textLink else colors.textSecondary)
                 }
             }
             val problem = form.problem.takeIf { form.changed }
@@ -306,7 +310,8 @@ fun BotSettingsScreen(
                     value = form.name,
                     onValueChange = { name -> onEdit { it.copy(name = name) } },
                     placeholder = stringResource(R.string.settings_account_name),
-                    readOnly = !renamable,
+                    // Its name is changed in Edit's picker alone; here it reads only.
+                    readOnly = true,
                     singleLine = true,
                     tag = BotSettingsTags.NAME,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, autoCorrectEnabled = false, imeAction = ImeAction.Next),
@@ -416,15 +421,24 @@ internal fun BotSettingsEntry(graph: AppGraph, nav: NavHostController, route: Bo
     val context = LocalContext.current
     val ok = stringResource(R.string.common_ok)
     val couldNotChange = stringResource(R.string.settings_could_not_change_photo)
-    var unreadable by remember { mutableStateOf<String?>(null) }
-    val choosePhoto = rememberProfilePhotoPicker(onPicked = model::setPhoto, onFailed = { unreadable = it.message.orEmpty() })
+    // Its picture opens the picker home's Edit opens, the built-in icons in it where the server draws them for bots.
+    val picker = rememberBotRowActions(
+        session,
+        session.entityPicturesAvailable.collectAsStateWithLifecycle().value && session.entityIconsAvailable.collectAsStateWithLifecycle().value,
+    )
     CompositionLocalProvider(LocalAgentPictures provides session.pictures) {
         BotSettingsScreen(
             state = state,
             photo = photo,
             onEdit = model::edit,
             onSave = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Save); model.save() },
-            onChangePhoto = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.AgentEditAvatar); choosePhoto() },
+            onChangePhoto = {
+                com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.AgentEditAvatar)
+                // Without an icon of its own, it wears its placeholder, as its page shows it.
+                picker.edit(state.botId, state.form?.name.orEmpty(), state.icon) { size, radius ->
+                    com.slopus.happy.ui.components.avatar.PlaceholderAvatar(state.botId, size, shape = RoundedCornerShape(radius))
+                }
+            },
             onRemovePhoto = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Remove); model.removePhoto() },
             onBack = { nav.popBackStack() },
         )
@@ -437,5 +451,4 @@ internal fun BotSettingsEntry(graph: AppGraph, nav: NavHostController, route: Bo
         }
         HappyAlert(Alert(title, if (failed.forbidden) context.getString(R.string.problem_forbidden) else failed.message.orEmpty(), listOf(AlertButton(ok))), onDismiss = model::dismissFailure)
     }
-    unreadable?.let { HappyAlert(Alert(couldNotChange, it, listOf(AlertButton(ok))), onDismiss = { unreadable = null }) }
 }

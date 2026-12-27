@@ -77,11 +77,11 @@ extension Palette {
     public static let primaryButtonDisabled = ColorToken("#c0c0c0", role: .buttonPrimaryDisabled)
     public static let notice = ColorToken("#ff3b30", "#ff453a", role: .statusError)
 
-    /// Settings, after Telegram's: the ground under the cards, a card, its
-    /// separators, a row's title and quieter value, and the red of leaving.
-    public static let settingsGround = ColorToken("#efeff4", "#000000", role: .grouppedBackground)
-    public static let settingsCard = ColorToken("#ffffff", "#1c1c1e", role: .surface)
-    public static let settingsSeparator = ColorToken("#c8c7cc", "#38383a", role: .divider)
+    /// Settings: Home's own ground, cards and hairlines, so the two read as
+    /// one app; then a row's title and quieter value, and the red of leaving.
+    public static let settingsGround = groupedGround
+    public static let settingsCard = groupedCard
+    public static let settingsSeparator = groupedSeparator
     public static let settingsText = ColorToken("#000000", "#ffffff", role: .text)
     public static let settingsSecondary = ColorToken("#8e8e93", "#98989f", role: .textSecondary)
     public static let settingsDestructive = ColorToken("#ff3b30", "#ff453a", role: .textDestructive)

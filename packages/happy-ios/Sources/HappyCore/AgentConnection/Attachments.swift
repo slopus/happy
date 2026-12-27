@@ -18,17 +18,22 @@ extension AgentWire {
         public var height: Double?
         public var thumbhash: String?
         public var scale: Double?
+        /// An image that moves; absent for a still one.
+        public var animated: Bool?
+        /// What makes the image a sticker.
+        public var sticker: StickerMark?
 
         public init(attachment: String, name: String, mimeType: String? = nil, size: Double? = nil, kind: String? = nil,
-                    width: Double? = nil, height: Double? = nil, thumbhash: String? = nil, scale: Double? = nil) {
+                    width: Double? = nil, height: Double? = nil, thumbhash: String? = nil, scale: Double? = nil, animated: Bool? = nil, sticker: StickerMark? = nil) {
             self.attachment = attachment; self.name = name; self.mimeType = mimeType; self.size = size; self.kind = kind
             self.width = width; self.height = height; self.thumbhash = thumbhash; self.scale = scale
+            self.animated = animated; self.sticker = sticker
         }
 
         /// Shown as a tool's media item is; an unknown kind is a file.
         public var item: MediaItem {
             MediaItem(kind: ["image", "video", "document"].contains(kind ?? "") ? kind! : "file", name: name, mimeType: mimeType ?? "application/octet-stream",
-                      size: size, width: width, height: height, thumbhash: thumbhash, scale: scale, source: nil)
+                      size: size, width: width, height: height, thumbhash: thumbhash, scale: scale, source: nil, animated: animated, sticker: sticker)
         }
     }
 }
@@ -215,9 +220,9 @@ extension AgentClient {
     }
 
     /// An attachment's bytes, whole or one range of them.
-    public func attachment(_ agentId: String, id: String, range: ClosedRange<Int>? = nil) async throws -> HTTP1Response {
+    public func attachment(_ agentId: String, id: String, range: ClosedRange<Int>? = nil, category: RequestCategory = .file) async throws -> HTTP1Response {
         let headers = range.map { ["Range": "bytes=\($0.lowerBound)-\($0.upperBound)"] } ?? [:]
-        return try await send("GET", "/v0/agents/\(Self.escape(agentId))/attachments/\(Self.escape(id))", headers: headers, category: .file)
+        return try await send("GET", "/v0/agents/\(Self.escape(agentId))/attachments/\(Self.escape(id))", headers: headers, category: category)
     }
 
     /// `deliverMessage` over attachments: each picture and file uploaded,
@@ -226,7 +231,8 @@ extension AgentClient {
     /// is hashed and sent from its queued copy a piece at a time.
     func deliverAttached(_ message: QueuedMessage, pictureKeys: [String], fileKeys: [String], board: UploadProgressBoard, media: MediaStore?,
                          retryDelay: Duration) async throws {
-        guard let mode = message.mode else { throw AgentClientError.invalidResponse }
+        let mode = message.mode
+        guard mode != nil || message.modeless == true else { throw AgentClientError.invalidResponse }
         var blocks: [JSONValue] = []
         func attached(_ source: AttachmentBytes, id: String, name: String, mimeType: String, key: String) async throws {
             try Task.checkCancellation()
@@ -254,6 +260,6 @@ extension AgentClient {
         }
         try Task.checkCancellation()
         let caption = message.text.isEmpty && message.forward == nil ? Attachments.caption(images: message.pictures.count, files: message.files?.count ?? 0) : message.text
-        try await sendMessage(message.agentID, id: message.id, text: caption, images: [], files: blocks, toolRequest: message.toolRequest, forward: message.forward?.source, mode: mode)
+        try await sendMessage(message.agentID, id: message.id, text: caption, images: [], files: blocks, toolRequest: message.toolRequest, forward: message.forward?.source, replyToId: message.replyTo?.messageId, mode: mode)
     }
 }

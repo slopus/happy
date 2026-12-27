@@ -8,6 +8,8 @@ public enum MessageExcerpt: Equatable, Sendable {
     case photo
     case video
     case file(String)
+    /// Its emoji and the word, never its description (`StickerRules.excerpt`).
+    case sticker(StickerMark)
     /// An artifact, Space or Gen UI card with no words.
     case card
     case deleted
@@ -21,6 +23,7 @@ public enum MessageExcerpt: Equatable, Sendable {
         case .photo: L.native_messaging_photo
         case .video: L.native_messaging_video
         case .file(let name): name
+        case .sticker(let mark): StickerRules.excerpt(mark)
         case .card: L.native_messaging_card
         case .deleted: L.native_messaging_deletedMessage
         }
@@ -35,6 +38,7 @@ public enum MessageExcerpt: Equatable, Sendable {
         let line = (markdown ? Self.unmarked(words) : words).split(whereSeparator: \.isWhitespace).joined(separator: " ")
         if !line.isEmpty { self = .text(String(line.prefix(Self.limit))); return }
         if let file = message.attachments.first {
+            if file.isSticker, let mark = file.sticker { self = .sticker(mark); return }
             switch file.kind {
             case .photo: self = .photo
             case .video: self = .video

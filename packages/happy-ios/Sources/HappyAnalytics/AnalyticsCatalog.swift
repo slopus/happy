@@ -9,7 +9,8 @@ import HappyWire
 /// holds these enums to the JSON.
 public enum AnalyticsEvent: Equatable, Sendable {
     // MARK: Errors
-    case chatFailureShown(kind: FailureKind, providerKind: ProviderKind?, isPool: Bool, target: ChatTarget, sessionClient: SessionClient)
+    case chatFailureShown(kind: FailureKind, providerKind: ProviderKind?, isPool: Bool, target: ChatTarget, sessionClient: SessionClient,
+                          providerErrorCode: ProviderErrorCode? = nil)
     case chatFailureActionClicked(kind: FailureKind, action: FailureAction)
     case agentConnectionLost(transport: ConnectionTransport, code: ConnectionCode, outcome: ConnectionOutcome, duration: DurationBucket)
     case errorShown(area: ErrorArea, code: ErrorCode)
@@ -38,7 +39,8 @@ public enum AnalyticsEvent: Equatable, Sendable {
     case paywallCancelled(product: Product)
     case onboardingCompleted(part: OnboardingPart, landsOn: LandsOn, duration: DurationBucket?, avatar: InterviewAvatar? = nil)
     case onboardingWayChosen(way: OnboardingWay, surface: WaySurface)
-    case onboardingStepViewed(step: OnboardingStep, surface: OnboardingSurface?, previous: Place? = nil, avatar: InterviewAvatar? = nil)
+    case onboardingStepViewed(step: OnboardingStep, surface: OnboardingSurface?, previous: Place? = nil, avatar: InterviewAvatar? = nil,
+                              welcomeVariant: WelcomeVariant? = nil)
     case signInCompleted(method: SignInCompletedMethod, isNewAccount: Bool?, surface: OnboardingSurface, provider: SignInProvider? = nil)
     case signInStarted(method: SignInStartMethod, surface: OnboardingSurface, provider: SignInProvider? = nil)
     case permissionResult(permission: Permission, result: PermissionResult, surface: PermissionSurface)
@@ -129,8 +131,9 @@ public enum AnalyticsEvent: Equatable, Sendable {
 
     public var properties: [String: JSONValue] {
         switch self {
-        case .chatFailureShown(let kind, let providerKind, let isPool, let target, let sessionClient):
-            ["kind": .word(kind), "provider_kind": .word(providerKind), "is_pool": .bool(isPool), "target": .word(target), "session_client": .word(sessionClient)]
+        case .chatFailureShown(let kind, let providerKind, let isPool, let target, let sessionClient, let providerErrorCode):
+            ["kind": .word(kind), "provider_kind": .word(providerKind), "is_pool": .bool(isPool), "target": .word(target), "session_client": .word(sessionClient),
+             "provider_error_code": .word(providerErrorCode)]
         case .chatFailureActionClicked(let kind, let action):
             ["kind": .word(kind), "action": .word(action)]
         case .agentConnectionLost(let transport, let code, let outcome, let duration):
@@ -180,9 +183,10 @@ public enum AnalyticsEvent: Equatable, Sendable {
                 .merging(avatar.map { ["interview_avatar": .string($0.rawValue)] } ?? [:]) { $1 }
         case .onboardingWayChosen(let way, let surface):
             ["way": .word(way), "surface": .word(surface)]
-        case .onboardingStepViewed(let step, let surface, let previous, let avatar):
+        case .onboardingStepViewed(let step, let surface, let previous, let avatar, let welcomeVariant):
             ["step": .word(step)].merging(surface.map { ["surface": .word($0)] } ?? [:]) { $1 }.merging(Self.previous(previous)) { $1 }
                 .merging(avatar.map { ["interview_avatar": .string($0.rawValue)] } ?? [:]) { $1 }
+                .merging(Self.welcomeProperties(step, variant: welcomeVariant)) { $1 }
         case .signInCompleted(let method, let isNewAccount, let surface, let provider):
             ["method": .word(method), "surface": .word(surface)].merging(isNewAccount.map { ["is_new_account": .bool($0)] } ?? [:]) { $1 }
                 .merging(Self.provider(provider, happyCloud: method == .happyCloud)) { $1 }
@@ -298,13 +302,26 @@ extension AnalyticsEvent {
     public enum FailureKind: String, AnalyticsWord {
         case signinMissing = "signin_missing", usageLimit = "usage_limit", noAccountAvailable = "no_account_available"
         case rateLimited = "rate_limited", providerUnavailable = "provider_unavailable", network
-        case contextTooLong = "context_too_long", providerDisabled = "provider_disabled", `internal`, other, untyped
+        case contextTooLong = "context_too_long", providerDisabled = "provider_disabled", providerError = "provider_error"
+        case `internal`, other, untyped
 
         /// A typed failure's `kind`; `other` for one this build doesn't know,
         /// `untyped` when the daemon sent only words.
         public init(wire: String?) {
             guard let wire else { self = .untyped; return }
             self = FailureKind(rawValue: wire).flatMap { $0 == .untyped || $0 == .other ? nil : $0 } ?? .other
+        }
+    }
+
+    /// The machine code a provider refused a turn with (`provider_error`).
+    public enum ProviderErrorCode: String, AnalyticsWord {
+        case modelNotFound = "model_not_found", creditBalanceExhausted = "credit_balance_exhausted", cyberPolicy = "cyber_policy"
+        case invalidRequest = "invalid_request", unsupportedEndpoint = "unsupported_endpoint", other
+
+        /// `other` for a code not listed; nil when the provider gave none.
+        public init?(wire: String?) {
+            guard let wire, !wire.isEmpty else { return nil }
+            self = ProviderErrorCode(rawValue: wire) ?? .other
         }
     }
 
@@ -559,6 +576,11 @@ extension AnalyticsEvent {
     }
 
     // MARK: Onboarding
+
+    private static func welcomeProperties(_ step: OnboardingStep, variant: WelcomeVariant?) -> [String: JSONValue] {
+        guard let variant, step == (variant.signIn == nil ? .welcome : .signIn) else { return [:] }
+        return ["welcome_variant": .string(variant.rawValue)]
+    }
 
     /// How the person goes on from Start: `scanCode` is Scan QR code or
     /// Enter link. A phone sends no `team_server` or `self_hosted`: Start's

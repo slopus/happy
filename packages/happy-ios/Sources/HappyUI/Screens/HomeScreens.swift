@@ -223,7 +223,7 @@ public final class LegacyHomeViewController: UIViewController, ComposeHosting {
 
     public override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        defer { announcement?.place(in: view) }
+        defer { announcement?.place(over: view) }
         switcher?.layout()
         var control: CGRect?
         if !bottomBar.isHidden {

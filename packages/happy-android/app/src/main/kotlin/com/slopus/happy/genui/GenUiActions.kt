@@ -140,7 +140,7 @@ object GenUiActions {
     /** `plugin`'s target, or null without an id. */
     internal fun plugin(o: JsonObject?): Action.Plugin? {
         val id = (o?.get("id") as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotEmpty() } ?: return null
-        return Action.Plugin(id)
+        return Action.Plugin(id, (o["installationId"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotEmpty() })
     }
 
     /** `billing`, which has no fields: one with any is no action. */

@@ -518,7 +518,7 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
         var vendor: String?
         switch (way, provider) {
         case (.token, _):
-            let token = value("token")
+            let token = value("token").filter { !$0.isWhitespace }
             guard !token.isEmpty else { return }
             let container = saveTo.container(vendor: "claude-code")
             vendor = "claude-code"

@@ -99,7 +99,7 @@ public struct CallTarget: Equatable, Sendable {
     /// open none. A row is a bot or a task by what it is the conversation
     /// of (`targetKind`), never by where it sits. `list` says what it is under.
     public static func from(_ row: Row) -> CallTarget? {
-        guard row.kind == .space || row.kind == .session, let agentId = row.agentId, row.targetKind != "surface" else { return nil }
+        guard row.kind == .space || row.kind == .session, let agentId = row.agentId, !row.isSurface else { return nil }
         let kind: Kind = switch row.targetKind {
         case "bot": .bot
         case "task": .task

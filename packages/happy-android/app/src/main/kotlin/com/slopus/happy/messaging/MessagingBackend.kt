@@ -8,6 +8,7 @@ import com.slopus.happy.chat.long
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
 import com.slopus.happy.connection.AgentConnectionException
+import com.slopus.happy.stickers.StickersStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -29,6 +30,8 @@ sealed interface MessagingRefusal {
     data class FileTooLarge(val maxBytes: Long, val photo: Boolean) : MessagingRefusal
     /** A recording posted without its poster (`409 poster_required`): [digests], the recordings that lack one. */
     data class PosterRequired(val digests: List<String>) : MessagingRefusal
+    /** A sticker sent is gone, or no longer the member's to send (`400 sticker_not_found`). */
+    data object StickerGone : MessagingRefusal
     data object Failed : MessagingRefusal
 }
 
@@ -76,8 +79,10 @@ interface MessagingBackend {
      * [replyToId]: the message of this channel it answers (`capabilities.channelReplies`).
      */
     suspend fun send(channelId: String, id: String, text: String, mentions: List<String>, mutationId: String, attachments: List<MessagingFile> = emptyList(), mentionsChannel: Boolean = false, replyToId: String? = null): PostedMessage
-    /** Posts [messageId] of [fromChannelId] in [channelId], as it reads now (`capabilities.channelForwards`). */
-    suspend fun forward(channelId: String, id: String, fromChannelId: String, messageId: String, mutationId: String): PostedMessage = throw MessagingException(MessagingRefusal.Failed)
+    /** Posts the message [source] names in [channelId], as it reads now (`capabilities.channelForwards`, `agentMessageForwards`). */
+    suspend fun forward(channelId: String, id: String, source: ForwardSource, mutationId: String): PostedMessage = throw MessagingException(MessagingRefusal.Failed)
+    /** Sends one of the member's stickers, a message of its own, in answer to [replyToId]: the server fills in what it is. */
+    suspend fun sendSticker(channelId: String, id: String, stickerId: String, mutationId: String, replyToId: String? = null): PostedMessage = throw MessagingException(MessagingRefusal.Failed)
     suspend fun edit(channelId: String, messageId: String, text: String, mentions: List<String>, version: String?, mutationId: String): PostedMessage
     suspend fun delete(channelId: String, messageId: String, version: String?): PostedMessage
     /** Adds ([on]) or takes back the caller's [emoji] on [messageId]: its reactions after, `{reactions, myReactions}`. */
@@ -88,10 +93,10 @@ interface MessagingBackend {
     /** The reader's own @happy agent in [channelId] (`GET …/agent`); null until they first summon it, or where the server has none. */
     suspend fun ownAgent(channelId: String): String? = null
     /**
-     * Puts [jpeg] on a channel as its own icon, or takes it away with null (`PUT`/`DELETE …/avatar`,
-     * `capabilities.entityAvatars`; a DM has none): the channel as it now stands.
+     * Puts [change] (a picture or a built-in icon) on a channel as its own icon, or takes it away with null
+     * (`PUT`/`DELETE …/avatar`, `capabilities.entityAvatars`; a DM has none): the channel as it now stands.
      */
-    suspend fun setAvatar(channelId: String, jpeg: ByteArray?): Channel = throw MessagingException(MessagingRefusal.Failed)
+    suspend fun setAvatar(channelId: String, change: com.slopus.happy.agent.EntityAvatarChange?): Channel = throw MessagingException(MessagingRefusal.Failed)
 
     companion object {
         const val PAGE = 50
@@ -159,9 +164,8 @@ class ClusterMessaging(private val client: AgentClient) : MessagingBackend {
         Channel.parse(client.decode<JsonObject>("PATCH", channelPath(channelId), body, ifMatch(version))["channel"]) ?: throw MessagingException(MessagingRefusal.Failed)
     }
 
-    override suspend fun setAvatar(channelId: String, jpeg: ByteArray?): Channel = refusals {
-        val path = "${channelPath(channelId)}/avatar"
-        val answer = if (jpeg == null) client.send("DELETE", path) else client.sendBytes("PUT", path, jpeg, mapOf("Content-Type" to "image/jpeg"))
+    override suspend fun setAvatar(channelId: String, change: com.slopus.happy.agent.EntityAvatarChange?): Channel = refusals {
+        val answer = com.slopus.happy.agent.EntityAvatarChange.send(client, "${channelPath(channelId)}/avatar", change)
         Channel.parse((AgentClient.json.parseToJsonElement(answer.text) as? JsonObject)?.get("channel")) ?: throw MessagingException(MessagingRefusal.Failed)
     }
 
@@ -243,13 +247,20 @@ class ClusterMessaging(private val client: AgentClient) : MessagingBackend {
         posted(client.decode<JsonObject>("POST", "${channelPath(channelId)}/messages", body))
     }
 
-    override suspend fun forward(channelId: String, id: String, fromChannelId: String, messageId: String, mutationId: String): PostedMessage = refusals {
+    override suspend fun forward(channelId: String, id: String, source: ForwardSource, mutationId: String): PostedMessage = refusals {
         val body = buildJsonObject {
             put("id", id)
-            put("forward", buildJsonObject {
-                put("channelId", fromChannelId)
-                put("messageId", messageId)
-            })
+            put("forward", source.toJson())
+            put("mutationId", mutationId)
+        }
+        posted(client.decode<JsonObject>("POST", "${channelPath(channelId)}/messages", body))
+    }
+
+    override suspend fun sendSticker(channelId: String, id: String, stickerId: String, mutationId: String, replyToId: String?): PostedMessage = refusals {
+        val body = buildJsonObject {
+            put("id", id)
+            put("stickerId", stickerId)
+            replyToId?.let { put("replyToId", it) }
             put("mutationId", mutationId)
         }
         posted(client.decode<JsonObject>("POST", "${channelPath(channelId)}/messages", body))
@@ -305,6 +316,12 @@ class ClusterMessaging(private val client: AgentClient) : MessagingBackend {
         const val REPLY_DELETED = "reply_deleted"
         /** The code of a forward whose original is gone, or a change to a deleted message (`409`). */
         const val DELETED = "deleted"
+        /** What it forwards is still being written (`409`): it can go once that is done. */
+        const val UNFINISHED = "unfinished"
+        /** The codes of a reply to, or a forward of, a message that never takes one: nothing to see in it, or a service line (`409`). */
+        val NOTHING_TO_PASS_ON = setOf("empty", "service_message")
+        /** The codes of a forward an agent's folder has no room for (`409`), whose words name the limit: it can go once there is. */
+        val NO_ROOM = setOf("too_many_files", "local_full", "local_uploads_not_a_folder")
 
         /** An answer's or an event's `referencedMessages`; none from a server that sends none. */
         fun referenced(answer: JsonObject): List<ChannelMessage> = answer["referencedMessages"].arr.orEmpty().mapNotNull(ChannelMessage::parse)
@@ -314,6 +331,7 @@ class ClusterMessaging(private val client: AgentClient) : MessagingBackend {
 
         fun refusal(e: AgentApiException): MessagingException = MessagingException(
             when {
+                e.code == StickersStore.GONE -> MessagingRefusal.StickerGone
                 e.status == 403 -> MessagingRefusal.Forbidden
                 e.status == 404 -> MessagingRefusal.NotFound
                 e.status == 409 && e.code == "poster_required" -> MessagingRefusal.PosterRequired(

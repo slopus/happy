@@ -97,14 +97,17 @@ internal class DocumentHistoryState(
  * stood right after it ([DocumentVersionScreen]).
  */
 @Composable
-fun DocumentHistoryScreen(session: AgentSession, surfaceId: String, onBack: () -> Unit, onVersion: (seq: Int, title: String) -> Unit) {
+fun DocumentHistoryScreen(
+    session: AgentSession, surfaceId: String, onBack: () -> Unit, home: com.slopus.happy.documents.DocumentHome = com.slopus.happy.documents.DocumentHome.Artifact,
+    onVersion: (seq: Int, title: String) -> Unit,
+) {
     val state by produceState(DocumentHistoryState(null, false, emptyMap()), session, surfaceId) {
         // Every page, newest last on the wire; a long log is a few of them.
         val all = ArrayList<DocumentChange>()
         var after = 0
         val read = try {
             while (true) {
-                val (page, next) = DocumentRoutes.changes(session.client, surfaceId, afterSeq = after)
+                val (page, next) = DocumentRoutes.changes(session.client, surfaceId, afterSeq = after, home = home)
                 all += page
                 if (next == null || next <= after) break
                 after = next
@@ -226,7 +229,9 @@ private fun HistoryStatus(text: String) {
  * text read and drawn off the main thread once, on the editor's keylines.
  */
 @Composable
-fun DocumentVersionScreen(session: AgentSession, surfaceId: String, seq: Int, title: String, onBack: () -> Unit) {
+fun DocumentVersionScreen(
+    session: AgentSession, surfaceId: String, seq: Int, title: String, home: com.slopus.happy.documents.DocumentHome = com.slopus.happy.documents.DocumentHome.Artifact, onBack: () -> Unit,
+) {
     val context = LocalContext.current
     val dark = HappyTheme.colors.dark
     val labels = DocumentStyle.Labels(
@@ -241,7 +246,7 @@ fun DocumentVersionScreen(session: AgentSession, surfaceId: String, seq: Int, ti
         val style = DocumentStyle(context.resources, dark, labels)
         text = try {
             withContext(Dispatchers.Default) {
-                val state = DocumentRoutes.state(session.client, surfaceId, seq = seq)
+                val state = DocumentRoutes.state(session.client, surfaceId, seq = seq, home = home)
                 val doc = YDoc()
                 doc.applyUpdate(state.update)
                 style.document(DocumentEditor.flatten(DocumentReader.blocks(doc)))

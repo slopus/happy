@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_scope_label">Cerca in</string>
+    <string name="search_scope_everything">Tutto</string>
+    <string name="search_scope_channels">Canali</string>
+    <string name="search_scope_people">Persone</string>
+    <string name="search_scope_agents">Agenti</string>
+    <string name="search_scope_artifacts">Artefatti</string>
+</resources>

@@ -9,6 +9,7 @@
         <item quantity="other">%1$d osoby</item>
     </plurals>
     <string name="cloud_members_reading">Wczytywanie członków…</string>
+    <string name="cloud_members_agents">Boty i automatyzacje</string>
     <string name="cloud_teams_reading">Wczytywanie zespołów…</string>
     <string name="cloud_teams_built_in">Wbudowany</string>
     <string name="cloud_teams_everyone">Wszyscy na serwerze</string>
@@ -17,7 +18,6 @@
     <string name="cloud_teams_create">Utwórz zespół</string>
     <string name="cloud_teams_read_only">Zespoły mogą zmieniać tylko osoby, których zespoły zarządzają zespołami.</string>
     <string name="cloud_team_more">Więcej opcji</string>
-    <string name="cloud_team_rename_title">Zmień nazwę zespołu</string>
     <string name="cloud_team_delete">Usuń zespół</string>
     <string name="cloud_team_delete_title">Usunąć %1$s?</string>
     <string name="cloud_team_delete_message">Jego członkowie stracą to, co im dawał. Zniknie z każdego zespołu, sejfu i sekretu, które go wymieniają.</string>

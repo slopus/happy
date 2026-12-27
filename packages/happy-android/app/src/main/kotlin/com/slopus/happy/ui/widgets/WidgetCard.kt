@@ -43,7 +43,7 @@ class WidgetHost(
     val onOpenLink: (String) -> Boolean = { false },
     val opensLink: (String) -> Boolean = { false },
     val plugins: StateFlow<Boolean> = MutableStateFlow(false),
-    val onOpenPlugin: (String) -> Unit = {},
+    val onOpenPlugin: (Action.Plugin) -> Unit = {},
     val onOpenBilling: (() -> Unit)? = null,
 )
 
@@ -53,15 +53,17 @@ fun widgetHost(
     onOpenWeb: (String) -> Unit,
     onOpenLink: (String) -> Boolean = { false },
     opensLink: (String) -> Boolean = { false },
-    onOpenPlugin: (String) -> Unit = {},
+    onOpenPlugin: (Action.Plugin) -> Unit = {},
+    onOpenBilling: (() -> Unit)? = null,
 ): WidgetHost = WidgetHost(
     state = session.widgets.state,
-    load = { path -> runCatching { session.client.send("GET", path, category = com.slopus.happy.connection.RequestCategory.File).body }.getOrNull() },
+    load = { path -> runCatching { session.pictureQueue.read("widget/$path") { session.client.send("GET", path, category = com.slopus.happy.connection.RequestCategory.Picture).body } }.getOrNull() },
     onOpenWeb = onOpenWeb,
     onOpenLink = onOpenLink,
     opensLink = opensLink,
     plugins = session.pluginsAvailable,
     onOpenPlugin = onOpenPlugin,
+    onOpenBilling = onOpenBilling,
 )
 
 /** The screen's [WidgetHost]: an agent connection's home and conversations provide one. */
@@ -108,14 +110,14 @@ fun WidgetCard(widget: Widget, modifier: Modifier = Modifier, inset: Dp = 0.dp, 
                         GenUiMessage.happyLink(action.url) -> host?.onOpenLink?.invoke(action.url)
                     }
                     is Action.Copy -> copyToClipboard(context, action.text)
-                    is Action.Plugin -> if (plugins) host?.onOpenPlugin?.invoke(action.id)
+                    is Action.Plugin -> if (plugins) host?.onOpenPlugin?.invoke(action)
                     is Action.Billing -> host?.onOpenBilling?.invoke()
                     else -> Unit
                 }
             },
             cached = { null },
             load = { file -> widget.mediaPath(file)?.let { path -> host?.load?.invoke(path) } },
-            key = { file -> widget.pictures[file]?.let { "widget/${widget.id}/${it.index}/${widget.digests[file].orEmpty()}" } },
+            key = { file -> if (host == null) null else widget.pictures[file]?.let { "widget/${widget.id}/${it.index}/${widget.digests[file].orEmpty()}" } },
         )
     }
     GenUiView(widget.document, modifier.testTag(WidgetTags.card(widget.id)), genUi, state, inset = inset, framed = true)

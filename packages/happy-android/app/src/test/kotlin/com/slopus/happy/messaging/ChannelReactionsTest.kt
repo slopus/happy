@@ -112,16 +112,19 @@ class ChannelReactionsTest {
         assertEquals(3L, feed.view.value.reactions("m200")!!.revision)
     }
 
-    @Test fun aBarStandsUnderItsMessageOnItsAuthorsSide() {
+    @Test fun reactionsAreInTheirMessagesBubbleAndUnderAPictureOnItsAuthorsSide() {
         val view = ChannelView(
             messages = listOf(
                 ChannelMessage("m1", "c1", 1, "u-ann", "Hi", createdAt = 1, reactions = THUMBS),
                 ChannelMessage("m2", "c1", 2, "u-me", "Hey", createdAt = 2, reactions = THUMBS),
+                ChannelMessage("m3", "c1", 3, "u-ann", "", createdAt = 3, reactions = THUMBS, attachments = listOf(com.slopus.happy.ui.messaging.MessagingFixtures.photo)),
+                ChannelMessage("m4", "c1", 4, "u-me", "", createdAt = 4, reactions = THUMBS, attachments = listOf(com.slopus.happy.ui.messaging.MessagingFixtures.photo)),
             ),
             loaded = true,
         )
         val rows = channelRows(view, "u-me", { it }).rows.reversed()
-        assertEquals(listOf("message:m1", "m1:reactions", "message:m2", "m2:reactions"), rows.filter { it is ConversationRow.User || it is ConversationRow.ReactionBar }.map { it.key })
+        assertEquals(listOf("message:m1", "message:m2", "message:m3", "m3:reactions", "message:m4", "m4:reactions"), rows.filter { it is ConversationRow.User || it is ConversationRow.ReactionBar }.map { it.key })
+        assertEquals(listOf(THUMBS, THUMBS, null, null), rows.filterIsInstance<ConversationRow.User>().map { it.reactions })
         assertEquals(listOf(ReactionSide.Faced, ReactionSide.Own), rows.filterIsInstance<ConversationRow.ReactionBar>().map { it.side })
     }
 

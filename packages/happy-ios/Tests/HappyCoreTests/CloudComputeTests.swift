@@ -229,6 +229,7 @@ final class CloudComputeTests: XCTestCase {
             response("{\"approvals\":[\(Self.approval)]}"),
             response(Self.install, status: 201),
             response("{\"computer\":\(Self.member.replacingOccurrences(of: #""concurrency":8"#, with: #""concurrency":3"#))}"),
+            response("{\"computer\":\(Self.member)}"),
             response(#"{"released":"a/1"}"#),
             response(#"{"approval":{}}"#),
         ])
@@ -242,18 +243,21 @@ final class CloudComputeTests: XCTestCase {
         _ = try await client.createComputerJoinToken(ComputeJoinTokenRequest(ComputerDraft(access: .private)))
         let saved = try await client.setComputerConcurrency("node-1", 3)
         XCTAssertEqual(saved.concurrency, 3)
+        let named = try await client.renameComputer("node-1", name: "Trainer")
+        XCTAssertEqual(named.id, "node-1")
         try await client.removeComputerAgent("node-1", agent: "a/1")
         try await client.answerComputerApproval(approvals[0], approve: false)
         let requests = await transport.requests
-        XCTAssertEqual(requests.map(\.0), ["GET", "GET", "GET", "POST", "PATCH", "DELETE", "POST"])
+        XCTAssertEqual(requests.map(\.0), ["GET", "GET", "GET", "POST", "PATCH", "PATCH", "DELETE", "POST"])
         XCTAssertEqual(requests.map(\.1), [
             "/v0/computers", "/v0/computers/n%2F%3F", "/v0/computers/approvals", "/v0/computers/join-tokens",
-            "/v0/computers/node-1", "/v0/computers/node-1/agents/a%2F1", "/v0/computers/approvals/node-3/agent-9",
+            "/v0/computers/node-1", "/v0/computers/node-1", "/v0/computers/node-1/agents/a%2F1", "/v0/computers/approvals/node-3/agent-9",
         ])
         let bodies = await transport.bodies
         XCTAssertEqual(try JSONValue.decode(Data(bodies[3].utf8)), .object(["access": .string("private")]))
         XCTAssertEqual(try JSONValue.decode(Data(bodies[4].utf8)), .object(["concurrency": .number(3)]))
-        XCTAssertEqual(try JSONValue.decode(Data(bodies[6].utf8)), .object(["approve": .bool(false)]))
+        XCTAssertEqual(try JSONValue.decode(Data(bodies[5].utf8)), .object(["name": .string("Trainer")]))
+        XCTAssertEqual(try JSONValue.decode(Data(bodies[7].utf8)), .object(["approve": .bool(false)]))
         XCTAssertFalse(requests.contains { $0.1.hasPrefix("/v0/compute/") || $0.1.hasSuffix("/release-lock") }, "no pool, node or release-lock route is called")
     }
 

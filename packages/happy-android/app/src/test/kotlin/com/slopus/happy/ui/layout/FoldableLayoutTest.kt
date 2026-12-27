@@ -241,7 +241,9 @@ abstract class FoldableLayoutTest(
         val mark = first(AgentHomeTags.ROW_MARK)
         val status = first(AgentHomeTags.ROW_STATUS)
         assertOnRowContent("agent home", glyph(AccountMenuTags.BUTTON, 32.dp), glyph(AgentHomeTags.SETTINGS, 24.dp), mark.left, status.right)
-        assertDp("agent home: search sits 48 before settings", glyph(AgentHomeTags.SETTINGS, 24.dp).right - 48.dp, glyph(AgentHomeTags.SEARCH, 24.dp).right)
+        val search = rule.node(AgentHomeTags.SEARCH).bounds
+        assertDp("agent home: search starts with the cards", card.left, search.left)
+        assertDp("agent home: search ends with the cards", card.right, search.right)
         assertRestsBelowFeather("agent home")
         shot("agent-home")
     }

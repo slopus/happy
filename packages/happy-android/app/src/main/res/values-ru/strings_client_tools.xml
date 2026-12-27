@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  What agents may do in this app (ui/clienttools): the permission prompt and
+  Settings' list. Not in happy-app's catalogs. Translates values/strings_client_tools.xml.
+-->
+<resources>
+    <string name="client_tools_title">Действия агентов в этом приложении</string>
+    <string name="client_tools_name_get_current_view">Видеть, что на экране</string>
+    <string name="client_tools_name_open_link">Открывать страницы в Happy</string>
+    <string name="client_tools_name_switch_tab">Переключать вкладки</string>
+    <string name="client_tools_name_create_draft">Добавлять в черновик</string>
+    <string name="client_tools_name_open_web_page">Открывать веб-страницы</string>
+    <string name="client_tools_ask_get_current_view">Показать агенту, что на экране?</string>
+    <string name="client_tools_ask_open_link">Открыть это в Happy?</string>
+    <string name="client_tools_ask_switch_tab">Перейти на эту вкладку?</string>
+    <string name="client_tools_ask_create_draft">Добавить это в черновик?</string>
+    <string name="client_tools_ask_open_web_page">Открыть эту веб-страницу?</string>
+    <string name="client_tools_note_get_current_view">Агент узнает тип страницы, её название и ссылку.</string>
+    <string name="client_tools_note_create_draft">Ничего не отправится, пока вы не отправите это сами.</string>
+    <string name="client_tools_from">Запрос из разговора</string>
+    <string name="client_tools_untitled">Разговор без названия</string>
+    <string name="client_tools_unattended">Это началось не с вашего сообщения.</string>
+    <string name="client_tools_detail_link">Ссылка</string>
+    <string name="client_tools_detail_tab">Вкладка</string>
+    <string name="client_tools_detail_text">Текст</string>
+    <string name="client_tools_detail_conversation">Разговор</string>
+    <string name="client_tools_detail_address">Адрес</string>
+    <string name="client_tools_allow_once">Разрешить один раз</string>
+    <string name="client_tools_always_allow">Всегда разрешать</string>
+    <string name="client_tools_dont_allow">Не разрешать</string>
+    <string name="client_tools_settings_allowed">Всегда разрешено</string>
+    <string name="client_tools_settings_empty">Пока ничего не разрешено всегда</string>
+    <string name="client_tools_settings_footer">Если выключить действие, Happy снова будет спрашивать. Даже если действие разрешено здесь, Happy всё равно спросит, когда агент действует без вашего сообщения.</string>
+</resources>

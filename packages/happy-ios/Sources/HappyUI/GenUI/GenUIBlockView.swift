@@ -354,6 +354,7 @@ final class GenUIBlockView: UIView {
         super.init(frame: frame)
         registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (view: GenUIBlockView, _) in view.redraw() }
         interaction.redraw = { [weak self] in self?.redraw() }
+        interaction.onViewer = { [weak self] _, group, index in self?.openViewer(group, at: index) }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -447,6 +448,21 @@ final class GenUIBlockView: UIView {
         }
         addSubview(binding.controls)
         setNeedsLayout()
+    }
+
+    /// Use the plan on screen and its own files together, even while a
+    /// replacement document is being built for this block.
+    private func openViewer(_ group: String, at index: Int) {
+        guard window != nil, let items = built?.plan.viewers[group], let files = pictureFiles as? any GenUIViewerFiles else { return }
+        var responder = next
+        while let current = responder {
+            if let screen = current as? UIViewController {
+                guard screen.presentedViewController == nil, let viewer = files.viewer(items, at: index) else { return }
+                screen.present(viewer, animated: true)
+                return
+            }
+            responder = current.next
+        }
     }
 
     /// Reads the built document's pictures, once per build.

@@ -632,6 +632,51 @@ class SessionComposerTest {
     }
 
     @Test
+    fun sharedWordsThatCantBeStoredLeaveTheDraftAndLandOnceAskedAgain() = test {
+        apply("c", cliMetadata)
+        composer.setText("c", "mine")
+        database.writableDatabase.execSQL("CREATE TRIGGER full BEFORE INSERT ON composer BEGIN SELECT RAISE(ABORT, 'full'); END")
+        val thrown = try { composer.prepend("c", "Shared"); null } catch (e: android.database.SQLException) { e }
+        assertNotNull(thrown)
+        assertEquals("mine", mirror("c").draft)
+        database.writableDatabase.execSQL("DROP TRIGGER full")
+        assertTrue(composer.prepend("c", "Shared"))
+        assertEquals("Shared\n\nmine", mirror("c").draft)
+        composer = newComposer()
+        settle()
+        assertEquals("on disk", "Shared\n\nmine", mirror("c").draft)
+    }
+
+    @Test
+    fun aDraftThatCouldntBeReadIsNotWrittenOver() = test {
+        apply("c", cliMetadata)
+        composer.setText("c", "mine")
+        parent.cancel()
+        // Never started, so prepend is the first to read.
+        val fresh = SessionComposer(store, RecordDecoder(server.encryption), { _, payload -> emit(payload.jsonObject) }, { connected }, Job(), dispatcher)
+        database.writableDatabase.execSQL("ALTER TABLE composer RENAME TO away")
+        assertNotNull(try { fresh.prepend("c", "Shared"); null } catch (e: android.database.SQLException) { e })
+        database.writableDatabase.execSQL("ALTER TABLE away RENAME TO composer")
+        assertTrue(fresh.prepend("c", "Shared"))
+        assertEquals("Shared\n\nmine", fresh.mirrors.value["c"]?.draft)
+    }
+
+    @Test
+    fun wordsForASessionThatIsGoneAreNotSaidToHaveLanded() = test {
+        assertEquals("never here", false, composer.prepend("none", "Shared"))
+        apply("s", metadata())
+        // Deleted after it was looked up and before the write: the stamp is taken between the two.
+        val late = SessionComposer(store, RecordDecoder(server.encryption), { _, payload -> emit(payload.jsonObject) }, { connected }, parent, dispatcher, clock = {
+            store.deleteSessions(listOf("s"))
+            baseTime
+        })
+        assertEquals(false, late.prepend("s", "Shared"))
+        assertNull(late.mirrors.value["s"]?.draft)
+        settle()
+        assertTrue("and nothing is written to the server", writes.isEmpty())
+    }
+
+    @Test
     fun composeRigDraftFallsBackToTheSessionsSelection() {
         val metadata = SessionMetadata.parse(metadata())
         // A tier the model does not offer is dropped; an effort it does not offer falls back to the session's.

@@ -38,11 +38,12 @@ final class HomeCardsLayoutTests: XCTestCase {
         ], "never more than two behind, however many cards")
     }
 
-    func testOneCardHasNothingBehindIt() {
+    func testOneCardHasNothingBehindIt() throws {
         let layout = collapsed(bottom: 780, count: 1)
+        let stack = try XCTUnwrap(layout.stack)
         XCTAssertEqual(layout.behind, [])
-        XCTAssertEqual(layout.stack.size, layout.pill.size)
-        XCTAssertEqual(layout.block.height, layout.stack.maxY)
+        XCTAssertEqual(stack.size, layout.pill.size)
+        XCTAssertEqual(layout.block.height, stack.maxY)
         XCTAssertEqual(collapsed(bottom: 780, count: 2).behind.count, 1)
     }
 
@@ -62,10 +63,35 @@ final class HomeCardsLayoutTests: XCTestCase {
         XCTAssertEqual(inside.text.height, 0)
     }
 
-    func testShortOfRoomTheBlockStandsOnTheComposer() {
-        let layout = collapsed(top: 116, bottom: 260)
-        XCTAssertFalse(layout.fits)
-        XCTAssertEqual(layout.block.maxY, 260 - M.margin)
+    /// Greeting 56, 24, and the stack of 98: 178 in all.
+    func testShortOfRoomItGivesWayInsideTheRoom() {
+        func layout(_ room: CGFloat) -> HomeCardsLayout.Collapsed { collapsed(top: 100, bottom: 100 + room) }
+        XCTAssertTrue(layout(202).fits)
+        // Its margins close up first.
+        let tight = layout(186)
+        XCTAssertFalse(tight.fits)
+        XCTAssertEqual(tight.greeting?.height, 56)
+        XCTAssertEqual(tight.block, CGRect(x: 16, y: 104, width: 370, height: 178))
+        // Then the greeting goes, and the cards stand in the middle.
+        let bare = layout(185)
+        XCTAssertNil(bare.greeting)
+        XCTAssertEqual(bare.stack, CGRect(x: 0, y: 0, width: 370, height: 98))
+        XCTAssertEqual(bare.block, CGRect(x: 16, y: 143.5, width: 370, height: 98))
+        // Then the cards behind, then the pill.
+        let pill = layout(97)
+        XCTAssertEqual(pill.behind, [])
+        XCTAssertEqual(pill.stack, CGRect(x: 0, y: 0, width: 370, height: 80))
+        XCTAssertEqual(pill.block, CGRect(x: 16, y: 108.5, width: 370, height: 80))
+        XCTAssertNotNil(layout(80).stack)
+        XCTAssertNil(layout(79).stack)
+    }
+
+    func testItIsNeverOverTheBarOrTheComposer() {
+        for room in stride(from: CGFloat(0), through: 400, by: 1) {
+            let layout = collapsed(top: 80, bottom: 80 + room)
+            XCTAssertGreaterThanOrEqual(layout.block.minY, 80, "\(room)")
+            XCTAssertLessThanOrEqual(layout.block.maxY, 80 + room, "\(room)")
+        }
     }
 
     func testTheColumnKeepsToTheSafeAreaAndAMaximumWidth() {

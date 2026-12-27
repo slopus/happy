@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Whether a person is online and when they last were, the status they set, and the mark on a message
+  their agent sent as them (presence/, ui/presence/). "%1$s" in last seen is a time or a date.
+  Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="presence_last_seen_just_now">last seen just now</string>
+    <plurals name="presence_last_seen_minutes">
+        <item quantity="one">last seen %1$d minute ago</item>
+        <item quantity="other">last seen %1$d minutes ago</item>
+    </plurals>
+    <string name="presence_last_seen_today">last seen at %1$s</string>
+    <string name="presence_last_seen_yesterday">last seen yesterday at %1$s</string>
+    <string name="presence_last_seen_date">last seen %1$s</string>
+    <string name="presence_status_set">Set a status</string>
+    <string name="presence_status_placeholder">What\'s happening?</string>
+    <string name="presence_status_clear">Clear status</string>
+    <string name="presence_status_choose_emoji">Choose an emoji below</string>
+    <string name="presence_status_remove_emoji">Remove emoji</string>
+    <string name="presence_status_failed">Your status couldn\'t be changed</string>
+    <string name="messaging_with_ai">with AI</string>
+    <string name="messaging_name_with_ai">%1$s (with AI)</string>
+</resources>

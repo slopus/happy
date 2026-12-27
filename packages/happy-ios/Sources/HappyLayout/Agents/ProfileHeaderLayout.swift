@@ -9,12 +9,16 @@ import CoreGraphics
 ///          (mark)               ← its avatar, large, centred
 ///       Pineapple poem ✎        ← the pencil renames it where it stands
 ///       Task · Working          ← what it is, and its status
+///       last seen at 3:42 PM    ← a person's presence and status
+///       🌴 On holiday             (`lines`), where they have them
 public struct ProfileHeaderLayout: Equatable, Sendable {
     public enum Metrics {
         public static let top: CGFloat = 12
         public static let mark: CGFloat = 88
         public static let nameGap: CGFloat = 14
         public static let subtitleGap: CGFloat = 2
+        /// Between the subtitle and each line under it.
+        public static let lineGap: CGFloat = 4
         /// The pencil after the name, its glyph's box; a finger's room
         /// around it takes the tap.
         public static let pencil: CGFloat = 20
@@ -33,10 +37,13 @@ public struct ProfileHeaderLayout: Equatable, Sendable {
     /// The field the name becomes while renamed: the row's width.
     public var field: CGRect
     public var subtitle: CGRect
+    /// Under the subtitle, one under another.
+    public var lines: [CGRect]
 
     /// `nameWidth` the name's single line, nil for the row's width;
-    /// `renames` puts the pencil after it.
-    public init(width: CGFloat, nameHeight: CGFloat, nameWidth: CGFloat? = nil, renames: Bool = false, subtitleHeight: CGFloat) {
+    /// `renames` puts the pencil after it; `lineHeights` each line under the
+    /// subtitle, measured `lineWidth` wide.
+    public init(width: CGFloat, nameHeight: CGFloat, nameWidth: CGFloat? = nil, renames: Bool = false, subtitleHeight: CGFloat, lineHeights: [CGFloat] = []) {
         typealias M = Metrics
         let textWidth = max(0, width - 2 * M.textSide)
         mark = CGRect(x: ((width - M.mark) / 2).rounded(), y: M.top, width: M.mark, height: M.mark)
@@ -57,8 +64,17 @@ public struct ProfileHeaderLayout: Equatable, Sendable {
             pencilTouch = nil
         }
         subtitle = CGRect(x: M.textSide, y: name.maxY + M.subtitleGap, width: textWidth, height: subtitleHeight)
+        var y = subtitle.maxY
+        lines = lineHeights.map { height in
+            let line = CGRect(x: M.textSide, y: y + M.lineGap, width: textWidth, height: height)
+            y = line.maxY
+            return line
+        }
     }
 
+    /// What the lines under the name have in a row `width` wide.
+    public static func lineWidth(_ width: CGFloat) -> CGFloat { max(0, width - 2 * Metrics.textSide) }
+
     /// Where what follows it is measured from.
-    public var bottom: CGFloat { subtitle.maxY }
+    public var bottom: CGFloat { lines.last?.maxY ?? subtitle.maxY }
 }

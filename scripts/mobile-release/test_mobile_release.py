@@ -42,7 +42,7 @@ def sh(root, *args):
 
 
 class Repositories:
-    """A bare origin on disk and a clone holding production's three build-number files."""
+    """A bare origin on disk and a clone holding production's four build-number files."""
 
     def __init__(self, case):
         base = scratch(case)
@@ -161,18 +161,20 @@ class InputTests(unittest.TestCase):
 class BuildNumberTests(unittest.TestCase):
     def test_checked_in_numbers_agree(self):
         numbers = release.read_build_numbers()
-        self.assertEqual(len(numbers), 3)
+        self.assertEqual(len(numbers), 4)
         self.assertEqual(len(set(numbers.values())), 1)
 
-    def test_bump_changes_exactly_three_lines(self):
+    def test_bump_changes_exactly_four_lines(self):
         repos = Repositories(self)
         current, = set(release.read_build_numbers(repos.clone).values())
         release.write_build_number(current + 1, repos.clone)
         self.assertEqual(set(release.read_build_numbers(repos.clone).values()), {current + 1})
         changed = [line for line in sh(repos.clone, 'diff', '-U0').splitlines()
                    if line.startswith('+') and not line.startswith('+++')]
-        self.assertEqual(len(changed), 3)
+        self.assertEqual(len(changed), 4)
         self.assertTrue(all(str(current + 1) in line for line in changed))
+        share = (repos.clone / release.IOS / 'Share/FullApp.yml').read_text()
+        self.assertIn(f'CURRENT_PROJECT_VERSION: "{current + 1}"', share)
         # The base and other variants' build numbers stay "1".
         self.assertIn('CURRENT_PROJECT_VERSION: "1"', (repos.clone / release.IOS / 'project.yml').read_text())
 

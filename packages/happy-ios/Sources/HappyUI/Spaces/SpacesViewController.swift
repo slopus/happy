@@ -23,9 +23,8 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
     private var memorySpace: SpaceApp?
     private var writing = false
     /// Change Icon… and Remove Icon for a Space the person manages, where the
-    /// server keeps icons (`iconsOffered`); the list is read again once one is taken.
+    /// server keeps icons (`EntityIconActions.offered`); the list is read again once one is taken.
     private lazy var icons = EntityIconActions(session: session, controller: self)
-    private var iconsOffered = false
 
     init(session: Session) {
         self.session = session
@@ -53,10 +52,6 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
             overlay.kind == SpaceListInput.iconKind ? self?.icon(overlay, id: id) : self?.controls(id, join: overlay.kind == "join")
         }
         icons.changed = { [weak self] _ in self?.refresh() }
-        Task { [weak self, session] in
-            let offered = await EntityIconActions.offered(session)
-            self?.iconsOffered = offered
-        }
         list.menu = { [weak self] id in self?.menu(id) }
         list.accessibilityActions = { [weak self] id in self?.accessibleActions(id) ?? [] }
         pipeline = ApplyPipeline(input: input, state: Applied(), derive: Self.derive, apply: { [weak self] output in
@@ -246,6 +241,11 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
 
     /// A Space's own icon over its tile, through the computer's images over its ThumbHash.
     private func icon(_ overlay: CardOverlay, id: String) -> UIView? {
+        if let space = apps[id], case .icon(let path, let face)? = space.icon {
+            // An icon on its tinted tile, art or an emoji on a neutral one.
+            return EntityIconTileView(path: path, face: face, frame: overlay.frame, radius: overlay.radius,
+                                      displayScale: traitCollection.displayScale, images: session.images)
+        }
         guard let space = apps[id], case .image(let path, let thumbhash)? = space.icon else { return nil }
         return FeedCoverView(image: path, width: 0, height: 0, thumbhash: thumbhash, frame: overlay.frame, radius: overlay.radius,
                              displayScale: traitCollection.displayScale, images: session.images)
@@ -273,7 +273,8 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
             }]
             let spaceLink = HappyLink(.reference(.init(kind: .space, id: id, preview: preview)), instanceId: session.instanceId)
             // A Happy Cloud server's is its web app's address.
-            if let link = HappyCloud.serverName(session.server).flatMap({ CloudWebLink.format(spaceLink, server: $0) }) ?? spaceLink.url {
+            // The live version's link is Share's Copy link; the draft's is its own.
+            if preview || space.publishedVersion == nil, let link = HappyCloud.serverName(session.server).flatMap({ CloudWebLink.format(spaceLink, server: $0) }) ?? spaceLink.url {
                 group.append(UIAction(title: W.copyLink, image: Glyphs.image("link-outline")) { _ in CopyLinkItem.copy(link) })
             }
             if let member = memoryMember, space.joined != nil {
@@ -297,8 +298,8 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
             })
         }
         // Its own icon, for the people who manage it, as desktop's Space menu has it.
-        if space.sharing != nil, iconsOffered {
-            options.append(UIMenu(options: .displayInline, children: icons.menuActions(.space(id), name: space.title, set: space.icon != nil)))
+        if EntityIconActions.offersSpace(space, session: session) {
+            options.append(UIMenu(options: .displayInline, children: icons.menuActions(EntityIconActions.spaceSubject(space, session: session))))
         }
         if let sharing = space.sharing {
             options.append(shareMenu(space, sharing: sharing))

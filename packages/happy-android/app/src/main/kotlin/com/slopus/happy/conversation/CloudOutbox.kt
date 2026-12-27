@@ -1,6 +1,7 @@
 package com.slopus.happy.conversation
 
 import com.slopus.happy.data.DiskThread
+import com.slopus.happy.data.WriteSeal
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -37,8 +38,16 @@ internal data class CloudSend(
     val skill: String? = null,
     val files: List<Part> = emptyList(),
     val failed: Boolean = false,
+    /** What it answered or forwarded was refused for good and is off it: it waits for the person, and holds up nothing after it. */
+    val refused: Boolean = false,
     /** The channel message that goes with it ([com.slopus.happy.messaging.PendingForward]), as the phone keeps one. */
     val forward: JsonObject? = null,
+    /** The message of its conversation it answers ([RepliedMessage]), as the phone keeps one. */
+    val replyTo: JsonObject? = null,
+    /** To an automaton, which needs no [mode]: known when it was written, whatever the app knows when it goes. */
+    val automaton: Boolean = false,
+    /** It is this sticker, as it was when picked: sent by its ID, drawn from the rest until the server's copy comes. */
+    val sticker: com.slopus.happy.stickers.Sticker? = null,
 ) {
     /** Only generated relative names are read from the account directory. */
     @Serializable
@@ -51,7 +60,11 @@ internal data class CloudSend(
  * outside the lock, so a large video in one chat cannot hold up another. A crash on either side
  * of a commit leaves at most unreferenced copies, swept on the next open.
  */
-class CloudOutbox internal constructor(private val directory: File) {
+class CloudOutbox internal constructor(
+    private val directory: File,
+    /** Closed with the connection, whose messages are deleted then: nothing is written after it. */
+    private val seal: WriteSeal = WriteSeal(),
+) {
     @Serializable
     private data class Journal(
         val sends: List<CloudSend> = emptyList(),
@@ -94,16 +107,18 @@ class CloudOutbox internal constructor(private val directory: File) {
             check(loaded)
             val next = change(journal.value)
             if (next == journal.value) return@withLock
-            directory.mkdirs()
-            val tmp = File(directory, "pending.tmp")
-            try {
-                tmp.outputStream().use {
-                    it.write(json.encodeToString(Journal.serializer(), next).toByteArray())
-                    it.fd.sync()
-                }
-                if (!tmp.renameTo(manifest)) throw IOException("Cannot save pending messages")
-                publish(next)
-            } finally { tmp.delete() }
+            seal.write {
+                directory.mkdirs()
+                val tmp = File(directory, "pending.tmp")
+                try {
+                    tmp.outputStream().use {
+                        it.write(json.encodeToString(Journal.serializer(), next).toByteArray())
+                        it.fd.sync()
+                    }
+                    if (!tmp.renameTo(manifest)) throw IOException("Cannot save pending messages")
+                    publish(next)
+                } finally { tmp.delete() }
+            } ?: throw IOException("The connection closed")
         }
     }
 

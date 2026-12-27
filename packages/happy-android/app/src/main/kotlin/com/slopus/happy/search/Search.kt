@@ -5,8 +5,10 @@ import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.connection.AgentConnectionException
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNames
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -21,6 +23,7 @@ import kotlinx.serialization.json.jsonObject
  * `artifactId`, which it repeats).
  */
 @Immutable
+@OptIn(ExperimentalSerializationApi::class)
 sealed interface SearchHit {
     val key: String
     val rank: Int
@@ -29,7 +32,8 @@ sealed interface SearchHit {
     data class VaultFile(
         override val key: String,
         override val rank: Int,
-        val surfaceId: String,
+        /** `surfaceId` from a local daemon. */
+        @JsonNames("surfaceId") val vaultId: String,
         val fileId: String,
         val name: String,
         val path: String = "",
@@ -42,7 +46,7 @@ sealed interface SearchHit {
     ) : SearchHit
 
     @Serializable
-    data class VaultFolder(override val key: String, override val rank: Int, val surfaceId: String, val folderId: String, val name: String, val path: String = "", val match: String = "name") : SearchHit
+    data class VaultFolder(override val key: String, override val rank: Int, @JsonNames("surfaceId") val vaultId: String, val folderId: String, val name: String, val path: String = "", val match: String = "name") : SearchHit
 
     @Serializable
     data class Document(override val key: String, override val rank: Int, val surfaceId: String, val name: String, val match: String = "name", val line: Int? = null, val snippet: String? = null) : SearchHit
@@ -97,8 +101,21 @@ sealed interface SearchHit {
         val joined: Boolean,
     ) : SearchHit
 
+    /** A local daemon's Surface. */
     @Serializable
     data class Surface(override val key: String, override val rank: Int, val surfaceId: String, val surfaceType: String = "", val name: String) : SearchHit
+
+    /** A vault, on Happy Cloud (`vault`, or `surface` with its `vaultId` from a server that also answers older apps). */
+    data class Vault(override val key: String, override val rank: Int, val vaultId: String, val name: String) : SearchHit {
+        companion object {
+            /** Null for one that says no vault: a Surface that was never one. */
+            fun of(obj: JsonObject, rank: Int): Vault? {
+                fun string(name: String) = (obj[name] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+                val id = string("vaultId") ?: return null
+                return Vault("vault:$id", (obj["rank"] as? JsonPrimitive)?.content?.toIntOrNull() ?: rank, id, string("name").orEmpty())
+            }
+        }
+    }
 
     /** A conversation: `chat`, `task`, `subtask` or `bot`; [workspaceId] and [projectId] where it is, null where it is in none. */
     @Serializable
@@ -143,18 +160,62 @@ sealed interface SearchHit {
     @Serializable
     data class Channel(override val key: String, override val rank: Int, val channelId: String, val kind: String = "channel", val name: String = "", val joined: Boolean = true, val archived: Boolean = false) : SearchHit
 
+    /**
+     * One of the app's own pages, the places a New Tab's Go to offers: [pageId] one of [PAGE_IDS], [name] its English
+     * name, which the phone says in the person's language. One this build doesn't know never reads.
+     */
+    @Serializable
+    data class Page(override val key: String, override val rank: Int, val pageId: String, val name: String = "") : SearchHit
+
     @Serializable
     data class Project(override val key: String, override val rank: Int, val projectId: String, val name: String, val archived: Boolean = false) : SearchHit
+
+    /**
+     * A Happy Cloud server's project (prototype), found by name: what a
+     * cluster's `project` result is (`id`, `name`, `avatar`, `ownerUserId`),
+     * shown only while the server's `projects` flag is on. Keyed
+     * `project:<id>`, as the phone's own Projects rows are. Happy Agent's
+     * `project` results stay [Project].
+     */
+    data class ServerProject(
+        override val key: String,
+        override val rank: Int,
+        val projectId: String,
+        val name: String,
+        val avatar: JsonObject? = null,
+        val ownerUserId: String? = null,
+    ) : SearchHit {
+        val icon: com.slopus.happy.agent.EntityIcon? get() = com.slopus.happy.agent.EntityIcon.of(com.slopus.happy.serverprojects.ServerProject.path(projectId), avatar)
+
+        companion object {
+            /** A cluster's `project` result, its [rank] its place in the list where it says none; null without an ID. */
+            fun of(obj: JsonObject, rank: Int): ServerProject? {
+                fun string(name: String) = (obj[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                val id = (string("id") ?: string("projectId"))?.takeIf { it.isNotBlank() } ?: return null
+                return ServerProject(
+                    key = "project:$id",
+                    rank = (obj["rank"] as? JsonPrimitive)?.content?.toIntOrNull() ?: rank,
+                    projectId = id,
+                    name = string("name").orEmpty(),
+                    avatar = obj["avatar"] as? JsonObject,
+                    ownerUserId = string("ownerUserId"),
+                )
+            }
+        }
+    }
 
     @Serializable
     data class Workspace(override val key: String, override val rank: Int, val workspaceId: String, val projectId: String? = null, val name: String, val archived: Boolean = false) : SearchHit
 
     companion object {
         /** The types in the daemon's provider order, which the phone's own search ranks in too. */
-        val TYPES = listOf("vault_file", "vault_folder", "document", "message", "todo", "calendar_event", "artifact", "space", "surface", "agent", "project", "workspace", "user")
+        val TYPES = listOf("page", "vault_file", "vault_folder", "document", "message", "todo", "calendar_event", "artifact", "space", "surface", "agent", "project", "workspace", "user")
 
-        /** The types a server with `capabilities.searchV2` adds (happy-cluster's §4); its pages are never asked for. */
+        /** The types a server with `capabilities.searchV2` adds (happy-cluster's §4). */
         val V2_TYPES = listOf("task", "bot", "automaton", "channel")
+
+        /** The pages a [Page] can be, in a New Tab's order. */
+        val PAGE_IDS = listOf("spaces", "plugins", "automations", "widgets", "artifacts", "activity", "handbook", "memory", "files")
 
         /**
          * What [hit] fuses under: what it opens, so home's row for it and every result naming it are
@@ -173,8 +234,11 @@ sealed interface SearchHit {
          * know left out ([AgentClient.json] ignores them); null for a type
          * it doesn't know, or one that doesn't read.
          */
-        fun parse(value: kotlinx.serialization.json.JsonElement): SearchHit? {
+        fun parse(value: kotlinx.serialization.json.JsonElement, cloud: Boolean = false, rank: Int = 1): SearchHit? {
             val obj = value as? JsonObject ?: return null
+            // On Happy Cloud a `project` is the server's own (prototype), never Happy Agent's folder.
+            if (cloud && (obj["type"] as? JsonPrimitive)?.content == "project") return ServerProject.of(obj, rank)
+            if (cloud && (obj["type"] as? JsonPrimitive)?.content.let { it == "surface" || it == "vault" }) return Vault.of(obj, rank)
             val serializer: KSerializer<out SearchHit> = when ((obj["type"] as? JsonPrimitive)?.content) {
                 "vault_file" -> VaultFile.serializer()
                 "vault_folder" -> VaultFolder.serializer()
@@ -193,11 +257,14 @@ sealed interface SearchHit {
                 "bot" -> Bot.serializer()
                 "automaton" -> Automaton.serializer()
                 "channel" -> Channel.serializer()
+                "page" -> Page.serializer()
                 else -> return null
             }
             return try {
-                AgentClient.json.decodeFromJsonElement(serializer, obj).takeIf {
-                    it !is Space || (it.spaceType == "html" && com.slopus.happy.spaces.Space.validId(it.spaceId))
+                val hit = AgentClient.json.decodeFromJsonElement(serializer, obj)
+                // Happy Cloud's vaults have no apps: one that was is a file like any other.
+                (if (cloud && hit is VaultFile) hit.copy(kind = "file") else hit).takeIf {
+                    (it !is Space || (it.spaceType == "html" && com.slopus.happy.spaces.Space.validId(it.spaceId))) && (it !is Page || it.pageId in PAGE_IDS)
                 }
             } catch (_: Exception) {
                 null
@@ -215,14 +282,15 @@ class SearchClient(private val client: AgentClient) {
     /**
      * [query]'s results, at most [limit]; null where the daemon has no search (an older one's `404`).
      * With [v2] (`capabilities.searchV2`) every type is named, as the contract asks, so a task comes
-     * as a `task` and not as its conversation.
+     * as a `task` and not as its conversation; a narrowed [scope] names only its own. Without it no
+     * type is, and what isn't the scope's is left out as it is shown.
      */
-    suspend fun search(query: String, limit: Int = DEFAULT_LIMIT, v2: Boolean = false): SearchAnswer? {
+    suspend fun search(query: String, v2: Boolean = false, scope: SearchScope = SearchScope.Everything): SearchAnswer? {
         val q = query.trim().take(MAX_QUERY)
         if (q.isEmpty()) return SearchAnswer(q, emptyList())
         val response = try {
             // A query in the body, never in a URL; searching changes nothing.
-            client.send("POST", "/v0/search", request(q, limit, v2))
+            client.send("POST", "/v0/search", request(q, v2, scope, if (client.cloud) client.conversationFeatures.value.vaults else null))
         } catch (e: AgentApiException) {
             if (e.status == 404) return null
             throw e
@@ -232,20 +300,35 @@ class SearchClient(private val client: AgentClient) {
         } catch (e: Exception) {
             throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse).initCause(e)
         }
-        val hits = (body["results"] as? JsonArray).orEmpty().mapNotNull(SearchHit::parse)
+        val hits = (body["results"] as? JsonArray).orEmpty().mapIndexedNotNull { index, value -> SearchHit.parse(value, client.cloud, index + 1) }
+            // A Happy Cloud server that doesn't serve vaults to this app has nowhere to open one.
+            .filterNot { client.cloud && !client.conversationFeatures.value.vaults && (it is SearchHit.Vault || it is SearchHit.VaultFile || it is SearchHit.VaultFolder) }
         fun flag(name: String) = (body[name] as? JsonPrimitive)?.content == "true"
         return SearchAnswer(q, hits, flag("truncated"), flag("partial"))
     }
 
     companion object {
         const val DEFAULT_LIMIT = 20
+
+        /** What a narrowed scope asks for: desktop's limit, as one chat may answer with many of its messages. */
+        const val SCOPE_LIMIT = 50
         const val MAX_QUERY = 256
 
-        fun request(query: String, limit: Int, v2: Boolean): JsonObject = JsonObject(buildMap {
+        /** [vaults]: whether Happy Cloud serves them; null on a local daemon, whose vaults are Surfaces. */
+        fun request(query: String, v2: Boolean, scope: SearchScope = SearchScope.Everything, vaults: Boolean? = null): JsonObject = JsonObject(buildMap {
             put("q", JsonPrimitive(query))
-            put("limit", JsonPrimitive(limit))
-            if (v2) put("types", JsonArray((SearchHit.TYPES + SearchHit.V2_TYPES).map(::JsonPrimitive)))
+            put("limit", JsonPrimitive(if (scope == SearchScope.Everything) DEFAULT_LIMIT else SCOPE_LIMIT))
+            if (v2) put("types", JsonArray(types(scope, vaults).map(::JsonPrimitive)))
         })
+
+        private fun types(scope: SearchScope, vaults: Boolean?): List<String> = scope.types.mapNotNull { type ->
+            when {
+                vaults == null -> type
+                type == "surface" -> "vault".takeIf { vaults }
+                type == "vault_file" || type == "vault_folder" -> type.takeIf { vaults }
+                else -> type
+            }
+        }
     }
 }
 

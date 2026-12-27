@@ -156,7 +156,7 @@ final class HostedNewSessionStartTests: XCTestCase {
 
     private func newWork() async throws -> (ChatViewController, AgentInputCardView) {
         let task = await session.store.newTask()
-        let chat = NewWork.chat(session, task: task)
+        let chat = await NewWork.chat(session, task: task)
         chat.focusesOnOpen = false
         _ = try await host(chat)
         let card = try XCTUnwrap(Self.views(chat.view).compactMap { $0 as? AgentInputCardView }.first)
@@ -195,6 +195,22 @@ final class HostedNewSessionStartTests: XCTestCase {
         let held = await computer.settings
         let memory = held[ModelPreferences.Key.memory]?.arrayValue
         XCTAssertEqual(memory?.last?["modelId"], .string("openai/sol"))
+    }
+
+    /// Opened again with words kept in it, new work has them in its first
+    /// frame, and they stay.
+    func testNewWorkWithAKeptDraftOpensWithItsWords() async throws {
+        try await pair()
+        let task = await session.store.newTask()
+        await session.drafts.keep(task.agentId, Draft(text: "Look at the login bug", updatedAt: 1000, synced: true))
+        let chat = await NewWork.chat(session, task: task)
+        chat.loadViewIfNeeded()
+        XCTAssertEqual(chat.card.text, "Look at the login bug")
+        _ = try await host(chat)
+        for _ in 0..<30 {
+            XCTAssertEqual(chat.card.text, "Look at the login bug")
+            try await Task.sleep(for: .milliseconds(20))
+        }
     }
 
     /// GPT Sol's effort chip opens its efforts and, under them, the speeds

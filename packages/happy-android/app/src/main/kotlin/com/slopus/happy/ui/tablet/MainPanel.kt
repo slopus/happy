@@ -141,13 +141,16 @@ class MainPanel internal constructor(internal val nav: NavHostController) {
 
     init {
         nav.addOnDestinationChangedListener { _, _, _ ->
-            val stack = nav.screens()
-            val root = root(stack)
-            val last = lastRoot
-            // A sidebar root replaced in place hands its place on.
-            if (root != null && last != null && last.second && root.id != last.first && stack.none { it.id == last.first }) {
-                mark(root)
+            // The stack's flow follows only after this: what a navigation put right over home is read from the controller.
+            val top = nav.currentBackStackEntry
+            val root = when {
+                top?.destination?.hasRoute<HomeRoute>() == true -> null
+                nav.previousBackStackEntry?.destination?.hasRoute<HomeRoute>() == true -> top
+                else -> root(nav.screens())
             }
+            val last = lastRoot
+            // A sidebar root replaced in place hands its place on; one closed leaves home alone first.
+            if (root != null && last != null && last.second && root.id != last.first) mark(root)
             lastRoot = root?.let { it.id to it.opened }
         }
     }
@@ -164,6 +167,11 @@ class MainPanel internal constructor(internal val nav: NavHostController) {
     internal var onOpenDrawer: () -> Unit = {}
 
     fun openDrawer() = onOpenDrawer()
+
+    internal var onCloseDrawer: () -> Unit = {}
+
+    /** Shuts the phone's drawer if it is open. */
+    internal fun closeDrawer() = onCloseDrawer()
 
     /** The sidebar's [MainPanelOpener]. Off the split it is a push. */
     val opener = MainPanelOpener { key, navigate ->
@@ -270,6 +278,9 @@ object MainPanelKey {
     fun conversation(agentId: String) = "conversation:$agentId"
     fun space(id: String) = "space:$id"
     fun surface(id: String) = "surface:$id"
+    fun vault(id: String) = "vault:$id"
+    /** A Happy Cloud server's project's page (not Happy Agent's projects, which have none). */
+    fun serverProject(id: String) = "server-project:$id"
     fun channel(id: String) = "channel:$id"
     fun machine(id: String) = "machine:$id"
     fun info(id: String) = "info:$id"
@@ -285,7 +296,9 @@ object MainPanelKey {
                 .let { if (isComposeChatId(it)) entry.savedStateHandle.get<String>(COMPOSE_STARTED) else it }
                 ?.let(::session)
             destination.hasRoute<ConversationRoute>() -> entry.toRoute<ConversationRoute>().agentId?.let(::conversation)
+            destination.hasRoute<com.slopus.happy.ui.vaults.VaultRoute>() -> vault(entry.toRoute<com.slopus.happy.ui.vaults.VaultRoute>().vaultId)
             destination.hasRoute<SurfaceRoute>() -> surface(entry.toRoute<SurfaceRoute>().surfaceId)
+            destination.hasRoute<com.slopus.happy.ui.serverprojects.ServerProjectRoute>() -> serverProject(entry.toRoute<com.slopus.happy.ui.serverprojects.ServerProjectRoute>().id)
             destination.hasRoute<AgentArtifactsRoute>() -> ARTIFACTS
             destination.hasRoute<com.slopus.happy.ui.spaces.SpaceRoute>() -> space(entry.toRoute<com.slopus.happy.ui.spaces.SpaceRoute>().id)
             destination.hasRoute<com.slopus.happy.ui.plugins.PluginsRoute>() -> PLUGINS

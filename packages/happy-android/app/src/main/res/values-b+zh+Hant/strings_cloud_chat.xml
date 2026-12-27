@@ -59,7 +59,6 @@
     <string name="cloud_chat_step_computer_waiting_named">正在等待 %1$s</string>
     <string name="cloud_chat_step_computer_linking">正在連線你的電腦</string>
     <string name="cloud_chat_step_computer_linking_named">正在連線 %1$s</string>
-    <string name="cloud_chat_step_computer_linked">已連結 %1$s</string>
     <string name="cloud_chat_found_on">%2$s 上的 %1$s</string>
     <string name="cloud_chat_found_on_yours">你電腦上的 %1$s</string>
     <string name="cloud_chat_found_key">%1$s API 金鑰</string>
@@ -88,9 +87,13 @@
     <string name="cloud_chat_step_notifications_primary">開啟行動通知</string>
     <string name="cloud_chat_step_notifications_skipped">稍後可在「設定」中開啟。</string>
     <string name="cloud_chat_handoff_card_title">在電腦上使用 Happy</string>
-    <string name="cloud_chat_handoff_card_body">讓代理直接在你的電腦上處理檔案和應用程式。</string>
+    <string name="cloud_chat_handoff_card_body">你的專案都在電腦上。連接電腦後，代理就能開啟專案、執行程式碼，真正動手做事。</string>
     <string name="cloud_chat_handoff_continue">在電腦上繼續</string>
     <string name="cloud_chat_handoff_title">在你的電腦上繼續</string>
     <string name="cloud_chat_handoff_waiting_title">正在電腦上繼續</string>
     <string name="cloud_chat_handoff_waiting_body">在電腦上完成設定。完成後此畫面會自動繼續。</string>
+    <string name="cloud_chat_handoff_mobile">在此繼續</string>
+    <string name="cloud_chat_handoff_mobile_result">正在此處繼續</string>
+    <string name="cloud_chat_handoff_done">已在電腦上繼續</string>
+    <string name="cloud_chat_handoff_done_named">已在 %1$s 上繼續</string>
 </resources>

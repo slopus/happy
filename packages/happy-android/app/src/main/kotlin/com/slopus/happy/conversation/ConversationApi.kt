@@ -209,17 +209,20 @@ open class ConversationApi(
      * Sends [text] (and pictures) under the client's [id]: the same id again
      * is the same message. Always steering, as desktop sends: mid-turn it is
      * taken at the next boundary; idle, it starts a run. [forward] goes in
-     * the same message, [text] its comment, which may be empty.
+     * the same message, [text] its comment, which may be empty; [replyToId] is
+     * the message of this conversation it answers, never with a forward.
      */
     open suspend fun send(
         agentId: String,
         id: String,
         text: String,
         images: List<Block.Image>,
-        mode: Mode,
+        /** Null only to an automaton, whose agent runs on the automaton's own model: the send route takes no other without one. */
+        mode: Mode?,
         toolRequest: ToolRequest? = null,
         attachments: List<SentAttachment> = emptyList(),
         forward: com.slopus.happy.messaging.PendingForward? = null,
+        replyToId: String? = null,
     ): Message? {
         val body = buildJsonObject {
             put("id", id)
@@ -235,7 +238,8 @@ open class ConversationApi(
                     else -> text
                 },
             )
-            forward?.let { put("forward", buildJsonObject { put("channelId", it.message.channelId); put("messageId", it.message.id) }) }
+            forward?.let { put("forward", it.source.toJson()) }
+            if (forward == null) replyToId?.let { put("replyToId", it) }
             put("delivery", "steer")
             put("clientMetadata", buildJsonObject { put("composer", "mobile") })
             sendingDevice()?.let { put("deviceId", it) }
@@ -253,12 +257,31 @@ open class ConversationApi(
                     )
                 }
             })
-            put("mode", mode.json())
+            mode?.let { put("mode", it.json()) }
             if (mentions()) HappyReferences.mentioned(text).takeIf { it.isNotEmpty() }?.let { ids -> put("mentions", JsonArray(ids.map(::JsonPrimitive))) }
         }
         // Pictures make it a file's size: a file's client and deadline.
         val category = if (images.isEmpty()) RequestCategory.Query else RequestCategory.File
         return call("POST", "/v0/agents/${escape(agentId)}/send", body, category)["message"]?.let { Message.decode(it, id) }
+    }
+
+    /**
+     * Sends the sticker [stickerId] under the client's [id], alone, as a
+     * sticker always goes: the server fills in its picture, description and
+     * emoji, so nothing here states them (docs/stickers.md §2). [mode] is
+     * null only to an automaton, as [send]'s is.
+     */
+    open suspend fun sendSticker(agentId: String, id: String, stickerId: String, mode: Mode?, replyToId: String? = null): Message? {
+        val body = buildJsonObject {
+            put("id", id)
+            put("delivery", "steer")
+            put("clientMetadata", buildJsonObject { put("composer", "mobile") })
+            sendingDevice()?.let { put("deviceId", it) }
+            put("content", buildJsonArray { add(buildJsonObject { put("type", "sticker"); put("stickerId", stickerId) }) })
+            replyToId?.let { put("replyToId", it) }
+            mode?.let { put("mode", it.json()) }
+        }
+        return call("POST", "/v0/agents/${escape(agentId)}/send", body)["message"]?.let { Message.decode(it, id) }
     }
 
     /**
@@ -416,7 +439,7 @@ open class ConversationApi(
 
     /** The bytes of one item a tool call presented (`media` presentation), or of a message's attachment. */
     open suspend fun media(agentId: String, ref: MediaRef): ByteArray {
-        val response = request("GET", mediaPath(agentId, ref), null, RequestCategory.File)
+        val response = request("GET", mediaPath(agentId, ref), null, ref.category)
         if (response.status !in 200..299) decode(response)
         return response.body
     }
@@ -457,9 +480,10 @@ open class ConversationApi(
         fun mediaPath(agentId: String, toolCallId: String, index: Int): String =
             "/v0/agents/${escape(agentId)}/tool-calls/${escape(toolCallId)}/media/$index"
 
-        /** A message image is read whole. Attachments and tool media also support ranges. */
+        /** A message image is read whole. Attachments and tool media also support ranges. [agentId]'s, unless [ref] is another conversation's. */
         fun mediaPath(agentId: String, ref: MediaRef): String = when {
             ref.channelFile != null -> "/v0/messaging/channels/${escape(ref.channelFile.channelId)}/files/${escape(ref.channelFile.digest)}"
+            ref.agentId != null -> mediaPath(ref.agentId, ref.copy(agentId = null))
             ref.imageBlob != null -> "/v0/agents/${escape(agentId)}/messages/${escape(ref.toolCallId)}/images/${escape(ref.imageBlob)}"
             ref.attachment != null -> AttachmentUploads.path(agentId, ref.attachment)
             else -> mediaPath(agentId, ref.toolCallId, ref.index)

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_presence.xml in ru: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="presence_last_seen_just_now">в сети только что</string>
+    <plurals name="presence_last_seen_minutes">
+        <item quantity="one">в сети %1$d минуту назад</item>
+        <item quantity="few">в сети %1$d минуты назад</item>
+        <item quantity="many">в сети %1$d минут назад</item>
+        <item quantity="other">в сети %1$d минуты назад</item>
+    </plurals>
+    <string name="presence_last_seen_today">в сети сегодня в %1$s</string>
+    <string name="presence_last_seen_yesterday">в сети вчера в %1$s</string>
+    <string name="presence_last_seen_date">в сети %1$s</string>
+    <string name="presence_status_set">Указать статус</string>
+    <string name="presence_status_placeholder">Что происходит?</string>
+    <string name="presence_status_clear">Очистить статус</string>
+    <string name="presence_status_choose_emoji">Выберите эмодзи ниже</string>
+    <string name="presence_status_remove_emoji">Убрать эмодзи</string>
+    <string name="presence_status_failed">Не удалось изменить статус</string>
+    <string name="messaging_with_ai">с помощью ИИ</string>
+    <string name="messaging_name_with_ai">%1$s (с помощью ИИ)</string>
+</resources>

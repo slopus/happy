@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="shares_share">共享…</string>
+    <string name="shares_share">共享</string>
     <string name="shares_share_link">共享链接</string>
     <string name="shares_title">共享“%1$s”</string>
     <string name="shares_search_people">搜索成员</string>

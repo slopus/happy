@@ -30,9 +30,14 @@ public struct Team: Decodable, Equatable, Sendable {
     /// What a rename or deletion names (`If-Match`); nil from a server
     /// before teams, whose roles can't be changed here.
     public var version: String?
+    /// Its picture's digest; nil without one.
+    public var imageDigest: String?
+    /// The server keeps pictures for teams: it says `image`, null or not.
+    public var servesImage: Bool
 
     public init(id: String, kind: Kind = .custom, name: String, teams: [String] = [], description: String = "", color: String = "gray",
-                people: [String]? = nil, memberCount: Int? = nil, permissions: [String] = [], version: String? = nil) {
+                people: [String]? = nil, memberCount: Int? = nil, permissions: [String] = [], version: String? = nil,
+                imageDigest: String? = nil, servesImage: Bool = false) {
         self.id = id
         self.kind = kind
         self.name = name
@@ -43,9 +48,12 @@ public struct Team: Decodable, Equatable, Sendable {
         self.memberCount = memberCount
         self.permissions = permissions
         self.version = version
+        self.imageDigest = imageDigest
+        self.servesImage = servesImage
     }
 
-    enum CodingKeys: String, CodingKey { case id, kind, name, teams, description, color, people, memberCount, permissions, version }
+    enum CodingKeys: String, CodingKey { case id, kind, name, teams, description, color, people, memberCount, permissions, version, image }
+    private struct Picture: Decodable { var digest: String }
 
     /// A kind it doesn't know is the server's own; a name it can't read is
     /// the ID.
@@ -62,6 +70,14 @@ public struct Team: Decodable, Equatable, Sendable {
         memberCount = (try? container.decodeIfPresent(Int.self, forKey: .memberCount)) ?? nil
         permissions = ((try? container.decodeIfPresent([Lossy<String>].self, forKey: .permissions)) ?? nil)?.compactMap(\.value) ?? []
         version = (try? container.decodeIfPresent(String.self, forKey: .version)) ?? nil
+        imageDigest = ((try? container.decodeIfPresent(Picture.self, forKey: .image)) ?? nil)?.digest
+        servesImage = container.contains(.image)
+    }
+
+    /// Its picture as its rows draw it, read again when it changes (its
+    /// digest is in the path); nil for its glyph.
+    public var mark: Row.Mark? {
+        imageDigest.map { .image(path: EntityIconTarget.team(id).path + "?v=" + AgentClient.escape($0), thumbhash: nil) }
     }
 
     /// `owners` or `members`: made from the server's people, so nobody
@@ -200,7 +216,33 @@ extension AgentClient {
     /// Everyone on the server (`GET /v0/members`, any member); someone it
     /// can't read is left out.
     public func members() async throws -> [ServerMember] {
-        struct Response: Decodable { let members: [Lossy<ServerMember>] }
-        return try await decode(Response.self, "GET", "/v0/members").members.compactMap(\.value)
+        try await membersAndFaces().members
+    }
+
+    /// The same, with the faces of its shared bots and automata (`bots`,
+    /// `automata`) by their user ID and their own: their union avatar, an
+    /// icon, art or emoji on its tile, a picture, else their placeholder.
+    public func membersAndFaces() async throws -> (members: [ServerMember], faces: [String: Row.Mark]) {
+        struct Face: Decodable {
+            let botId: String?
+            let automatonId: String?
+            let userId: String?
+            let avatar: AgentWire.Avatar?
+        }
+        struct Response: Decodable {
+            let members: [Lossy<ServerMember>]
+            let bots: [Lossy<Face>]?
+            let automata: [Lossy<Face>]?
+        }
+        let answer = try await decode(Response.self, "GET", "/v0/members")
+        var faces: [String: Row.Mark] = [:]
+        for face in ((answer.bots ?? []) + (answer.automata ?? [])).compactMap(\.value) {
+            let target: EntityIconTarget? = face.botId.map(EntityIconTarget.bot) ?? face.automatonId.map(EntityIconTarget.automaton)
+            guard let target, let id = face.botId ?? face.automatonId else { continue }
+            let mark = AgentWire.Avatar.icon(face.avatar, path: target.path) ?? .placeholder(seed: id)
+            faces[id] = mark
+            if let userId = face.userId { faces[userId] = mark }
+        }
+        return (answer.members.compactMap(\.value), faces)
     }
 }

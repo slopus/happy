@@ -103,6 +103,8 @@ import kotlinx.coroutines.launch
  * Telegram's `ContextControllerExtractedPresentationNode`): its numbers.
  */
 object MessageLiftSpec {
+    /** Past this many lines a message is selected as one plain text, its Markdown as written. */
+    const val MAX_SELECTABLE_LINES = 1_000
     /** `contentActionsSpacing`: the menu this far under the message. */
     val spacing = 7.dp
     val topInset = 8.dp
@@ -217,6 +219,8 @@ class MessageLift {
         internal val select: LiftSelection? = null,
         /** The emoji row over the menu; null where the message takes no reactions. */
         val reactions: LiftReactions? = null,
+        /** It has words to copy and select; a sticker has none, and its menu offers neither. */
+        val words: Boolean = true,
     )
 
     var lifted by mutableStateOf<Lifted?>(null)
@@ -286,11 +290,14 @@ class LiftSource internal constructor(private val key: String, private val lift:
      * Lifts the row: [text] is what Copy takes; [selectable] lays its words
      * out to select, as wide as the row; Select takes [select], or all of it.
      */
-    fun lift(text: String, actions: List<CopyMenuAction> = emptyList(), card: Boolean = false, select: LiftSelection? = null, selectable: @Composable () -> Unit) {
+    fun lift(text: String, actions: List<CopyMenuAction> = emptyList(), card: Boolean = false, select: LiftSelection? = null, words: Boolean = true, selectable: @Composable () -> Unit) {
         val at = coordinates?.takeIf { it.isAttached } ?: return
         val extras = extras
-        lift.open(MessageLift.Lifted(key, layer, Rect(at.positionInRoot(), at.size.toSize()), text, actions + extras?.actions.orEmpty(), card, selectable, select, extras?.reactions))
+        lift.open(MessageLift.Lifted(key, layer, Rect(at.positionInRoot(), at.size.toSize()), text, actions + extras?.actions.orEmpty(), card, selectable, select, extras?.reactions, words))
     }
+
+    /** Whether a hold without words ([lift]'s `words`) would open on anything: its [actions], its message's or its reactions. */
+    fun offers(actions: List<CopyMenuAction>): Boolean = actions.isNotEmpty() || extras?.actions?.isNotEmpty() == true || extras?.reactions != null
 }
 
 /**
@@ -404,7 +411,9 @@ fun BoxScope.MessageLiftOverlay(lift: MessageLift) {
                         .drawBehind {
                             if (selecting) return@drawBehind
                             if (lifted.card) drawCard(colors.surface, shadow, lift.backdrop.value)
-                            clipRect {
+                            // Whole, what it draws past its box (a sticker's shadow) shows as it did in its row.
+                            if (placed[0].viewport.height >= lifted.source.height) drawLayer(lifted.layer)
+                            else clipRect {
                                 translate(0f, -placed[0].offset - scrolled) { drawLayer(lifted.layer) }
                             }
                         },
@@ -512,7 +521,17 @@ private fun SelectingWords(lifted: MessageLift.Lifted, scrolled: Int, onDone: ()
             .then(if (lifted.card) Modifier.drawBehind { drawCard(colors.surface, if (colors.dark) Color.Transparent else MessageLiftSpec.cardShadow) } else Modifier)
             .verticalScroll(rememberScrollState(scrolled)),
     ) {
-        SelectionContainer(state) { lifted.selectable() }
+        // Compose sorts every text in the container as each one is placed, so thousands of paragraphs freeze the app: such a message is one text.
+        val lines = remember(lifted) { lifted.text.count { it == '\n' } }
+        SelectionContainer(state) {
+            if (lines <= MessageLiftSpec.MAX_SELECTABLE_LINES) lifted.selectable()
+            else androidx.compose.material3.Text(
+                lifted.text,
+                style = com.slopus.happy.ui.chat.MarkdownSpec.text,
+                color = colors.text,
+                modifier = Modifier.padding(horizontal = MessageSpec.agentMarginHorizontal, vertical = MessageSpec.agentMarginVertical),
+            )
+        }
     }
     LaunchedEffect(state) {
         // The texts lay out and register in the frame they compose.
@@ -585,6 +604,8 @@ private fun LiftMenu(lifted: MessageLift.Lifted, onCopy: () -> Unit, onSelect: (
     val colors = HappyTheme.colors
     val hairline = with(LocalDensity.current) { 1f.toDp() }
     val shape = RoundedCornerShape(CopyMenuSpec.radius)
+    // Only its reactions: they stand alone.
+    if (!lifted.words && lifted.actions.isEmpty()) return
     Column(
         modifier = modifier
             .testTag(MessageLiftTags.MENU)
@@ -594,8 +615,10 @@ private fun LiftMenu(lifted: MessageLift.Lifted, onCopy: () -> Unit, onSelect: (
             .background(colors.surface)
             .border(hairline, colors.divider, shape),
     ) {
-        CopyMenuRow(stringResource(R.string.common_copy), Ionicon.CopyOutline, MessageLiftTags.COPY, onCopy)
-        CopyMenuRow(stringResource(R.string.message_select), Ionicon.TextOutline, MessageLiftTags.SELECT, onSelect)
+        if (lifted.words) {
+            CopyMenuRow(stringResource(R.string.common_copy), Ionicon.CopyOutline, MessageLiftTags.COPY, onCopy)
+            CopyMenuRow(stringResource(R.string.message_select), Ionicon.TextOutline, MessageLiftTags.SELECT, onSelect)
+        }
         for (action in lifted.actions) CopyMenuRow(action.label, action.icon, action.tag) { onAction(action) }
     }
 }

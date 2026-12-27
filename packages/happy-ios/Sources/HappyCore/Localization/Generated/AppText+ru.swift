@@ -507,6 +507,7 @@ extension RussianText {
         "Не удалось запустить задачу. \(reason) Ваш текст и вложения на месте."
     }
     public var newWork_taskNote: String { "Задача — это одна работа, большая или маленькая. Она может охватывать несколько проектов и передавать части подзадачам." }
+    public var onboarding_continueWithoutAccount: String { "Продолжить без аккаунта" }
     public var onboarding_createAccount: String { "Создать аккаунт" }
     public var onboarding_drawerEmpty: String { "Пока здесь ничего нет. Ваша активность, плагины и многое другое появятся здесь, когда вы завершите настройку." }
     public var onboarding_getHelp: String { "Помощь" }
@@ -557,15 +558,18 @@ extension RussianText {
     public var onboarding_restoreTitle: String { "Восстановление аккаунта" }
     public var onboarding_restoreUseKey: String { "Использовать секретный ключ" }
     public var onboarding_scanButton: String { "Сканировать QR-код" }
+    public var onboarding_scanHint: String { "Скачайте Happy Desktop с сайта happy.engineering и выберите «Привязка телефона»." }
     public var onboarding_scanStep: String { "Отсканируйте QR-код" }
     public var onboarding_secretKeyBody: String { "Вставьте секретный ключ. Он есть в Happy › Настройки › Аккаунт на другом устройстве." }
     public var onboarding_secretKeyTitle: String { "Секретный ключ" }
+    public var onboarding_setUpServer: String { "Настроить сервер" }
     public var onboarding_settingsServer: String { "Сервер" }
     public var onboarding_settingsServerDefault: String { "По умолчанию" }
     public var onboarding_settingsTitle: String { "Настройки" }
     public var onboarding_terminalComment: String { "# Предпочитаете терминал?" }
     public var onboarding_terminalInstall: String { "npm install -g happy" }
     public var onboarding_terminalRun: String { "happy" }
+    public var onboarding_welcomeEmailBody: String { "Мы отправим вам на почту код для продолжения." }
     public var profile_details: String { "Детали" }
     public var profile_firstName: String { "Имя" }
     public var profile_lastName: String { "Фамилия" }
@@ -928,6 +932,41 @@ extension RussianText {
     public var status_syncing: String { "синхронизация" }
     public var status_unknown: String { "неизвестно" }
     public var status_unread: String { "новые результаты" }
+    public func stickers_assistant(name: String) -> String {
+        "\(name) создаёт и добавляет стикеры"
+    }
+    public var stickers_backspace: String { "Удалить символ" }
+    public var stickers_clearSearch: String { "Очистить поиск" }
+    public func stickers_described(description: String) -> String {
+        "Стикер, \(description)"
+    }
+    public var stickers_emojiActivities: String { "Активности" }
+    public var stickers_emojiFlags: String { "Флаги" }
+    public var stickers_emojiFood: String { "Еда и напитки" }
+    public var stickers_emojiNature: String { "Животные и природа" }
+    public var stickers_emojiObjects: String { "Предметы" }
+    public var stickers_emojiPeople: String { "Смайлы и люди" }
+    public var stickers_emojiSymbols: String { "Символы" }
+    public var stickers_emojiTravel: String { "Путешествия и места" }
+    public var stickers_excerpt: String { "🎉 Стикер" }
+    public var stickers_gone: String { "Этот стикер больше недоступен" }
+    public var stickers_keyboard: String { "Клавиатура" }
+    public var stickers_loadFailed: String { "Не удалось загрузить стикеры" }
+    public var stickers_noResults: String { "Стикеры не найдены" }
+    public var stickers_offers: String { "Стикеры для этого эмодзи" }
+    public var stickers_open: String { "Эмодзи и стикеры" }
+    public var stickers_pack: String { "Набор стикеров" }
+    public func stickers_packAuthor(name: String) -> String {
+        "Автор: \(name)"
+    }
+    public var stickers_packUnavailable: String { "Этот набор стикеров больше недоступен" }
+    public var stickers_recent: String { "Недавние" }
+    public var stickers_search: String { "Поиск стикеров" }
+    public var stickers_serverRecent: String { "Использовали на этом сервере" }
+    public var stickers_sticker: String { "Стикер" }
+    public var stickers_tabEmoji: String { "Эмодзи" }
+    public var stickers_tabStickers: String { "Стикеры" }
+    public var stickers_viewPack: String { "Открыть набор" }
     public var tabs_inbox: String { "Входящие" }
     public var tabs_sessions: String { "Сессии" }
     public var tabs_settings: String { "Настройки" }
@@ -1132,6 +1171,12 @@ extension RussianText {
     public var native_automations_failure: String { "С ошибкой" }
     public var native_automations_canceled: String { "Отменена" }
     public var native_automations_restricted: String { "Видна не всем" }
+    public var native_automations_showCanvas: String { "Показать холст" }
+    public var native_automations_showChat: String { "Показать чат" }
+    public var native_automations_needsInput: String { "Нужен ваш ответ" }
+    public var native_automations_recenter: String { "Вернуться к автоматизации" }
+    public var native_automations_updateToSee: String { "Обновите Happy, чтобы это увидеть" }
+    public var native_automations_archived: String { "Эта автоматизация в архиве и не принимает сообщения." }
     public var native_automations_updatedJustNow: String { "Обновлено только что" }
     public func native_automations_updatedSeconds(count: Int) -> String {
         "Обновлено \(TextNumber.format(count, "ru")) с назад"
@@ -1552,11 +1597,8 @@ extension RussianText {
     public var native_privateTasks_shared: String { "Общая" }
     public var native_scanner_hint: String { "Наведите камеру на QR-код" }
     public var native_scanner_explanation: String { "Откройте Happy на компьютере." }
-    public var native_scanner_reading: String { "Сканирование буквы H" }
-    public var native_scanner_checking: String { "Проверяем букву H…" }
-    public var native_scanner_fallback: String { "Не удалось проверить букву H. Отсканируйте QR-код на компьютере." }
-    public var native_shares_share: String { "Поделиться…" }
-    public var native_shares_shareLink: String { "Поделиться ссылкой…" }
+    public var native_shares_share: String { "Поделиться" }
+    public var native_shares_shareLink: String { "Поделиться ссылкой" }
     public var native_shares_title: String { "Поделиться" }
     public var native_shares_send: String { "Поделиться" }
     public var native_shares_people: String { "Люди" }
@@ -2284,7 +2326,6 @@ extension RussianText {
         Plural.russian(count, one: "Выбрано: \(TextNumber.format(count, "ru"))", few: "Выбрано: \(TextNumber.format(count, "ru"))", many: "Выбрано: \(TextNumber.format(count, "ru"))", other: "Выбрано: \(TextNumber.format(count, "ru"))")
     }
     public var native_attachMenu_preview: String { "Просмотр" }
-    public var native_attachMenu_send: String { "Отправить" }
     public var native_attachMenu_confirmHint: String { "Добавляет их в сообщение" }
     public var native_attachMenu_cancelSelection: String { "Отменить выбор?" }
     public var native_attachMenu_cancelSelectionYes: String { "Да" }
@@ -2350,9 +2391,6 @@ extension RussianText {
     public var native_bots_name: String { "Имя" }
     public var native_bots_instructions: String { "Инструкции" }
     public var native_bots_instructionsPlaceholder: String { "Что делает этот бот и как" }
-    public var native_bots_changePhoto: String { "Сменить фото" }
-    public var native_bots_choosePhoto: String { "Выбрать фото" }
-    public var native_bots_removePhoto: String { "Удалить фото" }
     public var native_bots_renameAbout: String { "Название и картинка изменятся для всех на сервере." }
     public var native_bots_save: String { "Сохранить" }
     public var native_bots_tryAgain: String { "Повторить" }
@@ -2376,7 +2414,7 @@ extension RussianText {
     public var native_browser_reload: String { "Обновить" }
     public var native_browser_stop: String { "Остановить" }
     public var native_browser_share: String { "Поделиться" }
-    public var native_browser_shareLink: String { "Поделиться…" }
+    public var native_browser_shareLink: String { "Поделиться" }
     public var native_browser_copyLink: String { "Скопировать ссылку" }
     public var native_browser_openInSafari: String { "Открыть в Safari (вне прокси)" }
     public var native_browser_tryAgain: String { "Повторить" }
@@ -3055,6 +3093,15 @@ extension RussianText {
     public func native_computerSignIn_doneBody(server: String) -> String {
         "Ваш компьютер теперь может войти в \(server). Подтвердите учётную запись на нём, чтобы закончить."
     }
+    public func native_computerSignIn_server(server: String) -> String {
+        "Он войдёт в \(server) от вашего имени."
+    }
+    public var native_computerSignIn_chooseServer: String { "Выберите сервер, в который он войдёт" }
+    public var native_computerSignIn_unlistedServer: String { "Вашего нового сервера нет в списке. Отсканируйте из его чата или выберите другой." }
+    public func native_computerSignIn_openAccount(server: String) -> String {
+        "\(server) (открытый аккаунт)"
+    }
+    public var native_computerSignIn_openFirst: String { "Сначала откройте нужный аккаунт, затем отсканируйте снова." }
     public var native_computerSignIn_rejectedTitle: String { "Вход не выполнен" }
     public var native_computerSignIn_rejected: String { "Вход на компьютере отменён. Если вы не пытались войти, это сообщение можно проигнорировать." }
     public var native_computerSignIn_failedTitle: String { "Не удалось подтвердить вход на компьютере" }
@@ -3559,7 +3606,7 @@ extension RussianText {
     public var native_dataStorage_files: String { "Файлы" }
     public var native_dataStorage_limit: String { "До" }
     public var native_dataStorage_off: String { "Выкл." }
-    public var native_mediaExport_share: String { "Поделиться…" }
+    public var native_mediaExport_share: String { "Поделиться" }
     public var native_mediaExport_saveToPhotos: String { "Сохранить в «Фото»" }
     public var native_mediaExport_saveToFiles: String { "Сохранить в «Файлы»" }
     public var native_mediaExport_copyImage: String { "Скопировать изображение" }
@@ -4409,7 +4456,7 @@ extension RussianText {
         "Версия \(version)"
     }
     public var native_plugins_install: String { "Установить" }
-    public var native_plugins_installAgain: String { "Установить снова" }
+    public var native_plugins_installAgain: String { "Установить ещё один" }
     public var native_plugins_signOut: String { "Выйти" }
     public var native_plugins_remove: String { "Убрать" }
     public func native_plugins_removeTitle(name: String) -> String {
@@ -4432,7 +4479,6 @@ extension RussianText {
     public var native_plugins_view: String { "Посмотреть" }
     public var native_plugins_noResults: String { "Нет плагинов по вашему запросу." }
     public var native_plugins_nothingInstalledYet: String { "Ничего не установлено." }
-    public var native_plugins_everythingInstalled: String { "Вы установили все плагины." }
     public var native_plugins_nothingFromTeam: String { "Ваша команда ещё не создала ни одного плагина." }
     public var native_plugins_preview: String { "Предпросмотр" }
     public var native_plugins_whatAgentsCanDo: String { "Что умеют агенты" }
@@ -4448,6 +4494,30 @@ extension RussianText {
     public var native_plugins_justYou: String { "Только вы" }
     public var native_plugins_versionLabel: String { "Версия" }
     public var native_plugins_more: String { "Ещё" }
+    public func native_plugins_installedCount(count: Int) -> String {
+        Plural.russian(count, one: "Установлен \(TextNumber.format(count, "ru"))", few: "Установлено \(TextNumber.format(count, "ru"))", many: "Установлено \(TextNumber.format(count, "ru"))", other: "Установлено \(TextNumber.format(count, "ru"))")
+    }
+    public var native_plugins_someMember: String { "Участник команды" }
+    public func native_plugins_connectedBy(name: String) -> String {
+        "Кто подключил: \(name)"
+    }
+    public func native_plugins_addedBy(name: String) -> String {
+        "Кто добавил: \(name)"
+    }
+    public var native_plugins_off: String { "Выкл." }
+    public var native_plugins_notConnectedYet: String { "Пока не подключено" }
+    public var native_plugins_whoFor: String { "Для кого" }
+    public var native_plugins_justForMe: String { "Только для меня" }
+    public var native_plugins_justForMeSummary: String { "Им пользуются только ваши агенты, с вашей учётной записью. Настраиваете его только вы. Те, кто управляет плагинами, видят, к чему он подключён, но не ваши данные для входа." }
+    public var native_plugins_forTheTeam: String { "Для команды" }
+    public var native_plugins_forTheTeamSummary: String { "Им пользуются агенты всех участников от имени учётной записи, в которую вы войдёте. Настраивается один раз для всех." }
+    public var native_plugins_noteTeam: String { "Для всей команды или только для вас." }
+    public var native_plugins_notePrivate: String { "Только для вас или для всей команды." }
+    public var native_plugins_notePrivateOnly: String { "Только для вас. Им пользуются только ваши агенты." }
+    public var native_plugins_installedForYou: String { "Установлен только для вас. Им пользуются только ваши агенты." }
+    public var native_plugins_connectToTurnOnShort: String { "Подключите учётную запись, чтобы включить." }
+    public var native_plugins_setUpMine: String { "Только для вас: им пользуются только ваши агенты от имени учётной записи, в которую вы войдёте." }
+    public var native_plugins_setUpTeam: String { "Для всей команды: агенты всех участников будут действовать от имени учётной записи, в которую вы войдёте." }
     public var native_plugins_who: String { "Для вас, на всех серверах, где вы состоите." }
     public var native_plugins_who_2: String { "Для всей команды." }
     public func native_plugins_who_payPerUse(who: String) -> String {
@@ -4467,7 +4537,6 @@ extension RussianText {
     public func native_plugins_setUpTitle(name: String) -> String {
         "Настройка \(name)"
     }
-    public var native_plugins_setUpSubtitle: String { "Для всей команды. Это можно изменить в любой момент." }
     public var native_plugins_howItSignsIn: String { "Как выполняется вход" }
     public var native_plugins_connectStep: String { "Подключение" }
     public var native_plugins_pasteStep: String { "Вставьте учётные данные" }
@@ -4477,6 +4546,8 @@ extension RussianText {
         "Подключиться через \(label)"
     }
     public var native_plugins_connectHint: String { "Откроется страница провайдера. Когда закончите, вернитесь сюда." }
+    public var native_plugins_copySignInLink: String { "Скопировать ссылку для входа" }
+    public var native_plugins_copySignInLinkHint: String { "Ссылка открывается в любом браузере на любом устройстве. Она работает один раз и истекает через несколько минут. Не делитесь ею: кто войдёт, тот подключит сюда свой аккаунт." }
     public func native_plugins_enterFields(label: String) -> String {
         "Введите \(label)"
     }
@@ -4496,6 +4567,42 @@ extension RussianText {
     public var native_plugins_status_failed: String { "Не удалось установить" }
     public var native_plugins_status_notConfigured: String { "Нужна настройка" }
     public var native_plugins_status_methodUnavailable: String { "Нужна повторная настройка" }
+    public var native_policies_title: String { "Политики" }
+    public var native_policies_loading: String { "Загрузка политик…" }
+    public var native_policies_empty: String { "Политик пока нет" }
+    public var native_policies_failed: String { "Не удалось загрузить политики" }
+    public var native_policies_forbidden: String { "У вас нет разрешения просматривать политики" }
+    public var native_policies_unavailable: String { "На этом сервере нет политик" }
+    public var native_policies_hidden: String { "Вам это недоступно" }
+    public var native_policies_gone: String { "Эта политика удалена" }
+    public var native_policies_policy: String { "Политика" }
+    public var native_policies_allow: String { "Разрешает" }
+    public var native_policies_deny: String { "Запрещает" }
+    public var native_policies_onUse: String { "Решается при использовании" }
+    public var native_policies_allowed: String { "Разрешено" }
+    public var native_policies_denied: String { "Запрещено" }
+    public var native_policies_off: String { "Выключена" }
+    public var native_policies_on: String { "Включена" }
+    public var native_policies_notYou: String { "Не для ваших агентов" }
+    public var native_policies_ignored: String { "Сервер их не учитывает" }
+    public var native_policies_ignoredWhy: String { "Почему не учитывается" }
+    public var native_policies_category: String { "Категория" }
+    public var native_policies_state: String { "Состояние" }
+    public var native_policies_changed: String { "Последнее изменение" }
+    public func native_policies_agentFor(name: String) -> String {
+        "Агент по поручению: \(name)"
+    }
+    public var native_policies_anAgent: String { "Агент" }
+    public var native_policies_showJSON: String { "Показать JSON" }
+    public var native_policies_hideJSON: String { "Скрыть JSON" }
+    public var native_policies_copyJSON: String { "Скопировать JSON" }
+    public var native_policies_applying: String { "Применяемые политики" }
+    public var native_policies_noneApply: String { "Никакие политики не применяются" }
+    public var native_policies_outcomes: String { "Согласно политикам" }
+    public var native_policies_toolsUnavailable: String { "Сейчас не удаётся получить список инструментов этого плагина" }
+    public var native_policies_tools: String { "Инструменты" }
+    public var native_policies_searchTools: String { "Поиск инструментов" }
+    public var native_policies_noTools: String { "Нет подходящих инструментов" }
     public var native_policyDocuments_title: String { "Инструкции" }
     public var native_policyDocuments_title_2: String { "Политика безопасности" }
     public var native_policyDocuments_about: String { "Все агенты на этом сервере следуют этим инструкциям (AGENTS.md)." }
@@ -4770,6 +4877,8 @@ extension RussianText {
     public var native_scanner_close: String { "Закрыть" }
     public var native_scan_notHappyTitle: String { "Это не код Happy" }
     public var native_scan_notHappy: String { "На компьютере откройте Happy, выберите Link Mobile App и отсканируйте показанный код." }
+    public var native_scan_downloadCodeTitle: String { "Happy у вас уже есть" }
+    public var native_scan_downloadCode: String { "Этот код нужен, чтобы скачать приложение. На компьютере нажмите «Показать QR-код» и отсканируйте показанный код. Если такой кнопки нет, следуйте шагам рядом с этим кодом." }
     public var native_scan_alreadyUsedTitle: String { "Код уже использован" }
     public var native_scan_alreadyUsed: String { "Этот код уже использован или истёк. Покажите новый на компьютере и отсканируйте снова." }
     public var native_scan_deviceNeedsAccountTitle: String { "Нет аккаунта для передачи" }
@@ -4929,9 +5038,6 @@ extension RussianText {
     public var native_setupSteps_later: String { "Позже" }
     public var native_setupSteps_cancel: String { "Отмена" }
     public var native_setupSteps_continued: String { "Продолжение ниже" }
-    public func native_setupSteps_linked(computer: String) -> String {
-        "Подключён \(computer)"
-    }
     public func native_setupSteps_waitingFor(computer: String) -> String {
         "Ожидание \(computer)…"
     }
@@ -5556,6 +5662,34 @@ extension RussianText {
     public var native_vaults_selected: String { "Выбрано" }
     public var native_vaults_settingsLoading: String { "Читаем настройки…" }
     public var native_vaults_saveFailed: String { "Не удалось сохранить настройки." }
+    public var native_clientTools_question_getCurrentView: String { "Показать агенту, что на экране?" }
+    public var native_clientTools_question_openLink: String { "Открыть это в Happy?" }
+    public var native_clientTools_question_switchTab: String { "Перейти на эту вкладку?" }
+    public var native_clientTools_question_createDraft: String { "Добавить это в черновик?" }
+    public var native_clientTools_question_openWebPage: String { "Открыть эту веб-страницу?" }
+    public var native_clientTools_note_getCurrentView: String { "Агент узнает тип страницы, её название и ссылку." }
+    public var native_clientTools_note_createDraft: String { "Ничего не отправится, пока вы не отправите это сами." }
+    public var native_clientTools_title_getCurrentView: String { "Видеть, что на экране" }
+    public var native_clientTools_title_openLink: String { "Открывать страницы в Happy" }
+    public var native_clientTools_title_switchTab: String { "Переключать вкладки" }
+    public var native_clientTools_title_createDraft: String { "Добавлять в черновик" }
+    public var native_clientTools_title_openWebPage: String { "Открывать веб-страницы" }
+    public var native_clientTools_askedIn: String { "Запрос из разговора" }
+    public var native_clientTools_conversation: String { "Разговор" }
+    public var native_clientTools_address: String { "Адрес" }
+    public var native_clientTools_link: String { "Ссылка" }
+    public var native_clientTools_tab: String { "Вкладка" }
+    public var native_clientTools_text: String { "Текст" }
+    public var native_clientTools_newTask: String { "Новая задача" }
+    public var native_clientTools_untitledConversation: String { "Разговор без названия" }
+    public var native_clientTools_unattended: String { "Это началось не с вашего сообщения." }
+    public var native_clientTools_allowOnce: String { "Разрешить один раз" }
+    public var native_clientTools_alwaysAllow: String { "Всегда разрешать" }
+    public var native_clientTools_dontAllow: String { "Не разрешать" }
+    public var native_clientTools_settings_title: String { "Действия агентов в этом приложении" }
+    public var native_clientTools_settings_allowed: String { "Всегда разрешено" }
+    public var native_clientTools_settings_empty: String { "Пока ничего не разрешено всегда" }
+    public var native_clientTools_settings_footer: String { "Если выключить действие, Happy снова будет спрашивать. Даже если действие разрешено здесь, Happy всё равно спросит, когда агент действует без вашего сообщения." }
     public var native_viewers_title: String { "Просматривают" }
     public var native_viewers_someone: String { "Кто-то" }
     public func native_viewers_badge(minutes: Int) -> String {
@@ -6195,6 +6329,12 @@ extension RussianText {
     public func native_happyReferences_unavailableKind(kind: String) -> String {
         "недоступный объект (\(kind))"
     }
+    public var native_search_scopeEverything: String { "Всё" }
+    public var native_search_scopeChannels: String { "Каналы" }
+    public var native_search_scopePeople: String { "Люди" }
+    public var native_search_scopeAgents: String { "Агенты" }
+    public var native_search_scopeArtifacts: String { "Артефакты" }
+    public var native_search_scopes: String { "Где искать" }
     public func native_search_notJoined(kind: String) -> String {
         "\(kind) · не подключено"
     }
@@ -6354,12 +6494,6 @@ extension RussianText {
         Plural.russian(max, one: "В крупных аватарах помещается не больше \(TextNumber.format(max, "ru")) бота.", few: "В крупных аватарах помещается не больше \(TextNumber.format(max, "ru")) ботов.", many: "В крупных аватарах помещается не больше \(TextNumber.format(max, "ru")) ботов.", other: "В крупных аватарах помещается не больше \(TextNumber.format(max, "ru")) бота.")
     }
     public var native_sidebarArrangementStore_notABot: String { "Закрепить крупным аватаром можно только бота." }
-    public func native_chatPrefill_botPicture(bot: String) -> String {
-        "Смени картинку бота \(bot) на "
-    }
-    public func native_chatPrefill_botRename(bot: String) -> String {
-        "Переименуй бота \(bot) в "
-    }
     public var native_messaging_yourAgent: String { "Ваш агент" }
     public var native_messaging_notifyChannel: String { "Уведомить всех в этом канале" }
     public var native_messaging_openMyHappy: String { "Открыть мой разговор с Happy" }
@@ -6376,11 +6510,9 @@ extension RussianText {
     public var native_sidebarArrangement_pinAsAvatar: String { "Закрепить как большой аватар" }
     public var native_sidebarArrangement_separate: String { "Разделить вкладки" }
     public var native_sidebarArrangement_addAvatars: String { "Добавить большие аватары ботов" }
-    public var native_newTab_start: String { "Начать" }
     public var native_newTab_thread: String { "Ветка" }
     public var native_newTab_channel: String { "Канал" }
     public var native_newTab_dm: String { "ЛС" }
-    public var native_newTab_goTo: String { "Перейти" }
     public var native_newTab_spaces: String { "Spaces" }
     public var native_newTab_plugins: String { "Плагины" }
     public var native_newTab_automations: String { "Automations" }
@@ -6394,29 +6526,15 @@ extension RussianText {
     public var native_newTab_artifactsDetail: String { "Документы, страницы и файлы" }
     public var native_newTab_activityDetail: String { "Что делают ваши агенты" }
     public var native_newTab_findChannel: String { "Найдите канал или введите новое название…" }
-    public var native_newTab_newChannel: String { "+ Новый канал" }
+    public var native_newTab_newChannel: String { "Новый канал" }
     public func native_newTab_createChannel(name: String) -> String {
         "Создать #\(name)"
     }
     public var native_newTab_findPerson: String { "Найдите человека…" }
-    public var native_newTab_newGroupDM: String { "+ Новый групповой чат" }
+    public var native_newTab_newGroupDM: String { "Новый групповой чат" }
     public var native_newTab_recent: String { "Недавние" }
     public var native_newTab_people: String { "Люди" }
-    public var native_newTab_inLabel: String { "В:" }
-    public var native_newTab_toLabel: String { "Кому:" }
-    public var native_newTab_createAndSend: String { "Создать и отправить" }
-    public var native_newTab_send: String { "Отправить" }
-    public var native_newTab_pickChannel: String { "Выберите канал" }
-    public var native_newTab_pickPeople: String { "Выберите, кому" }
     public var native_newTab_notAvailable: String { "Недоступно на этом сервере" }
-    public var native_newTab_picturesInThreads: String { "Картинки пока можно отправлять только в ветке. Удалите их, чтобы отправить сюда, или выберите «Ветка»." }
-    public var native_newTab_sendFailed: String { "Не удалось отправить" }
-    public func native_botAsks_picture(name: String) -> String {
-        "Попросить \(name) сменить картинку"
-    }
-    public func native_botAsks_rename(name: String) -> String {
-        "Попросить \(name) переименовать"
-    }
     public var native_widgets_title: String { "Виджеты" }
     public var native_widgets_create: String { "Создать виджет" }
     public func native_widgets_createDetail(name: String) -> String {
@@ -6446,10 +6564,32 @@ extension RussianText {
     public var native_pipelines_startedByAgent: String { "агентом" }
     public var native_entityIcons_change: String { "Изменить значок…" }
     public var native_entityIcons_remove: String { "Удалить значок" }
+    public var native_entityIcons_restore: String { "Восстановить стандартное изображение" }
+    public var native_entityIcons_edit: String { "Изменить" }
     public func native_entityIcons_failed(name: String) -> String {
         "Не удалось изменить значок «\(name)»."
     }
     public var native_entityIcons_failedUnnamed: String { "Не удалось изменить значок." }
+    public var native_entityIcons_title: String { "Значок" }
+    public var native_entityIcons_name: String { "Название" }
+    public var native_entityIcons_color: String { "Цвет" }
+    public var native_entityIcons_icons: String { "Значки" }
+    public var native_entityIcons_upload: String { "Загрузить изображение" }
+    public func native_entityIcons_renameFailed(name: String) -> String {
+        "Не удалось переименовать «\(name)»."
+    }
+    public var native_entityIcons_tabMinimal: String { "Минимализм" }
+    public var native_entityIcons_tabEmoji: String { "Эмодзи" }
+    public var native_entityIcons_searchEmoji: String { "Поиск эмодзи" }
+    public var native_entityIcons_category_smileys: String { "Смайлики" }
+    public var native_entityIcons_category_people: String { "Люди" }
+    public var native_entityIcons_category_animals: String { "Животные и природа" }
+    public var native_entityIcons_category_food: String { "Еда и напитки" }
+    public var native_entityIcons_category_travel: String { "Путешествия и места" }
+    public var native_entityIcons_category_activities: String { "Занятия" }
+    public var native_entityIcons_category_objects: String { "Предметы" }
+    public var native_entityIcons_category_symbols: String { "Символы" }
+    public var native_entityIcons_category_flags: String { "Флаги" }
     public var native_handbook_title: String { "Справочник" }
     public var native_handbook_search: String { "Поиск по справочнику" }
     public var native_handbook_private: String { "Личное" }
@@ -6494,13 +6634,18 @@ extension RussianText {
     public var native_files_empty: String { "Хранилищ пока нет" }
     public var native_files_emptyDetail: String { "Здесь появляются хранилища, где ваша команда держит файлы." }
     public var native_files_readOnly: String { "Только чтение" }
-    public var native_files_policy: String { "Политики" }
     public var native_newTab_handbookDetail: String { "Узнайте, как здесь работают" }
     public var native_newTab_memoryDetail: String { "Посмотрите, что помнит команда" }
     public var native_newTab_filesDetail: String { "Просматривайте хранилища команды" }
     public var native_computerHandoff_cardTitle: String { "Happy на вашем компьютере" }
-    public var native_computerHandoff_cardBody: String { "Пусть агенты работают с вашими файлами и приложениями прямо на компьютере." }
+    public var native_computerHandoff_cardBody: String { "Ваши проекты — на компьютере. Подключите его, и агенты смогут открывать их, запускать код и делать настоящую работу." }
     public var native_computerHandoff_continue: String { "Продолжить на компьютере" }
+    public var native_computerHandoff_mobile: String { "Продолжить здесь" }
+    public var native_computerHandoff_mobileResult: String { "Продолжаем здесь" }
+    public var native_computerHandoff_done: String { "Продолжено на компьютере" }
+    public func native_computerHandoff_doneNamed(computer: String) -> String {
+        "Продолжено на \(computer)"
+    }
     public var native_computerHandoff_screenTitle: String { "Продолжите на компьютере" }
     public var native_computerHandoff_waitingTitle: String { "Продолжение на компьютере" }
     public var native_computerHandoff_waitingBody: String { "Завершите настройку на компьютере. Этот экран сам перейдёт дальше, когда всё будет готово." }
@@ -6525,12 +6670,17 @@ extension RussianText {
     public func native_messaging_forwardedFromIn(name: String, channel: String) -> String {
         "Переслано от: \(name) из #\(channel)"
     }
-    public var native_messaging_forwardTo: String { "Переслать…" }
+    public var native_messaging_forwardedFromTask: String { "Переслано из задачи" }
+    public var native_messaging_forwardMessage: String { "Переслать сообщение" }
     public var native_messaging_searchChats: String { "Поиск чатов" }
     public func native_messaging_forwardingFrom(name: String) -> String {
         "Пересылка от: \(name)"
     }
     public var native_messaging_cancelForward: String { "Отменить пересылку" }
+    public var native_messaging_forwardEmpty: String { "В этом сообщении нечего пересылать." }
+    public var native_messaging_forwardService: String { "Служебные сообщения нельзя пересылать." }
+    public var native_messaging_forwardUnfinished: String { "Это сообщение ещё пишут. Повторите попытку, когда оно будет готово." }
+    public var native_messaging_forwardUnavailable: String { "Сообщение или чат назначения недоступны." }
     public var native_messaging_messageDeleted: String { "Сообщение удалено." }
     public var native_chatPicker_nothingFound: String { "Чаты не найдены" }
     public var native_chatPicker_pinned: String { "Закреплённые" }
@@ -6538,4 +6688,146 @@ extension RussianText {
     public func native_chatPicker_line(name: String, words: String) -> String {
         "\(name): \(words)"
     }
+    public var native_share_sendTo: String { "Отправить…" }
+    public var native_share_openHappy: String { "Сначала откройте Happy" }
+    public var native_share_openHappyBody: String { "Откройте Happy, вернитесь сюда и нажмите «Повторить». То, чем вы делитесь, останется здесь." }
+    public var native_share_signIn: String { "Сначала войдите в Happy" }
+    public var native_share_signInBody: String { "Откройте Happy и войдите, затем вернитесь сюда и нажмите «Повторить»." }
+    public var native_share_unavailable: String { "Здесь нельзя поделиться" }
+    public var native_share_unavailableBody: String { "Агент недоступен. Проверьте подключение и повторите попытку." }
+    public var native_share_nothing: String { "Happy не может это открыть." }
+    public func native_share_photoTooLarge(maxMb: Int, name: String) -> String {
+        "\(name): фото может быть не больше \(TextNumber.format(maxMb, "ru")) МБ"
+    }
+    public func native_share_fileTooLarge(maxMb: Int, name: String) -> String {
+        "\(name): файл может быть не больше \(TextNumber.format(maxMb, "ru")) МБ"
+    }
+    public func native_share_unreadable(name: String) -> String {
+        "\(name): не удалось прочитать"
+    }
+    public var native_share_picture: String { "Изображение" }
+    public func native_share_pictureTooLarge(name: String) -> String {
+        "\(name) слишком большое для отправки отсюда. Прикрепите его в Happy."
+    }
+    public var native_share_item: String { "Объект" }
+    public func native_share_leftOut(count: Int, max: Int) -> String {
+        "Не вошло: \(TextNumber.format(count, "ru")). В сообщении может быть не больше \(TextNumber.format(max, "ru")) вложений."
+    }
+    public var native_share_message: String { "Сообщение" }
+    public var native_share_unsupported: String { "Эта сессия не поддерживает такой тип или размер файла." }
+    public var native_share_failed: String { "Не отправлено. Проверьте подключение и повторите попытку." }
+    public var native_share_refused: String { "Не отправлено. Возможно, у вас больше нет доступа к этому чату." }
+    public var native_share_tryAgain: String { "Повторить" }
+    public func native_share_remove(name: String) -> String {
+        "Убрать \(name)"
+    }
+    public var native_shares_copyLink: String { "Скопировать ссылку" }
+    public var native_shares_access: String { "Люди с доступом…" }
+    public var native_shares_sendTo: String { "Отправить в…" }
+    public var native_shares_fileGoneTitle: String { "Не удаётся открыть файл" }
+    public var native_shares_fileGone: String { "Этого файла больше нет в хранилище, или у вас нет к нему доступа." }
+    public func native_shares_shareNamed(name: String) -> String {
+        "Поделиться: \(name)"
+    }
+    public var native_shares_shareFile: String { "Поделиться файлом" }
+    public var native_happyCards_noAccess: String { "Нет доступа" }
+    public var native_happyCards_noAccessDetail: String { "У вас нет доступа к этому." }
+    public var native_happyCards_loading: String { "Загрузка…" }
+    public var native_happyCards_message: String { "Сообщение" }
+    public func native_happyCards_messageIn(name: String) -> String {
+        "В \(name)"
+    }
+    public var native_happyCards_file: String { "Файл" }
+    public var native_happyCards_space: String { "Space" }
+    public var native_happyCards_task: String { "Задача" }
+    public var native_happyCards_bot: String { "Бот" }
+    public var native_happyCards_subtask: String { "Подзадача" }
+    public var native_happyCards_conversation: String { "Разговор" }
+    public var native_happyCards_untitled: String { "Без названия" }
+    public var native_happyCards_working: String { "Работает" }
+    public var native_happyCards_artifact: String { "Артефакт" }
+    public var native_happyCards_person: String { "Человек" }
+    public var native_happyCards_you: String { "Вы" }
+    public var native_happyCards_directMessage: String { "Личное сообщение" }
+    public var native_happyCards_channel: String { "Канал" }
+    public var native_happyCards_vault: String { "Хранилище" }
+    public var native_happyCards_surface: String { "Happy" }
+    public func native_happyCards_members(count: Int) -> String {
+        Plural.russian(count, one: "\(TextNumber.format(count, "ru")) участник", few: "\(TextNumber.format(count, "ru")) участника", many: "\(TextNumber.format(count, "ru")) участников", other: "\(TextNumber.format(count, "ru")) участника")
+    }
+    public var native_presence_lastSeenJustNow: String { "был(а) только что" }
+    public func native_presence_lastSeenMinutes(count: Int) -> String {
+        Plural.russian(count, one: "был(а) \(TextNumber.format(count, "ru")) минуту назад", few: "был(а) \(TextNumber.format(count, "ru")) минуты назад", many: "был(а) \(TextNumber.format(count, "ru")) минут назад", other: "был(а) \(TextNumber.format(count, "ru")) минуты назад")
+    }
+    public func native_presence_lastSeenToday(time: String) -> String {
+        "был(а) в \(time)"
+    }
+    public func native_presence_lastSeenYesterday(time: String) -> String {
+        "был(а) вчера в \(time)"
+    }
+    public func native_presence_lastSeenDay(date: String) -> String {
+        "был(а) \(date)"
+    }
+    public var native_status_title: String { "Статус" }
+    public var native_status_set: String { "Указать статус" }
+    public var native_status_placeholder: String { "Чем вы заняты?" }
+    public var native_status_save: String { "Сохранить" }
+    public var native_status_clear: String { "Убрать статус" }
+    public var native_status_removeEmoji: String { "Убрать эмодзи" }
+    public var native_status_couldNotSave: String { "Не удалось изменить статус" }
+    public var native_messaging_withAI: String { "с ИИ" }
+    public func native_messaging_nameWithAI(name: String) -> String {
+        "\(name) (с ИИ)"
+    }
+    public var native_serverProjects_untitled: String { "Проект" }
+    public var native_serverProjects_empty: String { "Здесь пока ничего нет." }
+    public func native_serverProjects_owner(name: String) -> String {
+        "Владелец: \(name)"
+    }
+    public var native_serverDocuments_untitledDocument: String { "Документ без названия" }
+    public var native_serverDocuments_untitledList: String { "Список без названия" }
+    public var native_serverDocuments_document: String { "Документ" }
+    public var native_serverDocuments_todoList: String { "Список дел" }
+    public var native_serverDocuments_newDocument: String { "Новый документ" }
+    public var native_serverDocuments_newTodoList: String { "Новый список дел" }
+    public var native_serverDocuments_viewOnly: String { "Только просмотр" }
+    public var native_serverDocuments_title: String { "Название" }
+    public var native_serverDocuments_changePicture: String { "Изменить картинку" }
+    public var native_serverDocuments_rename: String { "Переименовать" }
+    public var native_serverDocuments_renameFailed: String { "Не удалось переименовать" }
+    public var native_serverDocuments_createFailed: String { "Не удалось создать" }
+    public var native_serverDocuments_lost: String { "Больше недоступно" }
+    public var native_serverDocuments_lostBody: String { "Удалено, или у вас больше нет доступа." }
+    public func native_serverDocuments_unsaved(title: String) -> String {
+        "Изменения в «\(title)» не сохранены"
+    }
+    public var native_serverDocuments_unsavedBody: String { "Вы больше не можете это редактировать. Скопируйте написанное, чтобы не потерять." }
+    public var native_serverDocuments_copyText: String { "Скопировать текст" }
+    public var native_serverDocuments_discard: String { "Не сохранять" }
+    public var native_serverDocuments_chat: String { "Спросить агента" }
+    public var native_serverDocuments_documentDetail: String { "Писать страницу вместе" }
+    public var native_serverDocuments_todoListDetail: String { "Отмечать дела вместе" }
+    public var native_serverDocuments_openSidebar: String { "Открыть боковую панель" }
+    public var native_serverDocuments_closeSidebar: String { "Закрыть боковую панель" }
+    public var native_serverDocuments_chatDocument: String { "Спросите об этом документе или попросите что-то в нём изменить." }
+    public var native_serverDocuments_chatList: String { "Спросите об этом списке или попросите что-то в нём изменить." }
+    public var native_serverDocuments_chatDocumentRead: String { "Спросите что угодно об этом документе." }
+    public var native_serverDocuments_chatListRead: String { "Спросите что угодно об этом списке." }
+    public var native_serverDocuments_askSummarize: String { "Кратко перескажи документ" }
+    public var native_serverDocuments_askKeyPoints: String { "Какие вопросы здесь остались открытыми?" }
+    public var native_serverDocuments_askProofread: String { "Исправь орфографию и грамматику" }
+    public var native_serverDocuments_askContinue: String { "Продолжи текст с конца" }
+    public var native_serverDocuments_askFirst: String { "Что сделать в первую очередь?" }
+    public var native_serverDocuments_askLeft: String { "Кратко расскажи, что осталось" }
+    public var native_serverDocuments_askSplit: String { "Разбей самое большое дело на шаги" }
+    public var native_serverDocuments_askGroup: String { "Сгруппируй дела под заголовками" }
+    public var native_sidebarArrangement_addToFolder: String { "Добавить в папку" }
+    public var native_sidebarArrangement_moveToFolder: String { "Переместить в папку" }
+    public var native_sidebarArrangement_newFolder: String { "Новая папка" }
+    public var native_sidebarArrangement_renameFolder: String { "Переименовать папку" }
+    public var native_sidebarArrangement_ungroup: String { "Разгруппировать" }
+    public var native_sidebarArrangement_removeFromFolder: String { "Убрать из папки" }
+    public var native_sidebarArrangementRows_emptyFolder: String { "Пустая папка" }
+    public var native_sidebarArrangementStore_notAList: String { "Папки и разделённые вкладки можно закрепить только в списке, не значками." }
+    public var native_sidebarArrangement_shareFolder: String { "Поделиться…" }
 }

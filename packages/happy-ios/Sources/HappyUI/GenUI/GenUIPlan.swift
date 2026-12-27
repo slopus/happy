@@ -30,6 +30,7 @@ struct GenUITraits: Hashable, Sendable {
 struct GenUIPlan: @unchecked Sendable {
     let width: CGFloat
     let root: GenUIPlaced
+    let viewers: [String: [GenUIViewerItem]]
     var size: CGSize { root.frame.size }
 }
 
@@ -134,14 +135,19 @@ final class GenUIPlanner: @unchecked Sendable {
     let traits: GenUITraits
     let document: GenUIRenderDocument
     private let root: GenUIElement
+    private let standsAlone: Bool
     private let lock = NSLock()
     private var plans: [CGFloat: GenUIPlan] = [:]
 
     /// `framed`: the whole document in one card, as a direct message draws
     /// it; a root that is a card already is that card, never a second one.
     /// A framed form has the line its state is told on under its card,
-    /// as tall whatever the state (FORMS.md, RENDER.md M2).
-    init(document: GenUIRenderDocument, traits: GenUITraits, framed: Bool = false) {
+    /// as tall whatever the state (FORMS.md, RENDER.md M2), `statusInset`
+    /// in from the card's edge where something else draws that edge too.
+    /// `standsAlone`: that card is on a chat's wallpaper, in no bubble: a
+    /// bubble's ground and corners.
+    init(document: GenUIRenderDocument, traits: GenUITraits, framed: Bool = false, statusInset: CGFloat = 0, standsAlone: Bool = false) {
+        self.standsAlone = standsAlone
         self.traits = traits
         self.document = document
         let context = GenUIPlanContext(document: document, traits: traits)
@@ -150,7 +156,7 @@ final class GenUIPlanner: @unchecked Sendable {
         var tree = drawn ?? GenUINode(key: "fallback", kind: .text(GenUIText([GenUISpan(document.fallback)], role: .body)))
         if framed, !tree.isCard { tree = GenUINode(key: "#frame", kind: .box(GenUIBox(role: .card), [tree])) }
         let root = GenUIElements.make(tree, context: context, place: place)
-        self.root = framed && drawn != nil && document.isForm ? GenUIFormFrameElement(card: root, context: context) : root
+        self.root = framed && drawn != nil && document.isForm ? GenUIFormFrameElement(card: root, context: context, inset: statusInset) : root
     }
 
     func plan(width: CGFloat) -> GenUIPlan {
@@ -159,7 +165,13 @@ final class GenUIPlanner: @unchecked Sendable {
         defer { lock.unlock() }
         if let plan = plans[width] { return plan }
         let size = root.measure(width)
-        let plan = GenUIPlan(width: width, root: root.place(CGRect(x: 0, y: 0, width: width, height: size.height), below: 0))
+        var placed = root.place(CGRect(x: 0, y: 0, width: width, height: size.height), below: 0)
+        if standsAlone, case .surface(var surface) = placed.mark {
+            surface.fill = Palette.agentBubble
+            surface.radius = MessageLayout.Metrics.messagingRadius
+            placed.mark = .surface(surface)
+        }
+        let plan = GenUIPlan(width: width, root: placed, viewers: document.viewers)
         plans[width] = plan
         return plan
     }

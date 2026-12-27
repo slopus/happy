@@ -281,5 +281,14 @@
   },
   "revokeMessage": {
     "email": "text"
+  },
+  "assistant": {
+    "name": "text"
+  },
+  "described": {
+    "description": "text"
+  },
+  "packAuthor": {
+    "name": "text"
   }
 }

@@ -122,4 +122,16 @@ class ServerTeamsTest {
         assertEquals(TeamRefusal.Invalid("Bad name."), refusal(400, """{"error":"Bad name.","code":"invalid_request"}"""))
         assertEquals(TeamRefusal.Gone, refusal(404, """{"error":"No such team.","code":"not_found"}"""))
     }
+
+    @Test
+    fun aTeamsPictureIsPutAsItsBytesAndTakenAway() = runBlocking {
+        val pictured = design.replace("\"image\":null", "\"image\":{\"url\":\"/v0/teams/design/image\",\"digest\":\"d1\"}")
+        val routes = Routes(mapOf("PUT /v0/teams/design/image" to (200 to """{"team":$pictured}"""), "DELETE /v0/teams/design/image" to (200 to """{"team":$design}""")))
+        val client = AgentClient(routes, "t")
+        val team = ServerTeams.setImage(client, ServerTeam("design", "Design"), EntityAvatarChange.Image("jpeg".toByteArray()))
+        assertEquals("d1", team.image?.digest)
+        assertEquals("jpeg", routes.asked.single().body)
+        assertEquals(null, ServerTeams.setImage(client, team, null).image)
+        assertEquals(listOf("PUT /v0/teams/design/image", "DELETE /v0/teams/design/image"), routes.asked.map { "${it.method} ${it.path}" })
+    }
 }

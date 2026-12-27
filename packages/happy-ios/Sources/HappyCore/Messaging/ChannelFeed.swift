@@ -18,6 +18,8 @@ public actor ChannelFeed {
         /// Its `@channel` mentions everyone; nil (kept before it was) is no.
         public var mentionsChannel: Bool?
         public var files: [MessagingDraftFile]?
+        /// A sticker, which is a message of its own.
+        public var sticker: Sticker?
         public var createdAt: Double
         /// Refused, or out of retries: it waits for the person.
         public var failed = false
@@ -42,9 +44,9 @@ public actor ChannelFeed {
         public var referenced: [String: MessagingWire.Message] = [:]
         /// Progress is UI-only; the server's range probe restores it.
         public var uploads: [String: Double] = [:]
-        /// A forward was refused since its message was deleted: it went, and
-        /// the person is told (`saidForwardDeleted`).
-        public var forwardDeleted = false
+        /// An explanation to show once, including a retryable unfinished message.
+        public var forwardRefusal: String?
+        public var forwardDeleted: Bool { forwardRefusal == L.native_messaging_messageDeleted }
         /// Older messages are there to read.
         public var hasOlder = false
         public var loadingOlder = false
@@ -559,9 +561,10 @@ public actor ChannelFeed {
     /// pending and once posted. With `forward`, what was written goes first
     /// as a message of its own and the forward after it, each under IDs
     /// that stay the same however often it is tried; with nothing written,
-    /// the forward goes alone, as `id`.
+    /// the forward goes alone, as `id`. A `sticker` goes with no words,
+    /// files or forward; it may answer a message.
     @discardableResult
-    public func send(id: String = ClientID.make(), text: String, mentions: [String], mentionsChannel: Bool = false, files: [MessagingDraftFile] = [], replyTo: MessagingWire.Message? = nil, forward: MessageForward? = nil,
+    public func send(id: String = ClientID.make(), text: String, mentions: [String], mentionsChannel: Bool = false, files: [MessagingDraftFile] = [], sticker: Sticker? = nil, replyTo: MessagingWire.Message? = nil, forward: MessageForward? = nil,
                      now: Double = Date().timeIntervalSince1970 * 1000) -> String {
         // What it answers stays for its quote, wherever the history goes next.
         if let replyTo { refer([state.messages.first { $0.id == replyTo.id } ?? replyTo]) }
@@ -569,7 +572,7 @@ public actor ChannelFeed {
         returnToNewest()
         let wrote = forward == nil || !text.isEmpty || !files.isEmpty
         if wrote {
-            var pending = Pending(id: id, mutationId: ClientID.make(), text: text, mentions: mentions, mentionsChannel: mentionsChannel ? true : nil, files: files, createdAt: now)
+            var pending = Pending(id: id, mutationId: ClientID.make(), text: text, mentions: mentions, mentionsChannel: mentionsChannel ? true : nil, files: files, sticker: sticker, createdAt: now)
             pending.replyToId = replyTo?.id
             state.pending.append(pending)
         }
@@ -583,10 +586,10 @@ public actor ChannelFeed {
         return id
     }
 
-    /// The person heard that a message to be forwarded was deleted.
+    /// The person heard why the forward was refused.
     public func saidForwardDeleted() {
-        guard state.forwardDeleted else { return }
-        state.forwardDeleted = false
+        guard state.forwardRefusal != nil else { return }
+        state.forwardRefusal = nil
         publishState()
     }
 
@@ -653,6 +656,7 @@ public actor ChannelFeed {
                 try Task.checkCancellation()
                 let post = { [routes, channelId] in
                     if let forward = next.forward { return try await routes.forwardMessage(forward.source, to: channelId, id: next.id, mutationId: next.mutationId) }
+                    if let sticker = next.sticker { return try await routes.postSticker(channelId, id: next.id, stickerId: sticker.id, replyToId: next.replyToId, mutationId: next.mutationId) }
                     return try await routes.postMessage(channelId, id: next.id, text: next.text, mentions: next.mentions, mentionsChannel: next.mentionsChannel == true, attachments: attachments, replyToId: next.replyToId, mutationId: next.mutationId)
                 }
                 let answer: MessagingWire.MessageAnswer
@@ -670,11 +674,14 @@ public actor ChannelFeed {
                 refer(answer.referencedMessages)
                 if let merged = MessagingRules.merge([answer.message], into: state.messages) { state.messages = merged }
                 publish()
-            } catch AgentClientError.status(409, code: "deleted", _) where next.forward != nil {
-                // There is nothing to forward any more: it goes, and what
-                // waits after it goes on.
+            } catch let error as AgentClientError where next.forward != nil && MessageForward.isRefused(error) {
+                state.forwardRefusal = MessageForward.refusal(error)
+                if case .status(409, "unfinished"?, _) = error {
+                    // The same reference can go again after the source finishes.
+                    markFailed(from: next.id)
+                    return
+                }
                 state.pending.removeAll { $0.id == next.id }
-                state.forwardDeleted = true
                 attempt = 0
                 publish()
             } catch AgentClientError.status(409, code: "reply_deleted", _) {

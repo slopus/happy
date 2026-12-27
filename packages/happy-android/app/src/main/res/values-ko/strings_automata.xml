@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="automaton_show_canvas">캔버스 보기</string>
+    <string name="automaton_show_chat">채팅 보기</string>
+    <string name="automaton_needs_input">답변 대기 중</string>
+    <string name="automaton_thinking_for">생각하는 중 · %1$s</string>
+    <string name="automaton_recenter">가운데로</string>
+    <string name="automaton_widget_unavailable">아직 여기에 표시할 수 없습니다.</string>
+    <string name="automaton_open_file">열기</string>
+    <string name="automaton_log">로그</string>
+</resources>

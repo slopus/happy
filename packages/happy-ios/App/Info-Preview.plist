@@ -13,7 +13,7 @@
 	<key>CFBundleDisplayName</key>
 	<string>Happy (preview)</string>
 	<key>CFBundleShortVersionString</key>
-	<string>2026.12.6</string>
+	<string>2026.12.7</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -63,7 +63,7 @@
 		</dict>
 	</dict>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Allow Happy to show your photos and videos so you can share them in chats.</string>
+	<string>Allow Happy to show your photos and videos so you can share them, upload them and choose pictures.</string>
 	<key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key>
 	<true/>
 	<key>NSPhotoLibraryAddUsageDescription</key>

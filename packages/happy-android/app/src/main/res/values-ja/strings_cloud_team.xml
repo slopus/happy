@@ -6,6 +6,7 @@
         <item quantity="other">%1$d人</item>
     </plurals>
     <string name="cloud_members_reading">メンバーを読み込んでいます…</string>
+    <string name="cloud_members_agents">ボットとオートメーション</string>
     <string name="cloud_teams_reading">チームを読み込んでいます…</string>
     <string name="cloud_teams_built_in">組み込み</string>
     <string name="cloud_teams_everyone">サーバーの全員</string>
@@ -14,7 +15,6 @@
     <string name="cloud_teams_create">チームを作成</string>
     <string name="cloud_teams_read_only">チームを変更できるのは、チームを管理できるチームに属する人だけです。</string>
     <string name="cloud_team_more">その他のオプション</string>
-    <string name="cloud_team_rename_title">チーム名を変更</string>
     <string name="cloud_team_delete">チームを削除</string>
     <string name="cloud_team_delete_title">%1$sを削除しますか？</string>
     <string name="cloud_team_delete_message">メンバーはこのチームが与えていた権限を失います。このチームを含むすべてのチーム、保管庫、シークレットから外れます。</string>

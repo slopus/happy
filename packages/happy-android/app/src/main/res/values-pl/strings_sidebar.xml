@@ -7,9 +7,6 @@
 <resources>
     <string name="sidebar_new_bot">Nowy bot</string>
     <string name="sidebar_new_bot_ask">"Pomóż mi stworzyć nowego bota. Zapytaj, czego potrzebuję, zanim go skonfigurujesz. Chcę bota, który "</string>
-    <string name="sidebar_rename_bot">Zmień nazwę bota</string>
-    <string name="sidebar_ask_chief_picture">Poproś %1$s o nowe zdjęcie</string>
-    <string name="sidebar_ask_chief_rename">Poproś %1$s o zmianę nazwy</string>
     <string name="sidebar_bot_change_failed">Nie udało się zmienić bota. Spróbuj ponownie.</string>
     <string name="messaging_join_channel">Dołącz do #%1$s</string>
     <string name="settings_hide_subtasks">Ukrywaj podzadania</string>

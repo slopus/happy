@@ -43,6 +43,11 @@ final class ProfileSource {
     private var reading: Task<Void, Never>?
     private var readAgain = false
 
+    /// Whether the server keeps statuses (`capabilities.userStatus`), and
+    /// the phone's settings, which hold the emoji used last.
+    var servesStatus: () -> Bool = { false }
+    var settings: LocalSettings?
+
     init(client: AgentClient, engine: SyncEngine, placeholderSeed: String) {
         self.client = client
         self.engine = engine
@@ -136,6 +141,38 @@ final class ProfileSource {
             }
         }
     }
+
+    // MARK: Status
+
+    /// Shows `status` at once and saves it; nil clears it. A failure shows
+    /// the computer's again and is thrown from the task.
+    @discardableResult
+    func setStatus(_ status: UserStatus?) -> Task<Void, Error> {
+        let hold = ProfileState.PendingStatus(id: UUID().uuidString, status: status)
+        state.holdStatus(hold)
+        publish()
+        let client = client
+        // One after another, so the last one written is the one kept.
+        let earlier = statusSaving
+        let saving = Task {
+            _ = await earlier?.result
+            do {
+                var saved: UserStatus?
+                if let status { saved = try await client.setStatus(emoji: status.emoji, text: status.text) } else { try await client.clearStatus() }
+                // Read after the answer, so no older read shows through.
+                let read = try? await client.profile()
+                state.statusSaved(hold, saved, profile: read)
+                publish()
+            } catch {
+                state.statusFailed(hold)
+                publish()
+                throw error
+            }
+        }
+        statusSaving = saving
+        return saving
+    }
+    private var statusSaving: Task<Void, Error>?
 
     // MARK: Photo
 

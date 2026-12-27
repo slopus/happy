@@ -79,6 +79,29 @@ final class ChatPickerTests: XCTestCase {
         XCTAssertEqual(picker.others.map(\.title), ["hidden"])
     }
 
+    /// Every automaton the person sees takes a forward, as desktop offers
+    /// them: found by a search though the sidebar has no row for it, once
+    /// where it has, and an archived one never.
+    func testEveryAutomatonIsAPlaceToSendButAnArchivedOne() {
+        var home = home([], arranged: [row("automaton", "watch"), row("automaton", "gone"), row("channel", "general")])
+        var watch = Automaton(id: "watch", name: "Watch", agentId: "agent-watch"), captain = Automaton(id: "captain", name: "Release Captain", agentId: "agent-captain")
+        captain.avatar = ""
+        captain.status = .init(state: .ongoing, title: "Shipping", updatedAt: 7)
+        watch.status = .init(state: .ongoing, title: "Watching", updatedAt: 3)
+        home.automataListed = [watch, captain]
+        home.automataArchived = ["agent-gone": Automaton(id: "gone", name: "Gone", agentId: "agent-gone")]
+        let picker = ChatPicker.make(home: home, messaging: state([channel("general", at: 5)]), teammates: [], agents: true)
+        XCTAssertEqual(picker.recent.map(\.title), ["watch", "general"], "the sidebar's own rows, no archived one")
+        XCTAssertEqual(picker.others.map(\.title), ["Release Captain"])
+        XCTAssertEqual(picker.others.first?.destination, .agent("agent-captain"))
+        XCTAssertEqual(picker.others.first?.mark, .image(path: "/v0/automata/captain/avatar", thumbhash: nil))
+        XCTAssertEqual(picker.sections(query: "captain").flatMap(\.chats).map(\.kind), [.automaton])
+        // Without a layout, by when each last moved.
+        home.arranged = nil
+        XCTAssertEqual(ChatPicker.make(home: home, messaging: state([channel("general", at: 5)]), teammates: [], agents: true).recent.map(\.title), ["Release Captain", "general", "Watch"])
+        XCTAssertEqual(ChatPicker.make(home: home, messaging: state([]), teammates: [], agents: false).recent, [], "none where agents take no forwards")
+    }
+
     func testATaskCleaningUpToBeArchivedIsNoPlaceToSend() {
         var home = home([row("task", "ship"), row("task", "stay")], arranged: nil)
         home.archivingTasks = ["ship"]
@@ -88,8 +111,8 @@ final class ChatPickerTests: XCTestCase {
     func testASearchFindsHiddenChatsTheOneItIsInAndPeopleWithoutADM() {
         let team = ["olga": "Olga Petrova", "ollie": "Ollie Ash", "steve": "Steve"].map { TeamUser(id: $0.key, name: $0.value) }
         let picker = ChatPicker.make(home: home([], arranged: nil), messaging: state([channel("holiday", hidden: true), channel("olympics"), dm("d", with: ["olga"])]), teammates: team, agents: false)
-        XCTAssertEqual(picker.sections(excluding: .channel("olympics")).flatMap(\.chats).map(\.title), ["Olga Petrova"])
-        let found = picker.sections(query: "ol", excluding: .channel("olympics"))
+        XCTAssertEqual(Set(picker.sections().flatMap(\.chats).map(\.title)), ["Olga Petrova", "olympics"])
+        let found = picker.sections(query: "ol")
         XCTAssertEqual(found.map(\.title), [nil, .people])
         XCTAssertEqual(Set(found[0].chats.map(\.title)), ["olympics", "Olga Petrova", "holiday"])
         XCTAssertEqual(found[0].chats.last?.title, "holiday", "best match first")

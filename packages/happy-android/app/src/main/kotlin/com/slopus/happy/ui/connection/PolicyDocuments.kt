@@ -35,8 +35,6 @@ import com.slopus.happy.agent.Permission
 import com.slopus.happy.agent.PolicyDocument
 import com.slopus.happy.agent.PolicyDocumentSource
 import com.slopus.happy.agent.ServerPermissions
-import com.slopus.happy.agent.Surface
-import com.slopus.happy.agent.SurfaceCatalog
 import com.slopus.happy.ui.components.Alert
 import com.slopus.happy.ui.components.AlertButton
 import com.slopus.happy.ui.components.HappyAlert
@@ -58,24 +56,15 @@ object PolicyDocumentTags {
     fun row(document: PolicyDocument) = "policy.row.${document.id}"
 }
 
-/** Where a Cloud instructions link goes: the settings' document, the Policy vault, or nowhere yet. */
+/** Where a Cloud instructions link goes: the settings' document, or nowhere yet. */
 internal sealed interface InstructionsPlace {
     data object Document : InstructionsPlace
-    data class Vault(val surface: Surface) : InstructionsPlace
     data class Missing(val loading: Boolean) : InstructionsPlace
 }
 
-/**
- * The settings' Instructions wherever the server serves them ([PolicyDocument.served]);
- * never by whether a Policy vault exists, which new teams don't have.
- */
-internal fun instructionsPlace(permissions: ServerPermissions, catalog: SurfaceCatalog): InstructionsPlace {
-    if (PolicyDocument.served(permissions)) return InstructionsPlace.Document
-    // FALLBACK (servers deployed before /v0/config/instructions, no policy.edit in their
-    // catalog): the instructions are documents in the flagged Policy vault, as before.
-    // Delete once every server serves them.
-    return policyVault(catalog)?.let(InstructionsPlace::Vault) ?: InstructionsPlace.Missing(loading = !catalog.loaded)
-}
+/** The settings' Instructions wherever the server serves them ([PolicyDocument.served]); [InstructionsPlace.Missing] while its permissions are unread, and where it doesn't. */
+internal fun instructionsPlace(permissions: ServerPermissions): InstructionsPlace =
+    if (PolicyDocument.served(permissions)) InstructionsPlace.Document else InstructionsPlace.Missing(loading = permissions == ServerPermissions.Unknown)
 
 @Composable
 internal fun PolicyDocumentPage(graph: AppGraph, nav: NavHostController, connectionId: String, document: PolicyDocument) {

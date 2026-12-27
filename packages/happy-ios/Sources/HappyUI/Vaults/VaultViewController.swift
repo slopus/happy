@@ -3,10 +3,11 @@ import HappyAnalytics
 import HappyCore
 import HappyIcons
 import HappyLayout
+import HappyWire
 import UIKit
 import UltraView
 
-/// A vault Surface, as Finder: one screen per folder, pushed as the person
+/// A vault, as Finder: one screen per folder, pushed as the person
 /// goes in, its name in the bar over the path it is at (whose ancestors
 /// the title's menu goes back to). Uploads under way sit over the folder's
 /// entries, folders first in the order the bar's menu picks. A tap opens a folder or previews a file; a hold offers what can be done to an
@@ -17,7 +18,8 @@ import UltraView
 final class VaultViewController: UIViewController {
     private let session: Session
     let surfaceId: String
-    private let vaultName: String
+    /// Its name, as it was opened or renamed here.
+    private(set) var vaultName: String
     /// Nil: the vault's root.
     private var folder: VaultEntry?
     private let library: VaultLibrary
@@ -79,6 +81,8 @@ final class VaultViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        // A folder opened by a link visits its vault too.
+        sidebarVisited(.item(session.vaultItem(surfaceId)), session: session)
         followsTextSize()
         view.backgroundColor = UIColor(Palette.groupedGround)
         view.accessibilityIdentifier = "vault"
@@ -89,7 +93,13 @@ final class VaultViewController: UIViewController {
         list.swipeActions = { [weak self] id in self?.swipeActions(id) ?? [] }
         list.accessibilityActions = { [weak self] id in self?.accessibilityActions(id) ?? [] }
         setUpBar()
-        accessWatch = session.watchAccess { [weak self] in self?.updateBarItems(); self?.updateInput() }
+        accessWatch = session.watchAccess { [weak self] in
+            guard let self else { return }
+            // Renamed elsewhere while it is open.
+            if let name = self.session.vaultNames[self.surfaceId], !name.isEmpty, name != self.vaultName { self.renamed(name) }
+            self.updateBarItems()
+            self.updateInput()
+        }
 
         let pipeline = ApplyPipeline<VaultListInput, Applied, Output>(
             input: currentInput(),
@@ -151,9 +161,6 @@ final class VaultViewController: UIViewController {
     /// cloud server, read-only until both are read.
     private var access: VaultAccess { session.vaultAccess(surfaceId) }
     private var writable: Bool { access.canWrite(session.gate) }
-    /// The Policy vault's own folders and documents, never moved, renamed
-    /// or deleted.
-    private func isProtected(_ entry: VaultEntry) -> Bool { access.isProtected(entry, in: folder) }
 
     private func setUpBar() {
         HeaderBar.edge(list.edge, in: self)
@@ -162,7 +169,7 @@ final class VaultViewController: UIViewController {
     }
 
     /// Who else looks at the vault, whichever of its folders.
-    private lazy var viewersItem = ViewersBarItem(session: session, target: .surface(surfaceId), ground: UIColor(Palette.groupedGround))
+    private lazy var viewersItem = ViewersBarItem(session: session, target: session.isCloud ? .vault(surfaceId) : .surface(surfaceId), ground: UIColor(Palette.groupedGround))
 
     /// "+" while the folder can change, and "…", then the viewers.
     private func updateBarItems() {
@@ -180,6 +187,19 @@ final class VaultViewController: UIViewController {
         navigationItem.rightBarButtonItems = [more, add] + viewers
     }
 
+    /// The vault's or this folder's Share, in its "…" menu: the bar has
+    /// no room for a button of its own beside the viewers on a phone.
+    private var shareSubject: ShareSubject {
+        guard let folder else { return ShareSubject(.reference(.init(kind: .surface, id: surfaceId)), title: vaultName) }
+        return ShareSubject(VaultLinks.target(surfaceId: surfaceId, folders: ancestors.map(\.name), entry: folder), title: folder.shownName)
+    }
+
+    /// A file's or folder's link in this one.
+    private func shareSubject(_ entry: VaultEntry) -> ShareSubject {
+        let folders = folder.map { ancestors.map(\.name) + [$0.name] } ?? []
+        return ShareSubject(VaultLinks.target(surfaceId: surfaceId, folders: folders, entry: entry), title: entry.shownName)
+    }
+
     private func addMenu() -> UIMenu {
         let parent = folder?.id
         return UIMenu(children: [
@@ -191,7 +211,7 @@ final class VaultViewController: UIViewController {
         ])
     }
 
-    private func moreItems() -> [UIMenuElement] {
+    func moreItems() -> [UIMenuElement] {
         let keys: [(VaultSort.Key, String)] = [(.name, Strings.Vaults.sortName), (.updatedAt, Strings.Vaults.sortDate), (.size, Strings.Vaults.sortSize)]
         let byKey = keys.map { key, title in
             UIAction(title: title, state: sort.key == key ? .on : .off) { [weak self] _ in self?.setSort(VaultSort(key: key)) }
@@ -207,17 +227,32 @@ final class VaultViewController: UIViewController {
         ])
         let zipTitle = folder == nil ? Strings.Vaults.downloadVault : Strings.Vaults.downloadFolder
         let folder = folder
-        return [
+        let shares = ShareActions.actions(shareSubject, session: session, from: self)
+        return (shares.isEmpty ? [] : [UIMenu(options: .displayInline, children: shares)]) + [
             sortMenu,
             UIMenu(options: .displayInline, children: [
                 UIAction(title: zipTitle, image: Glyphs.image("download-outline", size: 20)) { [weak self] _ in self?.actions.share(folder, from: self?.navigationItem.rightBarButtonItems?.first) },
             ]),
             UIMenu(options: .displayInline, children: [
                 UIAction(title: Strings.Vaults.trash, image: Glyphs.image("trash-outline", size: 20)) { [weak self] _ in self?.openTrash() },
-            ] + (access.canEditSettings(session.gate) ? [
+            ] + (writable ? (folder == nil ? [
+                UIAction(title: Strings.Vaults.rename, image: Glyphs.image("create-outline", size: 20), identifier: .init("vault-rename")) { [weak self] _ in self?.renameVault() },
+            ] : []) + [
                 UIAction(title: Strings.Vaults.settings, image: Glyphs.image("settings-outline", size: 20)) { [weak self] _ in self?.openSettings() },
             ] : [])),
         ]
+    }
+
+    /// The whole vault's name, from its root.
+    private func renameVault() {
+        actions.renameVault(current: vaultName) { [weak self] name in self?.renamed(name) }
+    }
+
+    /// What it opens next is told its new name too.
+    func renamed(_ name: String) {
+        vaultName = name
+        actions = VaultActions(session: session, surfaceId: surfaceId, vaultName: name, host: self)
+        showTitle()
     }
 
     /// The folders over this one, the nearest first, as the title's menu.
@@ -378,7 +413,7 @@ final class VaultViewController: UIViewController {
 
     private func uploadFailed(_ upload: VaultUploadState, from id: String) {
         guard case .failed(let reason) = upload.phase else { return }
-        let sheet = UIAlertController(title: VaultEntry.shownName(upload.name), message: reason.isEmpty ? Strings.Vaults.offline : reason, preferredStyle: .actionSheet)
+        let sheet = UIAlertController(title: upload.shownName, message: reason.isEmpty ? Strings.Vaults.offline : reason, preferredStyle: .actionSheet)
         let library = library, surfaceId = surfaceId
         sheet.addAction(UIAlertAction(title: Strings.Vaults.retry, style: .default) { _ in Task { await library.retryUpload(surfaceId, upload.id) } })
         sheet.addAction(UIAlertAction(title: Strings.Vaults.cancelUpload, style: .destructive) { _ in Task { await library.cancelUpload(surfaceId, upload.id) } })
@@ -419,33 +454,35 @@ final class VaultViewController: UIViewController {
         guard let entry = entry(id) else { return nil }
         let view = list.rowView(id)
         var open: [UIMenuElement] = [UIAction(title: Strings.Vaults.open, image: Glyphs.image("chevron-forward", size: 20)) { [weak self] _ in self?.open(id) }]
-        open.append(UIAction(title: entry.kind == .file ? Strings.Vaults.share : Strings.Vaults.downloadZip, image: Glyphs.image("share-outline", size: 20)) { [weak self] _ in
+        // Share… (its link, Share's sheet), then the file itself, or a folder as a zip.
+        let export = UIAction(title: entry.kind == .file ? Strings.Shares.shareFile : Strings.Vaults.downloadZip,
+                              image: Glyphs.image(entry.kind == .file ? "document-outline" : "download-outline", size: 20)) { [weak self] _ in
             self?.actions.share(entry, view: view)
-        })
+        }
+        let links = ShareActions.actions(shareSubject(entry), session: session, from: self)
+        open.append(UIMenu(options: .displayInline, children: links + [export]))
         if !entry.isFolder {
             open.append(UIAction(title: Strings.Vaults.history, image: Glyphs.image("time-outline", size: 20)) { [weak self] _ in self?.openHistory(entry) })
         }
         guard changeable(entry), writable else { return UIMenu(children: open) }
-        let fixed = isProtected(entry)
-        var edits: [UIMenuElement] = fixed ? [] : [
+        var edits: [UIMenuElement] = [
             UIAction(title: Strings.Vaults.rename, image: Glyphs.image("create-outline", size: 20)) { [weak self] _ in self?.actions.rename(entry) },
             UIAction(title: Strings.Vaults.move, image: Glyphs.image("folder-outline", size: 20)) { [weak self] _ in self?.actions.move(entry) },
         ]
-        if !entry.isFolder {
+        if entry.takesVersions {
             edits.append(UIAction(title: Strings.Vaults.uploadNewVersion, image: Glyphs.image("arrow-up-outline", size: 20)) { [weak self] _ in self?.actions.chooseNewVersion(of: entry) })
         }
         return UIMenu(children: [
             UIMenu(options: .displayInline, children: open),
             UIMenu(options: .displayInline, children: edits),
-        ] + (fixed ? [] : [
             UIMenu(options: .displayInline, children: [
                 UIAction(title: Strings.Vaults.delete, image: Glyphs.image("trash-outline", size: 20), attributes: .destructive) { [weak self] _ in self?.actions.delete(entry) },
             ]),
-        ]))
+        ])
     }
 
     private func swipeActions(_ id: String) -> [ListSwipeAction] {
-        guard let entry = entry(id), changeable(entry), writable, !isProtected(entry) else { return [] }
+        guard let entry = entry(id), changeable(entry), writable else { return [] }
         return [
             ListSwipeAction(title: Strings.Vaults.delete, image: .icon(.ionicons("trash-outline"), size: 20), color: UIColor(Palette.statusError), isDestructive: true) { [weak self] in
                 self?.actions.delete(entry)
@@ -464,7 +501,7 @@ final class VaultViewController: UIViewController {
         if !entry.isFolder {
             items.append(UIAccessibilityCustomAction(name: Strings.Vaults.history) { [weak self] _ in self?.openHistory(entry); return true })
         }
-        guard changeable(entry), writable, !isProtected(entry) else { return items }
+        guard changeable(entry), writable else { return items }
         items.append(UIAccessibilityCustomAction(name: Strings.Vaults.rename) { [weak self] _ in self?.actions.rename(entry); return true })
         items.append(UIAccessibilityCustomAction(name: Strings.Vaults.move) { [weak self] _ in self?.actions.move(entry); return true })
         items.append(UIAccessibilityCustomAction(name: Strings.Vaults.delete) { [weak self] _ in self?.actions.delete(entry); return true })

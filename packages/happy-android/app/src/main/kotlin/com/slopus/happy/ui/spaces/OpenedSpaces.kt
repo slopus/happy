@@ -50,7 +50,8 @@ internal class OpenedSpaces(val connectionId: String, private val lifetime: Stri
         if (entry.get<String>(RECORDED) == lifetime && !authorizedAgain) return
         entry[RECORDED] = lifetime
         revealed = null
-        val next = AgentFeedRow.OpenSpace(page.space.id, page.title, page.preview, page.space.icon)
+        // The Space's own title: a rename makes no version, so its versions keep the name they were made with.
+        val next = AgentFeedRow.OpenSpace(page.space.id, page.space.title, page.preview, page.space.icon)
         // Even when already first, give a reopen a fresh identity so older reads cannot overwrite it.
         rows = listOf(next) + rows.filterNot { it.id == next.id }
     }

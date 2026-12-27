@@ -9,10 +9,30 @@ import UIKit
 /// and the teammates they have none with. A tap chooses. It knows nothing
 /// of what is sent there, and runs in the app and in the share extension,
 /// so nothing here may need `UIApplication.shared`.
-public final class ChatPickerViewController: UIViewController, UITableViewDataSource, UITableViewDelegate, UISearchResultsUpdating {
+public final class ChatPickerViewController: UIViewController, UITableViewDataSource, UITableViewDelegate, UISearchResultsUpdating, UISearchBarDelegate {
     public typealias Choose = @MainActor (ChatPicker.Chat) -> Void
 
-    private let excluding: ChatPicker.Destination?
+    /// A button over the list (Share's Copy link and Share…), given the
+    /// button tapped: to say what it did, or to anchor a sheet.
+    public struct Action {
+        public var title: String
+        public var image: UIImage?
+        public var identifier: String
+        public var run: @MainActor (UIButton) -> Void
+
+        public init(title: String, image: UIImage?, identifier: String, run: @escaping @MainActor (UIButton) -> Void) {
+            self.title = title
+            self.image = image
+            self.identifier = identifier
+            self.run = run
+        }
+    }
+
+    /// Set before it shows: a row of them at the top, the search under
+    /// it, then the list.
+    public var actions: [Action] = []
+    private var header: UIView?
+
     private let images: Images?
     private let choose: Choose
     private let close: @MainActor () -> Void
@@ -25,9 +45,7 @@ public final class ChatPickerViewController: UIViewController, UITableViewDataSo
     /// The clock the rows' times are said by.
     private let now: Date
 
-    /// `excluding` is left out of the list and still found by a search.
-    public init(title: String, excluding: ChatPicker.Destination? = nil, images: Images?, now: Date = Date(), close: @escaping @MainActor () -> Void, choose: @escaping Choose) {
-        self.excluding = excluding
+    public init(title: String, images: Images?, now: Date = Date(), close: @escaping @MainActor () -> Void, choose: @escaping Choose) {
         self.images = images
         self.now = now
         self.close = close
@@ -57,6 +75,16 @@ public final class ChatPickerViewController: UIViewController, UITableViewDataSo
         nothing.numberOfLines = 0
         nothing.accessibilityIdentifier = "chat-picker-nothing"
         setContentScrollView(table, for: .top)
+        if !actions.isEmpty { makeHeader() } else { makeSearch() }
+        let cancel = UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak self] _ in self?.close() })
+        cancel.accessibilityIdentifier = "chat-picker-cancel"
+        navigationItem.leftBarButtonItem = cancel
+        applyTextSize()
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in self.applyTextSize() }
+        reload()
+    }
+
+    private func makeSearch() {
         let search = UISearchController(searchResultsController: nil)
         search.searchResultsUpdater = self
         search.obscuresBackgroundDuringPresentation = false
@@ -66,17 +94,65 @@ public final class ChatPickerViewController: UIViewController, UITableViewDataSo
         navigationItem.hidesSearchBarWhenScrolling = false
         navigationItem.preferredSearchBarPlacement = .stacked
         definesPresentationContext = true
-        let cancel = UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak self] _ in self?.close() })
-        cancel.accessibilityIdentifier = "chat-picker-cancel"
-        navigationItem.leftBarButtonItem = cancel
-        applyTextSize()
-        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in self.applyTextSize() }
-        reload()
     }
+
+    /// The actions in a row, each an icon over its words, and a search bar under them.
+    private func makeHeader() {
+        let row = UIStackView()
+        row.axis = .horizontal
+        row.distribution = .fillEqually
+        row.spacing = 12
+        for action in actions {
+            var configuration = UIButton.Configuration.gray()
+            configuration.image = action.image
+            configuration.title = action.title
+            configuration.imagePlacement = .top
+            configuration.imagePadding = 6
+            configuration.cornerStyle = .large
+            configuration.titleLineBreakMode = .byTruncatingTail
+            configuration.baseForegroundColor = .label
+            let button = UIButton(configuration: configuration)
+            button.accessibilityIdentifier = action.identifier
+            button.addAction(UIAction { [weak button] _ in
+                guard let button else { return }
+                action.run(button)
+            }, for: .primaryActionTriggered)
+            row.addArrangedSubview(button)
+        }
+        let search = UISearchBar()
+        search.searchBarStyle = .minimal
+        search.placeholder = AppLocalization.text.native_messaging_searchChats
+        search.delegate = self
+        let stack = UIStackView(arrangedSubviews: [row, search])
+        stack.axis = .vertical
+        stack.spacing = 8
+        stack.isLayoutMarginsRelativeArrangement = true
+        stack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 8, leading: GroupedSidebarMetrics.side, bottom: 0, trailing: GroupedSidebarMetrics.side - 8)
+        row.heightAnchor.constraint(equalToConstant: 72).isActive = true
+        header = stack
+    }
+
+    public func searchBar(_ searchBar: UISearchBar, textDidChange searchText: String) {
+        guard searchText != query else { return }
+        query = searchText
+        reload()
+        if !sections.isEmpty { table.scrollToRow(at: IndexPath(row: 0, section: 0), at: .bottom, animated: false) }
+    }
+
+    public func searchBarSearchButtonClicked(_ searchBar: UISearchBar) { searchBar.resignFirstResponder() }
 
     public override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         table.frame = view.bounds
+        // The header as wide as the list, as tall as it needs.
+        if let header {
+            let size = header.systemLayoutSizeFitting(CGSize(width: table.bounds.width, height: 0), withHorizontalFittingPriority: .required,
+                                                      verticalFittingPriority: .fittingSizeLevel)
+            if table.tableHeaderView !== header || header.frame.size != size {
+                header.frame = CGRect(origin: .zero, size: size)
+                table.tableHeaderView = header
+            }
+        }
     }
 
     private func applyTextSize() {
@@ -95,7 +171,7 @@ public final class ChatPickerViewController: UIViewController, UITableViewDataSo
 
     private func reload() {
         guard isViewLoaded else { return }
-        sections = picker?.sections(query: query, excluding: excluding) ?? []
+        sections = picker?.sections(query: query) ?? []
         table.backgroundView = picker != nil && sections.isEmpty ? nothing : nil
         table.reloadData()
     }

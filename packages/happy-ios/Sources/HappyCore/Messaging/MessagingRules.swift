@@ -70,6 +70,13 @@ public enum MessagingRules {
         (channel.dmUserIds ?? []).filter { $0 != me }
     }
 
+    /// The one other person a DM is with; nil for a channel, a DM of
+    /// several, and one with only oneself.
+    public static func partner(_ channel: MessagingWire.Channel, me: String?) -> String? {
+        guard channel.kind == .dm, let ids = channel.dmUserIds, ids.count == 2, let me, ids.contains(me) else { return nil }
+        return ids.first { $0 != me }
+    }
+
     // MARK: Unread
 
     /// What a row wears for its unread messages: a count (emphasised when
@@ -240,6 +247,12 @@ public enum MessagingRules {
             // A new message shows a hidden channel again to every member.
             joined.membership.hidden = false
             if message.isOwn(me) {
+                // What their agent wrote as them is no unread news to them,
+                // and says nothing of what they have read.
+                guard message.viaAgent == nil else {
+                    next[index] = joined
+                    return .changed(sorted(next))
+                }
                 // Posting reads the channel up to the message and clears a mark.
                 joined.read.readSeq = max(joined.read.readSeq, message.seq)
                 joined.read.unread = 0
@@ -354,6 +367,19 @@ public enum MessagingRules {
         }
         guard changed else { return nil }
         return byId.values.sorted { $0.seq != $1.seq ? $0.seq < $1.seq : $0.id < $1.id }
+    }
+
+    /// The channels a `#` names (never a DM, never archived): the joined
+    /// ones, then every other public one on the server, each once.
+    public static func mentionable(_ state: MessagingLibrary.State) -> [MessagingWire.Channel] {
+        var seen: Set<String> = []
+        let all = state.channels.map(\.channel) + state.browsed
+        return all.filter { $0.kind == .channel && $0.archivedAt == nil && !($0.name ?? "").isEmpty && seen.insert($0.id).inserted }
+    }
+
+    /// The channels a link can name in a message, by ID, as named.
+    public static func channelNames(_ state: MessagingLibrary.State) -> [String: String] {
+        Dictionary(mentionable(state).compactMap { channel in channel.name.map { (channel.id, $0) } }, uniquingKeysWith: { first, _ in first })
     }
 
     /// How a mention of someone named `name` reads in a message: "@" and

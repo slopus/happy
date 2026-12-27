@@ -1,7 +1,9 @@
 package com.slopus.happy.ui.gates
 
+import android.os.Looper
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
@@ -42,8 +44,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -56,13 +60,15 @@ import java.util.concurrent.CopyOnWriteArrayList
 @Config(qualifiers = PHONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class OnboardingChatHandoffTest {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val asked = CopyOnWriteArrayList<String>()
     private val tenant = FakeAgent((AgentClient.json.parseToJsonElement(CloudWire.BOOTSTRAP.replace("\"${Wire.USER}\"", "\"sam\"")) as JsonObject), name = "Acme")
     private val calls = CopyOnWriteArrayList<String>()
     /** The chat is over: Complete taken here, or on another device. */
     @Volatile private var over = false
     @Volatile private var started = false
+    /** Complete answers 503. */
+    @Volatile private var down = false
 
     private fun onboarding() = """{"finished":$over,"blocking":[],"gates":${if (over) "[]" else TEAMMATES},
         "steps":{"chiefOfStaff":{"agentId":"ab","canTalk":true,"started":$started}},
@@ -100,7 +106,7 @@ class OnboardingChatHandoffTest {
             "/v1/me" -> """{"account":{"id":"sam","name":"Sam","email":"sam@example.com"}}"""
             "/v1/servers" -> """{"servers":[${server()}],"onboarding_chat":true}"""
             "/v1/servers/s1/onboarding-chat" -> chat().also { if (over || request.url.queryParameter("wait") != "0") Thread.sleep(20) }
-            "/v1/servers/s1/onboarding-chat/complete" -> {
+            "/v1/servers/s1/onboarding-chat/complete" -> if (down) "{}" else {
                 over = true
                 """{"server":${server()}}"""
             }
@@ -109,7 +115,7 @@ class OnboardingChatHandoffTest {
             "/v0/server/access" -> """{"access":"active"}"""
             else -> "{}"
         }
-        Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("test")
+        Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(if (down && path.endsWith("/complete")) 503 else 200).message("test")
             .header("Content-Type", "application/json").body(body.toResponseBody()).build()
     }.build()
 
@@ -169,6 +175,39 @@ class OnboardingChatHandoffTest {
         rule.waitForIdle()
         rule.onNode(hasTestTag(OnboardingChatTags.COMPLETE)).performClick()
         frames("Complete taken") { asked.any { it.endsWith("onboarding-chat/complete") } }
+        theChiefOfStaffOpensAndStarts()
+    }
+
+    /**
+     * The account's only server, its Complete never taken: said after a while, and Back then leaves without signing
+     * out. Opened again it is the same chat, whose Complete goes on as ever.
+     */
+    @Test
+    fun aCompleteThatNeverGoesThroughCanBeLeftAndTakenUpAgain() {
+        atTheChatsEnd()
+        rule.mainClock.advanceTimeBy(3_000)
+        rule.waitForIdle()
+        down = true
+        rule.onNode(hasTestTag(OnboardingChatTags.COMPLETE)).performClick()
+        frames("Complete refused for now") { asked.any { it.endsWith("onboarding-chat/complete") } }
+        assertFalse(exists(OnboardingChatTags.PROBLEM))
+        fun back() = rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        back()
+        rule.waitForIdle()
+        assertEquals("still completing: Back does nothing", true, top?.destination?.hasRoute<CloudRoute>())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(31))
+        frames("Complete's failure") { exists(OnboardingChatTags.PROBLEM) }
+        back()
+        frames("the chat left") { top?.destination?.hasRoute<CloudRoute>() == false && !exists(OnboardingChatTags.COMPLETE) }
+        assertEquals(CloudAccountState.SignedIn, graph.cloudAccount!!.state.value)
+
+        down = false
+        rule.runOnUiThread { nav!!.navigate(CloudRoute) }
+        frames("the same chat again") { exists(OnboardingChatTags.COMPLETE) }
+        assertFalse(exists(OnboardingChatTags.PROBLEM))
+        rule.mainClock.advanceTimeBy(3_000)
+        rule.waitForIdle()
+        rule.onNode(hasTestTag(OnboardingChatTags.COMPLETE)).performClick()
         theChiefOfStaffOpensAndStarts()
     }
 

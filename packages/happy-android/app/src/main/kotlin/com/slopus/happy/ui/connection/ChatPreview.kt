@@ -349,11 +349,15 @@ fun BoxScope.ChatPreviewOverlay(
                 .testTag(ChatPreviewTags.MENU),
         ) {
             actions.forEachIndexed { index, action ->
-                val tint = if (action.destructive) colors.textDestructive else colors.text
+                val tint = when {
+                    !action.enabled -> colors.textSecondary
+                    action.destructive -> colors.textDestructive
+                    else -> colors.text
+                }
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clickable(role = Role.Button) {
+                        .clickable(enabled = action.enabled, role = Role.Button) {
                             if (preview.opening || preview.closing) return@clickable
                             preview.close()
                             action.run()
@@ -385,7 +389,8 @@ fun ChatPreviewTranscript(title: String, state: ConversationState, bubble: Bubbl
     val density = LocalDensity.current
     val listState = rememberLazyListState()
     val ground = if (bubbles) com.slopus.happy.ui.messaging.ChannelWallpaperSpec.ground(colors) else colors.surface
-    val shown = remember(state.rows, state.times, bubbles) { if (bubbles) com.slopus.happy.ui.conversation.AgentBubbles.of(state.rows, state.times) else com.slopus.happy.ui.conversation.AgentBubbles(state.rows, emptyMap()) }
+    val stickers = com.slopus.happy.ui.stickers.LocalStickerArt.current != null
+    val shown = remember(state.rows, state.times, bubbles, stickers) { if (bubbles) com.slopus.happy.ui.conversation.AgentBubbles.of(state.rows, state.times, stickers) else com.slopus.happy.ui.conversation.AgentBubbles(state.rows, emptyMap()) }
     val glass = rememberGlassSource(ground)
     val blurs = rememberGlassBlur()
     val listTop = ChatPreviewSpec.pillTop + ChatPreviewSpec.pillHeight + ChatPreviewSpec.listGap
@@ -436,7 +441,7 @@ fun ChatPreviewTranscript(title: String, state: ConversationState, bubble: Bubbl
                 .align(Alignment.TopCenter)
                 .padding(top = ChatPreviewSpec.pillTop, start = ChatPreviewSpec.pillMargin, end = ChatPreviewSpec.pillMargin)
                 .height(ChatPreviewSpec.pillHeight)
-                .glass(glass, CircleShape, GlassColors.of(colors.dark), blurs)
+                .glass(glass, CircleShape, GlassColors.of(colors), blurs)
                 .padding(horizontal = ChatPreviewSpec.pillPadding)
                 .semantics { heading() }
                 .testTag(ChatPreviewTags.TITLE),

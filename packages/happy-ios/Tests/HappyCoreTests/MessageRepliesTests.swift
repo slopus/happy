@@ -85,12 +85,85 @@ final class MessageRepliesTests: XCTestCase {
         XCTAssertEqual(reply.message.replyToId, "q")
         XCTAssertEqual(reply.referencedMessages.map(\.id), ["q"])
         _ = try await client.postMessage("c", id: "p", text: "plain", mentions: [], mentionsChannel: false, attachments: [], replyToId: nil, mutationId: "mv")
-        _ = try await client.forwardMessage(.init(channelId: "c", messageId: "q"), to: "d 1", id: "f", mutationId: "mw")
+        _ = try await client.forwardMessage(.channel(channelId: "c", messageId: "q"), to: "d 1", id: "f", mutationId: "mw")
+        _ = try await client.forwardMessage(.agent(agentId: "task", messageId: "q"), to: "d 1", id: "a", mutationId: "mx")
         let posts = await server.posts
-        XCTAssertEqual(posts.map(\.channel), ["c", "c", "d%201"])
+        XCTAssertEqual(posts.map(\.channel), ["c", "c", "d%201", "d%201"])
+        XCTAssertEqual(posts[3].body, .object(["id": .string("a"), "mutationId": .string("mx"), "forward": .object(["agentId": .string("task"), "messageId": .string("q")])]))
         XCTAssertEqual(posts[0].body, .object(["id": .string("r"), "text": .string("yes"), "mutationId": .string("mu"), "replyToId": .string("q")]))
         XCTAssertNil(posts[1].body["replyToId"])
         XCTAssertEqual(posts[2].body, .object(["id": .string("f"), "mutationId": .string("mw"), "forward": .object(["channelId": .string("c"), "messageId": .string("q")])]))
+    }
+
+    private static let stickerFile = #"{"digest":"sha256:s","name":"sticker.webp","mime":"image/webp","size":48211,"kind":"photo","photo":{"width":512,"height":480,"thumbhash":null,"preview":null},"sticker":{"description":"The mascot, celebrating","emoji":["🎉"],"stickerId":"s1","packId":"p1"},"animated":true}"#
+
+    private func stickerMessage(_ id: String, seq: Int) throws -> MessagingWire.Message {
+        var message = message(id, seq: seq, text: "")
+        message.attachments = [try JSONDecoder().decode(MessagingWire.File.self, from: Data(Self.stickerFile.utf8))]
+        return message
+    }
+
+    private var party: Sticker { Sticker(id: "s1", packId: "p1", emoji: ["🎉"], description: "The mascot, celebrating", image: .init(digest: "s", width: 512, height: 480, animated: true)) }
+
+    // MARK: Stickers
+
+    func testAStickerAnswersAMessageWithNothingElseBesideIt() async throws {
+        let server = RepliesServer()
+        let original = message("q", seq: 3, text: "Did it ship?")
+        await server.hold(original)
+        await server.page([message("a", seq: 80)])
+        await server.pausePosts(true)
+        let feed = ChannelFeed.standalone(channelId: "c", routes: AgentClient(transport: server, token: "t", signsIn: true))
+        await feed.start()
+        await settle(feed) { $0.loaded }
+        await feed.send(id: "mine", text: "", mentions: [], sticker: party, replyTo: original)
+        var state = await feed.current
+        XCTAssertEqual(state.pending.first?.sticker, party)
+        XCTAssertEqual(state.pending.first?.replyToId, "q")
+        XCTAssertEqual(state.quoted("q")?.text, "Did it ship?")
+        await server.pausePosts(false)
+        state = await settle(feed) { $0.pending.isEmpty }
+        XCTAssertEqual(state.messages.last?.replyToId, "q")
+        let posts = await server.posts
+        let post = try XCTUnwrap(posts.first)
+        XCTAssertEqual(post.body, .object(["id": .string("mine"), "stickerId": .string("s1"), "replyToId": .string("q"), "mutationId": post.body["mutationId"] ?? .null]))
+    }
+
+    /// What it answers is gone: it goes again on its own, still a sticker.
+    func testAStickerWhoseMessageWasDeletedGoesOnItsOwn() async throws {
+        let server = RepliesServer()
+        await server.hold(message("q", seq: 3, status: .deleted, version: "2"))
+        await server.page([message("a", seq: 80)])
+        let feed = ChannelFeed.standalone(channelId: "c", routes: AgentClient(transport: server, token: "t", signsIn: true))
+        await feed.start()
+        await settle(feed) { $0.loaded }
+        await feed.send(id: "mine", text: "", mentions: [], sticker: party, replyTo: message("q", seq: 3))
+        await settle(feed) { $0.pending.first?.replyDeleted == true }
+        await feed.retry("mine")
+        await settle(feed) { $0.pending.isEmpty }
+        let posts = await server.posts
+        XCTAssertEqual(posts.map { $0.body["stickerId"] }, [.string("s1"), .string("s1")])
+        XCTAssertNil(posts.last?.body["replyToId"])
+    }
+
+    func testAForwardedStickerStaysOneInAChannelAndWithAnAgent() throws {
+        let forward = MessageForward(try stickerMessage("q", seq: 3), isPublic: false)
+        let landed = forward.landed(id: "f", in: "d", by: "me", at: 9)
+        XCTAssertEqual(landed.attachments.first?.isSticker, true)
+        XCTAssertEqual(landed.attachments.first?.animated, true)
+        XCTAssertEqual(landed.forwardedFrom?.authorUserId, "olga")
+        guard case .sticker(let media)? = forward.pieces.first, forward.pieces.count == 1 else { return XCTFail("\(forward.pieces)") }
+        XCTAssertEqual(media.item.animated, true)
+        XCTAssertEqual(media.item.sticker?.description, "The mascot, celebrating")
+        XCTAssertEqual(media.origin?.channelId, "c", "read where it is until the server has it here")
+    }
+
+    /// A quote, a bar and the picker's line: its emoji and the word, never
+    /// a file's name, its description, or nothing.
+    func testAStickersOneLineIsItsEmojiAndTheWord() throws {
+        let sticker = try stickerMessage("q", seq: 3)
+        XCTAssertEqual(MessageExcerpt(sticker).words, "🎉 Sticker")
+        XCTAssertEqual(MessageExcerpt.thumbnail(sticker)?.digest, "sha256:s")
     }
 
     // MARK: The lookup
@@ -275,6 +348,50 @@ final class MessageForwardTests: XCTestCase {
         XCTAssertEqual(posts[2].body, posts[1].body)
     }
 
+    func testEmptyAndServiceForwardsDoNotBlockLaterSends() async {
+        for code in ["empty", "service_message"] {
+            let server = RepliesServer()
+            await server.rejectForward(code)
+            let feed = await feed(server)
+            await feed.send(id: "one", text: "", mentions: [], forward: MessageForward(original(), isPublic: false))
+            await feed.send(id: "two", text: "after", mentions: [])
+            let state = await settled(feed) { $0.pending.isEmpty || $0.pending.first?.failed == true }
+            XCTAssertTrue(state.pending.isEmpty, code)
+            XCTAssertEqual(state.forwardRefusal, code == "empty" ? L.native_messaging_forwardEmpty : L.native_messaging_forwardService)
+            XCTAssertEqual(state.messages.map(\.text), ["after"], code)
+        }
+    }
+
+    func testUnfinishedForwardWaitsForRetryWithTheSameReference() async {
+        let server = RepliesServer()
+        await server.hold(original())
+        await server.rejectForward("unfinished")
+        let feed = await feed(server)
+        await feed.send(id: "one", text: "", mentions: [], forward: MessageForward(original(), isPublic: false))
+        let state = await settled(feed) { $0.pending.first?.failed == true }
+        XCTAssertEqual(state.forwardRefusal, L.native_messaging_forwardUnfinished)
+        XCTAssertEqual(state.pending.first?.forward?.source, .channel(channelId: "c", messageId: "q"))
+        await feed.saidForwardDeleted()
+        await server.rejectForward(nil)
+        await feed.retry("one")
+        let retried = await settled(feed) { $0.pending.isEmpty }
+        XCTAssertNil(retried.forwardRefusal)
+        XCTAssertEqual(retried.messages.map(\.text), ["news"])
+        let posts = await server.posts
+        XCTAssertEqual(posts.count, 2)
+        XCTAssertEqual(posts.first?.body, posts.last?.body)
+    }
+
+    func testMissingForwardOrDestinationDoesNotClaimDeletion() async {
+        let server = RepliesServer()
+        let feed = await feed(server)
+        await feed.send(id: "one", text: "", mentions: [], forward: MessageForward(original(), isPublic: false))
+        let state = await settled(feed) { $0.forwardRefusal != nil }
+        XCTAssertEqual(state.forwardRefusal, L.native_messaging_forwardUnavailable)
+        XCTAssertFalse(state.forwardDeleted)
+        XCTAssertTrue(state.pending.isEmpty)
+    }
+
     func testADeletedMessageGoesSaysSoAndLeavesTheComment() async {
         let server = RepliesServer()
         await server.hold(original(.deleted))
@@ -292,7 +409,7 @@ final class MessageForwardTests: XCTestCase {
     func testItLandsNamingWhoWroteItFirstAndOnlyAPublicChannel() {
         let landed = MessageForward(original(), isPublic: false).landed(id: "n", in: "d", by: "me", at: 9)
         XCTAssertEqual(landed.text, "news")
-        XCTAssertEqual(landed.forwardedFrom, .init(authorUserId: "olga", createdAt: 1))
+        XCTAssertEqual(landed.forwardedFrom, .init(authorUserId: "olga", createdAt: 1, origin: .channel(channelId: "c", messageId: original().id)))
         XCTAssertEqual(MessageForward(original(), isPublic: true).landed(id: "n", in: "d", by: "me", at: 9).forwardedFrom?.channelId, "c")
         let again = MessageForward(landed, isPublic: true).landed(id: "o", in: "e", by: "sam", at: 10)
         XCTAssertEqual(again.forwardedFrom, landed.forwardedFrom, "a forward of a forward names the first")
@@ -361,6 +478,8 @@ private actor RepliesServer: AgentTransport {
     private var newest: (messages: [MessagingWire.Message], beside: [MessagingWire.Message]) = ([], [])
     private var held: [String: MessagingWire.Message] = [:]
     private var refused: Set<String> = []
+    private var forwardCode: String?
+    func rejectForward(_ code: String?) { forwardCode = code }
     private var paused = false
     private var seq = 100
     private(set) var posts: [(channel: String, body: JSONValue)] = []
@@ -397,6 +516,7 @@ private actor RepliesServer: AgentTransport {
             beside = [original]
         }
         if let forward = request["forward"] {
+            if let forwardCode { return try answer(409, .object(["code": .string(forwardCode)])) }
             if refused.contains(channel) { return try answer(403, .object(["code": .string("forbidden")])) }
             guard let original = held[forward["messageId"]?.stringValue ?? ""] else { return try answer(404, .object(["code": .string("not_found")])) }
             guard original.status == .active else { return try answer(409, .object(["code": .string("deleted")])) }

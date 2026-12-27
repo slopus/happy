@@ -672,6 +672,22 @@ and up, on an iPhone 17 Pro and an iPhone SE, to the change.
   list stays current through its feed (events, a resync after a gap, a
   read when it opens or the stream reconnects); a page reloads from its
   header's button.
+- **Client tools** (`docs/client-tools.md` in happy-cluster): agents act in
+  the app through the tools in `ClientTools.all` (`Core/ClientTools/`); a new
+  tool is one entry there. `SyncEngine.clientTools` registers them and runs
+  the calls; `ClientToolScreens` acts on the screens and
+  `ClientToolPromptPresenter` asks first.
+  - Only the server on screen, with the app in front, offers any. Nothing is
+    done before the server takes `running`, nor twice for one call ID.
+  - Every API request to a server with the capability names this process
+    (`X-Happy-Client-Id`, `ClientIdTransport` under `AgentClient.transport`),
+    so an agent knows which app a message came from. The share extension
+    registers no tools and sends none.
+  - Always allow is kept per server and tool (Settings › Privacy › Agent
+    actions) and never covers a run the person did not start.
+  - No tool approves a permission, answers a question, sends a message, reads
+    a secret or changes a security setting. A voice call's `CallTool`s are
+    separate, and the Mac app has none of this.
 - **Viewers in headers** (Steve, every client), on a team server's agent
   conversations and Surface screens (`ViewersBarItem`, `ViewersFloat`,
   `ViewersSlotView`; the store is `SyncEngine.viewers`, `Core/Viewers/`). The route is
@@ -716,7 +732,10 @@ and up, on an iPhone 17 Pro and an iPhone SE, to the change.
   Recent by when it was shared (`SidebarRows.make(shares:)`). Either way it
   is bold with a dot and "Shared by <name>" while new; opening it clears that at once (`SyncEngine.markShareSeen`, which
   posts `/v0/shares/seen`). Automata are read from `GET /v0/automata` by
-  their conversation (`HomeSnapshot.automata`). While a Space or an
+  their conversation (`HomeSnapshot.automata`, the archived apart), the one
+  model, read and store of them. Whether a conversation is one, and so shows
+  its reduced chat and canvas, is decided inside the chat screen
+  (`ConversationKind`, `ConversationKindFollower`), never by what opened it. While a Space or an
   automaton is on screen the viewers stream names it (`ViewerTarget.space`,
   `.automaton`); the Space viewer draws its viewers beside the ⋯ button.
   Search finds joined Spaces and the automata the phone holds, fused with

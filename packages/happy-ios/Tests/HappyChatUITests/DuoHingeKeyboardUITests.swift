@@ -11,6 +11,9 @@ final class DuoHingeKeyboardUITests: XCTestCase {
     }
 
     func testTheCardFollowsTheKeyboardAsTheHingeBends() throws {
+        // XCUIDevice.hinge (XCUIHinge) is new in Xcode 27.3's XCUIAutomation;
+        // 27.2's (module version 25435) has none, and its Swift is 6.4 too.
+        #if canImport(XCUIAutomation, _version: 25436)
         guard let hinge = XCUIDevice.shared.hinge else { throw XCTSkip("no hinge") }
         hinge.angle = .pi
         sleep(3)
@@ -58,5 +61,8 @@ final class DuoHingeKeyboardUITests: XCTestCase {
         for (a, b) in zip(path, path.dropFirst()) { XCTAssertGreaterThanOrEqual(b, a - 1, "it went back up on the way: \(path)") }
         XCTAssertLessThanOrEqual(path.max() ?? 0, flat.minY + 1, "it overshot: \(path)")
         XCTAssertEqual(card.frame.minY, flat.minY, accuracy: 1, "straightened, the card is back on the keyboard")
+        #else
+        throw XCTSkip("XCUIDevice.hinge needs Xcode 27.3")
+        #endif
     }
 }

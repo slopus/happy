@@ -42,15 +42,13 @@ let package = Package(
         .library(name: "HappyApp", targets: ["HappyApp"]),
         // Everything the app is built from, for the XcodeGen app target.
         .library(name: "HappyKit", targets: ["HappyCrypto", "HappyWire", "HappyStore", "HappyCore", "HappyAnalytics", "HappyLayout", "HappyIcons", "HappyDrawing", "HappyPicker", "HappyUI"]),
-        // What the share extension links: the chat picker and nothing of HappyUI.
-        .library(name: "HappyPickerKit", targets: ["HappyWire", "HappyCore", "HappyLayout", "HappyIcons", "HappyDrawing", "HappyPicker"]),
+        // What the share extension links (Share/FullApp.yml): its screens and nothing of HappyUI.
+        .library(name: "HappyShareKit", targets: ["HappyWire", "HappyCore", "HappyLayout", "HappyIcons", "HappyDrawing", "HappyPicker", "HappyShare"]),
         .library(name: "HappyGuestKit", targets: ["HappyGuest", "HappyGuestUI"]),
         // Native platform shells share services/models, never UI frameworks.
         .library(name: "HappyClientKit", targets: ["HappyCrypto", "HappyWire", "HappyStore", "HappyCore", "HappyLayout", "HappyIcons"]),
     ],
     dependencies: [
-        // The same on-device animated H decoder as Happy on Android.
-        .package(path: "../happy-prism"),
         .package(url: "https://github.com/groue/GRDB.swift.git", from: "7.0.0"),
         .package(url: "https://github.com/apple/swift-crypto.git", "3.0.0"..<"5.0.0"),
         // Official WebRTC voice transport; microphone, speaker and echo
@@ -137,10 +135,15 @@ let package = Package(
             dependencies: ["HappyCore", "HappyWire", "HappyLayout", "HappyDrawing"]
         ),
         .target(
+            // The share extension's screens (`ShareViewController`),
+            // extension-safe as HappyDrawing is.
+            name: "HappyShare",
+            dependencies: ["HappyCore", "HappyWire", "HappyLayout", "HappyIcons", "HappyDrawing", "HappyPicker"]
+        ),
+        .target(
             name: "HappyUI",
             dependencies: [
                 "HappyDrawing", "HappyPicker", "HappyCore", "HappyAnalytics", "HappyCrypto", "HappyWire", "HappyStore", "HappyLayout", "HappyIcons",
-                .product(name: "HappyPrism", package: "happy-prism", condition: .when(platforms: [.iOS])),
                 .product(name: "ElevenLabs", package: "elevenlabs-swift-sdk", condition: .when(platforms: [.iOS])),
                 .product(name: "UltraView", package: "ultraview", condition: .when(platforms: [.iOS])),
                 .product(name: "Lottie", package: "lottie-spm", condition: .when(platforms: [.iOS])),
@@ -193,7 +196,7 @@ let package = Package(
             // Needs UIKit to measure real views. Compiles to nothing on Linux;
             // runs in the iOS simulator through the XcodeGen project.
             name: "HappyUIKitTests",
-            dependencies: ["HappyTestSupport", "HappyUI", "HappyLayout", "HappyIcons", "HappyCore"],
+            dependencies: ["HappyTestSupport", "HappyUI", "HappyShare", "HappyLayout", "HappyIcons", "HappyCore"],
             // Read from the XcodeGen bundle, which copies them.
             exclude: ["Fixtures"]
         ),

@@ -207,3 +207,31 @@ public struct ComposerReplyLayout: Equatable, Sendable {
                 CGRect(x: both.minX, y: both.minY + room, width: both.width, height: both.height - room))
     }
 }
+
+/// Swipe back and the chat pager both use physical directions, also in RTL.
+public struct ReplyDrag {
+    public enum Direction { case pending, reply, yield }
+    public static func direction(dx: CGFloat, dy: CGFloat) -> Direction {
+        if max(abs(dx), abs(dy)) <= 2 { return .pending }
+        return -dx > 2 * abs(dy) ? .reply : .yield
+    }
+
+    public let threshold: CGFloat
+    public private(set) var distance: CGFloat = 0
+    public private(set) var ticked = false
+    public var progress: CGFloat { min(1, distance / threshold) }
+    public init(own: Bool) { threshold = own ? 60 : 45 }
+
+    /// Return true only on the first crossing, even if the finger backs up.
+    public mutating func update(left: CGFloat) -> Bool {
+        let excess = max(0, left - threshold)
+        distance = min(180, max(0, min(threshold, left)) + excess * 0.35)
+        guard left >= threshold, !ticked else { return false }
+        ticked = true
+        return true
+    }
+
+    public func answers(cancelled: Bool, sameMessage: Bool) -> Bool {
+        !cancelled && sameMessage && distance >= threshold
+    }
+}

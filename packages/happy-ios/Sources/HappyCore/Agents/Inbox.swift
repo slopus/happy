@@ -19,15 +19,16 @@ public struct InboxEntry: Decodable, Equatable, Sendable {
 
     /// Where the message is.
     public enum Conversation: Decodable, Equatable, Sendable {
-        case agent(agentId: String, taskId: String?)
+        case agent(agentId: String, taskId: String?, automatonId: String? = nil)
         case channel(channelId: String)
 
-        private enum Keys: String, CodingKey { case kind, agentId, taskId, channelId }
+        private enum Keys: String, CodingKey { case kind, agentId, taskId, automatonId, channelId }
 
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: Keys.self)
             switch try c.decode(String.self, forKey: .kind) {
-            case "agent": self = .agent(agentId: try c.decode(String.self, forKey: .agentId), taskId: try c.decodeIfPresent(String.self, forKey: .taskId))
+            case "agent": self = .agent(agentId: try c.decode(String.self, forKey: .agentId), taskId: try c.decodeIfPresent(String.self, forKey: .taskId),
+                                                   automatonId: (try? c.decodeIfPresent(String.self, forKey: .automatonId)) ?? nil)
             case "channel": self = .channel(channelId: try c.decode(String.self, forKey: .channelId))
             case let kind: throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "unknown conversation \(kind)")
             }

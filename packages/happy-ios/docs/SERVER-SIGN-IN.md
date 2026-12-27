@@ -93,26 +93,26 @@ All three are compiled into the app (`HappyCloud.accounts`,
 The contract shared with Android, desktop and the backend is the accounts
 split contract (v1, frozen 2026-11-15).
 
-- **Where.** The first screen's toggle on Happy Cloud, then Sign up
-  (`StartViewController`; the Self Hosted / Happy Cloud toggle is back,
-  Steve 2026-12-14), Continue on this phone under "No computer handy?" on
-  Open Happy on your computer (`InstallDesktopViewController`, which Pair
-  my computer opens), and
-  "Connect to Happy Cloud" in the account switcher's menu (the list of
-  accounts and servers, under Add) and in Settings
-  (`AccountAdding.connectToCloud`). Always offered, in every build: there
-  is no switch, flag or override (removed 2026-12-03, Steve and Kirill;
-  the PostHog flag `happy-cloud-onboarding` and the UserDefaults key
-  `happy-cloud` are no longer read). Under Start, on either side of the
-  toggle, after a faint "or", Scan QR code opens the scanner at once. Open Happy on your
-  computer's Scan QR code opens it too, and ⋯'s Enter link manually takes
-  the same codes typed; either reads a Happy Cloud invite as well as a
-  computer's code, a team server's, or Happy Desktop's code for this
-  phone (Signing in from Happy Desktop, below). The
-  first screen's ⋯ is the next screen's (the self-hosted ways in, then
-  Get help); the welcome's ⋯ has Get help alone. Invite links are claimed
-  and opened by every variant, the App Store app included (Invite links,
-  below).
+- **Where.** First launch, the account switcher's Add and Settings' Connect
+  share a local choice of welcome (`WelcomeEntry`).
+  Classic opens the original `.setup` directly. QR first (`.connect`)
+  shows a hint above one filled Scan QR code button, which opens the Add
+  scanner. Its ⋯ keeps Enter link manually available without a camera.
+  The screen's own ⋯ offers Set up a server and Get help. Set up a server
+  pushes `.setup` with Back to Connect, the same welcome slides,
+  Self Hosted / Happy Cloud choices, Scan QR code, and the full menu for
+  link entry, Happy CLI recovery and relay configuration. Choosing Happy Cloud
+  and continuing opens sign-in. Pair my computer opens desktop setup, whose
+  Continue on this phone opens the same sign-in.
+- **Happy welcome.** Three variants open the same provider controls under the original four welcome slides and dots, with Continue without an account below the providers, in ⋯ only, or absent. Skip opens the QR welcome with Back. Successful authentication keeps the in-memory session and replaces the provider stack with QR. A live session opens QR immediately. This welcome neither lists nor selects servers. Explicit Cloud setup and invite redemption still have their own navigation and consent. A direct pairing URL on required sign-in stays in memory on that screen and only resumes through the usual checks after authentication. Closing Add discards the pending request. Cloud phone sign-in and invitation preview keep their own approval paths.
+- **Routing.** Connect is outside `CloudFlowScreen` and has no selected
+  setup. A scan or link here needs no setup-switch prompt. Existing steps
+  still ask before switching. CLI and device handoffs from Connect or an
+  opened link require explicit confirmation. A scan adds a new CLI account
+  while an opened terminal link follows the existing account rules.
+  A Cloud invite opens its preview before sign-in or joining. Desktop's
+  phone code requires confirmation on the computer. A team-server code
+  works only through the camera, never a pasted or opened link.
 - **Screens.** Desktop's steps and words (happy-desktop
   `CloudConnectScreen.tsx`), every one a full-screen page on the first
   screen's grain gradient, under the standard bar with Back: Welcome, Sign
@@ -123,14 +123,14 @@ split contract (v1, frozen 2026-11-15).
 - **Welcome** (`CloudWelcomeViewController`, `CloudWelcomeLayout`).
   Desktop's five Cloud slides (`CLOUD_SLIDES`: Happy Cloud, Built for lots
   of agents, Programmable permissions, No lock-in, Private open source,
-  over the Happy mark, 🤖, 🔒, ✨ and 👐) in the first screen's gallery at
+  over the Happy mark, 🤖, 🔒, ✨ and 👐) in server setup's gallery at
   its place, moving on every 12 s, and Continue where Start is. Continue
   signs in, or, while the account's session lasts, goes straight to Join a
   server. Opened again after the session ended, a top toast says so.
-  The sign-in buttons are the first screen's button group, measured off
+  The sign-in buttons are server setup's button group, measured off
   it (`StartViewController.Reference`): the same 280-wide column, 50 tall,
   12 apart, the last (Continue with email) exactly where Scan QR code is,
-  and the slides where the first screen's are, so turning from one to the
+  and the slides where server setup's are, so turning from one to the
   other only the words change. The last sign-in is a "Last used" badge on
   its way's button and the address filled in on the email step; there is
   no Forget, the next sign-in replaces it. On an iPad, both columns stay
@@ -655,15 +655,14 @@ split contract (v1, frozen 2026-11-15).
   agent's asks also need `bots.manage`. The permission table's `403 forbidden`
   ("This needs the <id> permission.") reads "You don’t have permission to
   do that." (`Strings.refusal`); a computer's own `403` keeps its words.
-- **Vault access.** A cloud session reads the vaults' `access` and
-  `policyVault` from `GET /v0/surfaces`, again on `surface.*` and
-  `vault.settings.updated` (`Session.vaultAccess`, `VaultAccess`); a vault
+- **Vault access.** A cloud session reads the vaults' `access`
+  from the engine's vault list (`SyncEngine.vaultLists`,
+  `Session.vaultAccess`, `VaultAccess`); a vault
   not yet read is read-only. `none`: a lock on its row, and opening it
   says so with nothing asked of the server. Writing needs `write` and
   `content.write`; else no add, rename, move, delete, new version,
-  restore, pin or retention. The Policy vault's root `Global` and
-  `Security` and their `AGENTS.md` and `SECURITY.md` are never renamed,
-  moved or deleted, and its retention isn't offered. The phone never
+  restore, pin or retention. No vault is
+  special: the server's `policyVault` isn't read. The phone never
   reads or edits `accessPolicy` or teams.
 - **Profiles.** Someone's profile says whether they are an owner and
   lists the custom teams they are in, by name, nested ones included
@@ -740,18 +739,6 @@ split contract (v1, frozen 2026-11-15).
   `desktop-cloud-qr-signin` flag gates Desktop only: the phone always
   takes the code. Tests: `ComputerSignInTests`, `ScanRouteTests`,
   `HostedComputerSignInTests`.
-- **Animated H in the same scanner** (`PrismPrefix`, `PrismFace`). A
-  stable page zero can wake Desktop's animation with an anonymous
-  `POST /v2/auth/sign-in-request/wake` carrying the integer `face`,
-  at most once every four seconds. Its response is ignored. After all four
-  pages and their checksum pass, `POST /v2/auth/sign-in-request/lookup`
-  carries the ten-character `prefix`. Both use `HappyCloud.accounts`
-  without redirects, cookies, cache or credentials. The scanner accepts a
-  200 with a canonical 32-byte `publicKey` only if the first ten base64url
-  characters of SHA-256 over `happy-prism:v1\n` (one LF) followed by the
-  raw key match the scanned prefix. This gives `SignInRequestLink` directly
-  to the same approval flow described above. Any lookup failure leaves QR
-  available. Neither a wake nor a lookup claims a request or gives a grant.
 - **Continue on your computer** (`Onboarding.computerStep`,
   `OnboardingComputerViewController`), a step of a Cloud server's
   onboarding made on the phone, right after its AI and Tools steps:
@@ -775,7 +762,7 @@ split contract (v1, frozen 2026-11-15).
 ## Sign-in
 
 A fresh install needs nothing else first: no paired computer, Happy
-account or Happy Cloud sign-in. The first screen's Start opens the scanner,
+account or Happy Cloud sign-in. Connect's Scan QR code opens the scanner,
 and a server code scanned there signs in and lands on the server's home.
 
 1. The server comes from a scanned code, Happy Cloud's picker, or the
@@ -1036,7 +1023,7 @@ ported from happy-agent-client's `happyLinks.ts`.
   that address as it is drawn (`ChatLinks.kind`), and copying gives the
   message as written. One that resolves on the conversation's server opens
   in the app: an agent or workspace the bots and tasks hold its
-  conversation, an artifact its viewer, a Surface its screen
+  conversation, an artifact its viewer, a vault (or a Happy Agent's Surface) its screen
   (`SurfaceScreens`), and a link to a conversation at work carries the
   sidebar's shimmer (`ChatSheen`, desktop's `sheen`). An unresolved share
   link stays tappable and goes through instance-link routing ("not
@@ -1047,8 +1034,32 @@ ported from happy-agent-client's `happyLinks.ts`.
   them, resolved or not (`keepingLabels`), and still opens and shimmers
   where it resolves; only an empty `[]` reads as the name or placeholder.
   Links and code inside bold or italic keep that style. The bots, tasks
-  and Surfaces come from the account's bootstrap (`SyncEngine` →
+  and a Happy Agent's Surfaces come from the account's bootstrap, a
+  cluster's vaults from `GET /v0/vaults` (`SyncEngine` →
   `Store.externalDirectory`).
+- **Vaults on a cluster** (`Vaults`, `VaultItemsTests`). Each vault is its
+  own sidebar item (`vault:<id>`) and screen, and the Files page lists every
+  one the person may read. The list is `GET /v0/vaults`, kept in checkpoint
+  `vaults` and asked for only where health says `vaultsApi`; without it
+  there are none. `AgentClient.cluster` picks the routes: a Happy Agent keeps
+  its vaults under `/v0/surfaces/vault/`, and a cluster is never asked for
+  `/v0/surfaces`, nor its `surface.*` events heard. The layout may still name
+  a vault `surface:<id>`: read as `vault:<id>`, as are a copy and changes
+  kept from before (`SidebarArrangement.namingVaults`). `happy://vaults/<id>`
+  and `happy://surfaces/<id>` both open one; the first is written only where
+  health says `vaultLinks`, and web and share links keep `surfaces/<id>`.
+  The engine alone reads the list: at each connect and once for a burst of
+  `Vaults.moved` events (a vault's own, `policies.changed`, `member.updated`,
+  `team.*`), as nothing says a vault was lost. A lost one leaves home, Files,
+  search and mentions, its open screens say it isn't there and its kept
+  folders go (`VaultLibrary.access`); an upload to it stays, failed. No
+  sidebar removal is sent, so it is back in its place when access returns.
+  A rename is `PATCH /v0/vaults/:id`; a name changed elsewhere shows, an
+  open vault's title included.
+  Vaults have no apps: a `<name>.artifact` made before is a file by its whole
+  name (`VaultEntry.Kind.bundle`), renamed, moved, deleted, restored and saved
+  as its zip, never opened as a page nor given a version, and the server's
+  refusal of a new one shows as any failed upload's. A Happy Agent's stay apps.
 - **File links** (`happy://agents/<id>/files/<path>#L<n>`) are read when
   tapped (`AgentClient.linkedFile`: the agent's workspace, then
   `GET /v0/workspaces/:id/file`), then shown read-only by

@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -30,7 +31,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** What can be shared with people on the server (`capabilities.shares`): a Space or an automaton, `<type>:<id>` on the wire. */
+/**
+ * What can be shared with people on the server (`capabilities.shares`): a Space or an automaton, `<type>:<id>` on the
+ * wire; a sidebar's tab folder too where health says `capabilities.sidebarFolderShares`.
+ */
 @Immutable
 sealed interface ShareItem {
     val id: String
@@ -44,14 +48,23 @@ sealed interface ShareItem {
         override val wire get() = "automaton:$id"
     }
 
+    /** A tab folder of the new sidebar ([com.slopus.happy.sidebar.SidebarFolder]): shared, it stands on top of each one's recents. */
+    data class Folder(override val id: String) : ShareItem {
+        override val wire get() = com.slopus.happy.sidebar.SidebarItem.folder(id)
+    }
+
     companion object {
-        /** `space:<id>` or `automaton:<id>`; null for anything else. */
+        /** A tab folder's ID, as the server makes one. */
+        private val FOLDER_ID = Regex("[a-z][a-z0-9]{1,95}")
+
+        /** `space:<id>`, `automaton:<id>` or `folder:<id>`; null for anything else. */
         fun parse(wire: String?): ShareItem? {
             val type = wire?.substringBefore(':', "") ?: return null
             val id = wire.substringAfter(':').takeIf { it.isNotEmpty() && ':' !in it } ?: return null
             return when (type) {
                 "space" -> Space(id).takeIf { com.slopus.happy.spaces.Space.validId(id) }
                 "automaton" -> Automaton(id)
+                "folder" -> Folder(id).takeIf { FOLDER_ID.matches(id) }
                 else -> null
             }
         }
@@ -107,14 +120,24 @@ data class AutomatonInfo(
     val restricted: Boolean = false,
     val thumbhash: String? = null,
     val status: AutomatonStatus? = null,
+    /** Since when a person's message waits for its reply (`replyPending.since`, ms); null while none does. */
+    val replyPendingSince: Long? = null,
+    val version: String = "",
+    /** Its picture, icon, art or emoji (`avatar`, every kind with `capabilities.entityAvatarsEverywhere`); null without one. */
+    val icon: com.slopus.happy.agent.EntityIcon? = null,
+    /** Whether the person may change its picture (`canEdit`); null where the server doesn't say. */
+    val canEdit: Boolean? = null,
+    /** Whether the person may change its name (`canRename`); null where the server doesn't say. */
+    val canRename: Boolean? = null,
 ) {
-    val picturePath: String? get() = thumbhash?.let { "/v0/automata/${AgentClient.escape(id)}/avatar" }
+    val picturePath: String? get() = thumbhash?.let { com.slopus.happy.agent.EntityIcon.automatonPath(id) }
 
     companion object {
         fun parse(element: JsonElement?): AutomatonInfo? {
             val o = element.obj ?: return null
+            val id = o["id"].str ?: return null
             return AutomatonInfo(
-                id = o["id"].str ?: return null,
+                id = id,
                 name = o["name"].str.orEmpty(),
                 agentId = o["agentId"].str,
                 username = o["username"].str,
@@ -123,6 +146,11 @@ data class AutomatonInfo(
                 restricted = o["audience"].obj?.get("kind").str == "users",
                 thumbhash = o["avatar"].obj?.get("thumbhash").str,
                 status = AutomatonStatus.parse(o["status"]),
+                replyPendingSince = o["replyPending"].obj?.get("since").long,
+                version = o["version"].str.orEmpty(),
+                icon = com.slopus.happy.agent.EntityIcon.pictured(com.slopus.happy.agent.EntityIcon.automatonPath(id), o["avatar"]),
+                canEdit = o["canEdit"].bool,
+                canRename = o["canRename"].bool,
             )
         }
     }
@@ -187,12 +215,12 @@ class SharesClient(private val call: suspend (method: String, path: String, body
     suspend fun list(): List<SharedEntry> = call("GET", PATH, null)["shares"].arr.orEmpty().mapNotNull(SharedEntry::parse)
 
     /** Every automaton the reader sees, page by page. */
-    suspend fun automata(): List<AutomatonInfo> {
-        val out = ArrayList<AutomatonInfo>()
+    suspend fun automata(): List<JsonObject> {
+        val out = ArrayList<JsonObject>()
         var cursor: String? = null
         repeat(MAX_PAGES) {
             val answer = call("GET", "/v0/automata" + (cursor?.let { "?pageCursor=${AgentClient.escape(it)}" } ?: ""), null)
-            answer["automata"].arr.orEmpty().mapNotNullTo(out, AutomatonInfo::parse)
+            answer["automata"].arr.orEmpty().mapNotNullTo(out) { it.obj }
             cursor = answer["nextPageCursor"].str ?: return out
         }
         return out
@@ -245,8 +273,10 @@ class SharesClient(private val call: suspend (method: String, path: String, body
 
 /**
  * What was shared with the reader, and the automata they see, followed while the server has shares:
- * read on every connect, on `sidebar.updated` and on [refresh] (home coming back); the automata again
- * on any `automaton.*` event. An item opened here ([seen]) stops being new at once and stays so for
+ * read on every connect, on `sidebar.updated`, on `spaces.changed` and on [refresh] (home coming back); the automata again
+ * on any `automaton.*` event but its canvas's, which the canvas on screen follows itself
+ * ([com.slopus.happy.automata.AutomatonCanvasSource]). The automata are kept on the phone ([kept], [keep]), so
+ * one is known for what it is before the server answers ([restore]). An item opened here ([seen]) stops being new at once and stays so for
  * what any older read says, until it is shared again (a later [SharedEntry.at]).
  */
 class SharesStore(
@@ -255,14 +285,24 @@ class SharesStore(
     private val scope: CoroutineScope,
     private val newId: () -> String = AgentClient::newId,
     private val retryAfter: Long = 1_000,
+    private val kept: suspend () -> JsonObject? = { null },
+    private val keep: suspend (JsonObject) -> Unit = {},
 ) {
     @Immutable
     data class State(
         val entries: List<SharedEntry> = emptyList(),
         /** By the automaton's conversation. */
         val automata: Map<String, AutomatonInfo> = emptyMap(),
-        /** Every automaton the reader sees, in the server's order, archived ones too; null until a read succeeded (no automata here). */
+        /**
+         * Every automaton the reader sees, in the server's order, archived ones too: as last kept here, then as
+         * read; null until either (no automata here).
+         */
         val listed: List<AutomatonInfo>? = null,
+        /**
+         * The newest ask ([askAutomata]) the server has answered, if only that it has no automata: [automata] was all
+         * of them when that was asked. 0 before any answer since the app started.
+         */
+        val automataAnswered: Int = 0,
     ) {
         fun entry(item: ShareItem): SharedEntry? = entries.firstOrNull { it.item == item }
 
@@ -278,23 +318,38 @@ class SharesStore(
     private var read: List<SharedEntry> = emptyList()
     private val rereads = Channel<Unit>(Channel.CONFLATED)
     private val automataReads = Channel<Unit>(Channel.CONFLATED)
+    private val automataAsks = java.util.concurrent.atomic.AtomicInteger()
 
     /** Follows the shares until cancelled. */
     suspend fun follow() = coroutineScope {
         launch { for (ask in rereads) retrying { readShares() } }
-        launch { for (ask in automataReads) retrying { readAutomata() } }
+        // Asked again meanwhile (a reconnect, the person's Retry), a failed read goes again at once.
+        launch { for (ask in automataReads) retrying(refused = ::automataRefused, wait = { withTimeoutOrNull(it) { automataReads.receive() } }) { readAutomata() } }
         events.onSubscription { emit(AgentEvent(null, AgentEvent.HELLO, JsonObject(emptyMap()))) }
-            .filter { it.type == AgentEvent.HELLO || it.type == SIDEBAR_UPDATED || it.type.startsWith("shares.") || it.type.startsWith("automaton.") }
+            .filter { it.type == AgentEvent.HELLO || it.type == SIDEBAR_UPDATED || it.type == SPACES_CHANGED || it.type.startsWith("shares.") || (it.type.startsWith("automaton.") && it.type != AUTOMATON_CANVAS) }
             .collect { event ->
                 if (event.type == AgentEvent.HELLO || !event.type.startsWith("automaton.")) rereads.trySend(Unit)
-                if (event.type == AgentEvent.HELLO || event.type.startsWith("automaton.")) automataReads.trySend(Unit)
+                if (event.type == AgentEvent.HELLO || event.type.startsWith("automaton.")) askAutomata()
             }
     }
+
+    /** Shows the automata as last kept on this phone, until they are read. */
+    suspend fun restore() {
+        val automata = kept()?.get("automata").arr?.mapNotNull(AutomatonInfo::parse) ?: return
+        stateFlow.update { if (it.automataAnswered > 0) it else it.copy(automata = byAgent(automata), listed = automata) }
+    }
+
+    /** Reads the automata again; the ask's number, which [State.automataAnswered] reaches once a read begun since is in. */
+    fun askAutomata(): Int = automataAsks.incrementAndGet().also { automataReads.trySend(Unit) }
 
     /** Reads the shares again: home came back. */
     fun refresh() {
         rereads.trySend(Unit)
     }
+
+    /** Shares [item] with [userIds], with [message] where there is one; what was shared is read again. */
+    suspend fun share(item: ShareItem, userIds: List<String>, message: String?): ShareOutcome =
+        client.share(item, userIds, message, newId()).also { if (it is ShareOutcome.Shared) refresh() }
 
     /** [item] opened: no longer new here at once, and told to the server where it was new. */
     fun seen(item: ShareItem) {
@@ -323,7 +378,7 @@ class SharesStore(
         }
     }
 
-    private suspend fun retrying(block: suspend () -> Unit) {
+    private suspend fun retrying(refused: suspend () -> Unit = {}, wait: suspend (Long) -> Unit = { delay(it) }, block: suspend () -> Unit) {
         var tries = 0
         while (true) {
             try {
@@ -333,10 +388,10 @@ class SharesStore(
                 throw e
             } catch (e: AgentApiException) {
                 // An older server without the route: nothing to follow.
-                if (e.status == 404 || e.status == 403) return
+                if (e.status == 404 || e.status == 403) return refused()
             } catch (_: Exception) {
             }
-            delay(minOf(retryAfter shl minOf(tries++, 5), retryAfter * 30))
+            wait(minOf(retryAfter shl minOf(tries++, 5), retryAfter * 30))
         }
     }
 
@@ -347,10 +402,20 @@ class SharesStore(
     }
 
     private suspend fun readAutomata() {
-        val listed = client.automata()
-        val automata = listed.filter { it.agentId != null }.associateBy { it.agentId!! }
-        stateFlow.update { it.copy(automata = automata, listed = listed) }
+        val ask = automataAsks.get()
+        val read = client.automata()
+        val listed = read.mapNotNull(AutomatonInfo::parse)
+        stateFlow.update { it.copy(automata = byAgent(listed), listed = listed, automataAnswered = ask) }
+        keep(JsonObject(mapOf("automata" to JsonArray(read))))
     }
+
+    private suspend fun automataRefused() {
+        val ask = automataAsks.get()
+        stateFlow.update { it.copy(automata = emptyMap(), listed = null, automataAnswered = ask) }
+        keep(JsonObject(emptyMap()))
+    }
+
+    private fun byAgent(automata: List<AutomatonInfo>) = automata.filter { it.agentId != null }.associateBy { it.agentId!! }
 
     private fun publish() {
         val entries = synchronized(seenAt) {
@@ -361,6 +426,12 @@ class SharesStore(
 
     companion object {
         const val SIDEBAR_UPDATED = "sidebar.updated"
+        /** A Space changed: a shared one may be called something else now. */
+        const val SPACES_CHANGED = "spaces.changed"
+        /** An automaton's canvas changed: nothing the list says. */
+        const val AUTOMATON_CANVAS = "automaton.canvas"
+        /** What the automata are kept under, beside the connection's catalog. */
+        const val AUTOMATA_RESOURCE = "automata"
         private const val TRIES = 3
     }
 }

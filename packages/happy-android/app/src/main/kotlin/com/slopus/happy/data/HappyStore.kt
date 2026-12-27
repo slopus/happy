@@ -708,16 +708,17 @@ class HappyStore(@Volatile private var helper: SQLiteOpenHelper) {
         buildMap { while (c.moveToNext()) put(c.getString(0), c.getString(1)) }
     }
 
-    /** Stores a session's composer document, or removes it when [value] is null. A session not stored is ignored. */
-    fun saveComposer(sessionId: String, value: String?): Unit = access.read {
+    /** Stores a session's composer document, or removes it when [value] is null. False for a session not stored: nothing is kept for one. */
+    fun saveComposer(sessionId: String, value: String?): Boolean = access.read {
         if (value == null) {
             db.delete("composer", "session_id = ?", arrayOf(sessionId))
-            return
+            return true
         }
-        db.execSQL(
-            "INSERT OR REPLACE INTO composer (session_id, value) SELECT id, ? FROM sessions WHERE id = ?",
-            arrayOf(value, sessionId),
-        )
+        db.compileStatement("INSERT OR REPLACE INTO composer (session_id, value) SELECT id, ? FROM sessions WHERE id = ?").use { insert ->
+            insert.bindString(1, value)
+            insert.bindString(2, sessionId)
+            insert.executeUpdateDelete() > 0
+        }
     }
 
     fun clearAll() = transaction {

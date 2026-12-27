@@ -19,8 +19,8 @@ data class ActiveWord(
 
 val DEFAULT_PREFIXES = listOf('@', ':', '/')
 
-/** The composer's prefixes (SessionView `AGENT_INPUT_AUTOCOMPLETE_PREFIXES`): file mentions and commands. */
-val COMPOSER_PREFIXES = listOf('@', '/')
+/** The composer's prefixes (SessionView `AGENT_INPUT_AUTOCOMPLETE_PREFIXES`): mentions, commands and channels. */
+val COMPOSER_PREFIXES = listOf('@', '/', '#')
 
 private val STOP_CHARACTERS = setOf('\n', ',', '(', ')', '[', ']', '{', '}', '<', '>', ';', '!', '?', '.')
 

@@ -107,7 +107,7 @@ val postHogKey = providers.environmentVariable("EXPO_PUBLIC_POSTHOG_API_KEY").or
 // release time by scripts/native-version.cjs (see AGENTS.md, "Versions and
 // signing"). Store builds must provide a versionCode above the last published
 // build; local builds default to 1.
-val defaultVersionName = "2026.12.6"
+val defaultVersionName = "2026.12.7"
 val versionNameValue = providers.environmentVariable("HAPPY_VERSION_NAME").orNull
     ?: providers.gradleProperty("happy.versionName").orNull
     ?: defaultVersionName
@@ -169,9 +169,6 @@ android {
     // be that version.
     ndkVersion = libs.versions.android.ndk.get()
     providers.environmentVariable("ANDROID_NDK_HOME").orNull?.let { ndkPath = it }
-    externalNativeBuild {
-        ndkBuild { path = file("src/main/jni/Android.mk") }
-    }
 
     defaultConfig {
         applicationId = applicationIds.getValue("release")
@@ -758,6 +755,8 @@ dependencies {
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
+    // The fold's posture, which the keyboard's height is kept by.
+    implementation(libs.androidx.window)
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.navigation.compose)

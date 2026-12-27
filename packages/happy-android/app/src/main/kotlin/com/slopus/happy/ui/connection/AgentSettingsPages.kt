@@ -153,17 +153,19 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
         }
     }
     page<AgentVoiceRoute> { entry ->
-        val scope = rememberCoroutineScope()
-        var restored by remember { mutableStateOf<RestoreResult?>(null) }
-        ProvideRowReveal(entry.toRoute<AgentVoiceRoute>().reveal) {
-            AgentVoiceScreen(
-                rememberAgentVoiceSummary(graph.offers, graph.subscription),
-                onSubscribe = { nav.navigate(SupportRoute) },
-                onRestore = { scope.launch { restored = graph.offers.restore() } },
-                onBack = { nav.popBackStack() },
-            )
+        com.slopus.happy.ui.shares.SettingsPageShare("voice") {
+            val scope = rememberCoroutineScope()
+            var restored by remember { mutableStateOf<RestoreResult?>(null) }
+            ProvideRowReveal(entry.toRoute<AgentVoiceRoute>().reveal) {
+                AgentVoiceScreen(
+                    rememberAgentVoiceSummary(graph.offers, graph.subscription),
+                    onSubscribe = { nav.navigate(SupportRoute) },
+                    onRestore = { scope.launch { restored = graph.offers.restore() } },
+                    onBack = { nav.popBackStack() },
+                )
+            }
+            restored?.let { RestoreAlert(it) { restored = null } }
         }
-        restored?.let { RestoreAlert(it) { restored = null } }
     }
     page<SupportRoute> {
         val offer by graph.offers.offers.collectAsStateWithLifecycle()
@@ -199,8 +201,10 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
     }
     providerAccountRoutes(graph, nav)
     page<AgentSharingRoute> { entry ->
-        val route = entry.toRoute<AgentSharingRoute>()
-        AgentNotificationsPage(graph, nav, route.connectionId, route.reveal)
+        com.slopus.happy.ui.shares.SettingsPageShare("sharing") {
+            val route = entry.toRoute<AgentSharingRoute>()
+            AgentNotificationsPage(graph, nav, route.connectionId, route.reveal)
+        }
     }
     page<AgentAgentsRoute> { entry ->
         val id = entry.toRoute<AgentAgentsRoute>().connectionId
@@ -227,9 +231,12 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
         )
     }
     page<AgentProfileRoute> { entry ->
-        val id = entry.toRoute<AgentProfileRoute>().connectionId
-        val source = remember(id) { graph.agentSessions.session(id)?.profile } ?: return@page
-        AgentProfile(source, rememberPersonSeed(graph, id), onBack = { nav.popBackStack() })
+        com.slopus.happy.ui.shares.SettingsPageShare("account") {
+            val id = entry.toRoute<AgentProfileRoute>().connectionId
+            val session = remember(id) { graph.agentSessions.session(id) } ?: return@SettingsPageShare
+            val features by session.client.conversationFeatures.collectAsStateWithLifecycle()
+            AgentProfile(session.profile, rememberPersonSeed(graph, id), statuses = features.userStatus, onBack = { nav.popBackStack() })
+        }
     }
 }
 
@@ -296,6 +303,7 @@ object AgentPagesTags {
     const val CHANGE_PHOTO = "agentPages.changePhoto"
     const val NAME = "agentPages.name"
     const val REMOVE_PHOTO = "agentPages.removePhoto"
+    const val STATUS = "agentPages.status"
 }
 
 /** A page under an agent connection's Settings: its bar on the page's own grey, as Settings' is. */
@@ -305,7 +313,7 @@ internal fun AgentPage(title: String, onBack: () -> Unit, listModifier: Modifier
         header = {
             AgentTopBar(
                 tag = AgentPagesTags.BAR,
-                container = HappyTheme.colors.grouped.background,
+                container = HappyTheme.colors.surface,
                 navigationIcon = { BackOrSidebarToggle { BarIconButton(Ionicon.ArrowBack, stringResource(R.string.common_back), onBack) } },
                 title = { Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1) },
             )
@@ -614,7 +622,7 @@ object AgentProfileSpec {
  * centred 16 under the bar, "Change Photo" in the link colour 8 under it
  * (the system photo picker; a tap on the picture does the same), then the
  * name as a field in a card, saved when it is done (an empty one shows the
- * name again), and "Remove Photo" in a card of its own while there is a
+ * name again), their status or "Set a status" in the next ([onStatus]), and "Remove Photo" in a card of its own while there is a
  * picture. A change shows at once; a failure says so.
  */
 @Composable
@@ -626,6 +634,8 @@ fun AgentProfileScreen(
     onChangePhoto: () -> Unit,
     onRemovePhoto: () -> Unit,
     onBack: () -> Unit,
+    /** Opens the status editor; null where the server keeps no statuses, and none shows. */
+    onStatus: (() -> Unit)? = null,
 ) {
     val colors = HappyTheme.colors
     val focus = LocalFocusManager.current
@@ -686,6 +696,15 @@ fun AgentProfileScreen(
                 },
             )
         }
+        if (onStatus != null) ItemGroup {
+            val status = state.status
+            Item(
+                title = status?.line ?: stringResource(R.string.presence_status_set),
+                subtitle = if (status == null) null else stringResource(R.string.profile_status),
+                onClick = onStatus,
+                modifier = Modifier.testTag(AgentPagesTags.STATUS),
+            )
+        }
         if (state.hasPhoto) {
             ItemGroup {
                 Item(
@@ -701,7 +720,7 @@ fun AgentProfileScreen(
 }
 
 @Composable
-private fun AgentProfile(source: com.slopus.happy.agent.AgentProfileSource, seed: String, onBack: () -> Unit) {
+private fun AgentProfile(source: com.slopus.happy.agent.AgentProfileSource, seed: String, statuses: Boolean, onBack: () -> Unit) {
     val state by source.state.collectAsStateWithLifecycle()
     val photo = rememberPhoto(source.photo.collectAsStateWithLifecycle().value)
     // Every time it shows, not only when the agent says so.
@@ -727,7 +746,15 @@ private fun AgentProfile(source: com.slopus.happy.agent.AgentProfileSource, seed
         onPicked = { jpeg -> attempt(couldNotChange, com.slopus.happy.analytics.ConfigAction.ProfilePhotoChange) { source.setPhoto(jpeg) } },
         onFailed = { e -> alert = Alert(couldNotChange, e.message ?: "", listOf(AlertButton(ok))) },
     )
+    val couldNotSet = stringResource(R.string.presence_status_failed)
+    var editing by rememberSaveable { mutableStateOf(false) }
+    if (editing) com.slopus.happy.ui.presence.StatusEditor(
+        state.status,
+        onSave = { status -> com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Save); attempt(couldNotSet, com.slopus.happy.analytics.ConfigAction.ProfileSave) { source.setStatus(status) } },
+        onDismiss = { editing = false },
+    )
     AgentProfileScreen(
+        onStatus = if (statuses) ({ editing = true }) else null,
         seed = seed,
         state = state,
         photo = photo,
@@ -740,11 +767,13 @@ private fun AgentProfile(source: com.slopus.happy.agent.AgentProfileSource, seed
 }
 
 /**
- * The system photo picker for a profile picture, as Settings › Profile and
- * Create your profile open it: the pick prepared as a picture is sent
- * ([ProfilePhoto.prepare]: upright, its middle square, JPEG) and handed to
- * [onPicked]; [onFailed] when it can't be read as an image. Nothing happens
- * when the picker is closed. Returns what opens it.
+ * The system photo picker for an avatar, wherever one is set (a profile, a
+ * bot, a task, Space, channel or artifact, a new server): the pick opens in
+ * the crop held square ([PhotoEditor], `locked` 1) for the person to choose
+ * its square; what they chose goes up as a picture is sent
+ * ([ProfilePhoto.encode]: at most 512 across, JPEG) to [onPicked]. [onFailed]
+ * when it can't be read as an image. Closing the picker or the crop sets
+ * nothing. Returns what opens it.
  */
 @Composable
 internal fun rememberProfilePhotoPicker(onPicked: (ByteArray) -> Unit, onFailed: (Exception) -> Unit): () -> Unit {
@@ -755,8 +784,8 @@ internal fun rememberProfilePhotoPicker(onPicked: (ByteArray) -> Unit, onFailed:
 /**
  * [rememberProfilePhotoPicker] for one of many (a bot by its ID): what it
  * was opened for is kept across the activity's recreation and taken as the
- * pick comes back, before it is prepared, so a picture goes only where it
- * was picked for, however long preparing it takes.
+ * pick comes back, before it is cropped, so a picture goes only where it
+ * was picked for, however long cropping and preparing it take.
  */
 @Composable
 internal fun rememberPhotoPickerFor(onPicked: (target: String, ByteArray) -> Unit, onFailed: (Exception) -> Unit): (target: String) -> Unit {
@@ -765,21 +794,55 @@ internal fun rememberPhotoPickerFor(onPicked: (target: String, ByteArray) -> Uni
     val picked by rememberUpdatedState(onPicked)
     val failed by rememberUpdatedState(onFailed)
     var target by rememberSaveable { mutableStateOf<String?>(null) }
+    // The pick in the crop: what it is for, and the photo once it is read.
+    var cropping by remember { mutableStateOf<Pair<String, android.graphics.Bitmap?>?>(null) }
+    var saving by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         val forTarget = target
         target = null
         if (uri == null || forTarget == null) return@rememberLauncherForActivityResult
+        cropping = forTarget to null
         scope.launch {
-            val jpeg = try {
-                withContext(Dispatchers.IO) { ProfilePhoto.prepare { context.contentResolver.openInputStream(uri) ?: throw java.io.IOException("Unreadable") } }
+            val photo = try {
+                withContext(Dispatchers.IO) { ProfilePhoto.read({ context.contentResolver.openInputStream(uri) ?: throw java.io.IOException("Unreadable") }) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                cropping = null
                 failed(e)
                 return@launch
             }
-            picked(forTarget, jpeg)
+            if (cropping?.first == forTarget) cropping = forTarget to photo
         }
+    }
+    cropping?.let { (forTarget, photo) ->
+        com.slopus.happy.ui.photoedit.PhotoEditor(
+            photo = photo,
+            edit = null,
+            mode = com.slopus.happy.ui.photoedit.PhotoEditMode.Crop,
+            saving = saving,
+            locked = 1f,
+            onCancel = { if (!saving) cropping = null },
+            onDone = { edit ->
+                if (photo != null && !saving) {
+                    saving = true
+                    scope.launch {
+                        val jpeg = try {
+                            withContext(Dispatchers.Default) { ProfilePhoto.encode(com.slopus.happy.ui.photoedit.PhotoPainting.render(photo, edit)) }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            failed(e)
+                            null
+                        } finally {
+                            saving = false
+                            cropping = null
+                        }
+                        if (jpeg != null) picked(forTarget, jpeg)
+                    }
+                }
+            },
+        )
     }
     return { forTarget ->
         target = forTarget

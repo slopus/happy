@@ -30,23 +30,10 @@ enum ChiefOfStaffAsk {
     }
 
     /// The Chief of Staff's conversation's ID, or nil where none is to be found.
-    private static func agentId(session: Session, snapshot: Snapshot) -> String? {
+    static func agentId(session: Session, snapshot: Snapshot) -> String? {
         let happy = snapshot.rows.first { $0.isHappy && $0.agentId != nil } ?? snapshot.allRows.first { $0.isHappy && $0.agentId != nil }
             ?? session.home.allRows.first { $0.isHappy && $0.agentId != nil }
         return snapshot.happyAgentId ?? happy?.agentId
-    }
-
-    /// A bot's asks: a new picture and a new name, said of the bot (the
-    /// Chief of Staff's own say "your"). Empty for any other row, for a
-    /// person who may not write to the Chief of Staff, and where there is
-    /// none to ask: a bot's ask never falls back to a new task.
-    static func botAsks(_ row: Row, session: Session) -> [(id: String, title: String, glyph: String, ask: ChatPrefill)] {
-        guard row.targetKind == "bot", let agentId = row.agentId, session.gate.allowsSending(toChiefOfStaff: true),
-              Self.agentId(session: session, snapshot: session.snapshot) != nil else { return [] }
-        return [
-            ("bot-ask-picture", Strings.BotAsks.picture(chief: session.chiefName), "image-outline", row.isHappy ? .agentAvatar : .botPicture(agentId: agentId, name: row.label)),
-            ("bot-ask-rename", Strings.BotAsks.rename(chief: session.chiefName), "pencil", row.isHappy ? .agentName : .botRename(agentId: agentId, name: row.label)),
-        ]
     }
 
     /// Pushes the Chief of Staff's conversation over `controller` with
@@ -65,11 +52,11 @@ enum ChiefOfStaffAsk {
         let store = session.store
         Task { @MainActor in
             defer { opening = false }
-            let task = await store.newTask(drafts: session.drafts)
+            let chat = await NewWork.chat(session, task: store.newTask(drafts: session.drafts), prefill: ask)
             // Gone from the screen meanwhile: nothing is pushed over another.
             guard navigation.topViewController === controller else { return }
             Haptics.play(.newWork)
-            navigation.pushViewController(NewWork.chat(session, task: task, prefill: ask), animated: true)
+            navigation.pushViewController(chat, animated: true)
         }
     }
 

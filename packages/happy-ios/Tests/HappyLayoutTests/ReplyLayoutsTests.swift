@@ -126,3 +126,29 @@ final class ReplyLayoutsTests: XCTestCase {
         assertRect(ComposerReplyLayout.split(both, room: 0).card, both)
     }
 }
+
+extension ReplyLayoutsTests {
+    func testReplySwipeDefersToBackAndScrolling() {
+        XCTAssertEqual(ReplyDrag.direction(dx: -2, dy: 0), .pending)
+        XCTAssertEqual(ReplyDrag.direction(dx: 5, dy: 0), .yield)
+        XCTAssertEqual(ReplyDrag.direction(dx: -4, dy: 2), .yield)
+        XCTAssertEqual(ReplyDrag.direction(dx: -2, dy: 5), .yield)
+        XCTAssertEqual(ReplyDrag.direction(dx: -5, dy: 2), .reply)
+    }
+
+    func testReplySwipeThresholdRetreatCancellationAndReuse() {
+        for own in [true, false] {
+            var drag = ReplyDrag(own: own)
+            let threshold: CGFloat = own ? 60 : 45
+            XCTAssertFalse(drag.update(left: threshold - 1))
+            XCTAssertTrue(drag.update(left: threshold))
+            XCTAssertFalse(drag.answers(cancelled: true, sameMessage: true))
+            XCTAssertFalse(drag.answers(cancelled: false, sameMessage: false))
+            XCTAssertFalse(drag.update(left: threshold - 1))
+            XCTAssertFalse(drag.answers(cancelled: false, sameMessage: true))
+            XCTAssertFalse(drag.update(left: 600))
+            XCTAssertEqual(drag.distance, 180)
+            XCTAssertTrue(drag.answers(cancelled: false, sameMessage: true))
+        }
+    }
+}

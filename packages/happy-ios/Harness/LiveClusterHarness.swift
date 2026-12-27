@@ -108,11 +108,37 @@ private final class LoopbackTransport: AgentTransport, @unchecked Sendable {
     func close() async {}
 }
 
+/// `-keep`'s sign-in record, which has no token in it, in a file.
+private final class KeptCredentials: AgentConnectionCredentialStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private let file: URL
+    init(_ directory: URL) { file = directory.appendingPathComponent("credentials.json") }
+
+    private func read() -> [String: AgentConnectionCredentials] {
+        (try? JSONDecoder().decode([String: AgentConnectionCredentials].self, from: Data(contentsOf: file))) ?? [:]
+    }
+    private func change(_ change: (inout [String: AgentConnectionCredentials]) -> Void) throws {
+        try lock.withLock {
+            var values = read()
+            change(&values)
+            try JSONEncoder().encode(values).write(to: file, options: .atomic)
+        }
+    }
+    func all() throws -> [String: AgentConnectionCredentials] { lock.withLock { read() } }
+    func save(_ credentials: AgentConnectionCredentials, id: String) throws { try change { $0[id] = credentials } }
+    func remove(id: String) throws { try change { $0[id] = nil } }
+}
+
 /// The app as it is, signed in to a local happy-cluster
 /// (`-screen live -api http://127.0.0.1:<port> -token <access token> -user <userId>`):
 /// `AppCoordinator` in the harness's window over that server, so every
 /// screen talks to the real routes and events. The token comes from the
-/// gym's dev sign-in; it is never stored.
+/// gym's dev sign-in; it is never stored. An `https://localhost:<port>`
+/// address is reached as Happy Cloud is, through `CloudHTTPPool`.
+///
+/// With `-keep` the connection keeps its ID between launches, so the app
+/// opens from what it kept: launched again with the server stopped, it is
+/// the app offline. The same `-user` finds it.
 @MainActor
 final class LiveClusterHarness {
     private var account: AccountController?
@@ -128,14 +154,38 @@ final class LiveClusterHarness {
 
     private func open(window: HarnessWindow, arguments: [String]) async {
         guard let api = Self.value("-api", arguments).flatMap(URL.init(string:)), let token = Self.value("-token", arguments) else { return }
-        let transport = LoopbackTransport(base: api)
+        // Over TLS, the transport Happy Cloud's servers have, its pool included; the simulator must trust the certificate.
+        // A new one for each connection, as the app makes them: a closed pool stays closed.
+        let loopback = LoopbackTransport(base: api)
+        if api.scheme == "https", (try? AgentOrigin(api.absoluteString)) == nil { return NSLog("live harness: not an origin: %@", api.absoluteString) }
+        let transport: @Sendable () -> any AgentTransport = {
+            guard api.scheme == "https", let cloud = try? AgentHTTPTransport(cloudOrigin: api.absoluteString) else { return loopback }
+            return cloud
+        }
+        var kept: URL?
+        if arguments.contains("-keep") {
+            let directory = URL.applicationSupportDirectory.appendingPathComponent("live-harness", isDirectory: true)
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            kept = directory
+        }
+        let credentials: any AgentConnectionCredentialStore = if let kept { KeptCredentials(kept) } else { InMemoryAgentConnectionCredentialStore() }
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/live",
-            credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
-            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in transport },
+            credentialStore: InMemoryCredentialStore(), storeDirectory: kept,
+            agentConnectionCredentialStore: credentials, agentTransport: { _ in transport() },
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }
         )
         self.account = account
+        // As the app names this phone, so what it sends and the tools it registers are one device's.
+        account.agentConnections.environment = UserEnvironmentSource(deviceId: { "live-harness" }, current: { .current(kind: .phone) })
+        // As the app holds its stream a while in the background.
+        account.agentConnections.streamHold = { expired in
+            await MainActor.run { () -> (@Sendable () async -> Void)? in
+                let task = UIApplication.shared.beginBackgroundTask(withName: "live.events") { expired() }
+                guard task != .invalid else { return nil }
+                return { await UIApplication.shared.endBackgroundTask(task) }
+            }
+        }
         do {
             // Happy Cloud's own backend is happy-cluster: the server is named as a
             // cloud server is, so the app offers what it offers there (messaging).
@@ -146,6 +196,12 @@ final class LiveClusterHarness {
             let coordinator = AppCoordinator(window: window, context: AppContext(account: account, variant: .development, version: "live"))
             self.coordinator = coordinator
             coordinator.start()
+            // As the app's scene delegate says it.
+            for (name, active) in [(UIApplication.didBecomeActiveNotification, true), (UIApplication.didEnterBackgroundNotification, false)] {
+                NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak coordinator] _ in
+                    MainActor.assumeIsolated { coordinator?.appStateChanged(active: active) }
+                }
+            }
             if arguments.contains("-dark") { window.overrideUserInterfaceStyle = .dark }
             if let link = Self.value("-link", arguments).flatMap(URL.init(string:)) {
                 try? await Task.sleep(for: .seconds(3))

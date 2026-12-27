@@ -16,8 +16,14 @@ extension AgentWire {
         /// `owner` or `member` (a server from before teams: a role of its
         /// own too); nil once they left the server.
         public var teamRole: String?
+        /// Whether they are in the app now, and since when not; nil from an
+        /// older server and for anyone who is no member.
+        public var presence: Presence?
+        public var status: UserStatus?
 
-        public init(id: String, name: String, photo: Profile.Photo? = nil, role: String? = nil, teamRole: String? = nil) {
+        public init(id: String, name: String, photo: Profile.Photo? = nil, role: String? = nil, teamRole: String? = nil, presence: Presence? = nil, status: UserStatus? = nil) {
+            self.presence = presence
+            self.status = status
             self.id = id
             self.name = name
             self.photo = photo
@@ -25,7 +31,7 @@ extension AgentWire {
             self.teamRole = teamRole
         }
 
-        enum CodingKeys: String, CodingKey { case id, name, photo, role, teamRole }
+        enum CodingKeys: String, CodingKey { case id, name, photo, role, teamRole, presence, status }
 
         /// A field it can't read is none, never a lost profile.
         public init(from decoder: Decoder) throws {
@@ -35,6 +41,8 @@ extension AgentWire {
             photo = try? container.decodeIfPresent(Profile.Photo.self, forKey: .photo)
             role = (try? container.decodeIfPresent(String.self, forKey: .role)) ?? nil
             teamRole = (try? container.decodeIfPresent(String.self, forKey: .teamRole)) ?? nil
+            presence = (try? container.decodeIfPresent(Presence.self, forKey: .presence)) ?? nil
+            status = (try? container.decodeIfPresent(UserStatus.self, forKey: .status)) ?? nil
         }
 
         public var asTeamUser: TeamUser { TeamUser(id: id, name: name, photo: photo) }

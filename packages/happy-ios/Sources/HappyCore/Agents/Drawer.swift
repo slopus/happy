@@ -33,13 +33,22 @@ public enum Drawer {
         Row(id: settingsId, nodeId: settingsId, kind: .space, label: label, mark: .glyph("settings-outline"), targetKind: "settings")
     }
 
+    /// The main sections an agent may switch to (`ClientTools`): Home, the
+    /// places the server and the role give, and Settings, by the names the
+    /// app shows them under.
+    public static func sections(_ rows: [Row], home: String, settings: String) -> [ClientToolScope.Tab] {
+        let top = rows.filter { $0.depth == 0 && $0.kind == .space }
+        let places = placeKinds.compactMap { kind in top.first { $0.targetKind == kind }.map { ClientToolScope.Tab(id: kind, label: $0.label) } }
+        return [.init(id: "home", label: home)] + places + [.init(id: "settings", label: settings)]
+    }
+
     /// When Spaces are open, show the account's visible bots directly
     /// above them. The phone keeps its usual Home list as well.
     public static func items(_ rows: [Row], home: Row) -> [Row] {
         let top = rows.filter { $0.depth == 0 && $0.kind == .space }
         let places = placeKinds.compactMap { kind in top.first { $0.targetKind == kind } }
         let opened = top.filter { $0.openSpace != nil }
-        let surfaces = top.filter { $0.targetKind == "surface" }
+        let surfaces = top.filter { $0.isSurface }
         let divider = surfaces.isEmpty ? [] : [Row(id: surfacesId, nodeId: surfacesId, kind: .separator, label: "")]
         var items = [home] + places + divider + surfaces
         guard !opened.isEmpty else { return items }
@@ -57,7 +66,9 @@ public enum Drawer {
     /// on), each group parted from the one before. Search still finds what
     /// went.
     public static func home(_ rows: [Row]) -> [Row] {
-        let drawn = Set(placeKinds + ["surface", "openSpace"])
+        // A server project's tab is the sidebar layout's alone; the
+        // Projects section stays.
+        let drawn = Set(placeKinds + ["surface", "vault", "openSpace", ServerProject.rowKind])
         var kept: [Row] = []
         var keeping = true
         for row in rows where row.id != "open-spaces:heading" {

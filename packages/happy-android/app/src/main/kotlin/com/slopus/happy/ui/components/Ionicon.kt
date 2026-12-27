@@ -29,7 +29,8 @@ enum class Ionicon(val codepoint: Int) {
     AtOutline(0xf14f), // at-outline
     FileTrayOutline(0xf2f9), // file-tray-outline
     HappyOutline(0xf362), // happy-outline
-    ShareOutline(0xf572), // share-outline
+    /** Android's own Share (Material's three joined dots, [MaterialSymbols.Share]), never the iOS box and arrow; drawn as its vector, not from the font. */
+    Share(0),
     OpenOutline(0xf488), // open-outline
     MoveOutline(0xf464), // move-outline
     ArrowUndoOutline(0xf143), // arrow-undo-outline
@@ -85,6 +86,12 @@ enum class Ionicon(val codepoint: Int) {
     CopyOutline(0xf290), // copy-outline
     CreateOutline(0xf293), // create-outline
     CubeOutline(0xf299), // cube-outline
+    LeafOutline(0xf3b3), // leaf-outline
+    FastFoodOutline(0xf2f0), // fast-food-outline
+    CarOutline(0xf1e2), // car-outline
+    FootballOutline(0xf32c), // football-outline
+    FlagOutline(0xf311), // flag-outline
+    BackspaceOutline(0xf155), // backspace-outline
     SyncOutline(0xf5ba), // sync-outline
     SunnyOutline(0xf5ae), // sunny-outline
     DesktopOutline(0xf29f), // desktop-outline
@@ -211,7 +218,13 @@ fun Icon(
     color: Color,
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
-) = GlyphIcon(icon.codepoint, IoniconsFamily, size, color, modifier, contentDescription)
+) {
+    if (icon == Ionicon.Share) {
+        androidx.compose.material3.Icon(MaterialSymbols.Share, contentDescription, modifier.size(size), tint = color)
+        return
+    }
+    GlyphIcon(icon.codepoint, IoniconsFamily, size, color, modifier, contentDescription)
+}
 
 /** A glyph from an icon font, drawn the way [Icon] draws Ionicons. */
 @Composable

@@ -59,7 +59,7 @@ IOS_AUTHORITY = 'iPhone Distribution: Bulka, LLC (466DQWDR8C)'
 ANDROID_SIGNER = 'CN=Happy Android Upload, O=Happy, C=US'
 AAB = ANDROID / 'app/build/outputs/bundle/release/app-release.aab'
 
-# Production's checked-in build number, in the three places that must agree.
+# Production's checked-in build number, in the four places that must agree.
 BUILD_NUMBER_FILES = (
     (IOS / 'App/Info-Production.plist',
      r'(<key>CFBundleVersion</key>\s*<string>)(\d+)(</string>)'),
@@ -68,6 +68,9 @@ BUILD_NUMBER_FILES = (
      r'CURRENT_PROJECT_VERSION: ")(\d+)(")'),
     (IOS / 'Tests/HappyCoreTests/AppConfigurationTests.swift',
      r'(variant == \.production \? ")(\d+)(" : "1")'),
+    (IOS / 'Share/FullApp.yml',
+     r'(PRODUCT_BUNDLE_IDENTIFIER: com\.ex3ndr\.happy\.Share\n(?: {10}[A-Z_]+: [^\n]*\n)*? {10}'
+     r'CURRENT_PROJECT_VERSION: ")(\d+)(")'),
 )
 
 
@@ -195,7 +198,7 @@ def production_build_number(build, push, version, commit, root=None):
         fail('build number', f'build {build} needs a commit on main: rerun with --push.')
     write_build_number(build, root)
     if set(read_build_numbers(root).values()) != {build}:
-        fail('build number', 'the bump did not reach all three files')
+        fail('build number', 'the bump did not reach all four files')
     git('add', *(str(path) for path, _ in BUILD_NUMBER_FILES), root=root)
     git('commit', '-q', '-m', f'iOS: set production build {build} for {version}', root=root)
     pushed = subprocess.run(['git', 'push', '-q', 'origin', 'HEAD:main'], cwd=root or ROOT)

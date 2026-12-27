@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.text.Editable
 import android.text.TextPaint
 import android.text.TextUtils
 import android.text.InputFilter
@@ -91,6 +92,26 @@ class DocumentTextView(context: Context) : EditText(context) {
         onWidth?.invoke(w - totalPaddingLeft - totalPaddingRight)
     }
 
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        onShown?.invoke()
+    }
+
+    override fun onScrollChanged(left: Int, top: Int, oldLeft: Int, oldTop: Int) {
+        super.onScrollChanged(left, top, oldLeft, oldTop)
+        onShown?.invoke()
+    }
+
+    /** What part of the text shows may have changed: it was laid out or scrolled. */
+    var onShown: (() -> Unit)? = null
+
+    /** The offsets of the text on screen, by whole rows; null before it is laid out. */
+    fun shownText(): IntRange? {
+        val layout = layout ?: return null
+        val top = scrollY - totalPaddingTop
+        return layout.getLineStart(layout.getLineForVertical(top))..layout.getLineEnd(layout.getLineForVertical(top + height))
+    }
+
     /** The text's width changed: objects take it. */
     var onWidth: ((Int) -> Unit)? = null
 
@@ -100,7 +121,21 @@ class DocumentTextView(context: Context) : EditText(context) {
     // Called from TextView's own constructor too, before this class's fields are set.
     override fun onSelectionChanged(selStart: Int, selEnd: Int) {
         super.onSelectionChanged(selStart, selEnd)
+        if (!applying && keepOnALine()) return
         @Suppress("UNNECESSARY_SAFE_CALL") onSelectionChange?.invoke()
+    }
+
+    /**
+     * Every line ends in "\n", the last one's too, and past it is no line: a
+     * tap below the text lands there, where each letter typed would be a line
+     * of its own. The selection ends on the last line instead. Whether it moved.
+     */
+    internal fun keepOnALine(): Boolean {
+        val text: Editable = text ?: return false
+        val last = text.length - 1
+        if (last < 0 || text[last] != '\n' || maxOf(selectionStart, selectionEnd) <= last) return false
+        setSelection(minOf(selectionStart, last), minOf(selectionEnd, last))
+        return true
     }
 
     /** The other editors' carets, at offsets in this text. */

@@ -2,7 +2,6 @@ package com.slopus.happy.ui.changelog
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,7 +47,6 @@ import com.slopus.happy.ui.components.HeaderBackButton
 import com.slopus.happy.ui.components.ItemGroupSpec
 import com.slopus.happy.ui.components.ItemList
 import com.slopus.happy.ui.components.Screen
-import com.slopus.happy.ui.components.hairline
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
 
@@ -127,7 +125,6 @@ private fun SummaryLine(summary: String) {
 private fun EntryGroup(entry: ChangelogEntry, content: @Composable () -> Unit) {
     val colors = HappyTheme.colors
     val shape = RoundedCornerShape(ItemGroupSpec.cardRadius)
-    val border = hairline()
     Column(Modifier.fillMaxWidth().padding(horizontal = ItemGroupSpec.paddingHorizontal)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(
@@ -150,9 +147,7 @@ private fun EntryGroup(entry: ChangelogEntry, content: @Composable () -> Unit) {
                 .fillMaxWidth()
                 .testTag(ChangelogTags.CARD)
                 .clip(shape)
-                .background(colors.surface)
-                .border(border, colors.divider, shape)
-                .padding(border),
+                .background(colors.surfaceHigh),
         ) { content() }
     }
 }

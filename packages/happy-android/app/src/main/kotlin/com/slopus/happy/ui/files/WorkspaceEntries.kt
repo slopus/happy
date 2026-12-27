@@ -75,22 +75,32 @@ internal suspend fun AgentSession.filesAt(workspaceId: String?, agentId: String?
 @Composable
 internal fun WorkspaceFilesEntry(graph: AppGraph, route: WorkspaceFilesRoute, nav: NavHostController) {
     val session = rememberAgentSession(graph, route.connectionId)
-    val scope = rememberCoroutineScope()
-    val folder = remember(session, route.workspaceId, route.path) {
+    val pages = remember(session, route.workspaceId) {
         val files = session?.let { WorkspaceFiles(it.client) }
-        WorkspaceFolder(scope, { path, cursor -> session?.let { files?.tree(it.filesAt(route.workspaceId, null), path, cursor) } ?: throw IllegalStateException() }, route.path)
+        FolderPages { path, cursor -> session?.let { files?.tree(it.filesAt(route.workspaceId, null), path, cursor) } ?: throw IllegalStateException() }
     }
+    val title = route.path.substringAfterLast('/').ifEmpty { session?.workspaceName(route.workspaceId) ?: stringResource(R.string.common_files) }
+    FolderEntry(pages.takeIf { session != null }, route.path, title, onBack = { nav.popBackStack() }) { entry ->
+        if (entry.directory) nav.navigate(WorkspaceFilesRoute(route.connectionId, route.workspaceId, entry.path))
+        else nav.openWorkspaceFile(route.connectionId, entry.path, workspaceId = route.workspaceId)
+    }
+}
+
+@Composable
+internal fun FolderEntry(pages: FolderPages?, path: String, title: String, onBack: () -> Unit, onOpen: (WorkspaceFiles.Entry) -> Unit) {
+    if (pages == null) {
+        WorkspaceFilesScreen(title, WorkspaceFolder.State(loading = false, error = Words.ours(R.string.conversation_unavailable)), onBack, onOpen, {}, {})
+        return
+    }
+    val scope = rememberCoroutineScope()
+    val folder = remember(pages, path) { WorkspaceFolder(scope, pages, path) }
     LaunchedEffect(folder) { folder.open() }
     val state by folder.state.collectAsStateWithLifecycle()
-    val title = route.path.substringAfterLast('/').ifEmpty { session?.workspaceName(route.workspaceId) ?: stringResource(R.string.common_files) }
     WorkspaceFilesScreen(
         title = title,
-        state = if (session == null) WorkspaceFolder.State(loading = false, error = Words.ours(R.string.conversation_unavailable)) else state,
-        onBack = { nav.popBackStack() },
-        onOpen = { entry ->
-            if (entry.directory) nav.navigate(WorkspaceFilesRoute(route.connectionId, route.workspaceId, entry.path))
-            else nav.openWorkspaceFile(route.connectionId, entry.path, workspaceId = route.workspaceId)
-        },
+        state = state,
+        onBack = onBack,
+        onOpen = onOpen,
         onRetry = folder::open,
         onMore = folder::more,
     )

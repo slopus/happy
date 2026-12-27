@@ -1,3 +1,4 @@
+#if canImport(Network)
 import Foundation
 @testable import HappyCore
 import Network
@@ -406,4 +407,4 @@ final class BrowserTests: XCTestCase {
         }
         func close() async {}
     }
-}
+}#endif

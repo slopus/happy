@@ -28,6 +28,8 @@ data class MemberProfileUser(
     val photo: String? = null,
     val role: String? = null,
     val teamRole: String? = null,
+    /** Online or last seen, and their status, as the profile was read; the page follows both after ([com.slopus.happy.presence.PeopleNow]). */
+    val now: com.slopus.happy.presence.PersonNow = com.slopus.happy.presence.PersonNow(),
 )
 
 /** One of the member's own tasks, newest activity first, as `GET /v0/tasks` lists it; it opens its [agentId]'s conversation. */
@@ -103,6 +105,7 @@ object MemberProfiles {
             photo = (user["photo"] as? JsonObject)?.string("thumbhash"),
             role = user.string("role")?.takeIf { it.isNotBlank() },
             teamRole = user.string("teamRole")?.takeIf { it.isNotBlank() },
+            now = com.slopus.happy.presence.PersonNow.parse(user),
         )
     }
 

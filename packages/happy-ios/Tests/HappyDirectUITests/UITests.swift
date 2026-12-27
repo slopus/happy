@@ -147,10 +147,10 @@ final class UITests: XCTestCase {
     /// Pairing, the sidebar in desktop's order, and folding a section.
     func testSidebar() {
         home()
-        // Search is the header's button and Create the dock: neither is a row.
+        // Search is a field over the rows and Create the toolbar: neither is a row.
         XCTAssertFalse(row("search", "Search").exists)
         XCTAssertFalse(row("create", "Create").exists)
-        XCTAssertTrue(app.buttons["search"].exists)
+        XCTAssertTrue(app.searchFields["search-field"].exists)
         pause(2)
         capture("sidebar")
         let sections = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "row:section:"))
@@ -469,8 +469,8 @@ final class UITests: XCTestCase {
         capture("happy-selected")
     }
 
-    /// Renaming a task from its row's menu, in the row itself: the title
-    /// turns into a field, Return keeps the new name, and it stays.
+    /// Renaming a task from its row's menu, in Edit, the one place it is
+    /// renamed: Done keeps the new name, and it stays.
     func testRename() {
         home()
         // Whichever of the two names the last run left.
@@ -480,20 +480,12 @@ final class UITests: XCTestCase {
         bringIntoView(task)
         pause(1)
         task.press(forDuration: 1.0)
-        let rename = app.buttons["Rename task"]
-        XCTAssertTrue(rename.waitForExistence(timeout: 3))
+        let edit = app.buttons["Edit"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 3))
         pause(1)
         capture("row-menu")
-        rename.tap()
-        let field = app.textFields["rename"]
-        XCTAssertTrue(field.waitForExistence(timeout: 3))
-        pause(1)
-        capture("rename-in-place")
-        // The old name is selected: typing replaces it.
-        field.typeText(to)
-        pause(0.8)
-        capture("rename-typed")
-        field.typeText("\n")
+        edit.tap()
+        renameInEdit(to)
         let renamed = row("space", to)
         XCTAssertTrue(renamed.waitForExistence(timeout: 2))
         pause(4)
@@ -556,16 +548,11 @@ final class UITests: XCTestCase {
         bringIntoView(task)
         pause(1)
         task.press(forDuration: 1.0)
-        let rename = app.buttons["Rename task"]
-        XCTAssertTrue(rename.waitForExistence(timeout: 3))
-        rename.tap()
-        let field = app.textFields["rename"]
-        XCTAssertTrue(field.waitForExistence(timeout: 3), "Rename didn't edit the row")
+        let edit = app.buttons["Edit"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 3))
+        edit.tap()
         XCTAssertFalse(app.descendants(matching: .any)["preview"].exists)
-        field.typeText(to)
-        pause(0.6)
-        capture("hold-rename-typed")
-        field.typeText("\n")
+        renameInEdit(to)
         XCTAssertTrue(row("space", to).waitForExistence(timeout: 2))
         pause(3)
         XCTAssertTrue(row("space", to).exists, "the name went back")
@@ -597,24 +584,18 @@ final class UITests: XCTestCase {
         }
     }
 
-    /// Search in place, on home itself: the header's search button grows
-    /// into a field with the keyboard up and nothing pushed; typing narrows
-    /// the sidebar (a folded section's rows too), quick actions and
-    /// settings coming under it, or alone when no row answers; a setting
-    /// found opens Settings on its row; Cancel folds the field back and
-    /// the list is as it was, folds and scroll and all.
+    /// Search on home itself: the field at the head of the list opens into
+    /// the header with the keyboard up and nothing pushed, over the recent
+    /// rows; typing finds tasks and bots, with settings and quick actions
+    /// under them; a setting found opens Settings; ✕ puts the field back and
+    /// the list is as it was, scroll and all.
     func testInlineSearch() {
         home()
         pause(1.5)
-        // A fold to keep: Bots folded, its rows gone.
-        let bots = row("section", "Bots")
-        XCTAssertTrue(bots.waitForExistence(timeout: 5), "no Bots section")
-        bringIntoView(bots)
-        if row("space", "Chef").exists { bots.tap(); pause(1.5) }
-        XCTAssertFalse(row("space", "Chef").exists, "Bots didn't fold")
-        // And somewhere down the list, to come back to.
+        XCTAssertTrue(row("section", "Bots").waitForExistence(timeout: 5), "no Bots section")
+        // A little down the list, search still in reach, to come back to.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(
-            forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)),
+            forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.58)),
             withVelocity: .slow, thenHoldForDuration: 0.5
         )
         pause(1.5)
@@ -622,55 +603,49 @@ final class UITests: XCTestCase {
         XCTAssertFalse(before.isEmpty)
         capture("search-before")
 
-        let field = app.textFields["search-field"]
-        app.buttons["search"].tap()
-        XCTAssertTrue(field.waitForExistence(timeout: 3), "search didn't open in the header")
+        let field = app.searchFields["search-field"]
+        field.tap()
+        XCTAssertTrue(app.buttons["search-cancel"].waitForExistence(timeout: 3), "search didn't open")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "no keyboard")
         XCTAssertTrue(until(3) { field.value(forKey: "hasKeyboardFocus") as? Bool == true }, "the caret isn't in the field")
         // The keyboard's first-run tip, on a fresh simulator.
         if app.buttons["Continue"].waitForExistence(timeout: 1) { app.buttons["Continue"].tap(); pause(0.5) }
-        // Nothing pushed: home's rows are still the screen, with no back.
+        // Nothing pushed: the recent rows are the screen, with no back.
         XCTAssertFalse(app.buttons["glass-back"].exists, "search pushed a screen")
-        XCTAssertTrue(row("space", "Plan Lisbon trip").exists)
+        XCTAssertTrue(until(3) { !self.shownRows("row:space:").isEmpty }, "nothing recent")
         pause(1)
         capture("search-open")
 
         app.typeText("lis")
-        XCTAssertTrue(until(3) { !self.row("space", "Renew passport").exists }, "the list didn't narrow")
-        XCTAssertTrue(row("space", "Plan Lisbon trip").exists, "the match went")
-        XCTAssertTrue(row("section", "Tasks").exists, "the match lost its section")
+        XCTAssertTrue(row("result", "Plan Lisbon trip").waitForExistence(timeout: 3), "the task isn't found")
+        XCTAssertFalse(row("result", "Renew passport").exists, "the list didn't narrow")
         pause(1)
         capture("search-lis")
 
-        // A folded section's rows answer too.
+        // Bots answer too.
         clear(field)
         app.typeText("chef")
-        XCTAssertTrue(row("space", "Chef").waitForExistence(timeout: 3), "a folded row isn't found")
-        XCTAssertTrue(row("section", "Bots").exists)
+        XCTAssertTrue(row("result", "Chef").waitForExistence(timeout: 3), "the bot isn't found")
 
-        // Rows, then quick actions and settings under them.
+        // Rows, then settings and quick actions under them.
         clear(field)
         app.typeText("re")
-        XCTAssertTrue(row("result", "Report an Issue").waitForExistence(timeout: 3), "no settings under the rows")
-        XCTAssertTrue(row("section", "Settings").exists)
+        let report = row("result", "Report an Issue")
+        XCTAssertTrue(report.waitForExistence(timeout: 3), "no settings under the rows")
         XCTAssertTrue(row("section", "Quick actions").exists)
-        XCTAssertTrue(row("space", "Renew passport").exists)
-        XCTAssertLessThan(row("space", "Renew passport").frame.minY, row("section", "Quick actions").frame.minY, "the actions aren't under the rows")
-        XCTAssertLessThan(row("section", "Quick actions").frame.minY, row("section", "Settings").frame.minY, "settings aren't under the actions")
+        XCTAssertLessThan(row("result", "Renew passport").frame.minY, row("section", "Settings").frame.minY, "the settings aren't under the rows")
+        XCTAssertLessThan(row("section", "Settings").frame.minY, report.frame.minY, "a setting isn't under its heading")
         pause(1)
         capture("search-both")
-        // Under the rows, the quick actions and then the settings; a drag
-        // puts the keyboard away and keeps what was found.
+        // Read down, the keyboard stays and what was found moves.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(
             forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)),
             withVelocity: .slow, thenHoldForDuration: 0.3
         )
         pause(1)
-        XCTAssertTrue(until(3) { !self.app.keyboards.firstMatch.exists }, "a drag kept the keyboard")
-        XCTAssertTrue(row("result", "Report an Issue").isHittable)
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "reading down took the keyboard")
+        XCTAssertTrue(report.isHittable)
         capture("search-both-results")
-        field.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
 
         clear(field)
         app.typeText("zzqx")
@@ -678,46 +653,44 @@ final class UITests: XCTestCase {
         pause(0.5)
         capture("search-nothing")
 
-        // No row answers: the settings alone.
+        // A setting opens Settings; back on home, the search as it was left.
         clear(field)
-        app.typeText("theme")
-        let theme = row("result", "Theme")
-        XCTAssertTrue(theme.waitForExistence(timeout: 3), "no Theme setting")
-        XCTAssertTrue(shownRows("row:space:").isEmpty && shownRows("row:session:").isEmpty, "rows answered theme")
-        pause(1)
-        capture("search-settings-only")
-
-        // It opens Settings on its row.
-        theme.tap()
+        app.typeText("receipts")
+        let receipts = row("result", "Send read receipts")
+        XCTAssertTrue(receipts.waitForExistence(timeout: 3), "no read receipts setting")
+        receipts.tap()
         XCTAssertTrue(app.descendants(matching: .any)["settings"].waitForExistence(timeout: 5), "Settings didn't open")
-        let themeRow = app.descendants(matching: .any)["settings:theme"]
-        XCTAssertTrue(themeRow.waitForExistence(timeout: 3))
-        XCTAssertTrue(until(3) { themeRow.isHittable }, "Theme isn't on screen")
-        pause(0.3)
-        capture("search-opened-setting")
         pause(1.5)
+        capture("search-opened-setting")
         closeSettings()
-        // Back on home, the search as it was left.
         XCTAssertTrue(field.waitForExistence(timeout: 3))
-        XCTAssertEqual(field.value as? String, "theme")
-        XCTAssertTrue(theme.exists)
+        XCTAssertEqual(field.value as? String, "receipts")
+        XCTAssertTrue(receipts.exists)
 
-        // Cancel: the field folds back, the list as it was.
+        // ✕: the field goes back to the list's head, the list as it was.
         app.buttons["search-cancel"].tap()
-        XCTAssertTrue(until(3) { !field.exists || !field.isHittable }, "the field stayed")
+        XCTAssertTrue(until(3) { !self.app.buttons["search-cancel"].isHittable }, "search stayed open")
         XCTAssertTrue(until(3) { !self.app.keyboards.firstMatch.exists }, "the keyboard stayed")
         pause(1.5)
         capture("search-restored")
-        XCTAssertFalse(row("space", "Chef").exists, "the fold was lost")
         let after = shownRows("row:")
         XCTAssertEqual(after.map(\.identifier), before.map(\.identifier), "other rows came back")
         for (one, two) in zip(before, after) {
             XCTAssertEqual(one.frame.minY, two.frame.minY, accuracy: 1, "\(one.identifier) moved: the scroll wasn't kept")
         }
-        // Bots open again, as the daemon had it.
-        bringIntoView(bots)
-        bots.tap()
-        pause(1)
+    }
+
+    /// Edit's name, open: `to` in place of it, then Done.
+    private func renameInEdit(_ to: String) {
+        let field = app.textFields["entity-icon-name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "Edit has no name")
+        field.tap()
+        clear(field)
+        field.typeText(to)
+        pause(0.6)
+        capture("rename-typed")
+        app.buttons["entity-icon-done"].tap()
+        XCTAssertTrue(until(5) { !field.exists }, "Edit stayed")
     }
 
     /// Empties the search field with the keyboard's delete.
@@ -1502,7 +1475,7 @@ final class UITests: XCTestCase {
             )
             pause(1.5)
         }
-        func atHome() -> Bool { app.buttons["search"].firstMatch.exists && !app.textViews["composer"].exists }
+        func atHome() -> Bool { app.searchFields["search-field"].firstMatch.exists && !app.textViews["composer"].exists }
         for (label, from) in [("edge", CGFloat(0.005)), ("content", CGFloat(0.3))] {
             // Settings, the control.
             app.buttons["settings"].firstMatch.tap()
@@ -1542,7 +1515,7 @@ final class UITests: XCTestCase {
         composer.tap()
         composer.typeText("Swipe verification draft")
         app.buttons["Back"].tap()
-        XCTAssertTrue(app.buttons["search"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.searchFields["search-field"].firstMatch.waitForExistence(timeout: 5))
         func probe() -> [String: String] {
             let value = app.descendants(matching: .any)["transcript"].value as? String ?? ""
             return Dictionary(value.split(separator: " ").compactMap { token -> (String, String)? in
@@ -1628,7 +1601,7 @@ final class UITests: XCTestCase {
                         }
                     }
                     drag(to: 0.95, hold: 0.1)
-                    XCTAssertTrue(app.buttons["search"].firstMatch.waitForExistence(timeout: 4), "\(label): full swipe did not return home")
+                    XCTAssertTrue(app.searchFields["search-field"].firstMatch.waitForExistence(timeout: 4), "\(label): full swipe did not return home")
                     XCTAssertFalse(composer.exists, "\(label): full swipe left chat mounted")
                     print("HAPPY_NATIVE_POP \(label) completed")
                 }
@@ -1999,18 +1972,20 @@ final class UITests: XCTestCase {
         XCTAssertTrue(newest.waitForExistence(timeout: 10), "the library sheet never showed a photo")
         pause(1)
         capture("media-library")
-        // Newest first, picked with its circle; the question is its caption
-        // and it goes from the menu, as Telegram's does.
+        // Newest first, picked with its circle; the count puts it in the
+        // composer, where the question is typed and it is sent.
         pickCircle(newest)
-        let caption = app.textViews["attach-caption"]
-        XCTAssertTrue(caption.waitForExistence(timeout: 3), "picking didn't offer the caption")
+        let count = app.descendants(matching: .any)["attach-count"]
+        XCTAssertTrue(count.waitForExistence(timeout: 3), "picking showed no count")
         pause(2)
         capture("media-picked")
-        caption.tap()
-        caption.typeText("What colours and words are in this picture? Answer in one sentence, no tools.")
+        count.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["composer-attachment"].waitForExistence(timeout: 10), "it didn't wait in the composer")
+        composer.tap()
+        composer.typeText("What colours and words are in this picture? Answer in one sentence, no tools.")
         pause(1)
         capture("media-photo-attached")
-        app.descendants(matching: .any)["attach-send"].tap()
+        app.buttons["Send"].tap()
         let sent = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND label ENDSWITH %@", "media", "Picture"))
         XCTAssertTrue(sent.firstMatch.waitForExistence(timeout: 10), "the photo never showed under the message")
         let deadline = Date().addingTimeInterval(120)
@@ -2221,8 +2196,8 @@ final class UITests: XCTestCase {
         capture("large-file")
     }
 
-    /// A task's name renamed from its conversation's detail, where the name
-    /// stands: the detail, the bar and the sidebar row wear it at once and
+    /// A task's name renamed from its conversation's detail, in the Edit its
+    /// pencil opens: the detail, the bar and the sidebar row wear it at once and
     /// the computer keeps it (`V2_RENAMED`, read back by the run). Renamed
     /// back after, so the test can run again.
     func testRenameTitle() {
@@ -2231,7 +2206,6 @@ final class UITests: XCTestCase {
         let old = ProcessInfo.processInfo.environment["HAPPY_RENAME_ROW"] ?? "Renew passport"
         let new = old + " by May"
         let titled = { (name: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND label == %@", "chat-title", name)).firstMatch }
-        let field = app.textFields["detail-rename"]
         for (from, to) in [(old, new), (new, old)] {
             let task = row("space", from)
             XCTAssertTrue(task.waitForExistence(timeout: 10), "no row named \(from)")
@@ -2243,17 +2217,10 @@ final class UITests: XCTestCase {
             if to == new { capture("rename-before") }
             title.tap()
             XCTAssertTrue(app.descendants(matching: .any)["detail"].waitForExistence(timeout: 5), "the capsule didn't open the detail")
-            let name = app.staticTexts["detail-name"].frame
             app.buttons["detail-rename-button"].tap()
-            XCTAssertTrue(field.waitForExistence(timeout: 3), "the name never became a field")
-            XCTAssertEqual(field.frame.midY, name.midY, accuracy: 1, "the field isn't where the name was")
-            XCTAssertFalse(app.buttons["detail-rename-button"].exists && app.buttons["detail-rename-button"].isHittable, "the pencil stayed while renaming")
-            pause(0.8)
             if to == new { capture("rename-editing") }
-            // The field opens with its name selected: typing replaces it.
-            field.typeText(to + "\n")
-            XCTAssertEqual(app.staticTexts["detail-name"].label, to, "the detail never showed \(to)")
-            XCTAssertFalse(field.exists)
+            renameInEdit(to)
+            XCTAssertTrue(until(5) { self.app.staticTexts["detail-name"].label == to }, "the detail never showed \(to)")
             app.tapBack()
             XCTAssertTrue(titled(to).waitForExistence(timeout: 3), "the bar never showed \(to)")
             pause(1)
@@ -2865,13 +2832,11 @@ final class UITests: XCTestCase {
         pause(1)
         bringIntoView(nested)
         nested.press(forDuration: 1.0)
-        let rename = app.buttons["Rename task"]
-        XCTAssertTrue(rename.waitForExistence(timeout: 3), "a nested task offered no rename")
+        let edit = app.buttons["Edit"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 3), "a nested task offered no Edit")
         capture("family-nested-menu")
-        rename.tap()
-        let field = app.textFields["rename"]
-        XCTAssertTrue(field.waitForExistence(timeout: 3))
-        field.typeText(to + "\n")
+        edit.tap()
+        renameInEdit(to)
         XCTAssertTrue(row("space", to).waitForExistence(timeout: 2), "the nested rename didn't show")
         capture("family-nested-renamed")
         pause(2)
@@ -3072,11 +3037,10 @@ final class UITests: XCTestCase {
         capture("attach-sheet")
 
         // Two photos, picked in order with their circles: the count shows
-        // beside close and the tabs turn into the caption with send.
+        // across from close and the tabs go.
         pickCircle(first)
         pickCircle(app.descendants(matching: .any)["attach-photo:1"])
-        let send = app.descendants(matching: .any)["attach-send"]
-        XCTAssertTrue(send.waitForExistence(timeout: 3), "picking didn't offer send")
+        XCTAssertTrue(app.descendants(matching: .any)["attach-count"].waitForExistence(timeout: 3), "picking showed no count")
         XCTAssertEqual(app.descendants(matching: .any)["attach-count"].label, "2 selected")
         XCTAssertEqual(first.label, "Photo, picked 1")
         capture("attach-picked")
@@ -3087,7 +3051,7 @@ final class UITests: XCTestCase {
         cancel.tap()
         let attachments = app.descendants(matching: .any).matching(identifier: "composer-attachment")
         XCTAssertTrue(until(3) { !sheet.exists }, "the menu stayed")
-        XCTAssertEqual(attachments.count, 0, "picks came in without a send")
+        XCTAssertEqual(attachments.count, 0, "picks came in without the check")
         let composer = app.textViews["composer"]
         if app.buttons["Continue"].exists { app.buttons["Continue"].tap(); pause(0.5) }
 

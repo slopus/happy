@@ -35,6 +35,53 @@ class DocumentEditorTest {
         }
     }
 
+    /** The line an empty document is given to type in is sent with the first change, ahead of it, and not before. */
+    @Test
+    fun theFirstLineWaitsForTheFirstChange() {
+        val base = com.slopus.happy.documents.yjs.YDoc(1).encodeStateAsUpdate(emptyMap())
+        val (editor, box) = editor(base)
+        editor.holdsFirstLine = true
+        editor.startLine(DocumentLine(DocumentBlock(DocumentEditor.newID(), "paragraph", content = DocumentBlock.Content.Inline(emptyList()))))
+        assertEquals(1, editor.lines.size)
+        assertEquals(0, box.updates.size)
+        editor.setRuns(editor.lines[0].id, listOf(DocumentRun("Hello")))
+        assertEquals(2, box.updates.size)
+        editor.setRuns(editor.lines[0].id, listOf(DocumentRun("Hello there")))
+        assertEquals(3, box.updates.size)
+        assertEquals(editor.blocks, replay(base, box.updates))
+        assertEquals("Hello there", editor.lines[0].block.plainText)
+    }
+
+    /** An artifact's document writes it as it always did: once, as a change of its own, and each edit after it once. */
+    @Test
+    fun anArtifactsFirstLineIsWrittenAtOnce() {
+        val base = com.slopus.happy.documents.yjs.YDoc(1).encodeStateAsUpdate(emptyMap())
+        val (editor, box) = editor(base)
+        editor.startLine(DocumentLine(DocumentBlock(DocumentEditor.newID(), "paragraph", content = DocumentBlock.Content.Inline(emptyList()))))
+        assertEquals(1, box.updates.size)
+        editor.setRuns(editor.lines[0].id, listOf(DocumentRun("Hello")))
+        assertEquals(2, box.updates.size)
+        assertEquals(editor.blocks, replay(base, box.updates))
+    }
+
+    /** Blocks written without an ID: reading them writes nothing, and each is edited as itself, also with others like it. */
+    @Test
+    fun blocksWithoutAnIDAreEditedAsThemselves() {
+        val base = DocumentFixtures.withoutIDs("One", "Two", "Three")
+        val (editor, box) = editor(base)
+        editor.reconcile(editor.blocks)
+        assertEquals(0, box.updates.size)
+        assertEquals(3, editor.lines.map { it.id }.toSet().size)
+        editor.setRuns(editor.lines[0].id, listOf(DocumentRun("One more")))
+        assertEquals(listOf("One more", "Two", "Three"), editor.lines.map { it.block.plainText })
+        assertEquals(1, box.updates.size)
+        val caret = DocumentCaret(editor.lines[1].id, 2)
+        assertEquals(caret, editor.caret(editor.relativePosition(caret)!!))
+        editor.replaceLines(1..1, emptyList())
+        assertEquals(listOf("One more", "Three"), editor.lines.map { it.block.plainText })
+        assertEquals(editor.blocks, replay(base, box.updates))
+    }
+
     @Test
     fun typingWritesOnlyTheNewText() {
         val base = fixture("desktop-short")

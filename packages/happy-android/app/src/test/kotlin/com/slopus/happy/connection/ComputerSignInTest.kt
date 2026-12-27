@@ -53,7 +53,7 @@ internal class FakeSignInServers(var answer: (path: String, auth: String?) -> Tr
         val request = chain.request()
         val text = request.body?.let { body -> okio.Buffer().also(body::writeTo).readUtf8() }
         val auth = request.header("Authorization")
-        asked += Asked(request.url.toString(), request.url.encodedPath, auth, text?.let { Json.parseToJsonElement(it) as JsonObject },
+        asked += Asked(request.url.toString(), request.url.encodedPath, auth, text?.let { runCatching { Json.parseToJsonElement(it) as JsonObject }.getOrNull() },
             request.header("Happy-Device"), request.header("Happy-Onboarding"))
         val (code, body, retryAfter) = answer(request.url.encodedPath, auth)
         Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code).message("test")

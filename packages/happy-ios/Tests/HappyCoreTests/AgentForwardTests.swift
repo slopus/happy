@@ -39,7 +39,7 @@ final class AgentForwardTests: XCTestCase {
         let drawn = await updates.next { $0.items.contains { $0.id == "s1" } }
         XCTAssertEqual(drawn?.items.map(\.id), ["s1/forward", "s1"])
         XCTAssertEqual(drawn?.items.first?.text, "We ship on Monday.")
-        XCTAssertEqual(drawn?.items.first?.forwarded, .init(author: "olga", channelId: "plans", messageId: "m1"))
+        XCTAssertEqual(drawn?.items.first?.forwarded, .init(author: "olga", channelId: "plans", messageId: "m1", origin: .channel(channelId: "plans", messageId: "m1")))
         XCTAssertNil(drawn?.items.last?.forwarded)
         let queued = try await engine.queuedMessages(for: "a")
         XCTAssertEqual(queued.first?.forward, Self.original)
@@ -71,13 +71,39 @@ final class AgentForwardTests: XCTestCase {
         let (conversation, updates) = try await open(Refusing(status: 409, code: "deleted"))
         _ = await conversation.send(id: "s1", text: "Can we?", forward: Self.original)
         let refused = await updates.next { $0.forwardRefusals == 1 }
+        XCTAssertEqual(refused?.canRetryRefusal, true)
         XCTAssertEqual(refused?.items.map(\.id), ["s1"])
         XCTAssertNil(refused?.items.first?.forwarded)
         guard case .failed? = refused?.items.first?.delivery else { return XCTFail("the comment stays unsent") }
         _ = await conversation.send(id: "s2", text: "", forward: Self.original)
         let alone = await updates.next { $0.forwardRefusals == 2 }
+        XCTAssertEqual(alone?.canRetryRefusal, false)
         XCTAssertEqual(alone?.items.map(\.id), ["s1"], "alone, nothing of it is left")
         await conversation.stop()
+    }
+
+    /// As happy-cluster's docs/stickers.md has it: `text` is empty, so the
+    /// sticker comes from its block, over the comment if there is one.
+    func testAForwardedStickerIsDrawnFromItsBlock() async throws {
+        let message = #"{"id":"s1","role":"user","createdAt":9,"status":"accepted","delivery":"steer","mode":null,"runId":"r1","content":[{"type":"text","text":"[Forwarded message, written elsewhere.]\n(It is a sticker.)"},{"type":"file","attachment":"d1","name":"sticker.webp","mimeType":"image/webp","size":48211,"kind":"image","width":512,"height":480,"animated":true,"sticker":{"description":"Celebrating","emoji":["🎉"],"stickerId":"s"}},{"type":"text","text":"[End of the forwarded message.]"}COMMENT],"metadata":{"userId":"steve","quotedBlocks":3,"forwarded":{"from":{"authorUserId":"olga","agent":null,"createdAt":5,"channelId":null,"messageId":null},"text":"","blocks":3}}}"#
+        for (comment, ids) in [(#",{"type":"text","text":"Ha"}"#, ["s1/forward", "s1"]), ("", ["s1"])] {
+            let json = message.replacingOccurrences(of: "COMMENT", with: comment)
+            let run = try JSONDecoder().decode(JSONValue.self, from: Data(#"{"id":"r1","status":"completed","startedAt":9,"endedAt":10,"reason":"completed","messages":[\#(json)]}"#.utf8))
+            let client = AgentClient(transport: SlashServer(catalog: [], invoke: .status(500), runs: [run]), token: "t")
+            let engine = SyncEngine(client: client, directory: TestScratch.directory.appendingPathComponent(UUID().uuidString))
+            let conversation = Conversation(client: client, store: engine.spaces, agentId: "a")
+            let updates = Updates(conversation.updates)
+            await conversation.start()
+            let read = await updates.next { $0.items.contains { $0.role == .user } }
+            let items = (read?.items ?? []).filter { $0.role == .user }
+            XCTAssertEqual(items.map(\.id), ids)
+            XCTAssertEqual(items.first?.forwarded, .init(author: "olga"))
+            XCTAssertEqual(items.first?.pieces.count, 1)
+            guard case .sticker(let media)? = items.first?.pieces.first else { XCTFail("no sticker"); continue }
+            XCTAssertEqual(media.attachment, "d1")
+            XCTAssertEqual(media.item.animated, true)
+            await conversation.stop()
+        }
     }
 
     func testTheServersCopyShowsTheOriginalAndNeverItsFraming() async throws {

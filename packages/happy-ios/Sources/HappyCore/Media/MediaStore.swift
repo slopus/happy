@@ -7,7 +7,10 @@ import HappyCrypto
 /// its ID: the content's own, as the account's server names it (a legacy
 /// attachment's ref, a tool call's media, an artifact version's file), so
 /// it is read once and never again. Nothing is evicted on its own; only
-/// `removeAll` (Settings' Clear Media) or removing the account empties it.
+/// `removeAll` (Settings' Clear Media) or removing the account empties it,
+/// and `remove(_:)` what came from a vault or a conversation the person
+/// may no longer read: `owners/` says which files those are, since their
+/// names do not.
 ///
 /// In Application Support, out of iCloud backup: it can always be read
 /// again from where it came from.
@@ -26,6 +29,73 @@ public final class MediaStore: @unchecked Sendable {
         Hashing.sha256(Data(id.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
     }
 
+    /// Whose a file is, for those the person may lose the reading of.
+    public enum Owner: Hashable, Sendable {
+        case vault(String)
+        /// A task's conversation, by its agent.
+        case conversation(String)
+
+        /// By the file's ID; nil for one that is no vault's or conversation's.
+        public init?(_ id: String) {
+            let parts = id.split(separator: "/", maxSplits: 2, omittingEmptySubsequences: false)
+            guard parts.count == 3, !parts[1].isEmpty else { return nil }
+            switch parts[0] {
+            case "vault": self = .vault(String(parts[1]))
+            case "attachment", "image", "tool": self = .conversation(String(parts[1]))
+            default: return nil
+            }
+        }
+
+        /// The folder in `owners/` that lists its files.
+        var folder: String {
+            switch self {
+            case .vault(let id): "vault-" + Self.escaped(id)
+            case .conversation(let id): "conversation-" + Self.escaped(id)
+            }
+        }
+
+        private static func escaped(_ id: String) -> String { id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? id }
+
+        static func vault(folder: String) -> String? {
+            folder.hasPrefix("vault-") ? String(folder.dropFirst("vault-".count)).removingPercentEncoding : nil
+        }
+    }
+
+    private var owners: URL { directory.appendingPathComponent("owners", isDirectory: true) }
+
+    /// Notes whose the file is, as an empty file of its name.
+    private func note(_ id: String) {
+        guard let owner = Owner(id) else { return }
+        let folder = owners.appendingPathComponent(owner.folder, isDirectory: true)
+        let mark = folder.appendingPathComponent(Self.name(id))
+        guard !FileManager.default.fileExists(atPath: mark.path) else { return }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? Data().write(to: mark)
+    }
+
+    /// The vaults files are kept of.
+    public func vaults() -> Set<String> {
+        Set(((try? FileManager.default.contentsOfDirectory(atPath: owners.path)) ?? []).compactMap(Owner.vault(folder:)))
+    }
+
+    /// Forgets every file of `owner`'s, partial ones too. The list of them
+    /// goes last, so what a crash left is found again.
+    public func remove(_ owner: Owner) {
+        lock.withLock {
+            for (id, file) in partials where Owner(id) == owner {
+                file.close()
+                partials[id] = nil
+            }
+        }
+        let manager = FileManager.default
+        let folder = owners.appendingPathComponent(owner.folder, isDirectory: true)
+        for name in (try? manager.contentsOfDirectory(atPath: folder.path)) ?? [] {
+            let file = directory.appendingPathComponent(name)
+            for url in [file, file.appendingPathExtension("part"), file.appendingPathExtension("part.meta")] { try? manager.removeItem(at: url) }
+        }
+        try? manager.removeItem(at: folder)
+    }
+
     /// Where the complete file is, or goes.
     public func completeURL(_ id: String) -> URL {
         directory.appendingPathComponent(Self.name(id))
@@ -35,9 +105,12 @@ public final class MediaStore: @unchecked Sendable {
         FileManager.default.fileExists(atPath: completeURL(id).path)
     }
 
-    /// The complete file's length.
+    /// The complete file's length. Notes whose it is: one kept before
+    /// `owners/` was is noted once it is looked at.
     public func completeLength(_ id: String) -> Int? {
-        (try? FileManager.default.attributesOfItem(atPath: completeURL(id).path)[.size] as? NSNumber)?.intValue
+        guard let length = (try? FileManager.default.attributesOfItem(atPath: completeURL(id).path)[.size] as? NSNumber)?.intValue else { return nil }
+        note(id)
+        return length
     }
 
     /// The file being read, opened once.
@@ -45,6 +118,8 @@ public final class MediaStore: @unchecked Sendable {
         try? prepare()
         return lock.withLock {
             if let open = partials[id] { return open }
+            // Before a byte of it is written.
+            note(id)
             let base = directory.appendingPathComponent(Self.name(id))
             let file = PartialFile(dataURL: base.appendingPathExtension("part"), metaURL: base.appendingPathExtension("part.meta"))
             partials[id] = file
@@ -88,6 +163,7 @@ public final class MediaStore: @unchecked Sendable {
     public func keep(_ id: String, file: URL) throws {
         try prepare()
         let target = completeURL(id)
+        note(id)
         guard !FileManager.default.fileExists(atPath: target.path) else { return }
         let staging = directory.appendingPathComponent(UUID().uuidString + ".in")
         try FileManager.default.copyItem(at: file, to: staging)
@@ -97,6 +173,7 @@ public final class MediaStore: @unchecked Sendable {
     public func keep(_ id: String, data: Data) throws {
         try prepare()
         let target = completeURL(id)
+        note(id)
         guard !FileManager.default.fileExists(atPath: target.path) else { return }
         try data.write(to: target, options: .atomic)
     }

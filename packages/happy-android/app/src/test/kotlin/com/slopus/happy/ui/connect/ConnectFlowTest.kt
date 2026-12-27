@@ -422,5 +422,12 @@ class ConnectFlowTest {
         assertEquals(HappyCode.UnknownHappy("happy://directory?x"), HappyCode.classify("happy://directory?x"))
         assertEquals(HappyCode.UnknownHappy("happy://session/1"), HappyCode.classify("happy://session/1"))
         assertEquals(HappyCode.NotHappy("hello"), HappyCode.classify("hello"))
+        for (download in listOf(
+            "https://link.happy.engineering/download", "https://link.happy.engineering/download/",
+            "https://apps.apple.com/us/app/happy-claude-code-client/id6748571505", "https://play.google.com/store/apps/details?id=com.ex3ndr.happy",
+        )) assertEquals(HappyCode.Download(download), HappyCode.classify(" $download "))
+        for (other in listOf("https://link.happy.engineering/downloads", "https://play.google.com/store/apps/details?id=com.ex3ndr.happy.other")) {
+            assertEquals(HappyCode.NotHappy(other), HappyCode.classify(other))
+        }
     }
 }

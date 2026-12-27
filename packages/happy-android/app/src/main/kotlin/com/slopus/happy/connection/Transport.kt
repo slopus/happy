@@ -220,13 +220,18 @@ class TailcatTransport internal constructor(
             timing.path = pathName(lease.client.path)
             timing.openFlows = owners.values.sumOf { it.count }
         }
-        val deadline = if (category == RequestCategory.File) fileTimeoutMillis else requestTimeoutMillis
+        val deadline = when (category) {
+            RequestCategory.File -> fileTimeoutMillis
+            RequestCategory.Picture -> RequestCategory.PICTURE_MILLIS
+            else -> requestTimeoutMillis
+        }
+        val silence = if (category == RequestCategory.Picture) minOf(requestTimeoutMillis, RequestCategory.PICTURE_SILENCE_MILLIS) else requestTimeoutMillis
         // In a dead relay even the flow's opening and the head's write hang.
         val watch = lease.watch()
         return try {
             withTimeout(deadline) {
                 val pool = idle[lease.client] ?: throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
-                exchangeHttp(pool, method, head, body, requestTimeoutMillis, progress, lease::heard) { open(lease.client) }
+                exchangeHttp(pool, method, head, body, silence, progress, lease::heard) { open(lease.client) }
             }
         } catch (e: AgentConnectionException) {
             throw e

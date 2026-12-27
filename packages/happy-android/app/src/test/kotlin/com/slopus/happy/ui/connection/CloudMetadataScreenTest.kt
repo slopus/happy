@@ -43,7 +43,7 @@ class CloudMetadataScreenTest {
         rule.onNodeWithTag("secret.relay").assertIsDisplayed()
         rule.onNodeWithText("Used for releases").assertIsDisplayed()
         rule.onNodeWithTag("secret.deploy").assertHasNoClickAction()
-        assertDp("secret card row width", (379 - 2f / rule.density.density).dp, rule.node("secret.deploy").bounds.width)
+        assertDp("secret card row width", 379.dp, rule.node("secret.deploy").bounds.width)
     }
 
     @Test fun aSecretMovesOnlyWhereTheRoleLetsIt() {

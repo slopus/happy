@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The chats the system's share sheet offers by name (share/ShareTargets.kt): which activity takes what is
+  shared to one, and the category its shortcuts carry (ShareTargets.CATEGORY).
+-->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <share-target android:targetClass="com.slopus.happy.MainActivity">
+        <data android:mimeType="*/*" />
+        <category android:name="com.slopus.happy.category.CHAT_SHARE_TARGET" />
+    </share-target>
+</shortcuts>

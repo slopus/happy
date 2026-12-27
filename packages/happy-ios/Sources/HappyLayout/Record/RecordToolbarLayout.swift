@@ -4,13 +4,13 @@ import CoreGraphics
 #endif
 
 /// Home's toolbar while the microphone records. UIKit morphs the toolbar
-/// from one set of items to the next, so recording swaps search for one
-/// wide item, the bar, and search's glass flows into the bar's and back
-/// out of it, as it stretches into its field. Compose, after the
-/// microphone, gives way to an empty space as wide, so the microphone
-/// stays where the finger is:
+/// from one set of items to the next, so recording puts one wide item, the
+/// bar, in the empty room before the microphone, its glass coming in there
+/// and going when the recording ends. Compose, after the microphone, gives
+/// way to an empty space as wide, so the microphone stays where the finger
+/// is:
 ///
-///     ( 🔍 Search                )  ( 🎙 ) ( ✎ )
+///                                   ( 🎙 ) ( ✎ )
 ///                    ↓ setToolbarItems(animated:)
 ///     ( ● 0:02,54   ‹ Slide to cancel )  ( 🎙 )
 ///      ↑ the bar's glass, as far in as   ↑ the microphone stays,
@@ -24,7 +24,7 @@ import CoreGraphics
 /// padding. Frames are in the toolbar's space.
 public struct RecordToolbarLayout: Equatable, Sendable {
     public enum Metrics {
-        /// The toolbar's glass buttons, the image ones and search's field.
+        /// The toolbar's glass buttons, the image ones.
         public static let glass: CGFloat = 48
         /// The toolbar's glass round a custom view, each side.
         public static let padding: CGFloat = 5

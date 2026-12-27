@@ -933,6 +933,10 @@
     "onboarding.openStep": "Откройте Happy и выберите Link Mobile App",
     "onboarding.openBody": "Это последний шаг настройки на компьютере. Там появится QR-код.",
     "onboarding.scanStep": "Отсканируйте QR-код",
+    "onboarding.setUpServer": "Настроить сервер",
+    "onboarding.welcomeEmailBody": "Мы отправим вам на почту код для продолжения.",
+    "onboarding.continueWithoutAccount": "Продолжить без аккаунта",
+    "onboarding.scanHint": "Скачайте Happy Desktop с сайта happy.engineering и выберите «Привязка телефона».",
     "onboarding.scanButton": "Сканировать QR-код",
     "onboarding.pasteLink": "Не получается отсканировать? Вставьте ссылку",
     "onboarding.pasteLinkTitle": "Вставить ссылку",
@@ -1254,6 +1258,41 @@
     "cloudInvites.revokeMessage": {
       "t": "Приглашение для ${email} перестанет действовать. Позже можно будет отправить новое приглашение."
     },
-    "cloudInvites.revokeLinkMessage": "Эта ссылка-приглашение перестанет действовать. Позже можно будет создать новую ссылку."
+    "cloudInvites.revokeLinkMessage": "Эта ссылка-приглашение перестанет действовать. Позже можно будет создать новую ссылку.",
+    "stickers.tabEmoji": "Эмодзи",
+    "stickers.tabStickers": "Стикеры",
+    "stickers.open": "Эмодзи и стикеры",
+    "stickers.keyboard": "Клавиатура",
+    "stickers.search": "Поиск стикеров",
+    "stickers.clearSearch": "Очистить поиск",
+    "stickers.recent": "Недавние",
+    "stickers.serverRecent": "Использовали на этом сервере",
+    "stickers.noResults": "Стикеры не найдены",
+    "stickers.assistant": {
+      "t": "${name} создаёт и добавляет стикеры"
+    },
+    "stickers.loadFailed": "Не удалось загрузить стикеры",
+    "stickers.sticker": "Стикер",
+    "stickers.described": {
+      "t": "Стикер, ${description}"
+    },
+    "stickers.excerpt": "🎉 Стикер",
+    "stickers.viewPack": "Открыть набор",
+    "stickers.pack": "Набор стикеров",
+    "stickers.packAuthor": {
+      "t": "Автор: ${name}"
+    },
+    "stickers.packUnavailable": "Этот набор стикеров больше недоступен",
+    "stickers.gone": "Этот стикер больше недоступен",
+    "stickers.backspace": "Удалить символ",
+    "stickers.emojiPeople": "Смайлы и люди",
+    "stickers.emojiNature": "Животные и природа",
+    "stickers.emojiFood": "Еда и напитки",
+    "stickers.emojiTravel": "Путешествия и места",
+    "stickers.emojiActivities": "Активности",
+    "stickers.emojiObjects": "Предметы",
+    "stickers.emojiSymbols": "Символы",
+    "stickers.emojiFlags": "Флаги",
+    "stickers.offers": "Стикеры для этого эмодзи"
   }
 }

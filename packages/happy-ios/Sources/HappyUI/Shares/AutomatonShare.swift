@@ -83,10 +83,11 @@ final class AutomatonShare {
 
     private func makeItem(from host: UIViewController) -> UIBarButtonItem? {
         guard let automaton else { return nil }
-        let item = UIBarButtonItem(image: .icon(.ionicons("share-outline"), size: 22), menu: nil)
         let actions = ShareActions.actions(.automaton(automaton.id), title: automaton.name, canShare: automaton.canShare, agentId: agentId, session: session, from: host)
-        guard !actions.isEmpty else { return nil }
-        item.menu = UIMenu(children: actions)
+        guard let first = actions.first else { return nil }
+        // Share's sheet at a tap, or a menu with People with Access… too.
+        let item = actions.count == 1 ? UIBarButtonItem(image: .icon(.ionicons("share-outline"), size: 22), primaryAction: first)
+            : UIBarButtonItem(image: .icon(.ionicons("share-outline"), size: 22), menu: UIMenu(children: actions))
         item.accessibilityLabel = Strings.Shares.title
         item.accessibilityIdentifier = "automaton-share"
         return item

@@ -74,6 +74,8 @@ public struct AgentInputCardLayout: Equatable, Sendable {
         /// the lines the card shows (Telegram's expand). The button is
         /// send's size, in send's column.
         public static let expandIconSize: CGFloat = 18
+        /// The smiley's glyph, in its button of the action size.
+        public static let emojiIconSize: CGFloat = 24
     }
 
     /// Where the thumbnails sit in the strip's scrolling content: the first
@@ -149,6 +151,8 @@ public struct AgentInputCardLayout: Equatable, Sendable {
         /// (`RecordMotion.Metrics.innerDiameter`) stands centred on send:
         /// the text wraps clear of the circle, so the newest words show.
         public var recording: Bool
+        /// The smiley that opens the emoji and stickers panel, in the row before send.
+        public var showsEmoji: Bool
 
         /// The compact card's options button: only the way back to the full
         /// card (`offersRowToggle`). The chips are the full card's; the one
@@ -178,7 +182,8 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             compact: Bool = false,
             compactLines: Int = 2,
             offersRowToggle: Bool = false,
-            recording: Bool = false
+            recording: Bool = false,
+            showsEmoji: Bool = false
         ) {
             self.width = width
             self.metrics = metrics
@@ -201,6 +206,7 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             self.compactLines = compactLines
             self.offersRowToggle = offersRowToggle
             self.recording = recording
+            self.showsEmoji = showsEmoji && !zenMode
         }
     }
 
@@ -259,6 +265,10 @@ public struct AgentInputCardLayout: Equatable, Sendable {
     /// The full card's button that makes it compact (`offersRowToggle`),
     /// before send; nil otherwise.
     public var collapse: CGRect?
+    /// The smiley, in the buttons' row before send, or before the options or
+    /// collapse button there: the same place on the full card and the one
+    /// row, so it stays as the card opens and folds.
+    public var emoji: CGRect?
 
     public init(_ input: Input) {
         typealias M = Metrics
@@ -337,6 +347,7 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             add = columns.add.map { button($0, metrics.actionSize) }
             options = columns.options.map { button($0, metrics.actionSize) }
             primary = button(columns.primary, metrics.primaryActionSize)
+            emoji = columns.emoji.map { button($0, metrics.actionSize) }
             // The chips' box stays where the full card's row has it across,
             // centred on the buttons, so the chips fade where they stand as
             // the card folds and opens rather than sliding away.
@@ -345,7 +356,7 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             middle = CGRect(
                 x: middleX,
                 y: centreY - metrics.actionRowHeight / 2,
-                width: max(0, primary.minX - metrics.primaryActionMarginLeft - gap - middleX),
+                width: max(0, (emoji?.minX ?? primary.minX - metrics.primaryActionMarginLeft) - gap - middleX),
                 height: metrics.actionRowHeight
             )
             middleContent = MiddleContent()
@@ -395,7 +406,7 @@ public struct AgentInputCardLayout: Equatable, Sendable {
         }
         y += containerHeight
 
-        // [+] [middle, flex 1] [collapse] [send, 8 margin], 2 apart.
+        // [+] [middle, flex 1] [smiley] [collapse] [send, 8 margin], 2 apart.
         actionRow = CGRect(x: contentX, y: y, width: contentWidth, height: metrics.actionRowHeight)
         let gap = metrics.actionRowGeometry.gap ?? 0
         var middleX = actionRow.minX
@@ -428,6 +439,18 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             middleMaxX = collapse.minX - gap
         } else {
             collapse = nil
+        }
+        if input.showsEmoji {
+            let emoji = CGRect(
+                x: (collapse?.minX ?? primary.minX - metrics.primaryActionMarginLeft) - metrics.actionSize,
+                y: actionRow.minY + (metrics.actionRowHeight - metrics.actionSize) / 2,
+                width: metrics.actionSize,
+                height: metrics.actionSize
+            )
+            self.emoji = emoji
+            middleMaxX = emoji.minX - gap
+        } else {
+            emoji = nil
         }
         middle = CGRect(
             x: middleX,
@@ -546,6 +569,7 @@ public struct AgentInputCardLayout: Equatable, Sendable {
         public var containerWidth: CGFloat
         public var options: CGFloat?
         public var primary: CGFloat
+        public var emoji: CGFloat?
     }
 
     public static func compactColumns(width: CGFloat, borderWidth: CGFloat, metrics: MobileComposerMetrics, input: Input) -> CompactColumns {
@@ -555,10 +579,13 @@ public struct AgentInputCardLayout: Equatable, Sendable {
         let gap = metrics.actionRowGeometry.gap ?? 0
         let primary = contentMaxX - metrics.primaryActionSize
         let options = input.showsOptions ? primary - metrics.primaryActionMarginLeft - metrics.actionSize : nil
-        let containerMaxX = (options ?? primary - metrics.primaryActionMarginLeft) - gap
+        // The smiley keeps the gap send does without it.
+        let trailing = options ?? primary - metrics.primaryActionMarginLeft
+        let emoji = input.showsEmoji ? trailing - metrics.actionSize : nil
+        let containerMaxX = (emoji ?? trailing) - gap
         let add = input.showsAdd && !input.zenMode ? contentX : nil
         let containerX = add.map { $0 + metrics.actionSize + gap } ?? contentX
-        return CompactColumns(add: add, containerX: containerX, containerWidth: max(0, containerMaxX - containerX), options: options, primary: primary)
+        return CompactColumns(add: add, containerX: containerX, containerWidth: max(0, containerMaxX - containerX), options: options, primary: primary, emoji: emoji)
     }
 
     /// How far into its container the one row's text starts. Beside the
@@ -616,6 +643,37 @@ public struct AgentInputCardLayout: Equatable, Sendable {
     /// The ring over a thumbnail still being read, in the thumbnail:
     /// Telegram's small disc, centred (`UploadRingLayout`).
     public static let attachmentProgress = UploadRingLayout.disc(in: CGSize(width: Metrics.attachmentSize, height: Metrics.attachmentSize))
+
+    /// A video's disc, raised to stand 2 clear of its badge.
+    public static let attachmentVideoProgress: CGRect = {
+        let badge = AttachmentVideoBadge(length: nil).frame
+        return attachmentProgress.offsetBy(dx: 0, dy: badge.minY - 2 - attachmentProgress.maxY)
+    }()
+
+    /// What says a thumbnail is a video, in the thumbnail: a dark capsule 4
+    /// in from its bottom-left corner with a camera glyph and, once it is
+    /// known, the length after it. The parts are in the capsule's space.
+    public struct AttachmentVideoBadge: Equatable, Sendable {
+        public var frame: CGRect
+        public var icon: CGRect
+        public var length: CGRect?
+
+        /// `length` is the length's text measured.
+        public init(length text: CGSize?) {
+            let inset: CGFloat = 4, height: CGFloat = 16, padding: CGFloat = 4, gap: CGFloat = 2, glyph: CGFloat = 12
+            icon = CGRect(x: padding, y: (height - glyph) / 2, width: glyph, height: glyph)
+            var width = icon.maxX + padding
+            if let text {
+                // A length of hours stops at the thumbnail's edge.
+                let room = Metrics.attachmentSize - 2 * inset - icon.maxX - gap - padding
+                let size = CGSize(width: min(text.width.rounded(.up), room), height: min(text.height.rounded(.up), height))
+                let place = CGRect(x: icon.maxX + gap, y: ((height - size.height) / 2).rounded(.down), width: size.width, height: size.height)
+                length = place
+                width = place.maxX + padding
+            }
+            frame = CGRect(x: inset, y: Metrics.attachmentSize - inset - height, width: width, height: height)
+        }
+    }
 
     /// A thumbnail's remove button, in the thumbnail: 18pt, 6 over its
     /// top-right corner.

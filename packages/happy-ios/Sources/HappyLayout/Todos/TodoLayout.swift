@@ -89,10 +89,12 @@ public struct TodoToastLayout: Equatable, Sendable {
     public var button: CGRect
 
     /// `bottom` is the list's bottom inset (the safe area and keyboard).
-    public init(width: CGFloat, height: CGFloat, bottom: CGFloat, label: CGSize, button: CGSize) {
+    /// `sides` are the safe area's, as the list's rows keep them.
+    public init(width: CGFloat, height: CGFloat, bottom: CGFloat, label: CGSize, button: CGSize, sides: LayoutInsets = .zero) {
         typealias M = TodoMetrics
-        let wide = min(max(0, width - 2 * M.toastSide), M.toastMaxWidth)
-        frame = CGRect(x: ((width - wide) / 2).rounded(.down), y: height - bottom - M.toastBottom - M.toastHeight, width: wide, height: M.toastHeight)
+        let band = ChatColumn(rowWidth: width, sides: sides)
+        let wide = min(max(0, band.width - 2 * M.toastSide), M.toastMaxWidth)
+        frame = CGRect(x: (band.x + (band.width - wide) / 2).rounded(.down), y: height - bottom - M.toastBottom - M.toastHeight, width: wide, height: M.toastHeight)
         let buttonX = wide - M.toastPadding - button.width
         self.button = CGRect(x: buttonX, y: (M.toastHeight - button.height) / 2, width: button.width, height: button.height)
         let labelWidth = max(0, min(label.width, buttonX - M.toastGap - M.toastPadding))

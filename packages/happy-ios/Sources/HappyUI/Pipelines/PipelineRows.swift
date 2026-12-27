@@ -35,7 +35,7 @@ enum PipelineRows {
     /// opens on its own page.
     static let blockLines = 40
 
-    nonisolated static func neutral(_ icon: Icon) -> Tile { Tile(icon: icon, ink: Palette.settingsSecondary, fill: Palette.surfaceHighest) }
+    nonisolated static func neutral(_ icon: Icon) -> Tile { Tile(icon: icon, ink: Palette.settingsSecondary, fill: Palette.rowSelected) }
 
     nonisolated static func tile(_ state: PipelineRunState) -> Tile {
         switch state {

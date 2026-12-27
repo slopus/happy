@@ -77,7 +77,7 @@ struct ProviderFlows {
     /// Claude's setup token, from `claude setup-token`.
     func addSetupToken(then finished: @escaping () -> Void = {}) {
         ask(title: Strings.Providers.setupToken, message: Strings.Providers.setupTokenHint, placeholder: Strings.Providers.setupToken) { secret in
-            store(vendor: "claude-code", kind: "oauth_token", secret: secret, done: Strings.Providers.claudeConnected) { addSetupToken(then: finished) }
+            store(vendor: "claude-code", kind: "oauth_token", secret: secret.filter { !$0.isWhitespace }, done: Strings.Providers.claudeConnected) { addSetupToken(then: finished) }
             finished()
         }
     }

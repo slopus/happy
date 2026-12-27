@@ -99,6 +99,8 @@ internal fun PhotoCropScreen(
     initial: PhotoCrop,
     onCancel: () -> Unit,
     onDone: (PhotoCrop) -> Unit,
+    /** A ratio the frame always keeps (an avatar's square, 1): no aspect button, and Reset is the whole photo at it. */
+    locked: Float = 0f,
 ) {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
@@ -270,7 +272,7 @@ internal fun PhotoCropScreen(
             WheelButton(PhotoEditIcons.Mirror, stringResource(R.string.photo_edit_mirror), crop.mirrored, PhotoEditTags.CROP_MIRROR) {
                 crop = crop.copy(mirrored = !crop.mirrored)
             }
-            WheelButton(PhotoEditIcons.Aspect, stringResource(R.string.photo_edit_aspect), crop.ratio > 0f, PhotoEditTags.CROP_ASPECT) {
+            if (locked <= 0f) WheelButton(PhotoEditIcons.Aspect, stringResource(R.string.photo_edit_aspect), crop.ratio > 0f, PhotoEditTags.CROP_ASPECT) {
                 // Locked, the button unlocks, as Telegram's does.
                 if (crop.ratio > 0f) crop = crop.copy(ratio = 0f) else choosing = true
             }
@@ -301,7 +303,7 @@ internal fun PhotoCropScreen(
         EditorBar(
             onCancel = onCancel,
             onDone = { onDone(crop) },
-            middle = if (!crop.isIdentity(w, h)) ({
+            middle = if (if (locked > 0f) crop != PhotoCrop.whole(w, h).locked(locked) else !crop.isIdentity(w, h)) ({
                 Text(
                     stringResource(R.string.photo_edit_reset).uppercase(Locale.getDefault()),
                     color = Color.White,
@@ -309,7 +311,7 @@ internal fun PhotoCropScreen(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .clickable(role = Role.Button) {
-                            crop = PhotoCrop.whole(w, h)
+                            crop = PhotoCrop.whole(w, h).locked(locked)
                             settle(0)
                         }
                         .padding(horizontal = 12.dp, vertical = 10.dp)

@@ -264,6 +264,7 @@ final class SidebarList: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         resizeList()
+        placeHead()
         update()
     }
 
@@ -648,12 +649,52 @@ final class SidebarList: UIView {
     /// The edge follows the list, so the bar's shade and the indicator read
     /// its place.
     private func mirror() {
+        placeHead()
         let offset = contentOffsetY
         guard abs(edge.contentOffset.y - offset) > 0.01 else { return }
         edge.contentOffset.y = offset
         // The list stays where it is on screen.
         list.frame.origin = edge.bounds.origin
         onMove?()
+    }
+
+    // MARK: Head
+
+    /// What stands over the rows and scrolls with them (home's search, its
+    /// announcement), in the room the top inset leaves. It is inside what
+    /// UltraList moves, as the rows are: a glide or a bounce is an animation
+    /// the render server plays on that layer, which nothing outside it that
+    /// is moved from the main thread can keep step with. As large as this
+    /// view, and in its coordinates while the list rests at its top.
+    private(set) lazy var head: UIView = {
+        let head = SidebarListHead()
+        list.scrollGestureHostView.addSubview(head)
+        self.placedHead = head
+        placeHead()
+        return head
+    }()
+    private weak var placedHead: UIView?
+
+    /// The head's place in the scrolled layer. It changes when the list
+    /// lays its window out from another origin, never as it scrolls.
+    private func placeHead() {
+        guard let head = placedHead, let top = contentTopInHost else { return }
+        let frame = CGRect(origin: CGPoint(x: -band.minX, y: top - contentInsets.top), size: bounds.size)
+        if head.frame != frame { head.frame = frame }
+    }
+
+    /// Where the content starts in the scrolled layer; nil while the list
+    /// is still taking other rows than those worked out last.
+    private var contentTopInHost: CGFloat? {
+        let host = list.scrollGestureHostView
+        guard let prepared, !list.loadedIndexRange.isEmpty else { return host.bounds.minY + contentInsets.top }
+        for index in list.loadedIndexRange {
+            guard list.items.indices.contains(index), let top = prepared.top(at: index),
+                  list.items[index].identity == prepared.row(at: index).map({ prepared.entries[$0].row.id }) ?? SidebarNoticeItem.id,
+                  let view = list.loadedItemView(at: index), let container = view.superview else { continue }
+            return host.convert(CGPoint(x: 0, y: view.layer.position.y - view.layer.anchorPoint.y * view.bounds.height), from: container).y - top
+        }
+        return nil
     }
 
     /// While the list moves under a finger or glides, the indicator shows.
@@ -827,7 +868,7 @@ final class SidebarList: UIView {
         guard hold == nil, carry == nil else { return false }
         if row.openSpace != nil, onArrange == nil { return !inactive(row) && spaceRemoval != nil }
         // In the new sidebar every entry swipes out of it, and nothing else.
-        if onArrange != nil { return onSwipe != nil && row.depth == 0 && row.arranged?.item != nil }
+        if onArrange != nil { return onSwipe != nil && (row.depth == 0 || row.arranged?.folderId != nil) && row.arranged?.item != nil }
         return onSwipe != nil && (row.targetKind == "task" || row.canArchive) && SidebarReorder.archivable(row)
     }
 
@@ -937,10 +978,10 @@ final class SidebarList: UIView {
     static let holdCarries = true
 
     /// Whether `row` is carried: a bot or task on a list that moves them; in
-    /// the new sidebar, any of its entries.
+    /// the new sidebar, any of its entries, an unfolded folder's items too.
     private func carries(_ row: Row) -> Bool {
         guard landing == nil else { return false }
-        if onArrange != nil { return row.depth == 0 && row.arranged?.item != nil }
+        if onArrange != nil { return (row.depth == 0 || row.arranged?.folderId != nil) && row.arranged?.item != nil }
         return onReorder != nil && SidebarReorder.movable(row)
     }
 
@@ -1056,7 +1097,7 @@ final class SidebarList: UIView {
         let unit: Range<Int>
         if onArrange != nil {
             var end = index + 1
-            while end < rows.count, rows[end].depth > 0 { end += 1 }
+            while end < rows.count, rows[end].depth > rows[index].depth { end += 1 }
             unit = index..<end
         } else {
             guard let family = SidebarReorder.family(rows, at: index)?.first(where: { $0.lowerBound == index }) else { return }
@@ -1160,20 +1201,22 @@ final class SidebarList: UIView {
         for entry in prepared.entries {
             let box = entry.box.offsetBy(dx: 0, dy: entry.top)
             let row = entry.row
-            if row.depth > 0, let last = shown.indices.last, case .row = shown[last].kind {
+            // An unfolded folder's items stand in a place of their own.
+            let stands = row.depth == 0 || row.arranged?.folderId != nil
+            if !stands, let last = shown.indices.last, case .row = shown[last].kind {
                 // What nests under a row is part of its span.
                 shown[last].box = shown[last].box.union(box)
                 continue
             }
-            // A place that would refuse it (a full avatars widget, or one
-            // for bots only) is not one it can land in.
-            guard row.depth == 0, let arranged = row.arranged, SidebarArrangementRows.admits(row, item: item) else { continue }
+            // A place that would refuse it (a full avatars widget, one for
+            // bots only, a folder for a folder) is not one it can land in.
+            guard stands, let arranged = row.arranged, SidebarArrangementRows.admits(row, item: item) else { continue }
             if row.kind == .tiles {
-                shown.append(.init(kind: .tiles(items: row.tiles.compactMap(\.arranged?.item), grid: row.avatars ? .avatars : .icons), place: arranged.widgetId, box: box))
+                shown.append(.init(kind: .tiles(items: row.tiles.compactMap(\.arranged?.item), grid: row.avatars ? .avatars : .icons), place: arranged.place, box: box))
             } else if let rowItem = arranged.item {
-                shown.append(.init(kind: .row(item: rowItem), place: arranged.widgetId, box: box))
+                shown.append(.init(kind: .row(item: rowItem), place: arranged.place, box: box))
             } else {
-                shown.append(.init(kind: .empty, place: arranged.widgetId, box: box))
+                shown.append(.init(kind: .empty, place: arranged.place, box: box))
             }
         }
         guard let drop = SidebarDropLayout.drop(center: center, item: item, shown: shown, scale: prepared.input.displayScale) else { return }
@@ -1350,6 +1393,15 @@ final class SidebarListEdge: UIScrollView {
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+}
+
+/// What stands over the list's rows (`SidebarList.head`): only its views
+/// take touches, the rest are the rows'.
+private final class SidebarListHead: UIView {
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        return hit === self ? nil : hit
+    }
 }
 
 /// One row of home's list: its slot's size and drawing, and the row it shows.

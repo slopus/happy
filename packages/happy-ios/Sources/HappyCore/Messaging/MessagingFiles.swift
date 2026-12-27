@@ -12,6 +12,23 @@ extension MessagingWire {
         public var photo: Photo?
         public var video: Video?
         public var document: Document?
+        /// A photo that moves; absent for a still one.
+        public var animated: Bool?
+        /// What makes the photo a sticker.
+        public var sticker: StickerMark?
+
+        /// Whether it is drawn as a sticker: it says what it is, and its size.
+        public var isSticker: Bool {
+            guard kind == .photo, let photo, let sticker else { return false }
+            return !sticker.description.isEmpty && photo.width > 0 && photo.height > 0
+        }
+
+        /// It as an agent's conversation has one.
+        public var stickerItem: AgentWire.MediaItem? {
+            guard isSticker, let photo else { return nil }
+            return AgentWire.MediaItem(kind: "image", name: name, mimeType: mime, size: Double(size), width: Double(photo.width), height: Double(photo.height),
+                                       thumbhash: photo.thumbhash, animated: animated, sticker: sticker)
+        }
 
         public struct Photo: Codable, Equatable, Sendable {
             public var width: Int

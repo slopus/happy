@@ -111,6 +111,7 @@ object AnalyticsSchema {
             "target" to oneOf<ChatTarget>(),
             "session_client" to oneOf<SessionClient>(),
             "is_pool" to bool,
+            "provider_error_code" to oneOf<ProviderErrorCode>(nullable = true),
         ),
         "chat_failure_action_clicked" to mapOf(
             "kind" to oneOf<FailureKind>(),
@@ -196,6 +197,7 @@ object AnalyticsSchema {
             "sign_in_provider" to provider,
         ),
         "onboarding_step_viewed" to mapOf(
+            "welcome_variant" to oneOf<WelcomeVariant>(optional = true),
             "interview_avatar" to oneOf<InterviewAvatar>(optional = true),
             "step" to Field(Rule.OneOf(OnboardingStep.entries.map { it.wire }.toSet() + stepsNotSent)),
             "surface" to oneOf<OnboardingSurface>(optional = true),

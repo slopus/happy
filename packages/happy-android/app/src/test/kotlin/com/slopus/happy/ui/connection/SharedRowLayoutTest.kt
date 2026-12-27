@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.connection
 
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -36,7 +37,7 @@ import org.robolectric.annotation.GraphicsMode
  * A Space or an automaton shared with the person, in Recent ([AgentHomeCardRow]'s shared row): a home
  * row's 30 mark 16 in, the 17/22 title 12 after it. New, it is 66 high (13, the title's 22, the
  * detail's 18, 13) with "Shared by <name>" under the title and "New" at its end; opened, 48 and plain.
- * A tap opens it, and a hold offers Share… only where the person may share it.
+ * A tap opens it, and a hold offers Share only where the person may share it.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = PHONE)
@@ -79,9 +80,29 @@ class SharedRowLayoutTest {
         assertEquals(listOf("space:$space"), opened)
         // The automaton may not be shared on, and has no link here: its hold offers nothing.
         rule.onNodeWithText("Digest").performTouchInput { longClick() }
-        rule.onNodeWithText("Share…").assertDoesNotExist()
+        rule.onNodeWithText("Share").assertDoesNotExist()
         rule.onNodeWithText("Lunch ballot").performTouchInput { longClick() }
-        rule.onNodeWithText("Share…").performClick()
+        rule.onNodeWithText("Share").performClick()
         assertEquals(listOf("space:$space"), shared)
+    }
+
+    /** Without the new sidebar, whose menu has it, a shared row's own hold offers its Edit, and reads what that needs. */
+    @Test fun aHeldSharedRowOffersItsEdit() {
+        val held = ArrayList<String>()
+        val edited = ArrayList<String>()
+        rule.setHappyContent {
+            val actions = SharedRowActions(onOpen = {}, onHeld = { held += it.item.wire }, edit = { row ->
+                listOf(HoldAction("Edit", com.slopus.happy.ui.components.Ionicon.CreateOutline, enabled = row.item is ShareItem.Space) { edited += row.item.wire })
+            })
+            CompositionLocalProvider(LocalSharedRowActions provides actions) {
+                AgentHomeList(agentHomeItems(feed()), rememberLazyListState(), {}, PaddingValues(0.dp))
+            }
+        }
+        rule.onNodeWithText("Lunch ballot").performTouchInput { longClick() }
+        rule.onNodeWithText("Edit").performClick()
+        assertEquals(listOf("space:$space"), held)
+        assertEquals(listOf("space:$space"), edited)
+        rule.onNodeWithText("Digest").performTouchInput { longClick() }
+        rule.onNodeWithText("Edit").assertIsNotEnabled()
     }
 }

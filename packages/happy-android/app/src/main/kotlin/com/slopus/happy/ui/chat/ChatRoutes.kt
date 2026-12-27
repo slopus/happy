@@ -71,6 +71,10 @@ import com.slopus.happy.ui.session.rememberPendingChatRoute
 import com.slopus.happy.ui.session.rememberSessionScreenSlots
 import com.slopus.happy.ui.components.AlertButton
 import com.slopus.happy.ui.components.HappyAlert
+import com.slopus.happy.ui.conversation.SharedIn
+import com.slopus.happy.ui.share.ShareBack
+import com.slopus.happy.ui.share.SharedImages
+import com.slopus.happy.ui.share.rememberSharedIn
 import com.slopus.happy.ui.files.MessageDetailRoute
 import com.slopus.happy.ui.files.toolPressRoute
 import com.slopus.happy.ui.home.SessionViewingEffect
@@ -109,6 +113,7 @@ fun NavGraphBuilder.chatRoutes(
     page<SessionRoute> { entry ->
         val route = entry.toRoute<SessionRoute>()
         val shown by remember(entry) { entry.savedStateHandle.getStateFlow<String?>(SHOWN_CHAT, null) }.collectAsState()
+        ShareBack(nav, entry)
         // Each takes the chat the screen shows, which a compose chat's route id is not once it has started.
         ChatRoute(
             graph, shown ?: route.id, actions,
@@ -120,6 +125,7 @@ fun NavGraphBuilder.chatRoutes(
             // no push, and the page's header, tab strip and composer stay where they are.
             onOpenSession = { current, id -> if (id != current) entry.savedStateHandle[SHOWN_CHAT] = id },
             onComposeStarted = { id -> entry.savedStateHandle[COMPOSE_STARTED] = id },
+            shared = rememberSharedIn(entry),
         )
     }
 }
@@ -136,6 +142,8 @@ private fun ChatRoute(
     onOpenSession: (shown: String, sessionId: String) -> Unit,
     /** A compose chat's first send started this session. */
     onComposeStarted: (sessionId: String) -> Unit = {},
+    /** Another app's files, for this chat's composer. */
+    shared: SharedIn? = null,
 ) {
     // A chat opened from a tab strip's `+` stands on its stand-in's id until the machine names it (Home's pending chats);
     // one compose opened, on its own id until its first send has started the session.
@@ -235,6 +243,7 @@ private fun ChatRoute(
         )
     }
     val latestImages by rememberUpdatedState(images)
+    if (shared != null) SharedImages(shared, images, ready = state.session != null)
     val notices = remember { mutableStateListOf<Alert>() }
     // Not lifecycle-bound: the change to the background is the one that matters.
     val foreground by graph.isForeground.collectAsState()

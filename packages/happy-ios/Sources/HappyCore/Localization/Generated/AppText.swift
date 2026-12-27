@@ -806,6 +806,8 @@ public protocol AppText: Sendable {
     func newWork_taskFailed(reason: String) -> String
     /// newWork.taskNote: A task is one piece of work, big or small. It can reach across several projects and hand parts off to subtasks.
     var newWork_taskNote: String { get }
+    /// onboarding.continueWithoutAccount: Continue without an account
+    var onboarding_continueWithoutAccount: String { get }
     /// onboarding.createAccount: Create account
     var onboarding_createAccount: String { get }
     /// onboarding.drawerEmpty: Nothing here so far. Your activity, plugins and more will appear here once you finish onboarding.
@@ -894,12 +896,16 @@ public protocol AppText: Sendable {
     var onboarding_restoreUseKey: String { get }
     /// onboarding.scanButton: Scan QR code
     var onboarding_scanButton: String { get }
+    /// onboarding.scanHint: Get Happy Desktop at happy.engineering and choose Link Mobile App.
+    var onboarding_scanHint: String { get }
     /// onboarding.scanStep: Scan the QR code
     var onboarding_scanStep: String { get }
     /// onboarding.secretKeyBody: Paste your secret key. It is in Happy › Settings › Account on your other device.
     var onboarding_secretKeyBody: String { get }
     /// onboarding.secretKeyTitle: Secret Key
     var onboarding_secretKeyTitle: String { get }
+    /// onboarding.setUpServer: Set up a server
+    var onboarding_setUpServer: String { get }
     /// onboarding.settingsServer: Server
     var onboarding_settingsServer: String { get }
     /// onboarding.settingsServerDefault: Default
@@ -912,6 +918,8 @@ public protocol AppText: Sendable {
     var onboarding_terminalInstall: String { get }
     /// onboarding.terminalRun: happy
     var onboarding_terminalRun: String { get }
+    /// onboarding.welcomeEmailBody: We’ll email you a code to continue.
+    var onboarding_welcomeEmailBody: String { get }
     /// profile.details: Details
     var profile_details: String { get }
     /// profile.firstName: First Name
@@ -1578,6 +1586,64 @@ public protocol AppText: Sendable {
     var status_unknown: String { get }
     /// status.unread: new results
     var status_unread: String { get }
+    /// stickers.assistant: ${name} makes and adds stickers
+    func stickers_assistant(name: String) -> String
+    /// stickers.backspace: Backspace
+    var stickers_backspace: String { get }
+    /// stickers.clearSearch: Clear search
+    var stickers_clearSearch: String { get }
+    /// stickers.described: Sticker, ${description}
+    func stickers_described(description: String) -> String
+    /// stickers.emojiActivities: Activities
+    var stickers_emojiActivities: String { get }
+    /// stickers.emojiFlags: Flags
+    var stickers_emojiFlags: String { get }
+    /// stickers.emojiFood: Food and drink
+    var stickers_emojiFood: String { get }
+    /// stickers.emojiNature: Animals and nature
+    var stickers_emojiNature: String { get }
+    /// stickers.emojiObjects: Objects
+    var stickers_emojiObjects: String { get }
+    /// stickers.emojiPeople: Smileys and people
+    var stickers_emojiPeople: String { get }
+    /// stickers.emojiSymbols: Symbols
+    var stickers_emojiSymbols: String { get }
+    /// stickers.emojiTravel: Travel and places
+    var stickers_emojiTravel: String { get }
+    /// stickers.excerpt: 🎉 Sticker
+    var stickers_excerpt: String { get }
+    /// stickers.gone: This sticker is no longer available
+    var stickers_gone: String { get }
+    /// stickers.keyboard: Keyboard
+    var stickers_keyboard: String { get }
+    /// stickers.loadFailed: Couldn’t load stickers
+    var stickers_loadFailed: String { get }
+    /// stickers.noResults: No stickers found
+    var stickers_noResults: String { get }
+    /// stickers.offers: Stickers for this emoji
+    var stickers_offers: String { get }
+    /// stickers.open: Emoji and stickers
+    var stickers_open: String { get }
+    /// stickers.pack: Sticker pack
+    var stickers_pack: String { get }
+    /// stickers.packAuthor: By ${name}
+    func stickers_packAuthor(name: String) -> String
+    /// stickers.packUnavailable: This sticker pack is no longer available
+    var stickers_packUnavailable: String { get }
+    /// stickers.recent: Recently used
+    var stickers_recent: String { get }
+    /// stickers.search: Search stickers
+    var stickers_search: String { get }
+    /// stickers.serverRecent: Used on this server
+    var stickers_serverRecent: String { get }
+    /// stickers.sticker: Sticker
+    var stickers_sticker: String { get }
+    /// stickers.tabEmoji: Emoji
+    var stickers_tabEmoji: String { get }
+    /// stickers.tabStickers: Stickers
+    var stickers_tabStickers: String { get }
+    /// stickers.viewPack: View pack
+    var stickers_viewPack: String { get }
     /// tabs.inbox: Inbox
     var tabs_inbox: String { get }
     /// tabs.sessions: Sessions
@@ -1892,6 +1958,24 @@ public protocol AppText: Sendable {
     var native_automations_canceled: String { get }
     /// native.automations.restricted: Only some people can see it
     var native_automations_restricted: String { get }
+    /// native.automations.showCanvas: Show canvas
+    /// - Note: VoiceOver label of the header button that switches an automation’s chat to its canvas (a board of cards).
+    var native_automations_showCanvas: String { get }
+    /// native.automations.showChat: Show chat
+    /// - Note: VoiceOver label of the header button that switches back to the automation’s chat.
+    var native_automations_showChat: String { get }
+    /// native.automations.needsInput: Needs your input
+    /// - Note: VoiceOver value of the canvas button, and of a card on the canvas, while a form there waits for the person.
+    var native_automations_needsInput: String { get }
+    /// native.automations.recenter: Center on the automation
+    /// - Note: VoiceOver label of the button that moves the canvas back to the automation’s own card.
+    var native_automations_recenter: String { get }
+    /// native.automations.updateToSee: Update Happy to see this
+    /// - Note: On a canvas card of a kind this version of the app doesn’t know.
+    var native_automations_updateToSee: String { get }
+    /// native.automations.archived: This automation is archived, so it takes no messages.
+    /// - Note: In the composer’s place in an archived automation’s chat.
+    var native_automations_archived: String { get }
     /// native.automations.updatedJustNow: Updated just now
     var native_automations_updatedJustNow: String { get }
     /// native.automations.updatedSeconds: Updated ${count}s ago
@@ -2552,15 +2636,9 @@ public protocol AppText: Sendable {
     var native_scanner_hint: String { get }
     /// native.scanner.explanation: Open Happy on your computer.
     var native_scanner_explanation: String { get }
-    /// native.scanner.reading: Scanning the H
-    var native_scanner_reading: String { get }
-    /// native.scanner.checking: Checking the H…
-    var native_scanner_checking: String { get }
-    /// native.scanner.fallback: Couldn’t verify the H. Scan the QR code on your computer.
-    var native_scanner_fallback: String { get }
-    /// native.shares.share: Share…
+    /// native.shares.share: Share
     var native_shares_share: String { get }
-    /// native.shares.shareLink: Share Link…
+    /// native.shares.shareLink: Share Link
     var native_shares_shareLink: String { get }
     /// native.shares.title: Share
     var native_shares_title: String { get }
@@ -3884,9 +3962,6 @@ public protocol AppText: Sendable {
     /// native.attachMenu.preview: Preview
     /// - Note: The picked count over the grid, as VoiceOver reads it. A picture's other action: Telegram opens it, the circle picks it.
     var native_attachMenu_preview: String { get }
-    /// native.attachMenu.send: Send
-    /// - Note: The picked count over the grid, as VoiceOver reads it. A picture's other action: Telegram opens it, the circle picks it.
-    var native_attachMenu_send: String { get }
     /// native.attachMenu.confirmHint: Adds them to the message
     /// - Note: A picture's other action: Telegram opens it, the circle picks it. The picked count at the top right, which puts them in the message rather than sending them.
     var native_attachMenu_confirmHint: String { get }
@@ -4003,15 +4078,6 @@ public protocol AppText: Sendable {
     /// native.bots.instructionsPlaceholder: What this bot does, and how
     /// - Note: A personal bot's settings on a Happy Cloud server (`BotSettingsViewController`).
     var native_bots_instructionsPlaceholder: String { get }
-    /// native.bots.changePhoto: Change Photo
-    /// - Note: A personal bot's settings on a Happy Cloud server (`BotSettingsViewController`).
-    var native_bots_changePhoto: String { get }
-    /// native.bots.choosePhoto: Choose Photo
-    /// - Note: A personal bot's settings on a Happy Cloud server (`BotSettingsViewController`).
-    var native_bots_choosePhoto: String { get }
-    /// native.bots.removePhoto: Remove Photo
-    /// - Note: A personal bot's settings on a Happy Cloud server (`BotSettingsViewController`).
-    var native_bots_removePhoto: String { get }
     /// native.bots.renameAbout: Its name and picture change for everyone on the server.
     /// - Note: A personal bot's settings on a Happy Cloud server (`BotSettingsViewController`). A bot the person may only rename: its name and picture (not in en.ts).
     var native_bots_renameAbout: String { get }
@@ -4058,7 +4124,7 @@ public protocol AppText: Sendable {
     var native_browser_stop: String { get }
     /// native.browser.share: Share
     var native_browser_share: String { get }
-    /// native.browser.shareLink: Share…
+    /// native.browser.shareLink: Share
     var native_browser_shareLink: String { get }
     /// native.browser.copyLink: Copy Link
     var native_browser_copyLink: String { get }
@@ -5396,6 +5462,16 @@ public protocol AppText: Sendable {
     /// native.computerSignIn.doneBody: Your computer can now sign in to ${server}. Confirm the account there to finish.
     /// - Note: screen's are.
     func native_computerSignIn_doneBody(server: String) -> String
+    /// native.computerSignIn.server: It will be signed in to ${server} as you.
+    func native_computerSignIn_server(server: String) -> String
+    /// native.computerSignIn.chooseServer: Choose which server to sign it in to
+    var native_computerSignIn_chooseServer: String { get }
+    /// native.computerSignIn.unlistedServer: Your new server isn’t listed. Scan from its chat, or choose another.
+    var native_computerSignIn_unlistedServer: String { get }
+    /// native.computerSignIn.openAccount: ${server} (open account)
+    func native_computerSignIn_openAccount(server: String) -> String
+    /// native.computerSignIn.openFirst: Open the account you want first, then scan again.
+    var native_computerSignIn_openFirst: String { get }
     /// native.computerSignIn.rejectedTitle: Nothing was signed in
     var native_computerSignIn_rejectedTitle: String { get }
     /// native.computerSignIn.rejected: The sign-in was cancelled on your computer. If you didn’t start it, you can ignore it.
@@ -6310,7 +6386,7 @@ public protocol AppText: Sendable {
     var native_dataStorage_limit: String { get }
     /// native.dataStorage.off: Off
     var native_dataStorage_off: String { get }
-    /// native.mediaExport.share: Share…
+    /// native.mediaExport.share: Share
     /// - Note: A picture, recording or file as a file of its own: the viewer's Share menu and a held tile's (`MediaExport`).
     var native_mediaExport_share: String { get }
     /// native.mediaExport.saveToPhotos: Save to Photos
@@ -7906,7 +7982,7 @@ public protocol AppText: Sendable {
     func native_plugins_version(version: String) -> String
     /// native.plugins.install: Install
     var native_plugins_install: String { get }
-    /// native.plugins.installAgain: Install Again
+    /// native.plugins.installAgain: Install another
     var native_plugins_installAgain: String { get }
     /// native.plugins.signOut: Sign Out
     var native_plugins_signOut: String { get }
@@ -7948,8 +8024,6 @@ public protocol AppText: Sendable {
     var native_plugins_noResults: String { get }
     /// native.plugins.nothingInstalledYet: Nothing installed yet.
     var native_plugins_nothingInstalledYet: String { get }
-    /// native.plugins.everythingInstalled: You’ve installed every plugin.
-    var native_plugins_everythingInstalled: String { get }
     /// native.plugins.nothingFromTeam: Your team hasn’t made a plugin yet.
     var native_plugins_nothingFromTeam: String { get }
     /// native.plugins.preview: Preview
@@ -7976,6 +8050,42 @@ public protocol AppText: Sendable {
     var native_plugins_versionLabel: String { get }
     /// native.plugins.more: More
     var native_plugins_more: String { get }
+    /// native.plugins.installedCount: ${count} installed
+    func native_plugins_installedCount(count: Int) -> String
+    /// native.plugins.someMember: A team member
+    var native_plugins_someMember: String { get }
+    /// native.plugins.connectedBy: Connected by ${name}
+    func native_plugins_connectedBy(name: String) -> String
+    /// native.plugins.addedBy: Added by ${name}
+    func native_plugins_addedBy(name: String) -> String
+    /// native.plugins.off: Off
+    var native_plugins_off: String { get }
+    /// native.plugins.notConnectedYet: Not connected yet
+    var native_plugins_notConnectedYet: String { get }
+    /// native.plugins.whoFor: Who it is for
+    var native_plugins_whoFor: String { get }
+    /// native.plugins.justForMe: Just for me
+    var native_plugins_justForMe: String { get }
+    /// native.plugins.justForMeSummary: Only your agents use it, with your own account. Only you set it up. People who manage plugins can see what it is connected to, never your sign-in.
+    var native_plugins_justForMeSummary: String { get }
+    /// native.plugins.forTheTeam: For the team
+    var native_plugins_forTheTeam: String { get }
+    /// native.plugins.forTheTeamSummary: Every member’s agents use it, all acting as the account you sign in with. It is set up once, for everyone.
+    var native_plugins_forTheTeamSummary: String { get }
+    /// native.plugins.noteTeam: For the whole team, or just for you.
+    var native_plugins_noteTeam: String { get }
+    /// native.plugins.notePrivate: Just for you, or for the whole team.
+    var native_plugins_notePrivate: String { get }
+    /// native.plugins.notePrivateOnly: Just for you. Only your agents use it.
+    var native_plugins_notePrivateOnly: String { get }
+    /// native.plugins.installedForYou: Installed just for you. Only your agents use it.
+    var native_plugins_installedForYou: String { get }
+    /// native.plugins.connectToTurnOnShort: Connect an account to turn it on.
+    var native_plugins_connectToTurnOnShort: String { get }
+    /// native.plugins.setUpMine: Just for you: only your agents use it, acting as the account you sign in with.
+    var native_plugins_setUpMine: String { get }
+    /// native.plugins.setUpTeam: For the whole team: every member’s agents will act as the account you sign in with.
+    var native_plugins_setUpTeam: String { get }
     /// native.plugins.who: For you, on every server you’re on.
     /// - Note: The note beside the main button.
     var native_plugins_who: String { get }
@@ -8006,8 +8116,6 @@ public protocol AppText: Sendable {
     var native_plugins_oneStepLeftLead: String { get }
     /// native.plugins.setUpTitle: Set up ${name}
     func native_plugins_setUpTitle(name: String) -> String
-    /// native.plugins.setUpSubtitle: For the whole team. You can change this any time.
-    var native_plugins_setUpSubtitle: String { get }
     /// native.plugins.howItSignsIn: How it signs in
     /// - Note: A setup step's header: "2 · Connect".
     var native_plugins_howItSignsIn: String { get }
@@ -8029,6 +8137,10 @@ public protocol AppText: Sendable {
     /// native.plugins.connectHint: Opens the provider’s page. Come back here when you’re done.
     /// - Note: A setup step's header: "2 · Connect".
     var native_plugins_connectHint: String { get }
+    /// native.plugins.copySignInLink: Copy sign-in link
+    var native_plugins_copySignInLink: String { get }
+    /// native.plugins.copySignInLinkHint: The link opens in any browser, on any device. It works once and expires in a few minutes. Don’t share it: whoever signs in connects their account here.
+    var native_plugins_copySignInLinkHint: String { get }
     /// native.plugins.enterFields: Enter ${label}
     /// - Note: A setup step's header: "2 · Connect".
     func native_plugins_enterFields(label: String) -> String
@@ -8060,6 +8172,108 @@ public protocol AppText: Sendable {
     var native_plugins_status_notConfigured: String { get }
     /// native.plugins.status.methodUnavailable: Needs setup again
     var native_plugins_status_methodUnavailable: String { get }
+    /// native.policies.title: Policies
+    /// - Note: Page and Settings row name: the server’s access policies, which say what people and agents may do. Not the security policy document.
+    var native_policies_title: String { get }
+    /// native.policies.loading: Loading policies…
+    /// - Note: Placeholder while the policies load.
+    var native_policies_loading: String { get }
+    /// native.policies.empty: No policies yet
+    /// - Note: When the server has no policies.
+    var native_policies_empty: String { get }
+    /// native.policies.failed: Couldn’t load policies
+    /// - Note: When the policies could not be read.
+    var native_policies_failed: String { get }
+    /// native.policies.forbidden: You don’t have permission to see policies
+    /// - Note: When the person may not see the policies.
+    var native_policies_forbidden: String { get }
+    /// native.policies.unavailable: This server has no policies
+    /// - Note: When the server is too old to have policies.
+    var native_policies_unavailable: String { get }
+    /// native.policies.hidden: This isn’t available to you
+    /// - Note: When a plugin or its tool can’t be looked at: it is hidden from the person, or gone.
+    var native_policies_hidden: String { get }
+    /// native.policies.gone: This policy was deleted
+    /// - Note: On a policy’s page, when the policy was deleted while it was open.
+    var native_policies_gone: String { get }
+    /// native.policies.policy: Policy
+    /// - Note: Title of one policy’s page.
+    var native_policies_policy: String { get }
+    /// native.policies.allow: Allow
+    /// - Note: Effect of a policy that allows something.
+    var native_policies_allow: String { get }
+    /// native.policies.deny: Deny
+    /// - Note: Small mark on a policy that forbids something.
+    var native_policies_deny: String { get }
+    /// native.policies.onUse: Decided when used
+    /// - Note: When a policy or an outcome isn’t known in advance: the server decides each time the tool is used.
+    var native_policies_onUse: String { get }
+    /// native.policies.allowed: Allowed
+    /// - Note: What happens when an agent uses a tool: it may.
+    var native_policies_allowed: String { get }
+    /// native.policies.denied: Denied
+    /// - Note: What happens when an agent uses a tool: it may not.
+    var native_policies_denied: String { get }
+    /// native.policies.off: Off
+    /// - Note: Small mark on a policy that is switched off.
+    var native_policies_off: String { get }
+    /// native.policies.on: On
+    /// - Note: State of a policy that is switched on.
+    var native_policies_on: String { get }
+    /// native.policies.notYou: Not for your agents
+    /// - Note: Small mark on a policy none of whose rules is for the reader’s own agents.
+    var native_policies_notYou: String { get }
+    /// native.policies.ignored: Ignored by the server
+    /// - Note: Section of policies the server can’t read, which decide nothing.
+    var native_policies_ignored: String { get }
+    /// native.policies.ignoredWhy: Why it’s ignored
+    /// - Note: Label on a policy’s page over why the server ignores it.
+    var native_policies_ignoredWhy: String { get }
+    /// native.policies.category: Category
+    /// - Note: Label on a policy’s page over what kind of thing it is about.
+    var native_policies_category: String { get }
+    /// native.policies.state: State
+    /// - Note: Label on a policy’s page over whether it allows or denies and is on or off.
+    var native_policies_state: String { get }
+    /// native.policies.changed: Last changed
+    /// - Note: Label on a policy’s page over who changed it last and when.
+    var native_policies_changed: String { get }
+    /// native.policies.agentFor: An agent for ${name}
+    /// - Note: Who changed a policy: an agent, working for the person named.
+    func native_policies_agentFor(name: String) -> String
+    /// native.policies.anAgent: An agent
+    /// - Note: Who changed a policy: an agent, for no one known.
+    var native_policies_anAgent: String { get }
+    /// native.policies.showJSON: Show JSON
+    /// - Note: Opens a policy’s technical contents, folded by default.
+    var native_policies_showJSON: String { get }
+    /// native.policies.hideJSON: Hide JSON
+    /// - Note: Folds a policy’s technical contents again.
+    var native_policies_hideJSON: String { get }
+    /// native.policies.copyJSON: Copy JSON
+    /// - Note: Copies a policy’s technical contents.
+    var native_policies_copyJSON: String { get }
+    /// native.policies.applying: Policies that apply
+    /// - Note: Heading over the policies that apply to a plugin or a tool.
+    var native_policies_applying: String { get }
+    /// native.policies.noneApply: No policies apply
+    /// - Note: In place of the policies that apply, when there are none.
+    var native_policies_noneApply: String { get }
+    /// native.policies.outcomes: According to policies
+    /// - Note: Heading over whether the policies let the reader’s agents use a tool. Not whether the tool works.
+    var native_policies_outcomes: String { get }
+    /// native.policies.toolsUnavailable: This plugin’s tools can’t be listed right now
+    /// - Note: When a plugin can’t say its tools for the moment, so one of them can’t be checked. It is tried again by itself.
+    var native_policies_toolsUnavailable: String { get }
+    /// native.policies.tools: Tools
+    /// - Note: Heading over a plugin’s tools, each opening what applies to it.
+    var native_policies_tools: String { get }
+    /// native.policies.searchTools: Search tools
+    /// - Note: Placeholder of the search field over a plugin’s tools.
+    var native_policies_searchTools: String { get }
+    /// native.policies.noTools: No tools match
+    /// - Note: When a search of a plugin’s tools finds none.
+    var native_policies_noTools: String { get }
     /// native.policyDocuments.title: Instructions
     var native_policyDocuments_title: String { get }
     /// native.policyDocuments.title_2: Security Policy
@@ -8600,6 +8814,10 @@ public protocol AppText: Sendable {
     /// native.scan.notHappy: On your computer, open Happy and choose Link Mobile App, then scan the code it shows.
     /// - Note: What a scan says when it can't do what the code asks. happy-app's scanner ignores codes of the wrong kind, so this copy is new.
     var native_scan_notHappy: String { get }
+    /// native.scan.downloadCodeTitle: You already have Happy
+    var native_scan_downloadCodeTitle: String { get }
+    /// native.scan.downloadCode: This code downloads the app. On your computer, click Show Pairing QR and scan the code it shows. If you don’t see that button, follow the steps next to this cod
+    var native_scan_downloadCode: String { get }
     /// native.scan.alreadyUsedTitle: Code already used
     /// - Note: What a scan says when it can't do what the code asks. happy-app's scanner ignores codes of the wrong kind, so this copy is new.
     var native_scan_alreadyUsedTitle: String { get }
@@ -8963,9 +9181,6 @@ public protocol AppText: Sendable {
     /// native.setupSteps.continued: Continued below
     /// - Note: What the secondary asks for. Under the title. The foot once the step is over.
     var native_setupSteps_continued: String { get }
-    /// native.setupSteps.linked: Linked ${computer}
-    /// - Note: Under the title. The foot once the step is over. A computer's step done, before the chat says what it came to.
-    func native_setupSteps_linked(computer: String) -> String
     /// native.setupSteps.waitingFor: Waiting for ${computer}…
     /// - Note: A computer's step done, before the chat says what it came to. The computer's step while the computer takes the sign-in approved for it.
     func native_setupSteps_waitingFor(computer: String) -> String
@@ -10140,6 +10355,68 @@ public protocol AppText: Sendable {
     var native_vaults_settingsLoading: String { get }
     /// native.vaults.saveFailed: The settings couldn’t be saved.
     var native_vaults_saveFailed: String { get }
+    /// native.clientTools.question.getCurrentView: Let the agent see what’s on screen?
+    /// - Note: The prompt when an agent asks what the person has on screen.
+    var native_clientTools_question_getCurrentView: String { get }
+    /// native.clientTools.question.openLink: Open this in Happy?
+    var native_clientTools_question_openLink: String { get }
+    /// native.clientTools.question.switchTab: Switch to this tab?
+    var native_clientTools_question_switchTab: String { get }
+    /// native.clientTools.question.createDraft: Add this to a draft?
+    var native_clientTools_question_createDraft: String { get }
+    /// native.clientTools.question.openWebPage: Open this web page?
+    var native_clientTools_question_openWebPage: String { get }
+    /// native.clientTools.note.getCurrentView: It is told the kind of page, its title and its link.
+    /// - Note: Under that question. It: the agent.
+    var native_clientTools_note_getCurrentView: String { get }
+    /// native.clientTools.note.createDraft: Nothing is sent until you send it.
+    /// - Note: Under “Add this to a draft?”.
+    var native_clientTools_note_createDraft: String { get }
+    /// native.clientTools.title.getCurrentView: See what’s on screen
+    /// - Note: Settings’ names of what agents may do in this app.
+    var native_clientTools_title_getCurrentView: String { get }
+    /// native.clientTools.title.openLink: Open pages in Happy
+    var native_clientTools_title_openLink: String { get }
+    /// native.clientTools.title.switchTab: Switch tabs
+    var native_clientTools_title_switchTab: String { get }
+    /// native.clientTools.title.createDraft: Add to a draft
+    var native_clientTools_title_createDraft: String { get }
+    /// native.clientTools.title.openWebPage: Open web pages
+    var native_clientTools_title_openWebPage: String { get }
+    /// native.clientTools.askedIn: Asked in
+    /// - Note: Label before the conversation whose agent asks.
+    var native_clientTools_askedIn: String { get }
+    /// native.clientTools.conversation: Conversation
+    var native_clientTools_conversation: String { get }
+    /// native.clientTools.address: Address
+    var native_clientTools_address: String { get }
+    /// native.clientTools.link: Link
+    var native_clientTools_link: String { get }
+    /// native.clientTools.tab: Tab
+    var native_clientTools_tab: String { get }
+    /// native.clientTools.text: Text
+    var native_clientTools_text: String { get }
+    /// native.clientTools.newTask: New task
+    var native_clientTools_newTask: String { get }
+    /// native.clientTools.untitledConversation: Untitled conversation
+    var native_clientTools_untitledConversation: String { get }
+    /// native.clientTools.unattended: This didn’t start with a message from you.
+    /// - Note: Under a request from a run the person did not start.
+    var native_clientTools_unattended: String { get }
+    /// native.clientTools.allowOnce: Allow once
+    var native_clientTools_allowOnce: String { get }
+    /// native.clientTools.alwaysAllow: Always allow
+    var native_clientTools_alwaysAllow: String { get }
+    /// native.clientTools.dontAllow: Don’t allow
+    var native_clientTools_dontAllow: String { get }
+    /// native.clientTools.settings.title: Agent actions in this app
+    var native_clientTools_settings_title: String { get }
+    /// native.clientTools.settings.allowed: Always allowed
+    var native_clientTools_settings_allowed: String { get }
+    /// native.clientTools.settings.empty: Nothing is always allowed yet
+    var native_clientTools_settings_empty: String { get }
+    /// native.clientTools.settings.footer: Turn one off and Happy asks you again. Whatever you allow here, Happy still asks when an agent acts without a message from you.
+    var native_clientTools_settings_footer: String { get }
     /// native.viewers.title: Viewers
     var native_viewers_title: String { get }
     /// native.viewers.someone: Someone
@@ -11249,6 +11526,18 @@ public protocol AppText: Sendable {
     /// native.happyReferences.unavailableKind: an unavailable ${kind}
     /// - Note: kind is a raw kind word such as artifact or vault
     func native_happyReferences_unavailableKind(kind: String) -> String
+    /// native.search.scopeEverything: Everything
+    var native_search_scopeEverything: String { get }
+    /// native.search.scopeChannels: Channels
+    var native_search_scopeChannels: String { get }
+    /// native.search.scopePeople: People
+    var native_search_scopePeople: String { get }
+    /// native.search.scopeAgents: Agents
+    var native_search_scopeAgents: String { get }
+    /// native.search.scopeArtifacts: Artifacts
+    var native_search_scopeArtifacts: String { get }
+    /// native.search.scopes: Search in
+    var native_search_scopes: String { get }
     /// native.search.notJoined: ${kind} · not joined
     func native_search_notJoined(kind: String) -> String
     /// native.newSessionChoices.notSupportedBy: Not supported by ${agent}
@@ -11411,12 +11700,6 @@ public protocol AppText: Sendable {
     func native_sidebarArrangementStore_tooManyAvatars(max: Int) -> String
     /// native.sidebarArrangementStore.notABot: Only bots can be pinned as large avatars.
     var native_sidebarArrangementStore_notABot: String { get }
-    /// native.chatPrefill.botPicture: Change the picture of the bot ${bot} to 
-    /// - Note: Composer prefix for the person to finish; bot is a Markdown link to the bot. Keep the trailing space.
-    func native_chatPrefill_botPicture(bot: String) -> String
-    /// native.chatPrefill.botRename: Rename the bot ${bot} to 
-    /// - Note: Composer prefix for the person to finish; bot is a Markdown link to the bot. Keep the trailing space.
-    func native_chatPrefill_botRename(bot: String) -> String
     /// native.messaging.yourAgent: Your agent
     /// - Note: Under Happy's name in the @ mention picker in a channel: Happy is the person's own agent.
     var native_messaging_yourAgent: String { get }
@@ -11453,9 +11736,6 @@ public protocol AppText: Sendable {
     /// native.sidebarArrangement.addAvatars: Add large bot avatars
     /// - Note: Menu item: add a row of large bot avatars to a sidebar space.
     var native_sidebarArrangement_addAvatars: String { get }
-    /// native.newTab.start: Start
-    /// - Note: Section heading on the New Tab page: what to start (a thread, channel or DM).
-    var native_newTab_start: String { get }
     /// native.newTab.thread: Thread
     /// - Note: Card on the New Tab page: start a conversation with an agent.
     var native_newTab_thread: String { get }
@@ -11465,9 +11745,6 @@ public protocol AppText: Sendable {
     /// native.newTab.dm: DM
     /// - Note: Card on the New Tab page: a direct message. Use the usual short form for direct message in the language.
     var native_newTab_dm: String { get }
-    /// native.newTab.goTo: Go to
-    /// - Note: Section heading on the New Tab page: places to go to (Spaces, Plugins, Automations).
-    var native_newTab_goTo: String { get }
     /// native.newTab.spaces: Spaces
     /// - Note: Card on the New Tab page: the Spaces page (Happy apps).
     var native_newTab_spaces: String { get }
@@ -11507,8 +11784,8 @@ public protocol AppText: Sendable {
     /// native.newTab.findChannel: Find a channel or type a new name…
     /// - Note: Search field placeholder.
     var native_newTab_findChannel: String { get }
-    /// native.newTab.newChannel: + New channel
-    /// - Note: List row; keep the leading “+ ”.
+    /// native.newTab.newChannel: New channel
+    /// - Note: List row, beside a plus.
     var native_newTab_newChannel: String { get }
     /// native.newTab.createChannel: Create #${name}
     /// - Note: List row: create a channel with the typed name; keep # right before the name.
@@ -11516,8 +11793,8 @@ public protocol AppText: Sendable {
     /// native.newTab.findPerson: Find a person…
     /// - Note: Search field placeholder.
     var native_newTab_findPerson: String { get }
-    /// native.newTab.newGroupDM: + New group DM
-    /// - Note: List row; keep the leading “+ ”. DM: direct message, the same short form as the DM card.
+    /// native.newTab.newGroupDM: New group DM
+    /// - Note: List row, beside a plus. DM: direct message, the same short form as the DM card.
     var native_newTab_newGroupDM: String { get }
     /// native.newTab.recent: Recent
     /// - Note: List section heading: recent channels or conversations.
@@ -11525,39 +11802,9 @@ public protocol AppText: Sendable {
     /// native.newTab.people: People
     /// - Note: List section heading.
     var native_newTab_people: String { get }
-    /// native.newTab.inLabel: In:
-    /// - Note: Short label before the chosen channel, above the composer.
-    var native_newTab_inLabel: String { get }
-    /// native.newTab.toLabel: To:
-    /// - Note: Short label before the chosen people, above the composer.
-    var native_newTab_toLabel: String { get }
-    /// native.newTab.createAndSend: Create & send
-    /// - Note: Button: create the new channel and send the message.
-    var native_newTab_createAndSend: String { get }
-    /// native.newTab.send: Send
-    /// - Note: Button.
-    var native_newTab_send: String { get }
-    /// native.newTab.pickChannel: Pick a channel
-    /// - Note: Placeholder after “In:” when no channel is chosen yet.
-    var native_newTab_pickChannel: String { get }
-    /// native.newTab.pickPeople: Pick someone
-    /// - Note: Placeholder after “To:” when nobody is chosen yet.
-    var native_newTab_pickPeople: String { get }
     /// native.newTab.notAvailable: Not available on this server
     /// - Note: Under a card the server doesn't offer.
     var native_newTab_notAvailable: String { get }
-    /// native.newTab.picturesInThreads: Pictures go in a thread for now. Remove them to send here, or pick Thread.
-    /// - Note: Thread is the card's name; use the same word as for the Thread card.
-    var native_newTab_picturesInThreads: String { get }
-    /// native.newTab.sendFailed: Couldn’t send
-    /// - Note: Error notice.
-    var native_newTab_sendFailed: String { get }
-    /// native.botAsks.picture: Ask ${name} for a new picture
-    /// - Note: Menu item on a bot: ask the Chief of Staff agent to give the bot a new picture. name is the Chief of Staff bot’s own name on this server (such as “Happy”), else
-    func native_botAsks_picture(name: String) -> String
-    /// native.botAsks.rename: Ask ${name} to rename
-    /// - Note: Menu item on a bot: ask the Chief of Staff agent to rename the bot. name is the Chief of Staff bot’s own name on this server (such as “Happy”), else the words f
-    func native_botAsks_rename(name: String) -> String
     /// native.widgets.title: Widgets
     /// - Note: Page and sidebar item name. A widget is a live card an agent makes and keeps up to date.
     var native_widgets_title: String { get }
@@ -11619,10 +11866,51 @@ public protocol AppText: Sendable {
     var native_entityIcons_change: String { get }
     /// native.entityIcons.remove: Remove Icon
     var native_entityIcons_remove: String { get }
+    /// native.entityIcons.restore: Restore Default Picture
+    var native_entityIcons_restore: String { get }
+    /// native.entityIcons.edit: Edit
+    /// - Note: Menu item on a task, Space, channel or bot: opens the sheet to change its name and icon. No ellipsis.
+    var native_entityIcons_edit: String { get }
     /// native.entityIcons.failed: Could not change the icon of “${name}”.
     func native_entityIcons_failed(name: String) -> String
     /// native.entityIcons.failedUnnamed: Could not change the icon.
     var native_entityIcons_failedUnnamed: String { get }
+    /// native.entityIcons.title: Icon
+    var native_entityIcons_title: String { get }
+    /// native.entityIcons.name: Name
+    var native_entityIcons_name: String { get }
+    /// native.entityIcons.color: Color
+    var native_entityIcons_color: String { get }
+    /// native.entityIcons.icons: Icons
+    var native_entityIcons_icons: String { get }
+    /// native.entityIcons.upload: Upload image
+    var native_entityIcons_upload: String { get }
+    /// native.entityIcons.renameFailed: Could not rename “${name}”.
+    func native_entityIcons_renameFailed(name: String) -> String
+    /// native.entityIcons.tabMinimal: Minimal
+    var native_entityIcons_tabMinimal: String { get }
+    /// native.entityIcons.tabEmoji: Emoji
+    var native_entityIcons_tabEmoji: String { get }
+    /// native.entityIcons.searchEmoji: Search emoji
+    var native_entityIcons_searchEmoji: String { get }
+    /// native.entityIcons.category.smileys: Smileys
+    var native_entityIcons_category_smileys: String { get }
+    /// native.entityIcons.category.people: People
+    var native_entityIcons_category_people: String { get }
+    /// native.entityIcons.category.animals: Animals & Nature
+    var native_entityIcons_category_animals: String { get }
+    /// native.entityIcons.category.food: Food & Drink
+    var native_entityIcons_category_food: String { get }
+    /// native.entityIcons.category.travel: Travel & Places
+    var native_entityIcons_category_travel: String { get }
+    /// native.entityIcons.category.activities: Activities
+    var native_entityIcons_category_activities: String { get }
+    /// native.entityIcons.category.objects: Objects
+    var native_entityIcons_category_objects: String { get }
+    /// native.entityIcons.category.symbols: Symbols
+    var native_entityIcons_category_symbols: String { get }
+    /// native.entityIcons.category.flags: Flags
+    var native_entityIcons_category_flags: String { get }
     /// native.handbook.title: Handbook
     /// - Note: Page and sidebar item name: the team's handbook, the pages that say how work is done, which agents follow.
     var native_handbook_title: String { get }
@@ -11755,9 +12043,6 @@ public protocol AppText: Sendable {
     /// native.files.readOnly: Read only
     /// - Note: Under a vault’s name on the Files page: the reader may look but not change it.
     var native_files_readOnly: String { get }
-    /// native.files.policy: Policies
-    /// - Note: Under the Policy vault’s name on the Files page: the vault holding the server’s policies.
-    var native_files_policy: String { get }
     /// native.newTab.handbookDetail: Read how work is done here
     /// - Note: Under the Handbook card on the New Tab page.
     var native_newTab_handbookDetail: String { get }
@@ -11769,10 +12054,22 @@ public protocol AppText: Sendable {
     var native_newTab_filesDetail: String { get }
     /// native.computerHandoff.cardTitle: Get Happy on your computer
     var native_computerHandoff_cardTitle: String { get }
-    /// native.computerHandoff.cardBody: Let agents work on your files and apps, right from your computer.
+    /// native.computerHandoff.cardBody: Your projects live on your computer. Connect it, and your agents can open them, run code and do real work.
     var native_computerHandoff_cardBody: String { get }
     /// native.computerHandoff.continue: Continue on desktop
     var native_computerHandoff_continue: String { get }
+    /// native.computerHandoff.mobile: Continue here
+    /// - Note: Second button on the chat's computer card, and on the screen it opens: set up on this phone instead. Under "Continue on desktop"; it may wrap.
+    var native_computerHandoff_mobile: String { get }
+    /// native.computerHandoff.mobileResult: Continuing here
+    /// - Note: The computer card after "Continue here": the setup goes on here, on the phone.
+    var native_computerHandoff_mobileResult: String { get }
+    /// native.computerHandoff.done: Continued on your computer
+    /// - Note: The computer card once the computer is connected and its name isn't known: the setup went on there.
+    var native_computerHandoff_done: String { get }
+    /// native.computerHandoff.doneNamed: Continued on ${computer}
+    /// - Note: The computer card once the computer is connected; ${computer} is its name, such as Sam's MacBook Pro.
+    func native_computerHandoff_doneNamed(computer: String) -> String
     /// native.computerHandoff.screenTitle: Continue on your computer
     var native_computerHandoff_screenTitle: String { get }
     /// native.computerHandoff.waitingTitle: Continuing on your computer
@@ -11818,9 +12115,12 @@ public protocol AppText: Sendable {
     /// native.messaging.forwardedFromIn: Forwarded from ${name} in #${channel}
     /// - Note: Over a message forwarded from a public channel. name is a person's name, or “Happy (for Olga)”; channel is the channel's name. Neither can be inflected.
     func native_messaging_forwardedFromIn(name: String, channel: String) -> String
-    /// native.messaging.forwardTo: Forward to…
+    /// native.messaging.forwardedFromTask: Forwarded from a task
+    /// - Note: Over a message forwarded from a private task, which is never named.
+    var native_messaging_forwardedFromTask: String { get }
+    /// native.messaging.forwardMessage: Forward message
     /// - Note: Title of the sheet that picks the chat a message is forwarded to.
-    var native_messaging_forwardTo: String { get }
+    var native_messaging_forwardMessage: String { get }
     /// native.messaging.searchChats: Search chats
     /// - Note: Search field placeholder: channels and direct messages.
     var native_messaging_searchChats: String { get }
@@ -11830,6 +12130,18 @@ public protocol AppText: Sendable {
     /// native.messaging.cancelForward: Cancel forward
     /// - Note: VoiceOver label of the button that closes the “Forwarding from” bar.
     var native_messaging_cancelForward: String { get }
+    /// native.messaging.forwardEmpty: This message has nothing to forward.
+    /// - Note: Shown when a message cannot be forwarded.
+    var native_messaging_forwardEmpty: String { get }
+    /// native.messaging.forwardService: Service messages can’t be forwarded.
+    /// - Note: Shown when a message cannot be forwarded.
+    var native_messaging_forwardService: String { get }
+    /// native.messaging.forwardUnfinished: This message is still being written. Try again when it’s finished.
+    /// - Note: Shown when a message cannot be forwarded.
+    var native_messaging_forwardUnfinished: String { get }
+    /// native.messaging.forwardUnavailable: The message or destination chat is unavailable.
+    /// - Note: Shown when a message cannot be forwarded.
+    var native_messaging_forwardUnavailable: String { get }
     /// native.messaging.messageDeleted: The message was deleted.
     /// - Note: Said when a message to be forwarded was deleted by its author meanwhile.
     var native_messaging_messageDeleted: String { get }
@@ -11845,6 +12157,289 @@ public protocol AppText: Sendable {
     /// native.chatPicker.line: ${name}: ${words}
     /// - Note: A chat's last message on one line: who wrote it (a first name, “You” or “Happy”) and its words. Only the punctuation between them is the language's.
     func native_chatPicker_line(name: String, words: String) -> String
+    /// native.share.sendTo: Send to…
+    /// - Note: Title of the sheet, shown over another app, that picks the Happy chat to send what was shared to.
+    var native_share_sendTo: String { get }
+    /// native.share.openHappy: Open Happy first
+    /// - Note: Title, in the share sheet over another app, when Happy has to be opened before it can send. Happy is the app's name.
+    var native_share_openHappy: String { get }
+    /// native.share.openHappyBody: Open Happy, then come back here and tap Try again. What you’re sharing stays here.
+    /// - Note: Under “Open Happy first”. “Try again” is the button under it.
+    var native_share_openHappyBody: String { get }
+    /// native.share.signIn: Sign in to Happy first
+    /// - Note: Title, in the share sheet over another app, when nobody is signed in to Happy.
+    var native_share_signIn: String { get }
+    /// native.share.signInBody: Open Happy and sign in, then come back here and tap Try again.
+    /// - Note: Under “Sign in to Happy first”. “Try again” is the button under it.
+    var native_share_signInBody: String { get }
+    /// native.share.unavailable: Sharing isn’t available here
+    /// - Note: Title, in the share sheet over another app, for a connection it can't send to.
+    var native_share_unavailable: String { get }
+    /// native.share.unavailableBody: This agent is unreachable. Check the connection and try again.
+    /// - Note: A paired agent cannot be reached from the share sheet.
+    var native_share_unavailableBody: String { get }
+    /// native.share.nothing: Happy can’t open this.
+    /// - Note: Said when nothing of what another app shared can be sent.
+    var native_share_nothing: String { get }
+    /// native.share.photoTooLarge: ${name}: photos can be at most ${maxMb} MB
+    /// - Note: A shared photo that was left out of the message, and why. name is its file name.
+    func native_share_photoTooLarge(maxMb: Int, name: String) -> String
+    /// native.share.fileTooLarge: ${name}: files can be at most ${maxMb} MB
+    /// - Note: A shared file or video that was left out of the message, and why. name is its file name.
+    func native_share_fileTooLarge(maxMb: Int, name: String) -> String
+    /// native.share.unreadable: ${name}: couldn’t be read
+    /// - Note: Something shared that was left out of the message, and why. name is its file name, or “Item”.
+    func native_share_unreadable(name: String) -> String
+    /// native.share.picture: Picture
+    /// - Note: A picture with no file name, in a share sheet error.
+    var native_share_picture: String { get }
+    /// native.share.pictureTooLarge: ${name} is too large to share from here. Attach it in Happy instead.
+    /// - Note: A picture over the extension pixel limit. name is the file name or Picture.
+    func native_share_pictureTooLarge(name: String) -> String
+    /// native.share.item: Item
+    /// - Note: Stands for the file name of something shared that came without one, before “: couldn’t be read”.
+    var native_share_item: String { get }
+    /// native.share.leftOut: Left out: ${count}. A message takes ${max} attachments at most.
+    /// - Note: In the share sheet: how many shared things aren't in the message, and why. max is always 10; count is any number.
+    func native_share_leftOut(count: Int, max: Int) -> String
+    /// native.share.message: Message
+    /// - Note: Placeholder of the message field in the share sheet.
+    var native_share_message: String { get }
+    /// native.share.unsupported: This session doesn’t support this file type or size.
+    /// - Note: After a file name in the share sheet for a Happy CLI session.
+    var native_share_unsupported: String { get }
+    /// native.share.failed: Not sent. Check your connection and try again.
+    /// - Note: In the share sheet, when the message couldn't be sent.
+    var native_share_failed: String { get }
+    /// native.share.refused: Not sent. You may no longer have access to this chat.
+    /// - Note: In the share sheet, when the server refused the message.
+    var native_share_refused: String { get }
+    /// native.share.tryAgain: Try again
+    /// - Note: Button in the share sheet; other sentences there name it.
+    var native_share_tryAgain: String { get }
+    /// native.share.remove: Remove ${name}
+    /// - Note: VoiceOver label of the button that takes an attachment out of the message. name is its file name.
+    func native_share_remove(name: String) -> String
+    /// native.shares.copyLink: Copy link
+    var native_shares_copyLink: String { get }
+    /// native.shares.access: People with Access…
+    var native_shares_access: String { get }
+    /// native.shares.sendTo: Send to…
+    var native_shares_sendTo: String { get }
+    /// native.shares.fileGoneTitle: Can’t Open File
+    var native_shares_fileGoneTitle: String { get }
+    /// native.shares.fileGone: This file is no longer in the vault, or you can’t open it.
+    var native_shares_fileGone: String { get }
+    /// native.shares.shareNamed: Share ${name}
+    func native_shares_shareNamed(name: String) -> String
+    /// native.shares.shareFile: Share file
+    var native_shares_shareFile: String { get }
+    /// native.happyCards.noAccess: No access
+    var native_happyCards_noAccess: String { get }
+    /// native.happyCards.noAccessDetail: You don’t have access to this.
+    var native_happyCards_noAccessDetail: String { get }
+    /// native.happyCards.loading: Loading…
+    var native_happyCards_loading: String { get }
+    /// native.happyCards.message: Message
+    var native_happyCards_message: String { get }
+    /// native.happyCards.messageIn: In ${name}
+    func native_happyCards_messageIn(name: String) -> String
+    /// native.happyCards.file: File
+    var native_happyCards_file: String { get }
+    /// native.happyCards.space: Space
+    var native_happyCards_space: String { get }
+    /// native.happyCards.task: Task
+    var native_happyCards_task: String { get }
+    /// native.happyCards.bot: Bot
+    var native_happyCards_bot: String { get }
+    /// native.happyCards.subtask: Subtask
+    var native_happyCards_subtask: String { get }
+    /// native.happyCards.conversation: Conversation
+    var native_happyCards_conversation: String { get }
+    /// native.happyCards.untitled: Untitled
+    var native_happyCards_untitled: String { get }
+    /// native.happyCards.working: Working
+    var native_happyCards_working: String { get }
+    /// native.happyCards.artifact: Artifact
+    var native_happyCards_artifact: String { get }
+    /// native.happyCards.person: Person
+    var native_happyCards_person: String { get }
+    /// native.happyCards.you: You
+    var native_happyCards_you: String { get }
+    /// native.happyCards.directMessage: Direct message
+    var native_happyCards_directMessage: String { get }
+    /// native.happyCards.channel: Channel
+    var native_happyCards_channel: String { get }
+    /// native.happyCards.vault: Vault
+    var native_happyCards_vault: String { get }
+    /// native.happyCards.surface: Happy
+    var native_happyCards_surface: String { get }
+    /// native.happyCards.members: ${count} members
+    func native_happyCards_members(count: Int) -> String
+    /// native.presence.lastSeenJustNow: last seen just now
+    /// - Note: A person's last time in the app, under their name: less than a minute ago. Lower case, like "online".
+    var native_presence_lastSeenJustNow: String { get }
+    /// native.presence.lastSeenMinutes: last seen ${count} minutes ago
+    /// - Note: A person's last time in the app, under their name: less than an hour ago.
+    func native_presence_lastSeenMinutes(count: Int) -> String
+    /// native.presence.lastSeenToday: last seen at ${time}
+    /// - Note: Earlier today; ${time} is a clock time such as 3:42 PM.
+    func native_presence_lastSeenToday(time: String) -> String
+    /// native.presence.lastSeenYesterday: last seen yesterday at ${time}
+    /// - Note: Yesterday; ${time} is a clock time such as 3:42 PM.
+    func native_presence_lastSeenYesterday(time: String) -> String
+    /// native.presence.lastSeenDay: last seen ${date}
+    /// - Note: Before yesterday; ${date} is a day such as Dec 12.
+    func native_presence_lastSeenDay(date: String) -> String
+    /// native.status.title: Status
+    /// - Note: The person's own status, an emoji and a few words others see: the row and its page.
+    var native_status_title: String { get }
+    /// native.status.set: Set a status
+    /// - Note: The Status row's value while the person has none.
+    var native_status_set: String { get }
+    /// native.status.placeholder: What are you up to?
+    /// - Note: The empty field for a status's words.
+    var native_status_placeholder: String { get }
+    /// native.status.save: Save
+    /// - Note: Saves the status being written.
+    var native_status_save: String { get }
+    /// native.status.clear: Clear Status
+    /// - Note: Removes the person's status.
+    var native_status_clear: String { get }
+    /// native.status.removeEmoji: Remove emoji
+    /// - Note: VoiceOver, on the chosen emoji beside the status's words: a tap takes it out.
+    var native_status_removeEmoji: String { get }
+    /// native.status.couldNotSave: Couldn’t change your status
+    /// - Note: An alert's title.
+    var native_status_couldNotSave: String { get }
+    /// native.messaging.withAI: with AI
+    /// - Note: Beside the time of a message a person's agent wrote as them, always shown. Short.
+    var native_messaging_withAI: String { get }
+    /// native.messaging.nameWithAI: ${name} (with AI)
+    /// - Note: Who a forwarded message came from, when their agent wrote it as them.
+    func native_messaging_nameWithAI(name: String) -> String
+    /// native.serverProjects.untitled: Project
+    var native_serverProjects_untitled: String { get }
+    /// native.serverProjects.empty: Nothing here yet.
+    var native_serverProjects_empty: String { get }
+    /// native.serverProjects.owner: Owned by ${name}
+    func native_serverProjects_owner(name: String) -> String
+    /// native.serverDocuments.untitledDocument: Untitled document
+    var native_serverDocuments_untitledDocument: String { get }
+    /// native.serverDocuments.untitledList: Untitled list
+    var native_serverDocuments_untitledList: String { get }
+    /// native.serverDocuments.document: Document
+    var native_serverDocuments_document: String { get }
+    /// native.serverDocuments.todoList: Todo list
+    var native_serverDocuments_todoList: String { get }
+    /// native.serverDocuments.newDocument: New document
+    var native_serverDocuments_newDocument: String { get }
+    /// native.serverDocuments.newTodoList: New todo list
+    var native_serverDocuments_newTodoList: String { get }
+    /// native.serverDocuments.viewOnly: View only
+    /// - Note: A small label under the title of a document the person may read but not edit. Short.
+    var native_serverDocuments_viewOnly: String { get }
+    /// native.serverDocuments.title: Title
+    /// - Note: VoiceOver's name for the title field in a document's or todo list's header.
+    var native_serverDocuments_title: String { get }
+    /// native.serverDocuments.changePicture: Change picture
+    var native_serverDocuments_changePicture: String { get }
+    /// native.serverDocuments.rename: Rename
+    var native_serverDocuments_rename: String { get }
+    /// native.serverDocuments.renameFailed: Couldn’t rename
+    var native_serverDocuments_renameFailed: String { get }
+    /// native.serverDocuments.createFailed: Couldn’t create it
+    var native_serverDocuments_createFailed: String { get }
+    /// native.serverDocuments.lost: No longer available
+    var native_serverDocuments_lost: String { get }
+    /// native.serverDocuments.lostBody: It was deleted, or you no longer have access to it.
+    var native_serverDocuments_lostBody: String { get }
+    /// native.serverDocuments.unsaved: Changes to “${title}” were not saved
+    func native_serverDocuments_unsaved(title: String) -> String
+    /// native.serverDocuments.unsavedBody: You can no longer edit it. Copy what you wrote to keep it.
+    var native_serverDocuments_unsavedBody: String { get }
+    /// native.serverDocuments.copyText: Copy text
+    var native_serverDocuments_copyText: String { get }
+    /// native.serverDocuments.discard: Discard
+    /// - Note: In an alert about text that could not be saved: let it go. The other button is Copy text.
+    var native_serverDocuments_discard: String { get }
+    /// native.serverDocuments.chat: Ask the agent
+    /// - Note: VoiceOver's hint on the sidebar icon in a document's or todo list's header, after "Open sidebar".
+    var native_serverDocuments_chat: String { get }
+    /// native.serverDocuments.documentDetail: Write a page together
+    /// - Note: Under the Document row of the New Tab page, as native.newTab.dmDetail is under DM.
+    var native_serverDocuments_documentDetail: String { get }
+    /// native.serverDocuments.todoListDetail: Tick things off together
+    /// - Note: Under the Todo list row of the New Tab page.
+    var native_serverDocuments_todoListDetail: String { get }
+    /// native.serverDocuments.openSidebar: Open sidebar
+    /// - Note: VoiceOver, on the sidebar icon in a document's or todo list's header: opens the right sidebar, which holds its agent. Its hint is "Ask the agent".
+    var native_serverDocuments_openSidebar: String { get }
+    /// native.serverDocuments.closeSidebar: Close sidebar
+    var native_serverDocuments_closeSidebar: String { get }
+    /// native.serverDocuments.chatDocument: Ask about this document, or have it changed for you.
+    /// - Note: The line in the empty agent chat of a document, over a few suggestions.
+    var native_serverDocuments_chatDocument: String { get }
+    /// native.serverDocuments.chatList: Ask about this list, or have it changed for you.
+    /// - Note: The line in the empty agent chat of a todo list, over a few suggestions.
+    var native_serverDocuments_chatList: String { get }
+    /// native.serverDocuments.chatDocumentRead: Ask anything about this document.
+    /// - Note: The same line for someone who may not edit the document.
+    var native_serverDocuments_chatDocumentRead: String { get }
+    /// native.serverDocuments.chatListRead: Ask anything about this list.
+    /// - Note: The same line for someone who may not edit the todo list.
+    var native_serverDocuments_chatListRead: String { get }
+    /// native.serverDocuments.askSummarize: Summarize this document
+    /// - Note: A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message.
+    var native_serverDocuments_askSummarize: String { get }
+    /// native.serverDocuments.askKeyPoints: What are the open questions here?
+    /// - Note: A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message.
+    var native_serverDocuments_askKeyPoints: String { get }
+    /// native.serverDocuments.askProofread: Fix spelling and grammar
+    /// - Note: A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message.
+    var native_serverDocuments_askProofread: String { get }
+    /// native.serverDocuments.askContinue: Continue writing from the end
+    /// - Note: A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message.
+    var native_serverDocuments_askContinue: String { get }
+    /// native.serverDocuments.askFirst: What should be done first?
+    /// - Note: A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message.
+    var native_serverDocuments_askFirst: String { get }
+    /// native.serverDocuments.askLeft: Summarize what is left
+    /// - Note: A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message.
+    var native_serverDocuments_askLeft: String { get }
+    /// native.serverDocuments.askSplit: Break the biggest todo into steps
+    /// - Note: A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message.
+    var native_serverDocuments_askSplit: String { get }
+    /// native.serverDocuments.askGroup: Group the todos under headings
+    /// - Note: A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message.
+    var native_serverDocuments_askGroup: String { get }
+    /// native.sidebarArrangement.addToFolder: Add to folder
+    /// - Note: Menu item on a sidebar row: opens a list of the space's folders (and New folder) to put the item in.
+    var native_sidebarArrangement_addToFolder: String { get }
+    /// native.sidebarArrangement.moveToFolder: Move to folder
+    /// - Note: Menu item on a sidebar row inside a folder: opens a list of the space's other folders (and New folder) to move it to.
+    var native_sidebarArrangement_moveToFolder: String { get }
+    /// native.sidebarArrangement.newFolder: New folder
+    /// - Note: Menu item and dialog title: make a folder in the sidebar that groups tabs (conversations, pages) under one name.
+    var native_sidebarArrangement_newFolder: String { get }
+    /// native.sidebarArrangement.renameFolder: Rename folder
+    /// - Note: Menu item and dialog title on a sidebar folder.
+    var native_sidebarArrangement_renameFolder: String { get }
+    /// native.sidebarArrangement.ungroup: Ungroup
+    /// - Note: Menu item on a sidebar folder: the folder goes, for everyone who has it, and its tabs stand on their own where it stood. Nothing is deleted.
+    var native_sidebarArrangement_ungroup: String { get }
+    /// native.sidebarArrangement.removeFromFolder: Remove from folder
+    /// - Note: Menu item on a sidebar row inside a folder: it leaves the folder (for everyone who has the folder) and stands right after it.
+    var native_sidebarArrangement_removeFromFolder: String { get }
+    /// native.sidebarArrangementRows.emptyFolder: Empty folder
+    /// - Note: Muted placeholder row under an open sidebar folder that holds nothing yet; a tab can be dragged onto it.
+    var native_sidebarArrangementRows_emptyFolder: String { get }
+    /// native.sidebarArrangementStore.notAList: Folders and split tabs can only be pinned in a list, not as icons.
+    /// - Note: Error said for a moment when the server refuses to pin a folder or split tabs among the sidebar's pinned icons.
+    var native_sidebarArrangementStore_notAList: String { get }
+    /// native.sidebarArrangement.shareFolder: Share…
+    /// - Note: Menu item on a sidebar folder: opens a list of people on the server to share the folder with (with an optional message). It then stands in their sidebar too, ma
+    var native_sidebarArrangement_shareFolder: String { get }
 }
 
 extension AppText where Self == EnglishText {
@@ -11875,7 +12470,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5165)
+        index.reserveCapacity(5413)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -11902,6 +12497,8 @@ extension TranslationCatalog {
         fill23(&index)
         fill24(&index)
         fill25(&index)
+        fill26(&index)
+        fill27(&index)
         return index
     }()
 
@@ -12380,10 +12977,11 @@ extension TranslationCatalog {
         index["newWork.task"] = { text, _ in text.newWork_task }
         index["newWork.taskFailed"] = { text, values in text.newWork_taskFailed(reason: values.text("reason")) }
         index["newWork.taskNote"] = { text, _ in text.newWork_taskNote }
-        index["onboarding.createAccount"] = { text, _ in text.onboarding_createAccount }
+        index["onboarding.continueWithoutAccount"] = { text, _ in text.onboarding_continueWithoutAccount }
     }
 
     private static func fill2(_ index: inout [String: Lookup]) {
+        index["onboarding.createAccount"] = { text, _ in text.onboarding_createAccount }
         index["onboarding.drawerEmpty"] = { text, _ in text.onboarding_drawerEmpty }
         index["onboarding.getHelp"] = { text, _ in text.onboarding_getHelp }
         index["onboarding.headline"] = { text, _ in text.onboarding_headline }
@@ -12430,15 +13028,18 @@ extension TranslationCatalog {
         index["onboarding.restoreTitle"] = { text, _ in text.onboarding_restoreTitle }
         index["onboarding.restoreUseKey"] = { text, _ in text.onboarding_restoreUseKey }
         index["onboarding.scanButton"] = { text, _ in text.onboarding_scanButton }
+        index["onboarding.scanHint"] = { text, _ in text.onboarding_scanHint }
         index["onboarding.scanStep"] = { text, _ in text.onboarding_scanStep }
         index["onboarding.secretKeyBody"] = { text, _ in text.onboarding_secretKeyBody }
         index["onboarding.secretKeyTitle"] = { text, _ in text.onboarding_secretKeyTitle }
+        index["onboarding.setUpServer"] = { text, _ in text.onboarding_setUpServer }
         index["onboarding.settingsServer"] = { text, _ in text.onboarding_settingsServer }
         index["onboarding.settingsServerDefault"] = { text, _ in text.onboarding_settingsServerDefault }
         index["onboarding.settingsTitle"] = { text, _ in text.onboarding_settingsTitle }
         index["onboarding.terminalComment"] = { text, _ in text.onboarding_terminalComment }
         index["onboarding.terminalInstall"] = { text, _ in text.onboarding_terminalInstall }
         index["onboarding.terminalRun"] = { text, _ in text.onboarding_terminalRun }
+        index["onboarding.welcomeEmailBody"] = { text, _ in text.onboarding_welcomeEmailBody }
         index["profile.details"] = { text, _ in text.profile_details }
         index["profile.firstName"] = { text, _ in text.profile_firstName }
         index["profile.lastName"] = { text, _ in text.profile_lastName }
@@ -12589,13 +13190,13 @@ extension TranslationCatalog {
         index["settings.connectAccount"] = { text, _ in text.settings_connectAccount }
         index["settings.connectGithubAccount"] = { text, _ in text.settings_connectGithubAccount }
         index["settings.connectedAccounts"] = { text, _ in text.settings_connectedAccounts }
+    }
+
+    private static func fill3(_ index: inout [String: Lookup]) {
         index["settings.developer"] = { text, _ in text.settings_developer }
         index["settings.developerTools"] = { text, _ in text.settings_developerTools }
         index["settings.eula"] = { text, _ in text.settings_eula }
         index["settings.exchangingTokens"] = { text, _ in text.settings_exchangingTokens }
-    }
-
-    private static func fill3(_ index: inout [String: Lookup]) {
         index["settings.featureToggled"] = { text, values in
             guard let enabled = values.flag("enabled") else { return nil }
             return text.settings_featureToggled(feature: values.text("feature"), enabled: enabled)
@@ -12799,6 +13400,38 @@ extension TranslationCatalog {
         index["status.syncing"] = { text, _ in text.status_syncing }
         index["status.unknown"] = { text, _ in text.status_unknown }
         index["status.unread"] = { text, _ in text.status_unread }
+        index["stickers.assistant"] = { text, values in text.stickers_assistant(name: values.text("name")) }
+        index["stickers.backspace"] = { text, _ in text.stickers_backspace }
+        index["stickers.clearSearch"] = { text, _ in text.stickers_clearSearch }
+        index["stickers.described"] = { text, values in text.stickers_described(description: values.text("description")) }
+        index["stickers.emojiActivities"] = { text, _ in text.stickers_emojiActivities }
+        index["stickers.emojiFlags"] = { text, _ in text.stickers_emojiFlags }
+        index["stickers.emojiFood"] = { text, _ in text.stickers_emojiFood }
+        index["stickers.emojiNature"] = { text, _ in text.stickers_emojiNature }
+        index["stickers.emojiObjects"] = { text, _ in text.stickers_emojiObjects }
+        index["stickers.emojiPeople"] = { text, _ in text.stickers_emojiPeople }
+        index["stickers.emojiSymbols"] = { text, _ in text.stickers_emojiSymbols }
+    }
+
+    private static func fill4(_ index: inout [String: Lookup]) {
+        index["stickers.emojiTravel"] = { text, _ in text.stickers_emojiTravel }
+        index["stickers.excerpt"] = { text, _ in text.stickers_excerpt }
+        index["stickers.gone"] = { text, _ in text.stickers_gone }
+        index["stickers.keyboard"] = { text, _ in text.stickers_keyboard }
+        index["stickers.loadFailed"] = { text, _ in text.stickers_loadFailed }
+        index["stickers.noResults"] = { text, _ in text.stickers_noResults }
+        index["stickers.offers"] = { text, _ in text.stickers_offers }
+        index["stickers.open"] = { text, _ in text.stickers_open }
+        index["stickers.pack"] = { text, _ in text.stickers_pack }
+        index["stickers.packAuthor"] = { text, values in text.stickers_packAuthor(name: values.text("name")) }
+        index["stickers.packUnavailable"] = { text, _ in text.stickers_packUnavailable }
+        index["stickers.recent"] = { text, _ in text.stickers_recent }
+        index["stickers.search"] = { text, _ in text.stickers_search }
+        index["stickers.serverRecent"] = { text, _ in text.stickers_serverRecent }
+        index["stickers.sticker"] = { text, _ in text.stickers_sticker }
+        index["stickers.tabEmoji"] = { text, _ in text.stickers_tabEmoji }
+        index["stickers.tabStickers"] = { text, _ in text.stickers_tabStickers }
+        index["stickers.viewPack"] = { text, _ in text.stickers_viewPack }
         index["tabs.inbox"] = { text, _ in text.tabs_inbox }
         index["tabs.sessions"] = { text, _ in text.tabs_sessions }
         index["tabs.settings"] = { text, _ in text.tabs_settings }
@@ -12814,9 +13447,6 @@ extension TranslationCatalog {
         index["terminal.linkProcessedLocally"] = { text, _ in text.terminal_linkProcessedLocally }
         index["terminal.linkProcessedOnDevice"] = { text, _ in text.terminal_linkProcessedOnDevice }
         index["terminal.processingConnection"] = { text, _ in text.terminal_processingConnection }
-    }
-
-    private static func fill4(_ index: inout [String: Lookup]) {
         index["terminal.publicKey"] = { text, _ in text.terminal_publicKey }
         index["terminal.reject"] = { text, _ in text.terminal_reject }
         index["terminal.security"] = { text, _ in text.terminal_security }
@@ -12988,6 +13618,12 @@ extension TranslationCatalog {
         index["native.automations.failure"] = { text, _ in text.native_automations_failure }
         index["native.automations.canceled"] = { text, _ in text.native_automations_canceled }
         index["native.automations.restricted"] = { text, _ in text.native_automations_restricted }
+        index["native.automations.showCanvas"] = { text, _ in text.native_automations_showCanvas }
+        index["native.automations.showChat"] = { text, _ in text.native_automations_showChat }
+        index["native.automations.needsInput"] = { text, _ in text.native_automations_needsInput }
+        index["native.automations.recenter"] = { text, _ in text.native_automations_recenter }
+        index["native.automations.updateToSee"] = { text, _ in text.native_automations_updateToSee }
+        index["native.automations.archived"] = { text, _ in text.native_automations_archived }
         index["native.automations.updatedJustNow"] = { text, _ in text.native_automations_updatedJustNow }
         index["native.automations.updatedSeconds"] = { text, values in
             guard let count = values.number("count") else { return nil }
@@ -13020,6 +13656,9 @@ extension TranslationCatalog {
         index["native.compute.addComputer"] = { text, _ in text.native_compute_addComputer }
         index["native.compute.remove"] = { text, _ in text.native_compute_remove }
         index["native.compute.removeTitle"] = { text, values in text.native_compute_removeTitle(name: values.text("name")) }
+    }
+
+    private static func fill5(_ index: inout [String: Lookup]) {
         index["native.compute.removeMessage"] = { text, _ in text.native_compute_removeMessage }
         index["native.compute.actionFailed"] = { text, _ in text.native_compute_actionFailed }
         index["native.compute.joinRequests"] = { text, _ in text.native_compute_joinRequests }
@@ -13065,9 +13704,6 @@ extension TranslationCatalog {
         index["native.compute.server"] = { text, _ in text.native_compute_server }
         index["native.compute.joinToken"] = { text, _ in text.native_compute_joinToken }
         index["native.compute.copy"] = { text, _ in text.native_compute_copy }
-    }
-
-    private static func fill5(_ index: inout [String: Lookup]) {
         index["native.compute.copied"] = { text, _ in text.native_compute_copied }
         index["native.compute.invalidInstall"] = { text, _ in text.native_compute_invalidInstall }
         index["native.compute.concurrency"] = { text, _ in text.native_compute_concurrency }
@@ -13265,6 +13901,9 @@ extension TranslationCatalog {
         index["native.genuiSecret.told"] = { text, values in text.native_genuiSecret_told(names: values.text("names")) }
         index["native.genuiSecret.failedTitle"] = { text, _ in text.native_genuiSecret_failedTitle }
         index["native.genuiSecret.stale"] = { text, _ in text.native_genuiSecret_stale }
+    }
+
+    private static func fill6(_ index: inout [String: Lookup]) {
         index["native.genuiSecret.exists"] = { text, _ in text.native_genuiSecret_exists }
         index["native.genuiSecret.conflict"] = { text, _ in text.native_genuiSecret_conflict }
         index["native.genuiSecret.refused"] = { text, _ in text.native_genuiSecret_refused }
@@ -13304,9 +13943,6 @@ extension TranslationCatalog {
         index["native.genuiClusterSecret.headers"] = { text, _ in text.native_genuiClusterSecret_headers }
         index["native.genuiClusterSecret.addHeader"] = { text, _ in text.native_genuiClusterSecret_addHeader }
         index["native.genuiClusterSecret.headersProblem"] = { text, _ in text.native_genuiClusterSecret_headersProblem }
-    }
-
-    private static func fill6(_ index: inout [String: Lookup]) {
         index["native.genuiClusterSecret.headersNote"] = { text, _ in text.native_genuiClusterSecret_headersNote }
         index["native.genuiClusterSecret.portsLabel"] = { text, _ in text.native_genuiClusterSecret_portsLabel }
         index["native.genuiClusterSecret.pathsLabel"] = { text, _ in text.native_genuiClusterSecret_pathsLabel }
@@ -13378,9 +14014,6 @@ extension TranslationCatalog {
         index["native.privateTasks.shared"] = { text, _ in text.native_privateTasks_shared }
         index["native.scanner.hint"] = { text, _ in text.native_scanner_hint }
         index["native.scanner.explanation"] = { text, _ in text.native_scanner_explanation }
-        index["native.scanner.reading"] = { text, _ in text.native_scanner_reading }
-        index["native.scanner.checking"] = { text, _ in text.native_scanner_checking }
-        index["native.scanner.fallback"] = { text, _ in text.native_scanner_fallback }
         index["native.shares.share"] = { text, _ in text.native_shares_share }
         index["native.shares.shareLink"] = { text, _ in text.native_shares_shareLink }
         index["native.shares.title"] = { text, _ in text.native_shares_title }
@@ -13477,6 +14110,9 @@ extension TranslationCatalog {
         index["native.slashCommands.unreachable"] = { text, values in text.native_slashCommands_unreachable(name: values.text("name")) }
         index["native.slashCommands.refused"] = { text, values in text.native_slashCommands_refused(name: values.text("name")) }
         index["native.slashCommands.notSaved"] = { text, values in text.native_slashCommands_notSaved(name: values.text("name")) }
+    }
+
+    private static func fill7(_ index: inout [String: Lookup]) {
         index["native.slashCommands.kindSkill"] = { text, _ in text.native_slashCommands_kindSkill }
         index["native.slashCommands.kindCompaction"] = { text, _ in text.native_slashCommands_kindCompaction }
         index["native.settingsAccount.analyticsNotSaved"] = { text, _ in text.native_settingsAccount_analyticsNotSaved }
@@ -13513,9 +14149,6 @@ extension TranslationCatalog {
         index["native.agents.settingsResults"] = { text, _ in text.native_agents_settingsResults }
         index["native.agents.newWork"] = { text, _ in text.native_agents_newWork }
         index["native.agents.newWorkWithPicture"] = { text, _ in text.native_agents_newWorkWithPicture }
-    }
-
-    private static func fill7(_ index: inout [String: Lookup]) {
         index["native.agents.openSettingsAction"] = { text, _ in text.native_agents_openSettingsAction }
         index["native.agents.untitled"] = { text, _ in text.native_agents_untitled }
         index["native.agents.untitledSession"] = { text, _ in text.native_agents_untitledSession }
@@ -13707,6 +14340,9 @@ extension TranslationCatalog {
         index["native.agents.hiddenAccount"] = { text, _ in text.native_agents_hiddenAccount }
         index["native.agents.accountRemoved"] = { text, values in text.native_agents_accountRemoved(name: values.text("name")) }
         index["native.agents.accountOff"] = { text, values in text.native_agents_accountOff(name: values.text("name")) }
+    }
+
+    private static func fill8(_ index: inout [String: Lookup]) {
         index["native.agents.window.week"] = { text, _ in text.native_agents_window_week }
         index["native.agents.window.session"] = { text, _ in text.native_agents_window_session }
         index["native.agents.usageUnknown"] = { text, _ in text.native_agents_usageUnknown }
@@ -13761,9 +14397,6 @@ extension TranslationCatalog {
         index["native.homeCards.noModel"] = { text, _ in text.native_homeCards_noModel }
         index["native.toolDetail.terminal"] = { text, _ in text.native_toolDetail_terminal }
         index["native.toolDetail.fileEdit"] = { text, _ in text.native_toolDetail_fileEdit }
-    }
-
-    private static func fill8(_ index: inout [String: Lookup]) {
         index["native.toolDetail.toolCall"] = { text, _ in text.native_toolDetail_toolCall }
         index["native.toolDetail.exploration"] = { text, _ in text.native_toolDetail_exploration }
         index["native.toolDetail.search"] = { text, _ in text.native_toolDetail_search }
@@ -13943,6 +14576,9 @@ extension TranslationCatalog {
         index["native.agentVoice.about"] = { text, _ in text.native_agentVoice_about }
         index["native.agentVoice.subscribe"] = { text, values in text.native_agentVoice_subscribe(voiceHours: values.text("voiceHours")) }
         index["native.agentVoice.perMonth"] = { text, values in text.native_agentVoice_perMonth(price: values.text("price")) }
+    }
+
+    private static func fill9(_ index: inout [String: Lookup]) {
         index["native.agentVoice.previewFooter"] = { text, values in text.native_agentVoice_previewFooter(voiceHours: values.text("voiceHours")) }
         index["native.agentVoice.notYet"] = { text, _ in text.native_agentVoice_notYet }
         index["native.agentVoice.notYetHint"] = { text, _ in text.native_agentVoice_notYetHint }
@@ -13985,9 +14621,6 @@ extension TranslationCatalog {
         index["native.artifacts.pictureFailed"] = { text, values in text.native_artifacts_pictureFailed(reason: values.text("reason")) }
         index["native.artifacts.calendarElsewhere"] = { text, _ in text.native_artifacts_calendarElsewhere }
         index["native.artifacts.kind"] = { text, _ in text.native_artifacts_kind }
-    }
-
-    private static func fill9(_ index: inout [String: Lookup]) {
         index["native.artifacts.kind_2"] = { text, _ in text.native_artifacts_kind_2 }
         index["native.artifacts.kind_3"] = { text, _ in text.native_artifacts_kind_3 }
         index["native.artifacts.kind_4"] = { text, _ in text.native_artifacts_kind_4 }
@@ -14018,7 +14651,6 @@ extension TranslationCatalog {
             return text.native_attachMenu_picked(count: count)
         }
         index["native.attachMenu.preview"] = { text, _ in text.native_attachMenu_preview }
-        index["native.attachMenu.send"] = { text, _ in text.native_attachMenu_send }
         index["native.attachMenu.confirmHint"] = { text, _ in text.native_attachMenu_confirmHint }
         index["native.attachMenu.cancelSelection"] = { text, _ in text.native_attachMenu_cancelSelection }
         index["native.attachMenu.cancelSelectionYes"] = { text, _ in text.native_attachMenu_cancelSelectionYes }
@@ -14073,9 +14705,6 @@ extension TranslationCatalog {
         index["native.bots.name"] = { text, _ in text.native_bots_name }
         index["native.bots.instructions"] = { text, _ in text.native_bots_instructions }
         index["native.bots.instructionsPlaceholder"] = { text, _ in text.native_bots_instructionsPlaceholder }
-        index["native.bots.changePhoto"] = { text, _ in text.native_bots_changePhoto }
-        index["native.bots.choosePhoto"] = { text, _ in text.native_bots_choosePhoto }
-        index["native.bots.removePhoto"] = { text, _ in text.native_bots_removePhoto }
         index["native.bots.renameAbout"] = { text, _ in text.native_bots_renameAbout }
         index["native.bots.save"] = { text, _ in text.native_bots_save }
         index["native.bots.tryAgain"] = { text, _ in text.native_bots_tryAgain }
@@ -14162,6 +14791,9 @@ extension TranslationCatalog {
         index["native.call.subscribeAllowance"] = { text, values in text.native_call_subscribeAllowance(voiceHours: values.text("voiceHours")) }
         index["native.call.subscribeSupport"] = { text, _ in text.native_call_subscribeSupport }
         index["native.call.subscribe"] = { text, _ in text.native_call_subscribe }
+    }
+
+    private static func fill10(_ index: inout [String: Lookup]) {
         index["native.call.upgradePreviewNote"] = { text, _ in text.native_call_upgradePreviewNote }
         index["native.call.upgradePreviewTitle"] = { text, _ in text.native_call_upgradePreviewTitle }
         index["native.call.upgradePreviewMessage"] = { text, _ in text.native_call_upgradePreviewMessage }
@@ -14197,9 +14829,6 @@ extension TranslationCatalog {
         index["native.camera.usePhoto"] = { text, _ in text.native_camera_usePhoto }
         index["native.camera.photo"] = { text, _ in text.native_camera_photo }
         index["native.chatGPTSignIn.button"] = { text, _ in text.native_chatGPTSignIn_button }
-    }
-
-    private static func fill10(_ index: inout [String: Lookup]) {
         index["native.chatGPTSignIn.noPort"] = { text, _ in text.native_chatGPTSignIn_noPort }
         index["native.chatGPTSignIn.failed"] = { text, _ in text.native_chatGPTSignIn_failed }
         index["native.chatGPTSignIn.expired"] = { text, _ in text.native_chatGPTSignIn_expired }
@@ -14377,6 +15006,9 @@ extension TranslationCatalog {
         index["native.cloudOnboardingChat.problem.notCompletable"] = { text, _ in text.native_cloudOnboardingChat_problem_notCompletable }
         index["native.cloudOnboardingChat.problem.unreadable"] = { text, values in text.native_cloudOnboardingChat_problem_unreadable(what: values.text("what")) }
         index["native.cloudOnboarding.skip"] = { text, _ in text.native_cloudOnboarding_skip }
+    }
+
+    private static func fill11(_ index: inout [String: Lookup]) {
         index["native.cloudOnboarding.skipAction"] = { text, _ in text.native_cloudOnboarding_skipAction }
         index["native.cloudOnboarding.setUpLater"] = { text, _ in text.native_cloudOnboarding_setUpLater }
         index["native.cloudOnboarding.continueAction"] = { text, _ in text.native_cloudOnboarding_continueAction }
@@ -14412,9 +15044,6 @@ extension TranslationCatalog {
         index["native.cloudOnboarding.provider.wayLabel_3"] = { text, _ in text.native_cloudOnboarding_provider_wayLabel_3 }
         index["native.cloudOnboarding.provider.wayLabel_4"] = { text, _ in text.native_cloudOnboarding_provider_wayLabel_4 }
         index["native.cloudOnboarding.provider.wayLabel_5"] = { text, _ in text.native_cloudOnboarding_provider_wayLabel_5 }
-    }
-
-    private static func fill11(_ index: inout [String: Lookup]) {
         index["native.cloudOnboarding.provider.wayLabel_6"] = { text, _ in text.native_cloudOnboarding_provider_wayLabel_6 }
         index["native.cloudOnboarding.provider.wayLabel_7"] = { text, _ in text.native_cloudOnboarding_provider_wayLabel_7 }
         index["native.cloudOnboarding.provider.wayNote.plan"] = { text, values in text.native_cloudOnboarding_provider_wayNote_plan(wayLabel: values.text("wayLabel")) }
@@ -14589,6 +15218,9 @@ extension TranslationCatalog {
         index["native.cloudWaitlist.checkFailed"] = { text, values in text.native_cloudWaitlist_checkFailed(handle: values.text("handle")) }
         index["native.cloudWaitlist.joinFailed"] = { text, values in text.native_cloudWaitlist_joinFailed(handle: values.text("handle")) }
         index["native.cloudWaitlist.xLabel"] = { text, _ in text.native_cloudWaitlist_xLabel }
+    }
+
+    private static func fill12(_ index: inout [String: Lookup]) {
         index["native.cloudWaitlist.discordLabel"] = { text, _ in text.native_cloudWaitlist_discordLabel }
         index["native.accountSwitcher.waitlist"] = { text, _ in text.native_accountSwitcher_waitlist }
         index["native.composer.reply"] = { text, values in text.native_composer_reply(name: values.text("name")) }
@@ -14639,15 +15271,17 @@ extension TranslationCatalog {
         index["native.computerSignIn.match"] = { text, _ in text.native_computerSignIn_match }
         index["native.computerSignIn.noMatch"] = { text, _ in text.native_computerSignIn_noMatch }
         index["native.computerSignIn.cancel"] = { text, _ in text.native_computerSignIn_cancel }
-    }
-
-    private static func fill12(_ index: inout [String: Lookup]) {
         index["native.computerSignIn.close"] = { text, _ in text.native_computerSignIn_close }
         index["native.computerSignIn.done"] = { text, _ in text.native_computerSignIn_done }
         index["native.computerSignIn.emojiLabel"] = { text, _ in text.native_computerSignIn_emojiLabel }
         index["native.computerSignIn.approving"] = { text, _ in text.native_computerSignIn_approving }
         index["native.computerSignIn.doneTitle"] = { text, _ in text.native_computerSignIn_doneTitle }
         index["native.computerSignIn.doneBody"] = { text, values in text.native_computerSignIn_doneBody(server: values.text("server")) }
+        index["native.computerSignIn.server"] = { text, values in text.native_computerSignIn_server(server: values.text("server")) }
+        index["native.computerSignIn.chooseServer"] = { text, _ in text.native_computerSignIn_chooseServer }
+        index["native.computerSignIn.unlistedServer"] = { text, _ in text.native_computerSignIn_unlistedServer }
+        index["native.computerSignIn.openAccount"] = { text, values in text.native_computerSignIn_openAccount(server: values.text("server")) }
+        index["native.computerSignIn.openFirst"] = { text, _ in text.native_computerSignIn_openFirst }
         index["native.computerSignIn.rejectedTitle"] = { text, _ in text.native_computerSignIn_rejectedTitle }
         index["native.computerSignIn.rejected"] = { text, _ in text.native_computerSignIn_rejected }
         index["native.computerSignIn.failedTitle"] = { text, _ in text.native_computerSignIn_failedTitle }
@@ -14835,6 +15469,9 @@ extension TranslationCatalog {
         }
         index["native.documents.headings"] = { text, _ in text.native_documents_headings }
         index["native.documents.bold"] = { text, _ in text.native_documents_bold }
+    }
+
+    private static func fill13(_ index: inout [String: Lookup]) {
         index["native.documents.italic"] = { text, _ in text.native_documents_italic }
         index["native.documents.strike"] = { text, _ in text.native_documents_strike }
         index["native.documents.code"] = { text, _ in text.native_documents_code }
@@ -14875,9 +15512,6 @@ extension TranslationCatalog {
         index["native.feed.title"] = { text, _ in text.native_feed_title }
         index["native.fileLinks.noAccessTitle"] = { text, _ in text.native_fileLinks_noAccessTitle }
         index["native.fileLinks.noAccess"] = { text, _ in text.native_fileLinks_noAccess }
-    }
-
-    private static func fill13(_ index: inout [String: Lookup]) {
         index["native.fileLinks.failedTitle"] = { text, _ in text.native_fileLinks_failedTitle }
         index["native.fileLinks.noComputeTitle"] = { text, _ in text.native_fileLinks_noComputeTitle }
         index["native.fileLinks.noCompute"] = { text, _ in text.native_fileLinks_noCompute }
@@ -15059,6 +15693,9 @@ extension TranslationCatalog {
         index["native.library.done"] = { text, _ in text.native_library_done }
         index["native.library.send"] = { text, _ in text.native_library_send }
         index["native.library.back"] = { text, _ in text.native_library_back }
+    }
+
+    private static func fill14(_ index: inout [String: Lookup]) {
         index["native.library.selected"] = { text, values in
             guard let count = values.number("count") else { return nil }
             return text.native_library_selected(count: count)
@@ -15105,9 +15742,6 @@ extension TranslationCatalog {
         index["native.mediaExport.copyImage"] = { text, _ in text.native_mediaExport_copyImage }
         index["native.mediaExport.copyText"] = { text, _ in text.native_mediaExport_copyText }
         index["native.mediaExport.copiedText"] = { text, _ in text.native_mediaExport_copiedText }
-    }
-
-    private static func fill14(_ index: inout [String: Lookup]) {
         index["native.mediaExport.actions"] = { text, _ in text.native_mediaExport_actions }
         index["native.mediaExport.savedToPhotos"] = { text, _ in text.native_mediaExport_savedToPhotos }
         index["native.mediaExport.copied"] = { text, _ in text.native_mediaExport_copied }
@@ -15280,6 +15914,9 @@ extension TranslationCatalog {
         index["native.messaging.loadingChannels"] = { text, _ in text.native_messaging_loadingChannels }
         index["native.messaging.loadFailed"] = { text, _ in text.native_messaging_loadFailed }
         index["native.messaging.loadingOlder"] = { text, _ in text.native_messaging_loadingOlder }
+    }
+
+    private static func fill15(_ index: inout [String: Lookup]) {
         index["native.messaging.you"] = { text, _ in text.native_messaging_you }
         index["native.messaging.someone"] = { text, _ in text.native_messaging_someone }
         index["native.messaging.members"] = { text, _ in text.native_messaging_members }
@@ -15317,9 +15954,6 @@ extension TranslationCatalog {
         index["native.messaging.files"] = { text, _ in text.native_messaging_files }
         index["native.messaging.attachmentFailed"] = { text, _ in text.native_messaging_attachmentFailed }
         index["native.messaging.attachmentOpenFailed"] = { text, _ in text.native_messaging_attachmentOpenFailed }
-    }
-
-    private static func fill15(_ index: inout [String: Lookup]) {
         index["native.messaging.share"] = { text, _ in text.native_messaging_share }
         index["native.messaging.pageCount"] = { text, values in
             guard let count = values.number("count") else { return nil }
@@ -15507,6 +16141,9 @@ extension TranslationCatalog {
         index["native.phonePairing.failed.cancelled"] = { text, _ in text.native_phonePairing_failed_cancelled }
         index["native.phonePairing.failed.claimed"] = { text, _ in text.native_phonePairing_failed_claimed }
         index["native.phonePairing.failed.forbidden"] = { text, _ in text.native_phonePairing_failed_forbidden }
+    }
+
+    private static func fill16(_ index: inout [String: Lookup]) {
         index["native.phonePairing.failed.notFound"] = { text, _ in text.native_phonePairing_failed_notFound }
         index["native.phonePairing.failed.retry"] = { text, _ in text.native_phonePairing_failed_retry }
         index["native.photoEditor.crop"] = { text, _ in text.native_photoEditor_crop }
@@ -15547,9 +16184,6 @@ extension TranslationCatalog {
         index["native.pins.pin"] = { text, _ in text.native_pins_pin }
         index["native.pins.unpin"] = { text, _ in text.native_pins_unpin }
         index["native.pins.collapsed"] = { text, _ in text.native_pins_collapsed }
-    }
-
-    private static func fill16(_ index: inout [String: Lookup]) {
         index["native.pins.expanded"] = { text, _ in text.native_pins_expanded }
         index["native.pipelines.title"] = { text, _ in text.native_pipelines_title }
         index["native.pipelines.runs"] = { text, _ in text.native_pipelines_runs }
@@ -15743,6 +16377,9 @@ extension TranslationCatalog {
         index["native.pipelines.graph"] = { text, _ in text.native_pipelines_graph }
         index["native.pipelines.root"] = { text, _ in text.native_pipelines_root }
         index["native.pipelines.endsRun"] = { text, _ in text.native_pipelines_endsRun }
+    }
+
+    private static func fill17(_ index: inout [String: Lookup]) {
         index["native.pipelines.permissions"] = { text, _ in text.native_pipelines_permissions }
         index["native.pipelines.ceiling"] = { text, _ in text.native_pipelines_ceiling }
         index["native.pipelines.nothingGranted"] = { text, _ in text.native_pipelines_nothingGranted }
@@ -15786,9 +16423,6 @@ extension TranslationCatalog {
         index["native.pipelines.author.nil"] = { text, _ in text.native_pipelines_author_nil }
         index["native.pipelines.values"] = { text, _ in text.native_pipelines_values }
         index["native.pipelines.type.string"] = { text, _ in text.native_pipelines_type_string }
-    }
-
-    private static func fill17(_ index: inout [String: Lookup]) {
         index["native.pipelines.type.number"] = { text, _ in text.native_pipelines_type_number }
         index["native.pipelines.type.integer"] = { text, _ in text.native_pipelines_type_integer }
         index["native.pipelines.type.boolean"] = { text, _ in text.native_pipelines_type_boolean }
@@ -15893,7 +16527,6 @@ extension TranslationCatalog {
         index["native.plugins.view"] = { text, _ in text.native_plugins_view }
         index["native.plugins.noResults"] = { text, _ in text.native_plugins_noResults }
         index["native.plugins.nothingInstalledYet"] = { text, _ in text.native_plugins_nothingInstalledYet }
-        index["native.plugins.everythingInstalled"] = { text, _ in text.native_plugins_everythingInstalled }
         index["native.plugins.nothingFromTeam"] = { text, _ in text.native_plugins_nothingFromTeam }
         index["native.plugins.preview"] = { text, _ in text.native_plugins_preview }
         index["native.plugins.whatAgentsCanDo"] = { text, _ in text.native_plugins_whatAgentsCanDo }
@@ -15910,6 +16543,27 @@ extension TranslationCatalog {
         index["native.plugins.justYou"] = { text, _ in text.native_plugins_justYou }
         index["native.plugins.versionLabel"] = { text, _ in text.native_plugins_versionLabel }
         index["native.plugins.more"] = { text, _ in text.native_plugins_more }
+        index["native.plugins.installedCount"] = { text, values in
+            guard let count = values.number("count") else { return nil }
+            return text.native_plugins_installedCount(count: count)
+        }
+        index["native.plugins.someMember"] = { text, _ in text.native_plugins_someMember }
+        index["native.plugins.connectedBy"] = { text, values in text.native_plugins_connectedBy(name: values.text("name")) }
+        index["native.plugins.addedBy"] = { text, values in text.native_plugins_addedBy(name: values.text("name")) }
+        index["native.plugins.off"] = { text, _ in text.native_plugins_off }
+        index["native.plugins.notConnectedYet"] = { text, _ in text.native_plugins_notConnectedYet }
+        index["native.plugins.whoFor"] = { text, _ in text.native_plugins_whoFor }
+        index["native.plugins.justForMe"] = { text, _ in text.native_plugins_justForMe }
+        index["native.plugins.justForMeSummary"] = { text, _ in text.native_plugins_justForMeSummary }
+        index["native.plugins.forTheTeam"] = { text, _ in text.native_plugins_forTheTeam }
+        index["native.plugins.forTheTeamSummary"] = { text, _ in text.native_plugins_forTheTeamSummary }
+        index["native.plugins.noteTeam"] = { text, _ in text.native_plugins_noteTeam }
+        index["native.plugins.notePrivate"] = { text, _ in text.native_plugins_notePrivate }
+        index["native.plugins.notePrivateOnly"] = { text, _ in text.native_plugins_notePrivateOnly }
+        index["native.plugins.installedForYou"] = { text, _ in text.native_plugins_installedForYou }
+        index["native.plugins.connectToTurnOnShort"] = { text, _ in text.native_plugins_connectToTurnOnShort }
+        index["native.plugins.setUpMine"] = { text, _ in text.native_plugins_setUpMine }
+        index["native.plugins.setUpTeam"] = { text, _ in text.native_plugins_setUpTeam }
         index["native.plugins.who"] = { text, _ in text.native_plugins_who }
         index["native.plugins.who_2"] = { text, _ in text.native_plugins_who_2 }
         index["native.plugins.who.payPerUse"] = { text, values in text.native_plugins_who_payPerUse(who: values.text("who")) }
@@ -15921,7 +16575,6 @@ extension TranslationCatalog {
         index["native.plugins.connectToTurnOn"] = { text, values in text.native_plugins_connectToTurnOn(name: values.text("name")) }
         index["native.plugins.oneStepLeftLead"] = { text, _ in text.native_plugins_oneStepLeftLead }
         index["native.plugins.setUpTitle"] = { text, values in text.native_plugins_setUpTitle(name: values.text("name")) }
-        index["native.plugins.setUpSubtitle"] = { text, _ in text.native_plugins_setUpSubtitle }
         index["native.plugins.howItSignsIn"] = { text, _ in text.native_plugins_howItSignsIn }
         index["native.plugins.connectStep"] = { text, _ in text.native_plugins_connectStep }
         index["native.plugins.pasteStep"] = { text, _ in text.native_plugins_pasteStep }
@@ -15929,6 +16582,8 @@ extension TranslationCatalog {
         index["native.plugins.recommended"] = { text, _ in text.native_plugins_recommended }
         index["native.plugins.connectWith"] = { text, values in text.native_plugins_connectWith(label: values.text("label")) }
         index["native.plugins.connectHint"] = { text, _ in text.native_plugins_connectHint }
+        index["native.plugins.copySignInLink"] = { text, _ in text.native_plugins_copySignInLink }
+        index["native.plugins.copySignInLinkHint"] = { text, _ in text.native_plugins_copySignInLinkHint }
         index["native.plugins.enterFields"] = { text, values in text.native_plugins_enterFields(label: values.text("label")) }
         index["native.plugins.connected"] = { text, _ in text.native_plugins_connected }
         index["native.plugins.howToGet"] = { text, _ in text.native_plugins_howToGet }
@@ -15947,6 +16602,43 @@ extension TranslationCatalog {
         index["native.plugins.status.failed"] = { text, _ in text.native_plugins_status_failed }
         index["native.plugins.status.notConfigured"] = { text, _ in text.native_plugins_status_notConfigured }
         index["native.plugins.status.methodUnavailable"] = { text, _ in text.native_plugins_status_methodUnavailable }
+        index["native.policies.title"] = { text, _ in text.native_policies_title }
+        index["native.policies.loading"] = { text, _ in text.native_policies_loading }
+        index["native.policies.empty"] = { text, _ in text.native_policies_empty }
+        index["native.policies.failed"] = { text, _ in text.native_policies_failed }
+        index["native.policies.forbidden"] = { text, _ in text.native_policies_forbidden }
+        index["native.policies.unavailable"] = { text, _ in text.native_policies_unavailable }
+        index["native.policies.hidden"] = { text, _ in text.native_policies_hidden }
+        index["native.policies.gone"] = { text, _ in text.native_policies_gone }
+    }
+
+    private static func fill18(_ index: inout [String: Lookup]) {
+        index["native.policies.policy"] = { text, _ in text.native_policies_policy }
+        index["native.policies.allow"] = { text, _ in text.native_policies_allow }
+        index["native.policies.deny"] = { text, _ in text.native_policies_deny }
+        index["native.policies.onUse"] = { text, _ in text.native_policies_onUse }
+        index["native.policies.allowed"] = { text, _ in text.native_policies_allowed }
+        index["native.policies.denied"] = { text, _ in text.native_policies_denied }
+        index["native.policies.off"] = { text, _ in text.native_policies_off }
+        index["native.policies.on"] = { text, _ in text.native_policies_on }
+        index["native.policies.notYou"] = { text, _ in text.native_policies_notYou }
+        index["native.policies.ignored"] = { text, _ in text.native_policies_ignored }
+        index["native.policies.ignoredWhy"] = { text, _ in text.native_policies_ignoredWhy }
+        index["native.policies.category"] = { text, _ in text.native_policies_category }
+        index["native.policies.state"] = { text, _ in text.native_policies_state }
+        index["native.policies.changed"] = { text, _ in text.native_policies_changed }
+        index["native.policies.agentFor"] = { text, values in text.native_policies_agentFor(name: values.text("name")) }
+        index["native.policies.anAgent"] = { text, _ in text.native_policies_anAgent }
+        index["native.policies.showJSON"] = { text, _ in text.native_policies_showJSON }
+        index["native.policies.hideJSON"] = { text, _ in text.native_policies_hideJSON }
+        index["native.policies.copyJSON"] = { text, _ in text.native_policies_copyJSON }
+        index["native.policies.applying"] = { text, _ in text.native_policies_applying }
+        index["native.policies.noneApply"] = { text, _ in text.native_policies_noneApply }
+        index["native.policies.outcomes"] = { text, _ in text.native_policies_outcomes }
+        index["native.policies.toolsUnavailable"] = { text, _ in text.native_policies_toolsUnavailable }
+        index["native.policies.tools"] = { text, _ in text.native_policies_tools }
+        index["native.policies.searchTools"] = { text, _ in text.native_policies_searchTools }
+        index["native.policies.noTools"] = { text, _ in text.native_policies_noTools }
         index["native.policyDocuments.title"] = { text, _ in text.native_policyDocuments_title }
         index["native.policyDocuments.title_2"] = { text, _ in text.native_policyDocuments_title_2 }
         index["native.policyDocuments.about"] = { text, _ in text.native_policyDocuments_about }
@@ -16013,9 +16705,6 @@ extension TranslationCatalog {
         index["native.providerAccounts.status_5"] = { text, values in text.native_providerAccounts_status_5(ago: values.text("ago")) }
         index["native.providerAccounts.ago"] = { text, _ in text.native_providerAccounts_ago }
         index["native.providerAccounts.ago_2"] = { text, values in text.native_providerAccounts_ago_2(seconds: values.text("seconds")) }
-    }
-
-    private static func fill18(_ index: inout [String: Lookup]) {
         index["native.providerAccounts.minutes"] = { text, values in
             guard let minutes = values.number("minutes") else { return nil }
             return text.native_providerAccounts_minutes(minutes: minutes)
@@ -16142,6 +16831,9 @@ extension TranslationCatalog {
         index["native.providers.setupToken"] = { text, _ in text.native_providers_setupToken }
         index["native.providers.setupTokenHint"] = { text, _ in text.native_providers_setupTokenHint }
         index["native.providers.apiKey"] = { text, _ in text.native_providers_apiKey }
+    }
+
+    private static func fill19(_ index: inout [String: Lookup]) {
         index["native.providers.checking"] = { text, _ in text.native_providers_checking }
         index["native.providers.chatGPTConnected"] = { text, _ in text.native_providers_chatGPTConnected }
         index["native.providers.claudeConnected"] = { text, _ in text.native_providers_claudeConnected }
@@ -16195,6 +16887,8 @@ extension TranslationCatalog {
         index["native.scanner.close"] = { text, _ in text.native_scanner_close }
         index["native.scan.notHappyTitle"] = { text, _ in text.native_scan_notHappyTitle }
         index["native.scan.notHappy"] = { text, _ in text.native_scan_notHappy }
+        index["native.scan.downloadCodeTitle"] = { text, _ in text.native_scan_downloadCodeTitle }
+        index["native.scan.downloadCode"] = { text, _ in text.native_scan_downloadCode }
         index["native.scan.alreadyUsedTitle"] = { text, _ in text.native_scan_alreadyUsedTitle }
         index["native.scan.alreadyUsed"] = { text, _ in text.native_scan_alreadyUsed }
         index["native.scan.deviceNeedsAccountTitle"] = { text, _ in text.native_scan_deviceNeedsAccountTitle }
@@ -16234,9 +16928,6 @@ extension TranslationCatalog {
         index["native.machineDetail.renamePlaceholder"] = { text, _ in text.native_machineDetail_renamePlaceholder }
         index["native.machineDetail.renamed"] = { text, _ in text.native_machineDetail_renamed }
         index["native.machineDetail.renameFailed"] = { text, _ in text.native_machineDetail_renameFailed }
-    }
-
-    private static func fill19(_ index: inout [String: Lookup]) {
         index["native.filesDetail.failedToRead"] = { text, _ in text.native_filesDetail_failedToRead }
         index["native.filesDetail.failedToLoad"] = { text, _ in text.native_filesDetail_failedToLoad }
         index["native.changesDetail.updateHappyAgent"] = { text, _ in text.native_changesDetail_updateHappyAgent }
@@ -16351,8 +17042,10 @@ extension TranslationCatalog {
         index["native.setupSteps.later"] = { text, _ in text.native_setupSteps_later }
         index["native.setupSteps.cancel"] = { text, _ in text.native_setupSteps_cancel }
         index["native.setupSteps.continued"] = { text, _ in text.native_setupSteps_continued }
-        index["native.setupSteps.linked"] = { text, values in text.native_setupSteps_linked(computer: values.text("computer")) }
         index["native.setupSteps.waitingFor"] = { text, values in text.native_setupSteps_waitingFor(computer: values.text("computer")) }
+    }
+
+    private static func fill20(_ index: inout [String: Lookup]) {
         index["native.setupSteps.connecting"] = { text, values in text.native_setupSteps_connecting(computer: values.text("computer")) }
         index["native.setupSteps.found.apiKey"] = { text, values in text.native_setupSteps_found_apiKey(service: values.text("service")) }
         index["native.setupSteps.plan"] = { text, values in text.native_setupSteps_plan(service: values.text("service")) }
@@ -16443,9 +17136,6 @@ extension TranslationCatalog {
         index["native.sidebarArrangement.removeList"] = { text, _ in text.native_sidebarArrangement_removeList }
         index["native.sidebarArrangement.removeIcons"] = { text, _ in text.native_sidebarArrangement_removeIcons }
         index["native.sidebarArrangement.spaces"] = { text, _ in text.native_sidebarArrangement_spaces }
-    }
-
-    private static func fill20(_ index: inout [String: Lookup]) {
         index["native.sidebarArrangement.newSpace"] = { text, _ in text.native_sidebarArrangement_newSpace }
         index["native.sidebarArrangement.rename"] = { text, _ in text.native_sidebarArrangement_rename }
         index["native.sidebarArrangement.addList"] = { text, _ in text.native_sidebarArrangement_addList }
@@ -16565,6 +17255,9 @@ extension TranslationCatalog {
         index["native.start.text_8"] = { text, _ in text.native_start_text_8 }
         index["native.subtaskHighlight.title"] = { text, _ in text.native_subtaskHighlight_title }
         index["native.subtaskHighlight.description"] = { text, _ in text.native_subtaskHighlight_description }
+    }
+
+    private static func fill21(_ index: inout [String: Lookup]) {
         index["native.subtasksHidden.title"] = { text, _ in text.native_subtasksHidden_title }
         index["native.subtasksHidden.description"] = { text, _ in text.native_subtasksHidden_description }
         index["native.supportUs.unavailable"] = { text, _ in text.native_supportUs_unavailable }
@@ -16670,9 +17363,6 @@ extension TranslationCatalog {
         index["native.todos.deletedTitle"] = { text, _ in text.native_todos_deletedTitle }
         index["native.todos.deletedEmpty"] = { text, _ in text.native_todos_deletedEmpty }
         index["native.todos.deletedLoading"] = { text, _ in text.native_todos_deletedLoading }
-    }
-
-    private static func fill21(_ index: inout [String: Lookup]) {
         index["native.todos.restore"] = { text, _ in text.native_todos_restore }
         index["native.todos.delete"] = { text, _ in text.native_todos_delete }
         index["native.todos.history"] = { text, _ in text.native_todos_history }
@@ -16786,6 +17476,9 @@ extension TranslationCatalog {
         index["native.vaults.create"] = { text, _ in text.native_vaults_create }
         index["native.vaults.save"] = { text, _ in text.native_vaults_save }
         index["native.vaults.retry"] = { text, _ in text.native_vaults_retry }
+    }
+
+    private static func fill22(_ index: inout [String: Lookup]) {
         index["native.vaults.cancelUpload"] = { text, _ in text.native_vaults_cancelUpload }
         index["native.vaults.namePlaceholder"] = { text, _ in text.native_vaults_namePlaceholder }
         index["native.vaults.renameTitle"] = { text, _ in text.native_vaults_renameTitle }
@@ -16909,9 +17602,6 @@ extension TranslationCatalog {
         index["native.vaults.days.1"] = { text, _ in text.native_vaults_days_1 }
         index["native.vaults.days.7"] = { text, _ in text.native_vaults_days_7 }
         index["native.vaults.days.365"] = { text, _ in text.native_vaults_days_365 }
-    }
-
-    private static func fill22(_ index: inout [String: Lookup]) {
         index["native.vaults.days"] = { text, values in
             guard let count = values.number("count") else { return nil }
             return text.native_vaults_days(count: count)
@@ -16922,6 +17612,34 @@ extension TranslationCatalog {
         index["native.vaults.selected"] = { text, _ in text.native_vaults_selected }
         index["native.vaults.settingsLoading"] = { text, _ in text.native_vaults_settingsLoading }
         index["native.vaults.saveFailed"] = { text, _ in text.native_vaults_saveFailed }
+        index["native.clientTools.question.getCurrentView"] = { text, _ in text.native_clientTools_question_getCurrentView }
+        index["native.clientTools.question.openLink"] = { text, _ in text.native_clientTools_question_openLink }
+        index["native.clientTools.question.switchTab"] = { text, _ in text.native_clientTools_question_switchTab }
+        index["native.clientTools.question.createDraft"] = { text, _ in text.native_clientTools_question_createDraft }
+        index["native.clientTools.question.openWebPage"] = { text, _ in text.native_clientTools_question_openWebPage }
+        index["native.clientTools.note.getCurrentView"] = { text, _ in text.native_clientTools_note_getCurrentView }
+        index["native.clientTools.note.createDraft"] = { text, _ in text.native_clientTools_note_createDraft }
+        index["native.clientTools.title.getCurrentView"] = { text, _ in text.native_clientTools_title_getCurrentView }
+        index["native.clientTools.title.openLink"] = { text, _ in text.native_clientTools_title_openLink }
+        index["native.clientTools.title.switchTab"] = { text, _ in text.native_clientTools_title_switchTab }
+        index["native.clientTools.title.createDraft"] = { text, _ in text.native_clientTools_title_createDraft }
+        index["native.clientTools.title.openWebPage"] = { text, _ in text.native_clientTools_title_openWebPage }
+        index["native.clientTools.askedIn"] = { text, _ in text.native_clientTools_askedIn }
+        index["native.clientTools.conversation"] = { text, _ in text.native_clientTools_conversation }
+        index["native.clientTools.address"] = { text, _ in text.native_clientTools_address }
+        index["native.clientTools.link"] = { text, _ in text.native_clientTools_link }
+        index["native.clientTools.tab"] = { text, _ in text.native_clientTools_tab }
+        index["native.clientTools.text"] = { text, _ in text.native_clientTools_text }
+        index["native.clientTools.newTask"] = { text, _ in text.native_clientTools_newTask }
+        index["native.clientTools.untitledConversation"] = { text, _ in text.native_clientTools_untitledConversation }
+        index["native.clientTools.unattended"] = { text, _ in text.native_clientTools_unattended }
+        index["native.clientTools.allowOnce"] = { text, _ in text.native_clientTools_allowOnce }
+        index["native.clientTools.alwaysAllow"] = { text, _ in text.native_clientTools_alwaysAllow }
+        index["native.clientTools.dontAllow"] = { text, _ in text.native_clientTools_dontAllow }
+        index["native.clientTools.settings.title"] = { text, _ in text.native_clientTools_settings_title }
+        index["native.clientTools.settings.allowed"] = { text, _ in text.native_clientTools_settings_allowed }
+        index["native.clientTools.settings.empty"] = { text, _ in text.native_clientTools_settings_empty }
+        index["native.clientTools.settings.footer"] = { text, _ in text.native_clientTools_settings_footer }
         index["native.viewers.title"] = { text, _ in text.native_viewers_title }
         index["native.viewers.someone"] = { text, _ in text.native_viewers_someone }
         index["native.viewers.badge"] = { text, values in
@@ -17057,6 +17775,9 @@ extension TranslationCatalog {
             guard let count = values.number("count") else { return nil }
             return text.native_teams_peopleCount(count: count)
         }
+    }
+
+    private static func fill23(_ index: inout [String: Lookup]) {
         index["native.todoLibrary.theComputerRefusedIt"] = { text, _ in text.native_todoLibrary_theComputerRefusedIt }
         index["native.modelLook.original"] = { text, _ in text.native_modelLook_original }
         index["native.modelLook.clay"] = { text, _ in text.native_modelLook_clay }
@@ -17175,9 +17896,6 @@ extension TranslationCatalog {
         index["native.cloudProviders.openaiApiKey"] = { text, _ in text.native_cloudProviders_openaiApiKey }
         index["native.cloudProviders.anthropicApiKey"] = { text, _ in text.native_cloudProviders_anthropicApiKey }
         index["native.cloudProviders.credential"] = { text, _ in text.native_cloudProviders_credential }
-    }
-
-    private static func fill23(_ index: inout [String: Lookup]) {
         index["native.cloudProviders.theSignInCode"] = { text, _ in text.native_cloudProviders_theSignInCode }
         index["native.cloudProviders.theSignInWas"] = { text, _ in text.native_cloudProviders_theSignInWas }
         index["native.cloudProviders.youNoLongerHave"] = { text, _ in text.native_cloudProviders_youNoLongerHave }
@@ -17260,6 +17978,9 @@ extension TranslationCatalog {
         index["native.agentDefaults.customModel"] = { text, _ in text.native_agentDefaults_customModel }
         index["native.agentDefaults.savedModel"] = { text, _ in text.native_agentDefaults_savedModel }
         index["native.settingsPages.loading"] = { text, _ in text.native_settingsPages_loading }
+    }
+
+    private static func fill24(_ index: inout [String: Lookup]) {
         index["native.settingsPages.unavailable"] = { text, _ in text.native_settingsPages_unavailable }
         index["native.settingsPages.allowed"] = { text, _ in text.native_settingsPages_allowed }
         index["native.settingsPages.denied"] = { text, _ in text.native_settingsPages_denied }
@@ -17378,9 +18099,6 @@ extension TranslationCatalog {
         index["native.pluginStore.yourPlan"] = { text, _ in text.native_pluginStore_yourPlan }
         index["native.pluginStore.nothingToPay"] = { text, _ in text.native_pluginStore_nothingToPay }
         index["native.pluginStore.fromYourHappyCredits"] = { text, _ in text.native_pluginStore_fromYourHappyCredits }
-    }
-
-    private static func fill24(_ index: inout [String: Lookup]) {
         index["native.pluginStore.usesYourOwnAccount"] = { text, _ in text.native_pluginStore_usesYourOwnAccount }
         index["native.networkPath.noNetwork"] = { text, _ in text.native_networkPath_noNetwork }
         index["native.networkPath.lowDataMode"] = { text, _ in text.native_networkPath_lowDataMode }
@@ -17463,6 +18181,9 @@ extension TranslationCatalog {
         index["native.toolTitle.readWorkflowLogs"] = { text, _ in text.native_toolTitle_readWorkflowLogs }
         index["native.toolTitle.waitForWorkflow"] = { text, _ in text.native_toolTitle_waitForWorkflow }
         index["native.toolTitle.cancelWorkflow"] = { text, _ in text.native_toolTitle_cancelWorkflow }
+    }
+
+    private static func fill25(_ index: inout [String: Lookup]) {
         index["native.toolTitle.resumeWorkflow"] = { text, _ in text.native_toolTitle_resumeWorkflow }
         index["native.toolTitle.wait"] = { text, _ in text.native_toolTitle_wait }
         index["native.toolTitle.waitUntil"] = { text, _ in text.native_toolTitle_waitUntil }
@@ -17525,6 +18246,12 @@ extension TranslationCatalog {
         index["native.cloudProviders.unreachable"] = { text, values in text.native_cloudProviders_unreachable(vendor: values.text("vendor")) }
         index["native.cloudProviders.refused"] = { text, values in text.native_cloudProviders_refused(vendor: values.text("vendor")) }
         index["native.happyReferences.unavailableKind"] = { text, values in text.native_happyReferences_unavailableKind(kind: values.text("kind")) }
+        index["native.search.scopeEverything"] = { text, _ in text.native_search_scopeEverything }
+        index["native.search.scopeChannels"] = { text, _ in text.native_search_scopeChannels }
+        index["native.search.scopePeople"] = { text, _ in text.native_search_scopePeople }
+        index["native.search.scopeAgents"] = { text, _ in text.native_search_scopeAgents }
+        index["native.search.scopeArtifacts"] = { text, _ in text.native_search_scopeArtifacts }
+        index["native.search.scopes"] = { text, _ in text.native_search_scopes }
         index["native.search.notJoined"] = { text, values in text.native_search_notJoined(kind: values.text("kind")) }
         index["native.newSessionChoices.notSupportedBy"] = { text, values in text.native_newSessionChoices_notSupportedBy(agent: values.text("agent")) }
         index["native.newSessionScreenModel.ask"] = { text, values in text.native_newSessionScreenModel_ask(agent: values.text("agent")) }
@@ -17608,9 +18335,6 @@ extension TranslationCatalog {
         index["native.pairing.waiting"] = { text, _ in text.native_pairing_waiting }
         index["native.pairing.waitingShort"] = { text, _ in text.native_pairing_waitingShort }
         index["native.pairing.dontMatch"] = { text, _ in text.native_pairing_dontMatch }
-    }
-
-    private static func fill25(_ index: inout [String: Lookup]) {
         index["native.pairing.emojiMatch"] = { text, _ in text.native_pairing_emojiMatch }
         index["native.pairing.connecting"] = { text, _ in text.native_pairing_connecting }
         index["native.pairing.onlyIfMatch"] = { text, _ in text.native_pairing_onlyIfMatch }
@@ -17646,8 +18370,6 @@ extension TranslationCatalog {
             return text.native_sidebarArrangementStore_tooManyAvatars(max: max)
         }
         index["native.sidebarArrangementStore.notABot"] = { text, _ in text.native_sidebarArrangementStore_notABot }
-        index["native.chatPrefill.botPicture"] = { text, values in text.native_chatPrefill_botPicture(bot: values.text("bot")) }
-        index["native.chatPrefill.botRename"] = { text, values in text.native_chatPrefill_botRename(bot: values.text("bot")) }
         index["native.messaging.yourAgent"] = { text, _ in text.native_messaging_yourAgent }
         index["native.messaging.notifyChannel"] = { text, _ in text.native_messaging_notifyChannel }
         index["native.messaging.openMyHappy"] = { text, _ in text.native_messaging_openMyHappy }
@@ -17660,11 +18382,9 @@ extension TranslationCatalog {
         index["native.sidebarArrangement.pinAsAvatar"] = { text, _ in text.native_sidebarArrangement_pinAsAvatar }
         index["native.sidebarArrangement.separate"] = { text, _ in text.native_sidebarArrangement_separate }
         index["native.sidebarArrangement.addAvatars"] = { text, _ in text.native_sidebarArrangement_addAvatars }
-        index["native.newTab.start"] = { text, _ in text.native_newTab_start }
         index["native.newTab.thread"] = { text, _ in text.native_newTab_thread }
         index["native.newTab.channel"] = { text, _ in text.native_newTab_channel }
         index["native.newTab.dm"] = { text, _ in text.native_newTab_dm }
-        index["native.newTab.goTo"] = { text, _ in text.native_newTab_goTo }
         index["native.newTab.spaces"] = { text, _ in text.native_newTab_spaces }
         index["native.newTab.plugins"] = { text, _ in text.native_newTab_plugins }
         index["native.newTab.automations"] = { text, _ in text.native_newTab_automations }
@@ -17684,17 +18404,7 @@ extension TranslationCatalog {
         index["native.newTab.newGroupDM"] = { text, _ in text.native_newTab_newGroupDM }
         index["native.newTab.recent"] = { text, _ in text.native_newTab_recent }
         index["native.newTab.people"] = { text, _ in text.native_newTab_people }
-        index["native.newTab.inLabel"] = { text, _ in text.native_newTab_inLabel }
-        index["native.newTab.toLabel"] = { text, _ in text.native_newTab_toLabel }
-        index["native.newTab.createAndSend"] = { text, _ in text.native_newTab_createAndSend }
-        index["native.newTab.send"] = { text, _ in text.native_newTab_send }
-        index["native.newTab.pickChannel"] = { text, _ in text.native_newTab_pickChannel }
-        index["native.newTab.pickPeople"] = { text, _ in text.native_newTab_pickPeople }
         index["native.newTab.notAvailable"] = { text, _ in text.native_newTab_notAvailable }
-        index["native.newTab.picturesInThreads"] = { text, _ in text.native_newTab_picturesInThreads }
-        index["native.newTab.sendFailed"] = { text, _ in text.native_newTab_sendFailed }
-        index["native.botAsks.picture"] = { text, values in text.native_botAsks_picture(name: values.text("name")) }
-        index["native.botAsks.rename"] = { text, values in text.native_botAsks_rename(name: values.text("name")) }
         index["native.widgets.title"] = { text, _ in text.native_widgets_title }
         index["native.widgets.create"] = { text, _ in text.native_widgets_create }
         index["native.widgets.createDetail"] = { text, values in text.native_widgets_createDetail(name: values.text("name")) }
@@ -17719,8 +18429,31 @@ extension TranslationCatalog {
         index["native.pipelines.startedByAgent"] = { text, _ in text.native_pipelines_startedByAgent }
         index["native.entityIcons.change"] = { text, _ in text.native_entityIcons_change }
         index["native.entityIcons.remove"] = { text, _ in text.native_entityIcons_remove }
+        index["native.entityIcons.restore"] = { text, _ in text.native_entityIcons_restore }
+        index["native.entityIcons.edit"] = { text, _ in text.native_entityIcons_edit }
         index["native.entityIcons.failed"] = { text, values in text.native_entityIcons_failed(name: values.text("name")) }
+    }
+
+    private static func fill26(_ index: inout [String: Lookup]) {
         index["native.entityIcons.failedUnnamed"] = { text, _ in text.native_entityIcons_failedUnnamed }
+        index["native.entityIcons.title"] = { text, _ in text.native_entityIcons_title }
+        index["native.entityIcons.name"] = { text, _ in text.native_entityIcons_name }
+        index["native.entityIcons.color"] = { text, _ in text.native_entityIcons_color }
+        index["native.entityIcons.icons"] = { text, _ in text.native_entityIcons_icons }
+        index["native.entityIcons.upload"] = { text, _ in text.native_entityIcons_upload }
+        index["native.entityIcons.renameFailed"] = { text, values in text.native_entityIcons_renameFailed(name: values.text("name")) }
+        index["native.entityIcons.tabMinimal"] = { text, _ in text.native_entityIcons_tabMinimal }
+        index["native.entityIcons.tabEmoji"] = { text, _ in text.native_entityIcons_tabEmoji }
+        index["native.entityIcons.searchEmoji"] = { text, _ in text.native_entityIcons_searchEmoji }
+        index["native.entityIcons.category.smileys"] = { text, _ in text.native_entityIcons_category_smileys }
+        index["native.entityIcons.category.people"] = { text, _ in text.native_entityIcons_category_people }
+        index["native.entityIcons.category.animals"] = { text, _ in text.native_entityIcons_category_animals }
+        index["native.entityIcons.category.food"] = { text, _ in text.native_entityIcons_category_food }
+        index["native.entityIcons.category.travel"] = { text, _ in text.native_entityIcons_category_travel }
+        index["native.entityIcons.category.activities"] = { text, _ in text.native_entityIcons_category_activities }
+        index["native.entityIcons.category.objects"] = { text, _ in text.native_entityIcons_category_objects }
+        index["native.entityIcons.category.symbols"] = { text, _ in text.native_entityIcons_category_symbols }
+        index["native.entityIcons.category.flags"] = { text, _ in text.native_entityIcons_category_flags }
         index["native.handbook.title"] = { text, _ in text.native_handbook_title }
         index["native.handbook.search"] = { text, _ in text.native_handbook_search }
         index["native.handbook.private"] = { text, _ in text.native_handbook_private }
@@ -17765,13 +18498,16 @@ extension TranslationCatalog {
         index["native.files.empty"] = { text, _ in text.native_files_empty }
         index["native.files.emptyDetail"] = { text, _ in text.native_files_emptyDetail }
         index["native.files.readOnly"] = { text, _ in text.native_files_readOnly }
-        index["native.files.policy"] = { text, _ in text.native_files_policy }
         index["native.newTab.handbookDetail"] = { text, _ in text.native_newTab_handbookDetail }
         index["native.newTab.memoryDetail"] = { text, _ in text.native_newTab_memoryDetail }
         index["native.newTab.filesDetail"] = { text, _ in text.native_newTab_filesDetail }
         index["native.computerHandoff.cardTitle"] = { text, _ in text.native_computerHandoff_cardTitle }
         index["native.computerHandoff.cardBody"] = { text, _ in text.native_computerHandoff_cardBody }
         index["native.computerHandoff.continue"] = { text, _ in text.native_computerHandoff_continue }
+        index["native.computerHandoff.mobile"] = { text, _ in text.native_computerHandoff_mobile }
+        index["native.computerHandoff.mobileResult"] = { text, _ in text.native_computerHandoff_mobileResult }
+        index["native.computerHandoff.done"] = { text, _ in text.native_computerHandoff_done }
+        index["native.computerHandoff.doneNamed"] = { text, values in text.native_computerHandoff_doneNamed(computer: values.text("computer")) }
         index["native.computerHandoff.screenTitle"] = { text, _ in text.native_computerHandoff_screenTitle }
         index["native.computerHandoff.waitingTitle"] = { text, _ in text.native_computerHandoff_waitingTitle }
         index["native.computerHandoff.waitingBody"] = { text, _ in text.native_computerHandoff_waitingBody }
@@ -17788,14 +18524,147 @@ extension TranslationCatalog {
         index["native.messaging.inReplyTo"] = { text, values in text.native_messaging_inReplyTo(name: values.text("name"), words: values.text("words")) }
         index["native.messaging.forwardedFrom"] = { text, values in text.native_messaging_forwardedFrom(name: values.text("name")) }
         index["native.messaging.forwardedFromIn"] = { text, values in text.native_messaging_forwardedFromIn(name: values.text("name"), channel: values.text("channel")) }
-        index["native.messaging.forwardTo"] = { text, _ in text.native_messaging_forwardTo }
+        index["native.messaging.forwardedFromTask"] = { text, _ in text.native_messaging_forwardedFromTask }
+        index["native.messaging.forwardMessage"] = { text, _ in text.native_messaging_forwardMessage }
         index["native.messaging.searchChats"] = { text, _ in text.native_messaging_searchChats }
         index["native.messaging.forwardingFrom"] = { text, values in text.native_messaging_forwardingFrom(name: values.text("name")) }
         index["native.messaging.cancelForward"] = { text, _ in text.native_messaging_cancelForward }
+        index["native.messaging.forwardEmpty"] = { text, _ in text.native_messaging_forwardEmpty }
+        index["native.messaging.forwardService"] = { text, _ in text.native_messaging_forwardService }
+        index["native.messaging.forwardUnfinished"] = { text, _ in text.native_messaging_forwardUnfinished }
+        index["native.messaging.forwardUnavailable"] = { text, _ in text.native_messaging_forwardUnavailable }
         index["native.messaging.messageDeleted"] = { text, _ in text.native_messaging_messageDeleted }
         index["native.chatPicker.nothingFound"] = { text, _ in text.native_chatPicker_nothingFound }
         index["native.chatPicker.pinned"] = { text, _ in text.native_chatPicker_pinned }
         index["native.chatPicker.recent"] = { text, _ in text.native_chatPicker_recent }
         index["native.chatPicker.line"] = { text, values in text.native_chatPicker_line(name: values.text("name"), words: values.text("words")) }
+        index["native.share.sendTo"] = { text, _ in text.native_share_sendTo }
+        index["native.share.openHappy"] = { text, _ in text.native_share_openHappy }
+        index["native.share.openHappyBody"] = { text, _ in text.native_share_openHappyBody }
+        index["native.share.signIn"] = { text, _ in text.native_share_signIn }
+        index["native.share.signInBody"] = { text, _ in text.native_share_signInBody }
+        index["native.share.unavailable"] = { text, _ in text.native_share_unavailable }
+        index["native.share.unavailableBody"] = { text, _ in text.native_share_unavailableBody }
+        index["native.share.nothing"] = { text, _ in text.native_share_nothing }
+        index["native.share.photoTooLarge"] = { text, values in
+            guard let maxMb = values.number("maxMb") else { return nil }
+            return text.native_share_photoTooLarge(maxMb: maxMb, name: values.text("name"))
+        }
+        index["native.share.fileTooLarge"] = { text, values in
+            guard let maxMb = values.number("maxMb") else { return nil }
+            return text.native_share_fileTooLarge(maxMb: maxMb, name: values.text("name"))
+        }
+        index["native.share.unreadable"] = { text, values in text.native_share_unreadable(name: values.text("name")) }
+        index["native.share.picture"] = { text, _ in text.native_share_picture }
+        index["native.share.pictureTooLarge"] = { text, values in text.native_share_pictureTooLarge(name: values.text("name")) }
+        index["native.share.item"] = { text, _ in text.native_share_item }
+        index["native.share.leftOut"] = { text, values in
+            guard let count = values.number("count"), let max = values.number("max") else { return nil }
+            return text.native_share_leftOut(count: count, max: max)
+        }
+        index["native.share.message"] = { text, _ in text.native_share_message }
+        index["native.share.unsupported"] = { text, _ in text.native_share_unsupported }
+        index["native.share.failed"] = { text, _ in text.native_share_failed }
+        index["native.share.refused"] = { text, _ in text.native_share_refused }
+        index["native.share.tryAgain"] = { text, _ in text.native_share_tryAgain }
+        index["native.share.remove"] = { text, values in text.native_share_remove(name: values.text("name")) }
+        index["native.shares.copyLink"] = { text, _ in text.native_shares_copyLink }
+        index["native.shares.access"] = { text, _ in text.native_shares_access }
+        index["native.shares.sendTo"] = { text, _ in text.native_shares_sendTo }
+        index["native.shares.fileGoneTitle"] = { text, _ in text.native_shares_fileGoneTitle }
+        index["native.shares.fileGone"] = { text, _ in text.native_shares_fileGone }
+        index["native.shares.shareNamed"] = { text, values in text.native_shares_shareNamed(name: values.text("name")) }
+        index["native.shares.shareFile"] = { text, _ in text.native_shares_shareFile }
+        index["native.happyCards.noAccess"] = { text, _ in text.native_happyCards_noAccess }
+        index["native.happyCards.noAccessDetail"] = { text, _ in text.native_happyCards_noAccessDetail }
+        index["native.happyCards.loading"] = { text, _ in text.native_happyCards_loading }
+        index["native.happyCards.message"] = { text, _ in text.native_happyCards_message }
+        index["native.happyCards.messageIn"] = { text, values in text.native_happyCards_messageIn(name: values.text("name")) }
+        index["native.happyCards.file"] = { text, _ in text.native_happyCards_file }
+        index["native.happyCards.space"] = { text, _ in text.native_happyCards_space }
+        index["native.happyCards.task"] = { text, _ in text.native_happyCards_task }
+        index["native.happyCards.bot"] = { text, _ in text.native_happyCards_bot }
+        index["native.happyCards.subtask"] = { text, _ in text.native_happyCards_subtask }
+        index["native.happyCards.conversation"] = { text, _ in text.native_happyCards_conversation }
+        index["native.happyCards.untitled"] = { text, _ in text.native_happyCards_untitled }
+        index["native.happyCards.working"] = { text, _ in text.native_happyCards_working }
+        index["native.happyCards.artifact"] = { text, _ in text.native_happyCards_artifact }
+        index["native.happyCards.person"] = { text, _ in text.native_happyCards_person }
+        index["native.happyCards.you"] = { text, _ in text.native_happyCards_you }
+        index["native.happyCards.directMessage"] = { text, _ in text.native_happyCards_directMessage }
+        index["native.happyCards.channel"] = { text, _ in text.native_happyCards_channel }
+        index["native.happyCards.vault"] = { text, _ in text.native_happyCards_vault }
+        index["native.happyCards.surface"] = { text, _ in text.native_happyCards_surface }
+        index["native.happyCards.members"] = { text, values in
+            guard let count = values.number("count") else { return nil }
+            return text.native_happyCards_members(count: count)
+        }
+        index["native.presence.lastSeenJustNow"] = { text, _ in text.native_presence_lastSeenJustNow }
+        index["native.presence.lastSeenMinutes"] = { text, values in
+            guard let count = values.number("count") else { return nil }
+            return text.native_presence_lastSeenMinutes(count: count)
+        }
+        index["native.presence.lastSeenToday"] = { text, values in text.native_presence_lastSeenToday(time: values.text("time")) }
+        index["native.presence.lastSeenYesterday"] = { text, values in text.native_presence_lastSeenYesterday(time: values.text("time")) }
+        index["native.presence.lastSeenDay"] = { text, values in text.native_presence_lastSeenDay(date: values.text("date")) }
+        index["native.status.title"] = { text, _ in text.native_status_title }
+        index["native.status.set"] = { text, _ in text.native_status_set }
+        index["native.status.placeholder"] = { text, _ in text.native_status_placeholder }
+        index["native.status.save"] = { text, _ in text.native_status_save }
+        index["native.status.clear"] = { text, _ in text.native_status_clear }
+        index["native.status.removeEmoji"] = { text, _ in text.native_status_removeEmoji }
+        index["native.status.couldNotSave"] = { text, _ in text.native_status_couldNotSave }
+        index["native.messaging.withAI"] = { text, _ in text.native_messaging_withAI }
+        index["native.messaging.nameWithAI"] = { text, values in text.native_messaging_nameWithAI(name: values.text("name")) }
+        index["native.serverProjects.untitled"] = { text, _ in text.native_serverProjects_untitled }
+        index["native.serverProjects.empty"] = { text, _ in text.native_serverProjects_empty }
+        index["native.serverProjects.owner"] = { text, values in text.native_serverProjects_owner(name: values.text("name")) }
+        index["native.serverDocuments.untitledDocument"] = { text, _ in text.native_serverDocuments_untitledDocument }
+        index["native.serverDocuments.untitledList"] = { text, _ in text.native_serverDocuments_untitledList }
+        index["native.serverDocuments.document"] = { text, _ in text.native_serverDocuments_document }
+        index["native.serverDocuments.todoList"] = { text, _ in text.native_serverDocuments_todoList }
+        index["native.serverDocuments.newDocument"] = { text, _ in text.native_serverDocuments_newDocument }
+        index["native.serverDocuments.newTodoList"] = { text, _ in text.native_serverDocuments_newTodoList }
+        index["native.serverDocuments.viewOnly"] = { text, _ in text.native_serverDocuments_viewOnly }
+        index["native.serverDocuments.title"] = { text, _ in text.native_serverDocuments_title }
+        index["native.serverDocuments.changePicture"] = { text, _ in text.native_serverDocuments_changePicture }
+        index["native.serverDocuments.rename"] = { text, _ in text.native_serverDocuments_rename }
+        index["native.serverDocuments.renameFailed"] = { text, _ in text.native_serverDocuments_renameFailed }
+        index["native.serverDocuments.createFailed"] = { text, _ in text.native_serverDocuments_createFailed }
+        index["native.serverDocuments.lost"] = { text, _ in text.native_serverDocuments_lost }
+        index["native.serverDocuments.lostBody"] = { text, _ in text.native_serverDocuments_lostBody }
+        index["native.serverDocuments.unsaved"] = { text, values in text.native_serverDocuments_unsaved(title: values.text("title")) }
+        index["native.serverDocuments.unsavedBody"] = { text, _ in text.native_serverDocuments_unsavedBody }
+        index["native.serverDocuments.copyText"] = { text, _ in text.native_serverDocuments_copyText }
+        index["native.serverDocuments.discard"] = { text, _ in text.native_serverDocuments_discard }
+        index["native.serverDocuments.chat"] = { text, _ in text.native_serverDocuments_chat }
+        index["native.serverDocuments.documentDetail"] = { text, _ in text.native_serverDocuments_documentDetail }
+        index["native.serverDocuments.todoListDetail"] = { text, _ in text.native_serverDocuments_todoListDetail }
+        index["native.serverDocuments.openSidebar"] = { text, _ in text.native_serverDocuments_openSidebar }
+        index["native.serverDocuments.closeSidebar"] = { text, _ in text.native_serverDocuments_closeSidebar }
+        index["native.serverDocuments.chatDocument"] = { text, _ in text.native_serverDocuments_chatDocument }
+        index["native.serverDocuments.chatList"] = { text, _ in text.native_serverDocuments_chatList }
+        index["native.serverDocuments.chatDocumentRead"] = { text, _ in text.native_serverDocuments_chatDocumentRead }
+        index["native.serverDocuments.chatListRead"] = { text, _ in text.native_serverDocuments_chatListRead }
+        index["native.serverDocuments.askSummarize"] = { text, _ in text.native_serverDocuments_askSummarize }
+        index["native.serverDocuments.askKeyPoints"] = { text, _ in text.native_serverDocuments_askKeyPoints }
+        index["native.serverDocuments.askProofread"] = { text, _ in text.native_serverDocuments_askProofread }
+        index["native.serverDocuments.askContinue"] = { text, _ in text.native_serverDocuments_askContinue }
+    }
+
+    private static func fill27(_ index: inout [String: Lookup]) {
+        index["native.serverDocuments.askFirst"] = { text, _ in text.native_serverDocuments_askFirst }
+        index["native.serverDocuments.askLeft"] = { text, _ in text.native_serverDocuments_askLeft }
+        index["native.serverDocuments.askSplit"] = { text, _ in text.native_serverDocuments_askSplit }
+        index["native.serverDocuments.askGroup"] = { text, _ in text.native_serverDocuments_askGroup }
+        index["native.sidebarArrangement.addToFolder"] = { text, _ in text.native_sidebarArrangement_addToFolder }
+        index["native.sidebarArrangement.moveToFolder"] = { text, _ in text.native_sidebarArrangement_moveToFolder }
+        index["native.sidebarArrangement.newFolder"] = { text, _ in text.native_sidebarArrangement_newFolder }
+        index["native.sidebarArrangement.renameFolder"] = { text, _ in text.native_sidebarArrangement_renameFolder }
+        index["native.sidebarArrangement.ungroup"] = { text, _ in text.native_sidebarArrangement_ungroup }
+        index["native.sidebarArrangement.removeFromFolder"] = { text, _ in text.native_sidebarArrangement_removeFromFolder }
+        index["native.sidebarArrangementRows.emptyFolder"] = { text, _ in text.native_sidebarArrangementRows_emptyFolder }
+        index["native.sidebarArrangementStore.notAList"] = { text, _ in text.native_sidebarArrangementStore_notAList }
+        index["native.sidebarArrangement.shareFolder"] = { text, _ in text.native_sidebarArrangement_shareFolder }
     }
 }

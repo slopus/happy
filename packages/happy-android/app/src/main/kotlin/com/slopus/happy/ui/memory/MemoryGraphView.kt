@@ -128,7 +128,7 @@ fun MemoryGraphView(
     LaunchedEffect(layout, size, viewport.fitted) { if (viewport.fitted !== layout) viewport.fit(layout, size, maxScale = 1.6f * pxPerDp, clear = clearTop.value * pxPerDp) }
     val measurer = rememberTextMeasurer(cacheSize = 256)
     // A halo of the ground under each name, so a link passing behind it doesn't cut it.
-    val halo = Shadow(colors.grouped.background, blurRadius = 3f * density.density)
+    val halo = Shadow(colors.surface, blurRadius = 3f * density.density)
     val labelStyle = remember(dark) { TextStyle(fontSize = 11.sp, color = colors.text, shadow = halo) }
     val classLabelStyle = remember(dark) { TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.text, shadow = halo) }
     val nodes = remember(graph, layout) { layout.ids.map { graph.byId[it] } }
@@ -156,7 +156,7 @@ fun MemoryGraphView(
         { selectedIndex, near -> if (selectedIndex < 0) byRadius else listOf(selectedIndex) + byRadius.filter { it in near && it != selectedIndex } + byRadius.filter { it !in near } }
     }
     val edgeInk = colors.textSecondary
-    val ground = colors.grouped.background
+    val ground = colors.surface
     Box(
         modifier
             .fillMaxSize()

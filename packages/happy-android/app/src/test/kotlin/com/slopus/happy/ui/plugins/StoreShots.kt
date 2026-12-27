@@ -128,6 +128,28 @@ class StoreShots {
         save("6-github-token-guide-dark")
     }
 
+    @Test @Config(qualifiers = TALL) fun severalWhole() {
+        show { PluginScreen(several, "mcp", {}, {}, people = StoreFixtures.people) }
+        save("7-several-whole")
+    }
+
+    @Test fun severalDark() {
+        show(dark = true) { PluginScreen(several, "mcp", {}, {}, people = StoreFixtures.people) }
+        save("7-several-dark")
+    }
+
+    @Test fun severalListing() {
+        show { PluginsScreen(several, {}, {}, {}) }
+        save("7-several-listing")
+    }
+
+    @Test fun whose() {
+        show { com.slopus.happy.ui.components.HappyAlert(whoseAlert(several.snapshot.plugin("mcp")!!) {}, onDismiss = {}) }
+        save("8-whose")
+    }
+
+    private val several = PluginsState.Loaded(StoreFixtures.several())
+
     private companion object {
         const val TALL = "w411dp-h2400dp-xhdpi"
     }

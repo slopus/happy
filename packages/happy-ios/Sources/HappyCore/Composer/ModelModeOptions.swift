@@ -491,7 +491,11 @@ public enum ModelModeOptions {
     static let permissionModeSinceCliVersion = ["auto": AgentDefaults.cliVersionWithAuto]
 
     /// The Claude model keys a CLI version gates.
-    static let claudeModelSinceCliVersion = ["claude-fable-5-2": AgentDefaults.cliVersionWithFable52]
+    static let claudeModelSinceCliVersion = [
+        "claude-fable-5-2": AgentDefaults.cliVersionWithFable52,
+        "claude-opus-5-6": AgentDefaults.cliVersionWithClaude56,
+        "claude-sonnet-5-6": AgentDefaults.cliVersionWithClaude56,
+    ]
 
     /// Names for Claude models that left the list but can still be saved.
     static let unlistedClaudeModelNames = ["claude-sonnet-5": "Sonnet 5"]

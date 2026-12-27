@@ -55,15 +55,16 @@ public struct PluginRowLayout: Equatable, Sendable {
     public var icon: CGRect
     public var title: CGRect
     public var tagline: CGRect?
-    public var pill: CGRect
+    /// Nil where there is nothing to install or open; the words then run to the margin.
+    public var pill: CGRect?
     public var separator: CGRect?
 
-    public init(width: CGFloat, title: Measurable, tagline: Measurable?, pill: CGSize, separator: Bool, hairline: CGFloat = 1.0 / 3) {
+    public init(width: CGFloat, title: Measurable, tagline: Measurable?, pill: CGSize?, separator: Bool, hairline: CGFloat = 1.0 / 3) {
         typealias M = Metrics
         let width = max(0, width)
         let textX = M.margin + M.icon + M.gap
-        let pillX = width - M.margin - pill.width
-        let textWidth = max(0, pillX - M.gap - textX)
+        let pillX = width - M.margin - (pill?.width ?? 0)
+        let textWidth = max(0, pillX - (pill == nil ? 0 : M.gap) - textX)
         let titleSize = title.size(fitting: textWidth)
         let taglineSize = tagline?.size(fitting: textWidth)
         let textHeight = titleSize.height + (taglineSize.map { $0.height + M.lineGap } ?? 0)
@@ -72,7 +73,7 @@ public struct PluginRowLayout: Equatable, Sendable {
         let top = ((height - textHeight) / 2).rounded()
         self.title = CGRect(x: textX, y: top, width: textWidth, height: titleSize.height)
         self.tagline = taglineSize.map { CGRect(x: textX, y: top + titleSize.height + M.lineGap, width: textWidth, height: $0.height) }
-        self.pill = CGRect(x: pillX, y: ((height - pill.height) / 2).rounded(), width: pill.width, height: pill.height)
+        self.pill = pill.map { CGRect(x: pillX, y: ((height - $0.height) / 2).rounded(), width: $0.width, height: $0.height) }
         self.separator = separator ? CGRect(x: textX, y: height - hairline, width: max(0, width - textX), height: hairline) : nil
         size = CGSize(width: width, height: height)
     }
@@ -603,6 +604,120 @@ public struct PluginPageLayout: Equatable, Sendable {
         }
         self.sections = laid
         contentHeight = y + M.bottom
+    }
+}
+
+/// Every installation of a plugin, on its page: the team's under one
+/// heading, people's own under another, a row each.
+///
+///     Whole team
+///     ◫  Analytics                     ● Ready  ›
+///        Connected to: Grafana
+///     ────────────────────────────────────────────
+///     People
+///     ◍  Kirill Dubovitskiy (you)  ● Needs setup ›
+///        Linear
+///        Not connected yet
+public struct PluginInstallationsLayout: Equatable, Sendable {
+    public enum Metrics {
+        public static let margin: CGFloat = 20
+        public static let mark: CGFloat = 36
+        public static let markRadius: CGFloat = 8
+        public static let gap: CGFloat = 12
+        public static let padding: CGFloat = 10
+        public static let headingGap: CGFloat = 2
+        /// The face heading a person's group.
+        public static let face: CGFloat = 22
+        public static let faceGap: CGFloat = 8
+        public static let groupGap: CGFloat = 18
+        public static let lineGap: CGFloat = 1
+        public static let dot: CGFloat = 7
+        public static let dotGap: CGFloat = 6
+        public static let chevron: CGFloat = 16
+        /// The most of a row its status takes.
+        public static let statusShare: CGFloat = 0.4
+    }
+
+    public struct Row {
+        public var name: Measurable
+        public var detail: Measurable?
+        public var status: Measurable
+        public init(name: Measurable, detail: Measurable?, status: Measurable) { self.name = name; self.detail = detail; self.status = status }
+    }
+
+    public struct Group {
+        public var heading: Measurable
+        /// Whether a person's face leads the heading.
+        public var hasFace: Bool
+        public var rows: [Row]
+        public init(heading: Measurable, hasFace: Bool = false, rows: [Row]) { self.heading = heading; self.hasFace = hasFace; self.rows = rows }
+    }
+
+    public struct LaidRow: Equatable, Sendable {
+        /// The whole row, which a tap reaches; the rest are in it.
+        public var frame: CGRect
+        public var mark: CGRect
+        public var name: CGRect
+        public var detail: CGRect?
+        public var dot: CGRect
+        public var status: CGRect
+        public var chevron: CGRect
+        /// Under every row but its group's last.
+        public var separator: CGRect?
+    }
+
+    public struct LaidGroup: Equatable, Sendable {
+        public var heading: CGRect
+        public var face: CGRect?
+        public var rows: [LaidRow]
+    }
+
+    public var groups: [LaidGroup]
+    public var size: CGSize
+
+    public init(width: CGFloat, groups: [Group], hairline: CGFloat = 1.0 / 3) {
+        typealias M = Metrics
+        let width = max(0, width)
+        let inner = max(0, width - M.margin * 2)
+        let textX = M.margin + M.mark + M.gap
+        // The chevron keeps its place on a row nothing opens, so statuses line up.
+        let chevronX = width - M.margin - M.chevron
+        var y: CGFloat = 0
+        var laid: [LaidGroup] = []
+        for (index, group) in groups.enumerated() {
+            if index > 0 { y += M.groupGap }
+            let lead = group.hasFace ? M.face + M.faceGap : 0
+            let headingSize = group.heading.size(fitting: max(0, inner - lead))
+            let line = max(headingSize.height, group.hasFace ? M.face : 0)
+            let heading = CGRect(x: M.margin + lead, y: y + ((line - headingSize.height) / 2).rounded(), width: max(0, inner - lead), height: headingSize.height)
+            let face = group.hasFace ? CGRect(x: M.margin, y: y + ((line - M.face) / 2).rounded(), width: M.face, height: M.face) : nil
+            y += line + M.headingGap
+            var rows: [LaidRow] = []
+            for (at, row) in group.rows.enumerated() {
+                let status = row.status.size(fitting: inner * M.statusShare)
+                let statusX = chevronX - 4 - status.width
+                let dotX = statusX - M.dotGap - M.dot
+                let textWidth = max(0, dotX - M.gap - textX)
+                let name = row.name.size(fitting: textWidth)
+                let detail = row.detail?.size(fitting: textWidth)
+                let text = name.height + (detail.map { $0.height + M.lineGap } ?? 0)
+                let height = max(M.mark, text) + M.padding * 2
+                let top = ((height - text) / 2).rounded()
+                rows.append(LaidRow(
+                    frame: CGRect(x: 0, y: y, width: width, height: height),
+                    mark: CGRect(x: M.margin, y: ((height - M.mark) / 2).rounded(), width: M.mark, height: M.mark),
+                    name: CGRect(x: textX, y: top, width: textWidth, height: name.height),
+                    detail: detail.map { CGRect(x: textX, y: top + name.height + M.lineGap, width: textWidth, height: $0.height) },
+                    dot: CGRect(x: dotX, y: ((height - M.dot) / 2).rounded(), width: M.dot, height: M.dot),
+                    status: CGRect(x: statusX, y: ((height - status.height) / 2).rounded(), width: status.width, height: status.height),
+                    chevron: CGRect(x: chevronX, y: ((height - M.chevron) / 2).rounded(), width: M.chevron, height: M.chevron),
+                    separator: at < group.rows.count - 1 ? CGRect(x: textX, y: height - hairline, width: max(0, width - textX), height: hairline) : nil))
+                y += height
+            }
+            laid.append(LaidGroup(heading: heading, face: face, rows: rows))
+        }
+        self.groups = laid
+        size = CGSize(width: width, height: y)
     }
 }
 

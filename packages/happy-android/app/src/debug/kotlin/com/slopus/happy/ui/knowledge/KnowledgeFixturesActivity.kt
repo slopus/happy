@@ -15,9 +15,8 @@ import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentEvent
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.agent.AgentFeedSection
-import com.slopus.happy.agent.Surface
-import com.slopus.happy.agent.SurfaceType
 import com.slopus.happy.agent.TeamUser
+import com.slopus.happy.agent.Vault
 import com.slopus.happy.agent.VaultAccess
 import com.slopus.happy.memory.Memory
 import com.slopus.happy.ui.memory.MemoryPage
@@ -152,11 +151,11 @@ object KnowledgeFixtures {
     )
 
     val vaults = listOf(
-        Surface("v-files", SurfaceType.VAULT, "files"),
-        Surface("v-design", SurfaceType.VAULT, "Design assets"),
-        Surface("v-finance", SurfaceType.VAULT, "Finance", access = VaultAccess.Read),
-        Surface("v-legal", SurfaceType.VAULT, "Legal", access = VaultAccess.None),
-        Surface("v-policy", SurfaceType.VAULT, "Policy", policyVault = true),
+        Vault("v-files", "files"),
+        Vault("v-design", "Design assets"),
+        Vault("v-finance", "Finance", access = VaultAccess.Read),
+        Vault("v-legal", "Legal", access = VaultAccess.None),
+        Vault("v-policy", "Policy"),
     )
 
     fun answer(path: String): JsonObject? {

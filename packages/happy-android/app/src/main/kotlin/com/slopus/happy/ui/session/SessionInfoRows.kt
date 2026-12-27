@@ -92,7 +92,7 @@ internal fun RawJson(title: String, icon: Ionicon, color: Color, json: JsonObjec
             .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .background(colors.surfaceHigh)
+            .background(colors.surfaceHighest)
             .horizontalScroll(rememberScrollState())
             .padding(12.dp),
     ) {

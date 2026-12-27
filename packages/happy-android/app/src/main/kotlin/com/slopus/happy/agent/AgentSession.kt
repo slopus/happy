@@ -1,5 +1,8 @@
 package com.slopus.happy.agent
 
+import com.slopus.happy.clienttools.AgentClientToolsBackend
+import com.slopus.happy.clienttools.ClientTools
+import com.slopus.happy.clienttools.ClientToolsProcess
 import com.slopus.happy.onboarding.CloudOnboarding
 import com.slopus.happy.onboarding.OnboardingApi
 import com.slopus.happy.onboarding.OnboardingDriver
@@ -14,6 +17,8 @@ import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.agentTransport
 import com.slopus.happy.connection.Transport
 import com.slopus.happy.conversation.AccountUsage
+import com.slopus.happy.conversation.Bootstrap
+import com.slopus.happy.conversation.MessagesPage
 import com.slopus.happy.conversation.HeldConversations
 import com.slopus.happy.analytics.Analytics
 import com.slopus.happy.analytics.AnalyticsAccounts
@@ -86,6 +91,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
 
 /** How an agent connection's live link stands, as its home and chats show it. */
@@ -103,7 +109,7 @@ enum class SyncPhase { Offline, P0Connecting, P0Live, Verified }
  * then the journal; the journal itself as [events] for the open chat; and
  * [status]. The live link runs while [active] is true (the connection is
  * open, or its server's onboarding chat is on screen, and the app in the foreground): `/v0/events/stream`, then the snapshot
- * unless resuming a recent cursor, reconnecting with backoff (1 to 5 s, jitter 0.5)
+ * unless resuming a recent cursor, reconnecting with backoff (Cloud gets one fast retry)
  * and resuming from the last cursor within 30 seconds of stream bytes.
  * A resumed `hello` with `gap` reads the snapshot again. The catalog is kept in [cacheFile] and read off the main
  * thread as the session starts, so home shows from disk, offline too, and
@@ -126,6 +132,8 @@ class AgentSession internal constructor(
     initiallyActive: Boolean = false,
     /** The connection is the open one, in front: [active] without a chat's own link ([AgentSessions.chatShown]). */
     opened: Flow<Boolean> = active,
+    /** This process as every server's agents reach it ([clientTools]). */
+    private val clientToolsProcess: ClientToolsProcess? = null,
     /** Appearance's Group tool calls, which this connection's chats follow ([com.slopus.happy.conversation.ToolSections]). */
     val toolCallsGrouped: StateFlow<Boolean> = MutableStateFlow(false),
     /** Appearance's Show thinking, which this connection's chats follow: off, they hold no thinking rows. */
@@ -144,12 +152,15 @@ class AgentSession internal constructor(
      * phone or another device (`push.notification.cleared`).
      */
     internal val clearPushes: (agentId: String, notificationIds: List<String>) -> Unit = { _, _ -> },
+    /** Files staged for a viewer or another app ([com.slopus.happy.conversation.MediaFiles.DIRECTORY]): a vault's go when the person loses it. */
+    private val stagedFiles: File? = null,
     /** The phone's microphone, encoder and speaker for Happy Calls; without it the session has no [calls]. */
     private val callAudio: (() -> com.slopus.happy.calls.CallAudio)? = null,
 ) {
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]) + Dispatchers.IO)
     private val linkLock = Mutex()
     private val snapshotQueued = AtomicBoolean(false)
+    private val vaultsQueued = AtomicBoolean(false)
     // Asks for the settings changed here to be sent; one ask covers every change made meanwhile.
     private val settingsQueued = Channel<Unit>(Channel.CONFLATED)
     private var route: Pair<com.slopus.happy.connection.AgentConnectionCredentials, Transport>? = null
@@ -174,8 +185,12 @@ class AgentSession internal constructor(
             renew,
             credentials.oauth?.let { { profile -> connections.signedOut(connectionId, profile, grant) } },
             credentials.oauth?.let { { access -> connections.update(connectionId) { it.copy(access = access) } } },
+            clientToolsProcess?.clientId?.takeIf { client.clientTools },
         )
     }
+
+    /** Shut as the session closes ([close]): nothing it kept is written again. */
+    private val seal = com.slopus.happy.data.WriteSeal()
 
     // Empty until the kept catalog is read off the main thread (init), then live.
     private val catalogState = MutableStateFlow(AgentCatalog())
@@ -191,6 +206,11 @@ class AgentSession internal constructor(
     @Volatile private var linking = false
     /** Kept through the last background, its tunnels not resumed since ([backgrounded]). */
     private val suspended = AtomicBoolean(false)
+    /** The app is away, by [backgrounded] and [returning]. Both under [returnLock]. */
+    private var away = false
+    /** The app was away, and the link has not started anew since it came back: its stream is from before. */
+    private var redialOnReturn = false
+    private val returnLock = Any()
     val status: StateFlow<AgentLinkStatus> = statusState.asStateFlow()
     private val phaseState = MutableStateFlow(SyncPhase.Offline)
     private val healthLock = Any()
@@ -215,12 +235,15 @@ class AgentSession internal constructor(
     @Volatile private var resumeAllowed = false
     private var bootstrapConfig: JsonObject? = null
     private val configLock = Mutex()
-    private class ChatRead(val agentId: String, val result: Deferred<Result<Pair<com.slopus.happy.conversation.Bootstrap, com.slopus.happy.conversation.MessagesPage>>>, val asked: List<Deferred<Unit>>, var taken: Boolean = false) {
-        var cursor: String? = null
-        var helloSeen = false
+    private class ChatRead(val agentId: String, val result: Deferred<Result<Pair<Bootstrap, MessagesPage>>>, val asked: List<Deferred<Unit>>) {
+        var takenBy: ChatReader? = null
+        var hello: AgentEvent? = null
     }
     private val chatLock = Any()
     private var chatRead: ChatRead? = null
+    private var chatHello: AgentEvent? = null
+    @Volatile internal var chatGeneration = 0L
+        private set
     private var chatScope: CoroutineScope? = null
     // Ordering only. An inactive session must never hold a conversation's own reads.
     private val chatStarting = MutableStateFlow(initiallyActive)
@@ -307,28 +330,79 @@ class AgentSession internal constructor(
         healthReady = null
     }
 
-    suspend fun takeChatRead(agentId: String): Pair<com.slopus.happy.conversation.Bootstrap, com.slopus.happy.conversation.MessagesPage>? {
-        checkChatAllowed()
-        chatStarting.first { !it }
-        checkChatAllowed()
-        val read = synchronized(chatLock) { chatRead?.takeIf { it.agentId == agentId && !it.taken }?.also { it.taken = true } } ?: return null
-        return try { read.result.await().getOrThrow().also { (bootstrap, messages) ->
-            synchronized(chatLock) { read.cursor = if (bootstrap.cursor != null && messages.cursor != null) minOf(bootstrap.cursor, messages.cursor) else null }
-        } }
-        catch (error: CancellationException) {
-            // The engine can pause while this independently held conversation still wants history.
-            currentCoroutineContext().ensureActive()
-            checkChatAllowed()
-            null
-        }
+    // Record the boundary before Verified wakes delivery, even when the chat isn't collecting yet.
+    private fun noteChatHello(event: AgentEvent) = synchronized(chatLock) {
+        chatHello = event
+        chatGeneration++
+        val read = chatRead ?: return@synchronized
+        val hello = AgentHello.of(event)
+        if (read.hello != null || hello.gap || hello.cursor.isNullOrBlank()) chatRead = null
+        else read.hello = event
     }
 
-    fun chatNeedsResync(agentId: String, streamStart: String?): Boolean = synchronized(chatLock) {
-        val read = chatRead?.takeIf { it.agentId == agentId } ?: return@synchronized true
-        val firstHello = !read.helloSeen
-        read.helloSeen = true
-        // Only this opening's successfully delivered read can suppress its hello, with proven coverage.
-        !(firstHello && streamStart != null && read.cursor?.let { streamStart <= it } == true)
+    /** Recheck after resolving the transport and on each OAuth retry, just before sending. */
+    internal fun checkChatWrite(generation: Long) {
+        checkSessionAllowed()
+        if (phase.value != SyncPhase.Verified || generation != chatGeneration) throw CancellationException("Chat link changed")
+    }
+
+    /** One conversation's claim. Only its own read can stand in for this exact opening hello. */
+    internal inner class ChatReader(private val agentId: String) {
+        private var startedAfter: AgentEvent? = null
+        private var waiting = false
+        private var through: String? = null
+
+        fun needsResync(event: AgentEvent): Boolean = synchronized(chatLock) {
+            // A read started by delivery after verification is already catching up this hello.
+            if (startedAfter === event) return@synchronized false
+            val read = chatRead?.takeIf { it.takenBy === this && it.hello === event } ?: return@synchronized true
+            // An in-flight claim checks both cursors on return, falling back to an ordinary read.
+            !waiting && !covers(read)
+        }
+
+        /** A preload may have been adopted before the greeting that proves it current. */
+        fun coversGeneration(generation: Long): Boolean = synchronized(chatLock) {
+            val read = chatRead ?: return@synchronized false
+            generation == chatGeneration && read.takenBy === this && !waiting && covers(read)
+        }
+
+        private fun covers(read: ChatRead): Boolean {
+            val start = read.hello?.data?.string("cursor") ?: return false
+            return through?.let { start <= it } == true
+        }
+
+        suspend fun take(): Pair<Bootstrap, MessagesPage>? {
+            checkChatAllowed()
+            chatStarting.first { !it }
+            checkChatAllowed()
+            val read = synchronized(chatLock) {
+                startedAfter = chatHello
+                through = null
+                chatRead?.takeIf { it.agentId == agentId && it.takenBy == null && chatScope != null && openChat() == agentId }
+                    ?.also { it.takenBy = this; waiting = true }
+            } ?: return null
+            try {
+                val result = read.result.await()
+                checkChatAllowed()
+                return synchronized(chatLock) {
+                    if (chatRead !== read || chatScope == null || openChat() != agentId) return@synchronized null
+                    result.getOrNull()?.let { (bootstrap, page) ->
+                        if (bootstrap.cursor != null && page.cursor != null) through = minOf(bootstrap.cursor, page.cursor)
+                    }
+                    if (read.hello != null && !covers(read)) {
+                        startedAfter = read.hello
+                        null
+                    } else result.getOrThrow()
+                }
+            } catch (error: CancellationException) {
+                // The engine can pause while this independently held conversation still wants history.
+                currentCoroutineContext().ensureActive()
+                checkChatAllowed()
+                return null
+            } finally {
+                synchronized(chatLock) { waiting = false }
+            }
+        }
     }
 
     suspend fun configuration(): com.slopus.happy.connection.TransportResponse {
@@ -400,7 +474,7 @@ class AgentSession internal constructor(
      */
     val intents = IntentOutbox(
         scope,
-        cacheFile?.let { FileIntentStorage(File(it.parentFile, it.nameWithoutExtension + ".intents.json")) } ?: MemoryIntentStorage(),
+        cacheFile?.let { FileIntentStorage(File(it.parentFile, it.nameWithoutExtension + ".intents.json"), seal) } ?: MemoryIntentStorage(),
     )
 
     /**
@@ -482,6 +556,41 @@ class AgentSession internal constructor(
     private val entityAvatarsAvailability = keptCapability(ENTITY_AVATARS_AVAILABLE)
     val entityAvatarsAvailable: StateFlow<Boolean> get() = entityAvatarsAvailability.available
 
+    /**
+     * Whether Change icon… opens the icon picker, the server's built-in icons beside a picture
+     * of the person's: bootstrap health's `capabilities.entityIcons`. Without it, the photo picker alone.
+     */
+    private val entityIconsAvailability = keptCapability(ENTITY_ICONS_AVAILABLE)
+    val entityIconsAvailable: StateFlow<Boolean> get() = entityIconsAvailability.available
+
+    /**
+     * Whether bots wear the built-in icons too, and a Space is renamed (`PATCH /v0/spaces/:id`):
+     * bootstrap health's `capabilities.entityPictures`. Without it, a bot takes pictures alone and a Space's name is as it is.
+     */
+    private val entityPicturesAvailability = keptCapability(ENTITY_PICTURES_AVAILABLE)
+    val entityPicturesAvailable: StateFlow<Boolean> get() = entityPicturesAvailability.available
+
+    /** Whether the picker offers the server's coloured art (`kind: "art"`): bootstrap health's `capabilities.entityArt`. */
+    private val entityArtAvailability = keptCapability(ENTITY_ART_AVAILABLE)
+    val entityArtAvailable: StateFlow<Boolean> get() = entityArtAvailability.available
+
+    /** Whether the picker offers the server's emoji (`kind: "emoji"`): bootstrap health's `capabilities.entityEmoji`. */
+    private val entityEmojiAvailability = keptCapability(ENTITY_EMOJI_AVAILABLE)
+    val entityEmojiAvailable: StateFlow<Boolean> get() = entityEmojiAvailability.available
+
+    /**
+     * Whether automata, artifacts, repositories and the server itself take every avatar kind and Edit's
+     * picker too: bootstrap health's `capabilities.entityAvatarsEverywhere`.
+     */
+    private val entityAvatarsEverywhereAvailability = keptCapability(ENTITY_AVATARS_EVERYWHERE_AVAILABLE)
+    val entityAvatarsEverywhereAvailable: StateFlow<Boolean> get() = entityAvatarsEverywhereAvailability.available
+
+    @Volatile private var entityIconCatalog: EntityIconCatalog? = null
+
+    /** The server's icons and palette for the picker (`GET /v0/entity-icons`), read once per session. */
+    suspend fun entityIcons(): EntityIconCatalog =
+        entityIconCatalog ?: EntityIconCatalog.of(client.decode<JsonObject>("GET", EntityIconCatalog.PATH)).also { entityIconCatalog = it }
+
     /** Whether Settings lists System monitor: bootstrap health's `capabilities.systemMonitorSurfaces` or `hostSystemMonitor`. */
     private val systemMonitorAvailability = keptCapability(SYSTEM_MONITOR_AVAILABLE)
     val systemMonitorAvailable: StateFlow<Boolean> get() = systemMonitorAvailability.available
@@ -514,10 +623,46 @@ class AgentSession internal constructor(
         if (client.cloud) com.slopus.happy.inbox.InboxStore({ method, path, body -> client.decode<JsonObject>(method, path, body) }, events, scope, me = { catalogState.value.userId }) else null
 
     /** What was shared with the person and the automata they see, followed while health says `shares`. */
-    val shares = com.slopus.happy.shares.SharesStore(com.slopus.happy.shares.SharesClient { method, path, body -> client.decode<JsonObject>(method, path, body) }, events, scope)
+    val shares = com.slopus.happy.shares.SharesStore(com.slopus.happy.shares.SharesClient { method, path, body -> client.decode<JsonObject>(method, path, body) }, events, scope,
+        kept = { withContext(Dispatchers.IO) { cachedResource(com.slopus.happy.shares.SharesStore.AUTOMATA_RESOURCE) } },
+        keep = { value -> withContext(Dispatchers.IO) { keepResource(com.slopus.happy.shares.SharesStore.AUTOMATA_RESOURCE, value) } },
+    )
 
-    /** Health's `capabilities.shares`: Share… shows, and shared things join Recent. */
+    /** Health's `capabilities.shares`: Share shows, and shared things join Recent. */
     val sharesAvailable: StateFlow<Boolean> = client.conversationFeatures.map { it.shares }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, false)
+
+    /** Whose conversations are automata's and whose aren't, as anything but their list and the catalog said it. */
+    val agentKinds = com.slopus.happy.automata.AgentKinds(
+        kept = { withContext(Dispatchers.IO) { cachedResource(com.slopus.happy.automata.AgentKinds.RESOURCE) } },
+        keep = { value -> withContext(Dispatchers.IO) { keepResource(com.slopus.happy.automata.AgentKinds.RESOURCE, value) } },
+    )
+
+    /**
+     * Whether [agentId]'s conversation is an automaton's, as [com.slopus.happy.automata.AutomatonLookup] decides it:
+     * the one place that does, whatever opened the conversation. [asked]: the ask for the list whose answer settles
+     * one nothing here knows ([com.slopus.happy.shares.SharesStore.askAutomata]). [root]: whether its record names no parent; null unread.
+     */
+    fun automatonLookup(agentId: String, asked: Int? = null, root: Boolean? = null): Flow<com.slopus.happy.automata.AutomatonLookup> =
+        combine(client.healthRead, client.conversationFeatures, shares.state, catalogState, agentKinds.state) { read, features, state, catalog, kinds ->
+            com.slopus.happy.automata.AutomatonLookup.of(agentId, client.cloud, features.shares.takeIf { read }, state, catalog, kinds, asked, root)
+        }.distinctUntilChanged()
+
+    /** [automatonLookup] as it stands now. */
+    fun automatonLookupNow(agentId: String, asked: Int? = null, root: Boolean? = null): com.slopus.happy.automata.AutomatonLookup =
+        com.slopus.happy.automata.AutomatonLookup.of(
+            agentId, client.cloud, client.conversationFeatures.value.shares.takeIf { client.healthRead.value }, shares.state.value, catalogState.value, agentKinds.state.value, asked, root,
+        )
+
+    /** [agentId]'s chat was read and nothing makes it an automaton's: remembered, where the server really said so. */
+    internal fun ordinary(agentId: String) {
+        if (client.cloud && (catalogState.value.hasOwner(agentId) || shares.state.value.listed != null)) {
+            agentKinds.note(mapOf(agentId to com.slopus.happy.automata.AgentKind.Ordinary))
+        }
+    }
+
+    /** An automaton's canvas, followed by the screen that shows it. */
+    internal fun automatonCanvas(automatonId: String) =
+        com.slopus.happy.automata.AutomatonCanvasSource(automatonId, com.slopus.happy.automata.ClusterAutomata(client), events, conversationScope)
 
     /** What was shared, while the server has shares. */
     private val sharedEntries: Flow<List<com.slopus.happy.shares.SharedEntry>> =
@@ -543,11 +688,27 @@ class AgentSession internal constructor(
     private val sidebarSplitsAvailability = keptCapability(SIDEBAR_SPLITS_AVAILABLE)
     val sidebarSplitsAvailable: StateFlow<Boolean> get() = sidebarSplitsAvailability.available
 
+    /** Whether the server keeps tab folders in the sidebar: bootstrap health's `capabilities.sidebarFolders`. */
+    private val sidebarFoldersAvailability = keptCapability(SIDEBAR_FOLDERS_AVAILABLE)
+    val sidebarFoldersAvailable: StateFlow<Boolean> get() = sidebarFoldersAvailability.available
+
+    /** Whether a tab folder is shared with people (`POST /v0/shares`): bootstrap health's `capabilities.sidebarFolderShares`. */
+    private val sidebarFolderSharesAvailability = keptCapability(SIDEBAR_FOLDER_SHARES_AVAILABLE)
+    val sidebarFolderSharesAvailable: StateFlow<Boolean> get() = sidebarFolderSharesAvailability.available
+
+    /** Whether a tab folder wears a picture of its own: bootstrap health's `capabilities.sidebarFolderAvatars`. */
+    private val sidebarFolderAvatarsAvailability = keptCapability(SIDEBAR_FOLDER_AVATARS_AVAILABLE)
+    val sidebarFolderAvatarsAvailable: StateFlow<Boolean> get() = sidebarFolderAvatarsAvailability.available
+
     /** The person's new sidebar, its spaces, pins and recents, followed while health says `sidebarLayout`; kept on the phone. */
     val sidebarLayout = com.slopus.happy.sidebar.SidebarLayoutStore(
         { method, path, body -> client.decode<JsonObject>(method, path, body) }, events, scope,
         kept = { withContext(Dispatchers.IO) { cachedResource(com.slopus.happy.sidebar.SidebarLayoutStore.RESOURCE) } },
         keep = { value -> withContext(Dispatchers.IO) { keepResource(com.slopus.happy.sidebar.SidebarLayoutStore.RESOURCE, value) } },
+        avatar = { folderId, change ->
+            checkSessionAllowed()
+            AgentClient.json.parseToJsonElement(EntityAvatarChange.send(client, com.slopus.happy.sidebar.SidebarFolder.avatarPath(folderId), change).text) as? JsonObject ?: JsonObject(emptyMap())
+        },
     )
 
     /** Whether the server keeps widgets: bootstrap health's `capabilities.widgets`. */
@@ -557,8 +718,8 @@ class AgentSession internal constructor(
     private val handbookAvailability = keptCapability(HANDBOOK_AVAILABLE)
     val handbookAvailable: StateFlow<Boolean> get() = handbookAvailability.available
 
-    /** Whether the server keeps vaults: bootstrap health's `capabilities.vaults`. Home's Files row. */
-    private val vaultsAvailability = keptCapability(VAULTS_AVAILABLE)
+    /** Whether the server keeps vaults: bootstrap health's `capabilities.vaultsApi` on Happy Cloud, a daemon's `vaults`. Home's Files row. */
+    private val vaultsAvailability = keptCapability(if (client.cloud) CLOUD_VAULTS_AVAILABLE else VAULTS_AVAILABLE)
 
     /**
      * Whether home lists Memory: a server with the team's handbook keeps its
@@ -586,6 +747,26 @@ class AgentSession internal constructor(
 
     /** The server's home suggestion cards, read on every connect while health says `homeCards`; in memory only. */
     val homeCards = HomeCardsStore({ method, path, body -> client.decode<JsonObject>(method, path, body) }, events)
+
+    /** Whether the server has stickers (docs/stickers.md): bootstrap health's `capabilities.stickers`. */
+    private val stickersAvailability = keptCapability(STICKERS_AVAILABLE)
+    /** Kept from the last run until health is read, unlike [ConversationFeatures.stickers]: a start with no network has the smiley it had. */
+    val stickersAvailable: StateFlow<Boolean> get() = stickersAvailability.available
+
+    /** The stickers the member may send, followed while health says `stickers`. */
+    val stickers = com.slopus.happy.stickers.StickersStore(
+        { method, path, body -> client.decode<JsonObject>(method, path, body) }, events,
+        kept = { keptFlag(STICKERS_TO_SEND) },
+        keep = { value -> keepFlag(STICKERS_TO_SEND, value) },
+    )
+
+    /** The one order this connection's pictures are read in: avatars, icons, stickers, documents' and chats'. */
+    val pictureQueue = com.slopus.happy.media.PictureQueue.reading(cloud = client.cloud)
+
+    /** Stickers' pictures by digest, read once and drawn by every chat of the connection. */
+    val stickerArt = com.slopus.happy.stickers.StickerArt(
+        com.slopus.happy.stickers.StickerImages(cacheFile?.let { File(it.parentFile, it.nameWithoutExtension + ".stickers") }, pictureQueue) { path -> client.send("GET", path, category = RequestCategory.Picture).body },
+    )
 
     /** Hide subtasks as the person set it, on any device: on unless set off (§11), and off where the server doesn't keep it. */
     val subtasksHidden: StateFlow<Boolean> = combine(catalogState.map { DesktopSettings.subtasksHidden(it.settingValues) }, hideSubtasksAvailable) { hidden, kept -> hidden && kept }
@@ -617,10 +798,17 @@ class AgentSession internal constructor(
     /** A capability kept in the connection's resources under [resource], so home's row doesn't come and go on each start. */
     private fun keptCapability(resource: String) = CapabilityAvailability(
         probe = null,
-        kept = { withContext(Dispatchers.IO) { (cachedResource(resource)?.get("available") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBooleanStrictOrNull() } },
-        keep = { value -> withContext(Dispatchers.IO) { keepResource(resource, JsonObject(mapOf("available" to kotlinx.serialization.json.JsonPrimitive(value)))) } },
+        kept = { keptFlag(resource) },
+        keep = { value -> keepFlag(resource, value) },
         scope = scope,
     )
+
+    private suspend fun keptFlag(resource: String): Boolean? =
+        withContext(Dispatchers.IO) { (cachedResource(resource)?.get("available") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBooleanStrictOrNull() }
+
+    private suspend fun keepFlag(resource: String, value: Boolean) {
+        withContext(Dispatchers.IO) { keepResource(resource, JsonObject(mapOf("available" to kotlinx.serialization.json.JsonPrimitive(value)))) }
+    }
 
     private val setupState = MutableStateFlow<Boolean?>(null)
 
@@ -739,7 +927,7 @@ class AgentSession internal constructor(
         checkGrant()
         AgentClient.Link(link.transport, link.token, link.renew?.let { renew ->
             { stale -> checkGrant(); renew(stale).also { checkGrant() } }
-        }, link.signedOut, link.accessRefused)
+        }, link.signedOut, link.accessRefused, link.clientId)
     }
 
     /**
@@ -851,6 +1039,39 @@ class AgentSession internal constructor(
         }
     }.stateIn(scope, SharingStarted.Eagerly, team.users.value)
 
+    /** Each agent the person sent a message to, by its ID ([com.slopus.happy.share.ShareTargets]). */
+    internal val sentToAgents = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 16, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
+
+    /**
+     * What another app shared with an agent, by its ID, on disk until its
+     * chat's draft has it ([com.slopus.happy.conversation.Conversation.putInDraft]).
+     * Read from disk when a chat first asks.
+     */
+    internal val sharedWords by lazy {
+        com.slopus.happy.messaging.MessagingTextDrafts(
+            scope,
+            kept = { withContext(Dispatchers.IO) { cachedResource(SHARED_WORDS) } },
+            keep = { value -> withContext(Dispatchers.IO) { keepResource(SHARED_WORDS, value) } },
+        )
+    }
+
+    /** The server's previews of its own links in messages (`capabilities.happyLinkPreviews`), kept for this connection alone. */
+    val happyPreviews = com.slopus.happy.shares.HappyPreviews { url ->
+        com.slopus.happy.shares.HappyPreview.parse(client.decode<kotlinx.serialization.json.JsonObject>("GET", "/v0/link-previews?url=" + java.net.URLEncoder.encode(url, "UTF-8")))
+    }
+
+    /**
+     * Links sent to an agent's chat from the share sheet (Send to…), by its ID, on disk until
+     * the end of its draft has them ([com.slopus.happy.conversation.Conversation.appendToDraft]).
+     */
+    internal val sharedLinks by lazy {
+        com.slopus.happy.messaging.MessagingTextDrafts(
+            scope,
+            kept = { withContext(Dispatchers.IO) { cachedResource(SHARED_LINKS) } },
+            keep = { value -> withContext(Dispatchers.IO) { keepResource(SHARED_LINKS, value) } },
+        )
+    }
+
     /**
      * Happy Messaging on a Happy Cloud server (happy-cluster `/v0/messaging`):
      * the person's channels and DMs, kept beside the catalog and read on
@@ -866,6 +1087,7 @@ class AgentSession internal constructor(
                 keptDrafts = { cachedResource(com.slopus.happy.messaging.MessagingTextDrafts.RESOURCE) },
                 keepDrafts = { keepResource(com.slopus.happy.messaging.MessagingTextDrafts.RESOURCE, it) },
                 humanSound = humanSound,
+                onStickerGone = { stickers.refresh() },
             )
         } else {
             null
@@ -908,25 +1130,217 @@ class AgentSession internal constructor(
             channel(channelId)?.takeIf { it.isDm }?.others(catalogState.value.userId)?.filter { it != userId }.orEmpty()
     }
 
-    init {
-        calls?.let { store ->
-            val config = MutableStateFlow<JsonObject?>(null)
-            scope.launch {
-                events.collect { event ->
-                    if (event.type != AgentEvent.HELLO && event.type != "config.updated") return@collect
-                    try {
-                        config.value = (AgentClient.json.parseToJsonElement(configuration().text) as? JsonObject)?.get("config") as? JsonObject ?: config.value
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (_: Exception) {
-                        // A failed read keeps what was known.
-                    }
+    /**
+     * A Happy Cloud server's `GET /v0/config` `config`, read again on every
+     * connect and `config.updated`, for its `featureFlags` (calls, projects);
+     * null until read, and on any other server. A failed read keeps what was known.
+     */
+    private val cloudConfig: StateFlow<JsonObject?> = MutableStateFlow<JsonObject?>(null).also { config ->
+        if (client.cloud) scope.launch {
+            events.collect { event ->
+                if (event.type != AgentEvent.HELLO && event.type != "config.updated") return@collect
+                try {
+                    config.value = (AgentClient.json.parseToJsonElement(configuration().text) as? JsonObject)?.get("config") as? JsonObject ?: config.value
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    // A failed read keeps what was known.
                 }
             }
+        }
+    }
+
+    init {
+        calls?.let { store ->
             scope.launch {
-                combine(callsAvailability.available, config) { served, flags -> com.slopus.happy.calls.callsOffered(served, flags) }
+                combine(callsAvailability.available, cloudConfig) { served, flags -> com.slopus.happy.calls.callsOffered(served, flags) }
                     .distinctUntilChanged()
                     .collect { store.availableUpdate(it) }
+            }
+        }
+    }
+
+    /**
+     * A Happy Cloud server's projects (prototype, `/v0/projects`): null on any
+     * other server. Its list is null while the config's `featureFlags` lack
+     * `projects`; Happy Agent's own projects are [AgentCatalog.projects], unrelated.
+     */
+    val serverProjects: com.slopus.happy.serverprojects.ServerProjectsStore? =
+        if (client.cloud) {
+            val api = com.slopus.happy.serverprojects.ServerProjectsClient(client)
+            com.slopus.happy.serverprojects.ServerProjectsStore(
+                read = { checkSessionAllowed(); api.list() },
+                readOne = { id -> checkSessionAllowed(); api.project(id) },
+                renameOne = { id, name -> checkSessionAllowed(); api.rename(id, name) },
+                avatarOne = { id, change -> checkSessionAllowed(); api.setAvatar(id, change) },
+                me = { catalogState.value.userId },
+                events = events, config = cloudConfig, scope = scope,
+                kept = { withContext(Dispatchers.IO) { cachedResource(com.slopus.happy.serverprojects.ServerProjectsStore.RESOURCE) } },
+                keep = { value -> withContext(Dispatchers.IO) { keepResource(com.slopus.happy.serverprojects.ServerProjectsStore.RESOURCE, value) } },
+            )
+        } else {
+            null
+        }
+
+    /** What the server refused of the changes made here to its tasks' content, until the person is told ([com.slopus.happy.content.UnsavedEdits]). */
+    val unsavedEdits: com.slopus.happy.content.UnsavedEditsBoard = com.slopus.happy.content.UnsavedEditsBoard { agentId ->
+        contents?.titleOf(agentId).orEmpty()
+    }
+
+    /** The tasks of a Happy Cloud server that have content ([com.slopus.happy.content.ContentTasks]); null on any other. */
+    val contents: com.slopus.happy.content.ContentTasks? = if (!client.cloud) null else com.slopus.happy.content.ContentTasks(
+        scope, events, cloudConfig, catalogState,
+        kept = { withContext(Dispatchers.IO) { cachedResource(CONTENTS) } },
+        keep = { value -> withContext(Dispatchers.IO) { keepResource(CONTENTS, value) } },
+        readable = ::readsAgent,
+        reread = { reread(AgentCatalog.Stale(AgentCatalog.Stale.SNAPSHOT, "")) },
+        forget = { agentId, kind ->
+            // The one place a kind says what of it this phone keeps.
+            when (kind) {
+                com.slopus.happy.content.ContentKind.Document -> ownDocuments.forget(agentId)
+                com.slopus.happy.content.ContentKind.TodoList -> todoLists.forget(agentId)
+                null -> Unit
+            }
+            forgetTask(agentId)
+        },
+    )
+
+    /** Whether the server's tasks have content; none show any while it is off. */
+    private val contentsOn: Flow<Boolean> = (contents?.offer ?: MutableStateFlow(null)).map { it?.on == true }.distinctUntilChanged()
+
+    /**
+     * Whether the person may read [agentId], as the server says now; one they may is in the catalog as it stands.
+     * Not theirs is `404`, or `403 no_access` where a policy or its privacy keeps a published one from them. Any
+     * other refusal is of the request, says nothing of the agent and is asked again.
+     */
+    private suspend fun readsAgent(agentId: String): Boolean {
+        val agent = try {
+            client.decode<JsonObject>("GET", "/v0/agents/${AgentClient.escape(agentId)}")["agent"] as? JsonObject
+        } catch (e: AgentApiException) {
+            if (e.status == 404 || (e.status == 403 && e.code == "no_access")) return false
+            throw e
+        } ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
+        // One this phone doesn't hold stays out of its catalog, unless its page asks ([meetContent]).
+        catalogLock.withLock { catalogState.update { if (agentId in it.agents) it.withAgent(agent) else it } }
+        return true
+    }
+
+    /** Reads [agentId], one this phone hasn't met, for the content its task may have. One that can't be read says nothing. */
+    internal suspend fun meetContent(agentId: String) {
+        if (contents?.on != true || agentId in catalogState.value.agents) return
+        try {
+            val agent = client.decode<JsonObject>("GET", "/v0/agents/${AgentClient.escape(agentId)}")["agent"] as? JsonObject ?: return
+            if (com.slopus.happy.content.ContentKind.of(agent["about"]) == null) return
+            catalogLock.withLock { catalogState.update { it.withAgent(agent) } }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+    }
+
+    /** What [agentId]'s page shows now ([contentShown]). */
+    private fun shownNow(agentId: String, catalog: AgentCatalog, pending: List<Intent>, permissions: ServerPermissions, offer: com.slopus.happy.content.ContentOffer?, readOnly: Set<String>): com.slopus.happy.content.ContentShown {
+        val task = com.slopus.happy.content.ContentTask.of(catalog, agentId, IntentOverlay.of(pending), TaskAccess.brought(pending).keys, permissions.canWrite && agentId !in readOnly)
+        return when {
+            offer?.on == true && task != null -> com.slopus.happy.content.ContentShown.Content(task)
+            // One that may have content, or one never met where they have it: not known yet.
+            offer == null && task != null -> com.slopus.happy.content.ContentShown.Asking
+            offer?.on == true && agentId !in catalog.agents && catalog.taskOf(agentId) == null -> com.slopus.happy.content.ContentShown.Asking
+            else -> com.slopus.happy.content.ContentShown.Plain
+        }
+    }
+
+    fun contentShownNow(agentId: String): com.slopus.happy.content.ContentShown {
+        val contents = contents ?: return com.slopus.happy.content.ContentShown.Plain
+        return shownNow(agentId, catalogState.value, intents.pending.value, permissions.value, contents.offer.value, contents.readOnly.value)
+    }
+
+    /** What [agentId]'s page shows, live: its conversation, or its task's content with the conversation beside it. */
+    fun contentShown(agentId: String): Flow<com.slopus.happy.content.ContentShown> {
+        val contents = contents ?: return flowOf(com.slopus.happy.content.ContentShown.Plain)
+        return combine(catalogWithIntents, permissions, contents.offer, contents.readOnly) { (catalog, pending), permissions, offer, readOnly ->
+            shownNow(agentId, catalog, pending, permissions, offer, readOnly)
+        }.distinctUntilChanged().flowOn(Dispatchers.Default)
+    }
+
+    /**
+     * Makes a task with an empty [kind] as its content, under [ids], a draft of the person's own, and answers its agent.
+     * The empty one of that [kind] they left behind is that one again, as New Tab's thread is. A lost answer asked
+     * again under the same IDs makes no second.
+     */
+    suspend fun createContent(kind: com.slopus.happy.content.ContentKind, ids: com.slopus.happy.conversation.NewTask): String {
+        catalogState.value.emptyDraftAgent(kind)?.let { return it }
+        val answer = client.decode<JsonObject>("POST", "/v0/tasks", buildJsonObject {
+            put("id", ids.taskId)
+            put("agentId", ids.agentId)
+            put("mutationId", ids.mutationId)
+            put("draft", true)
+            put("about", buildJsonObject { put("kind", kind.wire) })
+        })
+        val task = answer["task"] as? JsonObject
+        val agentId = (task?.get("agent") as? JsonObject)?.string("id") ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
+        catalogLock.withLock { catalogState.update { it.withTask(task, answer["membership"] as? JsonObject) } }
+        return agentId
+    }
+
+    /** Makes a draft task private, or shared again; a published one is private for good. */
+    suspend fun setTaskPrivate(taskId: String, private: Boolean) {
+        val answer = client.decode<JsonObject>("PATCH", "/v0/tasks/${AgentClient.escape(taskId)}", buildJsonObject { put("private", private) })
+        (answer["task"] as? JsonObject)?.let { task -> catalogLock.withLock { catalogState.update { it.withTask(task) } } }
+    }
+
+    /** Names the task of [content] [title], which outlives the page it was typed on; one that doesn't take is said ([com.slopus.happy.content.ContentTasks.titleRefused]). */
+    fun retitle(content: com.slopus.happy.content.ContentTask, title: String) {
+        val taskId = content.taskId ?: return
+        // Undispatched, so two names go in the order they were typed.
+        scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            renameNow("task", taskId, title)?.let { contents?.titleRefused(com.slopus.happy.content.TitleRefused(content.agentId, title, it)) }
+        }
+    }
+
+    /** Chats no longer the person's to read: whoever still holds one writes nothing of it back ([keepChat], [upsertAgent]). */
+    private val goneChats = HashSet<String>()
+
+    /** [agentId]'s newest history kept on this phone, unless it is no longer theirs. */
+    internal fun keepChat(agentId: String, value: JsonObject) { synchronized(goneChats) { if (agentId !in goneChats) keepResource(CHAT + agentId, value) } }
+    internal fun keptChat(agentId: String): JsonObject? = synchronized(goneChats) { if (agentId in goneChats) null else cachedResource(CHAT + agentId) }
+
+    /** [agentId]'s task is no longer the person's: it leaves this phone with everything under it, what was read of it, what waited to be sent and its alerts. Answers the agents that went. */
+    private suspend fun forgetTask(agentId: String): Set<String> {
+        val gone = catalogLock.withLock {
+            val gone = catalogState.value.withoutAgentTask(agentId).second
+            // First, so an answer read before this and handled after it changes nothing.
+            synchronized(goneChats) { goneChats += gone }
+            catalogState.update { it.withoutAgentTask(agentId).first }
+            gone
+        }
+        withContext(Dispatchers.IO) { synchronized(goneChats) { gone.forEach { if (it in goneChats) resourceFile(CHAT + it)?.delete() } } }
+        cloudOutbox?.let { box ->
+            try {
+                box.load()
+                box.pending.value.filter { it.agentId in gone }.forEach { box.remove(it.agentId, it.id) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Never delivered either: the server refuses it.
+            }
+        }
+        for (id in gone) {
+            messaging?.drafts?.let { drafts ->
+                val key = com.slopus.happy.messaging.MessagingSource.agentDraft(id)
+                drafts.answer(key, null)
+                drafts.forward(key, null)
+            }
+            clearPushes(id, emptyList())
+        }
+        return gone
+    }
+
+    init {
+        // Theirs again: its chat is kept as any other's.
+        if (contents != null) scope.launch {
+            catalogState.collect {
+                catalogLock.withLock { synchronized(goneChats) { if (goneChats.isNotEmpty()) catalogState.value.agents.let { now -> goneChats.removeAll { it in now } } } }
             }
         }
     }
@@ -949,19 +1363,22 @@ class AgentSession internal constructor(
         feedLibrary.state.map { if (it.available == true) it.unread else null }.distinctUntilChanged(),
         combine(
             combine(people, widgets.state.map { it != null }.distinctUntilChanged(), combine(handbookAvailable, memoryAvailable, vaultsAvailability.available, ::Triple), ::Triple),
-            combine(pluginsAvailable, pipelinesAvailable, automataAvailable, ::Triple), combine(messaging?.list ?: MutableStateFlow(null), spacesAvailable, inboxUnread, ::Triple), sharedEntries,
-        ) { (users, widgets, team), (plugins, pipelines, automations), (channels, spaces, inbox), shared ->
-            FeedExtras(users, plugins, pipelines, automations, channels, spaces, inbox, shared, widgets, team.first, team.second, team.third)
+            combine(pluginsAvailable, pipelinesAvailable, automataAvailable, ::Triple), combine(messaging?.list ?: MutableStateFlow(null), spacesAvailable, inboxUnread, ::Triple),
+            combine(sharedEntries, serverProjects?.ordered ?: MutableStateFlow(null), contentsOn, ::Triple),
+        ) { (users, widgets, team), (plugins, pipelines, automations), (channels, spaces, inbox), (shared, projects, contents) ->
+            FeedExtras(users, plugins, pipelines, automations, channels, spaces, inbox, shared, widgets, team.first, team.second, team.third, projects, contents)
         },
     ) { (current, subtasksHidden), (git, tasks), feedUnread, extras ->
         val (catalog, pending) = current
         AgentFeed.derive(
-            catalog.withSurfaceIntents(pending).withTaskIntents(pending), git = git, taskChanges = tasks, intents = IntentOverlay.of(pending), feedUnread = feedUnread, users = extras.users,
+            catalog.withPending(pending).withTaskIntents(pending), git = git, taskChanges = tasks, intents = IntentOverlay.of(pending), feedUnread = feedUnread, users = extras.users,
             plugins = extras.plugins, pipelines = extras.pipelines, automations = extras.automations, widgets = extras.widgets,
             handbook = extras.handbook, memory = extras.memory, files = extras.files, recent = client.cloud, messaging = extras.channels, spaces = extras.spaces,
             reads = catalog.reads(), hideSubtasks = subtasksHidden,
             inboxUnread = extras.inbox,
             shared = extras.shared,
+            serverProjects = extras.serverProjects,
+            contents = extras.contents,
         )
     }
         // The forms waiting in each conversation, beside its title; none while the server raises none.
@@ -1041,9 +1458,9 @@ class AgentSession internal constructor(
 
     /** Sharing preferences belong to this person on this connection, including pending offline edits. */
     val sharing: StateFlow<AgentSharingState> = combine(catalogState, connections.accounts) { catalog, accounts ->
-        AgentSharingState.from(catalog, accounts.firstOrNull { it.id == connectionId }?.protocol)
+        AgentSharingState.from(catalog, accounts.firstOrNull { it.id == connectionId }?.protocol, client.cloud)
     }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly,
-        AgentSharingState.from(catalogState.value, connections.accounts.value.firstOrNull { it.id == connectionId }?.protocol))
+        AgentSharingState.from(catalogState.value, connections.accounts.value.firstOrNull { it.id == connectionId }?.protocol, client.cloud))
 
     fun setAutoJoin(kind: AutoJoinKind, enabled: Boolean) {
         val state = sharing.value as? AgentSharingState.Ready ?: return
@@ -1111,6 +1528,61 @@ class AgentSession internal constructor(
     /** The connection as it is kept now; null once it is gone from the phone. */
     val connection: com.slopus.happy.connection.AgentConnection? get() = connections.accounts.value.firstOrNull { it.id == connectionId }
 
+    /**
+     * What the composer's `@` and `#` offer besides people: the person's
+     * vaults (a local daemon's Surfaces), bots, tasks and project chats, and the channels
+     * ([com.slopus.happy.autocomplete.MentionPlaces]), derived off the main thread.
+     */
+    val mentionPlaces: com.slopus.happy.autocomplete.MentionSource by lazy {
+        val channels = messaging?.let { source -> combine(source.list, source.browsed) { list, browsed -> list.linkable(browsed) } }
+            ?: kotlinx.coroutines.flow.flowOf(emptyList())
+        val automata = combine(sharesAvailable, shares.state) { on, state -> if (on) state.listed.orEmpty() else emptyList() }.distinctUntilChanged()
+        val places = combine(
+            combine(catalog, feed, client.conversationFeatures.map { it.vaultLinks }.distinctUntilChanged(), ::Triple), channels, artifacts.state.map { it.items }.distinctUntilChanged(), mentionSpaces, automata,
+        ) { (catalog, feed, vaultLinks), linkable, artifacts, spaces, automata ->
+            com.slopus.happy.autocomplete.MentionPlaces.of(catalog, feed, linkable, artifacts, spaces, automata, cloud = client.cloud, vaultLinks = vaultLinks)
+        }
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
+            .stateIn(scope, SharingStarted.Eagerly, com.slopus.happy.autocomplete.MentionPlaces.Empty)
+        // `#` offers every channel the reader can open: their own, and every public one, read as it opens.
+        com.slopus.happy.autocomplete.MentionSource(
+            places,
+            messaging?.let { source ->
+                suspend {
+                    source.readPublic()
+                    com.slopus.happy.autocomplete.MentionPlaces.channels(source.list.value.linkable(source.browsed.value))
+                }
+            },
+            ask = ::readMentionSpaces,
+        ).also { readMentionSpaces() }
+    }
+
+    private val mentionSpacesState = MutableStateFlow<List<com.slopus.happy.spaces.Space>?>(null)
+    /** The Spaces the person joined, as Spaces' own list reads them (`GET /v0/spaces?joined=true`): an `@` offers them and their links read by name. Null until read. */
+    private val mentionSpaces: Flow<List<com.slopus.happy.spaces.Space>> = mentionSpacesState.map { it.orEmpty() }
+    private val mentionSpacesRead = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Reads [mentionSpaces] once, where the server has Spaces, and again as they change; a failed read is asked again by the next `@`. */
+    private fun readMentionSpaces() {
+        if (!spacesAvailable.value || !mentionSpacesRead.compareAndSet(false, true)) return
+        scope.launch(Dispatchers.IO) {
+            suspend fun read() = try {
+                mentionSpacesState.value = com.slopus.happy.spaces.SpacesClient(client).list(joined = true, query = "").spaces
+                true
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            if (!read()) {
+                mentionSpacesRead.set(false)
+                return@launch
+            }
+            events.filter(com.slopus.happy.spaces.SpacesClient.Companion::changes).collect { read() }
+        }
+    }
+
     /** What the Happy references in this connection's messages read as, and the titles and names they need read. */
     val references: com.slopus.happy.references.ReferenceReader by lazy {
         com.slopus.happy.references.ReferenceReader(
@@ -1124,6 +1596,26 @@ class AgentSession internal constructor(
             },
             directory = team.users.map { users -> users.mapNotNull { (id, user) -> user.name.takeIf(String::isNotEmpty)?.let { id to it } }.toMap() },
             users = readNames,
+            channels = messaging?.let { source ->
+                combine(source.list, source.browsed) { list, browsed -> list.linkable(browsed).associate { (channel, _) -> channel.id to channel.name.orEmpty() } }
+            } ?: kotlinx.coroutines.flow.flowOf(emptyMap()),
+            // A link to a channel the reader isn't in is named from the server's public ones, read once.
+            readChannels = { messaging?.askPublic() },
+            spaces = mentionSpaces.map { spaces -> spaces.associate { it.id to it.title } },
+            readSpaces = ::readMentionSpaces,
+            cloud = client.cloud,
+            projects = serverProjects?.let { com.slopus.happy.serverprojects.ServerProjectsStore.names(it.projects) } ?: kotlinx.coroutines.flow.flowOf(emptyMap()),
+            // Channels and DMs by ID, as a share link (`surfaces/<id>`) names them.
+            chats = messaging?.let { source ->
+                combine(source.list, team.users) { list, people ->
+                    val me = catalogState.value.userId
+                    list.channels.associate { joined ->
+                        val channel = joined.channel
+                        channel.id to (channel.name?.takeIf { !channel.isDm && it.isNotBlank() }?.let { "#$it" }
+                            ?: channel.others(me).mapNotNull { people[it]?.name?.ifBlank { null } }.joinToString(", "))
+                    }
+                }
+            } ?: kotlinx.coroutines.flow.flowOf(emptyMap()),
         )
     }
 
@@ -1149,12 +1641,22 @@ class AgentSession internal constructor(
      */
     val todos: com.slopus.happy.todos.TodoLibrary = com.slopus.happy.todos.connectionTodos(this, client, scope)
 
+    /** The todos of the server's tasks that are todo lists ([contents]), by their agents' IDs, as [todos] keeps an artifact's. */
+    val todoLists: com.slopus.happy.todos.TodoLibrary = com.slopus.happy.todos.connectionTodoLists(
+        this, client, scope, served = { contents?.on == true },
+    ) { agentId, text -> refusedContent(com.slopus.happy.content.ContentKind.TodoList, agentId, text) }
+
+    private fun refusedContent(kind: com.slopus.happy.content.ContentKind, agentId: String, text: String) {
+        unsavedEdits.add(kind, agentId, text)
+        contents?.refused(agentId)
+    }
+
     /** The connection's vaults: their routes, live events and the uploads in flight, which outlive the screen that started them. */
     val vaults: com.slopus.happy.vaults.Vaults by lazy {
         com.slopus.happy.vaults.Vaults(
             client, events, scope,
             kept = { key -> kotlinx.coroutines.withContext(Dispatchers.IO) { cachedResource(key) } },
-            keep = { key, value -> kotlinx.coroutines.withContext(Dispatchers.IO) { keepResource(key, value) } },
+            keep = { key, value -> kotlinx.coroutines.withContext(Dispatchers.IO) { keepVaultFolder(key, value) } },
         )
     }
 
@@ -1170,12 +1672,41 @@ class AgentSession internal constructor(
      * (iOS's `SyncEngine.documents`), kept beside the catalog in
      * `<connection>.documents/`; their live frames come off this session's stream.
      */
-    val documents = DocumentLibrary(client, cacheFile?.let { File(it.parentFile, it.nameWithoutExtension + ".documents") }, scope)
+    val documents = DocumentLibrary(client, cacheFile?.let { File(it.parentFile, it.nameWithoutExtension + ".documents") }, scope, seal)
+
+    /** What the server's tasks that are documents hold ([contents]), by their agents' IDs, as [documents] keeps an artifact's, in a folder of their own. */
+    val ownDocuments: DocumentLibrary = DocumentLibrary(
+        client, cacheFile?.let { File(it.parentFile, it.nameWithoutExtension + ".owndocuments") }, scope, seal,
+        com.slopus.happy.documents.DocumentHome.Own, served = { contents?.on == true },
+    ) { agentId, text -> refusedContent(com.slopus.happy.content.ContentKind.Document, agentId, text) }
 
     /** Who else is on the conversations and Surfaces this phone shows. */
-    val viewers = Viewers(scope, AgentViewersBackend(client))
+    val viewers = Viewers(scope, AgentViewersBackend(client, deviceKind = { if (deviceIsTablet()) "tablet" else "phone" }))
 
-    val pictures = AgentPictures(connectionId, cacheFile?.let { File(it.parentFile, it.nameWithoutExtension + ".pictures") }) { path -> client.send("GET", path, category = RequestCategory.File).body }
+    /** What this device is, as the server's other reports of it say; a phone where it can't be read. */
+    private suspend fun deviceIsTablet(): Boolean = try {
+        clientToolsProcess?.device()?.tablet == true
+    } catch (_: java.io.IOException) {
+        false
+    }
+
+    /** Whether the people on screen are online, when they last were, and their statuses. */
+    val peopleNow = com.slopus.happy.presence.PeopleNow(
+        scope, events,
+        served = { client.conversationFeatures.value.let { it.presence || it.userStatus } },
+        read = { ids -> com.slopus.happy.presence.PeopleNow.read(client, ids) },
+    )
+
+    /** What this server's agents may do in the app; null where nothing is offered (a session apart from the app). */
+    val clientTools: ClientTools? = clientToolsProcess?.let { ClientTools(scope, AgentClientToolsBackend(client), it, connectionId) }
+
+    val pictures = AgentPictures(
+        connectionId, cacheFile?.let { File(it.parentFile, it.nameWithoutExtension + ".pictures") }, pictureQueue,
+        fetchFile = { path -> client.send("GET", path, category = RequestCategory.File).body },
+    ) { path -> client.send("GET", path, category = RequestCategory.Picture).body }
+
+    /** The installation this connection is to, as health last named it. */
+    internal fun instanceId(): String? = connections.accounts.value.firstOrNull { it.id == connectionId }?.instanceId
 
     /** One conversation as the catalog knows it, live; null while unknown. */
     fun agent(agentId: String): Flow<WireAgent?> = catalogState
@@ -1183,10 +1714,10 @@ class AgentSession internal constructor(
         .distinctUntilChanged()
         .map { it?.let(AgentCatalog::decodeAgent) }
 
-    /** A conversation the chat read on its own (bootstrap, a send's answer): home sees it at once. */
+    /** A conversation the chat read on its own (bootstrap, a send's answer): home sees it at once. One read before it was lost ([goneChats]) doesn't come back by it. */
     fun upsertAgent(agent: WireAgent) {
         val element = AgentClient.json.encodeToJsonElement(WireAgent.serializer(), agent) as JsonObject
-        catalogState.update { it.withAgent(element) }
+        catalogState.update { if (synchronized(goneChats) { agent.id in goneChats }) it else it.withAgent(element) }
     }
 
     /** A task as `POST /v0/tasks` answered (`task`, and its `membership`): home lists it before `task.created` comes. */
@@ -1227,21 +1758,51 @@ class AgentSession internal constructor(
     }
 
     /**
-     * Puts [image] (a JPEG) on a task as its own icon, or takes its icon away with null
+     * Puts [change] (a picture or a built-in icon) on a task as its own icon, or takes its icon away with null
      * (`PUT`/`DELETE /v0/tasks/:id/avatar`). Nothing changes here until the computer answers:
      * its `{task, membership}` goes to the catalog, as `task.updated` would bring it. A refusal throws.
      */
-    suspend fun setTaskIcon(taskId: String, image: ByteArray?) {
-        val path = EntityIcon.taskPath(taskId)
-        val answer = if (image == null) client.send("DELETE", path) else client.sendBytes("PUT", path, image, mapOf("Content-Type" to "image/jpeg"))
+    suspend fun setTaskIcon(taskId: String, change: EntityAvatarChange?) {
+        val answer = EntityAvatarChange.send(client, EntityIcon.taskPath(taskId), change)
         val body = AgentClient.json.parseToJsonElement(answer.text) as? JsonObject
         val task = body?.get("task") as? JsonObject ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
         catalogLock.withLock { catalogState.update { it.withTask(task, body["membership"] as? JsonObject) } }
     }
 
+    /**
+     * The server's own avatar as `PUT` or `DELETE /v0/node/avatar` answered (`{ config }`,
+     * `capabilities.entityAvatarsEverywhere`): kept on its connection, its picture read again.
+     */
+    suspend fun noteNodeAvatar(answer: JsonObject) {
+        val avatar = ((answer["config"] as? JsonObject)?.get("node") as? JsonObject)?.get("avatar") as? JsonObject
+        val face = avatar?.takeIf { com.slopus.happy.connection.isFace(it) }
+        val picture = if (avatar == null || face?.string("kind") == "emoji") com.slopus.happy.connection.NodeAvatar.None
+            else AgentIdentity.avatar(client.requester, null, client.isOAuth())
+        connections.update(connectionId, picture) { it.copy(thumbhash = avatar?.string("thumbhash"), face = face) }
+    }
+
+    /** Renames the server itself (`PATCH /v0/config`, `node.name`; a Happy Cloud server's owner's): its connection is called so at once. */
+    suspend fun renameNode(name: String) {
+        client.send("PATCH", "/v0/config", buildJsonObject { put("node", buildJsonObject { put("name", name) }) })
+        connections.update(connectionId) { it.copy(name = name) }
+    }
+
     /** Names a task or bot (`kind`): the row wears it at once. */
     suspend fun rename(kind: String, id: String, title: String): Intent =
         intents.enqueue(Intent.RENAME, id, buildJsonObject { put("kind", kind); put("title", title) })
+
+    /** [rename], tried at once: null once taken or on its way, else the server's refusal, empty where it gave no words. */
+    suspend fun renameNow(kind: String, id: String, title: String): String? =
+        (intents.enqueueAndAttempt(Intent.RENAME, id, buildJsonObject { put("kind", kind); put("title", title) }).verdict as? IntentOutbox.Verdict.Refused)?.reason
+
+    /**
+     * Names a vault, tried at once: every screen wears the name when the server has taken it, and a refusal
+     * (`content.write`, the vault's `manage` policy) throws.
+     */
+    suspend fun renameVault(id: String, name: String) {
+        renameVaultAt(AgentClient.escape(id), name, AgentClient.newId())
+        catalogLock.withLock { catalogState.update { it.withName(if (client.cloud) "vault" else "surface", id, name) } }
+    }
 
     /** After a snapshot: the reads past its first page (§3.3). */
     private suspend fun completeSnapshot(bootstrap: WireDesktopBootstrap) {
@@ -1298,6 +1859,8 @@ class AgentSession internal constructor(
      * computer's no, and drops it; everything else is tried again.
      */
     private suspend fun deliver(intent: Intent) {
+        // Happy Cloud has no Surface to join or leave: one an earlier build kept is done, with nothing sent.
+        if (client.cloud && (intent.kind == SURFACE_JOIN || intent.kind == Intent.LEAVE && intent.of == "surface")) return
         val id = AgentClient.escape(intent.target)
         val mutation = buildJsonObject { put("mutationId", intent.id) }
         try {
@@ -1327,13 +1890,19 @@ class AgentSession internal constructor(
                     val title = (intent.value["title"] as? JsonPrimitive)?.contentOrNull ?: return
                     when (intent.of) {
                         "bot" -> renameAt("/v0/bots/$id", "bot", title, intent.id)
-                        "surface" -> renameAt("/v0/surfaces/$id", "surface", title, intent.id)
+                        // `surface` on Happy Cloud is a vault an earlier build renamed.
+                        "surface", "vault" -> renameVaultAt(id, title, intent.id)
                         else -> renameAt("/v0/tasks/$id", "task", title, intent.id)
                     }
                 }
                 else -> throw IntentRefusal("")
             }
         } catch (e: AgentApiException) {
+            // A vault the person has lost: the name given it isn't, and goes when it is back ([vaultAccess]).
+            if (client.cloud && intent.renamesVault && (e.status == 403 || e.status == 404)) {
+                refreshVaults()
+                if (intent.target !in catalogState.value.readableVaults) throw IntentHeld(IntentRefusal.FORBIDDEN)
+            }
             if (Permission.refused(e.status, e.code, e.message)) throw IntentRefusal(IntentRefusal.FORBIDDEN)
             if (e.status in 400..499 && (e.status != 404 || intent.kind == SURFACE_JOIN) && e.status != 408 && e.status != 429) throw IntentRefusal(e.message.orEmpty())
             if (e.status != 404) throw e
@@ -1346,7 +1915,7 @@ class AgentSession internal constructor(
             catalogLock.withLock { catalogState.update { it.withoutListed(intent.of ?: "task", intent.target) } }
         }
         val title = (intent.value["title"] as? JsonPrimitive)?.contentOrNull
-        if (intent.kind == Intent.RENAME && title != null) catalogLock.withLock { catalogState.update { it.withName(intent.of ?: "task", intent.target, title) } }
+        if (intent.kind == Intent.RENAME && title != null) catalogLock.withLock { catalogState.update { it.withName(if (client.cloud && intent.of == "surface") "vault" else intent.of ?: "task", intent.target, title) } }
     }
 
     /** Joins [id]'s task; it takes its place in the person's list with the answer's membership. */
@@ -1386,21 +1955,138 @@ class AgentSession internal constructor(
         }
     }
 
+    /** Happy Cloud takes a vault's name without a version; a computer's, a Surface, is renamed as a bot is. */
+    private suspend fun renameVaultAt(id: String, name: String, mutationId: String) {
+        if (client.cloud) client.send("PATCH", "/v0/vaults/$id", buildJsonObject { put("name", name); put("mutationId", mutationId) })
+        else renameAt("/v0/surfaces/$id", "surface", name, mutationId)
+    }
+
     private suspend fun versionOf(path: String, key: String): String {
         val body = AgentClient.json.parseToJsonElement(client.send("GET", path).text) as? JsonObject
         return ((body?.get(key) as? JsonObject)?.get("version") as? JsonPrimitive)?.contentOrNull ?: throw AgentApiException(500, "invalid_response", null)
     }
 
-    /** Every Surface on the computer, joined or not, kept with the catalog (iOS's `SurfaceCatalogFeed`). */
+    /** Names given here and not yet taken, and on a local daemon the Surfaces joined and left, over the catalog. */
+    private fun AgentCatalog.withPending(pending: List<Intent>): AgentCatalog = if (client.cloud) withVaultIntents(pending) else withSurfaceIntents(pending)
+
+    /** A local daemon's Surfaces, joined or not (none on Happy Cloud), kept with the catalog (iOS's `SurfaceCatalogFeed`). */
     val surfaces: StateFlow<SurfaceCatalog> = catalogWithIntents.map { (catalog, pending) ->
-        SurfaceCatalog.of(catalog.withSurfaceIntents(pending))
+        SurfaceCatalog.of(catalog.withPending(pending))
     }
         .distinctUntilChanged()
         .flowOn(Dispatchers.Default)
         .stateIn(scope, SharingStarted.Eagerly, SurfaceCatalog.of(catalogState.value))
 
-    /** One Surface, live; null while the catalog doesn't know it. */
-    fun surface(surfaceId: String): Flow<Surface?> = surfaces.map { it[surfaceId] }.distinctUntilChanged()
+    /** The connection's vaults, live: Happy Cloud's own, or a local daemon's vault Surfaces. */
+    val vaultList: StateFlow<VaultList> = catalogWithIntents.map { (catalog, pending) ->
+        VaultList.of(catalog.withPending(pending), client.cloud)
+    }
+        .distinctUntilChanged()
+        .flowOn(Dispatchers.Default)
+        .stateIn(scope, SharingStarted.Eagerly, VaultList.of(catalogState.value, client.cloud))
+
+    /** One vault, live; null while the list doesn't hold it. */
+    fun vault(vaultId: String): Flow<Vault?> = vaultList.map { it[vaultId] }.distinctUntilChanged()
+
+    private val vaultReads = Mutex()
+
+    /**
+     * Reads the vaults again (`GET /v0/vaults`; a local daemon's with its
+     * Surfaces). One read at a time, so the last to answer is the newest. A
+     * Happy Cloud server without `vaultsApi` has none, and is never asked
+     * the old way.
+     */
+    suspend fun refreshVaults() {
+        if (!client.cloud) {
+            refreshSurfaces()
+            return
+        }
+        // Not heard from yet: what the phone holds stands.
+        if (!client.healthRead.value) return
+        vaultReads.withLock {
+            if (!client.conversationFeatures.value.vaults) {
+                catalogLock.withLock { catalogState.update { it.withVaults(emptyList()) } }
+                return
+            }
+            val rows = client.decode<JsonObject>("GET", "/v0/vaults")["vaults"] as? JsonArray
+                ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
+            vaultAccess { it.withVaults(rows.filterIsInstance<JsonObject>()) }
+        }
+    }
+
+    private val vaultAccessLock = Mutex()
+    /** The vaults lost since this session began; under [vaultAccessLock]. */
+    private val lostVaults = HashSet<String>()
+
+    /**
+     * Takes Happy Cloud's word of which vaults the person may read ([change]).
+     * One lost loses what the phone kept of it, and its open folders empty;
+     * what the person did there and hadn't gone stays, as failed. One that is
+     * back is read again, and those go. The sidebar's layout is left alone:
+     * its place waits for it.
+     */
+    private suspend fun vaultAccess(change: (AgentCatalog) -> AgentCatalog) = vaultAccessLock.withLock {
+        val (before, after) = catalogLock.withLock { catalogState.value.let { it to change(it).also { next -> catalogState.value = next } } }
+        val readable = after.readableVaults
+        val lost = before.readableVaults - readable
+        withContext(Dispatchers.IO) { forgetVaults(readable, before.vaults.keys + after.vaults.keys, lost) }
+        lostVaults += lost
+        val back = lostVaults.filter { it in readable }.toSet()
+        lostVaults -= back
+        vaults.access(lost, back)
+        happyPreviews.forgetVaults(lost + back)
+        if (vaults.uploads.access(readable)) notice(IntentRefusal.FORBIDDEN)
+        intents.resume { it.renamesVault && it.target in readable }
+    }
+
+    /** Deletes what is kept of vaults not [readable]: every folder's copy but theirs, and the files read of the [lost]. [known] tells IDs apart. */
+    private fun forgetVaults(readable: Set<String>, known: Set<String>, lost: Set<String>) {
+        for (id in lost) stagedFiles?.listFiles { file -> file.name.startsWith(com.slopus.happy.vaults.VaultDownloads.staged(id)) }?.forEach { it.deleteRecursively() }
+        val file = cacheFile ?: return
+        val prefix = file.nameWithoutExtension + ".vault"
+        val others = setOf(VAULTS_AVAILABLE, CLOUD_VAULTS_AVAILABLE).mapNotNull { resourceFile(it)?.name }
+        val ids = known.associateBy { it.filter(Char::isLetterOrDigit) }
+        file.parentFile?.listFiles { kept -> kept.name.startsWith(prefix) && kept.name !in others }?.forEach { kept ->
+            val rest = kept.name.removePrefix(prefix)
+            val owner = ids.keys.filter(rest::startsWith).maxByOrNull { it.length }
+            if (owner == null || ids[owner] !in readable) kept.delete()
+        }
+    }
+
+    /** Keeps a vault folder's copy (`vault:<id>:<folder>`), but never one of a Happy Cloud vault lost while it was read. */
+    private suspend fun keepVaultFolder(key: String, value: JsonObject) {
+        if (!client.cloud) {
+            keepResource(key, value)
+            return
+        }
+        vaultAccessLock.withLock {
+            val catalog = catalogState.value
+            if (!catalog.vaultsRead || key.split(':').getOrNull(1) in catalog.readableVaults) keepResource(key, value)
+        }
+    }
+
+    /**
+     * Looks [vaultId] up where the list doesn't hold it: one made a moment
+     * ago, or a link's before the list was read. On a local daemon the list
+     * is all there is.
+     */
+    suspend fun findVault(vaultId: String): VaultLookup {
+        if (vaultList.value[vaultId] != null) return VaultLookup.Found
+        if (!client.cloud || (client.healthRead.value && !client.conversationFeatures.value.vaults)) return VaultLookup.None
+        return try {
+            val vault = client.decode<JsonObject>("GET", "/v0/vaults/${AgentClient.escape(vaultId)}")["vault"] as? JsonObject
+                ?: return VaultLookup.Failed
+            if (vault.isArchived()) return VaultLookup.None
+            vaultAccess { it.withVault(vault) }
+            VaultLookup.Found
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: AgentApiException) {
+            if (e.status == 403 || e.status == 404) VaultLookup.None else VaultLookup.Failed
+        } catch (_: Exception) {
+            VaultLookup.Failed
+        }
+    }
 
     private val joinRefusalState = MutableStateFlow<Map<String, String>>(emptyMap())
 
@@ -1419,6 +2105,7 @@ class AgentSession internal constructor(
      * joined or kept for retry, otherwise the refusal.
      */
     fun joinSurface(surfaceId: String): Deferred<String?> = scope.async {
+        if (client.cloud) return@async null
         val intent = surfaceJoinLock.withLock {
             val known = catalogState.value.withSurfaceIntents(intents.pending.value)
             if (known.surfaces[surfaceId]?.let(Surface::parse)?.joinedBy(known.userId) == true) return@async null
@@ -1538,7 +2225,7 @@ class AgentSession internal constructor(
         val span = Analytics.span()
         return@CloudMetrics { event -> span.record(event, account) }
     } else null
-    internal val cloudOutbox = cacheFile?.takeIf { client.cloud }?.let { CloudOutbox(File(it.parentFile, "${it.nameWithoutExtension}.outbox")) }
+    internal val cloudOutbox = cacheFile?.takeIf { client.cloud }?.let { CloudOutbox(File(it.parentFile, "${it.nameWithoutExtension}.outbox"), seal) }
     // The session owns Cloud writes. Removal cancels them and waits for disk work before wiping.
     private val conversationJob = SupervisorJob(scope.coroutineContext[Job])
     internal val conversationScope = CoroutineScope(conversationJob + Dispatchers.Default)
@@ -1575,10 +2262,17 @@ class AgentSession internal constructor(
         feedLibrary.start()
         // Disk and journal here; startSecondary owns the once-per-connect catalog read.
         artifacts.start(events, verified = flowOf(false))
+        if (client.cloud) {
+            scope.launch { shares.restore() }
+            scope.launch { agentKinds.follow() }
+            scope.launch { shares.state.map { it.entries }.distinctUntilChanged().collect { agentKinds.note(com.slopus.happy.automata.AgentKinds.ofShares(it)) } }
+            inbox?.let { store -> scope.launch { store.state.map { it.entries }.distinctUntilChanged().collect { agentKinds.note(com.slopus.happy.automata.AgentKinds.ofInbox(it)) } } }
+        }
         scope.launch { sharesAvailable.collectLatest { if (it) shares.follow() } }
         inbox?.let { store -> scope.launch { client.conversationFeatures.map { it.inbox }.distinctUntilChanged().collectLatest { if (it) store.follow() } } }
         scope.launch { sidebarLayoutAvailable.collectLatest { if (it) sidebarLayout.follow() } }
         scope.launch { homeCardsAvailability.available.collectLatest { if (it) homeCards.follow() } }
+        scope.launch { stickersAvailability.available.collectLatest { if (it) stickers.follow() } }
         scope.launch { widgetsAvailability.available.collectLatest { if (it) widgets.follow() } }
         scope.launch { genuiFormsAvailability.available.collectLatest { if (it) genuiForms.follow(events) } }
         scope.launch {
@@ -1608,6 +2302,7 @@ class AgentSession internal constructor(
             val signedIn = connections.accounts.map { list -> list.none { it.id == connectionId && it.signInRequired } }.distinctUntilChanged()
             // A redial ([networkReturned], [networkMoved]) starts the link over, as iOS's `SyncEngine.reconnect` pauses and starts it.
             combine(active.distinctUntilChanged(), signedIn, redials, ::Triple).collectLatest { (on, signedIn) ->
+                if (on && signedIn) synchronized(returnLock) { if (!away) redialOnReturn = false }
                 linking = on && signedIn
                 if (!linking) {
                     cloudMetrics?.paused()
@@ -1691,6 +2386,7 @@ class AgentSession internal constructor(
      */
     fun networkMoved() {
         Timing.mark("net.moved")
+        if (client.cloud) phaseState.value = SyncPhase.Offline
         scope.launch {
             val transport = linkLock.withLock { route?.second }
             val status = statusState.value
@@ -1712,14 +2408,34 @@ class AgentSession internal constructor(
      * resumed first ([Transport.resumed]). Not on a cold start.
      */
     fun backgrounded() {
+        clientTools?.suspended()
         suspended.set(true)
+        synchronized(returnLock) { away = true; redialOnReturn = true }
         cloudMetrics?.paused()
-        if (client.cloud && statusState.value == AgentLinkStatus.Connected) statusState.value = AgentLinkStatus.Connecting
+        if (client.cloud) {
+            phaseState.value = SyncPhase.Offline
+            if (statusState.value == AgentLinkStatus.Connected) statusState.value = AgentLinkStatus.Connecting
+        }
     }
 
-    /** A fast background/foreground pair can be conflated by the active state flow. */
+    /** The app is about to go to the background: said before the link's stream can close, which would leave nothing to say it on. */
+    fun leaving() = viewers.left()
+
+    /** The app is about to be in front: before the link can open a stream there, so its calls count ([ClientTools.Stream]). */
+    fun returning() {
+        viewers.returned()
+        clientTools?.returned()
+        synchronized(returnLock) { away = false }
+    }
+
+    /**
+     * A fast background/foreground pair can be conflated by the active state
+     * flow: then the link never stopped, and it starts over here, as the
+     * stream from before is never kept. One that did start anew is left alone.
+     */
     fun foregrounded() {
-        if (client.cloud && suspended.get() && linking) redials.update { it + 1 }
+        val stale = synchronized(returnLock) { redialOnReturn.also { redialOnReturn = false } }
+        if (stale && client.cloud && linking) redials.update { it + 1 }
     }
 
     /** Stops the link and lets go of the tunnel. */
@@ -1729,10 +2445,13 @@ class AgentSession internal constructor(
         withContext(kotlinx.coroutines.NonCancellable) { conversationJob.join() }
         chatStarting.value = false
         // Open documents keep what they hold and say goodbye, briefly: a lost link must not hold the close up.
-        withContext(kotlinx.coroutines.NonCancellable) { kotlinx.coroutines.withTimeoutOrNull(2_000) { documents.stop() } }
+        withContext(kotlinx.coroutines.NonCancellable) { kotlinx.coroutines.withTimeoutOrNull(2_000) { documents.stop(); ownDocuments.stop() } }
         messaging?.clearAttachmentDrafts()
         withContext(kotlinx.coroutines.NonCancellable) { kotlinx.coroutines.withTimeoutOrNull(2_000) { calls?.closeLeaving() } }
         scope.cancel()
+        // Whoever closed it may delete what it kept: a write still under way ends first, and no later one brings a file back.
+        withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { seal.close() }
+        pictureQueue.close()
         withContext(kotlinx.coroutines.NonCancellable) {
             media?.stop()
             linkLock.withLock { route?.second?.close(); route = null }
@@ -1740,7 +2459,7 @@ class AgentSession internal constructor(
     }
 
     private suspend fun live() {
-        var backoff = INITIAL_BACKOFF
+        var retry = LinkRetry(client.cloud, random)
         var firstConnect = true
         while (true) {
             val alreadyWarmed = firstConnect
@@ -1758,6 +2477,8 @@ class AgentSession internal constructor(
                     }
                     if (cursor == null) resumeAllowed = false
                     val owner = this
+                    // Before the stream is asked for: a background from here on ends its calls.
+                    val toolCalls = clientTools?.stream()
                     val streamAsked = CompletableDeferred<Unit>()
                     val opening = async {
                         val span = Timing.begin("link.stream")
@@ -1778,7 +2499,7 @@ class AgentSession internal constructor(
                         chat?.asked?.forEach { it.await() }
                         if (cursor == null) readSnapshot()
                     }
-                    follow(stream, snapshot, resumed = cursor != null) { backoff = INITIAL_BACKOFF }
+                    follow(stream, toolCalls, snapshot, resumed = cursor != null) { retry.verified(clock()) }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -1799,7 +2520,7 @@ class AgentSession internal constructor(
                         stopHealth()
                         val profile = e.reason == AgentConnectionException.Reason.ProfileRequired
                         connections.signedOut(connectionId, profile, grant)
-                        backoff = INITIAL_BACKOFF
+                        retry = LinkRetry(client.cloud, random)
                         continue
                     }
                     else -> reconnecting()
@@ -1816,8 +2537,7 @@ class AgentSession internal constructor(
                 synchronized(chatLock) { chatScope = null }
                 phaseState.value = SyncPhase.Offline
             }
-            delay(backoff + (backoff * JITTER * (random.nextDouble() * 2 - 1)).toLong())
-            backoff = (backoff * 2).coerceAtMost(MAX_BACKOFF)
+            delay(retry.next(clock()))
         }
     }
 
@@ -1855,6 +2575,11 @@ class AgentSession internal constructor(
         providerSignInAvailability.noteHealth(info.providerSignIn)
         artifactImagesAvailability.noteHealth(info.artifactImages)
         entityAvatarsAvailability.noteHealth((bootstrap.health?.get("capabilities") as? JsonObject)?.get("entityAvatars") == JsonPrimitive(true))
+        entityIconsAvailability.noteHealth((bootstrap.health?.get("capabilities") as? JsonObject)?.get("entityIcons") == JsonPrimitive(true))
+        entityPicturesAvailability.noteHealth((bootstrap.health?.get("capabilities") as? JsonObject)?.get("entityPictures") == JsonPrimitive(true))
+        entityArtAvailability.noteHealth((bootstrap.health?.get("capabilities") as? JsonObject)?.get("entityArt") == JsonPrimitive(true))
+        entityEmojiAvailability.noteHealth((bootstrap.health?.get("capabilities") as? JsonObject)?.get("entityEmoji") == JsonPrimitive(true))
+        entityAvatarsEverywhereAvailability.noteHealth((bootstrap.health?.get("capabilities") as? JsonObject)?.get("entityAvatarsEverywhere") == JsonPrimitive(true))
         systemMonitorAvailability.noteHealth(info.systemMonitorSurfaces || info.hostSystemMonitor)
         hostSystemMonitorAvailability.noteHealth(info.hostSystemMonitor)
         taskDraftsAvailability.noteHealth(info.taskDrafts)
@@ -1863,10 +2588,20 @@ class AgentSession internal constructor(
         hideSubtasksAvailability.noteHealth(capabilities?.get("hideSubtasksSetting") == JsonPrimitive(true))
         sidebarLayoutAvailability.noteHealth(capabilities?.get("sidebarLayout") == JsonPrimitive(true))
         sidebarSplitsAvailability.noteHealth(capabilities?.get("sidebarSplits") == JsonPrimitive(true))
+        sidebarFoldersAvailability.noteHealth(capabilities?.get("sidebarFolders") == JsonPrimitive(true))
+        sidebarFolderSharesAvailability.noteHealth(capabilities?.get("sidebarFolderShares") == JsonPrimitive(true))
+        sidebarFolderAvatarsAvailability.noteHealth(capabilities?.get("sidebarFolderAvatars") == JsonPrimitive(true))
         homeCardsAvailability.noteHealth(capabilities?.get("homeCards") == JsonPrimitive(true))
+        stickersAvailability.noteHealth(capabilities?.get("stickers") == JsonPrimitive(true))
         widgetsAvailability.noteHealth(capabilities?.get(com.slopus.happy.widgets.WidgetStore.CAPABILITY) == JsonPrimitive(true))
         handbookAvailability.noteHealth(capabilities?.get("handbook") == JsonPrimitive(true))
-        vaultsAvailability.noteHealth(capabilities?.get("vaults") == JsonPrimitive(true))
+        vaultsAvailability.noteHealth(capabilities?.get(if (client.cloud) "vaultsApi" else "vaults") == JsonPrimitive(true))
+        clientTools?.served(capabilities?.get("clientTools") == JsonPrimitive(true))
+        viewers.hearsPresence(capabilities?.get("viewersPresence") == JsonPrimitive(true))
+        if (clientToolsProcess != null && capabilities?.get("userEnvironment") == JsonPrimitive(true)) {
+            // Unreadable, sends name no device, as before; the next report tries again.
+            try { client.environment.takes(clientToolsProcess.device().deviceId) } catch (_: java.io.IOException) {}
+        }
         genuiFormsAvailability.noteHealth(com.slopus.happy.forms.HttpFormSource.served(bootstrap.health))
         callsAvailability.noteHealth(info.calls)
         avatarHash = info.thumbhash?.takeIf { it != known?.thumbhash || known.avatarFile == null }
@@ -1878,12 +2613,13 @@ class AgentSession internal constructor(
             val member = bootstrap.profile?.string("userId")
             connections.update(connectionId, info.avatar) {
                 val pairing = it.server == null && said
-                it.copy(name = info.name, thumbhash = if (hasNode) info.thumbhash else it.thumbhash, revoked = false, instanceId = info.instanceId ?: it.instanceId, userId = if (pairing) member else it.userId, memberRead = it.memberRead || pairing, daemonVersion = info.daemonVersion ?: it.daemonVersion, protocol = info.protocol ?: it.protocol, pushRegistrations = info.pushRegistrations ?: it.pushRegistrations)
+                it.copy(name = info.name, thumbhash = if (hasNode) info.thumbhash else it.thumbhash, face = if (hasNode) info.face else it.face, nodeCanEdit = if (hasNode) info.canEdit else it.nodeCanEdit, revoked = false, instanceId = info.instanceId ?: it.instanceId, userId = if (pairing) member else it.userId, memberRead = it.memberRead || pairing, daemonVersion = info.daemonVersion ?: it.daemonVersion, protocol = info.protocol ?: it.protocol, pushRegistrations = info.pushRegistrations ?: it.pushRegistrations)
             }
         }
     }
 
-    private suspend fun readSnapshot() {
+    /** [vaults] false where their own read is already on its way ([AgentCatalog.Stale.VAULTS]). */
+    private suspend fun readSnapshot(vaults: Boolean = true) {
         reads.update { it + 1 }
         val failed = cloudMetrics?.home?.attempt()
         val span = Timing.begin("link.snapshot")
@@ -1893,7 +2629,8 @@ class AgentSession internal constructor(
         try {
             val bootstrap = withContext(response) { client.decode<WireDesktopBootstrap>("GET", "/v0/bootstrap/desktop") }
                 // Happy Cloud has no projects or workspaces (hc-api 879dff0ad): none listed, so none read.
-                .let { if (client.cloud) it.copy(projects = emptyList(), workspaces = emptyList()) else it }
+                // The Surfaces it still lists for older apps are its vaults, read as themselves ([refreshVaults]).
+                .let { if (client.cloud) it.copy(projects = emptyList(), workspaces = emptyList(), surfaces = null) else it }
             val decoded = Timing.now()
             val owner = connections.accounts.value.firstOrNull { it.id == connectionId }?.takeIf { it.server != null }?.userId
             if (owner != null && bootstrap.profile?.string("userId") != owner) {
@@ -1909,9 +2646,11 @@ class AgentSession internal constructor(
             team.bootstrap(bootstrap.teammates, bootstrap.profile)
             catalogLock.withLock {
                 snapshotWindows.removeAll { it === window }
-                catalogState.update { it.withBootstrap(bootstrap, window) }
+                catalogState.update { it.withBootstrap(bootstrap, window, client.cloud) }
             }
+            contents?.settled()
             scope.launch { completeSnapshot(bootstrap) }
+            if (client.cloud && vaults) scope.launch { rereadVaults() }
             feedLibrary.bootstrap(bootstrap.feedUnread, bootstrap.cursor, bootstrap.health?.let(com.slopus.happy.feed.FeedCapabilities::of))
             inbox?.bootstrap(bootstrap.inboxUnread)
             span.end("send=${response.sent - span.startedAt} ${response.describe()} decode=${decoded - response.lastByte} apply=${Timing.now() - decoded}")
@@ -1927,23 +2666,50 @@ class AgentSession internal constructor(
         }
     }
 
-    /** The journal from the catalog's cursor until the stream ends or fails. */
-    private suspend fun follow(stream: com.slopus.happy.connection.TransportStream, snapshot: Deferred<Unit>, resumed: Boolean, onConnected: () -> Unit): Unit = coroutineScope {
+    /**
+     * The journal from the catalog's cursor until the stream ends or fails.
+     * It is read apart from being handled: a client tool's frame acts as it
+     * is read ([toolCalls]), while the rest wait their turn in order, behind
+     * a snapshot or a burst of events.
+     */
+    private suspend fun follow(stream: com.slopus.happy.connection.TransportStream, toolCalls: ClientTools.Stream?, snapshot: Deferred<Unit>, resumed: Boolean, onConnected: () -> Unit): Unit = coroutineScope {
         var secondary: Job? = null
         // A proxy can keep the socket busy with comments but never deliver the hello.
         val greeting = if (client.cloud) launch {
             delay(15_000)
             throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
         } else null
+        val reader = JournalReader(stream) { cursor -> client.events(cursor) }
+        // Bounded, so a stream that outruns the app is held up as before.
+        val waiting = Channel<ServerSentEventParser.Frame>(WAITING_FRAMES)
+        /** Read and not handled yet: the catalog's cursor is behind the stream while there are any. */
+        val unhandled = AtomicInteger()
+        val reading = launch {
+            try {
+                while (true) {
+                    val frames = reader.read {
+                        if (client.cloud && resumeAllowed && phaseState.value == SyncPhase.Verified && unhandled.get() == 0)
+                            catalogState.value.cursor?.takeIf { it.isNotBlank() } else null
+                    }
+                    lastHeard = clock()
+                    for (frame in frames) {
+                        if (toolCalls?.frame(frame.event, frame.data) == true) continue
+                        unhandled.incrementAndGet()
+                        waiting.send(frame)
+                    }
+                }
+            } catch (e: Throwable) {
+                // Handled below, after what was read before it.
+                waiting.close(e)
+            }
+        }
         try {
-            val parser = ServerSentEventParser()
-            while (true) {
-                val bytes = stream.read() ?: throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
-                lastHeard = clock()
-                for (frame in parser.append(bytes)) {
+            for (frame in waiting) {
+                try {
                     // Live document frames go to their documents, never to the journal.
                     if (DocumentStreams.isDocumentFrame(frame.event)) {
                         documents.frame(frame.event, frame.data)
+                        ownDocuments.frame(frame.event, frame.data)
                         continue
                     }
                     if (frame.event == Viewers.FRAME) {
@@ -1955,6 +2721,7 @@ class AgentSession internal constructor(
                         greeting?.cancel()
                         Timing.mark("link.hello")
                         documents.streams.opened(event.data)
+                        ownDocuments.streams.opened(event.data)
                         val hello = AgentHello.of(event)
                         feedLibrary.hello(continues = hello.resumed && !hello.gap)
                         val wasVerified = phaseState.value == SyncPhase.Verified
@@ -1970,10 +2737,18 @@ class AgentSession internal constructor(
                         catalogLock.withLock { catalogState.update { it.withHello(hello) } }
                         helloDaemon = hello.daemonId
                         viewers.opened(event.data.string("streamId"))
+                        clientTools?.opened(event.data.string("streamId"))
                         snapshot.await()
                         if (replace) readSnapshot()
+                        // Losing a vault sends no event, so what was missed can't say it.
+                        else if (client.cloud && (resumed || wasVerified)) scope.launch { reread(AgentCatalog.Stale(AgentCatalog.Stale.VAULTS, "")) }
+                        // A background or path change can revoke the delivery gate during a read.
+                        currentCoroutineContext().ensureActive()
+                        noteChatHello(event)
+                        if (!phaseState.compareAndSet(SyncPhase.P0Live, SyncPhase.Verified)) {
+                            throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
+                        }
                         resumeAllowed = true
-                        phaseState.value = SyncPhase.Verified
                         statusState.value = AgentLinkStatus.Connected
                         cloudMetrics?.verified()
                         Timing.mark("link.verified", "resumed=$resumed")
@@ -2014,15 +2789,20 @@ class AgentSession internal constructor(
                     val listed = { agentId: String -> feed.value.conversations.any { it.agentId == agentId } }
                     if (completions.finished(event, catalogState.value, listed, System.currentTimeMillis()) != null) chime()
                     eventFlow.emit(event)
+                } finally {
+                    unhandled.decrementAndGet()
                 }
             }
         } finally {
+            reading.cancel()
             greeting?.cancel()
             secondary?.cancel()
             documents.closed()
+            ownDocuments.closed()
             viewers.closed()
+            clientTools?.closed()
             feedLibrary.disconnected()
-            stream.close()
+            reader.close()
         }
     }
 
@@ -2039,6 +2819,7 @@ class AgentSession internal constructor(
         readGit(ids)
         awaitChatReads()
         documents.resumeUnsent()
+        ownDocuments.resumeUnsent()
         watchGit(ids)
     }
 
@@ -2051,7 +2832,7 @@ class AgentSession internal constructor(
         if (event.data["profile"] is JsonObject) return
         val id = event.data.string("userId") ?: return
         if (id != catalogState.value.userId) {
-            scope.launch { reread(AgentCatalog.Stale(AgentCatalog.Stale.SNAPSHOT, "")) }
+            scope.launch { if (faceChanged(id)) reread(AgentCatalog.Stale(AgentCatalog.Stale.SNAPSHOT, "")) }
             return
         }
         scope.launch {
@@ -2064,6 +2845,23 @@ class AgentSession internal constructor(
             } ?: return@launch
             catalogLock.withLock { catalogState.update { it.withProfile(profile) } }
         }
+    }
+
+    /**
+     * Whether what home shows of member [id] changed. A status change says `profile.updated` too, and is no
+     * reason to read home again: where the server has statuses, the member alone is read first.
+     */
+    private suspend fun faceChanged(id: String): Boolean {
+        if (!client.conversationFeatures.value.userStatus) return true
+        val known = team.users.value[id] ?: return true
+        val user = try {
+            TeamUser.parse(client.decode<JsonObject>("GET", "/v0/users?ids=${AgentClient.escape(id)}")["users"] as? JsonArray).firstOrNull { it.id == id }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        return user != known
     }
 
     private fun gitWorkspaceIds(feed: AgentFeed): Set<String> = feed.rows.mapNotNull { row ->
@@ -2141,7 +2939,7 @@ class AgentSession internal constructor(
     private suspend fun apply(event: AgentEvent) {
         val stale = catalogLock.withLock {
             snapshotWindows.forEach { it += event }
-            val applied = catalogState.value.apply(event)
+            val applied = catalogState.value.apply(event, client.cloud)
             catalogState.value = applied.catalog
             applied.stale
         }
@@ -2153,14 +2951,37 @@ class AgentSession internal constructor(
     private fun missedRefresh() {
         if (!client.cloud) return
         resumeAllowed = false
-        if (linking && phaseState.value == SyncPhase.Verified) {
+        if (linking && phaseState.compareAndSet(SyncPhase.Verified, SyncPhase.Offline)) {
             statusState.value = AgentLinkStatus.Connecting
             redials.update { it + 1 }
         }
     }
 
+    /** [refreshVaults] for the link: a failed read is a hole the next connect fills. */
+    private suspend fun rereadVaults() {
+        try {
+            refreshVaults()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: AgentApiException) {
+            // Refused for good: asking again on every connect would never end. A server's own trouble is asked again.
+            if (e.status !in 400..499 || e.status == 408 || e.status == 429) missedRefresh()
+        } catch (_: Exception) {
+            missedRefresh()
+        }
+    }
+
     /** Reads again one resource whose version chain broke, or the snapshot (once for a burst of Surface events). */
     private suspend fun reread(stale: AgentCatalog.Stale) {
+        if (stale.kind == AgentCatalog.Stale.VAULTS) {
+            if (!vaultsQueued.compareAndSet(false, true)) return
+            try {
+                delay(SNAPSHOT_COALESCE)
+            } finally {
+                vaultsQueued.set(false)
+            }
+            return rereadVaults()
+        }
         if (stale.kind == AgentCatalog.Stale.SNAPSHOT) {
             if (!snapshotQueued.compareAndSet(false, true)) return
             try {
@@ -2170,7 +2991,7 @@ class AgentSession internal constructor(
                 snapshotQueued.set(false)
             }
             try {
-                readSnapshot()
+                readSnapshot(vaults = false)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -2250,12 +3071,13 @@ class AgentSession internal constructor(
     private fun settingsBackoff(attempt: Int): Long = (INITIAL_BACKOFF shl attempt.coerceAtMost(5)).coerceAtMost(30_000L)
 
     /**
-     * Search's daemon half for [query] (`POST /v0/search`); null
+     * Search's daemon half for [query] in [scope] (`POST /v0/search`); null
      * where health hasn't said the daemon has it, and the phone's own
      * results stand alone.
      */
-    suspend fun search(query: String): com.slopus.happy.search.SearchAnswer? =
-        if (client.search) com.slopus.happy.search.SearchClient(client).search(query, v2 = client.conversationFeatures.value.searchV2) else null
+    suspend fun search(query: String, scope: com.slopus.happy.search.SearchScope = com.slopus.happy.search.SearchScope.Everything): com.slopus.happy.search.SearchAnswer? =
+        if (client.search) com.slopus.happy.search.SearchClient(client).search(query, v2 = client.conversationFeatures.value.searchV2, scope = scope)
+            ?.also { if (client.cloud) agentKinds.note(com.slopus.happy.automata.AgentKinds.ofSearch(it.hits)) } else null
 
     /**
      * A resource kept beside the catalog for offline use (iOS's
@@ -2271,16 +3093,19 @@ class AgentSession internal constructor(
         }
     }
 
-    fun keepResource(key: String, value: JsonObject) {
+    /** Whether it is on disk now. Where it isn't, offline misses this page and the next read keeps it; words nobody else has must look. */
+    fun keepResource(key: String, value: JsonObject): Boolean {
         DiskThread.check()
-        val file = resourceFile(key) ?: return
-        try {
-            file.parentFile?.mkdirs()
-            val temp = File(file.path + ".tmp")
-            temp.writeText(value.toString())
-            if (!temp.renameTo(file)) temp.delete()
+        val file = resourceFile(key) ?: return false
+        return try {
+            seal.write {
+                file.parentFile?.mkdirs()
+                val temp = File(file.path + ".tmp")
+                temp.writeText(value.toString())
+                temp.renameTo(file).also { if (!it) temp.delete() }
+            } ?: false
         } catch (_: Exception) {
-            // Offline misses this page; the next read keeps it.
+            false
         }
     }
 
@@ -2291,6 +3116,7 @@ class AgentSession internal constructor(
         DiskThread.check()
         return try {
             cacheFile?.takeIf { it.exists() }?.readText()?.let { AgentClient.json.decodeFromString(AgentCatalog.serializer(), it) }
+                ?.let { if (client.cloud) it.surfacesToVaults() else it }
         } catch (_: Exception) {
             null
         }
@@ -2300,10 +3126,12 @@ class AgentSession internal constructor(
         DiskThread.check()
         val file = cacheFile ?: return
         try {
-            file.parentFile?.mkdirs()
-            val temp = File(file.path + ".tmp")
-            temp.writeText(AgentClient.json.encodeToString(AgentCatalog.serializer(), catalog))
-            if (!temp.renameTo(file)) temp.delete()
+            seal.write {
+                file.parentFile?.mkdirs()
+                val temp = File(file.path + ".tmp")
+                temp.writeText(AgentClient.json.encodeToString(AgentCatalog.serializer(), catalog))
+                if (!temp.renameTo(file)) temp.delete()
+            }
         } catch (_: Exception) {
             // Offline home misses this change; the next one writes it.
         }
@@ -2311,6 +3139,12 @@ class AgentSession internal constructor(
 
     private companion object {
         /** Where the connection keeps whether it has pipelines. */
+        const val SHARED_WORDS = "shared-words"
+        /** A conversation's newest history, before its agent's ID. */
+        const val CHAT = "conversation"
+        /** What [contents] knows, beside the catalog. */
+        const val CONTENTS = "contents"
+        const val SHARED_LINKS = "shared-links"
         const val PIPELINES_AVAILABLE = "pipelines-available"
         const val BILLING_AVAILABLE = "billing-available"
         const val FEATURES_AVAILABLE = "features-available"
@@ -2318,30 +3152,42 @@ class AgentSession internal constructor(
         const val PROVIDER_SIGN_IN_AVAILABLE = "provider-sign-in-available"
         const val ARTIFACT_IMAGES_AVAILABLE = "artifact-images-available"
         const val ENTITY_AVATARS_AVAILABLE = "entity-avatars-available"
+        const val ENTITY_ICONS_AVAILABLE = "entity-icons-available"
+        const val ENTITY_PICTURES_AVAILABLE = "entity-pictures-available"
+        const val ENTITY_ART_AVAILABLE = "entity-art-available"
+        const val ENTITY_EMOJI_AVAILABLE = "entity-emoji-available"
+        const val ENTITY_AVATARS_EVERYWHERE_AVAILABLE = "entity-avatars-everywhere-available"
         const val SYSTEM_MONITOR_AVAILABLE = "system-monitor-available"
         const val HOST_SYSTEM_MONITOR_AVAILABLE = "host-system-monitor-available"
         const val TASK_DRAFTS_AVAILABLE = "task-drafts-available"
         const val PRIVATE_TASKS_AVAILABLE = "private-tasks-available"
         const val GENUI_FORMS_AVAILABLE = "genui-forms-available"
+        const val STICKERS_AVAILABLE = "stickers-available"
+        /** [com.slopus.happy.stickers.StickersStore.available], which the server's owners switch; [STICKERS_AVAILABLE] is the capability. */
+        const val STICKERS_TO_SEND = "stickers-to-send"
         const val HOME_CARDS_AVAILABLE = "home-cards-available"
         const val HIDE_SUBTASKS_AVAILABLE = "hide-subtasks-available"
         const val SIDEBAR_LAYOUT_AVAILABLE = "sidebar-layout-available"
         const val SIDEBAR_SPLITS_AVAILABLE = "sidebar-splits-available"
+        const val SIDEBAR_FOLDERS_AVAILABLE = "sidebar-folders-available"
+        const val SIDEBAR_FOLDER_SHARES_AVAILABLE = "sidebar-folder-shares-available"
+        const val SIDEBAR_FOLDER_AVATARS_AVAILABLE = "sidebar-folder-avatars-available"
         const val WIDGETS_AVAILABLE = "widgets-available"
         const val HANDBOOK_AVAILABLE = "handbook-available"
         const val VAULTS_AVAILABLE = "vaults-available"
+        const val CLOUD_VAULTS_AVAILABLE = "vaults-api-available"
         const val CALLS_AVAILABLE = "calls-available"
         /** The person wrote in a chat: its push alerts go (happy-cluster's private event). */
         const val PUSH_NOTIFICATION_CLEARED = "push.notification.cleared"
 
         /** Surface events that come together read the snapshot once. */
         const val SNAPSHOT_COALESCE = 300L
+        /** Frames read from the stream and not handled yet, at most. */
+        const val WAITING_FRAMES = 256
         const val INITIAL_BACKOFF = 1_000L
 
         /** How long a refusal stays in home's notice (iOS SyncEngine's 5 s). */
         const val NOTICE_MILLIS = 5_000L
-        const val MAX_BACKOFF = 5_000L
-        const val JITTER = 0.5
     }
 }
 
@@ -2359,6 +3205,8 @@ private data class FeedExtras(
     val handbook: Boolean = false,
     val memory: Boolean = false,
     val files: Boolean = false,
+    val serverProjects: List<com.slopus.happy.serverprojects.ServerProject>? = null,
+    val contents: Boolean = false,
 )
 
 /** `completed` of a computer's onboarding answer when it is a JSON boolean; null when it isn't there or is anything else. */

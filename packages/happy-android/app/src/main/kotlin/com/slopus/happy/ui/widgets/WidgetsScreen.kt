@@ -100,7 +100,7 @@ private fun WidgetsPage(graph: AppGraph, nav: NavHostController, route: WidgetsR
     val scope = rememberCoroutineScope()
     var alert by remember { mutableStateOf<Alert?>(null) }
     val deleteFailed = stringResource(R.string.widgets_delete_failed)
-    val host = rememberWidgetHost(session, nav, route.connectionId, onOpenLink = { false }, opensLink = { false })
+    val host = rememberWidgetHost(graph, session, nav, route.connectionId)
     val chief by session.chiefOfStaffName.collectAsStateWithLifecycle()
     androidx.compose.runtime.CompositionLocalProvider(LocalWidgetHost provides host) {
         WidgetsScreen(

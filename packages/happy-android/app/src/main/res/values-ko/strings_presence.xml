@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_presence.xml in ko: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="presence_last_seen_just_now">방금 전 접속</string>
+    <plurals name="presence_last_seen_minutes">
+        <item quantity="other">%1$d분 전 접속</item>
+    </plurals>
+    <string name="presence_last_seen_today">오늘 %1$s 접속</string>
+    <string name="presence_last_seen_yesterday">어제 %1$s 접속</string>
+    <string name="presence_last_seen_date">%1$s 접속</string>
+    <string name="presence_status_set">상태 설정</string>
+    <string name="presence_status_placeholder">무엇을 하고 있나요?</string>
+    <string name="presence_status_clear">상태 지우기</string>
+    <string name="presence_status_choose_emoji">아래에서 이모지 선택</string>
+    <string name="presence_status_remove_emoji">이모지 삭제</string>
+    <string name="presence_status_failed">상태를 변경할 수 없습니다</string>
+    <string name="messaging_with_ai">AI 사용</string>
+    <string name="messaging_name_with_ai">%1$s(AI 사용)</string>
+</resources>

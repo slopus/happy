@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_scope_label">검색 범위</string>
+    <string name="search_scope_everything">전체</string>
+    <string name="search_scope_channels">채널</string>
+    <string name="search_scope_people">사람</string>
+    <string name="search_scope_agents">에이전트</string>
+    <string name="search_scope_artifacts">아티팩트</string>
+</resources>

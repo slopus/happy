@@ -117,6 +117,8 @@ final class HappyScanTests: XCTestCase {
 
             let garbage = try await shown("garbage", intent, context: context)
             XCTAssertEqual(garbage, "\(Strings.Scan.notHappyTitle) | \(Strings.Scan.notHappy)", "\(intent)")
+            let download = try await shown("https://link.happy.engineering/download", intent, context: context)
+            XCTAssertEqual(download, "\(Strings.Scan.downloadCodeTitle) | \(Strings.Scan.downloadCode)", "\(intent)")
         }
         await controller.signOut()
     }
@@ -160,7 +162,7 @@ final class HappyScanTests: XCTestCase {
         let name = try XCTUnwrap(controller.accountForComputer?.shownName)
         XCTAssertEqual(name, Strings.AccountKind.cli)
         XCTAssertEqual(HappyScan.confirmation(for: .connectComputer(publicKey: key), context: context), "Connect this terminal to Happy CLI?")
-        XCTAssertNil(HappyScan.confirmation(for: .newAccountForComputer(publicKey: key), context: context))
+        XCTAssertEqual(HappyScan.confirmation(for: .newAccountForComputer(publicKey: key), context: context), Strings.OnboardingScanSwitch.prompt(.newCLI).message)
         XCTAssertNil(HappyScan.confirmation(for: .linkDevice(publicKey: key), context: context))
         await controller.signOut()
     }

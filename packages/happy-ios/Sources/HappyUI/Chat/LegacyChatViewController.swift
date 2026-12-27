@@ -2192,8 +2192,8 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
         case .copyMenu, .selectable, .markdownSelectable:
             // Long presses; see `chatList(_:hold:frame:at:)`.
             break
-        case .openMedia, .openArtifact, .openPipelineRun, .toggleTurn, .openURL, .linkButton, .openPerson, .openCall, .react, .openSpace, .openReply, .openForwarded:
-            // Only V2 conversations show media, artifacts, turns and tool screens.
+        case .openMedia, .openArtifact, .openPipelineRun, .toggleTurn, .openURL, .linkButton, .openPerson, .openCall, .react, .openSpace, .openReply, .openForwarded, .playSticker:
+            // Only V2 conversations show media, artifacts, stickers, turns and tool screens.
             break
         case .toggleDownload(let ref):
             chatAttachments?.toggle(ref)
@@ -2529,6 +2529,7 @@ extension LegacyChatViewController: ComposeTraced {
         return card.textView.isFirstResponder ? "composer" : "none"
     }
     var traceComposer: UIView? { contentInstalled ? composer : nil }
+    var traceComposerRest: CGFloat? { nil }
     var tracePanel: UIView? { isComposing ? composeTarget : nil }
     var traceRoom: (top: CGFloat, bottom: CGFloat) { (composeRoom.minY, composeRoom.maxY) }
 }

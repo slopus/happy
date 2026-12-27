@@ -22,6 +22,8 @@
     <string name="chat_scroll_to_bottom">Przewiń na dół</string>
     <string name="scan_unavailable">Skaner kodów QR jest niedostępny na tym urządzeniu. Zamiast tego wklej link.</string>
     <string name="scan_not_happy_code">To nie jest kod QR Happy.</string>
+    <string name="scan_download_code_title">Masz już Happy</string>
+    <string name="scan_download_code">Ten kod służy do pobrania aplikacji. Na komputerze kliknij „Pokaż kod QR parowania” i zeskanuj wyświetlony kod. Jeśli nie widzisz tego przycisku, wykonaj kroki podane obok tego kodu.</string>
     <string name="scan_terminal_code_elsewhere">Ten kod łączy terminal. Zeskanuj go w Ustawienia › Zeskanuj kod QR, aby się uwierzytelnić.</string>
     <string name="scan_account_code_elsewhere">Ten kod łączy nowe urządzenie. Zeskanuj go w Ustawienia › Kopia zapasowa i przywracanie › Połącz nowe urządzenie.</string>
     <string name="scan_pairing_unavailable">Ten kod łączy Happy Agent. Użyj opcji Dodaj w menu kont na ekranie głównym.</string>
@@ -29,8 +31,6 @@
     <!-- ui/components/Toast.kt: its close button, for TalkBack. -->
     <string name="toast_close">Zamknij</string>
     <string name="scan_hint">Skieruj aparat na kod QR</string>
-    <string name="scan_hold_steady">Trzymaj telefon nieruchomo</string>
-    <string name="scan_h_failed">Nie udało się zweryfikować litery H. Spróbuj użyć nowego kodu lub zeskanuj kod QR.</string>
     <string name="scan_open_settings">Otwórz ustawienia</string>
     <string name="scan_torch_on">Włącz latarkę</string>
     <string name="scan_torch_off">Wyłącz latarkę</string>

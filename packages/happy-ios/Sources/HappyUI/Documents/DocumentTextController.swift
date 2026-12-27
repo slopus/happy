@@ -35,7 +35,13 @@ final class DocumentTextController: NSObject, UITextViewDelegate, @preconcurrenc
     /// What the last change typed, for the shortcuts.
     private var typed: String?
     private var heldRemote: [[UInt8]] = []
-    var editable = true { didSet { textView.isEditable = editable } }
+    var editable = true {
+        didSet {
+            textView.isEditable = editable
+            if editable, !oldValue, installed, lines.isEmpty { editor.giveALine() }
+        }
+    }
+    private var installed = false
     /// The selection changed, or the text under it: the toolbar and presence follow.
     var onSelection: (() -> Void)?
     /// Something to ask the person: a link's address.
@@ -72,7 +78,8 @@ final class DocumentTextController: NSObject, UITextViewDelegate, @preconcurrenc
         textView.textStorage.setAttributedString(text)
         applying = false
         mirror(editor.lines)
-        if textView.textStorage.length == 0 { ensureALine() }
+        installed = true
+        if textView.textStorage.length == 0, editable { editor.giveALine() }
         let length = textView.textStorage.length
         textView.selectedRange = NSRange(location: min(selection.location, max(0, length - 1)), length: 0)
         loadPictures(in: 0..<lines.count)
@@ -93,7 +100,8 @@ final class DocumentTextController: NSObject, UITextViewDelegate, @preconcurrenc
         index = byID
     }
 
-    /// A document with no blocks still has a line to type in.
+    /// A document the person took the last block of still has a line to
+    /// type in. One opened empty is given it unsent (`giveALine`).
     private func ensureALine() {
         let line = DocumentLine(block: DocumentBlock(id: DocumentEditor.newID(), type: "paragraph", content: .inline([])))
         editor.replaceLines(0..<lines.count, with: [line])

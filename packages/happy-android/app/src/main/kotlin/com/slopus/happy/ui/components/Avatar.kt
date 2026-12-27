@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -109,6 +110,10 @@ fun Avatar(
     imageUri: String? = null,
     thumbhash: String? = null,
     animated: Boolean = true,
+    /** An icon, art or emoji the picture is ([imageUri] the server's drawing of it, none for an emoji): drawn on its tile. */
+    face: com.slopus.happy.agent.EntityIconLook? = null,
+    /** A tinted [face]'s dark tone. */
+    faceDark: String? = null,
 ) {
     val settings = LocalAvatarSettings.current
     val colors = HappyTheme.colors
@@ -122,10 +127,15 @@ fun Avatar(
     val shape = if (square) RectangleShape else CircleShape
 
     Box(modifier = modifier.size(size).testTag(AvatarTags.AVATAR)) {
+        val tile = face?.let { com.slopus.happy.ui.connection.entityTile(it, faceDark, colors.dark).compositeOver(colors.surfaceHigh) }
+        if (face is com.slopus.happy.agent.EntityIconLook.Emoji && tile != null) {
+            Box(Modifier.size(size).clip(shape).background(tile), contentAlignment = Alignment.Center) { com.slopus.happy.ui.connection.EmojiGlyph(face.emoji, size) }
+            return@Box
+        }
         val image = imageUri?.takeUnless { isRemoteImageUrl(it) || isFileImageUri(it) }?.let { rememberDataUriImage(it) }
         val placeholder = if (imageUri != null && image == null) rememberThumbHash(thumbhash) else null
         when {
-            isRemoteImageUrl(imageUri) || isFileImageUri(imageUri) -> RemoteImage(imageUri, null, Modifier.size(size).clip(shape), background = colors.surfaceHigh, placeholder = placeholder)
+            isRemoteImageUrl(imageUri) || isFileImageUri(imageUri) -> RemoteImage(imageUri, null, Modifier.size(size).clip(shape), background = tile ?: colors.surfaceHigh, placeholder = placeholder.takeIf { tile == null })
             imageUri != null && image != null -> Image(
                 bitmap = image,
                 contentDescription = null,

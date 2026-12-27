@@ -17,10 +17,14 @@ public enum Shares {
     /// At most this many characters in its message.
     public static let maxMessage = 500
 
-    /// What can be shared, as the wire names it (`space:<id>`, `automaton:<id>`).
+    /// What can be shared, as the wire names it (`space:<id>`, `automaton:<id>`,
+    /// `folder:<id>`).
     public enum Item: Hashable, Sendable {
         case space(String)
         case automaton(String)
+        /// A sidebar folder (`capabilities.sidebarFolderShares`): it stands
+        /// on top of each recipient's recents, drawn by the new sidebar alone.
+        case folder(String)
 
         public init?(_ key: String) {
             guard let colon = key.firstIndex(of: ":") else { return nil }
@@ -29,6 +33,7 @@ public enum Shares {
             switch key[..<colon] {
             case "space": self = .space(id)
             case "automaton": self = .automaton(id)
+            case "folder": self = .folder(id)
             default: return nil
             }
         }
@@ -37,14 +42,17 @@ public enum Shares {
             switch self {
             case .space(let id): "space:\(id)"
             case .automaton(let id): "automaton:\(id)"
+            case .folder(let id): "folder:\(id)"
             }
         }
 
-        /// What the viewers stream names while it is on screen.
-        public var viewerTarget: ViewerTarget {
+        /// What the viewers stream names while it is on screen; a folder is
+        /// never on a screen of its own.
+        public var viewerTarget: ViewerTarget? {
             switch self {
             case .space(let id): .space(id)
             case .automaton(let id): .automaton(id)
+            case .folder: nil
             }
         }
     }
@@ -94,11 +102,13 @@ public enum Shares {
         }
 
         /// Whether the phone has somewhere to open it: a Space always, an
-        /// automaton only through its conversation.
+        /// automaton only through its conversation. A folder opens nowhere:
+        /// the new sidebar draws it where it stands.
         public var opens: Bool {
             switch item {
             case .space(let id): HappyLink.isInstanceID(id)
             case .automaton: agentId?.isEmpty == false
+            case .folder: false
             }
         }
     }
@@ -186,11 +196,29 @@ public struct Automaton: Equatable, Sendable, Decodable {
     /// Its picture's ThumbHash where it has a picture, empty where the
     /// server names one without it.
     public var avatar: String?
+    /// How its icon, art or emoji stands on its tile, where it wears one
+    /// (`capabilities.entityAvatarsEverywhere`), and what the picker starts from.
+    public var face: EntityFace?
+    public var pick: EntityPick?
+    /// The reader may change its picture, and its name
+    /// (`capabilities.entityCanEdit`); nil from an older server.
+    public var canEdit: Bool?
+    public var canRename: Bool?
+    /// Since when, in milliseconds, a person's message waits for its reply
+    /// (`replyPending`); nil while nothing does. Its next `automaton_reply`
+    /// clears it, one that says nothing included.
+    public var replyPendingSince: Double?
 
     /// An automaton's status: an activity's states, words and outcome.
     public struct Status: Equatable, Sendable {
         public enum State: String, Sendable { case ongoing, blocked, paused, completed }
         public enum Outcome: String, Sendable { case success, failure, canceled }
+        /// The pill's own words and glyph, where its agent chose them.
+        public struct Pill: Equatable, Sendable {
+            public var label: String?
+            public var icon: String?
+            public init(label: String? = nil, icon: String? = nil) { self.label = label; self.icon = icon }
+        }
 
         public var state: State
         /// Only with `completed`.
@@ -199,18 +227,24 @@ public struct Automaton: Equatable, Sendable, Decodable {
         public var summary: String
         /// When it was last written, in milliseconds.
         public var updatedAt: Double
+        public var pill: Pill?
 
-        public init(state: State, outcome: Outcome? = nil, title: String, summary: String = "", updatedAt: Double) {
+        public init(state: State, outcome: Outcome? = nil, title: String, summary: String = "", updatedAt: Double, pill: Pill? = nil) {
             self.state = state
             self.outcome = outcome
             self.title = title
             self.summary = summary
             self.updatedAt = updatedAt
+            self.pill = pill
         }
     }
 
+    /// Not from the server's list: its ID and name are all that is known,
+    /// and an ID not known is empty (`ConversationKind`).
+    public var isHint = false
+
     public init(id: String, name: String, username: String? = nil, agentId: String? = nil, archivedAt: Double? = nil, canShare: Bool = false,
-                status: Status? = nil, audience: [String]? = nil, avatar: String? = nil) {
+                status: Status? = nil, audience: [String]? = nil, avatar: String? = nil, replyPendingSince: Double? = nil) {
         self.id = id
         self.name = name
         self.username = username
@@ -220,9 +254,10 @@ public struct Automaton: Equatable, Sendable, Decodable {
         self.status = status
         self.audience = audience
         self.avatar = avatar
+        self.replyPendingSince = replyPendingSince
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, username, agentId, archivedAt, canShare, status, audience, avatar }
+    enum CodingKeys: String, CodingKey { case id, name, username, agentId, archivedAt, canShare, status, audience, avatar, replyPending, canEdit, canRename }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -232,6 +267,8 @@ public struct Automaton: Equatable, Sendable, Decodable {
         agentId = (try? container.decodeIfPresent(String.self, forKey: .agentId)) ?? nil
         archivedAt = (try? container.decodeIfPresent(Double.self, forKey: .archivedAt)) ?? nil
         canShare = (try? container.decodeIfPresent(Bool.self, forKey: .canShare)) ?? false
+        canEdit = (try? container.decodeIfPresent(Bool.self, forKey: .canEdit)) ?? nil
+        canRename = (try? container.decodeIfPresent(Bool.self, forKey: .canRename)) ?? nil
         let status = (try? container.decodeIfPresent(JSONValue.self, forKey: .status)) ?? nil
         self.status = status.flatMap(Self.status)
         let audience = (try? container.decodeIfPresent(JSONValue.self, forKey: .audience)) ?? nil
@@ -243,35 +280,55 @@ public struct Automaton: Equatable, Sendable, Decodable {
         }
         let avatar = (try? container.decodeIfPresent(JSONValue.self, forKey: .avatar)) ?? nil
         self.avatar = avatar?["thumbhash"]?.stringValue ?? (avatar?["url"]?.stringValue == nil ? nil : "")
+        let union = avatar.flatMap { try? JSONDecoder().decode(AgentWire.Avatar.self, from: JSONEncoder().encode($0)) }
+        face = union?.face
+        pick = union?.pick
+        // An icon, art or emoji is its own face too: an emoji's has no thumbhash.
+        if face != nil, self.avatar == nil { self.avatar = "" }
+        let pending = (try? container.decodeIfPresent(JSONValue.self, forKey: .replyPending)) ?? nil
+        replyPendingSince = pending?["since"]?.numberValue
     }
 
     /// A status as desktop reads it: a known state, its words and its
     /// time; `completed` comes with an outcome and nothing else does.
-    static func status(_ value: JSONValue) -> Status? {
+    public static func status(_ value: JSONValue) -> Status? {
         guard let state = value["state"]?.stringValue.flatMap(Status.State.init(rawValue:)),
               let title = value["title"]?.stringValue, let updatedAt = value["updatedAt"]?.numberValue else { return nil }
         let outcome = value["outcome"]?.stringValue.flatMap(Status.Outcome.init(rawValue:))
         guard (state == .completed) == (outcome != nil) else { return nil }
-        return Status(state: state, outcome: outcome, title: title, summary: value["summary"]?.stringValue ?? "", updatedAt: updatedAt)
+        let pill = value["status"].flatMap { value in
+            value.objectValue == nil ? nil : Status.Pill(label: value["label"]?.stringValue, icon: value["icon"]?.stringValue)
+        }
+        return Status(state: state, outcome: outcome, title: title, summary: value["summary"]?.stringValue ?? "", updatedAt: updatedAt, pill: pill)
     }
 
     /// Seen by only some of the server's people.
     public var restricted: Bool { audience != nil }
 
     /// Where its picture is read from, as a bot's is.
-    public var avatarPath: String? { avatar.map { _ in "/v0/automata/\(AgentClient.escape(id))/avatar" } }
+    public var avatarPath: String? { avatar.map { _ in EntityIconTarget.automaton(id).path } }
 
-    /// `GET /v0/automata`'s list in the server's order: the ones not
-    /// archived. The list is `automata`, or `automaton` on a server that
-    /// names it so; one the app can't read is passed over.
-    static func listed(_ answer: JSONValue) -> [Automaton] {
+    /// Its face as a row draws it: its icon, art or emoji on its tile, its
+    /// picture, else the placeholder its ID picks.
+    public var mark: Row.Mark {
+        guard let path = avatarPath else { return .placeholder(seed: id) }
+        if let face { return .icon(path: path, face: face) }
+        return .image(path: path, thumbhash: avatar.flatMap { $0.isEmpty ? nil : $0 })
+    }
+
+    /// `GET /v0/automata`'s list in the server's order, archived ones too.
+    /// The list is `automata`, or `automaton` on a server that names it
+    /// so; one the app can't read is passed over.
+    static func read(_ answer: JSONValue) -> [Automaton] {
         let list = answer["automata"]?.arrayValue ?? answer["automaton"]?.arrayValue ?? answer.arrayValue ?? []
         return list.compactMap { value in
-            guard let data = try? JSONEncoder().encode(value), let automaton = try? JSONDecoder().decode(Automaton.self, from: data),
-                  automaton.archivedAt == nil else { return nil }
+            guard let data = try? JSONEncoder().encode(value), let automaton = try? JSONDecoder().decode(Automaton.self, from: data) else { return nil }
             return automaton
         }
     }
+
+    /// The ones not archived, which the Automations screen lists.
+    static func listed(_ answer: JSONValue) -> [Automaton] { read(answer).filter { $0.archivedAt == nil } }
 
     /// The listed ones by conversation: those that have one.
     static func byAgent(_ listed: [Automaton]) -> [String: Automaton] {
@@ -311,8 +368,7 @@ extension AgentClient {
         _ = try await send("POST", "/v0/shares/seen", json: .object(["item": .string(item.key), "mutationId": .string(mutationId)]))
     }
 
-    /// The automata the person sees, in the server's order (`GET /v0/automata`).
-    public func automata() async throws -> [Automaton] {
-        Automaton.listed(try await decode(JSONValue.self, "GET", "/v0/automata"))
-    }
+    /// The automata the person sees, as the server answers (`GET /v0/automata`),
+    /// archived ones too: the engine reads it (`Automaton.read`) and keeps it.
+    func automata() async throws -> JSONValue { try await decode(JSONValue.self, "GET", "/v0/automata") }
 }

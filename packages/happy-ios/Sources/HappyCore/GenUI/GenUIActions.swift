@@ -14,8 +14,9 @@ public enum GenUIAction: Equatable, Sendable {
     case secret(GenUISecretPrefill)
     /// Open Happy Cloud's secret form of one type, prefilled.
     case clusterSecret(GenUIClusterSecretPrefill)
-    /// Open a plugin's page; the tap installs nothing.
-    case plugin(id: String)
+    /// Open a plugin's page, on one installation's setup when it names
+    /// one; the tap installs nothing.
+    case plugin(id: String, installationId: String? = nil)
     /// Open the connection's Billing page; the tap changes nothing.
     case billing
     /// Apply every page of a handbook review together, or none; the server
@@ -47,9 +48,11 @@ public enum GenUIAction: Equatable, Sendable {
             guard json.closed("type", "secret") else { return nil }
             return GenUIClusterSecretPrefill(json["secret"]).map(GenUIAction.clusterSecret)
         case "plugin":
-            guard json.closed("type", "plugin"), let plugin = json["plugin"], plugin.closed("id"),
+            guard json.closed("type", "plugin"), let plugin = json["plugin"], plugin.closed("id", "installationId"),
                   let id = plugin["id"]?.stringValue, !id.isEmpty else { return nil }
-            return .plugin(id: id)
+            guard let named = plugin["installationId"] else { return .plugin(id: id) }
+            guard let installationId = named.stringValue, !installationId.isEmpty else { return nil }
+            return .plugin(id: id, installationId: installationId)
         case "billing": return json.closed("type") ? .billing : nil
         case "handbook_apply":
             // A card from before reviews names its one page in `handbook`.

@@ -8,6 +8,7 @@ import com.slopus.happy.connection.AgentIdentity
 import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.connection.NetworkChange
 import com.slopus.happy.connection.changes
+import com.slopus.happy.data.DiskThread
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +19,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -25,6 +27,8 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import java.io.File
 
 /**
@@ -82,6 +86,8 @@ class AgentSessions(
     private val callAudio: (() -> com.slopus.happy.calls.CallAudio)? = null,
     /** A session started ([AgentSession.calls] is followed from here) or, with null, closed. */
     private val sessionChanged: (connectionId: String, AgentSession?) -> Unit = { _, _ -> },
+    /** This process as every server's agents reach it ([AgentSession.clientTools]). */
+    private val clientToolsProcess: com.slopus.happy.clienttools.ClientToolsProcess? = null,
     private val makeTransport: (AgentConnectionCredentials) -> Transport = { agentTransport(it.address, it.port, it.publicUrl, it.tailcatAvailable != false) },
 ) {
     private val sessions = HashMap<String, AgentSession>()
@@ -92,6 +98,11 @@ class AgentSessions(
         if (connectionId != null && agentId != null) synchronized(sessions) { sessions[connectionId] }?.hintOpenChat(agentId)
     }
 
+    private val unreachableState = MutableStateFlow(emptySet<String>())
+
+    /** The connections besides the open one whose last look at who they are got no answer: a computer asleep, say. */
+    val unreachable: StateFlow<Set<String>> = unreachableState.asStateFlow()
+
     init {
         // Discovery covers the other paired accounts; the open session uses
         // its bootstrap identity. These jobs never open a catalog or SSE and
@@ -100,6 +111,7 @@ class AgentSessions(
             combine(connections.accounts, foreground, openId) { accounts, front, open ->
                 if (front) accounts.filterNot { it.revoked || it.id == open }.map { it.id }.toSet() else emptySet()
             }.distinctUntilChanged().collectLatest { ids ->
+                unreachableState.update { it intersect ids }
                 coroutineScope {
                     ids.forEach { id -> launch { refreshIdentity(id) } }
                 }
@@ -139,6 +151,8 @@ class AgentSessions(
                     if (known == null) sweep(ids)
                     if (newlyEnded.isNotEmpty()) stagedFiles?.deleteRecursively()
                 }
+                // Loaded by now: a connection gone takes what its agents were always allowed with it.
+                clientToolsProcess?.allowances?.keepOnly(ids)
                 known = ids
                 endedBefore = ended
             }
@@ -169,9 +183,11 @@ class AgentSessions(
                     val etag = known.avatarFile?.takeIf { File(it).isFile }?.let { known.avatarETag }
                     val info = AgentIdentity.refresh(client.requester, known.name, etag, oauth = credentials.oauth != null)
                     connections.update(id, info.avatar) { it.copy(name = info.name, thumbhash = info.thumbhash ?: it.thumbhash, instanceId = info.instanceId, daemonVersion = info.daemonVersion, protocol = info.protocol, pushRegistrations = info.pushRegistrations ?: it.pushRegistrations) }
+                    unreachableState.update { it - id }
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: AgentConnectionException) {
+                    unreachableState.update { if (error.reason == AgentConnectionException.Reason.Unavailable) it + id else it - id }
                     if (error.reason == AgentConnectionException.Reason.Revoked) {
                         connections.update(id) { it.copy(revoked = true) }
                         return
@@ -182,6 +198,7 @@ class AgentSessions(
                     }
                     transport.reset()
                 } catch (_: Exception) {
+                    unreachableState.update { it + id }
                     // Reconnect this identity job's tunnel on failure, without
                     // touching the selected session's separate SSE delegate.
                     transport.reset()
@@ -201,6 +218,16 @@ class AgentSessions(
      */
     fun backgrounded() {
         synchronized(sessions) { sessions.values.toList() }.forEach { it.backgrounded() }
+    }
+
+    /** The app is about to go: told before [foreground] says so and the links stop. */
+    fun leaving() {
+        synchronized(sessions) { sessions.values.toList() }.forEach { it.leaving() }
+    }
+
+    /** The app is about to be in front: told before [foreground] says so and a link starts. */
+    fun returning() {
+        synchronized(sessions) { sessions.values.toList() }.forEach { it.returning() }
     }
 
     fun foregrounded() {
@@ -257,7 +284,9 @@ class AgentSessions(
                     onboardingCompleted = { onboardingCompleted(connectionId, it) },
                     notificationConsent = { notificationConsent(connectionId, it) },
                     clearPushes = { agentId, ids -> clearPushes(connectionId, agentId, ids) },
+                    stagedFiles = stagedFiles,
                     callAudio = callAudio,
+                    clientToolsProcess = clientToolsProcess,
                 ).also { sessionChanged(connectionId, it) }
             }
         }
@@ -275,6 +304,17 @@ class AgentSessions(
         val keep = ids.mapNotNull { cacheFile(it)?.nameWithoutExtension }.toSet()
         cacheDir?.listFiles()?.forEach { f ->
             if (f.name.substringBefore('.') !in keep) f.deleteRecursively()
+        }
+    }
+
+    /** The people [connectionId]'s last bootstrap named, as its [TeamDirectory] keeps them; nothing is asked or started. */
+    fun keptPeople(connectionId: String): List<TeamUser> {
+        DiskThread.check()
+        return try {
+            keptFile(connectionId, "${TeamDirectory.RESOURCE}.json")?.takeIf { it.exists() }?.readText()
+                ?.let { TeamUser.parse((AgentClient.json.parseToJsonElement(it) as? JsonObject)?.get("users") as? JsonArray) }.orEmpty()
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 

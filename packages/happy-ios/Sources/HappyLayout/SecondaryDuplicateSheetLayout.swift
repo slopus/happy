@@ -49,8 +49,12 @@ public struct DuplicateSheetLayout: Equatable, Sendable {
         /// One line of the buttons' 15pt text.
         public var buttonTextHeight: CGFloat
         public var hairline: CGFloat
+        /// The sides the card keeps inside, as a conversation's column does
+        /// (`ChatScreenLayout.sides`).
+        public var sides: LayoutInsets
 
-        public init(window: CGSize, title: Measurable, subtitle: Measurable, body: Body, buttonTextHeight: CGFloat, hairline: CGFloat) {
+        public init(window: CGSize, title: Measurable, subtitle: Measurable, body: Body, buttonTextHeight: CGFloat, hairline: CGFloat, sides: LayoutInsets = .zero) {
+            self.sides = sides
             self.window = window
             self.title = title
             self.subtitle = subtitle
@@ -86,7 +90,8 @@ public struct DuplicateSheetLayout: Equatable, Sendable {
     public init(_ input: Input) {
         typealias M = Metrics
         let hairline = input.hairline
-        let width = min(M.maxWidth, max(0, input.window.width.rounded(.down) - M.horizontalMargin * 2))
+        let band = ChatColumn(rowWidth: input.window.width, sides: input.sides)
+        let width = min(M.maxWidth, max(0, band.width.rounded(.down) - M.horizontalMargin * 2))
         let maxHeight = (input.window.height.rounded(.down) * M.maxHeightRatio).rounded()
         // The card's hairline border insets everything inside it.
         let inner = max(0, width - hairline * 2)
@@ -143,7 +148,7 @@ public struct DuplicateSheetLayout: Equatable, Sendable {
 
         let height = cancel.maxY + M.actionsPadding + hairline
         card = CGRect(
-            x: (input.window.width - width) / 2,
+            x: band.x + (band.width - width) / 2,
             y: (input.window.height - height) / 2,
             width: width,
             height: height

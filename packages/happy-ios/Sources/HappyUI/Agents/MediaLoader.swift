@@ -81,15 +81,16 @@ final class MediaLoader: NSObject, ChatMediaSource, ChatMediaSharing {
         for item in items {
             if item.revision != 0, registered[item.id] == item.revision { continue }
             registered[item.id] = item.revision
+            if let media = item.replyTo?.media { register(media) }
             for piece in item.pieces {
                 switch piece {
                 case .picture(let id, _, let data): sent[Self.sentKey(id)] = data
                 case .sentFile(let file): local[Self.sentKey(file.id)] = file
-                case .gallery(let media, _), .tree(let media, _): for one in media { tools[one.key] = one }
-                case .file(let one): tools[one.key] = one
+                case .gallery(let media, _), .tree(let media, _): for one in media { register(one) }
+                case .file(let one), .sticker(let one): register(one)
                 case .genUI(let toolCallId, _, let pictures, _, _), .widget(_, _, .genUI(let toolCallId, _, let pictures, _, _)):
                     // A card's pictures are its call's media, read as the chat's own are.
-                    for one in pictures.values.map({ GenUIMessageFiles.media(toolCallId: toolCallId, $0) }) { tools[one.key] = one }
+                    for one in pictures.values.map({ GenUIMessageFiles.media(toolCallId: toolCallId, $0) }) { register(one) }
                 case .text, .artifact, .sidebarProposal, .space, .widget: break
                 }
             }
@@ -98,7 +99,10 @@ final class MediaLoader: NSObject, ChatMediaSource, ChatMediaSharing {
     }
 
     /// A file the composer's bar shows, of no row yet.
-    func register(_ one: Media) { if tools[one.key] == nil { tools[one.key] = one } }
+    func register(_ one: Media) {
+        guard one.attachment.map(MessageForward.isPreviewDigest) != true else { return }
+        tools[one.key] = one
+    }
 
     nonisolated static func sentKey(_ id: String) -> String { "sent/\(id)" }
 
@@ -140,7 +144,8 @@ final class MediaLoader: NSObject, ChatMediaSource, ChatMediaSharing {
     private func startAutomatic() {
         guard let library else { return }
         // Registering history must not fetch message images. Visible tiles call picture(_:pixels:).
-        for media in tools.values where media.imageBlob == nil && !automatic.contains(media.key) {
+        // A sticker is read as it shows, whatever the rules for pictures say.
+        for media in tools.values where media.imageBlob == nil && !media.item.isSticker && !automatic.contains(media.key) {
             automatic.insert(media.key)
             guard rules.allows(Self.kind(media), size: media.item.size.map { Int($0) }) else { continue }
             let (id, source) = (resourceID(media), source(media))
@@ -206,6 +211,18 @@ final class MediaLoader: NSObject, ChatMediaSource, ChatMediaSharing {
             }
         }
         return image
+    }
+
+    func stickerData(_ key: String) async -> Data? {
+        #if DEBUG
+        if failsUntilRetry { return nil }
+        #endif
+        guard let media = tools[key] else { return nil }
+        guard let library else { return try? await client.media(agentId, item: media).body }
+        if let data = try? await library.downloads.data(resourceID(media), source: source(media), priority: .user) { return data }
+        // Still on its way: the conversation doesn't hold it yet, the picker does.
+        guard media.item.sticker?.stickerId != nil, let digest = media.attachment.map(StickerRules.digest) else { return nil }
+        return try? await client.image(AgentClient.stickerImagePath(digest))
     }
 
     private func keep(_ image: UIImage, pixels: Int, key: String) {
@@ -284,6 +301,7 @@ final class MediaLoader: NSObject, ChatMediaSource, ChatMediaSharing {
     /// library first where they aren't there yet (its card's ring shows
     /// how far), then linked to `url`. False when they could not be read.
     func download(_ media: Media, to url: URL) async -> Bool {
+        guard media.attachment.map(MessageForward.isPreviewDigest) != true else { return false }
         requested.insert(media.key)
         let id = resourceID(media)
         let source = source(media)

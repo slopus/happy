@@ -85,6 +85,9 @@ public actor TodoLibrary {
         /// Changed by events while a read was under way.
         var touched: Set<String> = []
         var published: TodoListState?
+        /// The person may no longer read it: nothing of it is taken in or
+        /// kept until a read begun since then is answered.
+        var gone = false
     }
 
     public static func resource(_ artifactId: String) -> String { "todos:\(artifactId)" }
@@ -95,7 +98,15 @@ public actor TodoLibrary {
     private let keep: TodoKeep
     private let events: @Sendable () async -> AsyncStream<Store.ConversationEvent>
     private let now: @Sendable () -> Double
+    /// Hears the changes to a server's list that will never be saved.
+    private let unsaved: @Sendable (UnsavedEdits) async -> Void
+    /// The changes waiting when the person lost the right to make them:
+    /// told once, and never sent (their IDs).
+    private var denied: Set<String> = []
     private var lists: [String: List] = [:]
+    /// How often each server's list was lost. What was asked before then
+    /// and is answered after it is dropped, never shown or kept.
+    private var losses: [String: Int] = [:]
     /// Every todo change on its way, oldest first.
     private var ops: [(intent: Intent, op: TodoOp)] = []
     private var names: [String: String] = [:]
@@ -105,8 +116,10 @@ public actor TodoLibrary {
 
     public init(routes: TodoRoutes, outbox: IntentOutbox, keep: TodoKeep,
                 events: @escaping @Sendable () async -> AsyncStream<Store.ConversationEvent>,
-                now: @escaping @Sendable () -> Double = { (Date().timeIntervalSince1970 * 1000).rounded(.down) }) {
+                now: @escaping @Sendable () -> Double = { (Date().timeIntervalSince1970 * 1000).rounded(.down) },
+                unsaved: @escaping @Sendable (UnsavedEdits) async -> Void = DocumentLibrary.tellsNobody) {
         self.routes = routes
+        self.unsaved = unsaved
         self.outbox = outbox
         self.keep = keep
         self.events = events
@@ -159,6 +172,8 @@ public actor TodoLibrary {
 
     private func refused(_ rejection: IntentOutbox.Rejection) {
         guard rejection.intent.kind.isTodo, let op = TodoOp(rejection.intent), lists[op.artifactId] != nil else { return }
+        // Told already, with every other change to that list.
+        if denied.remove(rejection.intent.id) != nil { return }
         lists[op.artifactId]?.failure = rejection.reason.isEmpty ? L.native_todoLibrary_theComputerRefusedIt : rejection.reason
         publish(op.artifactId)
     }
@@ -169,8 +184,8 @@ public actor TodoLibrary {
 
     private func receive(_ event: JSONValue) async {
         let payload = event["payload"]
-        guard let artifactId = payload?["artifactId"]?.stringValue ?? payload?["todo"]?["artifactId"]?.stringValue,
-              var list = lists[artifactId], list.opened else { return }
+        guard let artifactId = TodoItem.list(payload) ?? TodoItem.list(payload?["todo"]),
+              var list = lists[artifactId], list.opened, !list.gone else { return }
         switch TodoReducer.receive(event, artifactId: artifactId, into: &list.confirmed) {
         case .ignored:
             return
@@ -179,8 +194,9 @@ public actor TodoLibrary {
             lists[artifactId] = list
             await changed(artifactId)
         case .read(let todoId):
+            let asked = losses[artifactId]
             guard let todo = try? await routes.todo(artifactId, todoId) else { return }
-            await take(todo)
+            await take(todo, asked: asked)
         }
     }
 
@@ -191,6 +207,8 @@ public actor TodoLibrary {
     public func states(_ artifactId: String) async -> AsyncStream<TodoListState> {
         await start()
         await open(artifactId)
+        // Lost before, and opened again: it may be theirs again.
+        if lists[artifactId]?.gone == true { lists[artifactId]?.status = .loading }
         let id = UUID()
         let (stream, continuation) = AsyncStream.makeStream(of: TodoListState.self, bufferingPolicy: .bufferingNewest(1))
         lists[artifactId]?.listeners[id] = continuation
@@ -208,7 +226,8 @@ public actor TodoLibrary {
         var list = lists[artifactId] ?? List()
         list.opened = true
         lists[artifactId] = list
-        guard let kept = await keep.read(Self.resource(artifactId)) else { return }
+        let asked = losses[artifactId]
+        guard let kept = await keep.read(Self.resource(artifactId)), asked == losses[artifactId] else { return }
         let todos = (kept["todos"]?.arrayValue ?? []).compactMap(TodoItem.init(json:))
         for (id, name) in kept["names"]?.objectValue ?? [:] { if let name = name.stringValue, names[id] == nil { names[id] = name } }
         guard var current = lists[artifactId] else { return }
@@ -237,6 +256,7 @@ public actor TodoLibrary {
             }
         }
         let withDeleted = lists[artifactId]?.deletedRead == true
+        let asked = losses[artifactId]
         let fetched: [TodoItem]
         do {
             async let active = routes.todos(artifactId, scope: .active)
@@ -244,6 +264,10 @@ public actor TodoLibrary {
             let deleted = withDeleted ? try await routes.todos(artifactId, scope: .deleted) : []
             fetched = try await active + completed + deleted
         } catch AgentClientError.status(404, _, _) {
+            guard asked == losses[artifactId] else { return }
+            // A server's list may come back (it was shared again): the next
+            // screen on it reads it, and until then nothing of it is kept.
+            if ServerDocument.Ref(artifactId) != nil { return await forget(artifactId) }
             guard var list = lists[artifactId] else { return }
             list.confirmed = [:]
             list.status = .missing
@@ -254,7 +278,8 @@ public actor TodoLibrary {
         } catch {
             return
         }
-        guard var list = lists[artifactId] else { return }
+        guard asked == losses[artifactId], var list = lists[artifactId] else { return }
+        list.gone = false
         var next = Dictionary(fetched.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         // What deleted reads haven't covered stays as it was known.
         if !withDeleted { for todo in list.confirmed.values where todo.status == .deleted && next[todo.id] == nil { next[todo.id] = todo } }
@@ -279,6 +304,47 @@ public actor TodoLibrary {
         lists[artifactId]?.deletedRead = true
         publish(artifactId)
         refresh(artifactId)
+    }
+
+    /// The person can no longer open this server's list: a screen on it
+    /// hears it, and nothing of it stays on the phone.
+    func lost(_ artifactId: String) async {
+        await forget(artifactId)
+        await start()
+        await deny(artifactId)
+    }
+
+    private func forget(_ artifactId: String) async {
+        losses[artifactId, default: 0] += 1
+        if var list = lists[artifactId] {
+            list.confirmed = [:]
+            list.touched = []
+            list.status = .missing
+            list.read = false
+            list.gone = true
+            lists[artifactId] = list
+            publish(artifactId)
+        }
+        await keep.write(Self.resource(artifactId), .null)
+    }
+
+    /// Every change to `artifactId` still waiting will be refused: said
+    /// once, with the words in them, and none is sent again.
+    private func deny(_ artifactId: String) async {
+        guard let ref = ServerDocument.Ref(artifactId) else { return }
+        let waiting = Self.todoOps(await outbox.pending()).filter { $0.op.artifactId == artifactId && !denied.contains($0.intent.id) }
+        guard !waiting.isEmpty else { return }
+        denied.formUnion(waiting.map(\.intent.id))
+        let words: [String] = waiting.compactMap { entry in
+            switch entry.op.kind {
+            case .create(let text, _):
+                // Rewritten since: the later words are the ones to keep.
+                waiting.contains { other in if case .text = other.op.kind { return other.op.todoId == entry.op.todoId }; return false } ? nil : text
+            case .text(let text): text
+            case .status, .move: nil
+            }
+        }
+        await unsaved(UnsavedEdits(ref: ref, text: words.joined(separator: "\n")))
     }
 
     public func dismissFailure(_ artifactId: String) {
@@ -355,7 +421,8 @@ public actor TodoLibrary {
     /// Publishes and writes down list `artifactId`.
     private func changed(_ artifactId: String) async {
         publish(artifactId)
-        guard let list = lists[artifactId] else { return }
+        guard let list = lists[artifactId], !list.gone else { return }
+        let asked = losses[artifactId]
         let todos = list.confirmed.values.sorted { $0.id < $1.id }
         guard let encoded = try? JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(todos)) else { return }
         let authors = Set(todos.compactMap(\.authorUserId))
@@ -366,10 +433,13 @@ public actor TodoLibrary {
             "names": .object(names.filter { authors.contains($0.key) }.mapValues(JSONValue.string)),
         ]
         await keep.write(Self.resource(artifactId), .object(kept))
+        // Lost while this was being written: whichever came last, it goes.
+        if asked != losses[artifactId] { await keep.write(Self.resource(artifactId), .null) }
     }
 
-    private func take(_ todo: TodoItem) async {
-        guard var list = lists[todo.artifactId] else { return }
+    /// Takes in what a route answered, `asked` before how many losses.
+    private func take(_ todo: TodoItem, asked: Int?) async {
+        guard asked == losses[todo.artifactId], var list = lists[todo.artifactId], !list.gone else { return }
         guard TodoReducer.accept(todo, into: &list.confirmed) else { return }
         if list.reading != nil { list.touched.insert(todo.id) }
         lists[todo.artifactId] = list
@@ -487,12 +557,21 @@ public actor TodoLibrary {
 
     // MARK: Delivery
 
+    /// Whether a 404 meant the list itself, not one todo in it.
+    private func gone(_ artifactId: String) async -> Bool {
+        do {
+            _ = try await routes.todos(artifactId, scope: .active)
+            return false
+        } catch AgentClientError.status(404, _, _) { return true } catch { return false }
+    }
+
     /// Sends one waiting change: gone when the computer took it or already
     /// has it; `IntentRefusal` when it said no for good, after reading the
     /// list again; anything else is tried again later.
     func deliver(_ intent: Intent) async throws {
         guard let op = TodoOp(intent) else { throw IntentRefusal("") }
         await start()
+        if denied.contains(intent.id) { throw IntentRefusal("") }
         // A todo's changes go in the order they were made.
         let pending = await outbox.pending()
         if pending.contains(where: { $0.kind.isTodo && $0.target == intent.target && $0.id != intent.id && ($0.createdAt, $0.id) < (intent.createdAt, intent.id) }) {
@@ -500,18 +579,24 @@ public actor TodoLibrary {
         }
         await open(op.artifactId)
         var conflicts = 0
+        let asked = losses[op.artifactId]
         while true {
+            // The list was lost while an answer was on its way: said already.
+            guard asked == losses[op.artifactId] else {
+                await deny(op.artifactId)
+                throw IntentRefusal("")
+            }
             let confirmed = lists[op.artifactId]?.confirmed ?? [:]
             let shown = shown(op.artifactId)
             guard TodoReducer.needed(op, confirmed: confirmed, shown: shown) else { return }
             do {
                 if case .create(let text, _) = op.kind {
-                    await take(try await routes.createTodo(op.artifactId, id: op.todoId, text: text, mutationId: intent.id))
+                    await take(try await routes.createTodo(op.artifactId, id: op.todoId, text: text, mutationId: intent.id), asked: asked)
                     return
                 }
                 guard let held = confirmed[op.todoId] else {
                     // Not read on this phone yet: read it, then decide.
-                    await take(try await routes.todo(op.artifactId, op.todoId))
+                    await take(try await routes.todo(op.artifactId, op.todoId), asked: asked)
                     guard lists[op.artifactId]?.confirmed[op.todoId] != nil else { return }
                     continue
                 }
@@ -528,16 +613,24 @@ public actor TodoLibrary {
                 case .move:
                     todo = try await routes.reorderTodo(op.artifactId, op.todoId, afterId: TodoReducer.after(op.todoId, in: shown), ifMatch: held.version, mutationId: intent.id)
                 }
-                await take(todo)
+                await take(todo, asked: asked)
                 return
             } catch AgentClientError.status(409, let code, let message) {
                 // Someone changed it first: take theirs, and apply this to it again.
                 conflicts += 1
-                if let fresh = try? await routes.todo(op.artifactId, op.todoId) { await take(fresh) }
+                if let fresh = try? await routes.todo(op.artifactId, op.todoId) { await take(fresh, asked: asked) }
                 if conflicts <= Self.conflictRetries { continue }
                 throw IntentRefusal(Store.describe(AgentClientError.status(409, code: code, message: message)))
+            } catch AgentClientError.status(403, _, _) where ServerDocument.Ref(op.artifactId) != nil {
+                await deny(op.artifactId)
+                refresh(op.artifactId)
+                throw IntentRefusal("")
             } catch AgentClientError.status(404, let code, let message) {
                 refresh(op.artifactId)
+                if ServerDocument.Ref(op.artifactId) != nil, await gone(op.artifactId) {
+                    await deny(op.artifactId)
+                    throw IntentRefusal("")
+                }
                 // A todo gone has nothing left to change; a list gone takes nothing.
                 if case .create = op.kind { throw IntentRefusal(Store.describe(AgentClientError.status(404, code: code, message: message))) }
                 return

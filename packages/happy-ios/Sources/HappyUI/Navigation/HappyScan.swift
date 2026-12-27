@@ -21,7 +21,8 @@ enum HappyScan {
         case pairing
         /// Signing in to a team server opened.
         case signingIn
-        /// A computer's sign-in request opened, for the server open here.
+        /// A computer's sign-in request opened, for the server being set up,
+        /// the one open here, or the one the person picks.
         case signingComputerIn
         /// The team server a code named was already here, and is now shown.
         case serverShown
@@ -51,14 +52,14 @@ enum HappyScan {
     /// `controller` already shows: UIKit drops a second presentation
     /// without a word, and the scan would never end.
     static func read(from controller: UIViewController, otherWays: [ScannerWay] = [], explanation: String? = nil,
-                     step: AnalyticsEvent.OnboardingStep? = nil, gate: AnalyticsEvent.OnboardingGate? = nil) async -> QRScannerViewController.Reading? {
+                     step: AnalyticsEvent.OnboardingStep? = nil, gate: AnalyticsEvent.OnboardingGate? = nil) async -> String? {
         guard !Task.isCancelled else { return nil }
         let scanner = QRScannerViewController()
         scanner.otherWays = otherWays
         scanner.analyticsStep = step
         scanner.analyticsGate = gate
         scanner.explanation = explanation
-        let reading = await withTaskCancellationHandler {
+        let text = await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 scanner.onFinish = { continuation.resume(returning: $0) }
                 var presenter = controller
@@ -68,7 +69,7 @@ enum HappyScan {
         } onCancel: {
             Task { @MainActor in scanner.cancelRead() }
         }
-        return Task.isCancelled ? nil : reading
+        return Task.isCancelled ? nil : text
     }
 
     /// Reads a code and opens it. `busy` brackets the network work;
@@ -87,11 +88,11 @@ enum HappyScan {
         // in its settings.
         let explanation = intent == .connect ? nil : Strings.Scanner.explanation
         // Adding an account, it is the getting-in step `pair`.
-        guard let reading = await read(from: controller, otherWays: otherWays, explanation: explanation, step: intent == .addAccount ? .pair : nil) else {
+        guard let text = await read(from: controller, otherWays: otherWays, explanation: explanation, step: intent == .addAccount ? .pair : nil) else {
             log.debug("scanner closed without a code")
             return .ended
         }
-        return await open(reading, intent: intent, context: context, on: controller, invite: invite, busy: busy)
+        return await open(text, intent: intent, context: context, on: controller, start: .scan, invite: invite, busy: busy)
     }
 
     /// `scan` with nothing to bracket.
@@ -99,19 +100,6 @@ enum HappyScan {
     static func scan(intent: ScanIntent, context: AppContext, on controller: UIViewController, otherWays: [ScannerWay] = [],
                      invite: (@MainActor (CloudInviteLink) -> Void)? = nil) async -> Result {
         await scan(intent: intent, context: context, on: controller, otherWays: otherWays, invite: invite, busy: { _ in })
-    }
-
-    /// H carries only a computer request. Give it the exact same routing,
-    /// including onboarding's switch prompt, as the QR for that request.
-    @discardableResult
-    static func open(_ reading: QRScannerViewController.Reading, intent: ScanIntent, context: AppContext, on controller: UIViewController,
-                     invite: (@MainActor (CloudInviteLink) -> Void)? = nil, busy: (Bool) -> Void = { _ in }) async -> Result {
-        switch reading {
-        case .text(let text):
-            return await open(text, intent: intent, context: context, on: controller, start: .scan, invite: invite, busy: busy)
-        case .request(let link):
-            return await open(.approveSignIn(link), context: context, on: controller, start: .scan, busy: busy)
-        }
     }
 
     /// `open` with nothing to bracket.
@@ -156,14 +144,27 @@ enum HappyScan {
             NotificationCenter.default.post(name: AppCoordinator.openLinkRequested, object: controller.view.window, userInfo: ["link": trimmed])
             return .happyLink
         }
-        return await open(route(text, intent: intent, context: context), text: text, context: context, on: controller, start: start, busy: busy)
-    }
-
-    private static func open(_ route: ScanRoute, text: String? = nil, context: AppContext, on controller: UIViewController,
-                             start: PairingStart, busy: (Bool) -> Void) async -> Result {
+        let route = route(text, intent: intent, context: context)
+        if WelcomeEntry.holdIfRequired(text, route: route, on: controller, context: context) { return .signingIn }
         // External links ask before the coordinator clears any presentations.
         if start != .openedLink {
             guard await OnboardingScan.allows(OnboardingScan.destination(route, start: start), from: controller, context: context) else { return .ended }
+        }
+        // An external link or a code from the neutral welcome can hand
+        // an account to a device. Neither has a setup choice to confirm.
+        if start == .openedLink || (controller as? StartViewController)?.role == .connect {
+            switch route {
+            case .connectComputer, .confirmConnectComputer, .connectComputerSwitching, .newAccountForComputer, .linkDevice:
+                let terminal = if case .linkDevice = route { false } else { true }
+                guard await Alerts.confirm(
+                    terminal ? Strings.Modals.authenticateTerminal : Strings.SettingsAccount.linkNewDevice,
+                    confirmation(for: route, context: context),
+                    confirmTitle: Strings.Common.continueAction,
+                    on: controller
+                ) else { return .ended }
+            case .connectAgent, .phonePairing, .approveSignIn, .signInToServer, .problem:
+                break
+            }
         }
         // Neither the input (even a malformed fragment) nor the route is safe to log.
         switch route {
@@ -179,14 +180,12 @@ enum HappyScan {
                 step.approve(link)
                 return .signingComputerIn
             }
-            // The server on screen signs the computer in; with none, the step says so.
-            let connection: String? = if case .agentConnection(let shown) = context.account.state { shown.id } else { nil }
+            // The step finds whose it is, or asks; with no server, it says so.
             var presenter = controller
             while let next = presenter.presentedViewController, !next.isBeingDismissed { presenter = next }
-            presenter.present(ComputerSignInViewController.flow(link, connection: connection, context: context), animated: true)
+            presenter.present(ComputerSignInViewController.flow(link, context: context), animated: true)
             return .signingComputerIn
         case .connectAgent:
-            guard let text else { return .ended }
             PairingFlow.openIfAgentPairing(text, context: context, on: controller, start: start)
             return .pairing
         case .connectComputer(let key):
@@ -227,6 +226,8 @@ enum HappyScan {
     /// a computer's code goes to, when one here takes it; nil otherwise.
     static func confirmation(for route: ScanRoute, context: AppContext) -> String? {
         switch route {
+        case .newAccountForComputer:
+            Strings.OnboardingScanSwitch.prompt(.newCLI).message
         case .connectComputer, .confirmConnectComputer, .connectComputerSwitching:
             context.account.accountForComputer.map { Strings.TerminalLink.connectTo($0.shownName) }
         default:
@@ -396,6 +397,8 @@ enum HappyScan {
         switch problem {
         case .notHappy:
             Alerts.show(Strings.Scan.notHappyTitle, Strings.Scan.notHappy, on: controller)
+        case .downloadCode:
+            Alerts.show(Strings.Scan.downloadCodeTitle, Strings.Scan.downloadCode, on: controller)
         case .invalidTerminal, .invalidAccount:
             Alerts.show(Strings.Common.error, Strings.Modals.invalidAuthUrl, on: controller)
         case .agentConnection(let error):

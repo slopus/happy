@@ -92,9 +92,10 @@ final class CloudEmailViewController: CloudEmailStepViewController {
     private(set) var sendAt: Date?
 
     /// `email` fills the field in: the last email sign-in's (`CloudLastSignIn`).
-    init(context: AppContext, http: any HTTPTransport, email: String? = nil) {
+    init(context: AppContext, http: any HTTPTransport, email: String? = nil, happyAccount: Bool = false) {
         super.init(context: context, http: http, scene: .closedLock, field: CloudField(prefix: nil, placeholder: Strings.CloudEmail.emailPlaceholder),
-                   title: Strings.CloudEmail.emailTitle, body: Strings.CloudEmail.emailMessage, primary: Strings.CloudEmail.send)
+                   title: Strings.CloudEmail.emailTitle, body: happyAccount ? L.onboarding_welcomeEmailBody : Strings.CloudEmail.emailMessage,
+                   primary: Strings.CloudEmail.send)
         field.text.text = email
     }
 

@@ -34,7 +34,7 @@ class VaultFolderFeed(
     private val scope: CoroutineScope,
     private val routes: VaultClient,
     private val events: Flow<VaultEvent>,
-    val surfaceId: String,
+    val vaultId: String,
     val parentId: String?,
     sort: VaultSort = VaultSort(),
     private val kept: suspend (String) -> JsonObject? = { null },
@@ -57,7 +57,9 @@ class VaultFolderFeed(
     }
 
     private val confined = Dispatchers.Default.limitedParallelism(1)
-    private val listing = VaultListing(surfaceId, parentId)
+    private var listing = VaultListing(vaultId, parentId)
+    /** The person lost the vault: nothing is held of it, and a refusal isn't asked about again until it is back. */
+    private var lost = false
     private val stateFlow = MutableStateFlow(State(sort = sort))
     val state: StateFlow<State> = stateFlow.asStateFlow()
     private var reading: Job? = null
@@ -84,10 +86,10 @@ class VaultFolderFeed(
 
     fun retry(): Job = scope.launch(confined) { reload() }
 
-    private val key: String get() = "vault:$surfaceId:${parentId ?: "root"}"
+    private val key: String get() = "vault:$vaultId:${parentId ?: "root"}"
 
     private fun restore(kept: JsonObject) {
-        val entries = (kept["entries"] as? JsonArray).orEmpty().mapNotNull { VaultItem.parse(it) }
+        val entries = (kept["entries"] as? JsonArray).orEmpty().mapNotNull { VaultItem.parse(it)?.let(routes::here) }
         if (entries.isEmpty() && kept["entries"] == null) return
         listing.page(entries)
         stateFlow.value = stateFlow.value.copy(loaded = true)
@@ -102,13 +104,14 @@ class VaultFolderFeed(
                 try {
                     var page: String? = null
                     do {
-                        val answer = routes.children(surfaceId, parentId, page)
+                        val answer = routes.children(vaultId, parentId, page)
                         listing.page(answer.items)
                         page = answer.next
                         stateFlow.value = stateFlow.value.copy(loaded = true, error = null)
                         publish()
                     } while (page != null)
                     listing.finish()
+                    lost = false
                     stateFlow.value = stateFlow.value.copy(complete = true, error = null)
                     publish()
                     remember()
@@ -118,6 +121,7 @@ class VaultFolderFeed(
                     throw e
                 } catch (e: AgentApiException) {
                     listing.abandon()
+                    if (lost && (e.status == 403 || e.status == 404)) return@launch
                     if (e.status == 404) {
                         stateFlow.value = stateFlow.value.copy(gone = true, loaded = true, complete = true)
                         return@launch
@@ -133,6 +137,14 @@ class VaultFolderFeed(
     }
 
     private fun receive(event: VaultEvent) {
+        if (event is VaultEvent.AccessLost) {
+            if (event.vaultId != vaultId) return
+            lost = true
+            reading?.cancel()
+            listing = VaultListing(vaultId, parentId)
+            stateFlow.value = State(sort = stateFlow.value.sort)
+            return
+        }
         when (val outcome = listing.receive(event)) {
             VaultListing.Outcome.Ignored -> Unit
             VaultListing.Outcome.Changed -> publish()
@@ -140,7 +152,7 @@ class VaultFolderFeed(
             VaultListing.Outcome.Gone -> stateFlow.value = stateFlow.value.copy(gone = true)
             is VaultListing.Outcome.Read -> scope.launch(confined) {
                 val entry = try {
-                    routes.location(surfaceId, outcome.itemId, outcome.folder).item
+                    routes.location(vaultId, outcome.itemId, outcome.folder).item
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: AgentApiException) {

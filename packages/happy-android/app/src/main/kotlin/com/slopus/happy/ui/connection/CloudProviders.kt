@@ -151,8 +151,10 @@ object CloudProvidersTags {
 
 fun NavGraphBuilder.cloudProviderRoutes(graph: AppGraph, nav: NavHostController) {
     page<CloudProvidersRoute> { entry ->
-        val route = entry.toRoute<CloudProvidersRoute>()
-        CloudProvidersPage(graph, nav, route.connectionId, route.choose || route.chatGpt, route.to, route.chatGpt)
+        com.slopus.happy.ui.shares.SettingsPageShare("providers") {
+            val route = entry.toRoute<CloudProvidersRoute>()
+            CloudProvidersPage(graph, nav, route.connectionId, route.choose || route.chatGpt, route.to, route.chatGpt)
+        }
     }
     page<CloudClaudeRoute> { entry ->
         val route = entry.toRoute<CloudClaudeRoute>()
@@ -991,7 +993,7 @@ private fun CloudClaudePage(graph: AppGraph, nav: NavHostController, connectionI
         vendors = emptyList(),
         add = { _, secret, to ->
             configuring(ConfigAction.ProviderConnect, providerKind(CloudProviders.CLAUDE_CODE)) {
-                CloudProviders.addCredential(session.client, CloudProviders.container(to, CloudProviders.CLAUDE_CODE), CloudProviders.CLAUDE_CODE, "oauth_token", secret)
+                CloudProviders.addCredential(session.client, CloudProviders.container(to, CloudProviders.CLAUDE_CODE), CloudProviders.CLAUDE_CODE, "oauth_token", secret.filterNot(Char::isWhitespace))
             }
         },
         nav = nav,

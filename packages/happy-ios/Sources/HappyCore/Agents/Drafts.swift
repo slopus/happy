@@ -18,6 +18,7 @@ public struct Draft: Codable, Equatable, Sendable {
     public var replyTo: MessagingWire.Message?
     /// The message a channel's draft forwards; never beside `replyTo`.
     public var forward: MessageForward?
+    var agentReply: AgentReply?
 
     public init(text: String, updatedAt: Double, synced: Bool, mentions: [String: String]? = nil, mentionsChannel: Bool? = nil, replyTo: MessagingWire.Message? = nil, forward: MessageForward? = nil) {
         self.replyTo = replyTo
@@ -70,10 +71,38 @@ public actor Drafts {
 
     public func channel(_ id: String) -> Draft? { draft("messaging:" + id) }
 
+    /// `prefill` goes into the channel's draft as it would on its
+    /// composer, what was typed and attached there kept.
+    public func append(_ prefill: ChatPrefill, toChannel channelId: String, at time: Double) {
+        let key = "messaging:" + channelId
+        let held = loaded()[key]
+        var draft = held ?? Draft(text: "", updatedAt: time, synced: true)
+        draft.text = prefill.applied(to: draft.text).text
+        draft.updatedAt = max(time, (held?.updatedAt ?? 0) + 1)
+        keep(key, draft)
+    }
+
+    /// `prefill` goes into the agent conversation's draft as it would on
+    /// its composer, to be sent to the computer when the conversation opens.
+    public func append(_ prefill: ChatPrefill, toAgent agentId: String, at time: Double) {
+        let held = loaded()[agentId]
+        keep(agentId, Draft(text: prefill.applied(to: held?.text ?? "").text, updatedAt: max(time, (held?.updatedAt ?? 0) + 1), synced: false))
+    }
+
     /// The message waiting over an agent conversation's composer, in place
     /// of any other. Beside its draft, not in it: the computer has the
     /// draft's text, and this phone alone the forward.
     public func forward(toAgent agentId: String) -> MessageForward? { draft("forward:" + agentId)?.forward }
+
+    public func reply(toAgent agentId: String) -> AgentReply? { draft("forward:" + agentId)?.agentReply }
+
+    /// One local slot for the two mutually exclusive composer bars.
+    public func attach(reply: AgentReply?, toAgent agentId: String) {
+        guard reply?.conversation == nil || reply?.conversation == agentId else { return }
+        var draft = Draft(text: "", updatedAt: 0, synced: true)
+        draft.agentReply = reply
+        keep("forward:" + agentId, reply == nil ? nil : draft)
+    }
 
     public func attach(_ forward: MessageForward?, toAgent agentId: String) {
         keep("forward:" + agentId, forward.map { Draft(text: "", updatedAt: 0, synced: true, forward: $0) })

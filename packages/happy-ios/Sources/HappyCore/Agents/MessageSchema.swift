@@ -34,6 +34,8 @@ import OSLog
 ///   them, kinds it doesn't know included.
 /// - A `gen_ui` document past being an object, and a media `tree` past its
 ///   `root` being a list: their own readers check them.
+/// - A `sticker` past being there: one this app can't read is a picture
+///   (`StickerMark`).
 public enum MessageSchema {
     /// What kind of problem, as a fixed word a bug report may carry.
     public enum Code: String, Sendable {
@@ -157,6 +159,7 @@ public enum MessageSchema {
             for key in ["mimeType", "kind", "thumbhash"] { _ = try block.optionalString(key) }
             for key in ["size", "width", "height", "durationMs"] { _ = try block.optionalInteger(key) }
             _ = try block.optionalNumber("scale")
+            _ = try block.optionalBool("animated")
         case "tool_call_request":
             _ = try block.string("name")
             try block.optionalObject("arguments") { _ in }
@@ -334,6 +337,7 @@ public enum MessageSchema {
             _ = try item.optionalString("thumbhash")
         }
         _ = try item.optionalNumber("scale")
+        _ = try item.optionalBool("animated")
         try item.optionalObject("source") { source in
             _ = try source.string("path")
             _ = try source.string("absolutePath")
@@ -551,6 +555,7 @@ public enum MessageSchema {
         "output", "terminalId", "input", "files", "added", "deleted", "hunks", "newStart", "oldStart", "lines", "language", "omittedLines", "omittedFiles",
         "sources", "title", "url", "model", "agentId", "items", "layout", "columns", "root", "document", "artifactId", "version", "artifactType", "shows",
         "display", "form", "questions", "header", "question", "multiSelect", "options", "label", "description", "answers", "source", "absolutePath",
+        "animated", "sticker",
     ]
 
     /// `id` if a report may carry it: one the server gave (never

@@ -118,14 +118,7 @@ final class SessionComposerView: UIView, ChatComposerView, AgentInputCardDelegat
     private lazy var attach = AttachMenuPresenter(pictures: images, composer: .init(
         textView: { [weak self] in self?.card.textView },
         focus: { [weak self] in self?.card.focus() },
-        addControl: { [weak self] in self?.card.addControl },
-        text: { [weak self] in self?.card.text ?? "" },
-        setText: { [weak self] text in
-            guard let self else { return }
-            card.setText(text, selection: NSRange(location: (text as NSString).length, length: 0))
-            agentInputCardDidChangeText(card)
-        },
-        send: { [weak self] in self?.sendPressed() }
+        addControl: { [weak self] in self?.card.addControl }
     ))
 
     /// useActiveSuggestions: the last list and its highlighted row, kept
@@ -626,7 +619,7 @@ final class SessionComposerView: UIView, ChatComposerView, AgentInputCardDelegat
         configuration.isPrimaryBusy = isAborting
         configuration.showsAdd = canAttach
         configuration.attachments = canAttach
-            ? images.images.map { AgentInputAttachmentPreview(id: $0.id, fileURL: $0.attachment.fileURL, preparing: $0.preparing) }
+            ? images.images.map { AgentInputAttachmentPreview($0) }
             : []
         configuration.desktop = isWide ? AgentInputDesktopConfiguration(
             settings: chips.showsSettings ? AgentInputSettingsMenu(sections: chips.settings.map(Self.settingsSection)) : nil,
@@ -791,9 +784,9 @@ final class SessionComposerView: UIView, ChatComposerView, AgentInputCardDelegat
 
     private func send() {
         guard !isSending else { return }
+        guard !images.isPreparing else { return sendOncePrepared() }
         let text = card.text
-        // A picture still being read stays, ring and all, for the next send.
-        let picked = images.images.filter { !$0.preparing }
+        let picked = images.images
         let message = OutgoingMessage(text: text, attachments: picked.map(\.attachment))
         // sync.ts: images the agent can't take are named before anything
         // goes; with nothing else to send, nothing does. A few pictures
@@ -847,6 +840,22 @@ final class SessionComposerView: UIView, ChatComposerView, AgentInputCardDelegat
                     self?.card.shake()
                 }
             }
+        }
+    }
+
+    /// Pictures still being read hold the send until they are in, rings
+    /// turning. One that couldn't be read, or was taken away meanwhile,
+    /// stops it, so the text never goes without what was to go with it.
+    private func sendOncePrepared() {
+        isSending = true
+        let waiting = images.images.map(\.id)
+        Task { [weak self, images] in
+            await images.ready()
+            guard let self else { return }
+            isSending = false
+            guard images.images.map(\.id).filter(waiting.contains) == waiting,
+                  !SessionComposerRules.isSendBlocked(state?.session.record) else { return }
+            send()
         }
     }
 

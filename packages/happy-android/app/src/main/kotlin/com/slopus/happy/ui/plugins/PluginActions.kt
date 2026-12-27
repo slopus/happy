@@ -30,6 +30,7 @@ import com.slopus.happy.analytics.ConfigError
 import com.slopus.happy.plugins.InstallationStatus
 import com.slopus.happy.plugins.Plugin
 import com.slopus.happy.plugins.PluginAuthMethod
+import com.slopus.happy.plugins.continues
 import com.slopus.happy.plugins.PluginConnection
 import com.slopus.happy.plugins.PluginInstallation
 import com.slopus.happy.plugins.PluginRefusal
@@ -62,6 +63,7 @@ object PluginActionTags {
     const val SAVE = "plugins.save"
     const val BROWSER_NOTE = "plugins.browserNote"
     fun method(id: String) = "plugins.method.$id"
+    fun copyLink(id: String) = "pluginAction.copyLink.$id"
     fun field(key: String) = "plugins.field.$key"
     fun fieldError(key: String) = "plugins.fieldError.$key"
     fun connection(id: String) = "plugins.connection.$id"
@@ -143,9 +145,9 @@ internal fun uninstallAlert(plugin: Plugin, onUninstall: () -> Unit) = Alert(
 /**
  * One installation's page: its state, then for someone who may manage it
  * Set up (each method the plugin offers: a browser sign-in opens in a
- * Custom Tab, fields are typed here and saved), Signed in (the accounts it
- * holds, each disconnected alone) and Remove. A plugin the server no longer
- * offers can only be read.
+ * Custom Tab, fields are typed here and saved) and Signed in (the accounts
+ * it holds, each disconnected alone); the way to its policies; and Remove.
+ * A plugin the server no longer offers can only be read.
  */
 @Composable
 fun PluginInstallationScreen(
@@ -160,6 +162,11 @@ fun PluginInstallationScreen(
     onDisconnect: (PluginInstallation, PluginConnection?) -> Unit,
     onRemove: (PluginInstallation) -> Unit,
     onBack: () -> Unit,
+    /** The sign-in the saved form goes on with, once the server it named asks for one. */
+    next: PluginSignInNext? = null,
+    onCopyLink: (PluginInstallation, PluginAuthMethod.OAuth) -> Unit = { _, _ -> },
+    /** Opens the policies on it; null where the server has none. */
+    onPolicies: ((PluginInstallation) -> Unit)? = null,
 ) {
     val snapshot = (state as? PluginsState.Loaded)?.snapshot
     val installation = snapshot?.installations?.firstOrNull { it.id == installationId }
@@ -189,22 +196,35 @@ fun PluginInstallationScreen(
                     modifier = Modifier.testTag(PluginActionTags.HEADER),
                 )
             }
-            val manage = snapshot.canManage && installation.available
+            val manage = snapshot.mayChange(installation) && installation.available
             if (manage && plugin != null && plugin.authMethods.isNotEmpty()) {
                 ItemGroup(
                     title = stringResource(R.string.plugins_set_up),
-                    footer = if (signingIn) stringResource(R.string.plugins_signed_in_browser) else null,
+                    footer = if (signingIn) stringResource(R.string.plugins_signed_in_browser) else setupWords(installation),
                 ) {
-                    val single = plugin.authMethods.size == 1
-                    for (method in plugin.authMethods) {
+                    // A sign-in that continues a form shows once that form asks for it.
+                    val shown = plugin.authMethods.filter { it.continues == null || it.id == next?.methodId }
+                    val single = shown.count { it.continues == null } == 1
+                    for (method in shown) {
                         when (method) {
-                            is PluginAuthMethod.OAuth -> Item(
-                                title = stringResource(R.string.plugins_continue_with, method.label),
-                                onClick = { onConnect(installation, method) },
-                                loading = acts.pending == PluginActionTags.method(method.id),
-                                enabled = acts.pending == null,
-                                modifier = Modifier.testTag(PluginActionTags.method(method.id)),
-                            )
+                            is PluginAuthMethod.OAuth -> {
+                                Item(
+                                    title = stringResource(R.string.plugins_continue_with, method.label),
+                                    onClick = { onConnect(installation, method) },
+                                    loading = acts.pending == PluginActionTags.method(method.id),
+                                    enabled = acts.pending == null,
+                                    modifier = Modifier.testTag(PluginActionTags.method(method.id)),
+                                )
+                                Item(
+                                    title = stringResource(R.string.plugins_copy_sign_in_link),
+                                    subtitle = stringResource(R.string.plugins_copy_sign_in_link_hint),
+                                    onClick = { onCopyLink(installation, method) },
+                                    showChevron = false,
+                                    loading = acts.pending == PluginActionTags.copyLink(method.id),
+                                    enabled = acts.pending == null,
+                                    modifier = Modifier.testTag(PluginActionTags.copyLink(method.id)),
+                                )
+                            }
                             is PluginAuthMethod.Fields -> FieldsMethod(method, single, acts) { values -> onConfigure(installation, method, values) }
                         }
                     }
@@ -237,6 +257,7 @@ fun PluginInstallationScreen(
                     }
                 }
             }
+            if (onPolicies != null && !installation.feature) ItemGroup { PoliciesItem(installation, named = false, onPolicies) }
             if (manage) {
                 ItemGroup {
                     Item(

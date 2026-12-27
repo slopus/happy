@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.unit.dp
@@ -31,13 +30,11 @@ class ComponentLayoutTest {
     val rule = createComposeRule()
 
     // ItemGroup.tsx: 4 outer padding; header 16/8 with 24 sides, 14/20 text;
-    // card 12 further in; a 1 px border around the content; footer 8/16.
+    // card 12 further in, with no border; footer 8/16.
 
     @Test
     fun itemGroupWithTitleAndFooter() {
-        var hairline = 0.dp
         rule.setHappyContent {
-            hairline = with(LocalDensity.current) { 1f.toDp() }
             Column(Modifier.fillMaxWidth()) {
                 ItemGroup(title = "Features", footer = "Footer") {
                     Item(title = "Account", onClick = {})
@@ -45,13 +42,13 @@ class ComponentLayoutTest {
             }
         }
         assertBox("header", rule.node(ItemGroupTags.HEADER).bounds, 4.dp, 0.dp, (PHONE_WIDTH - 8).dp, 44.dp)
-        assertBox("card", rule.node(ItemGroupTags.CARD).bounds, 16.dp, 44.dp, (PHONE_WIDTH - 32).dp, 56.dp + hairline * 2)
+        assertBox("card", rule.node(ItemGroupTags.CARD).bounds, 16.dp, 44.dp, (PHONE_WIDTH - 32).dp, 56.dp)
         val row = rule.node(ItemTags.ROW).bounds
-        assertDp("row inset by the border", 16.dp + hairline, row.left)
-        assertDp("row top", 44.dp + hairline, row.top)
-        assertDp("row width", (PHONE_WIDTH - 32).dp - hairline * 2, row.right - row.left)
+        assertDp("row left", 16.dp, row.left)
+        assertDp("row top", 44.dp, row.top)
+        assertDp("row width", (PHONE_WIDTH - 32).dp, row.right - row.left)
         val footer = rule.node(ItemGroupTags.FOOTER).bounds
-        assertBox("footer", footer, 4.dp, 44.dp + 56.dp + hairline * 2, (PHONE_WIDTH - 8).dp, (8 + 20 + 16).dp)
+        assertBox("footer", footer, 4.dp, 44.dp + 56.dp, (PHONE_WIDTH - 8).dp, (8 + 20 + 16).dp)
     }
 
     @Test

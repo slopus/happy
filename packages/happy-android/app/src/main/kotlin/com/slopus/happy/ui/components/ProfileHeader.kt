@@ -100,7 +100,7 @@ fun ProfileTile(value: String?, label: String, modifier: Modifier = Modifier) {
     val spec = ProfileHeaderSpec
     val colors = HappyTheme.colors
     Column(modifier.testTag(ProfileHeaderTags.TILE).heightIn(min = spec.tileHeight)
-        .clip(RoundedCornerShape(spec.tileRadius)).background(colors.surface)
+        .clip(RoundedCornerShape(spec.tileRadius)).background(colors.surfaceHigh)
         .semantics(mergeDescendants = true) {}
         .padding(start = spec.tileInset, end = spec.tileInset, top = spec.valueTop, bottom = 4.dp)) {
         val line = with(LocalDensity.current) { spec.value.lineHeight.toDp() }

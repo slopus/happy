@@ -11,8 +11,9 @@ import java.nio.charset.CodingErrorAction
  * writes them, so the phone agrees with the daemon and every other client
  * on what a link names: `happy://artifacts/<id>?version=2`,
  * `happy://workspaces/<w>/services/<s>`, `happy://agents/<a>/files/<path>#L3-L9`,
- * `happy://settings/providers`, `happy://agents/<a>/messages/<m>` and the
- * API's `happy-file://agents/<a>/<path>`.
+ * `happy://settings/providers`, `happy://channels/<c>`, `happy://agents/<a>/messages/<m>`, a vault
+ * `happy://vaults/<v>` and its file `happy://vaults/<v>/files/<path>` (both also `surfaces/`, as before vaults had their own), a sidebar's tab folder `happy://folders/<f>` and the API's
+ * `happy-file://agents/<a>/<path>`.
  *
  * External links (edge SSO contract §7) are locked to one installation:
  * `happy://<instanceId>/<remainder>`, the remainder exactly an internal
@@ -28,8 +29,13 @@ enum class HappyReferenceKind(val host: String) {
     Workspace("workspaces"),
     Project("projects"),
     Service("services"),
+    /** A local daemon's Surface, or an old link to a Happy Cloud vault, channel or DM: they kept their IDs. */
     Surface("surfaces"),
+    /** A Happy Cloud vault. */
+    Vault("vaults"),
     User("users"),
+    /** A Happy Messaging channel, never a DM (`happy://channels/<id>`); its messages have their own [HappyLink.Message]. */
+    Channel("channels"),
 }
 
 /** What a Happy URL names: an entity, or a file in a workspace. */
@@ -55,7 +61,18 @@ sealed interface HappyLink {
     /** A Space opens its published version unless the link explicitly asks for the draft. */
     data class Space(val id: String, val preview: Boolean = false) : HappyLink
 
-    /** A Happy Messaging channel or DM: only a push names one, never a URL (the grammar has none). */
+    /**
+     * A tab folder of the new sidebar (happy-cluster docs/sidebar-layout.md,
+     * "Folders"): its unguessable ID is all it takes to add it to one's own
+     * sidebar. Opening one puts it in the space shown, open.
+     */
+    data class Folder(val id: String) : HappyLink
+
+    /**
+     * A Happy Messaging channel or DM a push or a share names. A URL never
+     * parses to this: `happy://channels/<id>` is a [Reference] of kind
+     * [HappyReferenceKind.Channel].
+     */
     data class Channel(val channelId: String) : HappyLink
 
     /**
@@ -63,6 +80,26 @@ sealed interface HappyLink {
      * `happy://agents/<agentId>/messages/<messageId>` or `happy://channels/<channelId>/messages/<messageId>`.
      */
     data class Message(val conversation: MessagePlace, val messageId: String) : HappyLink
+
+    /**
+     * One file of a vault, by its [path] from the vault's root, decoded, in the form
+     * every client reads (`happy://surfaces/<vaultId>/files/<url-encoded path>`).
+     */
+    data class SurfaceFile(val surfaceId: String, val path: String) : HappyLink
+
+    /** The same file as [SurfaceFile] in a vault's own form, `happy://vaults/<vaultId>/files/<url-encoded path>`. */
+    data class VaultFile(val vaultId: String, val path: String) : HappyLink
+
+    /**
+     * This link as it leaves the app in a web address (a Happy Cloud server's, or
+     * link.happy.page's): a vault as `surfaces/<id>`, the only form apps already out open.
+     */
+    val shared: HappyLink
+        get() = when {
+            this is Reference && kind == HappyReferenceKind.Vault -> copy(kind = HappyReferenceKind.Surface)
+            this is VaultFile -> SurfaceFile(vaultId, path)
+            else -> this
+        }
 
     /** Where a [Message] is: an agent's conversation or a channel (or DM). */
     sealed interface MessagePlace {
@@ -102,20 +139,24 @@ object HappyUrls {
     private const val LINES = "#L($VERSION)(?:-L($VERSION))?"
     private const val ENCODED_PATH = "[A-Za-z0-9\\-._~!$&'*+,;=:@%/]+"
     private val ID_PATTERN = Regex(ID)
+    /** A tab folder's ID, as the server makes one: a lowercase letter, then lowercase letters and digits. */
+    private const val FOLDER_ID = "[a-z][a-z0-9]{1,95}"
     private val INSTANCE_ID = Regex("[a-z][a-z0-9]{23}")
 
     // matchEntire throughout: Java's `$` would also match before a final line break, JavaScript's doesn't.
-    private val ENTITY = Regex("happy://(artifacts|agents|workspaces|projects|surfaces|users)/($ID)(?:\\?version=($VERSION))?")
+    private val ENTITY = Regex("happy://(artifacts|agents|workspaces|projects|surfaces|vaults|users|channels)/($ID)(?:\\?version=($VERSION))?")
     private val SPACE = Regex("""happy://spaces/([a-z][a-z0-9]{23})(\?preview=true)?""")
+    private val FOLDER = Regex("happy://folders/($FOLDER_ID)")
     private val SERVICE = Regex("happy://workspaces/($ID)/services/($ID)")
     private val FILE = Regex("happy://(agents|workspaces)/($ID)/files/($ENCODED_PATH)(?:$LINES)?")
     private val HAPPY_FILE = Regex("happy-file://(agents|workspaces)/($ID)/($ENCODED_PATH)(?:$LINES)?")
     private val MESSAGE = Regex("happy://(agents|channels)/($ID)/messages/($ID)")
+    private val SURFACE_FILE = Regex("happy://(surfaces|vaults)/($ID)/files/($ENCODED_PATH)")
     private val SETTINGS = Regex("happy://settings/(.+)")
     private val EXTERNAL = Regex("happy://([a-z][a-z0-9]{23})/(.+)")
 
     /** A host that is this grammar's, well-formed or not: the entity hosts, or anything shaped like an instance id. */
-    private val OWNED = Regex("happy://(artifacts|spaces|agents|channels|workspaces|projects|services|surfaces|users|settings|[a-z][a-z0-9]{23})(?:[/?#].*)?", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val OWNED = Regex("happy://(artifacts|spaces|folders|agents|channels|workspaces|projects|services|surfaces|vaults|users|settings|[a-z][a-z0-9]{23})(?:[/?#].*)?", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
 
     /** Whether [instanceId] is an installation's id as health reports it. */
     fun isInstanceId(instanceId: String): Boolean = INSTANCE_ID.matches(instanceId)
@@ -139,6 +180,7 @@ object HappyUrls {
 
     private fun parseInternal(url: String): HappyLink? {
         SPACE.matchEntire(url)?.let { return HappyLink.Space(it.groupValues[1], it.groups[2] != null) }
+        FOLDER.matchEntire(url)?.let { return HappyLink.Folder(it.groupValues[1]) }
         SETTINGS.matchEntire(url)?.let { settings ->
             val (page, query) = settings.groupValues[1].split('?', limit = 2).let { it[0] to it.getOrNull(1) }
             if (page !in SETTINGS_PAGES) return null
@@ -166,6 +208,11 @@ object HappyUrls {
             val (workspaceId, id) = service.destructured
             return HappyLink.Reference(HappyReferenceKind.Service, id, workspaceId = workspaceId)
         }
+        SURFACE_FILE.matchEntire(url)?.let { file ->
+            val (host, id, encodedPath) = file.destructured
+            val path = decodePath(encodedPath)?.takeIf(::validPath) ?: return null
+            return if (host == "vaults") HappyLink.VaultFile(id, path) else HappyLink.SurfaceFile(id, path)
+        }
         val file = FILE.matchEntire(url) ?: HAPPY_FILE.matchEntire(url) ?: return null
         val (host, id, encodedPath, start, end) = file.destructured
         val path = decodePath(encodedPath) ?: return null
@@ -187,13 +234,20 @@ object HappyUrls {
                 require(com.slopus.happy.spaces.Space.validId(link.id))
                 "happy://spaces/${link.id}" + if (link.preview) "?preview=true" else ""
             }
+            is HappyLink.Folder -> {
+                require(FOLDER.matches("happy://folders/${link.id}")) { "The folder link is invalid." }
+                "happy://folders/${link.id}"
+            }
             is HappyLink.File -> file(link, fileScheme = false)
+            is HappyLink.SurfaceFile -> vaultFile("surfaces", link.surfaceId, link.path)
+            is HappyLink.VaultFile -> vaultFile("vaults", link.vaultId, link.path)
             is HappyLink.Settings -> {
                 require(link.page in SETTINGS_PAGES) { "The settings page is unknown." }
                 val query = SETTINGS_QUERY.keys.mapNotNull { key -> link.query[key]?.takeIf { it in SETTINGS_QUERY.getValue(key) }?.let { "$key=$it" } }
                 "happy://settings/${link.page}" + if (query.isEmpty()) "" else query.joinToString("&", prefix = "?")
             }
-            is HappyLink.Channel -> throw IllegalArgumentException("A channel has no Happy URL.")
+            // A push's or share's destination; a channel's link is a [HappyLink.Reference].
+            is HappyLink.Channel -> throw IllegalArgumentException("A channel destination has no Happy URL.")
             is HappyLink.Message -> {
                 val place = when (val at = link.conversation) {
                     is HappyLink.MessagePlace.Agent -> "agents/${at.agentId}"
@@ -217,6 +271,12 @@ object HappyUrls {
         return "happy://${reference.kind.host}/${reference.id}" + (reference.version?.let { "?version=$it" } ?: "")
     }
 
+    private fun vaultFile(host: String, id: String, at: String): String {
+        require(ID_PATTERN.matches(id) && validPath(at)) { "The Happy file link is invalid." }
+        val path = at.split('/').joinToString("/") { encodeSegment(it) ?: throw IllegalArgumentException("The Happy file link is invalid.") }
+        return "happy://$host/$id/files/$path".also { require(it.length <= MAX_LENGTH) { "The Happy file link is too long." } }
+    }
+
     private fun file(file: HappyLink.File, fileScheme: Boolean): String {
         require(isValid(file)) { "The Happy file link is invalid." }
         val target = when (val target = file.target) {
@@ -237,10 +297,11 @@ object HappyUrls {
         }
         val lines = file.lines
         return ID_PATTERN.matches(id) &&
-            file.path.length <= MAX_LENGTH &&
-            file.path.split('/').all(::isSegment) &&
+            validPath(file.path) &&
             (lines == null || (lines.first in 1..MAX_NUMBER && lines.last in 1..MAX_NUMBER && lines.last >= lines.first))
     }
+
+    internal fun validPath(path: String): Boolean = path.length <= MAX_LENGTH && path.split('/').all(::isSegment)
 
     /** A decoded path segment: never `.` or `..`, and no `/`, `\`, or control character. */
     private fun isSegment(segment: String): Boolean =
@@ -248,7 +309,7 @@ object HappyUrls {
             segment.none { it == '/' || it == '\\' || it.code <= 0x1f || it.code in 0x7f..0x9f }
 
     /** decodeURIComponent per segment: a stray `%` or bytes that aren't UTF-8 refuse it, and an encoded `/` is never a separator. */
-    private fun decodePath(encoded: String): String? {
+    internal fun decodePath(encoded: String): String? {
         val segments = encoded.split('/').map { segment ->
             if (segment.isEmpty()) return null
             val bytes = ByteArrayOutputStream()
@@ -263,8 +324,10 @@ object HappyUrls {
                     bytes.write(high * 16 + low)
                     i += 3
                 } else {
-                    bytes.write(c.code)
-                    i += 1
+                    // Markdown file destinations can also contain literal Unicode.
+                    val end = segment.indexOf('%', i).let { if (it < 0) segment.length else it }
+                    bytes.write(segment.substring(i, end).toByteArray())
+                    i = end
                 }
             }
             val decoded = try {

@@ -165,6 +165,7 @@ final class ScanRouteTests: XCTestCase {
         for intent in [ScanIntent.connect, .addAccount] {
             for account in [true, false] {
                 XCTAssertEqual(route("garbage", intent, account: account), .problem(.notHappy))
+                XCTAssertEqual(route("https://link.happy.engineering/download", intent, account: account), .problem(.downloadCode))
                 XCTAssertEqual(route("happy://terminal?xx", intent, account: account), .problem(.invalidTerminal))
                 XCTAssertEqual(route("happy:///account?xx", intent, account: account), .problem(.invalidAccount))
                 XCTAssertEqual(route("happy://direct?bad", intent, account: account), .problem(.agentConnection(.invalidCode)))

@@ -4,7 +4,7 @@
   catalogs. AndroidStringsTranslatedTest fails while one is missing here.
 -->
 <resources>
-    <string name="shares_share">Partager…</string>
+    <string name="shares_share">Partager</string>
     <string name="shares_share_link">Partager le lien</string>
     <string name="shares_title">Partager « %1$s »</string>
     <string name="shares_search_people">Rechercher des personnes</string>

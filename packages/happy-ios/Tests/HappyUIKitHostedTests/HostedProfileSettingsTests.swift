@@ -24,6 +24,7 @@ private actor ProfileDaemon: AgentTransport {
     private(set) var version = ProfileDaemon.version(1)
     private var name: String? = "Alex Rivera"
     private var photo: Data?
+    private var status = "null"
     private var held: [CheckedContinuation<Void, Never>] = []
     var holdingPatches = false
     var conflicts = 0
@@ -59,6 +60,12 @@ private actor ProfileDaemon: AgentTransport {
             name = try JSONDecoder().decode(JSONValue.self, from: body ?? Data())["name"]?.stringValue
             bump()
             return answer()
+        case ("PUT", "/v0/profile/status"), ("DELETE", "/v0/profile/status"):
+            if failing { return HTTP1Response(status: 400, body: Data(#"{"error":"Too long.","code":"invalid_request"}"#.utf8)) }
+            let sent = try body.map { try JSONDecoder().decode(JSONValue.self, from: $0) }
+            status = method == "DELETE" ? "null" : #"{"emoji":\#(sent?["emoji"]?.stringValue.map { "\"\($0)\"" } ?? "null"),"text":"\#(sent?["text"]?.stringValue ?? "")","updatedAt":1}"#
+            bump()
+            return HTTP1Response(status: 200, body: Data(#"{"status":\#(status)}"#.utf8))
         case ("PUT", "/v0/profile/photo"):
             photo = body
             bump()
@@ -83,7 +90,7 @@ private actor ProfileDaemon: AgentTransport {
         // A ThumbHash of a flat colour: any valid one will do.
         let photo = photo == nil ? "null" : #"{"thumbhash":"1QcSHQRnh493V4dIh4eXh1h4kJUI"}"#
         let name = name.map { "\"\($0)\"" } ?? "null"
-        return HTTP1Response(status: 200, body: Data(#"{"profile":{"email":null,"name":\#(name),"photo":\#(photo),"userId":null,"updatedAt":1,"version":"\#(version)"}}"#.utf8))
+        return HTTP1Response(status: 200, body: Data(#"{"profile":{"email":null,"name":\#(name),"photo":\#(photo),"userId":null,"status":\#(status),"updatedAt":1,"version":"\#(version)"}}"#.utf8))
     }
 
     func stream(path: String, credential: String, headers: [String: String]) async throws -> HTTP1Stream { throw URLError(.cannotConnectToHost) }
@@ -204,7 +211,7 @@ final class HostedProfileSettingsTests: XCTestCase {
         // Desktop's first group: General (Appearance), Account (Profile), Voice, and Data and Storage.
         XCTAssertEqual(cards[1], ["appearance", "profile", "agent-voice", "data-storage"], "Profile is not in the first group: \(cards)")
         XCTAssertEqual(cards[2], ["support-boba"], "Support Happy is not right under the first group: \(cards)")
-        XCTAssertEqual(cards[3], ["agents", "usage", "system-monitor"], "Agents is not after Support Happy: \(cards)")
+        XCTAssertEqual(cards[3], ["agents", "usage"], "Agents is not after Support Happy: \(cards)")
         XCTAssertEqual(settings.shownRow("profile")?.title, "Profile")
         XCTAssertTrue(settings.agentButton.isDescendant(of: settings.view) && !settings.agentButton.isHidden, "the agent's picture isn't on the page")
         XCTAssertTrue(settings.navigationItem.rightBarButtonItems?.isEmpty ?? true, "the bar still has a button left of search")
@@ -361,6 +368,89 @@ final class HostedProfileSettingsTests: XCTestCase {
         let deleted = await rig.daemon.sent.contains { $0.method == "DELETE" && $0.path == "/v0/profile/photo" }
         XCTAssertTrue(deleted)
         withExtendedLifetime((rig.controller, window)) {}
+    }
+
+    /// The Status row says what is saved as it changes, on a page already
+    /// on screen; the editor starts from it, saves, clears, and a refusal
+    /// says so and puts the computer's back.
+    func testTheStatusRowFollowsWhatIsSaved() async throws {
+        let rig = try await rig()
+        let source = rig.session.profile
+        source.servesStatus = { true }
+        let page = ProfileViewController(source: source)
+        let (navigation, window) = try await host(page)
+        func shows(_ text: String) -> Bool {
+            Self.subview(UILabel.self, in: page.view) { $0.text == text } != nil
+        }
+        try await until { page.shownRowIDs == [["profile-name"], ["status"]] && shows("Set a status") }
+
+        page.tapRow("status")
+        try await until { navigation.topViewController is StatusEditorViewController && navigation.transitionCoordinator == nil }
+        let editor = try XCTUnwrap(navigation.topViewController as? StatusEditorViewController)
+        XCTAssertFalse(editor.saveItem.isEnabled, "nothing written can be saved")
+        editor.pick("🌴")
+        editor.field.text = "Back on Monday"
+        editor.field.sendActions(for: .editingChanged)
+        XCTAssertTrue(editor.saveItem.isEnabled)
+        XCTAssertEqual(editor.draft?.emoji, "🌴")
+        XCTAssertEqual(editor.draft?.text, "Back on Monday")
+        editor.saveItem.primaryAction?.performWithSender(nil, target: nil)
+        try await until { navigation.topViewController === page && navigation.transitionCoordinator == nil && source.state.pendingStatus == nil }
+        try await until { shows("🌴 Back on Monday") }
+
+        // Said on another device while this page shows.
+        try await rig.session.client.setStatus(emoji: "🎧", text: "Deep work")
+        source.refresh()
+        try await until { shows("🎧 Deep work") }
+
+        await rig.daemon.fail(true)
+        page.tapRow("status")
+        try await until { navigation.topViewController is StatusEditorViewController && navigation.transitionCoordinator == nil }
+        let again = try XCTUnwrap(navigation.topViewController as? StatusEditorViewController)
+        XCTAssertEqual(again.emoji, "🎧")
+        XCTAssertEqual(again.field.text, "Deep work")
+        again.field.text = "Refused"
+        again.field.sendActions(for: .editingChanged)
+        again.saveItem.primaryAction?.performWithSender(nil, target: nil)
+        try await until { page.presentedViewController is UIAlertController }
+        XCTAssertEqual((page.presentedViewController as? UIAlertController)?.title, Strings.OwnStatus.couldNotSave)
+        page.presentedViewController?.dismiss(animated: false)
+        try await until { shows("🎧 Deep work") }
+
+        await rig.daemon.fail(false)
+        try await source.setStatus(nil).value
+        try await until { shows("Set a status") }
+        withExtendedLifetime((rig.controller, window)) {}
+    }
+
+    /// The system's controls at a side (an iPhone Duo's clock and Back)
+    /// come and go: what can be tapped keeps clear of them each time, and
+    /// the emoji fill what is left.
+    func testTheStatusEditorKeepsClearOfControlsAtTheSides() async throws {
+        let rig = try await rig()
+        let source = rig.session.profile
+        try await source.setStatus(UserStatus(emoji: "🎧", text: "Deep work")).value
+        let editor = StatusEditorViewController(source: source) { _ in }
+        let (_, window) = try await host(editor)
+        try await until { !editor.grid.shown.isEmpty }
+        func lay(_ insets: UIEdgeInsets) -> (cells: [CGRect], columns: Int) {
+            editor.additionalSafeAreaInsets = insets
+            window.layoutIfNeeded()
+            let cells = editor.grid.collection.visibleCells.map { $0.convert($0.bounds, to: editor.view) }.sorted { ($0.minY, $0.minX) < ($1.minY, $1.minX) }
+            let band = editor.view.bounds.inset(by: UIEdgeInsets(top: 0, left: editor.view.safeAreaInsets.left, bottom: 0, right: editor.view.safeAreaInsets.right))
+            let clear = Self.subview(SettingsCardView.self, in: editor.view) { $0.accessibilityIdentifier == "status-clear" }
+            for frame in cells + [editor.emojiButton.frame, editor.field.frame, clear?.frame ?? .null] {
+                XCTAssertTrue(band.insetBy(dx: -0.01, dy: 0).contains(CGRect(x: frame.minX, y: band.minY, width: frame.width, height: 1)), "\(frame) is outside \(band)")
+            }
+            return (cells, cells.filter { $0.minY == cells.first?.minY }.count)
+        }
+        let none = lay(.zero)
+        let right = lay(UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 86))
+        XCTAssertLessThan(right.columns, none.columns)
+        XCTAssertEqual(lay(UIEdgeInsets(top: 0, left: 86, bottom: 0, right: 0)).columns, right.columns)
+        _ = lay(UIEdgeInsets(top: 0, left: 62, bottom: 0, right: 86))
+        XCTAssertEqual(lay(.zero).cells.first, none.cells.first, "back where it was")
+        withExtendedLifetime(rig.controller) {}
     }
 
     // MARK: Asks

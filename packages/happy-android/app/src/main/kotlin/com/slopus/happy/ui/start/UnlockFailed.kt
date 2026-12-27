@@ -20,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.slopus.happy.AppGraph
+import com.slopus.happy.analytics.WelcomeVariant
 import com.slopus.happy.R
 import com.slopus.happy.accounts.LockedAccount
 import com.slopus.happy.ui.RestoreManualRoute
@@ -32,6 +33,7 @@ import com.slopus.happy.ui.components.StackHeader
 import com.slopus.happy.ui.components.StatePage
 import com.slopus.happy.ui.components.TopBar
 import com.slopus.happy.ui.connect.ConnectFlow
+import com.slopus.happy.ui.connection.ConnectRoute
 import com.slopus.happy.ui.connection.LocalCloudConnect
 import com.slopus.happy.ui.home.AccountMenuButton
 import com.slopus.happy.ui.home.rememberAccountMenu
@@ -52,8 +54,8 @@ object UnlockFailedTags {
  * and no other account can open in its place ([AppGraph.locked]): in the
  * first screen's place, which would look like being signed out. The
  * account menu stays at the top (switching, Add, Happy Cloud), and under
- * the account's actions ([UnlockActions]) Add account goes where the first
- * screen's Local Happy does, with Use Happy Cloud while Happy Cloud is
+ * the account's actions ([UnlockActions]) Add account opens the same scanner
+ * entrance as the account menu, with Use Happy Cloud while Happy Cloud is
  * offered. [unlocking] holds the Retry spinning; a connection [add] makes,
  * everything.
  */
@@ -72,7 +74,10 @@ fun UnlockFailed(graph: AppGraph, nav: NavHostController, add: ConnectFlow, lock
             locked = locked,
             busy = unlocking || add.isLoading,
             more = listOfNotNull(
-                stringResource(R.string.account_unlock_failed_add) to { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.AccountAdd); nav.navigate(InstallDesktopRoute) },
+                stringResource(R.string.account_unlock_failed_add) to {
+                    com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.AccountAdd)
+                    if (graph.welcomeVariant == WelcomeVariant.Classic) nav.navigate(InstallDesktopRoute) else nav.navigate(ConnectRoute)
+                },
                 cloud?.let { stringResource(R.string.start_cloud) to { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.WelcomeHappyCloud); it() } },
             ),
         )

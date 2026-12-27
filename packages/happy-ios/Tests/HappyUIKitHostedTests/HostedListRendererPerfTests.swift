@@ -17,6 +17,39 @@ private struct ListPerfNoSocket: WebSocketConnector {
     func connect(to url: URL) async throws -> WebSocketConnection { throw URLError(.notConnectedToInternet) }
 }
 
+@MainActor
+private func findInListFixture(_ view: UIView, _ match: (UIView) -> Bool) -> UIView? {
+    if match(view) { return view }
+    for child in view.subviews { if let found = findInListFixture(child, match) { return found } }
+    return nil
+}
+
+@MainActor
+func runListScroll(_ label: String, window: UIWindow, scroll: UIView, script: String, runs: Int = 3) async throws {
+    GymFrameMeter.installIfAsked(in: window)
+    let meter = try XCTUnwrap(GymFrameMeter.shared)
+    let button = try XCTUnwrap(findInListFixture(window) { $0.accessibilityIdentifier == "gym-meter" })
+    scroll.accessibilityIdentifier = "transcript"
+    setenv("HAPPY_GYM_SCRIPT", script, 1)
+    for run in 0..<runs {
+        meter.perform(NSSelectorFromString("runScript"))
+        let deadline = ContinuousClock.now + .seconds(90)
+        try await Task.sleep(for: .milliseconds(300))
+        while button.accessibilityValue?.contains("scripting=1") == true, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        let result = try XCTUnwrap(button.accessibilityValue)
+        print("\(label) run=\(run) \(result)")
+        let fields = result.split(separator: " ")
+        XCTAssertTrue(fields.contains("scripting=0"), "\(label) did not finish")
+        for key in ["frames=", "scriptPoints="] {
+            let field = try XCTUnwrap(fields.first { $0.hasPrefix(key) })
+            let value = try XCTUnwrap(Double(field.dropFirst(key.count)))
+            XCTAssertGreaterThan(value, 0, "\(label) recorded no scrolling (\(field))")
+        }
+    }
+}
+
 /// The legacy home and the legacy chat under the gym's frame meter. Prints
 /// `LIST_PERF <screen> <renderer> run=N …`. Only with `HAPPY_LIST_PERF=1`
 /// (`TEST_RUNNER_HAPPY_LIST_PERF=1` to xcodebuild), one test a process
@@ -39,38 +72,6 @@ final class HostedListRendererPerfTests: XCTestCase {
         )
         try await controller.signIn(Credentials(token: "list-perf", secret: Data(repeating: 41, count: 32)))
         return controller
-    }
-
-    private static func find(_ view: UIView, _ match: (UIView) -> Bool) -> UIView? {
-        if match(view) { return view }
-        for child in view.subviews { if let found = find(child, match) { return found } }
-        return nil
-    }
-
-    private func run(_ label: String, window: UIWindow, scroll: UIView, script: String) async throws {
-        GymFrameMeter.installIfAsked(in: window)
-        // One window a process: run each test on its own (`-only-testing`).
-        let meter = try XCTUnwrap(GymFrameMeter.shared)
-        let button = try XCTUnwrap(Self.find(window) { $0.accessibilityIdentifier == "gym-meter" })
-        scroll.accessibilityIdentifier = "transcript"
-        setenv("HAPPY_GYM_SCRIPT", script, 1)
-        for run in 0..<3 {
-            meter.perform(NSSelectorFromString("runScript"))
-            let deadline = ContinuousClock.now + .seconds(90)
-            try await Task.sleep(for: .milliseconds(300))
-            while button.accessibilityValue?.contains("scripting=1") == true, ContinuousClock.now < deadline {
-                try await Task.sleep(for: .milliseconds(100))
-            }
-            let result = try XCTUnwrap(button.accessibilityValue)
-            print("LIST_PERF \(label) run=\(run) \(result)")
-            let fields = result.split(separator: " ")
-            XCTAssertTrue(fields.contains("scripting=0"), "\(label) did not finish")
-            for key in ["frames=", "scriptPoints="] {
-                let field = try XCTUnwrap(fields.first { $0.hasPrefix(key) })
-                let value = try XCTUnwrap(Double(field.dropFirst(key.count)))
-                XCTAssertGreaterThan(value, 0, "\(label) recorded no scrolling (\(field))")
-            }
-        }
     }
 
     // MARK: Legacy home
@@ -112,7 +113,7 @@ final class HostedListRendererPerfTests: XCTestCase {
         let sessions = try XCTUnwrap(list)
         try await Task.sleep(for: .milliseconds(800))
         let scroll = try XCTUnwrap((sessions.view as? HomeUltraListView)?.list)
-        try await run("home UltraList", window: window, scroll: scroll, script: "down*3 up*3 dragdown*2 dragup*2")
+        try await runListScroll("LIST_PERF home UltraList", window: window, scroll: scroll, script: "down*3 up*3 dragdown*2 dragup*2")
         await controller.signOut()
     }
 
@@ -168,13 +169,13 @@ final class HostedListRendererPerfTests: XCTestCase {
         let start = ContinuousClock.now
         var list: ChatListView?
         while ContinuousClock.now < start + .seconds(30) {
-            list = Self.find(chat.view) { $0 is ChatListView } as? ChatListView
+            list = findInListFixture(chat.view) { $0 is ChatListView } as? ChatListView
             if let list, list.isDisplayReady, list.plans.count > 20 { break }
             try await Task.sleep(for: .milliseconds(20))
         }
         let rows = try XCTUnwrap(list)
         try await Task.sleep(for: .milliseconds(1000))
-        try await run("chat UltraList", window: window, scroll: rows.ultra.list, script: "up*4 down*4 dragup*2 dragdown*2")
+        try await runListScroll("LIST_PERF chat UltraList", window: window, scroll: rows.ultra.list, script: "up*4 down*4 dragup*2 dragdown*2")
         navigation.popToRootViewController(animated: false)
         await controller.signOut()
     }
@@ -251,8 +252,8 @@ final class HostedListRendererPerfTests: XCTestCase {
         }
         XCTAssertGreaterThanOrEqual(chat.plans.count, 300, "the turns never came in")
         try await Task.sleep(for: .milliseconds(1000))
-        let transcript = try XCTUnwrap(Self.find(chat.view) { $0 is AgentChatUltraList } as? AgentChatUltraList)
-        try await run("agent UltraList", window: window, scroll: transcript.list, script: "up*4 down*4 dragup*2 dragdown*2")
+        let transcript = try XCTUnwrap(findInListFixture(chat.view) { $0 is AgentChatUltraList } as? AgentChatUltraList)
+        try await runListScroll("LIST_PERF agent UltraList", window: window, scroll: transcript.list, script: "up*4 down*4 dragup*2 dragdown*2")
         try? await controller.agentConnections.remove(pairing.id)
     }
 }

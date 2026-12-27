@@ -29,7 +29,12 @@ import kotlinx.coroutines.launch
  * The editor is the main thread's: changes from elsewhere reach it here,
  * through the text controller when the screen has one up.
  */
-class DocumentHolder(private val session: AgentSession, val surfaceId: String) : ViewModel() {
+class DocumentHolder(
+    private val session: AgentSession,
+    val surfaceId: String,
+    /** Where it lives: the artifacts' documents, or the server's own ([AgentSession.ownDocuments]). */
+    private val library: com.slopus.happy.documents.DocumentLibrary = session.documents,
+) : ViewModel() {
     sealed interface Phase {
         data object Loading : Phase
         /** Editable; a new [editor] (a reset) is installed again. */
@@ -41,7 +46,7 @@ class DocumentHolder(private val session: AgentSession, val surfaceId: String) :
         data object Gone : Phase
     }
 
-    private val sync: DocumentSync = session.documents.document(surfaceId)
+    private var sync: DocumentSync = library.document(surfaceId)
     private val phaseState = MutableStateFlow<Phase>(Phase.Loading)
     val phase: StateFlow<Phase> = phaseState.asStateFlow()
     private val saveState = MutableStateFlow(DocumentSaveState.Saved)
@@ -61,12 +66,25 @@ class DocumentHolder(private val session: AgentSession, val surfaceId: String) :
         viewModelScope.launch { open() }
     }
 
+    /** Opens it again after it was gone: the person was let back in. */
+    fun reopen() {
+        if (phaseState.value != Phase.Gone) return
+        sync = library.document(surfaceId)
+        saveState.value = DocumentSaveState.Saved
+        peersState.value = emptyList()
+        phaseState.value = Phase.Loading
+        viewModelScope.launch { open() }
+    }
+
     private suspend fun open() {
         when (val opening = sync.start()) {
             DocumentOpening.Ready -> {
                 // Listened to first: a change landing between the two comes twice, which merges as once.
                 val events = sync.events()
-                val editor = sync.editor() ?: return
+                val editor = sync.editor() ?: run {
+                    events.cancel()
+                    return
+                }
                 adopt(editor)
                 try {
                     for (event in events) received(event)
@@ -76,7 +94,7 @@ class DocumentHolder(private val session: AgentSession, val surfaceId: String) :
             }
             DocumentOpening.MarkdownOnly -> {
                 val text = try {
-                    DocumentRoutes.markdown(session.client, surfaceId).first
+                    DocumentRoutes.markdown(session.client, surfaceId, home = library.home).first
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {

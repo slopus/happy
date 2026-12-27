@@ -77,8 +77,9 @@ public struct ChatPicker: Codable, Equatable, Sendable {
     // MARK: Making
 
     /// From what the app holds. `agents`: agent conversations are places
-    /// too. `plain`: a message's words as they read, tags and links named.
-    public static func make(home: HomeSnapshot, messaging: MessagingLibrary.State, teammates: [TeamUser], agents: Bool, plain: (String) -> String = { $0 }) -> ChatPicker {
+    /// too; `subtasks`: those under a task as well (Send to…'s).
+    /// `plain`: a message's words as they read, tags and links named.
+    public static func make(home: HomeSnapshot, messaging: MessagingLibrary.State, teammates: [TeamUser], agents: Bool, subtasks: Bool = false, plain: (String) -> String = { $0 }) -> ChatPicker {
         let me = home.userId
         var people = messaging.people
         for user in teammates where people[user.id] == nil { people[user.id] = user }
@@ -97,9 +98,19 @@ public struct ChatPicker: Codable, Equatable, Sendable {
         }
         let arranged = (home.arranged ?? []).filter { $0.depth == 0 && $0.arranged != nil }
         if agents {
-            for row in home.allRows + arranged.flatMap({ [$0] + $0.tiles }) where row.depth == 0 {
+            for row in home.allRows + arranged.flatMap({ [$0] + $0.tiles }) where row.depth == 0 || subtasks {
                 guard let chat = chat(row, archiving: home.archivingTasks) else { continue }
+                // An archived automaton takes no messages.
+                if let agentId = row.agentId, home.automataArchived[agentId] != nil { continue }
                 hold(chat, at: row.activityTime)
+            }
+            // Every automaton takes messages, though the sidebar has a row
+            // for few of them.
+            for automaton in home.automataListed ?? [] where automaton.archivedAt == nil {
+                guard let agentId = automaton.agentId else { continue }
+                let name = automaton.name.isEmpty ? automaton.username ?? "" : automaton.name
+                let mark = automaton.mark
+                hold(Chat(destination: .agent(agentId), kind: .automaton, title: name, mark: mark, time: automaton.status?.updatedAt), at: automaton.status?.updatedAt)
             }
         }
         var picker = ChatPicker()
@@ -172,6 +183,43 @@ public struct ChatPicker: Codable, Equatable, Sendable {
         return words.isEmpty ? name : L.native_chatPicker_line(name: name, words: words)
     }
 
+    /// This list with its channels and DMs as the server lists them now, for
+    /// the share extension, which holds no home: the order stands, what is
+    /// gone goes, a new one is found by searching, and agents stay as the
+    /// app left them.
+    public func updated(channels: [MessagingWire.JoinedChannel], members: [TeamUser], me: String?, plain: (String) -> String = { $0 }) -> ChatPicker {
+        var home = HomeSnapshot(), messaging = MessagingLibrary.State()
+        home.userId = me
+        messaging.channels = channels
+        let next = Self.make(home: home, messaging: messaging, teammates: members, agents: false, plain: plain)
+        // A server never opened in the app yet: by their last word.
+        guard !isEmpty else { return next }
+        let now = Dictionary((next.recent + next.others).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        func fresh(_ chats: [Chat]) -> [Chat] {
+            chats.compactMap { chat in
+                guard case .channel = chat.id else { return chat }
+                return now[chat.id].map { next in
+                    var next = marked(next, as: chat)
+                    // The same last message: the app named more in it than can be here.
+                    if next.time == chat.time, let line = chat.line { next.line = line }
+                    return next
+                }
+            }
+        }
+        // The members' list has no photos: the ones the app knew stay.
+        func marked(_ chat: Chat, as kept: Chat?) -> Chat {
+            guard let kept, case .placeholder = chat.mark else { return chat }
+            var chat = chat
+            chat.mark = kept.mark
+            return chat
+        }
+        let faces = Dictionary(people.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var result = ChatPicker(pinned: fresh(pinned), recent: fresh(recent), others: fresh(others), people: next.people.map { marked($0, as: faces[$0.id]) })
+        let held = Set((result.pinned + result.recent + result.others).map(\.id))
+        result.others += (next.recent + next.others).filter { !held.contains($0.id) }
+        return result
+    }
+
     // MARK: Showing
 
     public struct Section: Equatable, Sendable {
@@ -181,12 +229,11 @@ public struct ChatPicker: Codable, Equatable, Sendable {
         public var chats: [Chat]
     }
 
-    /// The sections shown for `query`, empty ones left out. `excluding` is
-    /// left out of the list, and still found.
-    public func sections(query: String = "", excluding: Destination? = nil) -> [Section] {
+    /// The sections shown for `query`, empty ones left out.
+    public func sections(query: String = "") -> [Section] {
         let sections: [Section]
         if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            sections = [Section(title: .pinned, chats: pinned.filter { $0.id != excluding }), Section(title: .recent, chats: recent.filter { $0.id != excluding })]
+            sections = [Section(title: .pinned, chats: pinned), Section(title: .recent, chats: recent)]
         } else {
             sections = [Section(title: nil, chats: Search.ranked(pinned + recent + others, query: query, limit: .max, title: \.title)),
                         Section(title: .people, chats: Search.ranked(people, query: query, limit: .max, title: \.title))]

@@ -4,14 +4,15 @@ import HappyCore
 import UIKit
 
 /// The one way to add a Happy account or an agent connection, from
-/// anywhere: the first screen's Start, the account menu's Add, settings.
+/// anywhere: the first screen, the account menu's Add, settings.
 /// The camera reads a code and `HappyScan` routes it; the scanner's ⋯
 /// enters a link instead, restores an account, or sets the relay server.
 /// Nothing here changes until a connection is made: closing, cancelling or
 /// failing leaves the active account as it was.
 @MainActor
 enum AccountAdding {
-    /// The scanner, with the other ways in under its ⋯. `busy` brackets
+    /// Connect offers just link entry in the scanner. Server setup also
+    /// offers CLI recovery and server configuration. `busy` brackets
     /// the network work after a code is read. The migration screen scans
     /// with `.migrate`.
     static func begin(context: AppContext, from controller: UIViewController, intent: ScanIntent = .addAccount, busy: @escaping (Bool) -> Void = { _ in }) {
@@ -21,11 +22,9 @@ enum AccountAdding {
         }
     }
 
-    /// The account menu's Add and Settings' Connect: the first screen,
-    /// its toggle between Self Hosted and Happy Cloud asked every time
-    /// (`StartViewController`), full screen with Close.
+    /// The first screen, full screen with Close from Add or Settings.
     static func connect(context: AppContext, from controller: UIViewController) {
-        present(StartViewController(context: context), context: context, from: controller)
+        present(WelcomeEntry.first(context: context), context: context, from: controller)
     }
 
     /// Entering a link, restoring an account, and the relay server: the
@@ -33,11 +32,13 @@ enum AccountAdding {
     /// code Happy Desktop shows. Happy Cloud isn't here: its way in is the
     /// Connect choice (the first screen's Start, the account menu's Add).
     static func otherWays(context: AppContext, from controller: UIViewController, intent: ScanIntent = .addAccount, busy: @escaping (Bool) -> Void = { _ in }) -> [ScannerWay] {
-        [
-            ScannerWay(title: Strings.Start.enterLink, symbol: "link") { [weak controller] in
-                guard let controller else { return }
-                enterLink(context: context, from: controller, intent: intent, busy: busy)
-            },
+        let link = ScannerWay(title: Strings.Start.enterLink, symbol: "link") { [weak controller] in
+            guard let controller else { return }
+            enterLink(context: context, from: controller, intent: intent, busy: busy)
+        }
+        if (controller as? StartViewController)?.role == .connect { return [link] }
+        return [
+            link,
             // Restoring and the relay server are Happy CLI's alone; beside
             // Happy Agent's codes they say so.
             ScannerWay(title: Strings.AccountKind.restoreCLIAccount, symbol: "key") { [weak controller] in
@@ -94,9 +95,10 @@ enum AccountAdding {
             if let navigation { CloudScreens.driver(for: context).leaving(navigation) }
             navigation?.dismiss(animated: true)
         }
-        if let start = first as? StartViewController {
-            start.onClose = close
+        if let connect = first as? StartViewController {
+            connect.onClose = close
         } else {
+            if let welcome = first as? CloudWelcomeViewController, welcome.entry != nil { welcome.closeEntry = close }
             // The flow moves the button to whatever screen is its first
             // (`CloudFlowDriver`): it leaves the step on screen as it is
             // pressed, else the one it opened on. The onboarding chat is

@@ -330,6 +330,16 @@ public final class ShellViewController: UIViewController {
         return split.displayMode != .secondaryOnly
     }
 
+    /// Home's sidebar in view: beside the main panel, or on a phone home
+    /// made the root again, whatever was pushed over it going. A search
+    /// open over it closes, as its results would cover it.
+    func revealHome() {
+        agentHome?.endSearch()
+        if isExpanded { return setSidebarHidden(false) }
+        guard let home = agentHome else { return }
+        if let drawer = PhoneDrawer.of(phone) { drawer.showHome() } else { setStack([home], animated: true) }
+    }
+
     /// Hides or shows the sidebar, as its button and ⌃⌘S do.
     func setSidebarHidden(_ hidden: Bool) {
         guard isExpanded, let split else { return }
@@ -490,9 +500,11 @@ public final class ShellViewController: UIViewController {
         defer { rewriting = false }
         let stack = SplitStack.collapsed(sidebar: sidebar.viewControllers, main: main.viewControllers, placeholder: placeholder)
         isExpanded = false
-        sidebar.setViewControllers([], animated: false)
-        main.setViewControllers([placeholder], animated: false)
-        leave(sidebar, main)
+        ScreenMoves.perform(in: view) {
+            sidebar.setViewControllers([], animated: false)
+            main.setViewControllers([placeholder], animated: false)
+            leave(sidebar, main)
+        }
         phone.setViewControllers(stack, animated: false)
         placeToggle()
         updateTopEdges()
@@ -506,8 +518,10 @@ public final class ShellViewController: UIViewController {
         defer { rewriting = false }
         let columns = SplitStack.expanded(phone.viewControllers, placeholder: placeholder)
         isExpanded = true
-        phone.setViewControllers([], animated: false)
-        leave(phone)
+        ScreenMoves.perform(in: view) {
+            phone.setViewControllers([], animated: false)
+            leave(phone)
+        }
         sidebar.setViewControllers(columns.sidebar, animated: false)
         main.setViewControllers(columns.main, animated: false)
         followMainPanel()

@@ -26,11 +26,15 @@ enum MediaExport {
     }
 
     static func image(_ action: MediaExportAction) -> UIImage {
+        .icon(.ionicons(icon(action)), size: 22)
+    }
+
+    private static func icon(_ action: MediaExportAction) -> String {
         switch action {
-        case .share: .icon(.ionicons("share-outline"), size: 22)
-        case .saveToPhotos: .icon(.ionicons("image-outline"), size: 22)
-        case .saveToFiles: .icon(.ionicons("folder-outline"), size: 22)
-        case .copyImage, .copyText: .icon(.ionicons("copy-outline"), size: 22)
+        case .share: "share-outline"
+        case .saveToPhotos: "image-outline"
+        case .saveToFiles: "folder-outline"
+        case .copyImage, .copyText: "copy-outline"
         }
     }
 
@@ -58,19 +62,39 @@ enum MediaExport {
         return item
     }
 
+    /// The same for a lifted message's menu (`MessageLiftOverlay`), under
+    /// the message's own Share…: the file's is Share file….
+    static func menuItems(_ offered: [MediaExportAction], host: UIViewController, source: UIView, rect: CGRect, file: @escaping @MainActor () async -> URL?) -> [MenuItem] {
+        offered.map { action in
+            MenuItem(title: action == .share ? Strings.Shares.shareFile : title(action), icon: icon(action)) { [weak host, weak source] in
+                Task { @MainActor in
+                    let url = await file()
+                    guard let host else { return }
+                    guard let url else { return failed(Strings.MediaExport.readFailed, from: host) }
+                    // The row may have gone from the list meanwhile.
+                    let shown = source.flatMap { $0.window == nil ? nil : $0 }
+                    await perform(action, url: url, host: host, source: shown ?? host.view, rect: shown == nil ? CGRect(x: host.view.bounds.midX, y: host.view.bounds.midY, width: 1, height: 1) : rect)
+                }
+            }
+        }
+    }
+
     /// A menu's items for `offered`: each reads the file with `file`, then
     /// does its action from `host`, its sheets pointing at `source`'s
-    /// `rect` on an iPad. `busy` hears when a read starts and ends.
+    /// `rect` on an iPad. `busy` hears when a read starts and ends;
+    /// `underShare`: a message's own Share… is over them, so the file's is
+    /// Share file….
     static func actions(
         _ offered: [MediaExportAction],
         host: UIViewController,
         source: UIView,
         rect: CGRect? = nil,
         busy: ((Bool) -> Void)? = nil,
+        underShare: Bool = false,
         file: @escaping @MainActor () async -> URL?
     ) -> [UIAction] {
         offered.map { action in
-            UIAction(title: title(action), image: image(action), identifier: UIAction.Identifier("media-export-\(action.rawValue)")) { [weak host, weak source] _ in
+            UIAction(title: underShare && action == .share ? Strings.Shares.shareFile : title(action), image: image(action), identifier: UIAction.Identifier("media-export-\(action.rawValue)")) { [weak host, weak source] _ in
                 Task { @MainActor in
                     busy?(true)
                     let url = await file()
@@ -84,18 +108,34 @@ enum MediaExport {
     }
 
     /// The same actions as an action sheet over `host`, for a hold on
-    /// something that is no control of its own (a chat's tile).
+    /// something that is no control of its own and lifts no message.
     static func sheet(
         _ offered: [MediaExportAction],
         title: String?,
         host: UIViewController,
         source: UIView,
         rect: CGRect,
-        file: @escaping @MainActor () async -> URL?
+        file: @escaping @MainActor () async -> URL?,
+        share: MenuItem? = nil,
+        reply: MenuItem? = nil,
+        forward: MenuItem? = nil
     ) -> UIAlertController {
         let sheet = UIAlertController(title: title, message: nil, preferredStyle: .actionSheet)
+        func run(_ action: MediaExportAction) {
+            Task { @MainActor [weak host, weak source] in
+                let url = await file()
+                guard let host, let source else { return }
+                guard let url else { return failed(Strings.MediaExport.readFailed, from: host) }
+                await perform(action, url: url, host: host, source: source, rect: rect)
+            }
+        }
+        if let reply { sheet.addAction(UIAlertAction(title: reply.title, style: .default) { _ in reply.run() }) }
+        if let forward { sheet.addAction(UIAlertAction(title: forward.title, style: .default) { _ in forward.run() }) }
+        // Share first: the message's Share… (its link); the file's own is Share file….
+        if let share { sheet.addAction(UIAlertAction(title: share.title, style: .default) { _ in share.run() }) }
         for action in offered {
-            sheet.addAction(UIAlertAction(title: Self.title(action), style: .default) { [weak host, weak source] _ in
+            let title = share != nil && action == .share ? Strings.Shares.shareFile : Self.title(action)
+            sheet.addAction(UIAlertAction(title: title, style: .default) { [weak host, weak source] _ in
                 Task { @MainActor in
                     let url = await file()
                     guard let host, let source else { return }

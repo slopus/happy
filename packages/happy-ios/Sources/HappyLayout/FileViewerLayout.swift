@@ -33,8 +33,12 @@ public struct FileViewerLayout: Equatable, Sendable {
         public var path: Measurable
         /// The Diff and File labels, when the toggle shows.
         public var toggle: (diff: CGSize, file: CGSize)?
+        /// The safe area, whose sides the bars' contents keep clear of; the
+        /// bars themselves and the scrolling content's box run edge to edge.
+        public var sides: LayoutInsets
 
-        public init(size: CGSize, top: CGFloat, path: Measurable, toggle: (diff: CGSize, file: CGSize)?) {
+        public init(size: CGSize, top: CGFloat, path: Measurable, toggle: (diff: CGSize, file: CGSize)?, sides: LayoutInsets = .zero) {
+            self.sides = sides
             self.size = size
             self.top = top
             self.path = path
@@ -58,14 +62,15 @@ public struct FileViewerLayout: Equatable, Sendable {
     public init(_ input: Input) {
         typealias M = Metrics
         let width = max(0, input.size.width)
-        let pathWidth = max(0, width - M.headerPadding * 2 - M.iconSize - M.iconGap)
+        let band = ChatColumn(rowWidth: width, sides: input.sides)
+        let pathWidth = max(0, band.width - M.headerPadding * 2 - M.iconSize - M.iconGap)
         let pathSize = input.path.size(fitting: pathWidth)
         let rowHeight = max(M.iconSize, pathSize.height)
         let headerTop = input.top
         header = CGRect(x: 0, y: headerTop, width: width, height: rowHeight + M.headerPadding * 2 + M.border)
-        icon = CGRect(x: M.headerPadding, y: headerTop + M.headerPadding + (rowHeight - M.iconSize) / 2, width: M.iconSize, height: M.iconSize)
+        icon = CGRect(x: band.x + M.headerPadding, y: headerTop + M.headerPadding + (rowHeight - M.iconSize) / 2, width: M.iconSize, height: M.iconSize)
         path = CGRect(
-            x: M.headerPadding + M.iconSize + M.iconGap,
+            x: icon.maxX + M.iconGap,
             y: headerTop + M.headerPadding + (rowHeight - pathSize.height) / 2,
             width: pathWidth,
             height: pathSize.height
@@ -80,7 +85,7 @@ public struct FileViewerLayout: Equatable, Sendable {
                 return (box, text)
             }
             let buttonHeight = max(toggle.diff.height, toggle.file.height) + M.buttonPaddingV * 2
-            let diff = button(M.togglePaddingH, toggle.diff, buttonHeight: buttonHeight)
+            let diff = button(band.x + M.togglePaddingH, toggle.diff, buttonHeight: buttonHeight)
             let file = button(diff.0.maxX + M.buttonGap, toggle.file, buttonHeight: buttonHeight)
             diffButton = diff.0
             diffLabel = diff.1
