@@ -9,7 +9,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -46,7 +45,8 @@ import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
 import com.slopus.happy.ui.connection.AgentHomeActions
 import com.slopus.happy.ui.connection.AgentHomeScreen
-import com.slopus.happy.ui.connection.HoldAction
+import com.slopus.happy.ui.connection.EntityAvatarEdits
+import com.slopus.happy.ui.connection.EntryEdits
 import com.slopus.happy.ui.connection.HomeLayoutBlocks
 import com.slopus.happy.ui.connection.LocalTeamPageOpener
 import com.slopus.happy.ui.connection.rememberHomeLayout
@@ -55,6 +55,7 @@ import com.slopus.happy.ui.home.AccountMenu
 import com.slopus.happy.ui.home.AccountMenuEntry
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
+import com.slopus.happy.ui.spaces.SpaceEdits
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -109,11 +110,17 @@ class VaultTabTest {
     @After fun tearDown() = scope.cancel()
 
     @Composable
-    private fun Home() {
+    private fun Home(session: AgentSession? = null) {
         val here = rememberCoroutineScope()
         val store = remember { SidebarLayoutStore(server::call, server.events, here) }
         LaunchedEffect(store) { store.follow() }
         val list = rememberLazyListState()
+        val entries = remember {
+            session?.let {
+                val edits = EntityAvatarEdits(here)
+                EntryEdits(it, edits, SpaceEdits(com.slopus.happy.spaces.SpacesClient(it.client), here, edits) {}, "Edit")
+            }
+        }
         val blocks = remember { HomeLayoutBlocks.of(feed, entries = sidebarEntryRows(listOf("vault:v1", "vault:v2", "vault:gone"), emptyMap(), vaults, { null }, feed)) }
         CompositionLocalProvider(LocalTeamPageOpener provides { opened += it }) {
             AgentHomeScreen(
@@ -121,7 +128,7 @@ class VaultTabTest {
                 AgentHomeActions({ opened += it }, {}, {}, {}, {}, {}, onOpenTeamPage = { opened += it }),
                 listState = list,
                 layout = rememberHomeLayout(store, true, list, blocks, separates = true).also { layout ->
-                    layout?.entryActions = { key -> if (key.startsWith("vault:")) listOf(HoldAction("Edit", com.slopus.happy.ui.components.Ionicon.CreateOutline) {}) else emptyList() }
+                    layout?.entryActions = { key -> entries?.actions(key).orEmpty() }
                 },
             )
         }
@@ -167,12 +174,15 @@ class VaultTabTest {
         rule.onNodeWithText("Contracts").assertExists()
     }
 
-    @Test fun holdingItOffersWhatAnyTabHasAndItsEdit() {
-        rule.setHappyContent { Home() }
-        rule.onNodeWithText("Contracts").performTouchInput { longClick() }
+    @Test fun holdingItOffersWhatAnyTabHasAndNoRename() {
+        val session = cluster(FakeAgent(Wire.bootstrap(capabilities = mapOf("vaults" to true, "vaultsApi" to true))))
+        rule.waitUntil(10_000) { session.vaultList.value["v1"] != null && session.permissions.value.gated }
+        rule.setHappyContent { Home(session) }
+        // The one the person writes in.
+        rule.onNodeWithText("Design files").performTouchInput { longClick() }
         rule.waitForIdle()
-        for (action in listOf("Pin", "Edit")) rule.onNodeWithText(action).assertExists()
-        rule.onNodeWithText("Leave").assertDoesNotExist()
+        rule.onNodeWithText("Pin").assertExists()
+        for (gone in listOf("Edit", "Rename", "Leave")) rule.onNodeWithText(gone).assertDoesNotExist()
         shot("vault-row-menu")
     }
 
@@ -223,8 +233,8 @@ class VaultTabTest {
         shot("vault-tab")
         rule.node(VaultFolderTags.MORE).performClick()
         rule.waitForIdle()
-        rule.node(VaultFolderTags.EDIT).assertIsEnabled()
-        for (gone in listOf("Leave", "Chat", "Nobody has joined")) rule.onNodeWithText(gone).assertDoesNotExist()
+        rule.onNodeWithText("Sort by").assertExists()
+        for (gone in listOf("Edit", "Rename", "Leave", "Chat", "Nobody has joined")) rule.onNodeWithText(gone).assertDoesNotExist()
         shot("vault-tab-menu")
         assertEquals(emptyList<String>(), agent.calls.filter { "/v0/surfaces" in it })
     }
@@ -254,8 +264,11 @@ class VaultTabTest {
     }
 
     @Test fun filesOnlyListsTheVaultsAndEachOpensItsOwnTab() {
-        rule.setHappyContent { FilesScreen(vaults.vaults, {}, { opened += it.id }, onEdit = {}) }
+        rule.setHappyContent { FilesScreen(vaults.vaults, {}, { opened += it.id }, onEdit = null) }
         shot("files-page")
+        rule.onNodeWithText("Design files").performTouchInput { longClick() }
+        rule.onNodeWithText("Edit").assertDoesNotExist()
+        opened.clear()
         rule.onNodeWithText("Contracts").performClick()
         assertEquals(listOf<Any>("v2"), opened)
     }

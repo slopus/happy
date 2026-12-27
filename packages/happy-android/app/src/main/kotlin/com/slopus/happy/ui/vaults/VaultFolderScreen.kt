@@ -93,7 +93,6 @@ object VaultFolderTags {
     const val UPLOAD_CANCEL = "vault.upload.cancel"
     const val ADD = "vault.add"
     const val MORE = "vault.more"
-    const val EDIT = "vault.edit"
     const val LOADER = PlaceTags.LOADER
     fun row(id: String) = "vault.row.$id"
 }
@@ -161,8 +160,8 @@ internal class VaultFolderModel(val session: AgentSession, val vaultId: String, 
  * One folder of a vault, Finder's window one level per screen (the
  * vault's root is its own page): the bar titled by the folder, its
  * path under it, Search, Add (upload photos and videos, upload files, new
- * folder) and More (sort, Trash, settings, download as a zip, and at the
- * root the vault's Edit). Below, the uploads going into this folder,
+ * folder) and More (sort, Trash, settings, download as a zip, and at a
+ * local daemon's root the vault's Edit). Below, the uploads going into this folder,
  * then its entries, folders first, in the vault's sort, live as anyone
  * changes them. A tap opens a folder, a picture or recording in the
  * viewer with the folder's others, anything else on its own page; a long
@@ -232,8 +231,7 @@ private fun VaultFolderPage(session: AgentSession, vaultId: String, folderId: St
         }
         ViewersSlot(session, if (session.client.cloud) ViewerTarget.vault(vaultId) else ViewerTarget.surface(vaultId))
         when {
-            folderId != null -> MoreMenu(items)
-            session.client.cloud -> VaultMenu(session, vault, items)
+            folderId != null || session.client.cloud -> MoreMenu(items)
             // A local daemon's vault is a Surface: its menu leaves it, says who is in it and opens its chat.
             else -> SurfaceMenu(session, vaultId, onBack, open = open, extraItems = items)
         }
@@ -449,24 +447,7 @@ private fun AddMenu(onMedia: () -> Unit, onFiles: () -> Unit, onFolder: () -> Un
     }
 }
 
-/** A vault's More at its root: what its folder offers, then Edit, its name, greyed where it isn't the person's to change. */
-@Composable
-private fun VaultMenu(session: AgentSession, vault: com.slopus.happy.agent.Vault?, items: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
-    val writes = session.permissions.collectAsStateWithLifecycle().value.canWrite
-    val edits = com.slopus.happy.ui.connection.rememberEntityAvatarEdits(session)
-    MoreMenu { close ->
-        items(close)
-        if (vault != null) HappyMenuItem(
-            stringResource(R.string.entity_icon_edit),
-            onClick = { close(); editVault(session, edits, vault) },
-            enabled = vaultEditable(vault, writes),
-            modifier = Modifier.testTag(VaultFolderTags.EDIT),
-            leading = { MenuGlyph(Ionicon.CreateOutline) },
-        )
-    }
-}
-
-/** A folder's More. */
+/** A folder's More, and a Happy Cloud vault's at its root. */
 @Composable
 internal fun MoreMenu(items: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
     var expanded by remember { mutableStateOf(false) }

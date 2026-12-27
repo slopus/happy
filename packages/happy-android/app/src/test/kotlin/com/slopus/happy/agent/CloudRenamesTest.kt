@@ -26,7 +26,6 @@ import kotlinx.serialization.json.JsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -34,7 +33,7 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 
-/** Names changed on a Happy Cloud server away from their own pages: a vault's, a task's, a Space's. */
+/** Names changed on a Happy Cloud server away from their own pages: a task's, a Space's, and never a vault's. */
 @RunWith(AndroidJUnit4::class)
 class CloudRenamesTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
@@ -47,12 +46,10 @@ class CloudRenamesTest {
         ),
     ).apply { resources["/v0/vaults"] = Wire.vaults(Wire.vault("v1", "Files")) }
     private val sent = CopyOnWriteArrayList<String>()
-    @Volatile private var refuse = false
     private val transport = object : Transport by agent {
         override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
             if (method == "PATCH") {
                 sent += "$path ${headers["If-Match"].orEmpty()}".trim() + " " + body!!.decodeToString()
-                if (refuse) return TransportResponse(403, mapOf("content-type" to "application/json"), """{"error":"Only its managers rename it.","code":"forbidden"}""".toByteArray())
                 return TransportResponse(200, mapOf("content-type" to "application/json"), "{}".toByteArray())
             }
             return agent.request(method, path, credential, body, headers, category)
@@ -81,22 +78,17 @@ class CloudRenamesTest {
         withTimeout(10_000) { while (!check(read())) kotlinx.coroutines.delay(20) }
     }
 
-    /** The name goes without a version, and the vault wears it once it is taken. */
+    /** No app offers renaming a Happy Cloud vault: Files and the vault's own page have no Edit, and neither has its sidebar row. */
     @Test
-    fun aVaultIsRenamedWithoutReadingItFirst(): Unit = runBlocking {
+    fun aVaultOffersNoRenameAnywhere(): Unit = runBlocking {
         assertTrue(session.client.cloud)
-        session.renameVault("v1", "Handbook")
-        assertEquals(1, sent.size)
-        assertTrue(sent.single(), sent.single().startsWith("/v0/vaults/v1 {") && "\"name\":\"Handbook\"" in sent.single())
-        assertFalse(agent.calls.any { it == "GET /v0/vaults/v1" })
-        eventually({ session.vaultList.value["v1"]?.name }) { it == "Handbook" }
-    }
-
-    @Test
-    fun aRefusedVaultRenameSaysWhyAndKeepsTheName(): Unit = runBlocking {
-        refuse = true
-        val refusal = runCatching { session.renameVault("v1", "Handbook") }.exceptionOrNull()
-        assertEquals("Only its managers rename it.", (refusal as AgentApiException).message)
+        val edits = EntityAvatarEdits(scope)
+        assertEquals(null, com.slopus.happy.ui.vaults.vaultEdit(session, edits))
+        val entries = EntryEdits(session, edits, SpaceEdits(com.slopus.happy.spaces.SpacesClient(session.client), scope, edits) {}, "Edit").apply { pictures = true; renames = true; everywhere = true }
+        assertTrue(session.permissions.value.canWrite)
+        assertEquals(emptyList<Any>(), entries.actions("vault:v1"))
+        assertTrue(runCatching { session.renameVault("v1", "Handbook") }.isFailure)
+        assertTrue(sent.isEmpty())
         assertEquals("Files", session.vaultList.value["v1"]?.name)
     }
 
@@ -127,16 +119,5 @@ class CloudRenamesTest {
         assertTrue(entries.actions("nav:files").isEmpty())
         entries.pictures = false
         assertTrue(entries.actions(key).isEmpty())
-    }
-
-    /** A vault's Edit is its name alone. */
-    @Test
-    fun aVaultsEntryEditsItsNameAlone() {
-        val edits = EntityAvatarEdits(scope)
-        val entries = EntryEdits(session, edits, SpaceEdits(com.slopus.happy.spaces.SpacesClient(session.client), scope, edits) {}, "Edit")
-        entries.actions("vault:v1").single().run()
-        assertEquals("Files", edits.open!!.target.name)
-        assertNull(edits.open!!.change)
-        assertTrue(edits.open!!.rename != null)
     }
 }
