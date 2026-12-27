@@ -1080,7 +1080,7 @@ final class HomeViewController: UIViewController {
     /// Pin as icon, Pin as large avatar for a bot where there is room,
     /// Unpin, Remove from sidebar, as desktop's), then what else it has; an
     /// empty widget's takes the widget away.
-    private func menu(_ row: Row) -> [[MenuItem]]? {
+    func menu(_ row: Row) -> [[MenuItem]]? {
         // A Projects row: its owner's Edit, then Move up and Move down.
         if row.targetKind == ServerProject.sectionKind {
             let groups = iconMenu(row) + (serverProjectMenu(row).map { [$0] } ?? [])
@@ -1411,7 +1411,8 @@ final class HomeViewController: UIViewController {
     /// channel's, a bot's (the Chief of Staff's too) and, where the server
     /// gives every kind an avatar (`entityAvatarsEverywhere`), a shared
     /// automaton's and an artifact's; a Space's, open or shared with the
-    /// person; and a vault's name. Greyed, never hidden, for whoever may
+    /// person; and, on a Happy Agent, a vault's name (a cluster's vault is
+    /// never renamed here). Greyed, never hidden, for whoever may
     /// not change it (a channel's non-admins, a bot the person may not
     /// rename, a role that may not write); the server refuses the rest and
     /// says why.
@@ -1434,7 +1435,7 @@ final class HomeViewController: UIViewController {
                 Task { await entityIcons?.editSpace(id) }
             }]]
         }
-        if let id = row.targetId, row.isSurface, row.surfaceType == "vault" {
+        if let id = row.targetId, row.isSurface, row.surfaceType == "vault", !session.isCloud {
             let editable = session.vaultAccess(id).canEditSettings(session.gate)
             return [[MenuItem(title: Strings.Vaults.rename, icon: "create-outline", disabled: !editable) { [weak self] in
                 guard editable, let self, let host = parent ?? navigationController?.topViewController else { return }

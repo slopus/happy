@@ -93,7 +93,13 @@ final class VaultViewController: UIViewController {
         list.swipeActions = { [weak self] id in self?.swipeActions(id) ?? [] }
         list.accessibilityActions = { [weak self] id in self?.accessibilityActions(id) ?? [] }
         setUpBar()
-        accessWatch = session.watchAccess { [weak self] in self?.updateBarItems(); self?.updateInput() }
+        accessWatch = session.watchAccess { [weak self] in
+            guard let self else { return }
+            // Renamed elsewhere while it is open.
+            if let name = self.session.vaultNames[self.surfaceId], !name.isEmpty, name != self.vaultName { self.renamed(name) }
+            self.updateBarItems()
+            self.updateInput()
+        }
 
         let pipeline = ApplyPipeline<VaultListInput, Applied, Output>(
             input: currentInput(),
@@ -208,7 +214,7 @@ final class VaultViewController: UIViewController {
         ])
     }
 
-    private func moreItems() -> [UIMenuElement] {
+    func moreItems() -> [UIMenuElement] {
         let keys: [(VaultSort.Key, String)] = [(.name, Strings.Vaults.sortName), (.updatedAt, Strings.Vaults.sortDate), (.size, Strings.Vaults.sortSize)]
         let byKey = keys.map { key, title in
             UIAction(title: title, state: sort.key == key ? .on : .off) { [weak self] _ in self?.setSort(VaultSort(key: key)) }
@@ -232,7 +238,7 @@ final class VaultViewController: UIViewController {
             ]),
             UIMenu(options: .displayInline, children: [
                 UIAction(title: Strings.Vaults.trash, image: Glyphs.image("trash-outline", size: 20)) { [weak self] _ in self?.openTrash() },
-            ] + (access.canEditSettings(session.gate) ? (folder == nil ? [
+            ] + (access.canEditSettings(session.gate) ? (folder == nil && !session.isCloud ? [
                 UIAction(title: Strings.Vaults.rename, image: Glyphs.image("create-outline", size: 20), identifier: .init("vault-rename")) { [weak self] _ in self?.renameVault() },
             ] : []) + [
                 UIAction(title: Strings.Vaults.settings, image: Glyphs.image("settings-outline", size: 20)) { [weak self] _ in self?.openSettings() },
@@ -240,7 +246,7 @@ final class VaultViewController: UIViewController {
         ]
     }
 
-    /// The whole vault's name, from its root.
+    /// The whole vault's name, from its root; a Happy Agent's alone.
     private func renameVault() {
         actions.renameVault(current: vaultName) { [weak self] name in self?.renamed(name) }
     }
