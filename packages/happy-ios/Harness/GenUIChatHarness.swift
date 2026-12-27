@@ -174,7 +174,7 @@ private struct GenUIChatComputer: AgentTransport {
         return examples[index % examples.count]
     }
 
-    /// The inline cards (`inline-secret`, `inline-picture`, `inline-links`)
+    /// The inline cards (`inline-secret`, `inline-picture`, `inline-gallery`, `inline-links`)
     /// are always a call's own `gen_ui`; `inline-secret` is `request_secret`'s,
     /// which the server records, and `inline-picture` shows its call's media 0.
     private static func tool(_ name: String, direct: Bool) -> String {
@@ -210,8 +210,7 @@ private struct GenUIChatComputer: AgentTransport {
         }
     }
 
-    /// 19-form-pick's pictures as its call's media: each option's `assets/`
-    /// file is `media/<n>`, in order.
+    /// The inline gallery and 19-form-pick use the same pair of pictures.
     private static let pickAssets = ["coast.jpg", "forest.jpg"]
 
     private static let pickPictures: JSONValue = .array(pickAssets.enumerated().map { index, file in .object([
@@ -231,7 +230,7 @@ private struct GenUIChatComputer: AgentTransport {
             var presentation: [String: JSONValue] = ["type": .string("gen_ui")]
             presentation["document"] = shown
             if name == "inline-picture" { presentation["images"] = Self.picture }
-            if name == "form-pick" { presentation["images"] = Self.pickPictures }
+            if name == "form-pick" || name == "inline-gallery" { presentation["images"] = Self.pickPictures }
             if let form = Self.form(name) { forms.start("t\(index)", form.state) }
             var call: JSONValue = .object([
                 "type": .string("tool_call"), "id": .string("t\(index)"), "name": .string(activity ? "python" : Self.tool(name, direct: direct)), "status": .string("completed"),
@@ -276,6 +275,7 @@ private struct GenUIChatComputer: AgentTransport {
         if name == "cluster-secrets" { return Data(Self.clusterSecrets.utf8) }
         if name == "inline-secret" { return try? Data(contentsOf: folder.appendingPathComponent("14-cluster-secret.render.json")) }
         if name == "inline-picture" { return Data(Self.inlinePicture.utf8) }
+        if name == "inline-gallery" { return Data(Self.inlineGallery.utf8) }
         if name == "inline-links" { return Data(Self.inlineLinks.utf8) }
         if let form = Self.form(name) {
             guard var text = (try? Data(contentsOf: folder.appendingPathComponent("\(form.file).render.json"))).flatMap({ String(data: $0, encoding: .utf8) }) else { return nil }
@@ -312,6 +312,18 @@ private struct GenUIChatComputer: AgentTransport {
      "title":{"type":"text","props":{"role":"title","spans":[{"text":"Site mock-up"}]}},
      "pic":{"type":"image","props":{"file":"media/0","width":1200,"height":900,"thumbhash":"1QcSHQRnh493V4dIh4eXh1h4kJUI","alt":"A meadow under a morning sky"}},
      "note":{"type":"text","props":{"spans":[{"text":"The hero picture the agent made, served from the tool call."}]}}
+    }}
+    """#
+
+    private static let inlineGallery = #"""
+    {"genuiRender":1,"compiler":"harness","fallback":"Trip photos","root":"card",
+     "viewers":{"trip":[{"file":"media/0","alt":"Rocky coast"},{"file":"media/1","alt":"Pine forest"}]},
+     "elements":{
+      "card":{"type":"box","props":{"role":"card","gap":"blocks"},"children":["title","gallery"]},
+      "title":{"type":"text","props":{"role":"title","spans":[{"text":"Trip photos"}]}},
+      "gallery":{"type":"box","props":{"role":"mosaic"},"children":["coast","forest"]},
+      "coast":{"type":"image","props":{"file":"media/0","width":1600,"height":1067,"thumbhash":"","alt":"Rocky coast","role":"tile","viewer":{"group":"trip","index":0}}},
+      "forest":{"type":"image","props":{"file":"media/1","width":1600,"height":1067,"thumbhash":"","alt":"Pine forest","role":"tile","viewer":{"group":"trip","index":1}}}
     }}
     """#
 
@@ -356,9 +368,9 @@ private struct GenUIChatComputer: AgentTransport {
                 "plugins": .bool(true), "artifactSecretActions": .bool(true), "inlineSecretActions": .bool(true), "forms": .bool(servesForms),
             ])]))
         }
-        // A form's pictures, by their media index.
+        // The gallery and form's pictures, by their media index.
         if path.hasPrefix("/v0/agents/harness/tool-calls/"), let index = path.split(separator: "/").last.flatMap({ Int($0) }),
-           path.contains("/media/"), examples.contains("form-pick"), Self.pickAssets.indices.contains(index) {
+           path.contains("/media/"), examples.contains("form-pick") || examples.contains("inline-gallery"), Self.pickAssets.indices.contains(index) {
             guard let data = try? Data(contentsOf: folder.appendingPathComponent("assets/\(Self.pickAssets[index])")) else { return HTTP1Response(status: 404, body: Data()) }
             return Self.serve(data, range: headers["Range"])
         }

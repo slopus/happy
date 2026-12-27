@@ -598,7 +598,6 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         // The chat's card of this version shares its answers: a secret saved there is marked here.
         if vault == nil { block.interaction.use(.of(session.client, artifactId: artifact.id, version: version.number)) }
         block.onHeight = { [weak self] _ in self?.view.setNeedsLayout() }
-        block.interaction.onViewer = { [weak self] _, group, index in self?.openGenUIViewer(group, index: index) }
         let artifactId = artifact.id
         let fromVault = vault != nil
         block.interaction.onAction = { [weak self, weak block] key, action in
@@ -669,13 +668,6 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
             self.genUIPlanned = nil
             self.view.setNeedsLayout()
         }
-    }
-
-    /// A document's viewer group, the pictures the version holds, at `index`.
-    private func openGenUIViewer(_ group: String, index: Int) {
-        guard let genUI else { return }
-        let (pictures, start) = genUI.files.viewer(genUI.document.viewers[group] ?? [], at: index)
-        openViewer(pictures, index: start)
     }
 
     private func layoutGenUI(width: CGFloat) {
