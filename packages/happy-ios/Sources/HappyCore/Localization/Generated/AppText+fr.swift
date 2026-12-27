@@ -569,9 +569,7 @@ extension FrenchText {
     public var onboarding_terminalComment: String { "# Vous préférez le terminal ?" }
     public var onboarding_terminalInstall: String { "npm install -g happy" }
     public var onboarding_terminalRun: String { "happy" }
-    public var onboarding_welcomeBody: String { "Ensuite, scannez un QR code pour connecter votre ordinateur ou votre serveur." }
     public var onboarding_welcomeEmailBody: String { "Vous recevrez un code par e-mail pour continuer." }
-    public var onboarding_welcomeTitle: String { "Bienvenue sur Happy" }
     public var profile_details: String { "Détails" }
     public var profile_firstName: String { "Prénom" }
     public var profile_lastName: String { "Nom" }

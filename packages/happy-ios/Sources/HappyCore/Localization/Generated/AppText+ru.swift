@@ -569,9 +569,7 @@ extension RussianText {
     public var onboarding_terminalComment: String { "# Предпочитаете терминал?" }
     public var onboarding_terminalInstall: String { "npm install -g happy" }
     public var onboarding_terminalRun: String { "happy" }
-    public var onboarding_welcomeBody: String { "Затем отсканируйте QR-код, чтобы подключиться к компьютеру или серверу." }
     public var onboarding_welcomeEmailBody: String { "Мы отправим вам на почту код для продолжения." }
-    public var onboarding_welcomeTitle: String { "Добро пожаловать в Happy" }
     public var profile_details: String { "Детали" }
     public var profile_firstName: String { "Имя" }
     public var profile_lastName: String { "Фамилия" }

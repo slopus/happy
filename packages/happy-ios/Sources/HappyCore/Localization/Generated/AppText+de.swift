@@ -569,9 +569,7 @@ extension GermanText {
     public var onboarding_terminalComment: String { "# Lieber im Terminal?" }
     public var onboarding_terminalInstall: String { "npm install -g happy" }
     public var onboarding_terminalRun: String { "happy" }
-    public var onboarding_welcomeBody: String { "Scanne danach einen QR-Code, um deinen Computer oder Server zu verbinden." }
     public var onboarding_welcomeEmailBody: String { "Wir senden dir einen Code per E-Mail, mit dem du fortfahren kannst." }
-    public var onboarding_welcomeTitle: String { "Willkommen bei Happy" }
     public var profile_details: String { "Details" }
     public var profile_firstName: String { "Vorname" }
     public var profile_lastName: String { "Nachname" }
