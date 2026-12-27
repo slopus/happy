@@ -557,7 +557,7 @@ extension PolishText {
     public var onboarding_restoreTitle: String { "Przywróć konto" }
     public var onboarding_restoreUseKey: String { "Użyj klucza tajnego" }
     public var onboarding_scanButton: String { "Skanuj kod QR" }
-    public var onboarding_scanHint: String { "Pobierz Happy Desktop ze strony happy.engineering i wybierz „Połącz telefon”.\nMożesz też uruchomić npx happy w terminalu." }
+    public var onboarding_scanHint: String { "Pobierz Happy Desktop ze strony happy.engineering i wybierz „Połącz telefon”." }
     public var onboarding_scanStep: String { "Zeskanuj kod QR" }
     public var onboarding_secretKeyBody: String { "Wklej swój klucz tajny. Znajdziesz go w Happy › Ustawienia › Konto na drugim urządzeniu." }
     public var onboarding_secretKeyTitle: String { "Klucz tajny" }
