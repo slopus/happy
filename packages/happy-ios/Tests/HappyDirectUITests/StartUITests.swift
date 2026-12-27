@@ -86,21 +86,35 @@ final class StartUITests: XCTestCase {
         XCTAssertEqual(roots.filter { app.buttons[$0].exists }, first)
     }
 
+    private let welcomeTitles = ["Any\u{00A0}model. Your\u{00A0}team. One\u{00A0}app.", "Natively multiplayer",
+                      "One\u{00A0}app. Every\u{00A0}agent.", "Yours\u{00A0}to\u{00A0}run. Yours\u{00A0}to\u{00A0}change."]
+
     func testSignInWelcomeChoices() {
         for variant in ["auth_first", "auth_menu", "auth_required"] {
             app.launchArguments = ["-HappyWelcomeVariant", variant]
             app.launch()
             XCTAssertTrue(app.buttons["cloud-apple"].waitForExistence(timeout: 20))
-            XCTAssertTrue(app.staticTexts["Welcome to Happy"].exists)
-            XCTAssertTrue(app.staticTexts["Next, scan a QR code to connect your computer or server."].exists)
             XCTAssertFalse(app.staticTexts["Happy Cloud"].exists)
-            XCTAssertFalse(app.pageIndicators["start-dots"].exists)
-            for id in ["cloud-apple", "cloud-google", "cloud-github", "cloud-email"] { XCTAssertTrue(app.buttons[id].exists, id) }
+            XCTAssertFalse(app.staticTexts["connect-hint"].exists)
             XCTAssertFalse(app.buttons["connect-scan"].exists)
             let skip = app.buttons["auth-skip"]
-            XCTAssertEqual(skip.exists, variant == "auth_first")
-            pause(0.7)
-            capture(variant)
+            let ids = ["cloud-apple", "cloud-google", "cloud-github", "cloud-email"] + (variant == "auth_first" ? ["auth-skip"] : [])
+            let controls = ids.map { app.buttons[$0] }
+            let frames = controls.map(\.frame)
+            let dots = app.pageIndicators["start-dots"]
+            XCTAssertTrue(dots.waitForExistence(timeout: 3))
+            XCTAssertLessThanOrEqual(dots.frame.maxY, frames[0].minY)
+            for (index, title) in welcomeTitles.enumerated() {
+                let slide = app.staticTexts[title]
+                XCTAssertTrue(slide.waitForExistence(timeout: 5))
+                pause(0.8)
+                XCTAssertEqual(dots.value as? String, "page \(index + 1) of 4")
+                XCTAssertEqual(skip.exists, variant == "auth_first")
+                XCTAssertEqual(controls.map(\.frame), frames)
+                XCTAssertTrue(controls.allSatisfy { $0.isHittable })
+                capture(index == 0 ? variant : "\(variant)-\(index + 1)")
+                if index < welcomeTitles.count - 1 { slide.swipeLeft() }
+            }
             if variant == "auth_first" {
                 app.buttons["cloud-email"].tap()
                 XCTAssertTrue(app.textFields["cloud-email-address"].waitForExistence(timeout: 5))
@@ -226,9 +240,7 @@ final class StartUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(frame.minY - hintFrame.maxY, 14)
         XCTAssertGreaterThanOrEqual(hintFrame.minY, app.pageIndicators["start-dots"].frame.maxY)
         XCTAssertEqual(hintFrame.midX, frame.midX, accuracy: 1)
-        let titles = ["Any\u{00A0}model. Your\u{00A0}team. One\u{00A0}app.", "Natively multiplayer",
-                      "One\u{00A0}app. Every\u{00A0}agent.", "Yours\u{00A0}to\u{00A0}run. Yours\u{00A0}to\u{00A0}change."]
-        for (index, title) in titles.enumerated() {
+        for (index, title) in welcomeTitles.enumerated() {
             let slide = app.staticTexts[title]
             XCTAssertTrue(slide.waitForExistence(timeout: 5))
             pause(0.8)
@@ -239,7 +251,7 @@ final class StartUITests: XCTestCase {
             XCTAssertEqual(hint.frame, hintFrame)
             XCTAssertFalse(app.buttons["start-button"].exists)
             capture("connect-\(index + 1)")
-            if index < titles.count - 1 { slide.swipeLeft() }
+            if index < welcomeTitles.count - 1 { slide.swipeLeft() }
         }
     }
 
