@@ -566,6 +566,8 @@ extension KoreanText {
     public var onboarding_settingsServer: String { "서버" }
     public var onboarding_settingsServerDefault: String { "기본값" }
     public var onboarding_settingsTitle: String { "설정" }
+    public var onboarding_signUpBody: String { "다음 단계에서 QR 코드를 스캔해 컴퓨터나 서버에 연결하세요." }
+    public var onboarding_signUpTitle: String { "Happy 가입하기" }
     public var onboarding_terminalComment: String { "# 터미널이 더 편한가요?" }
     public var onboarding_terminalInstall: String { "npm install -g happy" }
     public var onboarding_terminalRun: String { "happy" }

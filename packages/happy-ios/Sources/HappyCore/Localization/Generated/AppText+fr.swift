@@ -566,6 +566,8 @@ extension FrenchText {
     public var onboarding_settingsServer: String { "Serveur" }
     public var onboarding_settingsServerDefault: String { "Par défaut" }
     public var onboarding_settingsTitle: String { "Paramètres" }
+    public var onboarding_signUpBody: String { "Ensuite, scannez un QR code pour connecter votre ordinateur ou votre serveur." }
+    public var onboarding_signUpTitle: String { "Créer un compte Happy" }
     public var onboarding_terminalComment: String { "# Vous préférez le terminal ?" }
     public var onboarding_terminalInstall: String { "npm install -g happy" }
     public var onboarding_terminalRun: String { "happy" }
