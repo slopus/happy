@@ -391,6 +391,12 @@ class Conversation(
     private val opened = HashSet<String>()
     private val messages = HashMap<String, Message>()
     /**
+     * When each call running now was first seen, by call ID. The wire doesn't time a call, and its
+     * message is stamped before the model thinks, so that time stands in only for a call already
+     * running when its message was read.
+     */
+    private val callStarts = HashMap<String, Long>()
+    /**
      * Each message against its stream ([MessageStream]): the `seq` its copy holds, the deltas held
      * past a gap, a finished run, a deletion. The copy shown is [messages]'; a message with no entry
      * is one read from history or kept, a copy without `seq`.
@@ -1394,6 +1400,7 @@ class Conversation(
                 // One that fails the protocol's check is its placeholder; one with no ID to place it by comes with history.
                 val message = Message.decode(payload["message"], "").takeIf { it.id.isNotEmpty() } ?: return reconcileSoon()
                 val seq = payload["seq"].num?.toInt()
+                val calls = messages[message.id]?.content.orEmpty().mapNotNullTo(HashSet()) { (it as? Block.ToolCall)?.id }
                 val after = follow(message.id, when (event.type) {
                     "message.created" -> MessageStream.Event.Created(message)
                     "message.updated" -> MessageStream.Event.Updated(message, seq)
@@ -1401,6 +1408,9 @@ class Conversation(
                 })
                 // Deleted: it stays gone until its own `message.created`.
                 if (after is MessageStream.Deleted) return
+                for (block in messages[message.id]?.content.orEmpty()) {
+                    if (block is Block.ToolCall && block.running && block.id != null && block.id !in calls) callStarts.putIfAbsent(block.id, now())
+                }
                 confirmed(message.id)
                 uploads.clear(message.id)
                 val runId = payload["runId"].str
@@ -1465,6 +1475,7 @@ class Conversation(
                 if (run?.let(Run::standalone) != true) {
                     activeRunStartedAt = null
                     running = false
+                    callStarts.clear()
                     agent = agent?.copy(status = "idle")
                 }
                 if (visible) markRead()
@@ -2896,6 +2907,19 @@ class Conversation(
     /** Each sent message's time as its bubble first showed it, by message id (iOS's ChatPlanner times, 65f9eb1a0). */
     private val shownAt = HashMap<String, Long>()
 
+    /** [rows] with each running call told when it began. */
+    private fun timed(rows: List<ConversationRow>, message: Message): List<ConversationRow> {
+        fun ToolUse.timed() = copy(startedAt = id?.let(callStarts::get) ?: message.createdAt.takeIf { it > 0 })
+        if (rows.none { it is ConversationRow.Tool && it.tool.running || it is ConversationRow.Media && it.tool?.running == true }) return rows
+        return rows.map { row ->
+            when {
+                row is ConversationRow.Tool && row.tool.running -> row.copy(tool = row.tool.timed())
+                row is ConversationRow.Media && row.tool?.running == true -> row.copy(tool = row.tool.timed())
+                else -> row
+            }
+        }
+    }
+
     /** [rows] with a person's message keeping the time its send showed: the echo's stamp is the computer's. */
     private fun sentAt(rows: List<ConversationRow>): List<ConversationRow> {
         val user = rows.singleOrNull() as? ConversationRow.User ?: return rows
@@ -3019,7 +3043,7 @@ class Conversation(
             var tools = 0
             for (id in ids) messages[id]?.let { message ->
                 if (message.role == "agent") tools += message.content.count { it is Block.ToolCall }
-                val built = builder.rows(message, agentId, parentAgentId, streaming && message.role == "agent")
+                val built = timed(builder.rows(message, agentId, parentAgentId, streaming && message.role == "agent"), message)
                 turn += settled(sentAt(if (thinks) built else built.filter { it !is ConversationRow.Reasoning }), waiting)
             }
             val info = runInfo[runId]

@@ -79,6 +79,8 @@ data class ToolUse(
     val space: com.slopus.happy.spaces.SpaceResult? = null,
     /** The GenUI form the call raised ([com.slopus.happy.forms.FormRows]); null for none. */
     val formRef: com.slopus.happy.forms.FormRef? = null,
+    /** While it runs, when it began (ms since 1970): what its line's clock counts from ([Conversation]'s `callStarts`). */
+    val startedAt: Long? = null,
 ) {
     val running: Boolean get() = status == "running"
     val failed: Boolean get() = status == "failed"

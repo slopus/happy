@@ -363,7 +363,8 @@ private fun RowBody(row: ConversationRow, bubble: BubblePalette, actions: Conver
             run.sticker && row is ConversationRow.Media -> StickerRun(row, bubble, actions, content, run)
             run.card -> AgentCardLane(run, content) { RowContent(row, bubble, actions, Modifier) }
             run.attachments -> AttachmentRun(row, bubble, actions, content, run)
-            run.work -> WorkBubble(run, content, hugs = !(row is ConversationRow.Section && row.live)) { RowContent(row, bubble, actions, Modifier) }
+            // A running call's clock stands at the bubble's far right.
+            run.work -> WorkBubble(run, content, hugs = !(row is ConversationRow.Section && row.live || row is ConversationRow.Tool && row.tool.running && row.tool.startedAt != null)) { RowContent(row, bubble, actions, Modifier) }
             else -> CardBubble(run, content, reactions) { RowContent(row, bubble, actions, Modifier) }
         }
     }

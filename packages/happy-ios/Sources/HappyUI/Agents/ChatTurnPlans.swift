@@ -265,6 +265,8 @@ struct ToolLine {
     var subject: NSAttributedString
     var added: NSAttributedString?
     var deleted: NSAttributedString?
+    /// While it runs, what its clock counts from and how it is drawn.
+    var clock: ChatToolClock?
 
     /// `quiet`: one grey sentence, as a tool section draws its call: a
     /// failure and an edit's counts in the same grey as the rest.
@@ -278,13 +280,15 @@ struct ToolLine {
         subject = subjectStyle.string(words.subject, color: ink, lineBreakMode: .byTruncatingTail, in: environment)
         added = words.added.map { ChatTextStyles.toolCount.string("+\(ToolWords.compact($0))", color: quiet ? ink : Palette.gitAddedText, in: environment) }
         deleted = words.deleted.map { ChatTextStyles.toolCount.string("\u{2212}\(ToolWords.compact($0))", color: quiet ? ink : Palette.gitRemovedText, in: environment) }
+        clock = tool.running ? tool.startedAt.map { ChatToolClock(since: $0, ink: base, text: environment) } : nil
     }
 
     func layout(_ key: ChatPlanner.Key) -> ToolRowLayout {
         ToolRowLayout(
             width: key.width, maxContentWidth: key.maxContentWidth,
             verbWidth: ChatTextLayout(unwrapped: verb).size.width, textWidth: ChatTextLayout(unwrapped: subject).size.width,
-            addedWidth: added.map { ChatTextLayout(unwrapped: $0).size.width }, deletedWidth: deleted.map { ChatTextLayout(unwrapped: $0).size.width }
+            addedWidth: added.map { ChatTextLayout(unwrapped: $0).size.width }, deletedWidth: deleted.map { ChatTextLayout(unwrapped: $0).size.width },
+            clockWidth: clock?.width
         )
     }
 
@@ -300,6 +304,7 @@ struct ToolLine {
         items.append(.text(ChatTextLayout(subject, width: layout.text.width, maxLines: 1), layout.text))
         if let added, let frame = layout.added { items.append(.text(ChatTextLayout(added, width: frame.width, maxLines: 1), frame)) }
         if let deleted, let frame = layout.deleted { items.append(.text(ChatTextLayout(deleted, width: frame.width, maxLines: 1), frame)) }
+        if let clock, let frame = layout.clock { items.append(.clock(clock, frame: frame)) }
         return items
     }
 
@@ -357,7 +362,9 @@ extension ChatPlanner {
         let ink = key.workInk
         guard section.sums else {
             guard case .tool(let tool) = section.latest.role else { return ChatRowPlan(id: id, size: CGSize(width: key.width, height: 0), items: []) }
-            let line = ToolLine(tool, environment: environment, quiet: true, base: ink)
+            var line = ToolLine(tool, environment: environment, quiet: true, base: ink)
+            // A call left running when its turn stopped is not still going.
+            if !section.live { line.clock = nil }
             let layout = line.layout(key)
             var runs: [ChatToolLine.Run] = []
             func run(_ string: NSAttributedString?, _ frame: CGRect?) {
@@ -368,9 +375,8 @@ extension ChatPlanner {
             run(line.subject, layout.text)
             run(line.added, layout.added)
             run(line.deleted, layout.deleted)
-            // A call left running when its turn stopped is not still going.
             let glyph: ChatToolLine.Glyph = section.live && tool.running ? .spinner(ink) : .icon(line.words.glyph, ink)
-            let shown = ChatToolLine(row: id, shows: section.latest.id, live: section.live, glyph: glyph, glyphFrame: layout.glyph, runs: runs)
+            let shown = ChatToolLine(row: id, shows: section.latest.id, live: section.live, glyph: glyph, glyphFrame: layout.glyph, runs: runs, clock: line.clock, clockFrame: layout.clock)
             return ChatRowPlan(id: id, size: layout.size, items: [.toolLine(shown, frame: CGRect(origin: .zero, size: layout.size))],
                                hits: line.hits(layout, id: section.latest.id), accessibilityLabel: line.spoken)
         }
