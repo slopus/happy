@@ -58,7 +58,7 @@ enum ClusterSearch {
     static func capable(_ bootstrap: String) -> String {
         guard served else { return bootstrap }
         var bootstrap = bootstrap.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !bootstrap.contains(#""capabilities":{"#) { bootstrap = String(bootstrap.dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true}}}"# }
+        if !bootstrap.contains(#""capabilities":{"#) { bootstrap = String(bootstrap.dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true}}}"# }
         bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{\#(capabilities.joined(separator: ",")),"#)
         return String(bootstrap.dropLast()) + #","teammates":[{"id":"steve","name":"Steve"},{"id":"olga","name":"Olga"},{"id":"sam","name":"Sam"},{"id":"ada","name":"Ada Lovelace"}]}"#
     }

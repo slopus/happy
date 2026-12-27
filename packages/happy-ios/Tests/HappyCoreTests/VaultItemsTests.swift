@@ -297,6 +297,21 @@ final class VaultItemsTests: XCTestCase {
         XCTAssertEqual(Search.local(rows: [], surfaces: [vault], query: "design").map(\.key), ["surface:v1"])
     }
 
+    /// Narrowed to one kind of thing, a cluster is asked for that kind's
+    /// types, and a vault, of no kind, is among everything alone.
+    func testANarrowedSearchLeavesVaultsOut() {
+        func types(_ scope: Search.Scope) -> [String] {
+            Search.request("design", v2: true, vaults: true, scope: scope)["types"]?.arrayValue?.compactMap(\.stringValue) ?? []
+        }
+        let vault = AgentWire.Surface(id: "v1", type: "vault", name: "Designs", access: "write")
+        XCTAssertTrue(types(.everything).contains("vault"))
+        XCTAssertFalse(types(.everything).contains("surface"))
+        for scope in Search.Scope.allCases where scope != .everything {
+            XCTAssertEqual(types(scope), scope.types)
+            XCTAssertEqual(Search.local(rows: [], surfaces: [vault], cluster: true, query: "design", scope: scope).count, 0, scope.rawValue)
+        }
+    }
+
     // MARK: A vault the person may not read
 
     /// 403 and 404 are the same to the reader: it isn't available.
