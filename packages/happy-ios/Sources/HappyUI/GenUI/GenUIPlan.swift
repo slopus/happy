@@ -30,6 +30,7 @@ struct GenUITraits: Hashable, Sendable {
 struct GenUIPlan: @unchecked Sendable {
     let width: CGFloat
     let root: GenUIPlaced
+    let viewers: [String: [GenUIViewerItem]]
     var size: CGSize { root.frame.size }
 }
 
@@ -170,7 +171,7 @@ final class GenUIPlanner: @unchecked Sendable {
             surface.radius = MessageLayout.Metrics.messagingRadius
             placed.mark = .surface(surface)
         }
-        let plan = GenUIPlan(width: width, root: placed)
+        let plan = GenUIPlan(width: width, root: placed, viewers: document.viewers)
         plans[width] = plan
         return plan
     }

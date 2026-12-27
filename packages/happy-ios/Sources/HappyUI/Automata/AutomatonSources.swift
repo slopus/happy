@@ -37,11 +37,24 @@ struct AutomatonCanvasBytes: Sendable {
 
 /// A Gen UI card's pictures on a canvas, `media/<n>` read by its index
 /// through `read` and decoded off the main thread.
-struct AutomatonCanvasFiles: GenUIFiles {
-    let read: @Sendable (Int) async throws -> Data
+@MainActor
+final class AutomatonCanvasFiles: GenUIViewerFiles, ChatMediaSource {
+    private let read: @Sendable (Int) async throws -> Data
+
+    init(read: @escaping @Sendable (Int) async throws -> Data) { self.read = read }
+
+    private func index(_ path: String) -> Int? {
+        guard let index = Int(path.dropFirst("media/".count)), index >= 0, path == "media/\(index)" else { return nil }
+        return index
+    }
+
+    func viewerPicture(_ path: String) -> Picture? {
+        guard index(path) != nil else { return nil }
+        return Picture(key: path, thumbhash: nil, label: Strings.picture)
+    }
 
     func image(_ path: String, pixels: Int) async -> UIImage? {
-        guard path.hasPrefix("media/"), let index = Int(path.dropFirst("media/".count)), let data = try? await read(index) else { return nil }
+        guard let index = index(path), let data = try? await read(index) else { return nil }
         return await Task.detached(priority: .userInitiated) { Images.decode(data, maxPixels: pixels) }.value
     }
 }
