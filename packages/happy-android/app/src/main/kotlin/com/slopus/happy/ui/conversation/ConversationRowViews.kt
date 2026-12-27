@@ -695,7 +695,7 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
     val colors = HappyTheme.colors
     val agent = person?.agent
     val embeds = row.embeds?.takeUnless { person?.deleted == true }
-    // A bubble between people is a share of the column wide: this row tells the typesetter the column ([ProseKind.reportsColumn]).
+    // A bubble between people is as wide as its words: this row tells the typesetter the column ([ProseKind.reportsColumn]).
     val typesetter = Typesetter.of(LocalContext.current)
     val geometry = rememberProseGeometry(typesetter)
     val density = LocalDensity.current
@@ -712,7 +712,7 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
             endsRun = it.endsGroup,
             own = it.own,
             named = it.named,
-            maxWidth = PeerSpec.bubbleWidth(geometry.column, geometry.density),
+            maxWidth = PeerSpec.bubbleWidth(geometry.column, geometry.density, it.faced),
             edited = it.edited,
             deleted = it.deleted,
             withAi = it.withAi,

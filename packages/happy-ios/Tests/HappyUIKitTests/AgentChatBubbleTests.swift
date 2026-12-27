@@ -112,9 +112,9 @@ final class AgentChatBubbleTests: XCTestCase {
         XCTAssertEqual(faces(wide), ["a", "b"])
         XCTAssertEqual(starts(wide), [48])
         XCTAssertEqual(faces(narrow), [])
-        XCTAssertEqual(starts(narrow), [20])
+        XCTAssertEqual(starts(narrow), [12])
         XCTAssertEqual(faces(other), [])
-        XCTAssertEqual(starts(other), [20])
+        XCTAssertEqual(starts(other), [12])
         // Work that comes under a bubble already drawn takes the face from it.
         var key = ChatPlanner.Key(width: 393, maxContentWidth: ContentWidth.maxWidth, environment: nil)
         key.bubbles = true

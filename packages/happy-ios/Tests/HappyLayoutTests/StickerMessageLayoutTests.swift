@@ -51,7 +51,7 @@ final class StickerMessageLayoutTests: XCTestCase {
         let layout = StickerMessageLayout(width: 402, sizes: [CGSize(width: 64, height: 512)], own: false, faces: false, delivery: status, top: 4, bottom: 4)
         XCTAssertEqual(layout.stickers[0].size, CGSize(width: 23, height: 180))
         let (pill, delivery) = (try XCTUnwrap(layout.pill), try XCTUnwrap(layout.delivery))
-        XCTAssertEqual(pill.minX, 20)
+        XCTAssertEqual(pill.minX, 12)
         let plain = status.pill(over: layout.stickers[0])
         XCTAssertEqual(delivery.minX - pill.minX, plain.frame.minX - plain.pill.minX)
         XCTAssertTrue(layout.frame.contains(pill))

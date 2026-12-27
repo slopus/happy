@@ -134,8 +134,8 @@ public struct AgentReplyLayout: Equatable, Sendable {
     private static func maxBubble(width: CGFloat, maxContentWidth: CGFloat, faces: Bool, own: Bool) -> CGFloat {
         typealias M = MessageLayout.Metrics
         let column = ChatColumn(rowWidth: width, maxContentWidth: maxContentWidth)
-        let edge = own ? M.bubbleLeading : faces ? M.faceInset + M.face + M.faceGap : M.plainEdge
-        return max(0, min(column.width - edge - M.faceInset, M.messagingMaxWidth)).rounded(.down)
+        let edge = !own && faces ? M.faceInset + M.face + M.faceGap : M.faceInset
+        return max(0, min(column.width - edge - M.messagingOpposite, M.messagingMaxWidth)).rounded(.down)
     }
 
     /// `name` is its one line's size, measured no wider than `inner`;
@@ -268,7 +268,7 @@ extension AgentReplyLayout {
     /// automation's, is over the first bubble's words, alone there over a
     /// table that opens the message. What the message holds to look at (its
     /// pictures, recordings and files) parts the bubble the same way, on the
-    /// wallpaper itself, as wide as the widest bubble.
+    /// wallpaper itself, as wide as a card (`AgentCardLayout.cardWidth`).
     public init(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, faces: Bool, name: CGSize? = nil, tables parts: [MessageLayout.Part],
                 reactions: [BubbleReactionsLayout.Label] = [], time: CGSize, ended: CGSize? = nil, showsFace: Bool, top: CGFloat, bottom: CGFloat) {
         typealias M = MessageLayout.Metrics
@@ -369,7 +369,7 @@ extension AgentReplyLayout {
 /// A card of the agent's on the wallpaper, in no bubble (Always use
 /// bubbles): a finished activity's, an artifact's, or what a call showed,
 /// its pictures, recordings and files. It starts where the agent's bubbles do
-/// and is as wide as the widest of them. `name`, an automation's, is over it
+/// and ends on the composer's edge, past where their words stop. `name`, an automation's, is over it
 /// where it opens the run.
 public struct AgentCardLayout: Equatable, Sendable {
     public var size: CGSize
@@ -378,7 +378,10 @@ public struct AgentCardLayout: Equatable, Sendable {
     public var face: CGRect?
 
     public static func cardWidth(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, faces: Bool) -> CGFloat {
-        AgentReplyLayout.inner(width: width, maxContentWidth: maxContentWidth, faces: faces) + 2 * MessageLayout.Metrics.messagingPaddingH
+        typealias M = MessageLayout.Metrics
+        let column = ChatColumn(rowWidth: width, maxContentWidth: maxContentWidth)
+        let edge = faces ? M.faceInset + M.face + M.faceGap : M.plainEdge
+        return max(0, min(column.width - edge - M.faceInset, M.messagingMaxWidth)).rounded(.down)
     }
 
     /// `height`: the card's at `cardWidth`. `name`: measured no wider than
@@ -420,7 +423,10 @@ public struct AgentCardLayout: Equatable, Sendable {
 
 /// The agent's work in a bubble of its own (Always use bubbles): a tool
 /// call or a run of them, a turn's fold control, its thinking. It starts
-/// where the agent's words' bubbles do and is as wide at most; its row is
+/// where the agent's words' bubbles do and may be as wide as a card
+/// (`AgentCardLayout.cardWidth`), so a running call's line has both of the
+/// composer's edges; `words`, what the agent asks or can't say, stops where
+/// its words' bubbles do. Its row is
 /// planned as it is on the plain ground, at `rowWidth`, and moved by
 /// `offset` so its text starts where the words of a bubble do.
 public struct QuietBubbleLayout: Equatable, Sendable {
@@ -432,18 +438,23 @@ public struct QuietBubbleLayout: Equatable, Sendable {
 
     /// The width to plan the row at: the widest bubble's inside between a
     /// row's own margins.
-    public static func rowWidth(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, faces: Bool = false) -> CGFloat {
-        AgentReplyLayout.inner(width: width, maxContentWidth: maxContentWidth, faces: faces) + 2 * MessageLayout.Metrics.marginH
+    public static func rowWidth(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, faces: Bool = false, words: Bool = false) -> CGFloat {
+        inner(width: width, maxContentWidth: maxContentWidth, faces: faces, words: words) + 2 * MessageLayout.Metrics.marginH
+    }
+
+    private static func inner(width: CGFloat, maxContentWidth: CGFloat, faces: Bool, words: Bool) -> CGFloat {
+        words ? AgentReplyLayout.inner(width: width, maxContentWidth: maxContentWidth, faces: faces)
+            : max(0, AgentCardLayout.cardWidth(width: width, maxContentWidth: maxContentWidth, faces: faces) - 2 * MessageLayout.Metrics.messagingPaddingH)
     }
 
     /// `right`: where the row's marks end, in the row planned at
     /// `rowWidth`, which the bubble hugs; nil takes the widest. `height`:
     /// the row's. `foot`: more room under it, for a row with none. `faces`:
     /// it stands after the face's lane, `showsFace` with the face beside it.
-    public init(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, faces: Bool = false, showsFace: Bool = false, right: CGFloat?, height: CGFloat, foot: CGFloat = 0, top: CGFloat, bottom: CGFloat) {
+    public init(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, faces: Bool = false, words: Bool = false, showsFace: Bool = false, right: CGFloat?, height: CGFloat, foot: CGFloat = 0, top: CGFloat, bottom: CGFloat) {
         typealias M = MessageLayout.Metrics
         let column = ChatColumn(rowWidth: width, maxContentWidth: maxContentWidth)
-        let inner = AgentReplyLayout.inner(width: width, maxContentWidth: maxContentWidth, faces: faces)
+        let inner = Self.inner(width: width, maxContentWidth: maxContentWidth, faces: faces, words: words)
         let content = right.map { min(inner, max(0, ($0 - M.marginH).rounded(.up))) } ?? inner
         bubble = CGRect(x: column.x + (faces ? M.faceInset + M.face + M.faceGap : M.plainEdge), y: top, width: content + 2 * M.messagingPaddingH, height: height + foot)
         offset = CGPoint(x: bubble.minX + M.messagingPaddingH - M.marginH, y: top)

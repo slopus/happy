@@ -147,7 +147,7 @@ class AgentBubblesTest {
             }
         }
         val drawn = all(com.slopus.happy.ui.stickers.StickerTags.MESSAGE).single()
-        assertDp("starts with the bubbles", 20.dp, drawn.left)
+        assertDp("starts with the bubbles", 12.dp, drawn.left)
         assertDp("180 wide", 180.dp, drawn.right - drawn.left)
         for (bubble in all(AgentBubbleTags.WORDS) + all(AgentBubbleTags.WORK)) assertTrue("in no bubble: $bubble $drawn", bubble.bottom <= drawn.top || bubble.top >= drawn.bottom)
     }
@@ -169,7 +169,7 @@ class AgentBubblesTest {
         assertTrue("the words' runs end over it", shown.runs.getValue(rows.last { it is ConversationRow.Text }.key).ends)
         show(rows = rows)
         val drawn = all(AgentBubbleTags.CARD).single()
-        assertDp("starts with the bubbles", 20.dp, drawn.left)
+        assertDp("starts with the bubbles", 12.dp, drawn.left)
         assertDp("the widest", (PHONE_WIDTH - 12).dp, drawn.right)
         val words = all(AgentBubbleTags.WORDS)
         assertEquals(2, words.size)
@@ -200,7 +200,7 @@ class AgentBubblesTest {
         assertEquals("the words before it say when", written, shown.runs.getValue(rows.last { it is ConversationRow.Text }.key).time)
         show(rows = rows)
         val drawn = all(AgentBubbleTags.CARD).single()
-        assertDp("starts with the bubbles", 20.dp, drawn.left)
+        assertDp("starts with the bubbles", 12.dp, drawn.left)
         assertDp("the widest", (PHONE_WIDTH - 12).dp, drawn.right)
         for (bubble in all(AgentBubbleTags.WORDS) + all(AgentBubbleTags.WORK)) assertTrue("in no bubble: $bubble $drawn", bubble.bottom <= drawn.top || bubble.top >= drawn.bottom)
         val view = all(ConversationRowTags.ARTIFACT).single()
@@ -231,7 +231,7 @@ class AgentBubblesTest {
         assertEquals(listOf(true, false), listOf(run.attachments, run.work))
         show(rows = rows)
         val drawn = all(AgentBubbleTags.ATTACHMENTS).single()
-        assertDp("starts with the bubbles", 20.dp, drawn.left)
+        assertDp("starts with the bubbles", 12.dp, drawn.left)
         assertDp("the widest", (PHONE_WIDTH - 12).dp, drawn.right)
         assertEquals("the call's line", 1, all(AgentBubbleTags.WORK).size)
         for (bubble in all(AgentBubbleTags.WORDS) + all(AgentBubbleTags.WORK)) assertTrue("in no bubble: $bubble $drawn", bubble.bottom <= drawn.top)
@@ -256,9 +256,10 @@ class AgentBubblesTest {
         val work = all(AgentBubbleTags.WORK)
         assertTrue(words.isNotEmpty() && work.isNotEmpty())
         for (bubble in words + work) {
-            assertDp("starts with a DM's", 20.dp, bubble.left)
+            assertDp("starts with a DM's", 12.dp, bubble.left)
             assertTrue("short of the far side: $bubble", bubble.right <= (PHONE_WIDTH - 12).dp + 0.5.dp)
         }
+        for (bubble in words) assertTrue("the words leave 36 across from their side: $bubble", bubble.right <= (PHONE_WIDTH - 36).dp + 0.5.dp)
         for (a in words) for (b in work) assertTrue("apart: $a $b", a.bottom <= b.top || b.bottom <= a.top)
         val answer = words.last()
         val end = rule.node(TurnRowTags.TURN_END_LABEL).bounds
@@ -344,7 +345,7 @@ class AgentBubblesTest {
     fun `a narrow phone has no face, nor its lane`() {
         show(open = true, chief = true)
         rule.node(AgentBubbleTags.FACE).assertIsNotDisplayed()
-        for (bubble in all(AgentBubbleTags.WORDS) + all(AgentBubbleTags.WORK)) assertDp("the plain edge", 20.dp, bubble.left)
+        for (bubble in all(AgentBubbleTags.WORDS) + all(AgentBubbleTags.WORK)) assertDp("the plain edge", 12.dp, bubble.left)
         shot("bubbles-chief-narrow")
     }
 
