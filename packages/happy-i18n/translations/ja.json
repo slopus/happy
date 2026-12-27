@@ -829,6 +829,7 @@
     "onboarding.openBody": "コンピューターでの初期設定の最後のステップです。そこに QR コードが表示されます。",
     "onboarding.scanStep": "QR コードをスキャン",
     "onboarding.setUpServer": "サーバーを設定",
+    "onboarding.scanHint": "Happy Desktop で「モバイルアプリをリンク」を選ぶか、ターミナルで npx happy を実行します。",
     "onboarding.scanButton": "QR コードをスキャン",
     "onboarding.pasteLink": "QR コードをスキャンできない場合はリンクを貼り付け",
     "onboarding.pasteLinkTitle": "リンクを貼り付け",
