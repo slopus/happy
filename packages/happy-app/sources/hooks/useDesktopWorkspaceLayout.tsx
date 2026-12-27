@@ -2,7 +2,12 @@ import { closeTemporaryConversationPanel } from '@/navigation/conversationPanelN
 import * as React from 'react';
 import { Platform, useWindowDimensions } from 'react-native';
 import { useDesktopWorkspacePathname } from './useDesktopWorkspacePathname';
-import { useLocalSettingMutable } from '@/sync/storage';
+import { storage, useLocalSettingMutable } from '@/sync/storage';
+import {
+    isDesktopSessionRightPanelCollapsed,
+    updateDesktopSessionRightPanelExpanded,
+} from '@/sync/localSettings';
+import { resolveConversationRootSessionId } from '@/sync/conversationSession';
 import { useGlobalKeyboard } from '@/hooks/useGlobalKeyboard';
 import {
     DESKTOP_MAIN_MIN_WIDTH,
@@ -12,6 +17,7 @@ import {
     DESKTOP_WORKSPACE_OUTER_GAP,
     type DesktopPanelSide,
     getDesktopPanelResizeWidth,
+    getDesktopRightPanelSessionIdFromPathname,
     getDesktopWorkspacePanelWidths,
     getWideDesktopRightPanelMaxWidth,
     isDesktopRightPanelAvailable,
@@ -59,6 +65,29 @@ type ResizeSession = {
     windowWidth: number;
 };
 
+export type DesktopRightPanelSessionScope = {
+    routeSessionId: string;
+    sessionId: string;
+    sessionRootId: string;
+    focused?: boolean;
+};
+
+type RegisteredRightPanelSessionScope = DesktopRightPanelSessionScope & {
+    token: symbol;
+};
+
+const EMPTY_EXPANDED_SESSION_IDS: readonly string[] = [];
+
+function resolveFallbackSessionRootId(routeSessionId: string): string {
+    const sessions = storage?.getState?.()?.sessions;
+    if (!sessions) return routeSessionId;
+    const direct = sessions[routeSessionId];
+    const hint = direct?.metadata?.conversationRootSessionId;
+    if (hint) return hint;
+    if (direct?.metadata?.conversationActiveSessionId !== undefined) return routeSessionId;
+    return resolveConversationRootSessionId(sessions, routeSessionId) ?? routeSessionId;
+}
+
 type DesktopWorkspaceLayoutValue = {
     enabled: boolean;
     leftExpandedWidth: number;
@@ -79,6 +108,7 @@ type DesktopWorkspaceLayoutValue = {
     endPanelResize: () => void;
     resizePanelBy: (side: DesktopPanelSide, delta: number) => void;
     resetWideRightPanelWidth: () => void;
+    registerRightPanelSessionScope: (scope: DesktopRightPanelSessionScope) => () => void;
     setLeftSidebarHovered: (hovered: boolean) => void;
     setLeftSidebarFocused: (focused: boolean) => void;
     setWideRightPanel: (wide: boolean) => void;
@@ -105,6 +135,7 @@ const EMPTY_LAYOUT: DesktopWorkspaceLayoutValue = {
     endPanelResize: () => undefined,
     resizePanelBy: () => undefined,
     resetWideRightPanelWidth: () => undefined,
+    registerRightPanelSessionScope: () => () => undefined,
     setLeftSidebarHovered: () => undefined,
     setLeftSidebarFocused: () => undefined,
     setWideRightPanel: () => undefined,
@@ -139,7 +170,43 @@ export const DesktopWorkspaceLayoutProvider = React.memo(function DesktopWorkspa
     // The saved collapsed preference is the inverse of the desktop pin state.
     // Hover/focus reveal stays transient and never changes this preference.
     const [leftCollapsed, setLeftCollapsed] = useLocalSettingMutable('desktopLeftSidebarCollapsed');
-    const [rightCollapsed, setRightCollapsed] = useLocalSettingMutable('desktopRightPanelCollapsed');
+    const [globalRightCollapsed, setGlobalRightCollapsed] = useLocalSettingMutable('desktopRightPanelCollapsed');
+    const [rawExpandedSessionIds, setExpandedSessionIds] = useLocalSettingMutable('desktopSessionRightPanelExpanded');
+    const expandedSessionIds = React.useMemo(
+        () => (Array.isArray(rawExpandedSessionIds) ? rawExpandedSessionIds : EMPTY_EXPANDED_SESSION_IDS),
+        [rawExpandedSessionIds],
+    );
+    const expandedSessionIdsRef = React.useRef(expandedSessionIds);
+    React.useLayoutEffect(() => {
+        expandedSessionIdsRef.current = expandedSessionIds;
+    }, [expandedSessionIds]);
+    const [registeredSessionScopes, setRegisteredSessionScopes] = React.useState<readonly RegisteredRightPanelSessionScope[]>([]);
+    const registerRightPanelSessionScope = React.useCallback((scope: DesktopRightPanelSessionScope) => {
+        const token = Symbol('desktop-right-panel-session-scope');
+        setRegisteredSessionScopes((current) => [...current, { ...scope, token }]);
+        return () => {
+            setRegisteredSessionScopes((current) => {
+                const next = current.filter((entry) => entry.token !== token);
+                return next.length === current.length ? current : next;
+            });
+        };
+    }, []);
+    const routeSessionId = getDesktopRightPanelSessionIdFromPathname(pathname);
+    const activeSessionRightPanelKey = React.useMemo(() => {
+        if (!routeSessionId) return null;
+        let fallbackScopeMatch: RegisteredRightPanelSessionScope | null = null;
+        for (let i = registeredSessionScopes.length - 1; i >= 0; i -= 1) {
+            const scope = registeredSessionScopes[i];
+            if (scope.routeSessionId !== routeSessionId && scope.sessionId !== routeSessionId) continue;
+            if (scope.focused) return scope.sessionRootId;
+            if (!fallbackScopeMatch) fallbackScopeMatch = scope;
+        }
+        if (fallbackScopeMatch) return fallbackScopeMatch.sessionRootId;
+        return resolveFallbackSessionRootId(routeSessionId);
+    }, [registeredSessionScopes, routeSessionId]);
+    const rightCollapsed = activeSessionRightPanelKey
+        ? isDesktopSessionRightPanelCollapsed(expandedSessionIds, activeSessionRightPanelKey)
+        : globalRightCollapsed;
     const [storedLeftWidth, setStoredLeftWidth] = useLocalSettingMutable('desktopLeftSidebarWidth');
     const [storedRightWidth, setStoredRightWidth] = useLocalSettingMutable('desktopRightPanelWidth');
     const [liveLeftWidth, setLiveLeftWidth] = React.useState(storedLeftWidth);
@@ -299,8 +366,29 @@ export const DesktopWorkspaceLayoutProvider = React.memo(function DesktopWorkspa
     const toggleRightSidebar = React.useCallback(() => {
         if (!rightPanelAvailable) return;
         if (closeTemporaryConversationPanel()) return;
-        setRightCollapsed(!rightCollapsed);
-    }, [rightCollapsed, rightPanelAvailable, setRightCollapsed]);
+        if (activeSessionRightPanelKey) {
+            const liveExpanded = storage?.getState?.()?.localSettings?.desktopSessionRightPanelExpanded;
+            const base = Array.isArray(liveExpanded) ? liveExpanded : expandedSessionIdsRef.current;
+            const currentCollapsed = isDesktopSessionRightPanelCollapsed(base, activeSessionRightPanelKey);
+            const nextExpanded = updateDesktopSessionRightPanelExpanded(
+                base,
+                activeSessionRightPanelKey,
+                !currentCollapsed,
+            );
+            if (nextExpanded !== base) {
+                expandedSessionIdsRef.current = nextExpanded;
+                setExpandedSessionIds(nextExpanded);
+            }
+            return;
+        }
+        setGlobalRightCollapsed(!globalRightCollapsed);
+    }, [
+        activeSessionRightPanelKey,
+        globalRightCollapsed,
+        rightPanelAvailable,
+        setExpandedSessionIds,
+        setGlobalRightCollapsed,
+    ]);
 
     useGlobalKeyboard(undefined, {
         onToggleLeftSidebar: enabled ? toggleLeftSidebar : undefined,
@@ -520,6 +608,7 @@ export const DesktopWorkspaceLayoutProvider = React.memo(function DesktopWorkspa
         endPanelResize,
         resizePanelBy,
         resetWideRightPanelWidth,
+        registerRightPanelSessionScope,
         setLeftSidebarHovered: reveal.setHovered,
         setLeftSidebarFocused: reveal.setFocused,
         setWideRightPanel,
@@ -541,6 +630,7 @@ export const DesktopWorkspaceLayoutProvider = React.memo(function DesktopWorkspa
         rightExpandedWidth,
         resizePanelBy,
         resetWideRightPanelWidth,
+        registerRightPanelSessionScope,
         rightVisible,
         rightMaximumWidth,
         wideRightPanel,

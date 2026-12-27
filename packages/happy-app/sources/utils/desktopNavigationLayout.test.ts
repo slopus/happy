@@ -6,6 +6,7 @@ import {
     DESKTOP_WIDE_MAIN_MIN_WIDTH,
     getDesktopPanelResizeWidth,
     getDesktopPanelShortcutPresentation,
+    getDesktopRightPanelSessionIdFromPathname,
     getDesktopSidebarWidth,
     getDesktopRightPanelWidth,
     getDesktopRightPanelPresentation,
@@ -153,10 +154,16 @@ describe('desktopNavigationLayout', () => {
 
     it.each([
         ['/', true],
+        ['/?foo=bar', true],
         ['/new', true],
+        ['/projects', true],
         ['/session/abc', true],
         ['/session/abc/', true],
+        ['/session/abc?openFile=x#top', true],
         ['/session/search', false],
+        ['/session/recent', false],
+        ['/session/%73earch', false],
+        ['/session/%72ecent', false],
         ['/session/abc/info', false],
         ['/settings', false],
     ] as const)('resolves right-panel support for route %s', (pathname, expected) => {
@@ -332,5 +339,21 @@ describe('desktopNavigationLayout', () => {
             windowWidth: 1360,
         });
         expect(dragged).toBe(720);
+    });
+
+    it('extracts session IDs only from direct session conversation routes', () => {
+        expect(getDesktopRightPanelSessionIdFromPathname('/session/abc-123')).toBe('abc-123');
+        expect(getDesktopRightPanelSessionIdFromPathname('/session/abc-123/')).toBe('abc-123');
+        expect(getDesktopRightPanelSessionIdFromPathname('/session/abc-123?openFile=README.md#L1')).toBe('abc-123');
+        expect(getDesktopRightPanelSessionIdFromPathname('/session/a%2Fb')).toBe('a/b');
+        expect(getDesktopRightPanelSessionIdFromPathname('/session/search')).toBeNull();
+        expect(getDesktopRightPanelSessionIdFromPathname('/session/recent')).toBeNull();
+        expect(getDesktopRightPanelSessionIdFromPathname('/session/%73earch')).toBeNull();
+        expect(getDesktopRightPanelSessionIdFromPathname('/session/%72ecent')).toBeNull();
+        expect(getDesktopRightPanelSessionIdFromPathname('/session/abc/files')).toBeNull();
+        expect(getDesktopRightPanelSessionIdFromPathname('/session/abc/file')).toBeNull();
+        expect(getDesktopRightPanelSessionIdFromPathname('/')).toBeNull();
+        expect(getDesktopRightPanelSessionIdFromPathname('/new')).toBeNull();
+        expect(getDesktopRightPanelSessionIdFromPathname('/projects')).toBeNull();
     });
 });

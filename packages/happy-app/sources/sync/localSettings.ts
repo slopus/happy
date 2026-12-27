@@ -65,6 +65,54 @@ export const webSoundSettingsDefaults: z.infer<typeof WebSoundSettingsSchema> = 
     sounds: { completed: 'complete', failed: 'error', permission: 'approval', question: 'approval', started: 'off' },
 };
 
+export const MAX_DESKTOP_SESSION_RIGHT_PANEL_EXPANDED = 200;
+
+export function normalizeDesktopSessionRightPanelExpanded(ids: readonly string[]): string[] {
+    const seen = new Set<string>();
+    const deduped: string[] = [];
+    for (let i = ids.length - 1; i >= 0; i -= 1) {
+        const id = ids[i];
+        if (typeof id !== 'string' || id.length === 0 || id.length > 128 || seen.has(id)) continue;
+        seen.add(id);
+        deduped.push(id);
+    }
+    deduped.reverse();
+    return deduped.slice(-MAX_DESKTOP_SESSION_RIGHT_PANEL_EXPANDED);
+}
+
+export function isDesktopSessionRightPanelCollapsed(
+    expandedIds: readonly string[] | null | undefined,
+    sessionRootId: string | null | undefined,
+): boolean {
+    if (!sessionRootId || !Array.isArray(expandedIds)) return true;
+    return !expandedIds.includes(sessionRootId);
+}
+
+export function updateDesktopSessionRightPanelExpanded(
+    expandedIds: readonly string[] | null | undefined,
+    sessionRootId: string,
+    collapsed: boolean,
+): string[] {
+    const current = Array.isArray(expandedIds) ? expandedIds : [];
+    if (!sessionRootId || sessionRootId.length > 128) return current;
+    if (collapsed) {
+        if (!current.includes(sessionRootId)) return current;
+        return current.filter((id) => id !== sessionRootId);
+    }
+    if (
+        current.length > 0
+        && current.length <= MAX_DESKTOP_SESSION_RIGHT_PANEL_EXPANDED
+        && current[current.length - 1] === sessionRootId
+        && current.indexOf(sessionRootId) === current.length - 1
+    ) {
+        return current;
+    }
+    return normalizeDesktopSessionRightPanelExpanded([
+        ...current.filter((id) => id !== sessionRootId),
+        sessionRootId,
+    ]);
+}
+
 export const LocalSettingsSchema = z.object({
     sessionDiscussionModes: z.record(z.string(), z.boolean()).catch({}).describe("Device-local discussion mode by session"),
     // Developer settings (device-specific)
@@ -81,7 +129,13 @@ export const LocalSettingsSchema = z.object({
     consoleLoggingEnabled: z.boolean().describe('Enable console output in production builds'),
     verboseLogging: z.boolean().describe('Log all network requests and responses'),
     desktopLeftSidebarCollapsed: z.boolean().describe('Collapse the desktop session sidebar'),
-    desktopRightPanelCollapsed: z.boolean().describe('Collapse the desktop capability panel'),
+    desktopRightPanelCollapsed: z.boolean().describe('Collapse the desktop capability panel on non-session routes'),
+    desktopSessionRightPanelExpanded: z.array(z.unknown())
+        .transform((items): string[] => normalizeDesktopSessionRightPanelExpanded(
+            items.filter((item): item is string => typeof item === 'string'),
+        ))
+        .catch([])
+        .describe('Device-local session root IDs whose desktop right panel is remembered as expanded'),
     desktopLeftSidebarWidth: z.number().finite().describe('Preferred width of the desktop session sidebar'),
     desktopRightPanelWidth: z.number().finite().describe('Preferred width of the desktop capability panel'),
     sessionListLayout: z.enum(['projects', 'time']).describe('Preferred session sidebar grouping'),
@@ -147,6 +201,7 @@ export const localSettingsDefaults: LocalSettings = {
     verboseLogging: false,
     desktopLeftSidebarCollapsed: false,
     desktopRightPanelCollapsed: true,
+    desktopSessionRightPanelExpanded: [],
     desktopLeftSidebarWidth: DESKTOP_LEFT_PANEL_DEFAULT_WIDTH,
     desktopRightPanelWidth: DESKTOP_RIGHT_PANEL_DEFAULT_WIDTH,
     sessionListLayout: 'projects',

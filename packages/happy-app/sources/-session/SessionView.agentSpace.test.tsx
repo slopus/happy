@@ -95,10 +95,13 @@ const mocks = vi.hoisted(() => ({
     rightPanelRoute: true,
     platformOS: 'android',
     desktopRightPanelCollapsed: false,
+    desktopSessionRightPanelExpanded: null as string[] | null,
     extraSessions: {} as Record<string, any>,
     storageListeners: new Set<() => void>(),
     globalRightSidebarShortcut: undefined as (() => void) | undefined,
     setDesktopRightPanelCollapsed: vi.fn(),
+    setDesktopSessionRightPanelExpanded: vi.fn(),
+    registerRightPanelSessionScope: vi.fn(() => vi.fn()),
     updateSidebarOrganization: vi.fn(),
     sidebarOrganization: {
         lists: [],
@@ -456,6 +459,7 @@ vi.mock('@/hooks/useDesktopWorkspaceLayout', () => ({
         continuePanelResize: vi.fn(),
         endPanelResize: vi.fn(),
         resizePanelBy: vi.fn(),
+        registerRightPanelSessionScope: mocks.registerRightPanelSessionScope,
         toggleLeftSidebar: vi.fn(),
         toggleRightSidebar: mocks.toggleLayoutRightSidebar,
     }),
@@ -487,6 +491,9 @@ vi.mock('@/sync/storage', () => ({
         if (key === 'sessionDiscussionModes') return {};
         if (key === 'acknowledgedCliVersions') return {};
         if (key === 'desktopRightPanelCollapsed') return mocks.desktopRightPanelCollapsed;
+        if (key === 'desktopSessionRightPanelExpanded') {
+            return mocks.desktopSessionRightPanelExpanded ?? (mocks.desktopRightPanelCollapsed ? [] : ['session-1']);
+        }
         if (key === 'desktopSkinId') return mocks.desktopSkinId;
         if (key === 'desktopReadingWidth') return mocks.desktopReadingWidth;
         if (key === 'sidebarOrganization') return mocks.sidebarOrganization;
@@ -496,12 +503,18 @@ vi.mock('@/sync/storage', () => ({
         if (key === 'desktopRightPanelCollapsed') {
             return [mocks.desktopRightPanelCollapsed, mocks.setDesktopRightPanelCollapsed];
         }
+        if (key === 'desktopSessionRightPanelExpanded') {
+            return [
+                mocks.desktopSessionRightPanelExpanded ?? (mocks.desktopRightPanelCollapsed ? [] : ['session-1']),
+                mocks.setDesktopSessionRightPanelExpanded,
+            ];
+        }
         if (key === 'desktopReadingWidth') return [mocks.desktopReadingWidth, mocks.setDesktopReadingWidth];
         return [false, vi.fn()];
     },
     useSettingUpdater: () => mocks.updateSidebarOrganization,
     useMachine: () => null,
-    useSession: () => mocks.sessionAvailable ? mocks.session : null,
+    useSession: (id?: string) => mocks.sessionAvailable ? ((id && mocks.extraSessions[id]) || mocks.session) : null,
     useSessionMessages: () => ({ messages: mocks.sessionMessages, isLoaded: mocks.historyLoaded,
         isAtLatest: mocks.isAtLatest, hasMoreNewer: mocks.hasMoreNewer,
         latestVerifiedOwnerEpoch: mocks.verifiedOwnerEpoch, newerError: mocks.newerError }),
@@ -632,6 +645,9 @@ describe('SessionView Agent-space boundary', () => {
         mocks.rightPanelRoute = true;
         mocks.platformOS = 'android';
         mocks.desktopRightPanelCollapsed = false;
+        mocks.desktopSessionRightPanelExpanded = null;
+        mocks.setDesktopSessionRightPanelExpanded.mockReset();
+        mocks.registerRightPanelSessionScope.mockReset().mockImplementation(() => vi.fn());
         mocks.sidebarOrganization = {
             lists: [],
             tags: [{ id: 'product', name: 'product', color: 'green', createdAt: 1 }],
@@ -2071,10 +2087,10 @@ describe('SessionView Agent-space boundary', () => {
         expect(renderer.root.findByType('RoleDetailPanel')).toBeDefined();
         const motion = renderer.root.findByProps({ testID: 'desktop-right-panel-motion' });
         expect([motion.props.style].flat(Infinity).filter(Boolean).some((style: any) => style.display === 'none')).toBe(false);
-        expect(mocks.setDesktopRightPanelCollapsed).not.toHaveBeenCalled(); expect(mocks.toggleLayoutRightSidebar).not.toHaveBeenCalled();
+        expect(mocks.setDesktopRightPanelCollapsed).not.toHaveBeenCalled(); expect(mocks.setDesktopSessionRightPanelExpanded).not.toHaveBeenCalled(); expect(mocks.toggleLayoutRightSidebar).not.toHaveBeenCalled();
         act(() => renderer.root.findByProps({ testID: 'desktop-right-panel-toggle-button' }).props.onPress());
         expect([renderer.root.findByProps({ testID: 'desktop-right-panel-motion' }).props.style].flat(Infinity).filter(Boolean).some((style: any) => style.display === 'none')).toBe(collapsed);
-        expect(mocks.setDesktopRightPanelCollapsed).not.toHaveBeenCalled(); expect(mocks.toggleLayoutRightSidebar).not.toHaveBeenCalled();
+        expect(mocks.setDesktopRightPanelCollapsed).not.toHaveBeenCalled(); expect(mocks.setDesktopSessionRightPanelExpanded).not.toHaveBeenCalled(); expect(mocks.toggleLayoutRightSidebar).not.toHaveBeenCalled();
         act(() => renderer.unmount());
     });
 
@@ -2121,7 +2137,7 @@ describe('SessionView Agent-space boundary', () => {
             status: 'completed',
         }));
 
-        expect(mocks.setDesktopRightPanelCollapsed).toHaveBeenCalledWith(false);
+        expect(mocks.setDesktopRightPanelCollapsed).not.toHaveBeenCalled();
         expect(renderer.root.findAllByProps({ testID: 'desktop-right-panel' })).toHaveLength(1);
         expect(renderer.root.findAllByProps({ testID: 'desktop-right-panel-files-tab' })).toHaveLength(0);
         expect(renderer.root.findAllByType('FilesSidebar')).toHaveLength(0);
@@ -2331,7 +2347,8 @@ describe('SessionView Agent-space boundary', () => {
         const value = { sessionId: 'session-1', enabled: true, root: '/work', snapshot: { open: true, active: '/work/a.md', tabs: ['/work/a.md'], documents: {} }, maximized: false, chatWidth: 430, openRequestId: 1 } as any;
         let renderer: any;
         act(() => { renderer = TestRenderer.create(<FileWorkspaceContext.Provider value={value}><SessionView id="session-1" /></FileWorkspaceContext.Provider>); });
-        expect(mocks.setDesktopRightPanelCollapsed).toHaveBeenCalledWith(false);
+        expect(mocks.setDesktopSessionRightPanelExpanded).toHaveBeenCalledWith(['session-1']);
+        expect(mocks.setDesktopRightPanelCollapsed).not.toHaveBeenCalled();
         expect(renderer.root.findByType('FilesSidebar').props.mode).toBe('allFiles');
         act(() => renderer.unmount());
     });
@@ -2351,11 +2368,12 @@ describe('SessionView Agent-space boundary', () => {
         let value = { sessionId: 'session-1', enabled: true, root: '/work', snapshot: { open: true, active: '/work/a.md', tabs: ['/work/a.md'], documents: {} }, maximized: false, chatWidth: 430, openRequestId: 1 } as any;
         const node = (focused: boolean) => <mocks.focusContext.Provider value={focused}><FileWorkspaceContext.Provider value={value}><SessionView id="session-1" /></FileWorkspaceContext.Provider></mocks.focusContext.Provider>;
         let renderer: any; act(() => { renderer = TestRenderer.create(node(true)); });
-        mocks.setDesktopRightPanelCollapsed.mockClear(); mocks.desktopRightPanelCollapsed = true;
+        mocks.setDesktopSessionRightPanelExpanded.mockClear(); mocks.desktopRightPanelCollapsed = true;
         act(() => renderer.update(node(false))); act(() => renderer.update(node(true)));
-        expect(mocks.setDesktopRightPanelCollapsed).not.toHaveBeenCalledWith(false);
+        expect(mocks.setDesktopSessionRightPanelExpanded).not.toHaveBeenCalled();
         value = { ...value, openRequestId: 2 }; act(() => renderer.update(node(true)));
-        expect(mocks.setDesktopRightPanelCollapsed).toHaveBeenCalledWith(false);
+        expect(mocks.setDesktopSessionRightPanelExpanded).toHaveBeenCalledWith(['session-1']);
+        expect(mocks.setDesktopRightPanelCollapsed).not.toHaveBeenCalled();
         act(() => renderer.unmount());
     });
 
@@ -2372,7 +2390,8 @@ describe('SessionView Agent-space boundary', () => {
         });
         const panelCollapse = renderer.root.findByProps({ testID: 'desktop-right-panel-collapse-button' });
         act(() => panelCollapse.props.onPress());
-        expect(mocks.setDesktopRightPanelCollapsed).toHaveBeenCalledWith(true);
+        expect(mocks.setDesktopSessionRightPanelExpanded).toHaveBeenCalledWith([]);
+        expect(mocks.setDesktopRightPanelCollapsed).not.toHaveBeenCalled();
         const toggle = renderer.root.findByProps({ testID: 'desktop-right-panel-toggle-button' });
         expect(toggle.props['aria-expanded']).toBe(true);
         expect(renderer.root.findByProps({ testID: 'desktop-right-panel-motion' }).props.dataSet).toMatchObject({
@@ -2381,7 +2400,7 @@ describe('SessionView Agent-space boundary', () => {
             happyMotionState: 'open',
         });
         act(() => toggle.props.onPress());
-        expect(mocks.setDesktopRightPanelCollapsed).toHaveBeenCalledWith(true);
+        expect(mocks.setDesktopSessionRightPanelExpanded).toHaveBeenCalledWith([]);
 
         act(() => {
             renderer.unmount();
@@ -2398,7 +2417,8 @@ describe('SessionView Agent-space boundary', () => {
             happyMotionState: 'closed',
         });
         act(() => collapsedToggle.props.onPress());
-        expect(mocks.setDesktopRightPanelCollapsed).toHaveBeenLastCalledWith(false);
+        expect(mocks.setDesktopSessionRightPanelExpanded).toHaveBeenLastCalledWith(['session-1']);
+        expect(mocks.setDesktopRightPanelCollapsed).not.toHaveBeenCalled();
 
         act(() => renderer.unmount());
     });
@@ -2431,7 +2451,8 @@ describe('SessionView Agent-space boundary', () => {
         const toggle = renderer.root.findByProps({ testID: 'desktop-right-panel-toggle-button' });
         expect(toggle.props.accessibilityLabel).toBe('desktopWorkspace.showPanel');
         act(() => toggle.props.onPress());
-        expect(mocks.setDesktopRightPanelCollapsed).toHaveBeenLastCalledWith(false);
+        expect(mocks.setDesktopSessionRightPanelExpanded).toHaveBeenLastCalledWith(['session-1']);
+        expect(mocks.setDesktopRightPanelCollapsed).not.toHaveBeenCalled();
 
         act(() => renderer.unmount());
     });
@@ -2483,7 +2504,8 @@ describe('SessionView Agent-space boundary', () => {
 
         // 2. Clicking 1-click Sidebar populates a ready-to-type Side Chat draft and expands right panel in 1 step
         act(() => collapsedControls.props.onOpenSidebar());
-        expect(mocks.setDesktopRightPanelCollapsed).toHaveBeenLastCalledWith(false);
+        expect(mocks.setDesktopSessionRightPanelExpanded).toHaveBeenLastCalledWith(['session-1']);
+        expect(mocks.setDesktopRightPanelCollapsed).not.toHaveBeenCalled();
         const ws = useSideChatWorkspaceStore.getState().workspaces['session-1'];
         expect(ws?.tabs).toHaveLength(1);
         expect(ws?.tabs[0].kind).toBe('sidechat-draft');
@@ -2671,7 +2693,8 @@ describe('SessionView Agent-space boundary', () => {
             useSideChatNavigationIntentStore.getState().requestOpenSideChat('session-1', 'side-2');
         });
         expect(useSideChatNavigationIntentStore.getState().pendingOpenIntent).toBeNull();
-        expect(mocks.setDesktopRightPanelCollapsed).toHaveBeenLastCalledWith(false);
+        expect(mocks.setDesktopSessionRightPanelExpanded).toHaveBeenLastCalledWith(['session-1']);
+        expect(mocks.setDesktopRightPanelCollapsed).not.toHaveBeenCalled();
         const ws = useSideChatWorkspaceStore.getState().workspaces['session-1'];
         expect(ws?.activeTabId).toBe('sc-session-side-2');
 
@@ -2839,6 +2862,177 @@ describe('SessionView Agent-space boundary', () => {
         });
         expect(useSideChatNavigationIntentStore.getState().pendingOpenIntent).toBeNull();
         expect(mocks.navigateToTaskSession).toHaveBeenCalledWith('side-fallback');
+        act(() => renderer.unmount());
+    });
+
+    it('isolates desktop right-panel expansion per session and defaults fresh sessions to collapsed', async () => {
+        const { useSideChatWorkspaceStore } = await import('@/components/sideChat/useSideChatWorkspaceStore');
+        useSideChatWorkspaceStore.setState({ workspaces: {} });
+
+        mocks.isDataReady = true;
+        mocks.windowWidth = 1400;
+        mocks.isTablet = true;
+        mocks.platformOS = 'web';
+        mocks.session.metadata.flavor = 'codex';
+        // Another session is remembered as expanded AND the global non-session flag is expanded:
+        // a fresh session must still start collapsed in single-column mode.
+        mocks.desktopRightPanelCollapsed = false;
+        mocks.desktopSessionRightPanelExpanded = ['session-other'];
+        let renderer: any;
+
+        await act(async () => {
+            renderer = TestRenderer.create(<SessionView id="session-1" />);
+        });
+        expect(renderer.root.findByType('MainHeaderSplitControls').props.splitOpen).toBe(false);
+        expect(renderer.root.findByType('SideChatSplitStage').props.visible).toBe(false);
+        expect(useSideChatWorkspaceStore.getState().workspaces['session-1']).toBeUndefined();
+        // Normal non-continuation sessions resolve directly from pathname without extra root layout writes.
+        expect(mocks.registerRightPanelSessionScope).not.toHaveBeenCalled();
+
+        // Expanding session-1 remembers only session-1 alongside session-other without mutating global collapse.
+        act(() => renderer.root.findByType('MainHeaderSplitControls').props.onOpenSidebar());
+        expect(mocks.setDesktopSessionRightPanelExpanded).toHaveBeenLastCalledWith(['session-other', 'session-1']);
+        expect(mocks.setDesktopRightPanelCollapsed).not.toHaveBeenCalled();
+
+        // Collapsing session-1 removes only session-1 and leaves session-other untouched.
+        act(() => {
+            renderer.unmount();
+            mocks.desktopSessionRightPanelExpanded = ['session-other', 'session-1'];
+            renderer = TestRenderer.create(<SessionView id="session-1" />);
+        });
+        expect(renderer.root.findByType('SideChatSplitStage').props.visible).toBe(true);
+        act(() => renderer.root.findByType('SideChatSplitStage').props.onCollapseSplit());
+        expect(mocks.setDesktopSessionRightPanelExpanded).toHaveBeenLastCalledWith(['session-other']);
+        expect(mocks.setDesktopRightPanelCollapsed).not.toHaveBeenCalled();
+        act(() => renderer.unmount());
+    });
+
+    it('registers continuation root scope across focus blur and keys right-panel state on conversationRootId', async () => {
+        mocks.isDataReady = true;
+        mocks.windowWidth = 1400;
+        mocks.isTablet = true;
+        mocks.platformOS = 'web';
+        mocks.extraSessions = {
+            'root-1': {
+                id: 'root-1',
+                draft: '',
+                metadata: {
+                    machineId: 'machine-1',
+                    path: '/repo',
+                    host: 'mac',
+                    flavor: 'codex',
+                    conversationActiveSessionId: 'child-exec-2',
+                },
+            },
+            'child-exec-2': {
+                id: 'child-exec-2',
+                draft: '',
+                metadata: {
+                    machineId: 'machine-1',
+                    path: '/repo',
+                    host: 'mac',
+                    flavor: 'codex',
+                    conversationRootSessionId: 'root-1',
+                    continuationOfSessionId: 'root-1',
+                },
+            },
+        };
+        mocks.desktopSessionRightPanelExpanded = ['root-1'];
+
+        const renderFocused = (focused: boolean) => (
+            <mocks.focusContext.Provider value={focused}>
+                <SessionView id="child-exec-2" />
+            </mocks.focusContext.Provider>
+        );
+        let renderer: any;
+        try {
+            await act(async () => {
+                renderer = TestRenderer.create(renderFocused(true));
+            });
+            expect(mocks.registerRightPanelSessionScope).toHaveBeenLastCalledWith({
+                routeSessionId: 'child-exec-2',
+                sessionId: 'child-exec-2',
+                sessionRootId: 'root-1',
+                focused: true,
+            });
+            expect(renderer.root.findByType('SideChatSplitStage').props.visible).toBe(true);
+
+            // Modal blur keeps the scope registered with focused=false instead of dropping root-1.
+            await act(async () => {
+                renderer.update(renderFocused(false));
+            });
+            expect(mocks.registerRightPanelSessionScope).toHaveBeenLastCalledWith({
+                routeSessionId: 'child-exec-2',
+                sessionId: 'child-exec-2',
+                sessionRootId: 'root-1',
+                focused: false,
+            });
+
+            // Collapsing updates root-1 rather than child-exec-2.
+            act(() => renderer.root.findByType('SideChatSplitStage').props.onCollapseSplit());
+            expect(mocks.setDesktopSessionRightPanelExpanded).toHaveBeenLastCalledWith([]);
+        } finally {
+            if (renderer) act(() => renderer.unmount());
+        }
+    });
+
+    it('scopes workflow auto-expand to the active session and disables resize handles on temporary role detail overlay', async () => {
+        const previousMetadata = mocks.session.metadata;
+        mocks.isDataReady = true;
+        mocks.windowWidth = 1400;
+        mocks.isTablet = true;
+        mocks.platformOS = 'web';
+        mocks.sessionMessages = [{ kind: 'agent-text', id: 'message-one', localId: null, createdAt: 1, text: 'Visible message' }];
+        mocks.session.metadata = {
+            ...previousMetadata,
+            flavor: 'openclaw',
+            workflowRunV1: {
+                version: 1,
+                runId: 'run-1',
+                mode: 'handoff',
+                title: 'Review flow',
+                sessionId: 'session-1',
+                status: 'running',
+                nodes: [],
+                edges: [],
+                updatedAt: 1000,
+            },
+        } as any;
+        mocks.desktopSessionRightPanelExpanded = ['session-other'];
+        let renderer: any;
+
+        try {
+            await act(async () => {
+                renderer = TestRenderer.create(<SessionView id="session-1" />);
+            });
+            expect(mocks.setDesktopSessionRightPanelExpanded).toHaveBeenCalledWith(['session-other', 'session-1']);
+            expect(mocks.setDesktopRightPanelCollapsed).not.toHaveBeenCalled();
+
+            // Opening temporary RoleDetailPanel on a collapsed session disables non-functional resize handles.
+            act(() => mocks.openSubagent?.({ kind: 'role-detail', id: 'role:writer', title: 'Writer', status: 'completed' }));
+            expect(renderer.root.findByType('RoleDetailPanel')).toBeDefined();
+            expect(renderer.root.findAllByProps({ testID: 'desktop-right-panel-gap-resize-handle' })).toHaveLength(0);
+            expect(renderer.root.findAllByProps({ testID: 'desktop-right-panel-resize-handle' })).toHaveLength(0);
+        } finally {
+            if (renderer) act(() => renderer.unmount());
+            mocks.session.metadata = previousMetadata;
+        }
+    });
+
+    it('never registers desktop right-panel scope or writes expanded session state from embedded side chats', async () => {
+        mocks.isDataReady = true;
+        mocks.windowWidth = 1400;
+        mocks.isTablet = true;
+        mocks.platformOS = 'web';
+        mocks.session.metadata.flavor = 'codex';
+        mocks.desktopSessionRightPanelExpanded = [];
+        let renderer: any;
+
+        await act(async () => {
+            renderer = TestRenderer.create(<SessionView id="session-1" embedded />);
+        });
+        expect(mocks.registerRightPanelSessionScope).not.toHaveBeenCalled();
+        expect(mocks.setDesktopSessionRightPanelExpanded).not.toHaveBeenCalled();
         act(() => renderer.unmount());
     });
 

@@ -205,14 +205,30 @@ export function getDesktopPanelShortcutPresentation(platform?: string): DesktopP
         };
 }
 
+const NON_CONVERSATION_SESSION_SEGMENTS = new Set(['search', 'recent']);
+
+export function getDesktopRightPanelSessionIdFromPathname(pathname: string): string | null {
+    const cleanPath = pathname.split(/[?#]/, 1)[0] ?? '';
+    const match = /^\/session\/([^/]+)\/?$/.exec(cleanPath);
+    if (!match) return null;
+    const rawId = match[1];
+    if (!rawId) return null;
+    let decoded = rawId;
+    try {
+        decoded = decodeURIComponent(rawId);
+    } catch {
+        decoded = rawId;
+    }
+    if (!decoded || NON_CONVERSATION_SESSION_SEGMENTS.has(decoded)) return null;
+    return decoded;
+}
+
 export function isDesktopRightPanelRoute(pathname: string): boolean {
-    return pathname === '/'
-        || pathname === '/new'
-        || pathname === '/projects'
-        || (
-            /^\/session\/[^/]+\/?$/.test(pathname)
-            && !/^\/session\/search\/?$/.test(pathname)
-        );
+    const cleanPath = pathname.split(/[?#]/, 1)[0] ?? '';
+    return cleanPath === '/'
+        || cleanPath === '/new'
+        || cleanPath === '/projects'
+        || getDesktopRightPanelSessionIdFromPathname(cleanPath) !== null;
 }
 
 export function isDesktopRightPanelAvailable({

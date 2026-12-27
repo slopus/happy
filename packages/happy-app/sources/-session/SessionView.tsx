@@ -123,6 +123,7 @@ import { sessionAbort, sessionRefreshModels } from '@/sync/ops';
 import { imageViewer } from '@/sync/imageViewer';
 import { Modal } from '@/modal';
 import { storage, useIsDataReady, useLocalSetting, useLocalSettingMutable, useMachine, useSessionMessages, useSessionUsage, useSetting, useSettingUpdater, useSocketStatus } from '@/sync/storage';
+import { isDesktopSessionRightPanelCollapsed, updateDesktopSessionRightPanelExpanded } from '@/sync/localSettings';
 import { useSession } from '@/sync/storage';
 import { Session } from '@/sync/storageTypes';
 import { formatAutoResumeWaitSeconds, readSessionAutoResumeStatus } from '@/sync/sessionAutoResumeStatus';
@@ -673,6 +674,22 @@ export const SessionView = React.memo((props: SessionViewProps) => {
     const generation = React.useRef(0);
     const handledRetry = React.useRef(0);
     const { theme } = useUnistyles();
+    const isRouteFocused = useIsFocused();
+    const {
+        rightPanelAvailable: routeRightPanelAvailable,
+        registerRightPanelSessionScope,
+    } = useDesktopWorkspaceLayout();
+    const effectiveId = currentId ?? props.id;
+    React.useLayoutEffect(() => {
+        if (props.embedded || !routeRightPanelAvailable || !registerRightPanelSessionScope) return;
+        if (rootId === props.id && effectiveId === rootId) return;
+        return registerRightPanelSessionScope({
+            routeSessionId: props.id,
+            sessionId: effectiveId,
+            sessionRootId: rootId,
+            focused: isRouteFocused,
+        });
+    }, [effectiveId, isRouteFocused, props.embedded, props.id, registerRightPanelSessionScope, rootId, routeRightPanelAvailable]);
     React.useEffect(() => () => { generation.current++; inFlight.current = null; }, [props.id]);
     React.useEffect(() => {
         const explicitRetry = handledRetry.current !== retry;
@@ -725,7 +742,6 @@ export const SessionView = React.memo((props: SessionViewProps) => {
             </Pressable>
         </View>
     );
-    const effectiveId = currentId ?? props.id;
     const contentProps = { ...props, id: effectiveId, conversationRootId: rootId, conversationSessionIds: chain ?? [effectiveId] };
     return <ReplyRelayDraftContext.Provider value={relayDraftStore}><View testID={`session-route-${effectiveId}`} style={{ flex: 1 }}>
         <SubagentInspectorProvider sessionId={effectiveId}>
@@ -776,7 +792,28 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     const desktopReadingWidth = previewReadingWidth ?? savedReadingWidth;
     const sidebarOrganization = useSetting('sidebarOrganization');
     const updateSidebarOrganization = useSettingUpdater('sidebarOrganization');
-    const [desktopRightPanelCollapsed, setDesktopRightPanelCollapsed] = useLocalSettingMutable('desktopRightPanelCollapsed');
+    const sideChatRootId = props.conversationRootId ?? sessionId;
+    const [rawExpandedSessionIds, setExpandedSessionIds] = useLocalSettingMutable('desktopSessionRightPanelExpanded');
+    const expandedSessionIds = React.useMemo(
+        () => (Array.isArray(rawExpandedSessionIds) ? rawExpandedSessionIds : []),
+        [rawExpandedSessionIds],
+    );
+    const expandedSessionIdsRef = React.useRef(expandedSessionIds);
+    React.useLayoutEffect(() => {
+        expandedSessionIdsRef.current = expandedSessionIds;
+    }, [expandedSessionIds]);
+    const desktopRightPanelCollapsed = props.embedded
+        ? true
+        : isDesktopSessionRightPanelCollapsed(expandedSessionIds, sideChatRootId);
+    const setDesktopRightPanelCollapsed = React.useCallback((collapsed: boolean) => {
+        if (props.embedded) return;
+        const latest = storage.getState().localSettings?.desktopSessionRightPanelExpanded;
+        const base = Array.isArray(latest) ? latest : expandedSessionIdsRef.current;
+        const next = updateDesktopSessionRightPanelExpanded(base, sideChatRootId, collapsed);
+        if (next === base) return;
+        expandedSessionIdsRef.current = next;
+        setExpandedSessionIds(next);
+    }, [props.embedded, setExpandedSessionIds, sideChatRootId]);
     const [desktopMainWidth, setDesktopMainWidth] = React.useState(0);
     const [desktopMainHeight, setDesktopMainHeight] = React.useState(0);
     const [workspaceRowWidth, setWorkspaceRowWidth] = React.useState(0);
@@ -1111,7 +1148,6 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         desktopRightPanelCollapsed,
         setDesktopRightPanelCollapsed,
     ]);
-    const sideChatRootId = props.conversationRootId ?? sessionId;
     const isSideChatSourceSupported = React.useMemo(() => {
         const meta = session?.metadata;
         if (!meta?.machineId || !meta.path) return false;
@@ -1231,13 +1267,13 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     }, [isFocused, sessionId, props.fileOpenRequest?.requestId, props.fileOpenRequest?.path, fileWorkspace?.enabled, fileWorkspace?.root]);
     const revealedFileRequest = React.useRef(0);
     React.useEffect(() => {
-        if (!isFocused || !fileWorkspace?.enabled || !fileWorkspace.openRequestId || revealedFileRequest.current === fileWorkspace.openRequestId) return;
+        if (props.embedded || !isFocused || !fileWorkspace?.enabled || !fileWorkspace.openRequestId || revealedFileRequest.current === fileWorkspace.openRequestId) return;
         revealedFileRequest.current = fileWorkspace.openRequestId;
         subagentInspector?.close();
         setDesktopPanelMode('files');
         setSidebarMode('allFiles');
         setDesktopRightPanelCollapsed(false);
-    }, [isFocused, fileWorkspace?.enabled, fileWorkspace?.openRequestId]);
+    }, [isFocused, props.embedded, fileWorkspace?.enabled, fileWorkspace?.openRequestId, setDesktopRightPanelCollapsed]);
     const navigateToTaskSession = useNavigateToSession();
     const goalParentSessionId = session?.metadata?.goalBoard?.parentSessionId;
     const ownSideChatMeta = React.useMemo(
@@ -2313,7 +2349,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         if (!desktopRightPanelAvailable) setRightDrawerOpen(false);
     }, [subagentInspector, desktopRightPanelAvailable]);
     React.useEffect(() => {
-        if (!subagentSelection || !isDataReady || !session) return;
+        if (props.embedded || !subagentSelection || !isDataReady || !session) return;
         setInfoPanelOpen(false);
         if (desktopRightPanelAvailable) {
             // A read-only role view temporarily reveals the host without changing
@@ -2322,7 +2358,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         } else {
             setRightDrawerOpen(true);
         }
-    }, [desktopRightPanelAvailable, isDataReady, session, setDesktopRightPanelCollapsed, subagentSelection, roleDetailOpen]);
+    }, [desktopRightPanelAvailable, isDataReady, props.embedded, session, setDesktopRightPanelCollapsed, subagentSelection, roleDetailOpen]);
     const toggleCompactRightDrawer = React.useCallback(() => {
         if (!compactRightDrawerAvailable) return;
         if (roleDetailOpen && closeTemporaryConversationPanel()) return;
@@ -3439,7 +3475,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                     ]}
                     testID="desktop-right-panel-motion"
                 >
-                    {Platform.OS === 'web' && showDesktopRightPanel && !sideChatMaximizedActive && (
+                    {Platform.OS === 'web' && showDesktopRightPanel && !sideChatMaximizedActive && !(roleDetailOpen && desktopRightPanelCollapsed) && (
                         <DesktopPanelResizeHandle
                             accessibilityLabel={t('desktopWorkspace.resizePanel', { panel: desktopPanelLabel })}
                             offset={0}
@@ -3448,13 +3484,13 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                             testID="desktop-right-panel-gap-resize-handle"
                         />
                     )}
-                    {orcaSplitStageCanOwnStage ? null : subagentSelection ? <DesktopRightPanelFrame disableResize={sideChatMaximizedActive} surfaceColor={desktopPaneSurface} panelLabel={compactPanelLabel}>{inspectorPanel}</DesktopRightPanelFrame> : <DesktopRightPanel
+                    {orcaSplitStageCanOwnStage ? null : subagentSelection ? <DesktopRightPanelFrame disableResize={sideChatMaximizedActive || (roleDetailOpen && desktopRightPanelCollapsed)} surfaceColor={desktopPaneSurface} panelLabel={compactPanelLabel}>{inspectorPanel}</DesktopRightPanelFrame> : <DesktopRightPanel
                         activeTab={desktopPanelMode}
                         collapseAccessibilityLabel={t('desktopWorkspace.hidePanel', {
                             panel: desktopPanelLabel,
                         })}
                         collapseLabel={t('desktopWorkspace.hidePanelShort')}
-                        disableResize={sideChatMaximizedActive}
+                        disableResize={sideChatMaximizedActive || (roleDetailOpen && desktopRightPanelCollapsed)}
                         onCollapse={() => setDesktopRightPanelCollapsed(true)}
                         onTabChange={(key) => setDesktopPanelMode(key === 'workflow' ? 'workflow' : key === 'files' ? 'files' : key === 'sideChat' ? 'sideChat' : 'capabilities')}
                         showCollapseButton

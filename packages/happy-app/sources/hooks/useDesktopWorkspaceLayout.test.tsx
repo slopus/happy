@@ -7,24 +7,42 @@ import TestRenderer from 'react-test-renderer';
 import { useDesktopFileWorkspaceAvailable } from './useDesktopFileWorkspaceAvailable';
 import { DesktopWorkspaceLayoutProvider, useDesktopWorkspaceLayout } from './useDesktopWorkspaceLayout';
 
-const storage = vi.hoisted(() => ({ values: {} as Record<string, boolean | number>, setters: {} as Record<string, (value: boolean | number) => void>, writes: vi.fn(), pathname: '/', width: 1100 }));
+const storage = vi.hoisted(() => ({
+    values: {} as Record<string, boolean | number | string[]>,
+    setters: {} as Record<string, (value: boolean | number | string[]) => void>,
+    sessions: {} as Record<string, any>,
+    modalBackgroundPath: undefined as string | undefined,
+    writes: vi.fn(),
+    pathname: '/',
+    width: 1100,
+}));
 vi.mock('react-native', () => ({ Platform: { OS: 'web' }, useWindowDimensions: () => ({ width: storage.width, height: 900 }) }));
 vi.mock('expo-router', () => ({ usePathname: () => storage.pathname, useRootNavigationState: () => undefined }));
-vi.mock('@/navigation/desktopModalRouter', () => ({ getDesktopModalBackgroundPath: () => undefined }));
+vi.mock('@/navigation/desktopModalRouter', () => ({ getDesktopModalBackgroundPath: () => storage.modalBackgroundPath }));
 vi.mock('@/hooks/useGlobalKeyboard', () => ({ useGlobalKeyboard: vi.fn() }));
 vi.mock('@/utils/platform', () => ({ isRunningOnMac: () => false }));
 vi.mock('@/sync/storage', async () => {
     const React = await import('react');
-    return { useLocalSettingMutable: (key: string) => {
-        const [value, setValue] = React.useState(storage.values[key]);
-        const write = React.useCallback((next: boolean | number) => {
-            storage.values[key] = next;
-            storage.writes(key, next);
-            setValue(next);
-        }, [key]);
-        storage.setters[key] = write;
-        return [value, write];
-    } };
+    return {
+        storage: {
+            getState: () => ({
+                localSettings: {
+                    desktopSessionRightPanelExpanded: storage.values.desktopSessionRightPanelExpanded,
+                },
+                sessions: storage.sessions,
+            }),
+        },
+        useLocalSettingMutable: (key: string) => {
+            const [value, setValue] = React.useState(storage.values[key]);
+            const write = React.useCallback((next: boolean | number | string[]) => {
+                storage.values[key] = next;
+                storage.writes(key, next);
+                setValue(next);
+            }, [key]);
+            storage.setters[key] = write;
+            return [value, write];
+        },
+    };
 });
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -40,8 +58,16 @@ describe('desktop workspace sidebar integration', () => {
     beforeEach(() => {
         vi.useFakeTimers();
         storage.pathname = '/'; storage.width = 1100;
+        storage.sessions = {};
+        storage.modalBackgroundPath = undefined;
         storage.writes.mockClear();
-        storage.values = { desktopLeftSidebarCollapsed: true, desktopRightPanelCollapsed: false, desktopLeftSidebarWidth: 360, desktopRightPanelWidth: 320 };
+        storage.values = {
+            desktopLeftSidebarCollapsed: true,
+            desktopRightPanelCollapsed: false,
+            desktopSessionRightPanelExpanded: [],
+            desktopLeftSidebarWidth: 360,
+            desktopRightPanelWidth: 320,
+        };
         mount();
     });
     afterEach(() => { act(() => renderer.unmount()); vi.useRealTimers(); });
@@ -239,5 +265,113 @@ describe('desktop workspace sidebar integration', () => {
         } finally {
             (globalThis as any).window = prevWindow;
         }
+    });
+
+    it('defaults fresh sessions to collapsed even when Home right panel is expanded and remembers expansion per session', () => {
+        act(() => renderer.unmount());
+        storage.pathname = '/session/s1';
+        storage.values.desktopRightPanelCollapsed = false;
+        storage.values.desktopSessionRightPanelExpanded = [];
+        storage.writes.mockClear();
+        mount();
+
+        expect(layout.rightPanelAvailable).toBe(true);
+        expect(layout.rightVisible).toBe(false);
+        expect(layout.rightWidth).toBe(0);
+
+        act(() => layout.toggleRightSidebar());
+        expect(layout.rightVisible).toBe(true);
+        expect(storage.values.desktopSessionRightPanelExpanded).toEqual(['s1']);
+        expect(storage.writes).toHaveBeenCalledWith('desktopSessionRightPanelExpanded', ['s1']);
+        expect(storage.writes).not.toHaveBeenCalledWith('desktopRightPanelCollapsed', expect.anything());
+
+        // Switching routes in place on the mounted root provider keeps s2 collapsed without losing s1's memory.
+        storage.pathname = '/session/s2';
+        act(() => { renderer.update(<DesktopWorkspaceLayoutProvider enabled><Consumer /></DesktopWorkspaceLayoutProvider>); });
+        expect(layout.rightVisible).toBe(false);
+
+        // Returning to s1 restores its remembered expanded state.
+        storage.pathname = '/session/s1';
+        act(() => { renderer.update(<DesktopWorkspaceLayoutProvider enabled><Consumer /></DesktopWorkspaceLayoutProvider>); });
+        expect(layout.rightVisible).toBe(true);
+
+        // External store writes (e.g. SessionView adding another session before provider re-renders)
+        // are read live on toggleRightSidebar so concurrent updates are never dropped.
+        storage.values.desktopSessionRightPanelExpanded = ['s-other', 's1'];
+        act(() => layout.toggleRightSidebar());
+        expect(layout.rightVisible).toBe(false);
+        expect(storage.values.desktopSessionRightPanelExpanded).toEqual(['s-other']);
+
+        // Non-conversation session routes like /session/recent must never expose or persist a right panel.
+        storage.pathname = '/session/recent';
+        act(() => { renderer.update(<DesktopWorkspaceLayoutProvider enabled><Consumer /></DesktopWorkspaceLayoutProvider>); });
+        expect(layout.rightPanelAvailable).toBe(false);
+        expect(layout.rightVisible).toBe(false);
+    });
+
+    it('maps continuation child routes to their conversation root across modal blur and pre-registration validation', () => {
+        act(() => renderer.unmount());
+        storage.pathname = '/session/child-exec-2';
+        storage.values.desktopSessionRightPanelExpanded = ['root-1'];
+        // Before SessionViewContent registers a scope (e.g. during guardedConversation validation),
+        // storage session metadata still resolves child-exec-2 to root-1.
+        storage.sessions = {
+            'child-exec-2': { id: 'child-exec-2', metadata: { conversationRootSessionId: 'root-1' } },
+        };
+        mount();
+        expect(layout.rightVisible).toBe(true);
+
+        // Clearing metadata fallback still keeps root-1 resolved via mounted scope registration,
+        // including while a desktop modal blurs the underlying SessionView (`focused: false`).
+        storage.sessions = {};
+        let cleanupFirst: (() => void) | undefined;
+        let cleanupSecond: (() => void) | undefined;
+        act(() => {
+            cleanupFirst = layout.registerRightPanelSessionScope({
+                routeSessionId: 'child-exec-2',
+                sessionId: 'child-exec-2',
+                sessionRootId: 'root-1',
+                focused: false,
+            });
+        });
+        storage.pathname = '/settings';
+        storage.modalBackgroundPath = '/session/child-exec-2';
+        act(() => { renderer.update(<DesktopWorkspaceLayoutProvider enabled><Consumer /></DesktopWorkspaceLayoutProvider>); });
+        expect(layout.rightVisible).toBe(true);
+
+        // Replacing registration then invoking stale cleanup must not wipe the newer scope.
+        act(() => {
+            cleanupSecond = layout.registerRightPanelSessionScope({
+                routeSessionId: 'child-exec-2',
+                sessionId: 'child-exec-2',
+                sessionRootId: 'root-1',
+                focused: true,
+            });
+        });
+        act(() => cleanupFirst?.());
+        expect(layout.rightVisible).toBe(true);
+
+        // Toggling via shortcut updates root-1 rather than child-exec-2.
+        act(() => layout.toggleRightSidebar());
+        expect(storage.values.desktopSessionRightPanelExpanded).toEqual([]);
+        expect(layout.rightVisible).toBe(false);
+
+        act(() => cleanupSecond?.());
+    });
+
+    it('lets a temporary conversation inspector consume the shortcut on a session route without writing per-session state', () => {
+        act(() => renderer.unmount());
+        storage.pathname = '/session/s1';
+        storage.values.desktopSessionRightPanelExpanded = [];
+        storage.writes.mockClear();
+        mount();
+
+        const close = vi.fn();
+        const unregister = registerConversationPanelClose({}, close);
+        act(() => layout.toggleRightSidebar());
+        expect(close).toHaveBeenCalledOnce();
+        expect(storage.writes).not.toHaveBeenCalled();
+        expect(storage.values.desktopSessionRightPanelExpanded).toEqual([]);
+        unregister();
     });
 });

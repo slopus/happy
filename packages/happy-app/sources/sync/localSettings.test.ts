@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { localSettingsDefaults, localSettingsParse } from './localSettings';
+import {
+    isDesktopSessionRightPanelCollapsed,
+    localSettingsDefaults,
+    localSettingsParse,
+    MAX_DESKTOP_SESSION_RIGHT_PANEL_EXPANDED,
+    updateDesktopSessionRightPanelExpanded,
+} from './localSettings';
 
 it('keeps the desktop skin independent of the saved color pack and light preference', () => {
     expect(localSettingsDefaults.desktopSkinId).toBe('default');
@@ -149,6 +155,48 @@ describe('localSettings desktop workspace panels', () => {
         expect(parsed.desktopRightPanelCollapsed).toBe(false);
         expect(parsed.desktopLeftSidebarWidth).toBe(412);
         expect(parsed.desktopRightPanelWidth).toBe(388);
+    });
+
+    it('defaults per-session right-panel memory to collapsed and bounds stored expanded session IDs', () => {
+        expect(localSettingsDefaults.desktopSessionRightPanelExpanded).toEqual([]);
+        expect(localSettingsParse({}).desktopSessionRightPanelExpanded).toEqual([]);
+        expect(localSettingsParse({ desktopSessionRightPanelExpanded: 'corrupt' }).desktopSessionRightPanelExpanded).toEqual([]);
+
+        const parsed = localSettingsParse({
+            desktopSessionRightPanelExpanded: ['s1', '', 42, 's2', 's1', 'x'.repeat(129), 's3'],
+        });
+        expect(parsed.desktopSessionRightPanelExpanded).toEqual(['s2', 's1', 's3']);
+
+        const overflow = Array.from({ length: MAX_DESKTOP_SESSION_RIGHT_PANEL_EXPANDED + 15 }, (_, idx) => `s-${idx}`);
+        const bounded = localSettingsParse({ desktopSessionRightPanelExpanded: overflow }).desktopSessionRightPanelExpanded;
+        expect(bounded).toHaveLength(MAX_DESKTOP_SESSION_RIGHT_PANEL_EXPANDED);
+        expect(bounded[0]).toBe('s-15');
+        expect(bounded[bounded.length - 1]).toBe(`s-${MAX_DESKTOP_SESSION_RIGHT_PANEL_EXPANDED + 14}`);
+    });
+
+    it('tracks per-session right-panel collapse transitions independently with no-op reference stability', () => {
+        expect(isDesktopSessionRightPanelCollapsed([], 's1')).toBe(true);
+        expect(isDesktopSessionRightPanelCollapsed(undefined, 's1')).toBe(true);
+        expect(isDesktopSessionRightPanelCollapsed(['s1'], 's1')).toBe(false);
+        expect(isDesktopSessionRightPanelCollapsed(['s1'], 's2')).toBe(true);
+
+        const initial: string[] = [];
+        expect(updateDesktopSessionRightPanelExpanded(initial, 's1', true)).toBe(initial);
+
+        const expandedS1 = updateDesktopSessionRightPanelExpanded(initial, 's1', false);
+        expect(expandedS1).toEqual(['s1']);
+        expect(updateDesktopSessionRightPanelExpanded(expandedS1, 's1', false)).toBe(expandedS1);
+
+        const expandedBoth = updateDesktopSessionRightPanelExpanded(expandedS1, 's2', false);
+        expect(expandedBoth).toEqual(['s1', 's2']);
+
+        const bumpedS1 = updateDesktopSessionRightPanelExpanded(expandedBoth, 's1', false);
+        expect(bumpedS1).toEqual(['s2', 's1']);
+
+        const collapsedS1 = updateDesktopSessionRightPanelExpanded(bumpedS1, 's1', true);
+        expect(collapsedS1).toEqual(['s2']);
+        expect(isDesktopSessionRightPanelCollapsed(collapsedS1, 's1')).toBe(true);
+        expect(isDesktopSessionRightPanelCollapsed(collapsedS1, 's2')).toBe(false);
     });
 });
 
