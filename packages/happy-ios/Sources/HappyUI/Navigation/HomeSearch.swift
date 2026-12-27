@@ -255,6 +255,10 @@ enum HomeSearchMotion {
 /// once it is away home's items are taken out of it, so all there is to see
 /// is nothing. A screen opened from search therefore finds a whole bar to
 /// put its own back and title in, and coming back an empty one.
+///
+/// A vertical bar (an iPhone Duo's) is beside the field, not under it, and
+/// UIKit doesn't bring its buttons back once they are taken out: it stays
+/// as it is, and only the title fades (`keepsBarInSearch`).
 @MainActor
 final class HomeSearchHeader {
     private unowned let host: AgentHomeViewController
@@ -278,7 +282,7 @@ final class HomeSearchHeader {
 
     /// It is open, and the bar out of sight: its items go.
     func didLeave() {
-        guard !isAway else { return }
+        guard !isAway, !host.keepsBarInSearch else { return }
         isAway = true
         host.updateBar()
     }
@@ -293,7 +297,14 @@ final class HomeSearchHeader {
 
     /// The bar as search has it, while home is the screen.
     func place(lift: CGFloat, alpha: CGFloat) {
+        let keeps = host.keepsBarInSearch
+        host.titleAlpha = keeps ? alpha : 1
         guard isOnTop, host.isStanding, let bar else { return }
+        guard !keeps else {
+            bar.transform = .identity
+            bar.alpha = 1
+            return
+        }
         bar.transform = CGAffineTransform(translationX: 0, y: lift)
         bar.alpha = alpha
     }
@@ -301,7 +312,7 @@ final class HomeSearchHeader {
     /// Home is the screen again; with search still open, its bar is out of
     /// the field's way.
     func homeStands() {
-        guard host.isSearching else { return }
+        guard host.isSearching, !host.keepsBarInSearch else { return }
         didLeave()
         bar?.alpha = 0
     }
