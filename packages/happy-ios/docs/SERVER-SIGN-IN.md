@@ -94,7 +94,7 @@ The contract shared with Android, desktop and the backend is the accounts
 split contract (v1, frozen 2026-11-15).
 
 - **Where.** First launch, the account switcher's Add and Settings' Connect
-  share a local choice of four-slide welcome (`StartViewController`).
+  share a local choice of welcome (`WelcomeEntry`).
   Classic opens the original `.setup` directly. QR first (`.connect`)
   shows a hint above one filled Scan QR code button, which opens the Add
   scanner. Its ⋯ keeps Enter link manually available without a camera.
@@ -104,6 +104,7 @@ split contract (v1, frozen 2026-11-15).
   link entry, Happy CLI recovery and relay configuration. Choosing Happy Cloud
   and continuing opens sign-in. Pair my computer opens desktop setup, whose
   Continue on this phone opens the same sign-in.
+- **Happy welcome.** Three variants open the same provider controls under the Happy mark, with Continue without an account below the providers, in ⋯ only, or absent. Skip opens the QR welcome with Back. Successful authentication keeps the in-memory session and replaces the provider stack with QR. A live session opens QR immediately. This welcome neither lists nor selects servers. Explicit Cloud setup and invite redemption still have their own navigation and consent. A direct pairing URL on required sign-in stays in memory on that screen and only resumes through the usual checks after authentication. Closing Add discards the pending request. Cloud phone sign-in and invitation preview keep their own approval paths.
 - **Routing.** Connect is outside `CloudFlowScreen` and has no selected
   setup. A scan or link here needs no setup-switch prompt. Existing steps
   still ask before switching. CLI and device handoffs from Connect or an

@@ -399,7 +399,7 @@ final class CloudFlowDriver {
     private func arrangeNow() {
         guard let navigation = attached, !shown.isEmpty, !popping else { return }
         let old = navigation.viewControllers
-        var base = Array(old.prefix { !($0 is CloudFlowScreen) })
+        var base = Array(old.prefix { !($0 is CloudFlowScreen) || ($0 as? CloudWelcomeViewController)?.entry != nil })
         var over: [UIViewController] = []
         if let first = old.firstIndex(where: { placed.contains($0) }), let last = old.lastIndex(where: { placed.contains($0) }) {
             base = Array(old[..<first])

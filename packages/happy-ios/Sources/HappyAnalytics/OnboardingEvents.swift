@@ -37,7 +37,7 @@ extension Analytics {
             stepViewed(step, surface: { $0.surface(.cloudAccount) }, in: .cloudAccount, on: screen)
         case .signIn, .email, .emailCode, .servers, .interview, .createServer, .waitlist, .invite, .profile:
             let account = connection.map(EventAccount.connection) ?? .cloudAccount
-            stepViewed(step, surface: { $0.cloudFlowSurface ?? $0.surface(account) }, in: account, on: screen, avatar: avatar)
+            stepViewed(step, surface: { $0.cloudFlowSurface ?? $0.surface(account) }, in: account, on: screen, avatar: avatar, welcomeVariant: welcomeVariant)
         // A Happy CLI account restored, or its server's address: no account yet.
         case .restoreAccount, .customServer:
             stepViewed(step, surface: { $0.surface(.none) }, in: .flow(.happyRelay), on: screen)
