@@ -121,9 +121,8 @@ class CloudVaultsTest {
         val session = cloud()
         connect()
         eventually({ session.vaultList.value }) { it.loaded && it.vaults.isNotEmpty() }
-        // Archived ones are left out; the Policy vault is known by its mark.
+        // Archived ones are left out; one still marked `policyVault` is a vault like the rest.
         assertEquals(listOf("v1", "p1"), session.vaultList.value.vaults.map { it.id })
-        assertEquals("p1", session.vaultList.value.policy?.id)
         assertEquals(VaultAccess.Read, session.vaultList.value["p1"]?.access)
         assertTrue(session.surfaces.value.surfaces.isEmpty())
         // Its own picture, at the vault's route; none draws the folder.

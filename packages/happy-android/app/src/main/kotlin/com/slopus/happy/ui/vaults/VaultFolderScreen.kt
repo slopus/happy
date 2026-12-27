@@ -194,7 +194,6 @@ private fun VaultFolderPage(session: AgentSession, vaultId: String, folderId: St
     val tasks by session.vaults.uploads.tasks.collectAsStateWithLifecycle()
     val uploads = remember(tasks, folderId) { tasks.filter { it.vaultId == vaultId && it.parentId == folderId } }
     val actions = rememberVaultActions(session, vaultId, open)
-    actions.within = place?.item?.let { it.name to (it.parentId == null) }
     actions.folderPath = if (folderId == null) "" else place?.path?.trim('/')?.ifEmpty { null }
     var viewing by remember { mutableStateOf<Pair<List<VaultItem>, Int>?>(null) }
     val vaultName = vault?.name.orEmpty()
@@ -220,8 +219,8 @@ private fun VaultFolderPage(session: AgentSession, vaultId: String, folderId: St
             SortItems(state.sort, close) { model.sort(it) }
             HappyMenuDivider()
             HappyMenuItem(stringResource(R.string.vaults_trash), onClick = { close(); open(VaultTrashRoute(session.connectionId, vaultId)) }, leading = { MenuGlyph(Ionicon.TrashOutline) })
-            // Keeping versions is the team's to set where the person can't write, and fixed for the Policy vault.
-            if (actions.writable && !actions.policy) HappyMenuItem(stringResource(R.string.vaults_settings), onClick = { close(); open(VaultSettingsRoute(session.connectionId, vaultId)) }, leading = { MenuGlyph(Ionicon.SettingsOutline) })
+            // Keeping versions is the team's to set where the person can't write.
+            if (actions.writable) HappyMenuItem(stringResource(R.string.vaults_settings), onClick = { close(); open(VaultSettingsRoute(session.connectionId, vaultId)) }, leading = { MenuGlyph(Ionicon.SettingsOutline) })
             val folder = place?.item
             if (folderId == null) {
                 HappyMenuItem(stringResource(R.string.vaults_download_vault), onClick = { close(); actions.save(VaultRootItem.of(vaultId, vaultName)) }, leading = { MenuGlyph(Ionicon.DownloadOutline) })
@@ -523,7 +522,7 @@ internal fun ColumnScope.VaultItemMenuItems(entry: VaultItem, actions: VaultActi
     HappyMenuItem(stringResource(R.string.share_sheet_share_file), onClick = { close(); actions.share(entry) }, leading = { MenuGlyph(Ionicon.Share) })
     HappyMenuItem(stringResource(R.string.vaults_save_to_device), onClick = { close(); actions.save(entry) }, leading = { MenuGlyph(Ionicon.DownloadOutline) })
     HappyMenuItem(stringResource(R.string.vaults_history), onClick = { close(); actions.history(entry) }, leading = { MenuGlyph(Ionicon.TimeOutline) })
-    val changes = actions.canChange(entry)
+    val changes = actions.writable
     if (changes) HappyMenuItem(stringResource(R.string.vaults_rename), onClick = { close(); actions.rename(entry) }, leading = { MenuGlyph(Ionicon.CreateOutline) })
     if (changes) HappyMenuItem(stringResource(R.string.vaults_move), onClick = { close(); actions.move(entry) }, leading = { MenuGlyph(Ionicon.MoveOutline) })
     if (!entry.isFolder && !entry.zipped && actions.writable) HappyMenuItem(stringResource(R.string.vaults_upload_new_version), onClick = { close(); actions.replace(entry) }, leading = { MenuGlyph(Ionicon.CloudUploadOutline) })

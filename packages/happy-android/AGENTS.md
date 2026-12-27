@@ -2552,10 +2552,9 @@ change its wire behaviour on Android alone.
   the Chief of Staff need `bots.manage` (its chat, each member's own,
   needs `content.write` like any other). A
   vault's `access` (`none` locks it: its name, and nothing asked;
-  `read` hides every change) and `policyVault` (its `Global` and
-  `Security` folders and their `AGENTS.md` / `SECURITY.md` keep their
-  names and places, `PolicyPlaces`; no retention settings) come with the
-  snapshot, read again on `vault.settings.updated`. A `403 forbidden`
+  `read` hides every change) comes with the snapshot; no vault is special
+  for its `policyVault`, which nothing here reads on Happy Cloud. It is
+  read again on `vault.settings.updated`. A `403 forbidden`
   reads "You don't have permission to do that." (`Problem.Forbidden`,
   `IntentRefusal.FORBIDDEN`), never the server's words. Mobile edits no
   access rules, and of teams only their names and direct people (above). Where the copy used

@@ -155,7 +155,7 @@ object KnowledgeFixtures {
         Vault("v-design", "Design assets"),
         Vault("v-finance", "Finance", access = VaultAccess.Read),
         Vault("v-legal", "Legal", access = VaultAccess.None),
-        Vault("v-policy", "Policy", policyVault = true),
+        Vault("v-policy", "Policy"),
     )
 
     fun answer(path: String): JsonObject? {

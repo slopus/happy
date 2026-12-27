@@ -102,21 +102,12 @@ class VaultActions internal constructor(
     /** The person may change this vault: it lets them write, and their role writes content. */
     internal var writable by mutableStateOf(false)
 
-    /** This vault is the team's Policy vault, whose places stay put ([PolicyPlaces]). */
-    internal var policy by mutableStateOf(false)
-
-    /** The folder whose entries this screen shows: its name, and whether it is at the root. Null at the root. */
-    internal var within by mutableStateOf<Pair<String, Boolean>?>(null)
-
     /** Where the page's entries are, from the vault's root ("" at the root): a row's Share link names its path. Null until read. */
     internal var folderPath by mutableStateOf<String?>(null)
 
     /** [entry]'s path from the vault's root, as its share link names it; null while unknown. */
     internal fun pathOf(entry: VaultItem): String? = folderPath?.let { if (it.isEmpty()) entry.name else "$it/${entry.name}" }
 
-    /** Whether [entry] may be renamed, moved or deleted. */
-    fun canChange(entry: VaultItem): Boolean =
-        writable && !(policy && PolicyPlaces.fixed(entry, within?.first, within?.second == true))
     internal var transfer by mutableStateOf<Transfer?>(null)
     internal var pickFiles: (String?) -> Unit = {}
     internal var pickMedia: (String?) -> Unit = {}
@@ -424,7 +415,6 @@ fun rememberVaultActions(session: AgentSession, vaultId: String, open: (Any) -> 
     val permissions by session.permissions.collectAsStateWithLifecycle()
     val vault by remember(session, vaultId) { session.vault(vaultId) }.collectAsStateWithLifecycle(session.vaultList.value[vaultId])
     actions.writable = permissions.canWrite && vault?.access == VaultAccess.Write
-    actions.policy = vault?.policyVault == true
     var uploadInto by remember { mutableStateOf<VaultActions.Folder?>(null) }
     var replacing by remember { mutableStateOf<VaultItem?>(null) }
     var placing by remember { mutableStateOf<Pair<VaultItem, Int?>?>(null) }
@@ -535,21 +525,5 @@ fun VaultActionsHost(actions: VaultActions) {
             Alert(stringResource(failure.title), failure.message.ifEmpty { null }, listOf(AlertButton(stringResource(R.string.common_ok)))),
             onDismiss = { actions.failure = null },
         )
-    }
-}
-
-/**
- * The Policy vault's places that stay as they are: its `Global` and
- * `Security` folders at the root, and the one document each keeps, the
- * team's instructions and security rules. Known by name and parent: the
- * server gives them no marks of their own.
- */
-internal object PolicyPlaces {
-    private val documents = mapOf("Global" to "AGENTS.md", "Security" to "SECURITY.md")
-
-    /** Whether [entry] is one, in the folder named [parent] ([parentAtRoot] whether that folder is at the root). */
-    fun fixed(entry: VaultItem, parent: String?, parentAtRoot: Boolean): Boolean = when {
-        entry.parentId == null -> entry.isFolder && entry.name in documents
-        else -> entry.isFile && parentAtRoot && documents[parent] == entry.name
     }
 }

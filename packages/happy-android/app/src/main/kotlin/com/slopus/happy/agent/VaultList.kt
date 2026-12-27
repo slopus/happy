@@ -2,7 +2,6 @@ package com.slopus.happy.agent
 
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.longOrNull
 
 /** What the person may do in a vault (its `access`); a server that doesn't say allows writing. */
@@ -26,15 +25,13 @@ data class Vault(
     val id: String,
     val name: String,
     val access: VaultAccess = VaultAccess.Write,
-    /** The team's Policy vault (`policyVault`): its instructions and security rules, which keep their places. */
-    val policyVault: Boolean = false,
     val updatedAt: Long = 0,
     /** Its own picture on Happy Cloud (`GET /v0/vaults/:id/image`), over its [thumbhash]; null draws the folder. */
     val picture: String? = null,
     val thumbhash: String? = null,
 ) {
-    /** A Policy vault is marked even for its writers; an ordinary inaccessible vault is marked too. */
-    val showsLock: Boolean get() = policyVault || access == VaultAccess.None
+    /** Marked where the person can't open it. */
+    val showsLock: Boolean get() = access == VaultAccess.None
 
     companion object {
         /** Reads one vault as the wire sends it; null without an id. */
@@ -45,7 +42,6 @@ data class Vault(
                 id = id,
                 name = value.string("name").orEmpty(),
                 access = VaultAccess.of(value.string("access")),
-                policyVault = (value["policyVault"] as? JsonPrimitive)?.booleanOrNull == true,
                 updatedAt = (value["updatedAt"] as? JsonPrimitive)?.longOrNull ?: 0,
                 picture = image?.let { "/v0/vaults/${AgentClient.escape(id)}/image" },
                 thumbhash = image?.string("thumbhash"),
@@ -61,9 +57,6 @@ data class VaultList(
     val loaded: Boolean = false,
 ) {
     operator fun get(id: String): Vault? = vaults.firstOrNull { it.id == id }
-
-    /** The team's Policy vault: the server's marker, never the name or the reader's access; null with none, or more than one. */
-    val policy: Vault? get() = vaults.singleOrNull { it.policyVault }
 
     companion object {
         private val collator = java.text.Collator.getInstance().apply { strength = java.text.Collator.SECONDARY }

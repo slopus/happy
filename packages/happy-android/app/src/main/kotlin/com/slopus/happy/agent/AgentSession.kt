@@ -1614,7 +1614,7 @@ class AgentSession internal constructor(
 
     /**
      * Names a vault, tried at once: every screen wears the name when the server has taken it, and a refusal
-     * (`content.write`, the vault's `manage` policy, the Policy vault) throws.
+     * (`content.write`, the vault's `manage` policy) throws.
      */
     suspend fun renameVault(id: String, name: String) {
         renameVaultAt(AgentClient.escape(id), name, AgentClient.newId())

@@ -157,5 +157,4 @@
     <string name="vaults_files_untitled">Sejf bez nazwy</string>
     <string name="vaults_files_read_only">Tylko do odczytu</string>
     <string name="vaults_files_no_access">Brak dostępu</string>
-    <string name="vaults_files_policy">Sejf zasad</string>
 </resources>

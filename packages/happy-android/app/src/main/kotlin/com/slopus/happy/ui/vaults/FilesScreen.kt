@@ -114,7 +114,6 @@ private fun VaultRow(vault: Vault, onEdit: (() -> Unit)?, editable: Boolean, onC
         Column(Modifier.weight(1f)) {
             Text(vault.name.ifBlank { stringResource(R.string.vaults_files_untitled) }, style = ItemSpec.title, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val detail = when {
-                vault.policyVault -> stringResource(R.string.vaults_files_policy)
                 vault.access == VaultAccess.None -> stringResource(R.string.vaults_files_no_access)
                 vault.access == VaultAccess.Read -> stringResource(R.string.vaults_files_read_only)
                 else -> null
