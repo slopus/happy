@@ -538,6 +538,98 @@ final class ServerDocumentLiveTests: XCTestCase {
     func testADocumentLostWhileItIsOpen() async throws { try await lossesWhileOpen(.document) }
     func testATodoListLostWhileItIsOpen() async throws { try await lossesWhileOpen(.todoList) }
 
+    // MARK: Beside a vault
+
+    /// A vault and a document open on the same phone are each lost on their
+    /// own, wherever the phone is; and the vault comes back.
+    func testAVaultAndADocumentAreEachLostOnTheirOwn() async throws {
+        let owner = await phone(0)
+        for away in Away.allCases {
+            let ada = await phone(1), number = Int.random(in: 1000...9999), why = "\(away)"
+            let inVault = "Tangerine\(number)", inDocument = "Marmalade\(number)"
+            let made = try await make(.document, "\(inDocument) plan", by: owner)
+            let (mine, writer) = try await open(made.ref, on: owner)
+            DocumentSyncTests.type(writer, inDocument, line: 0)
+            let answer = try await owner.client.decode(JSONValue.self, "POST", "/v0/vaults", json: .object(["name": .string("\(inVault) files")]))
+            let vault = try XCTUnwrap(answer["vault"]?["id"]?.stringValue)
+            let text = Data("\(inVault), in a file".utf8), upload = try await owner.client.createVaultUpload(size: text.count)
+            _ = try await owner.client.appendVaultUpload(upload.id, bytes: text, start: 0, total: text.count, sent: { _ in })
+            let file = try await owner.client.createVaultEntry(vault, id: ClientID.make(), parentId: nil, name: "\(inVault).md", folder: false, uploadId: upload.id, mutationId: ClientID.make())
+
+            let (sync, _) = try await open(made.ref, on: ada)
+            await soon("\(why): she reads the document") { await self.words(sync).contains(inDocument) }
+            await mine.release()
+            await soon("\(why): and has its row") { await ada.shown(made.ref) != nil }
+            func folder() async -> VaultFolderState? {
+                for await state in await ada.engine.vaults.states(vault, folder: nil) { return state }
+                return nil
+            }
+            func listed() async -> Bool { ((try? await ada.engine.listedVaults()) ?? nil)?.contains { $0.id == vault } == true }
+            await soon("\(why): the vault is listed") { await listed() }
+            await soon("\(why): and open") { await folder()?.entries.map(\.id) == [file.id] }
+            // Its Markdown, opened as the app does, through the media library.
+            let media = try MediaLibrary(namespace: "live-\(vault)", directory: XCTUnwrap(ada.engine.media).directory), client = ada.client
+            let source = MediaSource(length: text.count) { range in
+                let response = try await client.vaultContent(vault, file.id, version: 1, range: MediaPiece.header(range))
+                return try MediaPiece.http(status: response.status, headers: response.headers, body: response.body)
+            }
+            let read = try await media.downloads.data("vault/\(vault)/\(file.id)/1/\(file.name)", source: source)
+            XCTAssertEqual(read, text)
+            await soon("\(why): both are on her phone") { !ada.files(with: inVault).isEmpty && !ada.files(with: inDocument).isEmpty }
+            let kept = ada.files(with: inVault)
+
+            func leave() async {
+                switch away {
+                case .open: break
+                case .offline: ada.cloud.setOnline(false)
+                case .background: await ada.engine.background(); await ada.engine.pause()
+                }
+            }
+            func comeBack() async throws {
+                if away != .open { try await Task.sleep(for: .seconds(2)) }
+                switch away {
+                case .open: break
+                case .offline: ada.cloud.setOnline(true)
+                case .background: await ada.engine.foreground()
+                }
+            }
+            await leave()
+            let policy = try await owner.client.decode(JSONValue.self, "POST", "/v0/policies", json: .object([
+                "targets": .object(["kind": .string("vault"), "ids": .array([.string(vault)])]), "mode": .string("deny"), "description": .string("A test."),
+                "rules": .object(["rules": .array([.object(["users": .array([.string(ada.id)]), "actions": .array([.string("*")])])])]),
+            ]))["policy"]
+            let direct = AgentClient(transport: LiveCloud(base: run.api, host: run.apiHost), token: run.users[1].token, signsIn: true, cluster: true)
+            let refused = await status { _ = try await direct.vaultContent(vault, file.id, version: 1) }
+            XCTAssertTrue([403, 404].contains(refused), "\(why): \(refused)")
+            try await comeBack()
+            let start = ContinuousClock.now
+            await soon("\(why): the open vault says it is gone") { let state = await folder(); return state?.status == .missing && state?.entries.isEmpty == true }
+            await soon("\(why): nothing of it is left") { ada.files(with: inVault).isEmpty }
+            print("vault: \(why): lost after \(ContinuousClock.now - start), kept in \(kept), server \(refused)")
+            try await Task.sleep(for: .seconds(2))
+            XCTAssertEqual(ada.files(with: inVault), [], why)
+            let still = await words(sync), row = await ada.shown(made.ref), lost = await ada.home()?.lostContent
+            XCTAssertTrue(still.contains(inDocument), "\(why): the document stays")
+            XCTAssertNotNil(row, why)
+            XCTAssertEqual(lost, [], why)
+            XCTAssertFalse(ada.files(with: inDocument).isEmpty, why)
+
+            _ = try await owner.client.send("DELETE", "/v0/policies/\(policy?["id"]?.stringValue ?? "")", headers: ["If-Match": policy?["version"]?.stringValue ?? ""])
+            await soon("\(why): the vault is back, its file too") { await folder()?.entries.map(\.id) == [file.id] }
+
+            await leave()
+            try await owner.client.setTaskPrivate(made.taskId, true)
+            try await comeBack()
+            await soon("\(why): the document is lost") { await ada.home()?.lostContent.contains(made.ref.id) == true }
+            await soon("\(why): nothing of it is left") { ada.files(with: inDocument).isEmpty }
+            let state = await folder(), there = await listed()
+            XCTAssertEqual(state?.entries.map(\.id), [file.id], "\(why): the vault stays")
+            XCTAssertTrue(there, why)
+            await sync.release()
+            await ada.engine.stop()
+        }
+    }
+
     /// Opened from a link: at once as the app starts, and archived, where
     /// home never lists it. Then its owner makes it private.
     func testOneOpenedBeforeItsTaskWasReadIsLostToo() async throws {
