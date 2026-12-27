@@ -118,6 +118,44 @@ final class HostedCloudSettingsCleanupTests: XCTestCase {
             XCTAssertNil(settings.shownRow(entry.id), entry.title)
         }
         settings.willDismissSearchController(search)
+
+        let home = HomeViewController(context: context, computer: id)
+        navigation.setViewControllers([home], animated: false)
+        home.beginSearch()
+        let results = try XCTUnwrap(home.view.subviews.compactMap { $0 as? HomeSearchResultsView }.first)
+        for entry in hidden {
+            home.search(entry.title)
+            XCTAssertFalse(results.list.shownRows.contains { $0.id == "search:settings:\(entry.id)" }, entry.title)
+        }
+    }
+
+    func testMonitorFollowsAdvertisedSourcesInSettingsAndSearch() async throws {
+        let (context, id) = try await rig(server: nil)
+        let session = try XCTUnwrap(Session.session(for: id, context: context))
+        let settings = SettingsViewController(context: context, computer: id)
+        let navigation = try await host(settings)
+        let monitor = SettingsIndex.systemMonitor
+        let search = try XCTUnwrap(settings.navigationItem.searchController)
+        let home = HomeViewController(context: context, computer: id)
+        navigation.setViewControllers([home, settings], animated: false)
+        home.loadViewIfNeeded()
+        home.beginSearch()
+        home.search(monitor.title)
+        let results = try XCTUnwrap(home.view.subviews.compactMap { $0 as? HomeSearchResultsView }.first)
+        let cases: [(Set<String>, Bool)] = [([], false), (["hostSystemMonitor"], true), (["unrelated"], false), (["systemMonitorSurfaces"], true)]
+        for (flags, offered) in cases {
+            var snapshot = HomeSnapshot()
+            snapshot.capabilities = flags
+            session.receive(home: snapshot)
+            home.applyConnection(snapshot)
+            XCTAssertEqual(settings.shownRow(monitor.id) != nil, offered, "\(flags)")
+            XCTAssertEqual(results.list.shownRows.contains { $0.id == "search:settings:\(monitor.id)" }, offered, "\(flags)")
+            settings.willPresentSearchController(search)
+            search.searchBar.text = monitor.title
+            settings.updateSearchResults(for: search)
+            XCTAssertEqual(settings.shownRow(monitor.id) != nil, offered, "\(flags)")
+            settings.willDismissSearchController(search)
+        }
     }
 
     /// A Happy Cloud server signs in through the Cloud account: its page has
@@ -189,7 +227,7 @@ final class HostedCloudSettingsCleanupTests: XCTestCase {
             XCTAssertEqual(cards[first + 1], [SettingsIndex.supportBoba.id])
             XCTAssertEqual(cards[first + 2].first, SettingsIndex.agents.id)
             XCTAssertEqual(cards[first + 2].contains(SettingsIndex.providers.id), agentsGroup, "\(cards)")
-            XCTAssertEqual(cards[first + 2].contains(SettingsIndex.systemMonitor.id), !agentsGroup, "\(cards)")
+            XCTAssertFalse(cards[first + 2].contains(SettingsIndex.systemMonitor.id), "No monitor source was advertised")
             XCTAssertEqual(settings.shownHeaders, agentsGroup ? ["AGENTS", "SERVER"] : ["AGENTS"])
             if agentsGroup {
                 XCTAssertEqual(cards[first + 3], [SettingsIndex.members.id, SettingsIndex.teams.id])
