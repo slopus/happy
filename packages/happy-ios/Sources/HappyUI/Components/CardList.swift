@@ -478,9 +478,14 @@ final class CardListView: UIView {
         resizeList()
     }
 
+    /// The screen it is in works its insets out from the same safe area
+    /// (`setInsets`), and UIKit doesn't always lay a screen out again when
+    /// that changes: pushed on a folded iPhone Duo, one is laid out before
+    /// the bar's room is in it, and its first rows stayed under the bar.
     override func safeAreaInsetsDidChange() {
         super.safeAreaInsetsDidChange()
         setNeedsLayout()
+        superview?.setNeedsLayout()
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {

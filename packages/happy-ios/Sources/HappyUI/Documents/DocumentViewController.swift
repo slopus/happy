@@ -337,6 +337,12 @@ final class DocumentViewController: UIViewController {
         Analytics.shared.artifactViewed(type: "rich_document")
     }
 
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        // UIKit doesn't always lay the screen out again when the bar's room changes.
+        view.setNeedsLayout()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let isPad = traitCollection.userInterfaceIdiom == .pad
