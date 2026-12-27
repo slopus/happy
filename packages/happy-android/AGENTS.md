@@ -294,7 +294,9 @@ win:
   for explicit approval as a **new** Happy CLI account, even when a
   different account is open. Only Accept creates it. A tapped external
   link keeps the saved-account rules under “Deep links” below.
-- **Welcome to Happy** shows the Happy mark and the existing sign-in providers.
+- **Sign in first** shows the standard four welcome slides (`StartSlides`)
+  with the same motion, art, dots and type as classic and QR first. The
+  existing sign-in providers stay in place below them while swiping.
   It uses the account service without starting the Cloud server flow. Its
   email, verification and retry messages are for a Happy account. Explicit
   Cloud sign-in keeps its own gallery. `auth_first` shows Continue without an account as a
