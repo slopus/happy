@@ -39,6 +39,8 @@ test('localized instructions retain the commands people must run', () => {
 
 test('computer sign-in instructions name the controls highlighted on screen', () => {
     for (const [code, catalog] of Object.entries(copy)) {
+        const title = catalog['onboarding.signUpTitle'];
+        assert.ok(title.includes('Happy') && !title.includes('Cloud'), `${code}: signup is for Happy`);
         const hint = catalog['onboarding.scanHint'].normalize('NFKC');
         assert.ok(hint.includes('Happy Desktop'), `${code}: pairing instructions`);
         assert.ok(hint.includes('happy.engineering'), `${code}: visible download address`);
@@ -68,7 +70,7 @@ test('revoking an invitation identifies the invitation or link that will stop wo
 
 test('all locales have the same keys and declared template parameters', () => {
     const keys = Object.keys(readCatalog('en').entries).sort();
-    assert.equal(keys.length, 960);
+    assert.equal(keys.length, 962);
     for (const code of languages) {
         const catalog = readCatalog(code);
         assert.equal(catalog.code, code);

@@ -566,6 +566,8 @@ extension ItalianText {
     public var onboarding_settingsServer: String { "Server" }
     public var onboarding_settingsServerDefault: String { "Predefinito" }
     public var onboarding_settingsTitle: String { "Impostazioni" }
+    public var onboarding_signUpBody: String { "Poi scansiona un codice QR per collegare il tuo computer o server." }
+    public var onboarding_signUpTitle: String { "Registrati a Happy" }
     public var onboarding_terminalComment: String { "# Preferisci il terminale?" }
     public var onboarding_terminalInstall: String { "npm install -g happy" }
     public var onboarding_terminalRun: String { "happy" }
