@@ -623,7 +623,7 @@ final class HomeViewController: UIViewController {
                     row.isPlaceholder = held.isPlaceholder
                     runs[id] = { [weak self] in self?.open(held) }
                 case .surface(let surface):
-                    row = Row(id: id, nodeId: id, kind: .result, label: surface.name, mark: .glyph(Rows.surfaceGlyph(surface.type, access: surface.access, policyVault: surface.policyVault)))
+                    row = Row(id: id, nodeId: id, kind: .result, label: surface.name, mark: .glyph(Rows.surfaceGlyph(surface.type, access: surface.access)))
                     runs[id] = { [weak self] in self?.openSurface(surface, row: id) }
                 case .artifact(let artifact):
                     row = Row(id: id, nodeId: id, kind: .result, label: artifact.title, mark: .glyph(artifact.live ? "globe-outline" : HappyCore.Search.artifactGlyph(artifact.type)))
@@ -1437,7 +1437,7 @@ final class HomeViewController: UIViewController {
             }]]
         }
         if let id = row.targetId, row.isSurface, row.surfaceType == "vault" {
-            let editable = session.vaultAccess(id).canEditSettings(session.gate)
+            let editable = session.vaultAccess(id).canWrite(session.gate)
             return [[MenuItem(title: Strings.Vaults.rename, icon: "create-outline", disabled: !editable) { [weak self] in
                 guard editable, let self, let host = parent ?? navigationController?.topViewController else { return }
                 let actions = VaultActions(session: session, surfaceId: id, vaultName: row.label, host: host)

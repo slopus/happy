@@ -161,9 +161,6 @@ final class VaultViewController: UIViewController {
     /// cloud server, read-only until both are read.
     private var access: VaultAccess { session.vaultAccess(surfaceId) }
     private var writable: Bool { access.canWrite(session.gate) }
-    /// The Policy vault's own folders and documents, never moved, renamed
-    /// or deleted.
-    private func isProtected(_ entry: VaultEntry) -> Bool { access.isProtected(entry, in: folder) }
 
     private func setUpBar() {
         HeaderBar.edge(list.edge, in: self)
@@ -238,7 +235,7 @@ final class VaultViewController: UIViewController {
             ]),
             UIMenu(options: .displayInline, children: [
                 UIAction(title: Strings.Vaults.trash, image: Glyphs.image("trash-outline", size: 20)) { [weak self] _ in self?.openTrash() },
-            ] + (access.canEditSettings(session.gate) ? (folder == nil ? [
+            ] + (writable ? (folder == nil ? [
                 UIAction(title: Strings.Vaults.rename, image: Glyphs.image("create-outline", size: 20), identifier: .init("vault-rename")) { [weak self] _ in self?.renameVault() },
             ] : []) + [
                 UIAction(title: Strings.Vaults.settings, image: Glyphs.image("settings-outline", size: 20)) { [weak self] _ in self?.openSettings() },
@@ -468,8 +465,7 @@ final class VaultViewController: UIViewController {
             open.append(UIAction(title: Strings.Vaults.history, image: Glyphs.image("time-outline", size: 20)) { [weak self] _ in self?.openHistory(entry) })
         }
         guard changeable(entry), writable else { return UIMenu(children: open) }
-        let fixed = isProtected(entry)
-        var edits: [UIMenuElement] = fixed ? [] : [
+        var edits: [UIMenuElement] = [
             UIAction(title: Strings.Vaults.rename, image: Glyphs.image("create-outline", size: 20)) { [weak self] _ in self?.actions.rename(entry) },
             UIAction(title: Strings.Vaults.move, image: Glyphs.image("folder-outline", size: 20)) { [weak self] _ in self?.actions.move(entry) },
         ]
@@ -479,15 +475,14 @@ final class VaultViewController: UIViewController {
         return UIMenu(children: [
             UIMenu(options: .displayInline, children: open),
             UIMenu(options: .displayInline, children: edits),
-        ] + (fixed ? [] : [
             UIMenu(options: .displayInline, children: [
                 UIAction(title: Strings.Vaults.delete, image: Glyphs.image("trash-outline", size: 20), attributes: .destructive) { [weak self] _ in self?.actions.delete(entry) },
             ]),
-        ]))
+        ])
     }
 
     private func swipeActions(_ id: String) -> [ListSwipeAction] {
-        guard let entry = entry(id), changeable(entry), writable, !isProtected(entry) else { return [] }
+        guard let entry = entry(id), changeable(entry), writable else { return [] }
         return [
             ListSwipeAction(title: Strings.Vaults.delete, image: .icon(.ionicons("trash-outline"), size: 20), color: UIColor(Palette.statusError), isDestructive: true) { [weak self] in
                 self?.actions.delete(entry)
@@ -506,7 +501,7 @@ final class VaultViewController: UIViewController {
         if !entry.isFolder {
             items.append(UIAccessibilityCustomAction(name: Strings.Vaults.history) { [weak self] _ in self?.openHistory(entry); return true })
         }
-        guard changeable(entry), writable, !isProtected(entry) else { return items }
+        guard changeable(entry), writable else { return items }
         items.append(UIAccessibilityCustomAction(name: Strings.Vaults.rename) { [weak self] _ in self?.actions.rename(entry); return true })
         items.append(UIAccessibilityCustomAction(name: Strings.Vaults.move) { [weak self] _ in self?.actions.move(entry); return true })
         items.append(UIAccessibilityCustomAction(name: Strings.Vaults.delete) { [weak self] _ in self?.actions.delete(entry); return true })

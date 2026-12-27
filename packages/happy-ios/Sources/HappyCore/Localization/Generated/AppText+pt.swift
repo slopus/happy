@@ -6624,7 +6624,6 @@ extension PortugueseText {
     public var native_files_empty: String { "Ainda não há cofres" }
     public var native_files_emptyDetail: String { "Os cofres onde sua equipe guarda arquivos aparecem aqui." }
     public var native_files_readOnly: String { "Somente leitura" }
-    public var native_files_policy: String { "Políticas" }
     public var native_newTab_handbookDetail: String { "Leia como o trabalho é feito aqui" }
     public var native_newTab_memoryDetail: String { "Veja o que sua equipe lembra" }
     public var native_newTab_filesDetail: String { "Navegue pelos cofres da sua equipe" }

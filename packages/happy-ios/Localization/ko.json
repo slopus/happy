@@ -4473,7 +4473,6 @@
   "native.files.empty": "아직 볼트가 없습니다",
   "native.files.emptyDetail": "팀이 파일을 보관하는 볼트가 여기에 표시됩니다.",
   "native.files.readOnly": "읽기 전용",
-  "native.files.policy": "정책",
   "native.newTab.handbookDetail": "여기서 일하는 방식 읽기",
   "native.newTab.memoryDetail": "팀이 기억하는 것 보기",
   "native.newTab.filesDetail": "팀의 볼트 둘러보기",

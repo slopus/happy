@@ -6624,7 +6624,6 @@ extension SimplifiedChineseText {
     public var native_files_empty: String { "还没有保管库" }
     public var native_files_emptyDetail: String { "团队存放文件的保管库会显示在这里。" }
     public var native_files_readOnly: String { "只读" }
-    public var native_files_policy: String { "策略" }
     public var native_newTab_handbookDetail: String { "了解这里的工作方式" }
     public var native_newTab_memoryDetail: String { "查看团队记住的内容" }
     public var native_newTab_filesDetail: String { "浏览团队的保管库" }

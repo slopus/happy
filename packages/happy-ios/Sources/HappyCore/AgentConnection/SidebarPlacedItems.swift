@@ -53,13 +53,13 @@ public enum SidebarPlacedItems {
             return row
         case .vault(let vault):
             var row = Row(id: key, nodeId: key, kind: .space, label: vault.name,
-                          mark: .glyph(Rows.surfaceGlyph("vault", access: vault.access, policyVault: vault.policyVault)), targetKind: "vault")
+                          mark: .glyph(Rows.surfaceGlyph("vault", access: vault.access)), targetKind: "vault")
             row.targetId = id
             row.surfaceType = "vault"
             return row
         case .surface(let surface, let agentId, let artifactId):
             var row = Row(id: key, nodeId: key, kind: .space, label: surface.name,
-                          mark: .glyph(Rows.surfaceGlyph(surface.type, access: surface.access, policyVault: surface.policyVault)), agentId: agentId, targetKind: "surface")
+                          mark: .glyph(Rows.surfaceGlyph(surface.type, access: surface.access)), agentId: agentId, targetKind: "surface")
             row.targetId = id
             row.surfaceType = surface.type
             row.artifactId = artifactId

@@ -2,8 +2,8 @@ import Foundation
 import XCTest
 @testable import HappyCore
 
-/// A Happy Cloud server's teams: what `granted` lets the phone show, the
-/// vaults' access, and the Policy vault's fixed folders and documents.
+/// A Happy Cloud server's teams: what `granted` lets the phone show, and
+/// its vaults' access.
 final class CloudPermissionsTests: XCTestCase {
     func testPermissionsAreReadWithTheOwnerFlagAndTeams() throws {
         let json = #"""
@@ -75,7 +75,7 @@ final class CloudPermissionsTests: XCTestCase {
         struct Response: Decodable { let surfaces: [AgentWire.Surface] }
         let surfaces = try JSONDecoder().decode(Response.self, from: Data(json.utf8)).surfaces
         XCTAssertEqual(surfaces.map(\.vaultAccess), [
-            VaultAccess(level: .read, policyVault: true),
+            VaultAccess(level: .read),
             VaultAccess(level: .none),
             VaultAccess(level: .write),
             VaultAccess(level: .write),
@@ -83,6 +83,7 @@ final class CloudPermissionsTests: XCTestCase {
         XCTAssertTrue(surfaces[1].vaultAccess.isLocked)
         XCTAssertEqual(Rows.surfaceGlyph("vault", access: "none"), Rows.lockGlyph)
         XCTAssertEqual(Rows.surfaceGlyph("vault", access: "read"), "vault")
+        XCTAssertEqual(Files.vaults(surfaces).map(\.name), ["Odd", "Old", "Policy"], "the one an older server calls its Policy vault is like any other")
     }
 
     func testWritingAVaultNeedsWriteAccessAndContentWrite() {
@@ -91,25 +92,7 @@ final class CloudPermissionsTests: XCTestCase {
         XCTAssertTrue(VaultAccess(level: .write).canWrite(writer))
         XCTAssertFalse(VaultAccess(level: .write).canWrite(viewer))
         XCTAssertFalse(VaultAccess(level: .read).canWrite(writer))
-        XCTAssertTrue(VaultAccess(level: .write).canEditSettings(writer))
-        XCTAssertFalse(VaultAccess(level: .write, policyVault: true).canEditSettings(writer), "the Policy vault's retention is fixed")
         XCTAssertTrue(VaultAccess().canWrite(.open))
-    }
-
-    func testThePolicyVaultsOwnFoldersAndDocumentsAreFixed() {
-        let policy = VaultAccess(level: .write, policyVault: true)
-        let global = VaultEntry(id: "g", surfaceId: "v", parentId: nil, name: "Global", kind: .folder)
-        let notes = VaultEntry(id: "n", surfaceId: "v", parentId: nil, name: "Notes", kind: .folder)
-        let agents = VaultEntry(id: "a", surfaceId: "v", parentId: "g", name: "AGENTS.md", kind: .file)
-        let security = VaultEntry(id: "s", surfaceId: "v", parentId: "g", name: "SECURITY.md", kind: .file)
-        let nested = VaultEntry(id: "x", surfaceId: "v", parentId: "n", name: "Global", kind: .folder)
-        XCTAssertTrue(policy.isProtected(global, in: nil))
-        XCTAssertFalse(policy.isProtected(notes, in: nil))
-        XCTAssertFalse(policy.isProtected(nested, in: notes), "only the root's Global")
-        XCTAssertTrue(policy.isProtected(agents, in: global))
-        XCTAssertFalse(policy.isProtected(security, in: global), "SECURITY.md is fixed in Security only")
-        XCTAssertTrue(policy.isProtected(security, in: nil, parentKnown: false), "opened from search, a fixed name is taken as fixed")
-        XCTAssertFalse(VaultAccess(level: .write).isProtected(global, in: nil), "another vault's Global is anyone's")
     }
 
     func testABootstrapVaultSaysItsAccess() throws {

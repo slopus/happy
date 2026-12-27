@@ -50,22 +50,20 @@ extension AgentWire {
         public var slug: String?
         /// Its picture's ThumbHash, read at `/v0/vaults/<id>/image`; nil while it has none.
         public var image: Avatar?
-        /// What the person may do in it, and whether it is the Policy vault (`VaultAccess`).
+        /// What the person may do in it (`VaultAccess`).
         public var access: String?
-        public var policyVault: Bool?
         public var updatedAt: Double?
 
-        public init(id: String, name: String, slug: String? = nil, image: Avatar? = nil, access: String? = nil, policyVault: Bool? = nil, updatedAt: Double? = nil) {
+        public init(id: String, name: String, slug: String? = nil, image: Avatar? = nil, access: String? = nil, updatedAt: Double? = nil) {
             self.id = id
             self.name = name
             self.slug = slug
             self.image = image
             self.access = access
-            self.policyVault = policyVault
             self.updatedAt = updatedAt
         }
 
-        enum CodingKeys: String, CodingKey { case id, name, slug, image, access, policyVault, updatedAt }
+        enum CodingKeys: String, CodingKey { case id, name, slug, image, access, updatedAt }
 
         public init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -75,13 +73,12 @@ extension AgentWire {
             // A picture it can't read is none, never a lost vault.
             image = try? container.decodeIfPresent(Avatar.self, forKey: .image)
             access = try? container.decodeIfPresent(String.self, forKey: .access)
-            policyVault = try? container.decodeIfPresent(Bool.self, forKey: .policyVault)
             updatedAt = try? container.decodeIfPresent(Double.self, forKey: .updatedAt)
         }
 
         /// The vault as the screens both kinds of server share take one.
         public var record: Surface {
-            Surface(id: id, type: "vault", name: name, access: access, policyVault: policyVault, updatedAt: updatedAt)
+            Surface(id: id, type: "vault", name: name, access: access, updatedAt: updatedAt)
         }
 
         /// A list as kept or sent, without what can't be read.

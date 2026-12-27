@@ -12023,9 +12023,6 @@ public protocol AppText: Sendable {
     /// native.files.readOnly: Read only
     /// - Note: Under a vault’s name on the Files page: the reader may look but not change it.
     var native_files_readOnly: String { get }
-    /// native.files.policy: Policies
-    /// - Note: Under the Policy vault’s name on the Files page: the vault holding the server’s policies.
-    var native_files_policy: String { get }
     /// native.newTab.handbookDetail: Read how work is done here
     /// - Note: Under the Handbook card on the New Tab page.
     var native_newTab_handbookDetail: String { get }
@@ -12364,7 +12361,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5369)
+        index.reserveCapacity(5368)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -18381,7 +18378,6 @@ extension TranslationCatalog {
         index["native.files.empty"] = { text, _ in text.native_files_empty }
         index["native.files.emptyDetail"] = { text, _ in text.native_files_emptyDetail }
         index["native.files.readOnly"] = { text, _ in text.native_files_readOnly }
-        index["native.files.policy"] = { text, _ in text.native_files_policy }
         index["native.newTab.handbookDetail"] = { text, _ in text.native_newTab_handbookDetail }
         index["native.newTab.memoryDetail"] = { text, _ in text.native_newTab_memoryDetail }
         index["native.newTab.filesDetail"] = { text, _ in text.native_newTab_filesDetail }

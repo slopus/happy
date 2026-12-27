@@ -4,9 +4,9 @@ import HappyCore
 import XCTest
 
 @MainActor
-final class PolicyVaultSearchTests: XCTestCase {
+final class HomeSearchRowTests: XCTestCase {
     func testHomeSearchKeepsAnExistingSurfaceLock() {
-        var row = Row(id: "surface:v", nodeId: "surface:v", kind: .space, label: "Instructions", mark: .glyph(Rows.lockGlyph), targetKind: "surface")
+        var row = Row(id: "surface:v", nodeId: "surface:v", kind: .space, label: "Secret", mark: .glyph(Rows.lockGlyph), targetKind: "surface")
         row.surfaceType = "vault"
         XCTAssertEqual(HomeViewController.glyph(row), Rows.lockGlyph)
         row.mark = .none

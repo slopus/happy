@@ -9776,10 +9776,6 @@
     "t": "Read only",
     "note": "Under a vault’s name on the Files page: the reader may look but not change it."
   },
-  "native.files.policy": {
-    "t": "Policies",
-    "note": "Under the Policy vault’s name on the Files page: the vault holding the server’s policies."
-  },
   "native.newTab.handbookDetail": {
     "t": "Read how work is done here",
     "note": "Under the Handbook card on the New Tab page."

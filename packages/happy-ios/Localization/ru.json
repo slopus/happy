@@ -4712,7 +4712,6 @@
   "native.files.empty": "Хранилищ пока нет",
   "native.files.emptyDetail": "Здесь появляются хранилища, где ваша команда держит файлы.",
   "native.files.readOnly": "Только чтение",
-  "native.files.policy": "Политики",
   "native.newTab.handbookDetail": "Узнайте, как здесь работают",
   "native.newTab.memoryDetail": "Посмотрите, что помнит команда",
   "native.newTab.filesDetail": "Просматривайте хранилища команды",

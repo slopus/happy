@@ -185,9 +185,9 @@ final class TeamPlacesTests: XCTestCase {
 
     // MARK: Files
 
-    func testFilesListsTheVaultsTheReaderMayOpenWithThePolicyVaultLast() {
+    func testFilesListsTheVaultsTheReaderMayOpenByName() {
         let surfaces = [
-            AgentWire.Surface(id: "p", type: "vault", name: "Instructions", access: "write", policyVault: true),
+            AgentWire.Surface(id: "p", type: "vault", name: "Instructions", access: "write"),
             AgentWire.Surface(id: "d", type: "document", name: "Notes"),
             AgentWire.Surface(id: "b", type: "vault", name: "design", access: "read"),
             AgentWire.Surface(id: "n", type: "vault", name: "Hidden", access: "none"),

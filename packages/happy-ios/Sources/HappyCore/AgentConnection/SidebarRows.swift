@@ -298,7 +298,7 @@ public enum SidebarRows {
     /// A Surface's row, the person in it or not (`SidebarPlacedItems`).
     static func surfaceRow(_ surface: DesktopSnapshot.Surface, desktop: DesktopSnapshot) -> Row {
         var row = Row(id: "surface:\(surface.id)", nodeId: "surface:\(surface.id)", kind: .space,
-            label: surface.name, mark: .glyph(Rows.surfaceGlyph(surface.type, access: surface.access, policyVault: surface.policyVault)), agentId: surface.chatAgentId, targetKind: "surface")
+            label: surface.name, mark: .glyph(Rows.surfaceGlyph(surface.type, access: surface.access)), agentId: surface.chatAgentId, targetKind: "surface")
         row.targetId = surface.id
         row.surfaceType = surface.type
         // One kept for an artifact, bot or task opens what it points

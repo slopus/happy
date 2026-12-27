@@ -4475,7 +4475,6 @@
   "native.files.empty": "還沒有保管庫",
   "native.files.emptyDetail": "團隊存放檔案的保管庫會顯示在這裡。",
   "native.files.readOnly": "唯讀",
-  "native.files.policy": "政策",
   "native.newTab.handbookDetail": "了解這裡的工作方式",
   "native.newTab.memoryDetail": "查看團隊記住的內容",
   "native.newTab.filesDetail": "瀏覽團隊的保管庫",

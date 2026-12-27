@@ -6624,7 +6624,6 @@ extension FrenchText {
     public var native_files_empty: String { "Aucun coffre pour l’instant" }
     public var native_files_emptyDetail: String { "Les coffres où votre équipe conserve ses fichiers apparaissent ici." }
     public var native_files_readOnly: String { "Lecture seule" }
-    public var native_files_policy: String { "Politiques" }
     public var native_newTab_handbookDetail: String { "Découvrez comment on travaille ici" }
     public var native_newTab_memoryDetail: String { "Voyez ce que votre équipe a retenu" }
     public var native_newTab_filesDetail: String { "Parcourez les coffres de votre équipe" }

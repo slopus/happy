@@ -6624,7 +6624,6 @@ extension EnglishText {
     public var native_files_empty: String { "No vaults yet" }
     public var native_files_emptyDetail: String { "The vaults your team keeps files in show up here." }
     public var native_files_readOnly: String { "Read only" }
-    public var native_files_policy: String { "Policies" }
     public var native_newTab_handbookDetail: String { "Read how work is done here" }
     public var native_newTab_memoryDetail: String { "See what your team remembers" }
     public var native_newTab_filesDetail: String { "Browse your team’s vaults" }

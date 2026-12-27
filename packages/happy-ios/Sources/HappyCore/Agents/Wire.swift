@@ -482,23 +482,21 @@ extension AgentWire {
         public var name: String
         public var version: String?
         /// A vault's on a Happy Cloud server: what the person may do in it
-        /// (`none`, `read`, `write`), and whether it is the Policy vault.
+        /// (`none`, `read`, `write`).
         public var access: String?
-        public var policyVault: Bool?
         /// When it last changed (ms since 1970): what breaks search's ties.
         public var updatedAt: Double?
 
-        public init(id: String, type: String, name: String, version: String? = nil, access: String? = nil, policyVault: Bool? = nil, updatedAt: Double? = nil) {
+        public init(id: String, type: String, name: String, version: String? = nil, access: String? = nil, updatedAt: Double? = nil) {
             self.id = id
             self.type = type
             self.name = name
             self.version = version
             self.access = access
-            self.policyVault = policyVault
             self.updatedAt = updatedAt
         }
 
-        public var vaultAccess: VaultAccess { VaultAccess(access: access, policyVault: policyVault) }
+        public var vaultAccess: VaultAccess { VaultAccess(access: access) }
     }
 
     public struct Mode: Equatable, Sendable, Codable {

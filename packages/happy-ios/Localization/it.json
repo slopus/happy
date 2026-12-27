@@ -4626,7 +4626,6 @@
   "native.files.empty": "Ancora nessun vault",
   "native.files.emptyDetail": "Qui compaiono i vault in cui il tuo team conserva i file.",
   "native.files.readOnly": "Sola lettura",
-  "native.files.policy": "Criteri",
   "native.newTab.handbookDetail": "Leggi come si lavora qui",
   "native.newTab.memoryDetail": "Guarda cosa ricorda il tuo team",
   "native.newTab.filesDetail": "Sfoglia i vault del tuo team",

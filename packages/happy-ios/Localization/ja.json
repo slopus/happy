@@ -4477,7 +4477,6 @@
   "native.files.empty": "ボールトはまだありません",
   "native.files.emptyDetail": "チームがファイルを保管しているボールトがここに表示されます。",
   "native.files.readOnly": "読み取り専用",
-  "native.files.policy": "ポリシー",
   "native.newTab.handbookDetail": "ここでの仕事の進め方を読む",
   "native.newTab.memoryDetail": "チームが覚えていることを見る",
   "native.newTab.filesDetail": "チームのボールトを見る",

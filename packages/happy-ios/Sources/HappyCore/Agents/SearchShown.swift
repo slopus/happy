@@ -229,7 +229,7 @@ extension Search {
             let surface = names.surfaces[surfaceId]
             let type = result.type == "vault" ? "vault" : surface?.type ?? result.surfaceType
             guard SurfaceKinds.shown(type) else { return nil }
-            shown = Shown(title: name, detail: surfaceTypeLabel(type), glyph: Rows.surfaceGlyph(type, access: surface?.access, policyVault: surface?.policyVault),
+            shown = Shown(title: name, detail: surfaceTypeLabel(type), glyph: Rows.surfaceGlyph(type, access: surface?.access),
                           opens: .surface(id: surfaceId, type: type ?? "", name: name))
         case "task":
             // Every task the reader may read: joined, left, archived, their drafts.

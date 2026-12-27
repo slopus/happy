@@ -6624,7 +6624,6 @@ extension ItalianText {
     public var native_files_empty: String { "Ancora nessun vault" }
     public var native_files_emptyDetail: String { "Qui compaiono i vault in cui il tuo team conserva i file." }
     public var native_files_readOnly: String { "Sola lettura" }
-    public var native_files_policy: String { "Criteri" }
     public var native_newTab_handbookDetail: String { "Leggi come si lavora qui" }
     public var native_newTab_memoryDetail: String { "Guarda cosa ricorda il tuo team" }
     public var native_newTab_filesDetail: String { "Sfoglia i vault del tuo team" }

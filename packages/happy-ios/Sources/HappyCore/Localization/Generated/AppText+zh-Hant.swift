@@ -6624,7 +6624,6 @@ extension TraditionalChineseText {
     public var native_files_empty: String { "還沒有保管庫" }
     public var native_files_emptyDetail: String { "團隊存放檔案的保管庫會顯示在這裡。" }
     public var native_files_readOnly: String { "唯讀" }
-    public var native_files_policy: String { "政策" }
     public var native_newTab_handbookDetail: String { "了解這裡的工作方式" }
     public var native_newTab_memoryDetail: String { "查看團隊記住的內容" }
     public var native_newTab_filesDetail: String { "瀏覽團隊的保管庫" }

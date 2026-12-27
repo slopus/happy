@@ -6624,7 +6624,6 @@ extension KoreanText {
     public var native_files_empty: String { "아직 볼트가 없습니다" }
     public var native_files_emptyDetail: String { "팀이 파일을 보관하는 볼트가 여기에 표시됩니다." }
     public var native_files_readOnly: String { "읽기 전용" }
-    public var native_files_policy: String { "정책" }
     public var native_newTab_handbookDetail: String { "여기서 일하는 방식 읽기" }
     public var native_newTab_memoryDetail: String { "팀이 기억하는 것 보기" }
     public var native_newTab_filesDetail: String { "팀의 볼트 둘러보기" }
