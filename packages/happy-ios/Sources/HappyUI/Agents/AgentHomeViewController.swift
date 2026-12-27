@@ -472,11 +472,6 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     }
     /// Search opens beside the bar, not over it: its buttons stay.
     var keepsBarInSearch: Bool { hasVerticalBar && !traitCollection.isSidebarColumn }
-    /// The title's own, for a bar that stays while search is open.
-    var titleAlpha: CGFloat {
-        get { switcher?.view.alpha ?? 1 }
-        set { if let view = switcher?.view, view.alpha != newValue { view.alpha = newValue } }
-    }
     /// As the bar last had it: folding and opening change it.
     private var shownCompactRail = false
     private lazy var searchItem = HeaderBar.searchItem { [weak self] in self?.search.begin() }
@@ -725,7 +720,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         let home = HomeLayout(size: view.bounds.size, contentTop: 0, chromeTop: 0, listBottom: 0, maxWidth: ContentWidth.maxWidth, sides: sides)
         return HomeSearchLayout(
             column: home.column, headerTop: searchHeader.top(in: view) ?? chromeTop, chromeTop: chromeTop, scrolled: scrolled,
-            progress: searchIsUp ? 1 : 0, placeholder: search.placeholderSize, restsInList: !isCompactRail,
+            progress: searchIsUp ? 1 : 0, openSides: searchHeader.occludedSides(in: view), screenWidth: view.bounds.width, placeholder: search.placeholderSize, restsInList: !isCompactRail,
             rightToLeft: view.effectiveUserInterfaceLayoutDirection == .rightToLeft
         )
     }
