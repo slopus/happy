@@ -2221,7 +2221,7 @@ class AgentSession internal constructor(
         val span = Analytics.span()
         return@CloudMetrics { event -> span.record(event, account) }
     } else null
-    internal val cloudOutbox = cacheFile?.takeIf { client.cloud }?.let { CloudOutbox(File(it.parentFile, "${it.nameWithoutExtension}.outbox")) }
+    internal val cloudOutbox = cacheFile?.takeIf { client.cloud }?.let { CloudOutbox(File(it.parentFile, "${it.nameWithoutExtension}.outbox"), seal) }
     // The session owns Cloud writes. Removal cancels them and waits for disk work before wiping.
     private val conversationJob = SupervisorJob(scope.coroutineContext[Job])
     internal val conversationScope = CoroutineScope(conversationJob + Dispatchers.Default)
