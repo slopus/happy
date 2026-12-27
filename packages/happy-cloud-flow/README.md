@@ -27,6 +27,24 @@ screen or an account that had moved on. Here that cannot be written.
 - It runs the effects `step` returns, and draws `flow.screen`. Screens never navigate each other.
 - Its tests replay [`vectors/cloud_flow.json`](vectors/cloud_flow.json) against its `step`.
 
+## Saved Happy accounts
+
+Each run of the picker works as one Happy account. The app keeps the saved accounts outside
+`Flow`. Picking one starts a run with `opened(account)`. Adding another starts at sign-in.
+Closing the picker, pressing Back or opening a server leaves saved accounts available.
+The model's `signOut` effect clears the picker selection. A separate, explicit **Sign out**
+action removes that account's session and its own server connections from the device.
+
+Identify an account by its directory `account.id` within the deployment. The optional username,
+name and email can change or be absent. Two accounts can join the same server. Keep their
+credentials and local data separate, and leave existing unowned connections alone.
+
+The app stores each account's refresh token securely, replaces it on rotation and renews the
+session independently of the picker. A network failure leaves that session saved for retry.
+An expired or revoked refresh grant requires signing in again. For anonymous accounts the
+private key stays on the device for that explicit sign-in. Removing the key needs its own
+confirmation because losing the only copy means losing access.
+
 ## Screens
 
 | Screen | Shows | Waits for |
@@ -89,7 +107,8 @@ Complete (`chatCompleted`, with the server under its real name) connects to it a
 | `enter(server, pass, ticket)` | signs the device in with the pass, the profile if asked for, the connection saved | `ready`, `failed` |
 | `keep(server, pass, ticket)` | saves the server on the device, waitlisted, with the pass | `ready` once it is stored where a restart finds it, `failed` |
 | `open(server)` | opens the server and ends the flow | |
-| `signOut`, `close` | ends the account's session; takes the flow off screen | |
+| `signOut` | clears the picker selection | |
+| `close` | takes the flow off screen | |
 
 ## What is proved
 
@@ -109,7 +128,7 @@ All in [`CloudFlow/Proofs.lean`](CloudFlow/Proofs.lean), for every screen, event
 | `reserved_only_once_kept` | You're on the waitlist shows only after the awaited answer that the sign-in is stored on the device. A save that failed is Try again, never the waitlist. |
 | `keep_only_on_waitlisted_answer` | A server is saved as waitlisted only in the step that takes the server's awaited answer that it is: never by a late reply, never after it answered active. |
 | `enter_only_when_let_in`, `open_only_when_ready` | The device signs in only with the pass of the answer that let it in (no second token), and a server opens only on the awaited answer that the device is in. |
-| `signOut_only_when_asked` | Nobody is signed out except by Back, Use another account, or the session found ended. |
+| `signOut_only_when_asked` | Only Back, Use another account or an ended session can clear the picker selection. |
 
 ## What the model asks of the code around it
 
@@ -188,8 +207,8 @@ All in [`CloudFlow/Proofs.lean`](CloudFlow/Proofs.lean), for every screen, event
 
 **Of the server**
 
-- `GET /v1/servers` answers the account's servers, `server_waitlist` and the account's email in
-  one response. Today the last two come from `GET /v1/me`, a second request the clients raced.
+- `GET /v1/servers` answers the account's servers, `server_waitlist` and the `account` profile
+  together. Check the returned account ID against the selected account before using this list.
 - `POST /v1/servers` is safe to repeat: for a name the account already made, it answers that
   server. Today it answers "name taken".
 
@@ -208,8 +227,8 @@ Servers, names and passes are numbers; a client maps them to its own values.
 
 ## Not in the model
 
-- The sign-in itself (providers, email and code), invites, and the scanner: they start or
-  leave this flow but have their own screens.
+- Sign-in (providers, email and code, anonymous key), saved sessions, invites and the scanner.
+  They start or leave this flow but have their own screens.
 - What a screen looks like, and the text typed into the name form, which belongs to the form:
   no late answer replaces the form, so it is never lost.
 - The name check as the person types.
