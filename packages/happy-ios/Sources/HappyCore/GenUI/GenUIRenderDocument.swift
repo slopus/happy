@@ -43,7 +43,10 @@ public struct GenUIRenderDocument: Equatable, Sendable {
         guard case .object = json else { return nil }
         var viewers: [String: [GenUIViewerItem]] = [:]
         for (group, items) in json["viewers"]?.objectValue ?? [:] {
-            viewers[group] = (items.arrayValue ?? []).compactMap(GenUIViewerItem.parse)
+            // Dropping a malformed entry would point later indexes at other pictures.
+            guard let entries = items.arrayValue else { continue }
+            let parsed = entries.compactMap(GenUIViewerItem.parse)
+            if parsed.count == entries.count { viewers[group] = parsed }
         }
         return GenUIRenderDocument(
             version: json["genuiRender"].map { $0.numberValue.flatMap(Int.init(exactly:)) ?? -1 },
