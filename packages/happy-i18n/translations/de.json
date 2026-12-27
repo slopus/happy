@@ -936,6 +936,7 @@
     "onboarding.openBody": "Das ist der letzte Einrichtungsschritt auf deinem Computer. Dort erscheint ein QR-Code.",
     "onboarding.scanStep": "Scanne den QR-Code",
     "onboarding.setUpServer": "Server einrichten",
+    "onboarding.scanHint": "Wähle in Happy Desktop „Mobile App verknüpfen“ oder führe npx happy im Terminal aus.",
     "onboarding.scanButton": "QR-Code scannen",
     "onboarding.pasteLink": "QR-Code lässt sich nicht scannen? Link einfügen",
     "onboarding.pasteLinkTitle": "Link einfügen",
