@@ -238,7 +238,7 @@ final class VaultViewController: UIViewController {
             ]),
             UIMenu(options: .displayInline, children: [
                 UIAction(title: Strings.Vaults.trash, image: Glyphs.image("trash-outline", size: 20)) { [weak self] _ in self?.openTrash() },
-            ] + (access.canEditSettings(session.gate) ? (folder == nil && !session.isCloud ? [
+            ] + (access.canEditSettings(session.gate) ? (folder == nil ? [
                 UIAction(title: Strings.Vaults.rename, image: Glyphs.image("create-outline", size: 20), identifier: .init("vault-rename")) { [weak self] _ in self?.renameVault() },
             ] : []) + [
                 UIAction(title: Strings.Vaults.settings, image: Glyphs.image("settings-outline", size: 20)) { [weak self] _ in self?.openSettings() },
@@ -246,7 +246,7 @@ final class VaultViewController: UIViewController {
         ]
     }
 
-    /// The whole vault's name, from its root; a Happy Agent's alone.
+    /// The whole vault's name, from its root.
     private func renameVault() {
         actions.renameVault(current: vaultName) { [weak self] name in self?.renamed(name) }
     }

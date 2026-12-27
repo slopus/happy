@@ -127,7 +127,7 @@ final class VaultActions: NSObject, UIDocumentPickerDelegate {
         }
     }
 
-    /// A Happy Agent's vault's own name, for everyone; `renamed` hears it once the
+    /// The vault's own name, for everyone; `renamed` hears it once the
     /// server took it.
     func renameVault(current: String, renamed: ((String) -> Void)? = nil) {
         askName(title: Strings.Vaults.renameTitle, current: current, action: Strings.Vaults.save) { [weak self] name in
@@ -135,7 +135,7 @@ final class VaultActions: NSObject, UIDocumentPickerDelegate {
             let (engine, surfaceId) = (session.engine, surfaceId)
             Task { [weak self] in
                 do {
-                    try await engine.renameSurface(surfaceId, name: name)
+                    try await engine.renameVault(surfaceId, name: name)
                     renamed?(name)
                 } catch { self?.show(error, name: name) }
             }
