@@ -347,6 +347,15 @@ class SharesStore(
         rereads.trySend(Unit)
     }
 
+    /**
+     * [item]'s share as the server lists it now, only while the reader still sees the item: null for one gone or no
+     * longer theirs to see. Where the server doesn't answer within [within], as it was last read here.
+     */
+    suspend fun find(item: ShareItem, within: Long): SharedEntry? {
+        withTimeoutOrNull(within) { retrying { readShares() } }
+        return state.value.entry(item)
+    }
+
     /** Shares [item] with [userIds], with [message] where there is one; what was shared is read again. */
     suspend fun share(item: ShareItem, userIds: List<String>, message: String?): ShareOutcome =
         client.share(item, userIds, message, newId()).also { if (it is ShareOutcome.Shared) refresh() }

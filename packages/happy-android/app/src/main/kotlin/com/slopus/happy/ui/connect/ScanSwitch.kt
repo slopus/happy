@@ -68,6 +68,7 @@ internal fun DeepLink.destination(): ScanDestination? = when (this) {
     is DeepLink.CloudServerInvite -> if (invite is CloudInvite) ScanDestination.Invite else null
     is DeepLink.Terminal -> validKey?.let { ScanDestination.Terminal }
     is DeepLink.OnCloudServer, is DeepLink.Instance -> ScanDestination.Content
+    is DeepLink.Shared -> ScanDestination.Content.takeIf { connectionId == null }
     else -> null
 }
 

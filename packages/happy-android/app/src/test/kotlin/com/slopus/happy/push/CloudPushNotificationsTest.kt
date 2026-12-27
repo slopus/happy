@@ -14,6 +14,7 @@ import com.slopus.happy.connection.AgentConnectionCredentials
 import com.slopus.happy.connection.AgentConnections
 import com.slopus.happy.connection.OAuthCredential
 import com.slopus.happy.testing.SoftwareKeys
+import com.slopus.happy.shares.ShareItem
 import com.slopus.happy.ui.connect.DeepLink
 import com.slopus.happy.ui.connect.DeepLinks
 import kotlinx.coroutines.runBlocking
@@ -237,6 +238,82 @@ class CloudPushNotificationsTest {
         assertEquals(2, manager.activeNotifications.size)
         clearCloudPushes(context, account, notice.agentId!!, listOf(earlier.notificationId!!))
         assertTrue(manager.activeNotifications.isEmpty())
+    }
+
+    private val share = CloudPushNotification(notice.instanceId, notice.userId, null, "share-one", item = "space:launchballot000000000001")
+    private fun sharePush(body: String, message: String? = null, id: String = "provider-id") =
+        RemotePush.from(listOfNotNull("title" to "Ann shared Launch with you", message?.let { "message" to it }, "body" to body, "channelId" to "default").toMap(), id)
+
+    @Test fun shareReadsItsOwnFieldsStrictlyAndIgnoresTheRest() {
+        val automaton = share.copy(agentId = "agent-one", item = "automaton:scout")
+        for (sent in listOf(share, automaton, share.copy(item = "folder:f0000000000000000000000000000001"), share.copy(item = "whiteboard:W-1"), share.copy(notificationId = null))) {
+            val body = sent.json()
+            assertEquals(sent, CloudPushNotification.parse(body))
+            assertEquals(sent, CloudPushNotification.parse(body.dropLast(1) + ",\"title\":\"Launch\",\"later\":{\"a\":[1]}}"))
+        }
+        // Only an automaton has a conversation: another item's is not read.
+        assertEquals(share, CloudPushNotification.parse(share.json().dropLast(1) + ",\"agentId\":7}"))
+        val body = automaton.json()
+        for (invalid in listOf(
+            body.replace("share.v1", "share.v2"), body.replace("\"member-one\"", "123"), body.replace(notice.instanceId, "https://evil.example"),
+            body.replace("agent-one", "../other"), body.replace("\"agent-one\"", "null"), body.replace(",\"agentId\":\"agent-one\"", ""),
+            body.replace("\"automaton:scout\"", "7"), body.replace("automaton:scout", "scout"), body.replace("automaton:scout", "automaton:"),
+            body.replace("automaton:scout", "https://evil.example"), body.replace("automaton:scout", "automaton:a/b"), body.replace(",\"item\":\"automaton:scout\"", ""),
+            body.replace("\"share-one\"", "7"), body.replace("share-one", ""),
+        )) {
+            assertTrue(invalid, CloudPushNotification.owns(invalid))
+            assertNull(invalid, CloudPushNotification.parse(invalid))
+            presentPush(context, sharePush(invalid))
+            assertFalse(DeepLinks.offer(pushTapIntent(context, "legacy").putExtra(EXTRA_PUSH_CLOUD, invalid)))
+        }
+        assertTrue(shadowOf(manager).allNotifications.isEmpty())
+        // The others are as strict as they were.
+        assertNull(CloudPushNotification.parse(notice.json().replace("}", ",\"item\":\"automaton:scout\"}")))
+    }
+
+    @Test fun shareShowsOncePerShareWithOrWithoutAMessage() = runBlocking<Unit> {
+        val connections = connections()
+        repeat(2) { presentCloudPush(context, sharePush(share.json()), connections) }
+        val shown = shadowOf(manager).allNotifications.single()
+        assertEquals("Ann shared Launch with you", shown.extras.getString(Notification.EXTRA_TITLE))
+        assertNull(shown.extras.getCharSequence(Notification.EXTRA_TEXT))
+        assertEquals("a person's, whatever the push names", NotificationChannels.HUMANS, shown.channelId)
+        assertTrue(DeepLinks.offer(shadowOf(shown.contentIntent).savedIntent))
+        assertEquals(DeepLink.Shared(notice.instanceId, "member-one", ShareItem.Space("launchballot000000000001")), DeepLinks.pending.value)
+        // Shared again, and another item: each its own. A kind this app doesn't know opens no item.
+        presentCloudPush(context, sharePush(share.copy(notificationId = "share-two").json(), "See this"), connections)
+        presentCloudPush(context, sharePush(share.copy(item = "whiteboard:w1").json()), connections)
+        val taps = shadowOf(manager).allNotifications.map { shadowOf(it.contentIntent).savedIntent }
+        assertEquals(3, taps.map { it.data }.toSet().size)
+        assertTrue(DeepLinks.offer(taps.single { "whiteboard" in it.dataString!! }))
+        assertEquals(DeepLink.Shared(notice.instanceId, "member-one", null), DeepLinks.pending.value)
+    }
+
+    @Test fun shareWithoutAnIdentifierIsToldApartByItsMessage() = runBlocking<Unit> {
+        val body = share.copy(notificationId = null).json()
+        for (id in listOf("fcm-1", "fcm-1", "fcm-2")) presentCloudPush(context, sharePush(body, id = id), connections())
+        assertEquals(2, shadowOf(manager).allNotifications.size)
+    }
+
+    @Test fun shareNeedsItsOwnMemberSignedIn() = runBlocking<Unit> {
+        val push = sharePush(share.json())
+        for (accounts in listOf(
+            connections(emptyList()), connections(credentialUser = null), connections(credentialUser = "another-member"),
+            connections(listOf(account.copy(userId = "member-two"))), connections(listOf(account.copy(signInRequired = true))), connections(listOf(account.copy(revoked = true))),
+        )) presentCloudPush(context, push, accounts)
+        assertTrue(shadowOf(manager).allNotifications.isEmpty())
+        presentCloudPush(context, push, connections())
+        assertEquals(1, shadowOf(manager).allNotifications.size)
+    }
+
+    /** Written to elsewhere, the automaton was opened there; nothing else that was shared is a chat's. */
+    @Test fun clearPushTakesAwayThatAutomatonsShare() = runBlocking<Unit> {
+        val connections = connections()
+        presentCloudPush(context, sharePush(share.json()), connections)
+        presentCloudPush(context, sharePush(share.copy(agentId = notice.agentId, item = "automaton:scout").json()), connections)
+        assertEquals(2, manager.activeNotifications.size)
+        clearCloudPushes(context, account, notice.agentId!!)
+        assertEquals("space:launchballot000000000001", shadowOf(manager.activeNotifications.single().notification.contentIntent).savedIntent.data!!.pathSegments[2])
     }
 
     private val mention = CloudPushNotification(notice.instanceId, notice.userId, "agent-one", null, messageId = "m1")

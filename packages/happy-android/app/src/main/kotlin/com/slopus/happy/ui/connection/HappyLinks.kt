@@ -4,6 +4,7 @@ import com.slopus.happy.ui.spaces.openSpace
 import com.slopus.happy.ui.messaging.openChannel
 import com.slopus.happy.ui.conversation.openMessage
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +23,7 @@ import com.slopus.happy.agent.HappyUrls
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.connection.AgentConnection
 import com.slopus.happy.connection.HappyCloud
+import com.slopus.happy.shares.ShareItem
 import com.slopus.happy.ui.HomeRoute
 import com.slopus.happy.ui.artifacts.ArtifactRoute
 import com.slopus.happy.ui.components.Alert
@@ -34,6 +36,9 @@ import com.slopus.happy.ui.files.openWorkspaceFile
 import com.slopus.happy.ui.surfaces.openSurface
 import com.slopus.happy.ui.vaults.VaultRoute
 import com.slopus.happy.ui.vaults.openVault
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Opens Happy URLs (edge SSO contract §7) in one account's back stack.
@@ -64,9 +69,14 @@ class HappyLinks internal constructor(
     var unknownCloudServer by mutableStateOf<String?>(null)
         internal set
 
+    /** A share's notification was tapped, for [openShared] to open; any newer link takes its place. */
+    internal var shared by mutableStateOf<DeepLink.Shared?>(null)
+
     /** A link [DeepLinks] handed over: an external one, or one waiting for its connection to open. */
     fun take(link: DeepLink) {
+        shared = null
         when (link) {
+            is DeepLink.Shared -> takeShared(link)
             is DeepLink.Instance -> open(link.instanceId, link.link, link.pushUserId)
             is DeepLink.OnConnection -> go(link.connectionId, link.link)
             is DeepLink.OnCloudServer -> openOnCloud(link.server, link.link)
@@ -141,6 +151,48 @@ class HappyLinks internal constructor(
         }
     }
 
+    private fun takeShared(link: DeepLink.Shared) {
+        val id = link.connectionId
+            ?: com.slopus.happy.push.cloudPushConnection(graph.agentConnections.accounts.value, link.instanceId, link.pushUserId, openConnection)?.id
+        when (id) {
+            null -> unknownServer = true
+            openConnection -> shared = link
+            else -> {
+                DeepLinks.offer(link.copy(connectionId = id))
+                graph.open(id)
+            }
+        }
+    }
+
+    /**
+     * Opens what [link] shared as its row on home does: a Space, an automaton's conversation, or home with the folder
+     * open where it stands. First the server says the person still sees it ([com.slopus.happy.shares.SharesStore.find]):
+     * one gone or no longer theirs to see, of a kind this app doesn't know, or that this server doesn't show, is home.
+     * Nothing if they went elsewhere meanwhile, or tapped something newer.
+     */
+    internal suspend fun openShared(link: DeepLink.Shared) {
+        val connectionId = openConnection ?: return
+        val session = graph.agentSessions.session(connectionId)
+        val from = nav.currentBackStackEntry?.id
+        val entry = link.item?.let { session?.shares?.find(it, SHARED_MS) }
+        // Known from the last time on this phone, else once the server's health is read.
+        suspend fun served(available: StateFlow<Boolean>) = withTimeoutOrNull(SHARED_MS) { available.first { it } } == true
+        val target = when (val item = entry?.item) {
+            null -> null
+            is ShareItem.Space -> HappyLink.Space(item.id).takeIf { served(session!!.spacesAvailable) }
+            is ShareItem.Automaton -> entry.agentId?.let { session!!.mentionIn(it) ?: HappyLink.Reference(HappyReferenceKind.Agent, it) }
+            is ShareItem.Folder -> HappyLink.Folder(item.id).takeIf { served(session!!.sidebarFoldersAvailable) }
+        }
+        if (shared !== link || nav.currentBackStackEntry?.id != from) return
+        if (target == null) {
+            nav.popBackStack(HomeRoute, inclusive = false)
+            return
+        }
+        // A Space and an automaton's conversation say they were seen themselves; a folder is no page, so its row's tap does.
+        if (target is HappyLink.Folder) session!!.shares.seen(entry!!.item)
+        go(connectionId, target)
+    }
+
     private fun go(connectionId: String, link: HappyLink) {
         if (link is HappyLink.Space && graph.agentSessions.session(connectionId)?.spacesAvailable?.value != true) return
         if (link is HappyLink.Settings) return nav.openSettingsLink(graph, connectionId, link.page, openWeb, link.query)
@@ -170,6 +222,9 @@ class HappyLinks internal constructor(
     }
 
     companion object {
+        /** How long a tap on a share waits for the server, each time it has to. */
+        private const val SHARED_MS = 5_000L
+
         /** The connection an external link for [instanceId] opens on: the open one if it is that installation, else the first that is; null if none. */
         fun connectionFor(connections: List<AgentConnection>, instanceId: String, open: String?): String? {
             val matches = connections.filter { it.instanceId == instanceId }
@@ -198,6 +253,12 @@ fun rememberHappyLinks(graph: AppGraph, nav: NavHostController, openConnection: 
     val dark by androidx.compose.runtime.rememberUpdatedState(com.slopus.happy.ui.theme.HappyTheme.colors.dark)
     val links = remember(graph, nav, openConnection, context) {
         HappyLinks(graph, nav, openConnection) { url -> com.slopus.happy.ui.browser.openCustomTab(context, url, dark) }
+    }
+    links.shared?.let { link ->
+        LaunchedEffect(links, link) {
+            links.openShared(link)
+            if (links.shared === link) links.shared = null
+        }
     }
     links.unknownCloudServer?.let { server ->
         val account = graph.cloudAccount

@@ -17,6 +17,7 @@ import com.slopus.happy.connection.AgentConnections
 import com.slopus.happy.connection.HappyCloud
 import com.slopus.happy.references.HappyMarkdownLinks
 import com.slopus.happy.references.HappyReferences
+import com.slopus.happy.shares.ShareItem
 import com.slopus.happy.ui.connect.DeepLink
 import com.slopus.happy.ui.connect.parseCloudServerLink
 import kotlinx.serialization.json.Json
@@ -28,7 +29,7 @@ import kotlinx.serialization.json.put
 /**
  * Navigation identifiers only; title/body are intentionally authored notification copy, kept outside.
  * An agent's push names its [agentId]; a mention's also the [messageId] that mentions the member there; a
- * Happy Messaging push its [channelId] (a channel or DM) instead.
+ * Happy Messaging push its [channelId] (a channel or DM) instead; a share's the [item] shared with the member.
  */
 data class CloudPushNotification(
     val instanceId: String,
@@ -38,8 +39,11 @@ data class CloudPushNotification(
     val channelId: String? = null,
     val messageId: String? = null,
     val seq: String? = null,
+    /** What was shared, as the shares routes name it ([ShareItem.wire]), of a kind this app knows or not. */
+    val item: String? = null,
 ) {
     private val kind: String get() = when {
+        item != null -> SHARE_KIND
         channelId != null -> MESSAGING_KIND
         messageId != null -> MENTION_KIND
         else -> KIND
@@ -54,6 +58,7 @@ data class CloudPushNotification(
         notificationId?.let { put("notificationId", it) }
         messageId?.let { put("messageId", it) }
         seq?.let { put("seq", it) }
+        item?.let { put("item", it) }
     }.toString()
 
     /** No delimiter ambiguities between members' opaque identifiers. */
@@ -61,6 +66,7 @@ data class CloudPushNotification(
         when (kind) {
             MESSAGING_KIND -> listOf(instanceId, userId, MESSAGING_KIND, channelId, messageId)
             MENTION_KIND -> listOf(instanceId, userId, MENTION_KIND, agentId, messageId)
+            SHARE_KIND -> listOf(instanceId, userId, SHARE_KIND, item, notificationId)
             else -> listOf(instanceId, userId, notificationId)
         },
     )
@@ -69,12 +75,17 @@ data class CloudPushNotification(
         when (kind) {
             MESSAGING_KIND -> appendPath("messaging").appendPath(channelId).appendPath(messageId.orEmpty())
             MENTION_KIND -> appendPath("mention").appendPath(agentId).appendPath(messageId)
+            SHARE_KIND -> appendPath("share").appendPath(item).appendPath(notificationId.orEmpty())
             else -> appendPath(notificationId.orEmpty())
         }
     }.build()
 
+    /** Where a tap goes, on this member's connection to this installation and on no other. */
+    internal val deepLink: DeepLink? get() =
+        if (item != null) DeepLink.Shared(instanceId, userId, ShareItem.parse(item)) else link?.let { DeepLink.Instance(instanceId, it, userId) }
+
     /** What a tap opens: the channel, the conversation at the message that mentions the member, or the agent's conversation. */
-    internal val link: HappyLink? get() = when {
+    private val link: HappyLink? get() = when {
         channelId != null -> HappyLink.Channel(channelId)
         agentId == null -> null
         messageId != null -> HappyLink.Message(HappyLink.MessagePlace.Agent(agentId), messageId)
@@ -88,12 +99,16 @@ data class CloudPushNotification(
         const val MESSAGING_KIND = "happy.cloud.messaging.v1"
         /** A message in an agent's conversation mentions the member. */
         const val MENTION_KIND = "happy.cloud.mention.v1"
+        /** Someone shared a Space, an automaton or a sidebar folder with the member. */
+        const val SHARE_KIND = "happy.cloud.share.v1"
         private val fields = setOf("kind", "instanceId", "userId", "agentId", "notificationId")
         private val channelFields = setOf("kind", "instanceId", "userId", "channelId", "messageId", "seq")
         private val agent = Regex("[A-Za-z0-9_-]{1,128}")
+        /** `<kind>:<id>`, whatever the kind: a newer server's is still shown, and its tap opens the connection's home. */
+        private val shared = Regex("[A-Za-z][A-Za-z0-9_-]{0,63}:[A-Za-z0-9_-]{1,128}")
         /** An unsupported or malformed Cloud payload must never fall through to legacy session routing. */
         fun owns(body: String?): Boolean = objectFrom(body)?.let {
-            it.text("kind")?.let { kind -> kind.startsWith("happy.cloud.push.") || kind.startsWith("happy.cloud.messaging.") || kind.startsWith("happy.cloud.mention.") } == true ||
+            it.text("kind")?.let { kind -> kind.startsWith("happy.cloud.push.") || kind.startsWith("happy.cloud.messaging.") || kind.startsWith("happy.cloud.mention.") || kind.startsWith("happy.cloud.share.") } == true ||
                 it.keys.containsAll(setOf("instanceId", "userId", "agentId")) || it.keys.containsAll(setOf("instanceId", "userId", "channelId"))
         } == true
 
@@ -101,6 +116,7 @@ data class CloudPushNotification(
             val value = objectFrom(body) ?: return null
             if (value.text("kind") == MESSAGING_KIND) return parseChannel(value)
             if (value.text("kind") == MENTION_KIND) return parseMention(value)
+            if (value.text("kind") == SHARE_KIND) return parseShare(value)
             if (value.keys != fields || value.text("kind") != KIND) return null
             val instanceId = value.text("instanceId")?.takeIf(HappyUrls::isInstanceId) ?: return null
             val userId = value.text("userId")?.takeIf(::opaque) ?: return null
@@ -133,6 +149,19 @@ data class CloudPushNotification(
             val agentId = value.text("agentId")?.takeIf(agent::matches) ?: return null
             val messageId = value.text("messageId")?.takeIf(::opaque) ?: return null
             return CloudPushNotification(instanceId, userId, agentId, null, messageId = messageId)
+        }
+
+        /**
+         * A share's push: the item, an automaton's conversation, and the push's own identifier, which is new each time
+         * the item is shared again. Only these are read, and strictly; what else it carries is left out.
+         */
+        private fun parseShare(value: JsonObject): CloudPushNotification? {
+            val instanceId = value.text("instanceId")?.takeIf(HappyUrls::isInstanceId) ?: return null
+            val userId = value.text("userId")?.takeIf(::opaque) ?: return null
+            val item = value.text("item")?.takeIf(shared::matches) ?: return null
+            val agentId = if (ShareItem.parse(item) is ShareItem.Automaton) value.text("agentId")?.takeIf(agent::matches) ?: return null else null
+            val notificationId = if ("notificationId" in value) value.text("notificationId")?.takeIf(::opaque) ?: return null else null
+            return CloudPushNotification(instanceId, userId, agentId, notificationId, item = item)
         }
 
         /** A clear names the chat whose alerts go; its `notificationId` is its own, never one shown. */
@@ -233,7 +262,10 @@ suspend fun presentCloudPush(
         return
     }
     if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
-    val notice = CloudPushNotification.parse(push.body) ?: return
+    val notice = CloudPushNotification.parse(push.body)?.let {
+        // Nothing in a share's fields but its identifier tells one from the next: without one, the message it came in does.
+        if (it.item != null && it.notificationId == null) it.copy(notificationId = push.tag) else it
+    } ?: return
     val account = cloudPushConnection(connections.accounts.value, notice.instanceId, notice.userId) ?: return
     val credentials = try {
         connections.credentials(account.id) ?: return
@@ -247,7 +279,7 @@ suspend fun presentCloudPush(
     val seen = CloudPushSeen(context.getSharedPreferences("cloud-push-notifications", Context.MODE_PRIVATE))
     if (!seen.take(notice.key)) return
     // A message from a person goes to their channel, whatever the push names.
-    val channel = if (notice.channelId != null) NotificationChannels.HUMANS else push.channelId
+    val channel = if (notice.channelId != null || notice.item != null) NotificationChannels.HUMANS else push.channelId
     val mention = notice.agentId != null && notice.messageId != null
     val words = push.message?.let { if (mention) mentionWords(context, it, references(account.id)) else pushWords(context, it, references(account.id)) }
     presentNotification(context, push.copy(tag = cloudPushTag(notice.key), channelId = channel, message = words), cloudPushTapIntent(context, notice), notice.extras())

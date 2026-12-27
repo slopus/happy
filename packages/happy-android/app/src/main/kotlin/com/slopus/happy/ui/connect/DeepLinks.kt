@@ -12,6 +12,7 @@ import com.slopus.happy.connection.PairingLink
 import com.slopus.happy.guest.GuestInvitation
 import com.slopus.happy.push.ACTION_OPEN_PUSH
 import com.slopus.happy.push.EXTRA_PUSH_SESSION_ID
+import com.slopus.happy.shares.ShareItem
 import com.slopus.happy.ui.RestoreManualRoute
 import com.slopus.happy.ui.RestoreRoute
 import com.slopus.happy.ui.ServerRoute
@@ -90,6 +91,15 @@ sealed interface DeepLink {
 
     /** [link] on [connectionId], taken by that connection's back stack once it is open (an [Instance] or [OnCloudServer] link's, after switching to it). */
     data class OnConnection(val connectionId: String, val link: HappyLink) : DeepLink
+
+    /**
+     * A tap on a share's notification: [item] as home's sidebar opens it, on
+     * the connection that is [pushUserId]'s to [instanceId] and on no other;
+     * null for a kind of item this app doesn't know. [connectionId]: that
+     * connection, once it is found, whose own back stack takes this when it
+     * is open.
+     */
+    data class Shared(val instanceId: String, val pushUserId: String, val item: ShareItem?, val connectionId: String? = null) : DeepLink
 
     /**
      * `https://app.happy.engineering/bot/invite/<token>`: someone's bot,
@@ -316,8 +326,7 @@ object DeepLinks {
             }
             if (intent.hasExtra(com.slopus.happy.push.EXTRA_PUSH_CLOUD)) {
                 val notice = com.slopus.happy.push.CloudPushNotification.parse(intent.getStringExtra(com.slopus.happy.push.EXTRA_PUSH_CLOUD)) ?: return false
-                val link = notice.link ?: return false
-                offer(DeepLink.Instance(notice.instanceId, link, notice.userId))
+                offer(notice.deepLink ?: return false)
                 return true
             }
             val sessionId = intent.getStringExtra(EXTRA_PUSH_SESSION_ID) ?: return false

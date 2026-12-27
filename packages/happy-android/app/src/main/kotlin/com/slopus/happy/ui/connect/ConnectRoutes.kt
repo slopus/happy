@@ -160,6 +160,7 @@ fun DeepLinkEffect(
             if (!gate.hasValidSession() || DeepLinks.pending.value !== link) return@LaunchedEffect
         }
         if (link is DeepLink.OnConnection && link.connectionId != openConnection) return@LaunchedEffect
+        if (link is DeepLink.Shared && link.connectionId != null && link.connectionId != openConnection) return@LaunchedEffect
         if (scanSwitch?.allow(link.destination()) == false) {
             DeepLinks.consume(link)
             return@LaunchedEffect
@@ -175,7 +176,7 @@ fun DeepLinkEffect(
             return@LaunchedEffect
         }
         if (!DeepLinks.consume(link)) return@LaunchedEffect
-        if (link is DeepLink.Instance || link is DeepLink.OnCloudServer || link is DeepLink.OnConnection) {
+        if (link is DeepLink.Instance || link is DeepLink.OnCloudServer || link is DeepLink.OnConnection || link is DeepLink.Shared) {
             onHappyLink?.invoke(link)
             return@LaunchedEffect
         }
@@ -231,7 +232,7 @@ fun DeepLinkEffect(
             is DeepLink.Session -> onOpenSession?.invoke(link.id)
             is DeepLink.Screen -> nav.navigate(link.route)
             DeepLink.Home -> nav.popBackStack(HomeRoute, inclusive = false)
-            is DeepLink.PhoneSignIn, is DeepLink.AgentPairing, is DeepLink.Instance, is DeepLink.OnCloudServer, is DeepLink.OnConnection, is DeepLink.GuestInvite, is DeepLink.CloudServerInvite, is DeepLink.CloudServer, DeepLink.CloudServers -> Unit
+            is DeepLink.PhoneSignIn, is DeepLink.AgentPairing, is DeepLink.Instance, is DeepLink.OnCloudServer, is DeepLink.OnConnection, is DeepLink.Shared, is DeepLink.GuestInvite, is DeepLink.CloudServerInvite, is DeepLink.CloudServer, DeepLink.CloudServers -> Unit
         }
     }
 }

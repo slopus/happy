@@ -2873,6 +2873,20 @@ the conversation at the message (`openMessage`), a task with content with its
 chat open there. Its excerpt comes as the message was written, so its Happy
 links read as the inbox's do (`mentionWords`).
 
+Something shared with the person is `happy.cloud.share.v1` (happy-cluster
+docs/shares.md): `instanceId`, `userId` and `item` (`space:`, `automaton:` or
+`folder:<id>`), an automaton's `agentId`, and the push's `notificationId`, read
+as strictly, the rest ignored. It shows on `humans`, with no text where the
+sharer wrote none, once per `notificationId`, which is new each time the item is
+shared again (without one, the FCM message's ID stands in). A tap
+(`DeepLink.Shared`, `HappyLinks.openShared`) first reads `GET /v0/shares`, which
+lists only what the person still sees, for at most 5 seconds, then what was read
+before: a listed item opens as its row on home does (the Space's window, the
+automaton's conversation, home with the folder open), and one that isn't listed,
+or of a kind the app doesn't know, is the connection's home. The Space and the
+conversation mark themselves seen; for a folder the tap does (`SharesStore.seen`),
+only as it opens. Ordinary folder links mark nothing.
+
 An agent's alert carries its instance, member and agent in its extras, so
 it can be taken away once the person writes in that chat
 (`clearCloudPushes`, over `NotificationManager.activeNotifications`):
