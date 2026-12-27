@@ -566,12 +566,12 @@ extension JapaneseText {
     public var onboarding_settingsServer: String { "サーバー" }
     public var onboarding_settingsServerDefault: String { "デフォルト" }
     public var onboarding_settingsTitle: String { "設定" }
-    public var onboarding_signUpBody: String { "次に、QR コードをスキャンしてパソコンやサーバーに接続します。" }
-    public var onboarding_signUpEmailBody: String { "Happy へのログインまたはアカウント作成に使うコードをメールでお送りします。" }
-    public var onboarding_signUpTitle: String { "Happy に登録" }
     public var onboarding_terminalComment: String { "# ターミナル派の方は" }
     public var onboarding_terminalInstall: String { "npm install -g happy" }
     public var onboarding_terminalRun: String { "happy" }
+    public var onboarding_welcomeBody: String { "次に、QR コードをスキャンしてパソコンやサーバーに接続します。" }
+    public var onboarding_welcomeEmailBody: String { "続行に必要なコードをメールでお送りします。" }
+    public var onboarding_welcomeTitle: String { "Happy へようこそ" }
     public var profile_details: String { "詳細" }
     public var profile_firstName: String { "名" }
     public var profile_lastName: String { "姓" }

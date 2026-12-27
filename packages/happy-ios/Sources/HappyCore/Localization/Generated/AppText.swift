@@ -912,18 +912,18 @@ public protocol AppText: Sendable {
     var onboarding_settingsServerDefault: String { get }
     /// onboarding.settingsTitle: Settings
     var onboarding_settingsTitle: String { get }
-    /// onboarding.signUpBody: Next, scan a QR code to connect your computer or server.
-    var onboarding_signUpBody: String { get }
-    /// onboarding.signUpEmailBody: We’ll email you a code to sign in or create your Happy account.
-    var onboarding_signUpEmailBody: String { get }
-    /// onboarding.signUpTitle: Sign up for Happy
-    var onboarding_signUpTitle: String { get }
     /// onboarding.terminalComment: # Prefer the terminal?
     var onboarding_terminalComment: String { get }
     /// onboarding.terminalInstall: npm install -g happy
     var onboarding_terminalInstall: String { get }
     /// onboarding.terminalRun: happy
     var onboarding_terminalRun: String { get }
+    /// onboarding.welcomeBody: Next, scan a QR code to connect your computer or server.
+    var onboarding_welcomeBody: String { get }
+    /// onboarding.welcomeEmailBody: We’ll email you a code to continue.
+    var onboarding_welcomeEmailBody: String { get }
+    /// onboarding.welcomeTitle: Welcome to Happy
+    var onboarding_welcomeTitle: String { get }
     /// profile.details: Details
     var profile_details: String { get }
     /// profile.firstName: First Name
@@ -12941,12 +12941,12 @@ extension TranslationCatalog {
         index["onboarding.settingsServer"] = { text, _ in text.onboarding_settingsServer }
         index["onboarding.settingsServerDefault"] = { text, _ in text.onboarding_settingsServerDefault }
         index["onboarding.settingsTitle"] = { text, _ in text.onboarding_settingsTitle }
-        index["onboarding.signUpBody"] = { text, _ in text.onboarding_signUpBody }
-        index["onboarding.signUpEmailBody"] = { text, _ in text.onboarding_signUpEmailBody }
-        index["onboarding.signUpTitle"] = { text, _ in text.onboarding_signUpTitle }
         index["onboarding.terminalComment"] = { text, _ in text.onboarding_terminalComment }
         index["onboarding.terminalInstall"] = { text, _ in text.onboarding_terminalInstall }
         index["onboarding.terminalRun"] = { text, _ in text.onboarding_terminalRun }
+        index["onboarding.welcomeBody"] = { text, _ in text.onboarding_welcomeBody }
+        index["onboarding.welcomeEmailBody"] = { text, _ in text.onboarding_welcomeEmailBody }
+        index["onboarding.welcomeTitle"] = { text, _ in text.onboarding_welcomeTitle }
         index["profile.details"] = { text, _ in text.profile_details }
         index["profile.firstName"] = { text, _ in text.profile_firstName }
         index["profile.lastName"] = { text, _ in text.profile_lastName }
