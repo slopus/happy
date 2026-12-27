@@ -265,7 +265,7 @@ internal fun proseSpans(spans: List<MarkdownSpan>): AnnotatedString = buildAnnot
         } else if (url != null && HappyReferences.channel(url) != null) {
             // A channel: "#name" in a person's strong face, with no underline, opening the channel.
             withLink(LinkAnnotation.Url(url)) { withStyle(style.copy(fontWeight = FontWeight.SemiBold)) { append(span.text) } }
-        } else if (url != null && (isHttpMarkdownLink(url) || HappyReferences.opensInApp(url))) {
+        } else if (url != null && (SpanStyle.ContextFile in span.styles || isHttpMarkdownLink(url) || HappyReferences.opensInApp(url))) {
             withLink(LinkAnnotation.Url(url)) { withStyle(LinkUnderline.merge(style)) { append(span.text) } }
         } else if (SpanStyle.Code in span.styles) {
             // A long press on it takes it whole (desktop 3e08585d), not the word under the finger.

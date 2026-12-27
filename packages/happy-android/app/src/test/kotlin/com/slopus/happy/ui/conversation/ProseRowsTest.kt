@@ -55,6 +55,8 @@ import com.slopus.happy.ui.chat.MessageTags
 import com.slopus.happy.ui.chat.UserMessage
 import com.slopus.happy.chat.UserDisplay
 import com.slopus.happy.ui.chat.userMessageBubblePalette
+import com.slopus.happy.ui.files.ContextRoute
+import com.slopus.happy.ui.files.openContextLink
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
 import com.slopus.happy.ui.node
@@ -336,6 +338,24 @@ class ProseRowsTest {
             }
         }
         error("no link")
+    }
+
+    @Test fun `a Cloud subtask report opens in the app with no computer and no web menu`() {
+        val message = Message("m1", "agent", 1L, listOf(Block.Text("See [Report](/context/path/report%20one.pdf)")))
+        fun answer(cloud: Boolean) = ConversationRowBuilder(contextFiles = cloud).rows(message, "subtask", "parent", false).single() as ConversationRow.Text
+        val local = (answer(false).blocks.single() as com.slopus.happy.chat.markdown.MarkdownBlock.Text).content
+        assertTrue(proseSpans(local).getLinkAnnotations(0, "See Report".length).isEmpty())
+        val row = answer(true)
+        val opened = ArrayList<ContextRoute>()
+        val opener = LinkOpener.agent(context, "", false, app = { url -> openContextLink(url, true, "connection", "subtask", opened::add) }) { error("No web fallback") }
+        rule.setHappyContent { ProvideLinks(opener) { ConversationRowView(row, bubble, actions) } }
+        val at = linkPoint(ProseSource(row.key, ProseKind.Answer, row.text, row.blocks))
+        val segment = rule.node(ProseTags.TEXT)
+        segment.performTouchInput { click(at) }
+        rule.waitForIdle()
+        assertEquals(listOf(ContextRoute("connection", "subtask", "/context/path/report one.pdf")), opened)
+        segment.performTouchInput { longClick(at) }
+        assertNull(opener.menu)
     }
 
     @Test fun `a tap on a drawn link opens it, a long press offers the menu, and off it nothing`() {

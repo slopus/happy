@@ -289,7 +289,8 @@ internal fun Modifier.webLinkGestures(key: Any, find: (Offset) -> Link?): Modifi
             if (someone != null && person == null) return@awaitEachGesture
             // The app's own links (a Happy URL, a share link) open on a tap and have no menu.
             val url = link.url.takeIf { someone == null }
-            if (someone == null && (opener == null || url == null && link.target?.let(HappyReferences::opensInApp) != true)) return@awaitEachGesture
+            val internal = link.target?.let { it.startsWith("/context/") || HappyReferences.opensInApp(it) } == true
+            if (someone == null && (opener == null || url == null && !internal)) return@awaitEachGesture
             down.consume()
             val slop = viewConfiguration.touchSlop
             val ended = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {

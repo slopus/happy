@@ -282,7 +282,7 @@ object HappyUrls {
             (lines == null || (lines.first in 1..MAX_NUMBER && lines.last in 1..MAX_NUMBER && lines.last >= lines.first))
     }
 
-    private fun validPath(path: String): Boolean = path.length <= MAX_LENGTH && path.split('/').all(::isSegment)
+    internal fun validPath(path: String): Boolean = path.length <= MAX_LENGTH && path.split('/').all(::isSegment)
 
     /** A decoded path segment: never `.` or `..`, and no `/`, `\`, or control character. */
     private fun isSegment(segment: String): Boolean =
@@ -290,7 +290,7 @@ object HappyUrls {
             segment.none { it == '/' || it == '\\' || it.code <= 0x1f || it.code in 0x7f..0x9f }
 
     /** decodeURIComponent per segment: a stray `%` or bytes that aren't UTF-8 refuse it, and an encoded `/` is never a separator. */
-    private fun decodePath(encoded: String): String? {
+    internal fun decodePath(encoded: String): String? {
         val segments = encoded.split('/').map { segment ->
             if (segment.isEmpty()) return null
             val bytes = ByteArrayOutputStream()
@@ -305,8 +305,10 @@ object HappyUrls {
                     bytes.write(high * 16 + low)
                     i += 3
                 } else {
-                    bytes.write(c.code)
-                    i += 1
+                    // Markdown file destinations can also contain literal Unicode.
+                    val end = segment.indexOf('%', i).let { if (it < 0) segment.length else it }
+                    bytes.write(segment.substring(i, end).toByteArray())
+                    i = end
                 }
             }
             val decoded = try {

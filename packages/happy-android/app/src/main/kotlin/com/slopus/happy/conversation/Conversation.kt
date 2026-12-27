@@ -367,7 +367,7 @@ class Conversation(
     val state: StateFlow<ConversationState> = _state.asStateFlow()
 
     private var snapshot = _state.value
-    private val builder = ConversationRowBuilder(typesetter = typesetter).apply {
+    private val builder = ConversationRowBuilder(typesetter = typesetter, contextFiles = cloudFiles).apply {
         references = this@Conversation.references?.references?.value
         named = this@Conversation.references?.let { reader -> reader::read }
         shown = this@Conversation.references?.let { reader -> reader::readArtifacts }

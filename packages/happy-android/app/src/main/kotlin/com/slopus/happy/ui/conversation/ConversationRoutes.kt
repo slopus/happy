@@ -629,7 +629,9 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
     val references = remember(nav, session, happyLinks) { com.slopus.happy.ui.references.ReferenceOpener(nav, route.connectionId, session.references, happyLinks, session::isHere) }
     val dark = HappyTheme.colors.dark
     val links = remember(nav, computer, dark, conversation.agentId, references) {
-        LinkOpener.agent(context, computer, dark, app = references::open, opens = references::opens) { url -> nav.openBrowser(route.connectionId, url, conversation.agentId) }
+        LinkOpener.agent(context, computer, dark, app = { url ->
+            com.slopus.happy.ui.files.openContextLink(url, session.client.cloud, route.connectionId, conversation.agentId) { nav.navigate(it) } || references.open(url)
+        }, opens = references::opens) { url -> nav.openBrowser(route.connectionId, url, conversation.agentId) }
     }
     val kept = rememberKeptMedia(graph, session, conversation.agentId)
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
