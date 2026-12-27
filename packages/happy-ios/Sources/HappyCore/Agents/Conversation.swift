@@ -1488,8 +1488,13 @@ public actor Conversation {
             page = try await client.messages(agentId, around: messageId)
         } catch {
             releaseHeld()
-            // A message gone, or never here.
-            if (error as? AgentClientError)?.status == 404 { return .missing }
+            // A message gone, or never here. Where this stopped the newest
+            // runs' own read (a push's tap opens on what was kept), they
+            // are asked for again.
+            if (error as? AgentClientError)?.status == 404 {
+                if !snapshot.synced { reload() }
+                return .missing
+            }
             // A read stopped (offline): the newest runs are asked for again.
             reload()
             return .failed

@@ -14,7 +14,8 @@ import UserNotifications
 /// unregisters that account (`AccountController.signOut(accountID:)`).
 /// A Happy Cloud server's or a Happy Agent daemon's push opens its
 /// agent's chat instead, on the connection it was sent for
-/// (`CloudPushNotification`).
+/// (`CloudPushNotification`), and a mention's at its message
+/// (`CloudMentionNotification`).
 @MainActor
 final class PushNotifications: NSObject {
     static let shared = PushNotifications()
@@ -152,6 +153,7 @@ final class PushNotifications: NSObject {
         switch tap {
         case .session(let sessionId): coordinator.openSession(fromNotification: sessionId)
         case .agent(let push): coordinator.openAgent(fromNotification: push)
+        case .mention(let mention): coordinator.openMention(fromNotification: mention)
         case .channel(let target): coordinator.openChannel(fromNotification: target)
         // Through the app's own link handling, which waits for the stored accounts.
         case .link(let url): coordinator.open(url)
@@ -195,8 +197,7 @@ final class PushNotifications: NSObject {
         let center = UNUserNotificationCenter.current()
         let gone = await center.deliveredNotifications().filter { notification in
             let request = notification.request
-            let data = NotificationRouting.data(userInfo: request.content.userInfo, isRemote: request.trigger is UNPushNotificationTrigger)
-            return NotificationRouting.cloudPush(fromData: data).map(clear.removes) ?? false
+            return NotificationRouting.removes(clear, userInfo: request.content.userInfo, isRemote: request.trigger is UNPushNotificationTrigger)
         }
         guard !gone.isEmpty else { return }
         center.removeDeliveredNotifications(withIdentifiers: gone.map(\.request.identifier))

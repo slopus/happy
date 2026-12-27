@@ -40,6 +40,12 @@ public struct CloudPushClear: Equatable, Sendable {
         push.instanceId == instanceId && push.userId == userId
             && (push.agentId == agentId || notificationIds.contains(push.notificationId))
     }
+
+    /// The same for a mention's.
+    public func removes(_ mention: CloudMentionNotification) -> Bool {
+        mention.instanceId == instanceId && mention.userId == userId
+            && (mention.agentId == agentId || mention.notificationId.map(notificationIds.contains) == true)
+    }
 }
 
 /// The clears a connection's client hears, its stream's and its own

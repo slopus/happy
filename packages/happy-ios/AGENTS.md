@@ -443,10 +443,23 @@ and up, on an iPhone 17 Pro and an iPhone SE, to the change.
     server answers its read 404 (`ChatSnapshot.notFound`) the chat says
     it could not be loaded, over the server's own words
     (`ChatPlaceholderView.Content.notFound`), in place of an empty screen.
+  - **Opening a mention.** `happy.cloud.mention.v1`
+    (`CloudMentionNotification`), under `body` or beside `aps`, names an
+    installation, a member, an agent and the message that mentions the
+    person. Those four are checked as the push above checks its own; any
+    other field is ignored, so a server can add some. The tap
+    (`AppCoordinator.openMention(fromNotification:)`) finds the connection
+    by the same rules and opens the conversation at the message, as a link
+    to it does; the conversation on screen already moves to it. A
+    document's or a todo list's opens with its chat at the message (on a
+    phone, over the document), as its home row does when it carries a
+    mention. A message that is gone leaves the conversation at its newest,
+    saying the message isn't available. An unreadable one, or any other
+    `happy.cloud.mention.*`, opens nothing.
   - **Clearing a chat's notifications.** Once the person writes in an
     agent's chat, on any device, that chat's delivered notifications go
     (`CloudPushClear`): every one whose `body` is a readable
-    `happy.cloud.push.v1` naming the same installation, member and agent
+    `happy.cloud.push.v1` or `happy.cloud.mention.v1` naming the same installation, member and agent
     (and, from the stream, any of the listed notification ids there)
     leaves the list (`getDeliveredNotifications` →
     `removeDeliveredNotifications`, `PushNotifications.remove`). Three
@@ -1009,7 +1022,7 @@ change a file another workstream owns, ask the coordinator.
 | Sending | `Core/Chat/` sending and attachments, the outbox in `SyncEngine` and `LocalStore`, `HappyStore` schema |
 | Reducer | `Core/Chat/` reducer and `ChatFeed`, `HappyWire` session-protocol decoding |
 | Ops | `Core/Sessions/` RPC operations (`sync/ops.ts`) |
-| Push | `Sources/HappyApp/PushNotifications.swift`, `Core/Push/` routing, installation id, APNs source and token sync, the entitlements, `AppCoordinator.openSession(fromNotification:)` and `openAgent(fromNotification:)` |
+| Push | `Sources/HappyApp/PushNotifications.swift`, `Core/Push/` routing, installation id, APNs source and token sync, the entitlements, `AppCoordinator.openSession(fromNotification:)`, `openAgent(fromNotification:)` and `openMention(fromNotification:)` |
 | Sync perf | Presence (`Core/Presence/`), the merge rules' skip-if-unchanged and batching in `LocalStore`, the shared per-account observations (`Core/Observation/`), the thread preconditions in `SyncEngine`, `LocalStore` and `LocalChatFeed`, the sync benchmarks (`Tests/HappyCoreTests/SyncPerf*`) |
 | Apply perf | The off-main row derivation and changesets (`Core/Changes/`), the home list and chat apply paths (`SessionListViewController.apply`, `LegacyChatViewController`'s session and snapshot handling, `ChatListView.apply`, `ChatRowMeasurer`), signposts and the main-thread counter (`HappyUI/Perf/`), the changeset tests |
 | Tablet | `Sources/HappyUI/Tablet/`, `Sources/HappyLayout/Tablet/`, `Sources/HappyCore/Tablet/`, the root container switch in `AppCoordinator`. Tablet branches inside other workstreams' screens go through their owners |
@@ -1089,7 +1102,7 @@ To keep parallel work from colliding:
   cap is `maxFontSizeMultiplier={1.2}` on the onboarding titles
   (`OnboardingContent.tsx`), so every other text scales uncapped.
 - Not verified anywhere yet: push delivery from a real server,
-  presentation, and a session push's tap (a cloud push's tap was run in
+  presentation, and a session push's tap (a cloud push's and a mention's tap were run in
   the simulator with `simctl push`, never on a device),
   a run in the simulator or on a device,
   `HappyUIKitTests` (built, never run), and a real in-place upgrade from an

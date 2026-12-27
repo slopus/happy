@@ -40,10 +40,19 @@ public enum NotificationRouting {
     }
 
     public static func tap(userInfo: [AnyHashable: Any], isRemote: Bool) -> NotificationTap {
+        if CloudMentionNotification.owns(userInfo) {
+            return mention(userInfo)
+        }
         if ownsMessaging(userInfo) {
             return messagingTarget(userInfo: userInfo).map(NotificationTap.channel) ?? .nothing
         }
         return link(userInfo: userInfo) ?? tap(fromData: data(userInfo: userInfo, isRemote: isRemote))
+    }
+
+    /// What a tap on a mention push opens: its message, or nothing when
+    /// this app can't read it.
+    private static func mention(_ data: [AnyHashable: Any]) -> NotificationTap {
+        CloudMentionNotification(data).map(NotificationTap.mention) ?? .nothing
     }
 
     /// A link push (`happy.cloud.link.v1`) whose `data` sits beside `aps`,
@@ -89,6 +98,9 @@ public enum NotificationRouting {
     /// opens its agent, or nothing when this app can't read it; anything
     /// else is read for a session.
     public static func tap(fromData data: Any?) -> NotificationTap {
+        if let object = normalized(data), CloudMentionNotification.owns(object) {
+            return mention(object)
+        }
         if let object = normalized(data), ownsMessaging(object) {
             return messagingTarget(userInfo: object).map(NotificationTap.channel) ?? .nothing
         }
@@ -105,6 +117,17 @@ public enum NotificationRouting {
     /// app can read: what a clear compares (`CloudPushClear.removes`).
     public static func cloudPush(fromData data: Any?) -> CloudPushNotification? {
         normalized(data).flatMap(CloudPushNotification.init)
+    }
+
+    /// Whether `clear` takes a delivered notification away: an agent's push
+    /// or a mention (its `data` under `body` or beside `aps`) of the chat
+    /// it names.
+    public static func removes(_ clear: CloudPushClear, userInfo: [AnyHashable: Any], isRemote: Bool) -> Bool {
+        let data = data(userInfo: userInfo, isRemote: isRemote)
+        if let mention = CloudMentionNotification.owns(userInfo) ? CloudMentionNotification(userInfo) : normalized(data).flatMap(CloudMentionNotification.init) {
+            return clear.removes(mention)
+        }
+        return cloudPush(fromData: data).map(clear.removes) ?? false
     }
 
     /// The clear `data` carries, when it is one this app can read.

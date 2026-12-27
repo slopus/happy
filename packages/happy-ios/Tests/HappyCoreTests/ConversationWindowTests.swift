@@ -48,6 +48,37 @@ final class ConversationWindowTests: XCTestCase {
         await conversation.stop()
     }
 
+    /// A push's tap opens a chat kept on the phone at once, on a message
+    /// since deleted, while its first read is still on its way: the window
+    /// stops that read, and the newest must be read all the same.
+    func testAMissingMessageLeavesAKeptConversationReadToItsNewest() async throws {
+        let server = WindowServer(runs: 10)
+        let engine = SyncEngine(client: AgentClient(transport: server, token: "t"), directory: TestScratch.directory.appendingPathComponent(UUID().uuidString))
+        func chat() async -> (Conversation, Latest) {
+            let conversation = Conversation(client: engine.client, store: engine.spaces, agentId: "s", persistence: engine)
+            let latest = Latest()
+            let updates = conversation.updates
+            Task { for await snapshot in updates where snapshot.loaded { await latest.set(snapshot) } }
+            await conversation.start()
+            await conversation.setVisible(true)
+            return (conversation, latest)
+        }
+        let (first, seen) = await chat()
+        _ = try await settled(seen) { $0.synced && $0.items.contains { $0.id == "a9" } }
+        await first.stop()
+
+        await server.grow(to: 11)
+        await server.hold(true)
+        let (conversation, latest) = await chat()
+        let kept = try await settled(latest) { $0.items.contains { $0.id == "a9" } }
+        XCTAssertFalse(kept.synced)
+        let opening = await conversation.openAround("gone")
+        guard case .missing = opening else { return XCTFail("\(opening)") }
+        await server.hold(false)
+        _ = try await settled(latest) { $0.synced && $0.items.contains { $0.id == "a10" } }
+        await conversation.stop()
+    }
+
     func testLettingTheWindowGoReadsTheNewestAgain() async throws {
         let server = WindowServer(runs: 300)
         let (_, conversation, latest) = await open(server)
@@ -91,10 +122,14 @@ private actor Latest {
 /// Runs `r0`… each a person's `u<n>` and the agent's `a<n>`, paged as the
 /// server pages them: newest, `before`, `after` and `around`.
 private actor WindowServer: AgentTransport {
-    private let count: Int
+    private var count: Int
+    private var holding = false
     private(set) var reads: [String] = []
 
     init(runs: Int) { count = runs }
+    func grow(to runs: Int) { count = runs }
+    /// Every read but a window's waits until let go.
+    func hold(_ holding: Bool) { self.holding = holding }
 
     nonisolated func created(_ id: String, run: String) -> JSONValue {
         .object(["type": .string("message.created"), "payload": .object([
@@ -103,8 +138,9 @@ private actor WindowServer: AgentTransport {
         ])])
     }
 
-    func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) throws -> HTTP1Response {
+    func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
         reads.append(path)
+        while holding, !path.contains("around=") { try await Task.sleep(for: .milliseconds(10)) }
         let value: JSONValue
         if path.contains("/messages?") {
             let query = Dictionary(uniqueKeysWithValues: (URLComponents(string: "http://x" + path)?.queryItems ?? []).map { ($0.name, $0.value ?? "") })

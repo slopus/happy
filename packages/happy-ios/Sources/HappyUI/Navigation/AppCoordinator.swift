@@ -46,8 +46,12 @@ public final class AppCoordinator {
     /// The session a tapped notification named, until a signed-in home can
     /// open it.
     private var notificationSessionID: String?
-    /// A tapped Happy Cloud push, waiting for the stored connections.
-    private var notificationPush: CloudPushNotification?
+    /// A tapped Happy Cloud push or mention, waiting for the stored connections.
+    private var notificationAgent: NotificationAgent?
+    private enum NotificationAgent {
+        case push(CloudPushNotification)
+        case mention(CloudMentionNotification)
+    }
     private var notificationChannel: NotificationRouting.MessagingTarget?
     private var switchingForChannel = false
     private var accountRestored = false
@@ -244,26 +248,52 @@ public final class AppCoordinator {
     /// such connection nothing opens, and nothing shown is put away. A tap
     /// that launched the app waits for the stored connections.
     public func openAgent(fromNotification push: CloudPushNotification) {
-        notificationPush = push
+        notificationAgent = .push(push)
+        openNotificationAgent()
+    }
+
+    /// Opens the conversation a tapped mention names at its message, as a
+    /// link to that message does (`UIViewController.openMessage`), on the
+    /// connection and with the waits of `openAgent(fromNotification:)`. A
+    /// document's or a todo list's opens with its chat at the message, as
+    /// its row does when it carries a mention. The conversation on screen
+    /// already moves to the message.
+    public func openMention(fromNotification mention: CloudMentionNotification) {
+        notificationAgent = .mention(mention)
         openNotificationAgent()
     }
 
     private func openNotificationAgent() {
-        guard accountRestored, let push = notificationPush, shell.topViewController != nil else { return }
+        guard accountRestored, let tapped = notificationAgent, shell.topViewController != nil else { return }
         let connections = context.account.agentConnections
-        guard let id = push.connection(in: connections.accounts, member: { connections.pushMember(for: $0) }, open: connections.activeID) else {
-            notificationPush = nil
+        let member = { connections.pushMember(for: $0) }
+        let found: String?
+        let agentId: String
+        let link: HappyLink
+        switch tapped {
+        case .push(let push):
+            found = push.connection(in: connections.accounts, member: member, open: connections.activeID)
+            agentId = push.agentId
+            link = HappyLink(.reference(HappyLink.Reference(kind: .agent, id: agentId)))
+        case .mention(let mention):
+            found = mention.connection(in: connections.accounts, member: member, open: connections.activeID)
+            agentId = mention.agentId
+            link = HappyLink(.message(HappyLink.Message(conversation: .agent(agentId), messageId: mention.messageId)))
+        }
+        guard let id = found else {
+            notificationAgent = nil
             return
         }
         // Already in that chat: a second copy over it would only add a step back.
         if case .agentConnection(let shown) = context.account.state, shown.id == id, shell.presentedViewController == nil,
-           let chat = shell.topViewController as? ChatViewController, chat.shownAgentId == push.agentId {
-            notificationPush = nil
+           let chat = shell.topViewController as? ChatViewController, chat.shownAgentId == agentId {
+            notificationAgent = nil
+            if case .message(let message) = link.target { _ = chat.focus(message) }
             return
         }
         guard clearedForLink(then: { [weak self] in self?.openNotificationAgent() }) else { return }
-        notificationPush = nil
-        open(HappyLink(.reference(HappyLink.Reference(kind: .agent, id: push.agentId))), onConnection: id)
+        notificationAgent = nil
+        open(link, onConnection: id)
     }
 
     /// Foreground/background, for the server's push suppression.
