@@ -93,26 +93,25 @@ All three are compiled into the app (`HappyCloud.accounts`,
 The contract shared with Android, desktop and the backend is the accounts
 split contract (v1, frozen 2026-11-15).
 
-- **Where.** The first screen's toggle on Happy Cloud, then Sign up
-  (`StartViewController`; the Self Hosted / Happy Cloud toggle is back,
-  Steve 2026-12-14), Continue on this phone under "No computer handy?" on
-  Open Happy on your computer (`InstallDesktopViewController`, which Pair
-  my computer opens), and
-  "Connect to Happy Cloud" in the account switcher's menu (the list of
-  accounts and servers, under Add) and in Settings
-  (`AccountAdding.connectToCloud`). Always offered, in every build: there
-  is no switch, flag or override (removed 2026-12-03, Steve and Kirill;
-  the PostHog flag `happy-cloud-onboarding` and the UserDefaults key
-  `happy-cloud` are no longer read). Under Start, on either side of the
-  toggle, after a faint "or", Scan QR code opens the scanner at once. Open Happy on your
-  computer's Scan QR code opens it too, and ⋯'s Enter link manually takes
-  the same codes typed; either reads a Happy Cloud invite as well as a
-  computer's code, a team server's, or Happy Desktop's code for this
-  phone (Signing in from Happy Desktop, below). The
-  first screen's ⋯ is the next screen's (the self-hosted ways in, then
-  Get help); the welcome's ⋯ has Get help alone. Invite links are claimed
-  and opened by every variant, the App Store app included (Invite links,
-  below).
+- **Where.** First launch, the account switcher's Add and Settings' Connect
+  share a local choice of four-slide welcome (`StartViewController`).
+  Classic opens the original `.setup` directly. QR first (`.connect`)
+  shows a hint above one filled Scan QR code button, which opens the Add
+  scanner. Its ⋯ keeps Enter link manually available without a camera.
+  The screen's own ⋯ offers Set up a server and Get help. Set up a server
+  pushes `.setup` with Back to Connect, the same welcome slides,
+  Self Hosted / Happy Cloud choices, Scan QR code, and the full menu for
+  link entry, Happy CLI recovery and relay configuration. Choosing Happy Cloud
+  and continuing opens sign-in. Pair my computer opens desktop setup, whose
+  Continue on this phone opens the same sign-in.
+- **Routing.** Connect is outside `CloudFlowScreen` and has no selected
+  setup. A scan or link here needs no setup-switch prompt. Existing steps
+  still ask before switching. CLI and device handoffs from Connect or an
+  opened link require explicit confirmation. A scan adds a new CLI account
+  while an opened terminal link follows the existing account rules.
+  A Cloud invite opens its preview before sign-in or joining. Desktop's
+  phone code requires confirmation on the computer. A team-server code
+  works only through the camera, never a pasted or opened link.
 - **Screens.** Desktop's steps and words (happy-desktop
   `CloudConnectScreen.tsx`), every one a full-screen page on the first
   screen's grain gradient, under the standard bar with Back: Welcome, Sign
@@ -123,14 +122,14 @@ split contract (v1, frozen 2026-11-15).
 - **Welcome** (`CloudWelcomeViewController`, `CloudWelcomeLayout`).
   Desktop's five Cloud slides (`CLOUD_SLIDES`: Happy Cloud, Built for lots
   of agents, Programmable permissions, No lock-in, Private open source,
-  over the Happy mark, 🤖, 🔒, ✨ and 👐) in the first screen's gallery at
+  over the Happy mark, 🤖, 🔒, ✨ and 👐) in server setup's gallery at
   its place, moving on every 12 s, and Continue where Start is. Continue
   signs in, or, while the account's session lasts, goes straight to Join a
   server. Opened again after the session ended, a top toast says so.
-  The sign-in buttons are the first screen's button group, measured off
+  The sign-in buttons are server setup's button group, measured off
   it (`StartViewController.Reference`): the same 280-wide column, 50 tall,
   12 apart, the last (Continue with email) exactly where Scan QR code is,
-  and the slides where the first screen's are, so turning from one to the
+  and the slides where server setup's are, so turning from one to the
   other only the words change. The last sign-in is a "Last used" badge on
   its way's button and the address filled in on the email step; there is
   no Forget, the next sign-in replaces it. On an iPad, both columns stay
@@ -763,7 +762,7 @@ split contract (v1, frozen 2026-11-15).
 ## Sign-in
 
 A fresh install needs nothing else first: no paired computer, Happy
-account or Happy Cloud sign-in. The first screen's Start opens the scanner,
+account or Happy Cloud sign-in. Connect's Scan QR code opens the scanner,
 and a server code scanned there signs in and lands on the server's home.
 
 1. The server comes from a scanned code, Happy Cloud's picker, or the

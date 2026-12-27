@@ -47,8 +47,8 @@ protocol CloudTyping: UIViewController {
 ///
 /// After the sign-in the screens are the state machine's (`CloudFlowDriver`).
 ///
-/// The account menu's and Settings' Connect start at the first screen,
-/// whose second button is Sign in to Happy Cloud (`StartViewController`). Back from
+/// From Connect, Set up a server opens the Happy Cloud choice
+/// (`StartViewController`). Back from
 /// Your servers signs the account out, so Continue can use another. A
 /// server shows as `@name`. Only the last sign-in's email and way are kept
 /// on the phone (`CloudLastSignIn`), never its session.
@@ -2673,14 +2673,16 @@ public enum CloudScreensPreview {
             let invite = CloudInviteViewController(context: context, link: name.flatMap(URL.init(string:)).flatMap(CloudInviteLink.init(url:)) ?? .invalid)
             invite.http = http
             navigation.setViewControllers([invite], animated: false)
-        // The first screen, on each side of its toggle; Connect's, with Close;
-        // and what each side's Start opens.
-        case "start", "startComputer", "connect":
-            let start = StartViewController(context: context)
-            if screen == "connect" { start.onClose = {} }
-            navigation.setViewControllers([start], animated: false)
-        case "startWelcome":
-            navigation.setViewControllers([StartViewController(context: context), welcome], animated: false)
+        case "start", "connect":
+            let connect = StartViewController(context: context, role: .connect)
+            if screen == "connect" { connect.onClose = {} }
+            navigation.setViewControllers([connect], animated: false)
+        case "startComputer", "startWelcome", "startInstall":
+            let setup = StartViewController(context: context, role: .setup(screen == "startWelcome" ? .cloud : .computer))
+            var stack: [UIViewController] = [StartViewController(context: context, role: .connect), setup]
+            if screen == "startWelcome" { stack.append(welcome) }
+            if screen == "startInstall" { stack.append(InstallDesktopViewController(context: context)) }
+            navigation.setViewControllers(stack, animated: false)
         // An account with no server: the waitlist, to reserve a handle.
         // Typed: a handle typed and free; Keyboard: the same, being typed;
         // Reserve: typed, then Reserve tapped with the keyboard up;
@@ -2698,7 +2700,7 @@ public enum CloudScreensPreview {
             // Kept nowhere: the preview's server isn't one.
             driver.asks = { _ in (.admitted(.waitlisted, .kept("preview")), nil) }
             // Over the first screen, as signing in leaves it.
-            begin(joined ? [server] : [], waitlist: true, over: StartViewController(context: context))
+            begin(joined ? [server] : [], waitlist: true, over: StartViewController(context: context, role: .setup(.cloud)))
             if joined { listed(.serverTapped(CloudFlowServer(server))) }
             if screen == "waitlistTyped" || screen == "waitlistKeyboard" || screen == "waitlistReserve" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
@@ -2710,8 +2712,6 @@ public enum CloudScreensPreview {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2) { waitlist.primary.tapped() }
                 }
             }
-        case "startInstall":
-            navigation.setViewControllers([StartViewController(context: context), InstallDesktopViewController(context: context)], animated: false)
         // The wait for a computer's setup (`SetupWait`), alone: a pairing's.
         case "setupWait":
             let step = OnboardingNoticeViewController.setupWait(context: context)
