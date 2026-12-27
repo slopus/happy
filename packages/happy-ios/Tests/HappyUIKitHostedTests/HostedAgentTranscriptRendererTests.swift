@@ -81,6 +81,34 @@ final class HostedAgentTranscriptRendererTests: XCTestCase {
                      "a scroll view also claimed to be the transcript")
     }
 
+    /// A window short of the newest messages, no taller than the screen,
+    /// rests on its foot: that isn't the newest message, so what comes under
+    /// it (its newer pages) never carries the reader away.
+    func testNewerMessagesUnderAWindowLeaveItsMessageOnScreen() async throws {
+        let scene = try await hostedActiveScene()
+        let window = hostedKeyWindow(in: scene)
+        defer { window.isHidden = true }
+        let root = try XCTUnwrap(window.rootViewController?.view)
+        window.layoutIfNeeded()
+        let transcript = AgentChatUltraList(frame: root.bounds)
+        root.addSubview(transcript)
+        defer { transcript.deactivate() }
+        transcript.setViewport(frame: root.bounds, insets: .zero)
+        transcript.layoutIfNeeded()
+        let height = (root.bounds.height / 12).rounded()
+        func plan(_ id: String) -> ChatRowPlan { ChatRowPlan(id: id, size: CGSize(width: root.bounds.width, height: height), items: []) }
+        let around = (0..<10).map { plan("row-\($0)") }
+        transcript.apply(around + [plan(ChatItem.newerDividerId)])
+        XCTAssertTrue(transcript.focus("row-5"))
+        try await Task.sleep(for: .milliseconds(700))
+        XCTAssertTrue(transcript.list.isFollowingBottom, "it rests on its foot")
+        transcript.apply(around + (10..<40).map { plan("row-\($0)") })
+        try await Task.sleep(for: .milliseconds(700))
+        // The room over the first row closes, and nothing moves further.
+        let frame = try XCTUnwrap(transcript.loadedRowFrames(in: root).first { $0.id == "row-5" }?.frame, "it went off screen")
+        XCTAssertEqual(frame.minY, height * 5, accuracy: 0.5)
+    }
+
     func testASendReadsTheUltraListDistanceInHistoryAndNearTheEnd() async throws {
         let (_, session) = try await self.session()
         let chat = self.chat(session)

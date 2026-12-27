@@ -433,10 +433,14 @@ final class AgentChatUltraList: UIView {
         // take, even the same rows handed over again.
         let opens = opensAt != nil && !plans.isEmpty && viewportSize.height > 0
         guard submission != submitted || !transition.isImmediate || opens else { return }
+        // The foot of a window short of the newest messages is no newest
+        // message: one no taller than the screen rests there, and what comes
+        // under it would carry off the message it was opened on.
+        let endedShort = submitted?.rows.last?.identity == "chat:row:\(ChatItem.newerDividerId)"
         submitted = submission
-        if keepsNewest { keepsNewest = followsNewest }
+        if keepsNewest { keepsNewest = followsNewest && !endedShort }
         defer { keepsNewest = false }
-        if holdsPlace {
+        if holdsPlace || endedShort {
             holdsPlace = false
             list.stopFollowingBottom()
         }

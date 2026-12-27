@@ -79,6 +79,67 @@ final class ConversationWindowTests: XCTestCase {
         await conversation.stop()
     }
 
+    /// The stream opens again while a window far back is on screen (the app
+    /// just came to the front from a push), and the newest runs it asks for
+    /// land after the window: they are not joined to it past a gap.
+    func testTheNewestReadLandingAfterAWindowLeavesNoGap() async throws {
+        for kept in [true, false] {
+            let server = WindowServer(runs: 300)
+            let (engine, conversation, latest) = await open(server, kept: kept)
+            _ = try await settled(latest) { $0.synced && $0.items.contains { $0.id == "a299" } }
+            await server.hold(true)
+            await engine.spaces.externalResync(loadSidebar: false)
+            try await reached { await server.waiting > 0 }
+            // The window stops the read on its way; the next one begins after it.
+            _ = await conversation.openAround("a110")
+            try await reached { await server.waiting == 0 }
+            await engine.spaces.externalResync(loadSidebar: false)
+            try await reached { await server.waiting > 0 }
+            await server.hold(false)
+            try await reached { await server.waiting == 0 }
+            try await Task.sleep(for: .milliseconds(100))
+            var shown = try await settled(latest) { $0.synced }
+            XCTAssertEqual(shown.windowAround, "a110", "kept: \(kept)")
+            XCTAssertTrue(shown.hasNewer)
+            XCTAssertTrue(shown.hasMore)
+            XCTAssertEqual(shown.items.last?.id, ChatItem.newerDividerId)
+            assertUnbroken(shown)
+
+            // Read on to the newest, nothing between left out.
+            for _ in 0..<20 where (await latest.snapshot?.hasNewer) == true { await conversation.loadNewer() }
+            shown = try await settled(latest) { !$0.hasNewer && $0.windowAround == nil && $0.items.contains { $0.id == "a299" } }
+            assertUnbroken(shown)
+            await conversation.stop()
+        }
+    }
+
+    /// A window the newest runs reach joins them, and is followed again.
+    func testTheNewestReadThatMeetsTheWindowJoinsIt() async throws {
+        let server = WindowServer(runs: 300)
+        let (engine, conversation, latest) = await open(server, kept: true)
+        _ = try await settled(latest) { $0.synced && $0.items.contains { $0.id == "a299" } }
+        _ = await conversation.openAround("a240")
+        _ = try await settled(latest) { $0.windowAround == "a240" && $0.hasNewer }
+        await engine.spaces.externalResync(loadSidebar: false)
+        let shown = try await settled(latest) { !$0.hasNewer && $0.windowAround == nil && $0.items.contains { $0.id == "a299" } }
+        XCTAssertTrue(shown.items.contains { $0.id == "a240" })
+        assertUnbroken(shown)
+        await conversation.stop()
+    }
+
+    private func assertUnbroken(_ shown: ChatSnapshot, file: StaticString = #filePath, line: UInt = #line) {
+        let runs = shown.items.compactMap { $0.id.first == "a" ? Int($0.id.dropFirst()) : nil }
+        XCTAssertEqual(runs, runs.first.map { Array($0..<($0 + runs.count)) }, "a gap in the conversation", file: file, line: line)
+    }
+
+    private func reached(file: StaticString = #filePath, line: UInt = #line, _ condition: () async -> Bool) async throws {
+        for _ in 0..<300 {
+            if await condition() { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("never came true", file: file, line: line)
+    }
+
     func testLettingTheWindowGoReadsTheNewestAgain() async throws {
         let server = WindowServer(runs: 300)
         let (_, conversation, latest) = await open(server)
@@ -92,10 +153,10 @@ final class ConversationWindowTests: XCTestCase {
         await conversation.stop()
     }
 
-    private func open(_ server: WindowServer) async -> (SyncEngine, Conversation, Latest) {
+    private func open(_ server: WindowServer, kept: Bool = false) async -> (SyncEngine, Conversation, Latest) {
         let client = AgentClient(transport: server, token: "t")
         let engine = SyncEngine(client: client, directory: TestScratch.directory.appendingPathComponent(UUID().uuidString))
-        let conversation = Conversation(client: client, store: engine.spaces, agentId: "s")
+        let conversation = Conversation(client: client, store: engine.spaces, agentId: "s", persistence: kept ? engine : nil)
         let latest = Latest()
         let updates = conversation.updates
         Task { for await snapshot in updates where snapshot.loaded { await latest.set(snapshot) } }
@@ -130,6 +191,8 @@ private actor WindowServer: AgentTransport {
     func grow(to runs: Int) { count = runs }
     /// Every read but a window's waits until let go.
     func hold(_ holding: Bool) { self.holding = holding }
+    /// The history reads held back now.
+    private(set) var waiting = 0
 
     nonisolated func created(_ id: String, run: String) -> JSONValue {
         .object(["type": .string("message.created"), "payload": .object([
@@ -140,7 +203,12 @@ private actor WindowServer: AgentTransport {
 
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
         reads.append(path)
-        while holding, !path.contains("around=") { try await Task.sleep(for: .milliseconds(10)) }
+        if holding, !path.contains("around=") {
+            let history = path.contains("/messages?")
+            if history { waiting += 1 }
+            defer { if history { waiting -= 1 } }
+            while holding { try await Task.sleep(for: .milliseconds(10)) }
+        }
         let value: JSONValue
         if path.contains("/messages?") {
             let query = Dictionary(uniqueKeysWithValues: (URLComponents(string: "http://x" + path)?.queryItems ?? []).map { ($0.name, $0.value ?? "") })

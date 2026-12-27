@@ -453,9 +453,14 @@ and up, on an iPhone 17 Pro and an iPhone SE, to the change.
     to it does; the conversation on screen already moves to it. A
     document's or a todo list's opens with its chat at the message (on a
     phone, over the document), as its home row does when it carries a
-    mention. A message that is gone leaves the conversation at its newest,
-    saying the message isn't available. An unreadable one, or any other
-    `happy.cloud.mention.*`, opens nothing.
+    mention. A read of the newest runs that lands after the window around
+    the message, and doesn't meet it, leaves the window as it is
+    (`Conversation.adopt`): joined, the messages between would be missing
+    unsaid. A list showing the end of such a window follows nothing under
+    it (`AgentChatUltraList.submit`), since a window shorter than an iPad's
+    screen rests at its foot. A message that is gone leaves the
+    conversation at its newest, saying the message isn't available. An
+    unreadable one, or any other `happy.cloud.mention.*`, opens nothing.
   - **Opening a share.** `happy.cloud.share.v1`
     (`CloudShareNotification`), under `body` or beside `aps`, names an
     installation, a member and the `item` shared with them: `space:<id>`,

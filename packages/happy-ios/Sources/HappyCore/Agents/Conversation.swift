@@ -1349,15 +1349,23 @@ public actor Conversation {
         var runs: [Transcript.Run] = []
         var messages: [String: AgentWire.Message] = [:]
         var times = transcript.times
+        // A window far back the newest runs don't reach (read as the app
+        // came to the front, say) stays: joined to them, the messages
+        // between would be missing unsaid. Its newer pages are read as its
+        // reader gets there (`loadNewer`).
+        let keepsWindow = detached && !refreshesInFull && since == nil && history.hasMore && !transcript.runs.contains { refreshed.contains($0.id) }
+        let landed = keepsWindow ? [] : history.runs
         if refreshesInFull {
             refreshesInFull = false
+        } else if keepsWindow {
+            runs = transcript.runs
         } else if let since, let index = transcript.runs.firstIndex(where: { $0.id == since }) {
             runs = transcript.runs[...index].filter { !refreshed.contains($0.id) }
-        } else if persistence != nil && history.hasMore {
+        } else if (persistence != nil || detached) && history.hasMore {
             runs = transcript.runs.filter { !refreshed.contains($0.id) }
         }
         for id in runs.lazy.flatMap(\.messageIds) { messages[id] = transcript[message: id] }
-        for run in history.runs {
+        for run in landed {
             var ids = (run.messages ?? []).map(\.id)
             // A read after a message answers its run from after it: the
             // messages held up to it stay, before what came.
@@ -1372,11 +1380,13 @@ public actor Conversation {
             for message in run.messages ?? [] { messages[message.id] = message }
         }
         for message in start.pending ?? [] { messages[message.id] = message }
-        takeReactions(history.runs.flatMap { $0.messages ?? [] } + (start.pending ?? []))
+        takeReactions(landed.flatMap { $0.messages ?? [] } + (start.pending ?? []))
         transcript.replace(runs: runs, messages: messages, pending: (start.pending ?? []).map(\.id), times: times)
         let readAt = start.cursor.flatMap { first in history.cursor.map { min(first, $0) } }
-        adoptStreams(history, pending: start.pending ?? [], readAt: readAt)
+        adoptStreams(landed, pending: start.pending ?? [], readAt: readAt)
         forgetUnheld()
+        // Sent and in the newest runs, whether or not they show.
+        if keepsWindow { for message in history.runs.flatMap({ $0.messages ?? [] }) { messages[message.id] = message } }
         let echoed = Set(messages.keys)
         if let persistence, persistence.cloud {
             let confirmed = outgoing.map(\.id).filter { messages[$0]?.role == "user" }
@@ -1401,11 +1411,13 @@ public actor Conversation {
         } else if !awaiting {
             activeRun = nil
         }
-        if since == nil { snapshot.hasMore = history.hasMore }
-        // A read joins the window to the newest runs.
-        detached = false
-        snapshot.hasNewer = false
-        snapshot.windowAround = nil
+        if !keepsWindow {
+            if since == nil { snapshot.hasMore = history.hasMore }
+            // A read joins the window to the newest runs.
+            detached = false
+            snapshot.hasNewer = false
+            snapshot.windowAround = nil
+        }
         if let subagents = start.subagents {
             // desktop's `projectSubagents`: an untitled child is "Subagent".
             snapshot.subagentTitles = Dictionary(subagents.map { ($0.id, $0.title ?? "") }, uniquingKeysWith: { first, _ in first })
@@ -1436,12 +1448,12 @@ public actor Conversation {
     /// A read's messages are whole copies without a `seq`; a finished run's
     /// take no more words, a deletion the read began before stands, and a
     /// message it no longer holds is forgotten (`MessageStreams.Event`).
-    private func adoptStreams(_ history: AgentWire.MessagesResponse, pending: [AgentWire.Message], readAt: String?) {
+    private func adoptStreams(_ runs: [AgentWire.Run], pending: [AgentWire.Message], readAt: String?) {
         let now = Self.now()
         for id in Array(streams.ids) where !transcript.holds(id) {
             streams.apply(.absent(id, readCursor: readAt), to: &transcript, now: now)
         }
-        for run in history.runs {
+        for run in runs {
             for message in run.messages ?? [] { streams.apply(.history(message, readCursor: readAt), to: &transcript, now: now) }
             guard run.endedAt != nil || run.status != "running" else { continue }
             for message in run.messages ?? [] { streams.apply(.finished(message.id), to: &transcript, now: now) }
@@ -1509,7 +1521,7 @@ public actor Conversation {
         transcript.replace(runs: page.runs.map { .init(id: $0.id, messageIds: ($0.messages ?? []).map(\.id)) }, messages: messages,
                            pending: transcript.pending, times: times)
         takeReactions(page.runs.flatMap { $0.messages ?? [] })
-        adoptStreams(page, pending: [], readAt: page.cursor)
+        adoptStreams(page.runs, pending: [], readAt: page.cursor)
         forgetUnheld()
         detached = page.hasMoreAfter == true && page.anchorPending != true
         snapshot.hasMore = page.hasMoreBefore ?? page.hasMore
@@ -1540,7 +1552,7 @@ public actor Conversation {
                     }
                 }
             }
-            adoptStreams(page, pending: [], readAt: page.cursor)
+            adoptStreams(page.runs, pending: [], readAt: page.cursor)
             takeReactions(page.runs.flatMap { $0.messages ?? [] })
             if !page.hasMore {
                 anchoring = true

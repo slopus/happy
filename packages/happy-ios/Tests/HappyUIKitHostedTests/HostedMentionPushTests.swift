@@ -21,6 +21,10 @@ private actor MentionServer: AgentTransport {
     let instanceId: String
     private(set) var reads: [String] = []
     init(instanceId: String) { self.instanceId = instanceId }
+    /// The reads of the newest runs wait until let go.
+    private var holding = false
+    private(set) var waiting = 0
+    func holdNewest(_ holding: Bool) { self.holding = holding }
 
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
         reads.append(path)
@@ -44,6 +48,11 @@ private actor MentionServer: AgentTransport {
         if parts[3] == "bootstrap" { return ok(#"{"agent":\#(agent(id)),"pending":[],"slashCommands":[]}"#) }
         guard method == "GET", parts[3] == "messages", parts.count == 4 else { return missing }
         let query = Dictionary(uniqueKeysWithValues: (URLComponents(string: "http://x" + path)?.queryItems ?? []).map { ($0.name, $0.value ?? "") })
+        if query["around"] == nil, query["before"] == nil, query["after"] == nil, holding {
+            waiting += 1
+            defer { waiting -= 1 }
+            while holding { try await Task.sleep(for: .milliseconds(5)) }
+        }
         var range = 40..<60
         if let around = query["around"] {
             guard around.first == "a", let n = Int(around.dropFirst()), (0..<60).contains(n) else { return missing }
@@ -174,6 +183,30 @@ final class HostedMentionPushTests: XCTestCase {
         // Another conversation's opens over it.
         app.coordinator.openMention(fromNotification: mention("other", "a50"))
         try await opened(app, "other", "a50")
+    }
+
+    /// Coming to the front, the app asks for the newest runs again; here
+    /// they land once the mention shows, which stays where it is. On an iPad
+    /// the messages around it hardly fill the screen, so the list rests on
+    /// its foot, and used to follow the newest away from the mention.
+    func testTheNewestRunsLandingAfterwardsLeaveTheMentionOnScreen() async throws {
+        let app = try await app()
+        let server = app.servers[HappyCloud.server(named: "acme")]!
+        app.coordinator.openMention(fromNotification: mention("plain", "a55"))
+        try await opened(app, "plain", "a55")
+        await server.holdNewest(true)
+        app.coordinator.openMention(fromNotification: mention("plain", "a5"))
+        try await opened(app, "plain", "a5")
+        let id = try XCTUnwrap(app.account.agentConnections.activeID)
+        let session = try XCTUnwrap(Session.session(for: id, context: AppContext(account: app.account, variant: .preview, version: "test")))
+        await session.engine.spaces.externalResync(loadSidebar: false)
+        let deadline = ContinuousClock.now + .seconds(5)
+        while await server.waiting == 0, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+        let waiting = await server.waiting
+        XCTAssertGreaterThan(waiting, 0, "the newest runs are on their way")
+        await server.holdNewest(false)
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertTrue(app.chat.map { shows("a5", in: $0) } == true, "the mention left the screen")
     }
 
     func testAMessageGoneOpensTheConversationAtItsNewest() async throws {
