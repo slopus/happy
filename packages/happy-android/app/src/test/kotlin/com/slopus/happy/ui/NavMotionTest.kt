@@ -129,7 +129,8 @@ class NavMotionTest {
     // accessible just for this test; retained content keeps these nodes alive.
     private val measuredNodes = mutableMapOf<String, androidx.compose.ui.semantics.SemanticsNode>()
     private fun measured(tag: String): androidx.compose.ui.semantics.SemanticsNode? {
-        val found = rule.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().singleOrNull()
+        // Both the first page and setup retain the gallery. Cache only the visible page's node.
+        val found = rule.onAllNodes(hasTestTag(tag) and isOnActivePage, useUnmergedTree = true).fetchSemanticsNodes().singleOrNull()
         if (found != null) measuredNodes[tag] = found
         return found ?: measuredNodes[tag]
     }
