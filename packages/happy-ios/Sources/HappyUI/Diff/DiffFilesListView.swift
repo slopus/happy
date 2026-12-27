@@ -531,13 +531,23 @@ final class DiffFilesListView: UIView, UICollectionViewDataSource {
         layout.model = DiffFilesListLayout(width: layout.width, headerHeight: nil, sections: [], empty: .zero)
         layout.invalidateLayout()
         collectionView.reloadData()
-        collectionView.contentOffset = CGPoint(x: 0, y: -collectionView.adjustedContentInset.top)
+        collectionView.contentOffset = CGPoint(x: -collectionView.adjustedContentInset.left, y: -collectionView.adjustedContentInset.top)
+    }
+
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        setNeedsLayout()
+    }
+
+    /// The files' width: the view's, less the safe area's sides.
+    private var columnWidth: CGFloat {
+        collectionView.readableColumn(width: bounds.width, maxWidth: .greatestFiniteMagnitude)
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         collectionView.frame = bounds
-        if bounds.width != measuredWidth || traitCollection.textEnvironment != measuredText { remeasure() }
+        if columnWidth != measuredWidth || traitCollection.textEnvironment != measuredText { remeasure() }
     }
 
     private func collapsed(_ item: DiffFileItem) -> Bool {
@@ -560,7 +570,7 @@ final class DiffFilesListView: UIView, UICollectionViewDataSource {
     }
 
     private func remeasure() {
-        let width = bounds.width
+        let width = columnWidth
         guard width > 0 else { return }
         let text = traitCollection.textEnvironment
         measuredWidth = width

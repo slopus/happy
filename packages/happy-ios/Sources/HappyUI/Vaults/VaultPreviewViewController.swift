@@ -314,7 +314,7 @@ final class VaultPreviewViewController: UIViewController, QLPreviewControllerDat
     /// The lines measured off the main thread at the view's width.
     private func planLines() {
         guard let lines, let linesText, !linesText.text.isEmpty else { return }
-        let width = lines.bounds.width
+        let width = lines.readableColumn(width: lines.bounds.width, maxWidth: .greatestFiniteMagnitude)
         guard width > 0, plannedWidth != width else { return }
         plannedWidth = width
         let syntax = session.syntax
@@ -399,6 +399,11 @@ final class VaultPreviewViewController: UIViewController, QLPreviewControllerDat
 
     // MARK: Layout
 
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        view.setNeedsLayout()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         scrollView.frame = view.bounds
@@ -406,16 +411,18 @@ final class VaultPreviewViewController: UIViewController, QLPreviewControllerDat
         if let lines {
             lines.frame = view.bounds
             let safe = view.safeAreaInsets
-            lines.contentInset = UIEdgeInsets(top: safe.top, left: 0, bottom: safe.bottom, right: 0)
-            lines.verticalScrollIndicatorInsets = lines.contentInset
+            lines.contentInset.top = safe.top
+            lines.contentInset.bottom = safe.bottom
+            lines.verticalScrollIndicatorInsets = UIEdgeInsets(top: safe.top, left: 0, bottom: safe.bottom, right: 0)
             planLines()
         }
         spinner.setLayoutFrame(ArtifactMediaLayout.spinner(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets)))
         let showsMessage = message.text != nil && child == nil && lines == nil
         scrollView.isHidden = !showsMessage
-        let layout = SurfaceBodyLayout(width: view.bounds.width, body: message.measurable, inset: 16)
+        let width = scrollView.readableColumn(width: view.bounds.width, maxWidth: .greatestFiniteMagnitude)
+        let layout = SurfaceBodyLayout(width: width, body: message.measurable, inset: 16)
         message.frame = showsMessage ? layout.body : .zero
-        scrollView.contentSize = CGSize(width: view.bounds.width, height: layout.contentHeight)
+        scrollView.contentSize = CGSize(width: width, height: layout.contentHeight)
     }
 }
 #endif

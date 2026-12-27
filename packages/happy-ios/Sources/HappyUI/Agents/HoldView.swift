@@ -111,7 +111,7 @@ final class HoldOverlay: UIView, UIGestureRecognizerDelegate {
 
         let insets = window.safeAreaInsets
         let cardSize = preview?.preferredContentSize
-        let layout = HoldLayout(screen: window.bounds.size, top: insets.top, bottom: insets.bottom, source: source, card: cardSize, menu: items.isEmpty ? .zero : menuView.layout.size)
+        let layout = HoldLayout(screen: window.bounds.size, top: insets.top, bottom: insets.bottom, sides: ChatScreenLayout.sides(size: window.bounds.size, safeArea: LayoutInsets(insets)), source: source, card: cardSize, menu: items.isEmpty ? .zero : menuView.layout.size)
         card.frame = layout.card
         card.layer.cornerCurve = .continuous
         card.clipsToBounds = true

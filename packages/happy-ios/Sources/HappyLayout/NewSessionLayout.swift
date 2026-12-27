@@ -72,6 +72,8 @@ public struct NewSessionScreenLayout: Equatable, Sendable {
         public var maxWidth: CGFloat
         public var composerHeight: CGFloat
         public var rows: [Row]
+        /// The safe area, whose sides the rows and the composer keep inside.
+        public var sides: LayoutInsets
 
         public init(
             size: CGSize,
@@ -80,8 +82,10 @@ public struct NewSessionScreenLayout: Equatable, Sendable {
             keyboardOverlap: CGFloat = 0,
             maxWidth: CGFloat = .greatestFiniteMagnitude,
             composerHeight: CGFloat,
-            rows: [Row]
+            rows: [Row],
+            sides: LayoutInsets = .zero
         ) {
+            self.sides = sides
             self.size = size
             self.safeTop = safeTop
             self.safeBottom = safeBottom
@@ -118,8 +122,9 @@ public struct NewSessionScreenLayout: Equatable, Sendable {
         let width = max(0, input.size.width)
         headerBottom = input.safeTop + M.headerHeight
 
-        let laneWidth = min(input.maxWidth, width)
-        let laneX = (width - laneWidth) / 2
+        let lane = ChatColumn(rowWidth: width, maxContentWidth: input.maxWidth, sides: input.sides)
+        let laneWidth = lane.width
+        let laneX = lane.x
         let bottom = input.size.height - input.keyboardOverlap - max(M.minPaddingBottom, input.safeBottom)
         composer = CGRect(
             x: laneX + M.composerPaddingHorizontal,
@@ -356,8 +361,11 @@ public struct NewSessionPickerLayout: Equatable, Sendable {
         public var anchor: Anchor
         /// The popover's content, before its padding.
         public var contentHeight: CGFloat
+        /// The safe area, whose sides the popover keeps inside.
+        public var sides: LayoutInsets
 
-        public init(size: CGSize, safeTop: CGFloat, safeBottom: CGFloat, composerHeight: CGFloat, configHeight: CGFloat, anchor: Anchor, contentHeight: CGFloat) {
+        public init(size: CGSize, safeTop: CGFloat, safeBottom: CGFloat, composerHeight: CGFloat, configHeight: CGFloat, anchor: Anchor, contentHeight: CGFloat, sides: LayoutInsets = .zero) {
+            self.sides = sides
             self.size = size
             self.safeTop = safeTop
             self.safeBottom = safeBottom
@@ -388,8 +396,9 @@ public struct NewSessionPickerLayout: Equatable, Sendable {
             let rowTop = configTop + CGFloat(index) * M.rowStep
             top = max(headerBottom + M.headerGap, rowTop - height - M.rowGap)
         }
-        let width = max(0, input.size.width - 2 * M.inset)
-        frame = CGRect(x: M.inset, y: top, width: width, height: height)
+        let band = ChatColumn(rowWidth: input.size.width, sides: input.sides)
+        let width = max(0, band.width - 2 * M.inset)
+        frame = CGRect(x: band.x + M.inset, y: top, width: width, height: height)
         content = CGRect(x: M.paddingHorizontal, y: M.paddingVertical, width: max(0, width - 2 * M.paddingHorizontal), height: max(0, height - 2 * M.paddingVertical))
     }
 }

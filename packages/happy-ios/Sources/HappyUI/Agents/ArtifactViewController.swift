@@ -449,7 +449,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
     /// layout plans again when the width changes.
     private func plan() async {
         guard let text = documentText, let media else { return }
-        let width = view.bounds.width
+        let width = columnWidth
         guard width > 0 else { view.setNeedsLayout(); return }
         var shown = pictures
         for (raw, picture) in shown { shown[raw]?.size = media.knownSize(picture.media.key) }
@@ -788,7 +788,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         }
     }
 
-    private func showOpenButton() {
+    func showOpenButton() {
         guard openButton == nil else { return }
         var configuration = UIButton.Configuration.filled()
         configuration.title = Strings.ArtifactApp.open
@@ -819,6 +819,16 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         view.setNeedsLayout()
     }
 
+    /// The page's width: the screen's, less the safe area's sides.
+    private var columnWidth: CGFloat {
+        ChatColumn(rowWidth: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets)).width
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        view.setNeedsLayout()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         scrollView.frame = view.bounds
@@ -827,10 +837,11 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         model?.view.frame = view.bounds
         if let openButton {
             let size = openButton.sizeThatFits(view.bounds.size)
-            openButton.frame = CGRect(x: (view.bounds.width - size.width) / 2, y: (view.bounds.height - size.height) / 2, width: size.width, height: size.height)
+            let place = ChatColumn(rowWidth: view.bounds.width, maxContentWidth: size.width, sides: LayoutInsets(view.safeAreaInsets))
+            openButton.frame = CGRect(x: place.x, y: (view.bounds.height - size.height) / 2, width: place.width, height: size.height)
         }
         spinner.setLayoutFrame(ArtifactMediaLayout.spinner(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets)))
-        let width = view.bounds.width
+        let width = scrollView.readableColumn(width: view.bounds.width, maxWidth: .greatestFiniteMagnitude)
         if documentText != nil, width > 0, plannedWidth != width {
             Task { await plan() }
         }

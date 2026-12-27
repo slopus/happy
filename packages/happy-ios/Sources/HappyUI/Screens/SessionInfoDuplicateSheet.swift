@@ -212,6 +212,11 @@ final class DuplicateSheetViewController: UIViewController {
         }
     }
 
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        view.setNeedsLayout()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         backdrop.frame = view.bounds
@@ -230,7 +235,8 @@ final class DuplicateSheetViewController: UIViewController {
             subtitle: subtitleLabel.measurable,
             body: body,
             buttonTextHeight: confirmButton.textHeight,
-            hairline: view.hairline
+            hairline: view.hairline,
+            sides: ChatScreenLayout.sides(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets))
         ))
         // The card may be mid-scale, so place it by bounds and centre.
         card.bounds = CGRect(origin: .zero, size: layout.card.size)

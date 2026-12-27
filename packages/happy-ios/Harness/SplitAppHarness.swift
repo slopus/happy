@@ -427,6 +427,8 @@ final class SplitAppHarness {
                 } else {
                     home.push(.settings, context: context)
                 }
+            } else if let show = option("-show"), let session = controller.session {
+                await SideInsetsScreens.openLegacy(show, home: home, session: session, context: context)
             } else if let id = option("-open") {
                 Self.open(id, from: home, context: context, agent: agent, animated: arguments.contains("-animated"))
                 try? await Task.sleep(for: .seconds(1))

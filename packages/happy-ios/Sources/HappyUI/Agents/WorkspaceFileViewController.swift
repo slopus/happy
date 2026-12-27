@@ -197,11 +197,16 @@ final class WorkspaceFileViewController: UIViewController {
         }
     }
 
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        view.setNeedsLayout()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let top = view.safeAreaInsets.top
         stateView?.setLayoutFrame(CGRect(x: 0, y: top, width: view.bounds.width, height: max(0, view.bounds.height - top)))
-        let layout = FileViewerLayout(.init(size: view.bounds.size, top: top, path: pathLabel.measurable, toggle: nil))
+        let layout = FileViewerLayout(.init(size: view.bounds.size, top: top, path: pathLabel.measurable, toggle: nil, sides: LayoutInsets(view.safeAreaInsets)))
         header.frame = layout.header
         func local(_ rect: CGRect) -> CGRect { rect.offsetBy(dx: -layout.header.minX, dy: -layout.header.minY) }
         icon.setLayoutFrame(local(layout.icon))
@@ -223,7 +228,7 @@ final class WorkspaceFileViewController: UIViewController {
     /// The lines at this width and text size, planned off the main thread.
     private func updateBody(force: Bool = false) {
         guard stateView == nil, media == nil, model == nil else { return }
-        let width = lines.bounds.width
+        let width = lines.readableColumn(width: lines.bounds.width, maxWidth: .greatestFiniteMagnitude)
         guard width > 0 else { return }
         let maxWidth = maxWidth
         let text = lines.traitCollection.textEnvironment
@@ -255,7 +260,7 @@ final class WorkspaceFileViewController: UIViewController {
         scrollsToLine = false
         lines.layoutIfNeeded()
         let maxOffset = max(0, lines.contentSize.height - lines.bounds.height)
-        lines.contentOffset = CGPoint(x: 0, y: min(maxOffset, FileViewer.scrollOffset(line: line)))
+        lines.contentOffset = CGPoint(x: lines.contentOffset.x, y: min(maxOffset, FileViewer.scrollOffset(line: line)))
     }
 
     /// Colour that comes in after a plain plan draws it again.

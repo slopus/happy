@@ -1,6 +1,7 @@
 #if canImport(UIKit)
 import Foundation
 @testable import HappyCore
+import HappyLayout
 @testable import HappyUI
 import HappyWire
 import UIKit
@@ -33,13 +34,16 @@ private struct PackServer: AgentTransport {
     func close() async {}
 }
 
-/// The pinned bar, the sticker search and a pack's page beside the system's controls at a
+/// Pages, their messages and their bars beside the system's controls at a
 /// side, as iPhone Duo's clock and Back button stand.
 @MainActor
 final class HostedSideInsetsTests: XCTestCase {
     private let pack = StickerPack(id: "p", kind: .catalog, title: "Happy", authorName: "Happy", stickers: (0..<12).map {
         Sticker(id: "s\($0)", packId: "p", emoji: ["🎉"], description: "Confetti", image: .init(digest: "d\($0)", width: 512, height: 512))
     })
+
+    /// The app of the last `session()`.
+    private var context: AppContext?
 
     private func session() async throws -> Session {
         let server = PackServer(pack: pack)
@@ -60,7 +64,9 @@ final class HostedSideInsetsTests: XCTestCase {
             try? await controller.agentConnections.remove(computer.id)
             withExtendedLifetime(controller) {}
         }
-        return try XCTUnwrap(Session.session(for: computer.id, context: AppContext(account: controller, variant: .preview, version: "test")))
+        let context = AppContext(account: controller, variant: .preview, version: "test")
+        self.context = context
+        return try XCTUnwrap(Session.session(for: computer.id, context: context))
     }
 
     private func host(_ page: UIViewController) async throws -> UIWindow {
@@ -167,6 +173,143 @@ final class HostedSideInsetsTests: XCTestCase {
 
     func testAnAgentsPinnedBarKeepsClearOfControlsAtTheSides() async throws {
         try await checkBar(session()) { ChatViewController(session: $0, agentId: "a", title: "Chief of Staff", spaceId: nil, intro: nil) }
+    }
+
+    // MARK: Pages
+
+    /// The views of `type` that show in `view`, with something in them.
+    private func shown<V: UIView>(_ type: V.Type, in view: UIView) -> [V] {
+        guard !view.isHidden, view.alpha > 0 else { return [] }
+        return (view as? V).map { [$0] } ?? view.subviews.flatMap { shown(type, in: $0) }
+    }
+
+    /// Lays `page` out with controls at no side, either and both: what
+    /// `probes` finds is there and stays between them, once it is planned,
+    /// and all is back once they go.
+    private func checkPage(_ page: UIViewController, probes: @escaping () -> [UIView], file: StaticString = #filePath, line: UInt = #line) async throws {
+        let window = try await host(page)
+        func lay(left: CGFloat = 0, right: CGFloat = 0) async throws -> [CGRect] {
+            page.additionalSafeAreaInsets = UIEdgeInsets(top: 0, left: left, bottom: 0, right: right)
+            let end = ContinuousClock.now + .seconds(10)
+            var frames: [CGRect] = []
+            var last: [CGRect] = []
+            // Settled: found, inside, and the same twice over.
+            while ContinuousClock.now < end {
+                window.layoutIfNeeded()
+                let safe = page.view.safeAreaInsets
+                frames = probes().filter { $0.bounds.width > 0 }.map { $0.convert($0.bounds, to: page.view) }.sorted { ($0.minY, $0.minX) < ($1.minY, $1.minX) }
+                let inside = frames.allSatisfy { $0.minX >= safe.left - 0.51 && $0.maxX <= page.view.bounds.width - safe.right + 0.51 }
+                if !frames.isEmpty, inside, frames == last { return frames }
+                last = frames
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            XCTFail("\(frames) with \(page.view.safeAreaInsets) in \(page.view.bounds.width)", file: file, line: line)
+            return frames
+        }
+        let none = try await lay()
+        _ = try await lay(right: 86)
+        _ = try await lay(left: 86)
+        _ = try await lay(left: 62, right: 86)
+        let back = try await lay()
+        XCTAssertEqual(back, none, "back where it was", file: file, line: line)
+    }
+
+    func testTheConnectionPageKeepsClearOfControlsAtTheSides() async throws {
+        let session = try await session()
+        let page = ConnectionViewController(context: try XCTUnwrap(context), source: .agent(id: session.accountID))
+        try await checkPage(page) { self.shown(ConnectionCardView.self, in: page.view) }
+    }
+
+    func testTheWidgetsPageKeepsClearOfControlsAtTheSides() async throws {
+        let page = WidgetsViewController(session: try await session())
+        try await checkPage(page) { self.shown(UILabel.self, in: page.view) }
+    }
+
+    func testAWorkspaceFileKeepsClearOfControlsAtTheSides() async throws {
+        let text = (0..<5).map { "let step\($0) = \"Run the store screenshots on every phone size, then submit both builds\"" }.joined(separator: "\n")
+        let page = WorkspaceFileViewController(session: try await session(), file: HappyLink.File(target: .workspace("w"), path: "Sources/App/LaunchPlan.swift"), content: .init(content: text, isBinary: false))
+        try await checkPage(page) {
+            let lines = self.shown(FileLinesView.self, in: page.view).first
+            guard let lines, let plan = lines.plan else { return [] }
+            XCTAssertEqual(lines.frame.width, page.view.bounds.width, "scrolled from anywhere")
+            let rows = lines.subviews.filter { !$0.isHidden && $0.bounds.width == plan.layout.row(0).width }
+            return rows + self.shown(StyledLabel.self, in: page.view)
+        }
+    }
+
+    func testAWorkspaceFilesMessageKeepsClearOfControlsAtTheSides() async throws {
+        let page = WorkspaceFileViewController(session: try await session(), file: HappyLink.File(target: .workspace("w"), path: "firmware.bin"), content: .init(content: "", isBinary: true))
+        try await checkPage(page) { self.shown(StyledLabel.self, in: page.view) }
+    }
+
+    func testAVaultFilesMessageKeepsClearOfControlsAtTheSides() async throws {
+        let entry = VaultEntry(id: "gone", surfaceId: "docs", parentId: nil, name: "archive.txt", kind: .file, latestVersion: 1, size: 12, sha256: "gone", mediaType: "text/plain", version: "v1")
+        let page = VaultPreviewViewController(session: try await session(), surfaceId: "docs", vaultName: "Docs", entry: entry)
+        try await checkPage(page) { self.shown(UILabel.self, in: page.view).filter { $0.text != nil } }
+    }
+
+    func testAnArtifactsMessageAndOpenKeepClearOfControlsAtTheSides() async throws {
+        let page = ArtifactViewController(session: try await session(), artifact: Artifact(id: "gone", version: 1, type: "html", title: "Tetris", followsLatest: true))
+        page.loadViewIfNeeded()
+        page.showOpenButton()
+        try await checkPage(page) {
+            let open = self.shown(UIButton.self, in: page.view).filter { $0.accessibilityIdentifier == "artifact-app-open" }
+            let safe = page.view.safeAreaInsets
+            for button in open { XCTAssertEqual(button.center.x, (safe.left + page.view.bounds.width - safe.right) / 2, accuracy: 0.51) }
+            let messages = self.shown(UILabel.self, in: page.view).filter { label in label.text != nil && !open.contains { label.isDescendant(of: $0) } }
+            return messages.isEmpty ? [] : open + messages
+        }
+    }
+
+    func testAPolicyDocumentKeepsClearOfControlsAtTheSides() async throws {
+        let page = PolicyDocumentViewController(document: .instructions, session: try await session())
+        let window = try await host(page)
+        func margins(left: CGFloat = 0, right: CGFloat = 0) -> UIEdgeInsets {
+            page.additionalSafeAreaInsets = UIEdgeInsets(top: 0, left: left, bottom: 0, right: right)
+            window.layoutIfNeeded()
+            XCTAssertEqual(page.textView.frame.width, page.view.bounds.width, "scrolled from anywhere")
+            let safe = page.view.safeAreaInsets
+            XCTAssertEqual(page.textView.textContainerInset.left, safe.left + 16)
+            XCTAssertEqual(page.textView.textContainerInset.right, safe.right + 16)
+            return page.textView.textContainerInset
+        }
+        let none = margins()
+        XCTAssertEqual(margins(right: 86).right, none.right + 86)
+        XCTAssertEqual(margins(left: 86).left, none.left + 86)
+        XCTAssertEqual(margins(), none, "back where it was")
+    }
+
+    func testMemorysTableStopsAtTheSidesAndItsGraphRunsUnderThem() async throws {
+        let page = MemoryViewController(session: try await session())
+        let window = try await host(page)
+        for (left, right) in [(0, 0), (0, 86), (86, 0), (0, 0)] as [(CGFloat, CGFloat)] {
+            page.additionalSafeAreaInsets = UIEdgeInsets(top: 0, left: left, bottom: 0, right: right)
+            window.layoutIfNeeded()
+            let safe = page.view.safeAreaInsets
+            XCTAssertEqual(page.tableView.frame.minX, safe.left)
+            XCTAssertEqual(page.tableView.frame.maxX, page.view.bounds.width - safe.right)
+            XCTAssertEqual(page.graphView.frame, page.view.bounds)
+        }
+    }
+
+    func testChangedFilesKeepClearOfControlsAtTheSides() async throws {
+        let session = try await session()
+        let page = UIViewController()
+        let list = DiffFilesListView(render: RenderServices(session))
+        page.view.addSubview(list)
+        list.frame = page.view.bounds
+        list.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        list.update(items: [], notices: ["The base branch moved, so these changes are against where it stood when the work started."], defaultCollapsed: false)
+        try await checkPage(page) {
+            XCTAssertEqual(list.collectionView.frame.width, page.view.bounds.width, "scrolled from anywhere")
+            return list.collectionView.visibleCells
+        }
+    }
+
+    func testThePhotoColoursKeepClearOfControlsAtTheSides() async throws {
+        let page = PhotoColorSheet(color: RGBA(red: 0.2, green: 0.5, blue: 0.9, alpha: 1))
+        // The swatches are a row of their own width.
+        try await checkPage(page) { page.view.subviews.filter { !$0.isHidden && !($0 is PhotoSwatch) } }
     }
 }
 #endif

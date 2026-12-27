@@ -98,10 +98,15 @@ final class WidgetsViewController: UIViewController, WidgetActing {
         view.setNeedsLayout()
     }
 
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        view.setNeedsLayout()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         scroll.frame = view.bounds
-        let width = view.bounds.width
+        let width = scroll.readableColumn(width: view.bounds.width, maxWidth: .greatestFiniteMagnitude)
         guard width > 0 else { return }
         let space = arrangement?.space
         if let laidOut, laidOut.width == width, laidOut.widgets == widgets, laidOut.arrangement == space { return }

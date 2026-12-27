@@ -1505,7 +1505,7 @@ final class HomeViewController: UIViewController {
         let window = view.window
         let screen = window?.bounds.size ?? view.bounds.size
         let insets = window?.safeAreaInsets ?? view.safeAreaInsets
-        chat.preferredContentSize = PreviewLayout.size(screen: screen, top: insets.top, bottom: insets.bottom, regular: traitCollection.horizontalSizeClass == .regular)
+        chat.preferredContentSize = PreviewLayout.size(screen: screen, top: insets.top, bottom: insets.bottom, sides: ChatScreenLayout.sides(size: screen, safeArea: LayoutInsets(insets)), regular: traitCollection.horizontalSizeClass == .regular)
         return chat
     }
 

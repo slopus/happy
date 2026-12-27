@@ -25,10 +25,11 @@ public struct PreviewLayout: Equatable, Sendable {
         public static let fade: CGFloat = 24
     }
 
-    /// The card's size on a screen this big.
-    public static func size(screen: CGSize, top: CGFloat, bottom: CGFloat, regular: Bool) -> CGSize {
+    /// The card's size on a screen this big, inside the `sides` a
+    /// conversation keeps (`ChatScreenLayout.sides`).
+    public static func size(screen: CGSize, top: CGFloat, bottom: CGFloat, sides: LayoutInsets = .zero, regular: Bool) -> CGSize {
         typealias M = Metrics
-        var width = max(0, screen.width - M.inset * 2)
+        var width = max(0, ChatColumn(rowWidth: screen.width, sides: sides).width - M.inset * 2)
         if regular { width = min(width, M.maxWidth) }
         let height = min(M.maxHeight, max(0, screen.height - M.inset * 2 - top - bottom))
         return CGSize(width: width, height: height)

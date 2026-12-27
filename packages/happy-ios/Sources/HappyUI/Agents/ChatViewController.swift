@@ -2664,7 +2664,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let pinsRoom = pinned?.room ?? 0
         pinned?.layout(width: view.bounds.width, barFoot: view.safeAreaInsets.top, maxWidth: ContentWidth.maxWidth, sides: LayoutInsets(view.safeAreaInsets))
         if let viewers {
-            let frame = ChatHeaderLayout.viewers(width: view.bounds.width, barFoot: view.safeAreaInsets.top + pinsRoom)
+            let frame = ChatHeaderLayout.viewers(width: view.bounds.width, barFoot: view.safeAreaInsets.top + pinsRoom, sides: ChatScreenLayout.sides(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets)))
             if viewers.slot.frame != frame { viewers.slot.frame = frame }
             updateViewers(animated: true)
         }
