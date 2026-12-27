@@ -831,6 +831,7 @@
     "onboarding.setUpServer": "サーバーを設定",
     "onboarding.signUpTitle": "Happy に登録",
     "onboarding.signUpBody": "次に、QR コードをスキャンしてパソコンやサーバーに接続します。",
+    "onboarding.signUpEmailBody": "Happy へのログインまたはアカウント作成に使うコードをメールでお送りします。",
     "onboarding.continueWithoutAccount": "アカウントなしで続ける",
     "onboarding.scanHint": "happy.engineering から Happy Desktop を入手し、「モバイルアプリをリンク」を選びます。",
     "onboarding.scanButton": "QR コードをスキャン",

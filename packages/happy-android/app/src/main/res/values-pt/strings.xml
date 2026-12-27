@@ -866,6 +866,7 @@
     <string name="onboarding_set_up_server">Configurar um servidor</string>
     <string name="onboarding_sign_up_title">Crie sua conta Happy</string>
     <string name="onboarding_sign_up_body">Depois, escaneie um código QR para conectar seu computador ou servidor.</string>
+    <string name="onboarding_sign_up_email_body">Enviaremos um código por e-mail para você entrar ou criar sua conta Happy.</string>
     <string name="onboarding_continue_without_account">Continuar sem conta</string>
     <string name="onboarding_scan_hint">Baixe o Happy Desktop em happy.engineering e escolha “Vincular o app para celular”.</string>
     <string name="onboarding_scan_button">Escanear código QR</string>
