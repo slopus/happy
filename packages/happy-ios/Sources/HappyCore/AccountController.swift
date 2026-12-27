@@ -60,6 +60,7 @@ public final class AccountController {
             registry = registry.removing(removing)
         }
     }
+    public let cloudDirectory: CloudDirectory?
     public var cliShareAccess: KeychainShareAccessStore?
     private var registryLoaded = false
     /// Accounts signed out or disconnected whose cleanup hasn't finished:
@@ -106,6 +107,7 @@ public final class AccountController {
         localSettings: KeyValueStore = InMemoryKeyValueStore(),
         accountCredentialStore: AccountCredentialStore? = nil,
         agentConnectionCredentialStore: any AgentConnectionCredentialStore = InMemoryAgentConnectionCredentialStore(),
+        cloudDirectory: CloudDirectory? = nil,
         agentTransport: @escaping @Sendable (AgentConnectionCredentials) -> any AgentTransport = { AgentHTTPTransport(address: $0.address, port: $0.port, publicUrl: $0.publicUrl, tailcatAvailable: $0.tailcatAvailable != false) },
         rnServerImport: @escaping @Sendable () -> ImportedAccountServer = { RNServerConfigImporter.readFromDocuments() },
         localSettingsFactory: ((String) -> KeyValueStore)? = nil,
@@ -115,6 +117,7 @@ public final class AccountController {
         deliveryActivity: @escaping @Sendable (Bool) async -> Void = AccountSession.Dependencies.noDeliveryActivity,
         pushUnregisterStore: any PushUnregisterStore = InMemoryPushUnregisterStore()
     ) {
+        self.cloudDirectory = cloudDirectory
         self.serverConfig = serverConfig
         self.clientID = clientID
         self.accountCredentialStore = accountCredentialStore ?? InMemoryAccountCredentialStore(sharedStore: credentialStore)
@@ -389,6 +392,7 @@ public final class AccountController {
         busy = true
         defer { finishOperation() }
         _ = await prepareStorageDirectory()
+        try? await cloudDirectory?.restore()
         do {
             try await agentConnections.restore()
             if openingAgentConnection, showsAgentConnections, agentConnections.active == nil {
@@ -1123,19 +1127,40 @@ public final class AccountController {
     @discardableResult
     /// `waitlisted` keeps a server whose account is on Happy Cloud's
     /// waitlist, never opened (`AgentConnections.addServer`).
-    public func addServer(_ signedIn: ServerSignInFlow.SignedIn, open: Bool = true, waitlisted: Bool = false) async throws -> (id: String, added: Bool) {
+    public func addServer(_ signedIn: ServerSignInFlow.SignedIn, open: Bool = true, waitlisted: Bool = false,
+                          owner: CloudAccount? = nil, serverID: String? = nil) async throws -> (id: String, added: Bool) {
         guard !busy else { throw AccountSwitchError.operationInProgress }
         busy = true; defer { finishOperation() }
         _ = await prepareStorageDirectory()
         let name = HappyCloud.serverName(signedIn.origin.value) ?? URLComponents(string: signedIn.origin.value)?.host ?? signedIn.origin.value
         let known = Set(agentConnections.accounts.map(\.id))
-        let account = try await agentConnections.addServer(signedIn.origin, signIn: signedIn.record, access: signedIn.access, name: name, instanceId: signedIn.instanceId, select: open,
+        var record = signedIn.record
+        if let serverID, let directory = cloudDirectory {
+            guard let entry = directory.entry(for: owner), !serverID.isEmpty, HappyCloud.isCloud(signedIn.origin.value) else {
+                throw CloudAccountError.signInRequired
+            }
+            record.membership = CloudMembership(accountID: entry.id, serverID: serverID)
+        }
+        let account = try await agentConnections.addServer(signedIn.origin, signIn: record, access: signedIn.access, name: name, instanceId: signedIn.instanceId, select: open,
                                                            waitlisted: waitlisted)
         let added = !known.contains(account.id)
         guard open, !waitlisted else { return (account.id, added) }
         isAddingAccount = false
         try await activateAgentConnection(account.id)
         return (account.id, added)
+    }
+
+    /// Only connections explicitly bound to this directory account go.
+    /// Remove the open one last so handoff goes straight to a survivor.
+    public func signOutCloud(_ entry: CloudDirectory.Entry, includingKey: Bool = false) async throws {
+        guard let cloudDirectory, !busy else { throw AccountSwitchError.operationInProgress }
+        busy = true
+        defer { finishOperation() }
+        try await cloudDirectory.remove(entry, includingKey: includingKey)
+        let owned = agentConnections.accounts.map(\.id).filter { agentConnections.membership(for: $0)?.accountID == entry.id }
+        let active = agentConnections.activeID
+        for id in owned where id != active { _ = disconnect(id) }
+        if let active, owned.contains(active) { _ = disconnect(active) }
     }
 
     /// Shows or hides the paired computers. Hidden while one is open, the
