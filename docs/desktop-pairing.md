@@ -1,6 +1,6 @@
 # Connect Happy on a phone
 
-On your computer, get Happy Desktop at [happy.engineering](https://happy.engineering/) and choose **Link Mobile App** during setup. For the CLI, run `npx happy` in a terminal and choose **Mobile App** when prompted. If you received an invitation by email, open its link on the phone to review it directly.
+On your computer, get Happy Desktop at [happy.engineering](https://happy.engineering/) and choose **Link Mobile App** during setup. If you received an invitation by email, open its link on the phone to review it directly.
 
 The [mobile welcome experiment](product-analytics.md#mobile-welcome-experiment) has two versions on first launch and when adding an account. Both recognize the same links and codes.
 
