@@ -46,7 +46,7 @@ import java.io.IOException
  *
  * `--ez app.fresh true` starts signed in anew; without it, a start has what the last one kept. `--ez app.offline true`,
  * `--ez app.automataFail true` and `--el app.automataAfter <ms>` are the server's. `--es app.notify <agentId>` posts
- * the notification a push would, whose tap comes back here. A `happy://` VIEW intent opens as a link.
+ * the notification a push would, whose tap comes back here; with `--es app.message <messageId>`, a mention's. A `happy://` VIEW intent opens as a link.
  *
  * `--es app.tool <name>` with `--es app.arguments <json>` and `--ez app.attended false` has its task's agent call one of the
  * app's client tools ([ClientToolsAppServer]); what the app answers is logged as `ClientToolsFixture`.
@@ -93,14 +93,14 @@ class AutomataAppActivity : ComponentActivity() {
             tools.call(AutomataAppServer.TASK_AGENT, tool, intent.getStringExtra(ARGUMENTS) ?: "{}", intent.getBooleanExtra(ATTENDED, true))
             return
         }
-        intent.getStringExtra(NOTIFY)?.let(::notify) ?: DeepLinks.offer(intent)
+        intent.getStringExtra(NOTIFY)?.let { notify(it, intent.getStringExtra(MESSAGE)) } ?: DeepLinks.offer(intent)
     }
 
     /** A push's own tap intent ([cloudPushTapIntent]), sent here instead of to the app. */
-    private fun notify(agentId: String) {
+    private fun notify(agentId: String, messageId: String?) {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "Automata fixture", NotificationManager.IMPORTANCE_HIGH))
-        val tap = cloudPushTapIntent(this, CloudPushNotification(AutomataAppServer.INSTANCE, AutomataAppServer.ME, agentId, "n1")).setClass(this, AutomataAppActivity::class.java)
+        val tap = cloudPushTapIntent(this, CloudPushNotification(AutomataAppServer.INSTANCE, AutomataAppServer.ME, agentId, "n1".takeIf { messageId == null }, messageId = messageId)).setClass(this, AutomataAppActivity::class.java)
         val pending = PendingIntent.getActivity(this, 1, tap, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         manager.notify(1, NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.mipmap.ic_launcher).setContentTitle("Ada mentioned you").setContentText("Can you pick the Android track?").setContentIntent(pending).setAutoCancel(true).build())
     }
@@ -111,6 +111,7 @@ class AutomataAppActivity : ComponentActivity() {
         const val FAIL = "app.automataFail"
         const val AFTER = "app.automataAfter"
         const val NOTIFY = "app.notify"
+        const val MESSAGE = "app.message"
         const val TOOL = "app.tool"
         const val ARGUMENTS = "app.arguments"
         const val ATTENDED = "app.attended"

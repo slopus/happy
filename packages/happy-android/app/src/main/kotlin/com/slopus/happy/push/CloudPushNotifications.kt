@@ -9,10 +9,14 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.core.os.bundleOf
 import androidx.core.app.NotificationManagerCompat
+import com.slopus.happy.agent.HappyLink
+import com.slopus.happy.agent.HappyReferenceKind
 import com.slopus.happy.agent.HappyUrls
 import com.slopus.happy.connection.AgentConnection
 import com.slopus.happy.connection.AgentConnections
 import com.slopus.happy.connection.HappyCloud
+import com.slopus.happy.references.HappyMarkdownLinks
+import com.slopus.happy.references.HappyReferences
 import com.slopus.happy.ui.connect.DeepLink
 import com.slopus.happy.ui.connect.parseCloudServerLink
 import kotlinx.serialization.json.Json
@@ -23,7 +27,8 @@ import kotlinx.serialization.json.put
 
 /**
  * Navigation identifiers only; title/body are intentionally authored notification copy, kept outside.
- * An agent's push names its [agentId]; a Happy Messaging push its [channelId] (a channel or DM) instead.
+ * An agent's push names its [agentId]; a mention's also the [messageId] that mentions the member there; a
+ * Happy Messaging push its [channelId] (a channel or DM) instead.
  */
 data class CloudPushNotification(
     val instanceId: String,
@@ -34,8 +39,14 @@ data class CloudPushNotification(
     val messageId: String? = null,
     val seq: String? = null,
 ) {
+    private val kind: String get() = when {
+        channelId != null -> MESSAGING_KIND
+        messageId != null -> MENTION_KIND
+        else -> KIND
+    }
+
     fun json(): String = buildJsonObject {
-        put("kind", if (channelId != null) MESSAGING_KIND else KIND)
+        put("kind", kind)
         put("instanceId", instanceId)
         put("userId", userId)
         agentId?.let { put("agentId", it) }
@@ -47,31 +58,49 @@ data class CloudPushNotification(
 
     /** No delimiter ambiguities between members' opaque identifiers. */
     val key: String get() = Json.encodeToString(
-        if (channelId == null) listOf(instanceId, userId, notificationId) else listOf(instanceId, userId, MESSAGING_KIND, channelId, messageId),
+        when (kind) {
+            MESSAGING_KIND -> listOf(instanceId, userId, MESSAGING_KIND, channelId, messageId)
+            MENTION_KIND -> listOf(instanceId, userId, MENTION_KIND, agentId, messageId)
+            else -> listOf(instanceId, userId, notificationId)
+        },
     )
 
     internal val tapUri: Uri get() = Uri.Builder().scheme("happy-push").authority(instanceId).appendPath(userId).apply {
-        if (channelId == null) appendPath(notificationId.orEmpty())
-        else appendPath("messaging").appendPath(channelId).appendPath(messageId.orEmpty())
+        when (kind) {
+            MESSAGING_KIND -> appendPath("messaging").appendPath(channelId).appendPath(messageId.orEmpty())
+            MENTION_KIND -> appendPath("mention").appendPath(agentId).appendPath(messageId)
+            else -> appendPath(notificationId.orEmpty())
+        }
     }.build()
+
+    /** What a tap opens: the channel, the conversation at the message that mentions the member, or the agent's conversation. */
+    internal val link: HappyLink? get() = when {
+        channelId != null -> HappyLink.Channel(channelId)
+        agentId == null -> null
+        messageId != null -> HappyLink.Message(HappyLink.MessagePlace.Agent(agentId), messageId)
+        else -> HappyLink.Reference(HappyReferenceKind.Agent, agentId)
+    }
 
     companion object {
         const val KIND = "happy.cloud.push.v1"
         /** The person wrote in the agent's chat elsewhere: its alerts here go, and nothing is shown. */
         const val CLEAR_KIND = "happy.cloud.push.clear.v1"
         const val MESSAGING_KIND = "happy.cloud.messaging.v1"
+        /** A message in an agent's conversation mentions the member. */
+        const val MENTION_KIND = "happy.cloud.mention.v1"
         private val fields = setOf("kind", "instanceId", "userId", "agentId", "notificationId")
         private val channelFields = setOf("kind", "instanceId", "userId", "channelId", "messageId", "seq")
         private val agent = Regex("[A-Za-z0-9_-]{1,128}")
         /** An unsupported or malformed Cloud payload must never fall through to legacy session routing. */
         fun owns(body: String?): Boolean = objectFrom(body)?.let {
-            it.text("kind")?.let { kind -> kind.startsWith("happy.cloud.push.") || kind.startsWith("happy.cloud.messaging.") } == true ||
+            it.text("kind")?.let { kind -> kind.startsWith("happy.cloud.push.") || kind.startsWith("happy.cloud.messaging.") || kind.startsWith("happy.cloud.mention.") } == true ||
                 it.keys.containsAll(setOf("instanceId", "userId", "agentId")) || it.keys.containsAll(setOf("instanceId", "userId", "channelId"))
         } == true
 
         fun parse(body: String?): CloudPushNotification? {
             val value = objectFrom(body) ?: return null
             if (value.text("kind") == MESSAGING_KIND) return parseChannel(value)
+            if (value.text("kind") == MENTION_KIND) return parseMention(value)
             if (value.keys != fields || value.text("kind") != KIND) return null
             val instanceId = value.text("instanceId")?.takeIf(HappyUrls::isInstanceId) ?: return null
             val userId = value.text("userId")?.takeIf(::opaque) ?: return null
@@ -91,6 +120,19 @@ data class CloudPushNotification(
             val messageId = value.text("messageId")?.takeIf(::opaque) ?: return null
             val seq = value.text("seq")?.takeIf { (it.toLongOrNull() ?: 0) > 0 } ?: return null
             return CloudPushNotification(instanceId, userId, null, notificationId, channelId, messageId, seq)
+        }
+
+        /**
+         * A mention's push: the conversation and the message in it. Only these are read, and strictly; what else it
+         * carries (the relay's `notificationId`, a `taskId`, a field a later server adds) is left out, so one
+         * mention is one alert whatever comes with it.
+         */
+        private fun parseMention(value: JsonObject): CloudPushNotification? {
+            val instanceId = value.text("instanceId")?.takeIf(HappyUrls::isInstanceId) ?: return null
+            val userId = value.text("userId")?.takeIf(::opaque) ?: return null
+            val agentId = value.text("agentId")?.takeIf(agent::matches) ?: return null
+            val messageId = value.text("messageId")?.takeIf(::opaque) ?: return null
+            return CloudPushNotification(instanceId, userId, agentId, null, messageId = messageId)
         }
 
         /** A clear names the chat whose alerts go; its `notificationId` is its own, never one shown. */
@@ -206,7 +248,8 @@ suspend fun presentCloudPush(
     if (!seen.take(notice.key)) return
     // A message from a person goes to their channel, whatever the push names.
     val channel = if (notice.channelId != null) NotificationChannels.HUMANS else push.channelId
-    val words = push.message?.let { pushWords(context, it, references(account.id)) }
+    val mention = notice.agentId != null && notice.messageId != null
+    val words = push.message?.let { if (mention) mentionWords(context, it, references(account.id)) else pushWords(context, it, references(account.id)) }
     presentNotification(context, push.copy(tag = cloudPushTag(notice.key), channelId = channel, message = words), cloudPushTapIntent(context, notice), notice.extras())
 }
 
@@ -215,9 +258,12 @@ suspend fun presentCloudPush(
  * `messageReferencesPlainText`): a reference tag (`<happy-artifact id/>`)
  * as the name of what it names, read through [reader] for a moment where
  * the connection's session is running, else as the kind of thing it is;
- * never the tag itself. Everything else is as written.
+ * never the tag itself. Everything else is as written. [people] are names,
+ * by user ID, for those the session has none for.
  */
-internal suspend fun pushWords(context: Context, text: String, reader: com.slopus.happy.references.ReferenceReader?): String {
+internal suspend fun pushWords(
+    context: Context, text: String, reader: com.slopus.happy.references.ReferenceReader?, people: Map<String, String> = emptyMap(),
+): String {
     if (!text.contains("<happy-")) return text
     val words = com.slopus.happy.ui.references.referenceWords(context.resources)
     val read = reader?.let { session ->
@@ -225,7 +271,20 @@ internal suspend fun pushWords(context: Context, text: String, reader: com.slopu
         kotlinx.coroutines.withTimeoutOrNull(PUSH_NAMES_MS) { session.references.first { it.unread(text).isEmpty() && it.unknownUsers(text).isEmpty() } }
             ?: session.references.value
     } ?: com.slopus.happy.references.References()
-    return com.slopus.happy.references.HappyReferences.plain(text, read.copy(words = words))
+    return com.slopus.happy.references.HappyReferences.plain(text, read.copy(words = words, users = people + read.users))
+}
+
+/**
+ * [pushWords] for a mention's excerpt, which the server cuts from the message as it was written: its Happy links
+ * (`[Ann](happy://users/ann)`) read as the inbox reads them ([HappyReferences.linkTags]), a person nothing here
+ * names by the link's own label. A link cut off at the excerpt's end is no link, and stays as sent.
+ */
+internal suspend fun mentionWords(context: Context, text: String, reader: com.slopus.happy.references.ReferenceReader?): String {
+    val named = HappyMarkdownLinks.matches(text).mapNotNull { match ->
+        val person = (match.link?.link as? HappyLink.Reference)?.takeIf { it.kind == HappyReferenceKind.User } ?: return@mapNotNull null
+        match.label.trim().removePrefix("@").takeIf(String::isNotBlank)?.let { person.id to it }
+    }.toMap()
+    return pushWords(context, HappyReferences.linkTags(text, null), reader, named)
 }
 
 /** How long a notification waits for the names its words need. */

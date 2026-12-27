@@ -316,9 +316,7 @@ object DeepLinks {
             }
             if (intent.hasExtra(com.slopus.happy.push.EXTRA_PUSH_CLOUD)) {
                 val notice = com.slopus.happy.push.CloudPushNotification.parse(intent.getStringExtra(com.slopus.happy.push.EXTRA_PUSH_CLOUD)) ?: return false
-                val link = notice.channelId?.let(HappyLink::Channel)
-                    ?: notice.agentId?.let { HappyLink.Reference(com.slopus.happy.agent.HappyReferenceKind.Agent, it) }
-                    ?: return false
+                val link = notice.link ?: return false
                 offer(DeepLink.Instance(notice.instanceId, link, notice.userId))
                 return true
             }

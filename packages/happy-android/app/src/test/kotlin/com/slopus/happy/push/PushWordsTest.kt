@@ -17,4 +17,18 @@ class PushWordsTest {
         assertEquals("plain words stay as written", "Lunch?", pushWords(context, "Lunch?", null))
         assertEquals("code stays code", "`<happy-artifact id=\"a\"/>`", pushWords(context, "`<happy-artifact id=\"a\"/>`", null))
     }
+
+    /** A mention's excerpt is the message as written, cut at 200 characters: its links read as names, and the rest is left alone. */
+    @Test
+    fun aMentionsLinksReadAsNames() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        suspend fun words(text: String) = mentionWords(context, text, null)
+        assertEquals("@Ann, can you look?", words("[Ann](happy://users/ann), can you look?"))
+        assertEquals("@Ann and @Bob", words("[@Ann](happy://users/ann) and [Bob](happy://users/bob-1)"))
+        for (same in listOf(
+            "@Ann, can you look?", "Two\nlines, a [link](https://example.com) and 3 < 4", "`[Ann](happy://users/ann)`", "",
+            // Cut off anywhere, a link or a tag is only the words it was.
+            "Ask [Ann](happy://users/an", "Ask [Ann](happy://users/ann", "Ask [Ann](", "Ask [An", "Ask <happy-user id=\"an",
+        )) assertEquals(same, words(same))
+    }
 }

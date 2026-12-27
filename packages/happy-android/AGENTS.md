@@ -2865,6 +2865,14 @@ An alert's words never show a Happy tag (`pushWords`): a
 from the matching running session's `ReferenceReader` (waiting at most
 `PUSH_NAMES_MS` for names it hasn't read), else as its kind ("artifact").
 
+A mention in an agent's conversation is a push of its own,
+`happy.cloud.mention.v1` (`instanceId`, `userId`, `agentId`, `messageId`):
+those four are read strictly and anything beside them is ignored. It shows
+once per message on the channel the push names (`humans`), and a tap opens
+the conversation at the message (`openMessage`), a task with content with its
+chat open there. Its excerpt comes as the message was written, so its Happy
+links read as the inbox's do (`mentionWords`).
+
 An agent's alert carries its instance, member and agent in its extras, so
 it can be taken away once the person writes in that chat
 (`clearCloudPushes`, over `NotificationManager.activeNotifications`):

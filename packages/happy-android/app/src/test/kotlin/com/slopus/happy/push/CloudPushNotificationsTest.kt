@@ -238,4 +238,67 @@ class CloudPushNotificationsTest {
         clearCloudPushes(context, account, notice.agentId!!, listOf(earlier.notificationId!!))
         assertTrue(manager.activeNotifications.isEmpty())
     }
+
+    private val mention = CloudPushNotification(notice.instanceId, notice.userId, "agent-one", null, messageId = "m1")
+    private fun mentionPush(body: String) = RemotePush.from(mapOf("title" to "Ann mentioned you", "message" to "[Sam](happy://users/sam), can you look?", "body" to body, "channelId" to "humans"), "provider-id")
+
+    @Test fun mentionReadsItsOwnFieldsStrictlyAndIgnoresTheRest() {
+        val body = mention.json()
+        assertEquals("""{"kind":"happy.cloud.mention.v1","instanceId":"${notice.instanceId}","userId":"member-one","agentId":"agent-one","messageId":"m1"}""", body)
+        for (extra in listOf("", ",\"taskId\":\"t1\"", ",\"botId\":null,\"notificationId\":\"relay-id\"", ",\"later\":{\"a\":[1]},\"notificationId\":7")) {
+            assertEquals(mention, CloudPushNotification.parse(body.dropLast(1) + extra + "}"))
+        }
+        for (invalid in listOf(
+            body.replace("mention.v1", "mention.v2"), body.replace("\"member-one\"", "123"), body.replace(notice.instanceId, "https://evil.example"),
+            body.replace("agent-one", "../other"), body.replace("\"m1\"", "\"\""), body.replace("\"m1\"", "7"), body.replace(",\"messageId\":\"m1\"", ""),
+            body.replace(",\"agentId\":\"agent-one\"", ""), body.replace("m1", "a".repeat(257)),
+        )) {
+            assertTrue(invalid, CloudPushNotification.owns(invalid))
+            assertNull(invalid, CloudPushNotification.parse(invalid))
+            presentPush(context, mentionPush(invalid))
+            assertFalse(DeepLinks.offer(pushTapIntent(context, "legacy").putExtra(EXTRA_PUSH_CLOUD, invalid)))
+        }
+        assertTrue(shadowOf(manager).allNotifications.isEmpty())
+        // An agent's push is as strict as it was.
+        assertNull(CloudPushNotification.parse(notice.json().replace("}", ",\"messageId\":\"m1\"}")))
+    }
+
+    @Test fun mentionShowsOncePerMessageAndOpensIt() = runBlocking<Unit> {
+        val connections = connections()
+        val withRelayId = mention.json().dropLast(1) + ""","taskId":"t1","notificationId":"relay-id"}"""
+        for (body in listOf(withRelayId, mention.json(), withRelayId.replace("relay-id", "another-id"))) presentCloudPush(context, mentionPush(body), connections)
+        val shown = shadowOf(manager).allNotifications.single()
+        assertEquals("Ann mentioned you", shown.extras.getString(Notification.EXTRA_TITLE))
+        assertEquals("@Sam, can you look?", shown.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertEquals(NotificationChannels.HUMANS, shown.channelId)
+        assertTrue(DeepLinks.offer(shadowOf(shown.contentIntent).savedIntent))
+        assertEquals(DeepLink.Instance(notice.instanceId, HappyLink.Message(HappyLink.MessagePlace.Agent("agent-one"), "m1"), "member-one"), DeepLinks.pending.value)
+        // The same message ID in another conversation, another message in this one and the agent's own push are each their own.
+        for (other in listOf(mention.copy(agentId = "agent-two"), mention.copy(messageId = "m2"))) presentCloudPush(context, mentionPush(other.json()), connections)
+        presentCloudPush(context, push, connections)
+        val taps = shadowOf(manager).allNotifications.map { shadowOf(it.contentIntent).savedIntent }
+        assertEquals(4, taps.map { it.data }.toSet().size)
+        assertEquals(4, taps.map { it.getStringExtra(EXTRA_PUSH_CLOUD) }.toSet().size)
+    }
+
+    @Test fun mentionNeedsItsOwnMemberSignedIn() = runBlocking<Unit> {
+        val push = mentionPush(mention.json())
+        for (accounts in listOf(
+            connections(emptyList()), connections(credentialUser = null), connections(credentialUser = "another-member"),
+            connections(listOf(account.copy(userId = "member-two"))), connections(listOf(account.copy(signInRequired = true))), connections(listOf(account.copy(revoked = true))),
+        )) presentCloudPush(context, push, accounts)
+        assertTrue(shadowOf(manager).allNotifications.isEmpty())
+        // Not shown is not spent: signed in again, it shows.
+        presentCloudPush(context, push, connections())
+        assertEquals(1, shadowOf(manager).allNotifications.size)
+    }
+
+    @Test fun clearPushTakesAwayThatChatsMentions() = runBlocking<Unit> {
+        val connections = connections()
+        presentCloudPush(context, mentionPush(mention.json()), connections)
+        presentCloudPush(context, mentionPush(mention.copy(agentId = "agent-two").json()), connections)
+        val clear = notice.json().replace("push.v1", "push.clear.v1")
+        presentCloudPush(context, RemotePush.from(mapOf("body" to clear), "clear-id"), connections)
+        assertEquals("agent-two", CloudPushNotification.parse(shadowOf(manager.activeNotifications.single().notification.contentIntent).savedIntent.getStringExtra(EXTRA_PUSH_CLOUD))?.agentId)
+    }
 }
