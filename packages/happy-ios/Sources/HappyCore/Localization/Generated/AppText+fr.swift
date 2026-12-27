@@ -566,12 +566,12 @@ extension FrenchText {
     public var onboarding_settingsServer: String { "Serveur" }
     public var onboarding_settingsServerDefault: String { "Par défaut" }
     public var onboarding_settingsTitle: String { "Paramètres" }
-    public var onboarding_signUpBody: String { "Ensuite, scannez un QR code pour connecter votre ordinateur ou votre serveur." }
-    public var onboarding_signUpEmailBody: String { "Vous recevrez un code par e-mail pour vous connecter ou créer votre compte Happy." }
-    public var onboarding_signUpTitle: String { "Créer un compte Happy" }
     public var onboarding_terminalComment: String { "# Vous préférez le terminal ?" }
     public var onboarding_terminalInstall: String { "npm install -g happy" }
     public var onboarding_terminalRun: String { "happy" }
+    public var onboarding_welcomeBody: String { "Ensuite, scannez un QR code pour connecter votre ordinateur ou votre serveur." }
+    public var onboarding_welcomeEmailBody: String { "Vous recevrez un code par e-mail pour continuer." }
+    public var onboarding_welcomeTitle: String { "Bienvenue sur Happy" }
     public var profile_details: String { "Détails" }
     public var profile_firstName: String { "Prénom" }
     public var profile_lastName: String { "Nom" }
