@@ -24,7 +24,7 @@ enum AccountAdding {
 
     /// The first screen, full screen with Close from Add or Settings.
     static func connect(context: AppContext, from controller: UIViewController) {
-        present(ConnectViewController(context: context), context: context, from: controller)
+        present(StartViewController(context: context), context: context, from: controller)
     }
 
     /// Entering a link, restoring an account, and the relay server: the
@@ -36,7 +36,7 @@ enum AccountAdding {
             guard let controller else { return }
             enterLink(context: context, from: controller, intent: intent, busy: busy)
         }
-        if controller is ConnectViewController { return [link] }
+        if (controller as? StartViewController)?.role == .connect { return [link] }
         return [
             link,
             // Restoring and the relay server are Happy CLI's alone; beside
@@ -95,7 +95,7 @@ enum AccountAdding {
             if let navigation { CloudScreens.driver(for: context).leaving(navigation) }
             navigation?.dismiss(animated: true)
         }
-        if let connect = first as? ConnectViewController {
+        if let connect = first as? StartViewController {
             connect.onClose = close
         } else {
             // The flow moves the button to whatever screen is its first

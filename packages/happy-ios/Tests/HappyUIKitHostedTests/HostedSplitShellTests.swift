@@ -618,7 +618,7 @@ final class HostedSplitShellTests: XCTestCase {
         home(shell)?.push(.session(id: "seeded-main"), context: app.context)
         try await settle(shell)
         await app.account.signOut()
-        try await until("the first screen") { shell.stack.first is ConnectViewController }
+        try await until("the first screen") { shell.stack.first is StartViewController }
         try await until("collapsed") { !shell.isExpanded }
         XCTAssertEqual(shell.phone.viewControllers.count, 1)
         XCTAssertTrue(shell.sidebar.viewControllers.isEmpty)

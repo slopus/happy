@@ -151,7 +151,7 @@ enum HappyScan {
         }
         // An external link or a code from the neutral welcome can hand
         // an account to a device. Neither has a setup choice to confirm.
-        if start == .openedLink || controller is ConnectViewController {
+        if start == .openedLink || (controller as? StartViewController)?.role == .connect {
             switch route {
             case .connectComputer, .confirmConnectComputer, .connectComputerSwitching, .newAccountForComputer, .linkDevice:
                 let terminal = if case .linkDevice = route { false } else { true }
@@ -225,6 +225,8 @@ enum HappyScan {
     /// a computer's code goes to, when one here takes it; nil otherwise.
     static func confirmation(for route: ScanRoute, context: AppContext) -> String? {
         switch route {
+        case .newAccountForComputer:
+            Strings.OnboardingScanSwitch.prompt(.newCLI).message
         case .connectComputer, .confirmConnectComputer, .connectComputerSwitching:
             context.account.accountForComputer.map { Strings.TerminalLink.connectTo($0.shownName) }
         default:

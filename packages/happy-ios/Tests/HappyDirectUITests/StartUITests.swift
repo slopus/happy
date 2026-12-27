@@ -78,10 +78,12 @@ final class StartUITests: XCTestCase {
         XCTAssertTrue(scan.waitForExistence(timeout: 20))
         XCTAssertEqual(scan.label, "Scan QR code")
         XCTAssertTrue(scan.isHittable)
-        XCTAssertTrue(app.staticTexts["Connect to Happy"].exists)
-        XCTAssertTrue(app.staticTexts["Scan the QR code on your computer or open an invitation link on this phone."].exists)
+        let dots = app.pageIndicators["start-dots"]
+        XCTAssertTrue(dots.waitForExistence(timeout: 5))
+        XCTAssertEqual(dots.value as? String, "page 1 of 4")
         XCTAssertFalse(app.buttons["start-toggle-cloud"].exists)
-        XCTAssertFalse(app.pageIndicators["start-dots"].exists)
+        XCTAssertFalse(app.buttons["start-toggle-self-hosted"].exists)
+        XCTAssertFalse(app.staticTexts["start-or"].exists)
         XCTAssertFalse(app.buttons["start-button"].exists)
         XCTAssertFalse(app.buttons["start-close"].exists)
         pause(0.5)
@@ -123,6 +125,26 @@ final class StartUITests: XCTestCase {
         capture("connect-paste")
         app.alerts.buttons["Cancel"].tap()
         XCTAssertTrue(scan.waitForExistence(timeout: 5))
+    }
+
+    func testConnectKeepsOneScanButtonAcrossTheGallery() {
+        let scan = app.buttons["connect-scan"]
+        XCTAssertTrue(scan.waitForExistence(timeout: 20))
+        let frame = scan.frame
+        let titles = ["Any\u{00A0}model. Your\u{00A0}team. One\u{00A0}app.", "Natively multiplayer",
+                      "One\u{00A0}app. Every\u{00A0}agent.", "Yours\u{00A0}to\u{00A0}run. Yours\u{00A0}to\u{00A0}change."]
+        for (index, title) in titles.enumerated() {
+            let slide = app.staticTexts[title]
+            XCTAssertTrue(slide.waitForExistence(timeout: 5))
+            pause(0.8)
+            XCTAssertEqual(app.pageIndicators["start-dots"].value as? String, "page \(index + 1) of 4")
+            XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == 'Scan QR code'")).count, 1)
+            XCTAssertTrue(scan.isHittable)
+            XCTAssertEqual(scan.frame, frame)
+            XCTAssertFalse(app.buttons["start-button"].exists)
+            capture("connect-\(index + 1)")
+            if index < titles.count - 1 { slide.swipeLeft() }
+        }
     }
 
     /// Setup keeps both choices over desktop's welcome slides.

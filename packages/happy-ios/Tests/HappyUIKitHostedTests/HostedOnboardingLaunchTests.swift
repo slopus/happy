@@ -275,7 +275,7 @@ final class HostedOnboardingLaunchTests: XCTestCase {
             try await until("Connect") { (home.presentedViewController as? CloudNavigationController)?.isBeingPresented == false }
             let flow = try XCTUnwrap(home.presentedViewController as? CloudNavigationController)
             flow.view.layoutIfNeeded()
-            let start = try XCTUnwrap(flow.viewControllers.first as? ConnectViewController)
+            let start = try XCTUnwrap(flow.viewControllers.first as? StartViewController)
             XCTAssertNil(start.navigationItem.titleView, "\(others)")
             XCTAssertNil(flow.navigationBar.viewWithAccessibilityIdentifier("account-switcher"), "\(others)")
             XCTAssertEqual(start.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "start-close")
@@ -283,7 +283,7 @@ final class HostedOnboardingLaunchTests: XCTestCase {
             XCTAssertTrue(app.account.isAddingAccount)
             XCTAssertNil(OnboardingScan.source(start, context: context))
             let steps: [UIViewController] = [
-                StartViewController(context: context),
+                StartViewController(context: context, role: .setup(.computer)),
                 InstallDesktopViewController(context: context),
                 CloudScreens.first(context: context),
                 CloudEmailViewController(context: context, http: Tokens()),

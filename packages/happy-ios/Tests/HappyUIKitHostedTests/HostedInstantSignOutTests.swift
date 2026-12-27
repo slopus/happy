@@ -287,7 +287,7 @@ final class HostedInstantSignOutTests: XCTestCase {
     /// The account the root's home is for; "start" for the first screen.
     private func homeAccount(_ navigation: UINavigationController) -> String? {
         guard let root = navigation.viewControllers.first else { return nil }
-        if root is ConnectViewController { return "start" }
+        if root is StartViewController { return "start" }
         let fields = Mirror(reflecting: root).children
         if root is LegacyHomeViewController {
             return (fields.first { $0.label == "session" }?.value as? AccountSession)?.keys.anonID

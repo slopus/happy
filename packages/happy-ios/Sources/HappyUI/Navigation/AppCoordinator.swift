@@ -354,7 +354,7 @@ public final class AppCoordinator {
         if let navigation = shell.presentedViewController as? UINavigationController,
            !navigation.isBeingDismissed, let host = navigation.topViewController,
            !(host is PhonePairingViewController), !(host is ComputerSignInViewController),
-           host is ConnectViewController || OnboardingScan.source(host, context: context) != nil {
+           host is StartViewController || OnboardingScan.source(host, context: context) != nil {
             if navigation.presentedViewController != nil {
                 navigation.dismiss(animated: true, completion: retry)
                 return nil
@@ -668,7 +668,7 @@ public final class AppCoordinator {
         } else if let session {
             root = LegacyHomeViewController(context: context, session: session)
         } else {
-            root = ConnectViewController(context: context)
+            root = StartViewController(context: context)
         }
         // V2' settings stays on top while the profile it chose
         // takes over underneath. Anything presented goes with the old root,

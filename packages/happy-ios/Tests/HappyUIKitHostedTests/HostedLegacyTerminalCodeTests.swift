@@ -138,7 +138,7 @@ final class HostedLegacyTerminalCodeTests: XCTestCase {
         let navigation = try XCTUnwrap(stack(in: window))
         let firstRoot = try await until {
             switch here {
-            case .nothing: navigation.viewControllers.first is ConnectViewController
+            case .nothing: navigation.viewControllers.first is StartViewController
             case .happyAccount: navigation.viewControllers.first is LegacyHomeViewController
             case .agentConnection: navigation.viewControllers.first is AgentHomeViewController
             }
@@ -173,12 +173,11 @@ final class HostedLegacyTerminalCodeTests: XCTestCase {
         let code = LegacyPairingLink.terminal(publicKey: computer.publicKey).urlString
         // Connect asks before handing an account to the CLI. Exercise the real
         // prompt, including its localized Cancel button, before accepting.
-        func scan(choosing choice: UIAlertAction.Style) async throws -> HappyScan.Result {
-            let scan = Task { await HappyScan.open(code, intent: .addAccount, context: context, on: host, start: .scan) }
+        func answer(_ choice: UIAlertAction.Style) async throws {
             _ = try await until { host.presentedViewController is UIAlertController && host.presentedViewController?.transitionCoordinator == nil }
             let alert = try XCTUnwrap(host.presentedViewController as? UIAlertController)
             XCTAssertEqual(alert.title, Strings.Modals.authenticateTerminal)
-            XCTAssertNil(alert.message)
+            XCTAssertEqual(alert.message, Strings.OnboardingScanSwitch.prompt(.newCLI).message)
             XCTAssertEqual(alert.actions.first { $0.style == .cancel }?.title, Strings.Common.cancel)
             XCTAssertEqual(alert.actions.first { $0.style == .default }?.title, Strings.Common.continueAction)
             XCTAssertNil(relay.answer(for: computer.publicKey))
@@ -188,15 +187,24 @@ final class HostedLegacyTerminalCodeTests: XCTestCase {
             typealias Handler = @convention(block) (UIAlertAction) -> Void
             let handler = try XCTUnwrap(action.value(forKey: "handler") as AnyObject?)
             alert.dismiss(animated: false) { unsafeBitCast(handler, to: Handler.self)(action) }
-            return await scan.value
         }
         let result: HappyScan.Result
         if here == .nothing {
-            let cancelled = try await scan(choosing: .cancel)
+            XCTAssertTrue(coordinator.open(try XCTUnwrap(URL(string: code))))
+            try await answer(.cancel)
+            _ = try await until { host.presentedViewController == nil }
+            XCTAssertTrue(navigation.topViewController === host)
+            XCTAssertNil(relay.answer(for: computer.publicKey))
+            XCTAssertTrue(account.accounts.isEmpty)
+            let pasted = Task { await HappyScan.open(code, intent: .addAccount, context: context, on: host, start: .pasteLink) }
+            try await answer(.cancel)
+            let cancelled = await pasted.value
             XCTAssertEqual(cancelled, .ended)
             XCTAssertNil(relay.answer(for: computer.publicKey))
             XCTAssertTrue(account.accounts.isEmpty)
-            result = try await scan(choosing: .default)
+            let scan = Task { await HappyScan.open(code, intent: .addAccount, context: context, on: host, start: .scan) }
+            try await answer(.default)
+            result = await scan.value
         } else {
             result = await HappyScan.open(code, intent: .addAccount, context: context, on: host, start: .scan)
         }

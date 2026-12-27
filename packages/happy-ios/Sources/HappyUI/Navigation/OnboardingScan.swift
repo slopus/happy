@@ -9,7 +9,9 @@ enum OnboardingScan: Equatable {
 
     @MainActor static func source(_ controller: UIViewController, context: AppContext) -> Self? {
         switch controller {
-        case let start as StartViewController: return start.way == .cloud ? .cloud : .local
+        case let start as StartViewController:
+            guard case .setup(let way) = start.role else { return nil }
+            return way == .cloud ? .cloud : .local
         case is InstallDesktopViewController, is AgentPairingViewController: return .local
         case is OnboardingComputerViewController, is ComputerSignInViewController: return .computer
         case is PhonePairingViewController: return .phone

@@ -2015,7 +2015,7 @@ final class ClusterHarness {
             say("start")
             await pause()
             let shell = window.rootViewController as? ShellViewController
-            (shell?.phone.topViewController as? ConnectViewController)?.setUpServer()
+            (shell?.phone.topViewController as? StartViewController)?.setUpServer()
             await pause(1)
             (find("start-toggle-cloud", in: window) as? UIControl)?.sendActions(for: .touchUpInside)
             await pause(1)

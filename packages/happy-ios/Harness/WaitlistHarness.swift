@@ -126,7 +126,7 @@ final class WaitlistHarness {
             coordinator.start()
             try? await Task.sleep(for: .seconds(3))
             say("start \(String(describing: type(of: top() ?? UIViewController())))")
-            (top() as? ConnectViewController)?.setUpServer()
+            (top() as? StartViewController)?.setUpServer()
             try? await Task.sleep(for: .seconds(1))
             (find("start-toggle-cloud", in: window) as? UIControl)?.sendActions(for: .touchUpInside)
             try? await Task.sleep(for: .seconds(1))

@@ -898,7 +898,7 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
 ///   layout guide the same way. A step coming in reads where the keyboard
 ///   already is (`viewIsAppearing`), so a push with the keyboard up moves
 ///   nothing.
-class StageViewController: CloudFullscreenViewController, CloudTyping, KeyboardPushed, UIScrollViewDelegate {
+class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, CloudTyping, KeyboardPushed, UIScrollViewDelegate {
     let context: AppContext
     let scroll: UIScrollView = CloudStageScroll()
     let art: StateSceneView?
@@ -987,7 +987,7 @@ class StageViewController: CloudFullscreenViewController, CloudTyping, KeyboardP
     /// The body the block is centred by when the body changes (Connecting's
     /// failure); nil: the body as it is.
     var steadyBody: String? {
-        didSet { steadyBodyLabel = steadyBody.map { StageViewController.bodyLabel($0) } }
+        didSet { steadyBodyLabel = steadyBody.map { CloudStageViewController.bodyLabel($0) } }
     }
     /// `steadyBody`, measured as the body is.
     private var steadyBodyLabel: StyledLabel?
@@ -1030,7 +1030,7 @@ class StageViewController: CloudFullscreenViewController, CloudTyping, KeyboardP
         self.context = context
         art = scene.map { StateSceneView(scene: $0, size: CloudStageLayout.Metrics.scene, play: play, replayLabel: title) }
         titleLabel = StartGalleryView.titleLabel(title)
-        bodyLabel = StageViewController.bodyLabel(body)
+        bodyLabel = CloudStageViewController.bodyLabel(body)
         self.primary = RoundButton(title: primary)
         self.secondary = secondary.map { RoundButton(title: $0, size: secondaryDisplay == .filled ? .large : .normal, display: secondaryDisplay) }
         self.tertiary = tertiary.map { RoundButton(title: $0, size: .normal, display: .inverted) }
@@ -1477,10 +1477,6 @@ class StageViewController: CloudFullscreenViewController, CloudTyping, KeyboardP
         }
     }
 }
-
-/// Only Cloud steps belong to the flow the driver can replace. The QR
-/// welcome uses the same layout and stays under the flow when it changes.
-class CloudStageViewController: StageViewController, CloudFlowScreen {}
 
 /// A step's scroll; `scrollsFromControls`: a drag begun on a button
 /// scrolls rather than taps it.
@@ -2678,12 +2674,12 @@ public enum CloudScreensPreview {
             invite.http = http
             navigation.setViewControllers([invite], animated: false)
         case "start", "connect":
-            let connect = ConnectViewController(context: context)
+            let connect = StartViewController(context: context)
             if screen == "connect" { connect.onClose = {} }
             navigation.setViewControllers([connect], animated: false)
         case "startComputer", "startWelcome", "startInstall":
-            let setup = StartViewController(context: context, way: screen == "startWelcome" ? .cloud : .computer)
-            var stack: [UIViewController] = [ConnectViewController(context: context), setup]
+            let setup = StartViewController(context: context, role: .setup(screen == "startWelcome" ? .cloud : .computer))
+            var stack: [UIViewController] = [StartViewController(context: context), setup]
             if screen == "startWelcome" { stack.append(welcome) }
             if screen == "startInstall" { stack.append(InstallDesktopViewController(context: context)) }
             navigation.setViewControllers(stack, animated: false)
@@ -2704,7 +2700,7 @@ public enum CloudScreensPreview {
             // Kept nowhere: the preview's server isn't one.
             driver.asks = { _ in (.admitted(.waitlisted, .kept("preview")), nil) }
             // Over the first screen, as signing in leaves it.
-            begin(joined ? [server] : [], waitlist: true, over: StartViewController(context: context))
+            begin(joined ? [server] : [], waitlist: true, over: StartViewController(context: context, role: .setup(.cloud)))
             if joined { listed(.serverTapped(CloudFlowServer(server))) }
             if screen == "waitlistTyped" || screen == "waitlistKeyboard" || screen == "waitlistReserve" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
