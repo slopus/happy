@@ -269,7 +269,9 @@ class ScannerPathsTest {
         assertEquals(before, graph.auth.state.value)
         assertEquals(1, graph.accountStore.registry.value.entries.size)
         rule.onNodeWithTag(TerminalScreenTags.ACCEPT).performClick()
-        rule.waitUntil(15_000) { graph.accountStore.registry.value.entries.size == 2 }
+        // AuthRepository publishes the new active credentials after the registry write returns.
+        rule.waitUntil(15_000) { graph.auth.state.value != before }
+        assertEquals(2, graph.accountStore.registry.value.entries.size)
         val after = graph.auth.state.value as AuthState.SignedIn
         assertTrue(!before.credentials.secretBytes().contentEquals(after.credentials.secretBytes()))
         val response = synchronized(server) { server.terminalRequests.getValue(encodeBase64(terminal.publicKey)).response!! }

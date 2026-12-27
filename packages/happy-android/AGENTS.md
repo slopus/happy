@@ -272,27 +272,26 @@ win:
   its own back stack. **Connect** (the account menu's one add row, "+ Add" as iOS's, with
   nothing of Happy Cloud's beside it (Steve), and
   Settings' accounts card's Add, `LocalConnect`) opens the first screen
-  itself with a ✕ (`ConnectRoute`, as iOS's): Self Hosted or Happy Cloud,
-  and Scan QR code either way. Self Hosted's Start goes to Open Happy on
-  your computer and then the scanner, which says at its top where the code
-  is (`scan_explanation`: Local Happy's setup, or Settings › Mobile
-  access). Scan QR code is **Add**, the scanner straight away (the app's
-  one `LocalAddFlow`; without a scanner it asks for the link): a terminal code adds a Happy
-  account that approves it, a pairing code adds an agent connection. The
-  open account stays signed in. A Happy account added while one is open
-  goes to that account's server; with an agent connection open, to the
-  server chosen on the first screen.
-- **First screen** (`ui/start`), a splash shown only while the phone has
-  no Happy account and no agent connection; never again once one is
-  added. Deliberately not iOS's:
-  Paper's Grain Gradient (AGSL port, Apache-2.0, attribution in
-  `GrainGradient.kt`) behind everything, edge to edge; no logotype (Steve),
-  only the self-hosted flow's ⋮ top right
-  (`StartMore`: Enter link manually, Restore Happy CLI account, Happy CLI
-  server, then Get help, `GetHelpAlert`'s iOS four links; Steve); the
-  original welcome deck (`StartSlides`, desktop's happyAgentWelcomeSlides:
-  what Happy is). First run and Add are the same screen, as on iOS (Steve,
-  2026-12-14): the Self Hosted / Happy Cloud toggle (its Beta tag, or
+  itself with a ✕ (`ConnectRoute`). The open account stays signed in. A
+  Happy account added while one is open goes to that account's server.
+  With an agent connection open, it uses the configured Happy CLI server.
+- **First launch and Add** (`ui/start/ConnectScreen.kt`) share one
+  `HeroStep` on the Grain Gradient, with Install Desktop's still TV, the
+  title “Connect to Happy”, one short explanation and one filled Scan QR
+  code pill. The ⋮ holds Set up a server and Get help. The scanner uses
+  the app's `LocalAddFlow` and `ScanRoute` without a preselected setup or
+  a switch prompt. It shows the neutral viewfinder hint, and offers Enter
+  link manually and Get help. Without a camera it asks for the link.
+  A scanned or pasted terminal opens `TerminalRoute(addAccount = true)`
+  for explicit approval as a **new** Happy CLI account, even when a
+  different account is open. Only Accept creates it. A tapped external
+  link keeps the saved-account rules under “Deep links” below.
+- **Set up a server** (`ServerSetupRoute`) pushes the original `StartScreen`.
+  Back returns to the QR screen. Its ⋮ offers Enter link manually, Restore
+  Happy CLI account, Happy CLI server and Get help (`GetHelpAlert`).
+  The original welcome deck (`StartSlides`, desktop's happyAgentWelcomeSlides)
+  explains what Happy is. Below it are the Self Hosted / Happy Cloud toggle
+  (its Beta tag, or
   Waitlist while a server keeps the phone waiting), Start (Pair my computer,
   which opens the desktop instructions, or Sign up) and a faint "or" over
   Scan QR code (Add's scanner, which reads a Local pairing code or a
@@ -335,14 +334,14 @@ win:
   32 bytes of base64url is "Invalid authentication URL" before any account
   is made, `createAccountForTerminal`), `happy:///account?`
   says it needs a signed-in phone, `happy://direct?` pairs an agent. The
-  other ways in are the self-hosted flow's: the next screen's ⋮
+  other ways in are the self-hosted flow's. The desktop instructions’ ⋮
   (`StartMenu`) and the scanner's (`ScannerWay`) hold Enter link manually
   (same routing), Restore Happy CLI account, Happy CLI server and Get help,
-  and nothing else: no Happy Cloud (its ways in are Start's button and the
-  account menu's row), and no "Create account" because a Happy account is
-  only ever made by a terminal code. A pasted link routes exactly as the scanned code does
-  (`ConnectFlow.connectWithUrl` through `route`); only a link of no known
-  kind reads differently, as "Invalid authentication URL". Dialogs are Material 3
+  with the Local Happy explanation above the viewfinder. There is no
+  "Create account" because only a terminal code makes a Happy CLI account.
+  A pasted link uses the same table (`ConnectFlow.connectWithUrl` through
+  `ScanRoute.of`), with a separate invalid URL message and the camera-only
+  restriction for team server codes. Dialogs are Material 3
   (`HappyAlert`, `PromptModal`), not happy-app's iOS-style card, and only
   screens with a text field of their own move for the keyboard
   (`Screen(avoidKeyboard = true)`); the first screen never does. Palette: blue and violet
@@ -1723,9 +1722,9 @@ the flows are tested with a fake.
   top right (= back), a scrim with a centred square viewfinder, a hint
   under it, and a torch toggle when the camera has a flash. Close and
   system back return `Cancelled`. Add's scan (`ScanRequest`) also has a ⋮
-  top left with the other ways in (iOS's `AccountAdding.otherWays`): enter
-  a link, Restore Happy CLI account, Happy CLI server; a pick returns
-  `ScanResult.Chose`.
+  top left with Enter link manually and Get help. The scanner inside server
+  setup also offers Restore Happy CLI account and Happy CLI server. A pick
+  other than Get help returns `ScanResult.Chose`.
 - As iOS's ff88dfcd6: the preview and analysis follow the display's
   rotation (a display listener, since the activity handles rotation and a
   180° turn reports no configuration change), and a camera whose nearest
@@ -1844,6 +1843,8 @@ the one open last, kept as `lastHappyId`, else the newest added) and its
 stack shows the confirm screen; with no Happy CLI account on the phone the
 confirm screen says a new one is made, and Accept makes it, as Add does.
 The confirm screen names the account ("Account" in Connection Details).
+A malformed terminal public key opens the invalid-link message and cannot
+trigger an account switch or offer approval.
 
 ### Team servers behind SSO (edge SSO)
 
