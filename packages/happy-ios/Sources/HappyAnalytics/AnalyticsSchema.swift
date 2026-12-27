@@ -136,6 +136,7 @@ public enum AnalyticsSchema {
             "onboarding_way_chosen": ["way": .words(E.OnboardingWay.self), "surface": .words(E.WaySurface.self)],
             "onboarding_step_viewed": [
                 "interview_avatar": Property(kind: .words(InterviewAvatar.allCases.map(\.rawValue)), optional: true),
+                "welcome_variant": Property(kind: .words(WelcomeVariant.allCases.map(\.rawValue)), optional: true),
                 "step": .words(E.OnboardingStep.self), "surface": .words(E.OnboardingSurface.self, optional: true), "previous_screen": previous,
             ],
             "sign_in_completed": [
