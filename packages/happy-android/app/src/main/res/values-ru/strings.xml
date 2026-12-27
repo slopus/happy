@@ -884,8 +884,6 @@
     <string name="onboarding_open_step">Откройте Happy и выберите Link Mobile App</string>
     <string name="onboarding_open_body">Это последний шаг настройки на компьютере. Там появится QR-код.</string>
     <string name="onboarding_scan_step">Отсканируйте QR-код</string>
-    <string name="onboarding_connect_title">Подключиться к Happy</string>
-    <string name="onboarding_connect_body">Отсканируйте QR-код на экране компьютера или откройте ссылку-приглашение на этом телефоне.</string>
     <string name="onboarding_set_up_server">Настроить сервер</string>
     <string name="onboarding_scan_button">Сканировать QR-код</string>
     <string name="onboarding_paste_link">Не получается отсканировать? Вставьте ссылку</string>

@@ -898,8 +898,6 @@
     "onboarding.openStep": "Abra o Happy e escolha Link Mobile App",
     "onboarding.openBody": "É a última etapa da configuração no computador. Um código QR aparece lá.",
     "onboarding.scanStep": "Escaneie o código QR",
-    "onboarding.connectTitle": "Conectar ao Happy",
-    "onboarding.connectBody": "Escaneie o código QR no computador ou abra um link de convite neste celular.",
     "onboarding.setUpServer": "Configurar um servidor",
     "onboarding.scanButton": "Escanear código QR",
     "onboarding.pasteLink": "Não consegue escanear o código QR? Cole o link",
