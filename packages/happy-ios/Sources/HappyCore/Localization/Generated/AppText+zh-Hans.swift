@@ -6325,6 +6325,12 @@ extension SimplifiedChineseText {
     public func native_happyReferences_unavailableKind(kind: String) -> String {
         "不可用的 \(kind)"
     }
+    public var native_search_scopeEverything: String { "全部" }
+    public var native_search_scopeChannels: String { "频道" }
+    public var native_search_scopePeople: String { "成员" }
+    public var native_search_scopeAgents: String { "智能体" }
+    public var native_search_scopeArtifacts: String { "制品" }
+    public var native_search_scopes: String { "搜索范围" }
     public func native_search_notJoined(kind: String) -> String {
         "\(kind) · 未加入"
     }

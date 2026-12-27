@@ -6325,6 +6325,12 @@ extension CatalanText {
     public func native_happyReferences_unavailableKind(kind: String) -> String {
         "\(kind) no disponible"
     }
+    public var native_search_scopeEverything: String { "Tot" }
+    public var native_search_scopeChannels: String { "Canals" }
+    public var native_search_scopePeople: String { "Persones" }
+    public var native_search_scopeAgents: String { "Agents" }
+    public var native_search_scopeArtifacts: String { "Artefactes" }
+    public var native_search_scopes: String { "Cerca a" }
     public func native_search_notJoined(kind: String) -> String {
         "\(kind) · sense unir-s’hi"
     }

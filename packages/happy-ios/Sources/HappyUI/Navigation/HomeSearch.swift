@@ -11,7 +11,8 @@ import UIKit
 /// centred that opens as Telegram's does: up into the header's row, its
 /// words to its leading edge, and a round ✕ grows beside it. The iPad's
 /// sidebar has UIKit's plain search field with Cancel beside it, and it
-/// stays where it is (`Form.sidebar`, `SidebarSearchLayout`).
+/// stays where it is (`Form.sidebar`, `SidebarSearchLayout`). Open, either
+/// has what search looks for under it (`HomeSearchScopes`).
 @MainActor
 final class HomeSearchField: UIView, UITextFieldDelegate {
     enum Form { case phone, sidebar }
@@ -20,6 +21,8 @@ final class HomeSearchField: UIView, UITextFieldDelegate {
     /// Closes search: the phone's ✕, or the sidebar's Cancel.
     let close = UIButton(configuration: .glass())
     let cancel = UIButton(configuration: .plain())
+    /// What it looks for, there while it is open; Everything each time it opens.
+    let scopes = HomeSearchScopes()
     /// The open pill's glass, under `fill`, the resting one's: a card's own
     /// colour, as the list's are.
     private let glass = UIVisualEffectView(effect: nil)
@@ -89,7 +92,8 @@ final class HomeSearchField: UIView, UITextFieldDelegate {
         for button in [close, cancel] {
             button.addAction(UIAction { [weak self] _ in self?.end() }, for: .primaryActionTriggered)
         }
-        for view in [glass, fill, field, glyph, label, close, cancel] { addSubview(view) }
+        for view in [glass, fill, field, glyph, label, close, cancel, scopes] { addSubview(view) }
+        scopes.alpha = 0
         addGestureRecognizer(tap)
         applyForm()
     }
@@ -106,6 +110,7 @@ final class HomeSearchField: UIView, UITextFieldDelegate {
         field.placeholder = phone ? nil : placeholder
         field.font = phone ? Self.phoneFont : Fonts.ui(.regular, size: 16)
         field.backgroundColor = phone ? .clear : UIColor(Palette.groupedCard)
+        scopes.onSidebar = !phone
         field.layer.cornerRadius = phone ? 0 : SidebarSearchLayout.Metrics.height / 2
         field.layer.cornerCurve = .continuous
         field.clipsToBounds = !phone
@@ -141,6 +146,9 @@ final class HomeSearchField: UIView, UITextFieldDelegate {
         let scale = max(0.01, layout.closeScale)
         close.transform = CGAffineTransform(scaleX: scale, y: scale)
         close.alpha = layout.closeScale
+        scopes.frame = layout.scopes
+        scopes.alpha = layout.scopesAlpha
+        scopes.layoutIfNeeded()
     }
 
     private static let openGlass = UIGlassEffect(style: .regular)
@@ -156,6 +164,12 @@ final class HomeSearchField: UIView, UITextFieldDelegate {
         frame = bounds
         field.setLayoutFrame(layout.field)
         cancel.setLayoutFrame(layout.cancel ?? .zero)
+        scopes.setLayoutFrame(layout.scopes)
+        let shown: CGFloat = isActive ? 1 : 0
+        if scopes.alpha != shown {
+            // In step with the results under it.
+            HomeSearchMotion.animate(window != nil, travels: false) { self.scopes.alpha = shown }
+        }
         alpha = layout.alpha
         isUserInteractionEnabled = layout.alpha > 0.5
     }
@@ -188,6 +202,7 @@ final class HomeSearchField: UIView, UITextFieldDelegate {
     private func opened() {
         guard !isActive else { return }
         isActive = true
+        scopes.select(.everything)
         tap.isEnabled = false
         cancel.isHidden = form == .phone
         onBegin?()
@@ -224,7 +239,7 @@ final class HomeSearchField: UIView, UITextFieldDelegate {
 
     /// Only its controls take touches; the rest are the list's.
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        field.frame.contains(point) || [close, cancel].contains { !$0.isHidden && $0.alpha > 0.01 && $0.frame.contains(point) }
+        field.frame.contains(point) || [close, cancel, scopes].contains { !$0.isHidden && $0.alpha > 0.01 && $0.frame.contains(point) }
     }
 }
 
@@ -307,11 +322,12 @@ final class HomeSearchHeader {
     /// an open iPhone Duo's clock and battery stand in its corner, in no
     /// safe area. The bar keeps its own items clear; the field that opens
     /// into its row has to ask.
-    func occludedSides(in view: UIView) -> LayoutInsets {
+    /// `below` its top, `height` tall: the row's own, or the one under it.
+    func occludedSides(in view: UIView, below: CGFloat = 0, height: CGFloat = HomeSearchLayout.Metrics.height) -> LayoutInsets {
         var sides = LayoutInsets.zero
         #if compiler(>=6.4.1)
         if #available(iOS 27.1, *), let top = top(in: view) {
-            let row = CGRect(x: 0, y: top, width: view.bounds.width, height: HomeSearchLayout.Metrics.height)
+            let row = CGRect(x: 0, y: top + below, width: view.bounds.width, height: height)
             for region in view.reservedRegions(kind: .occlusion) where region.frame.intersects(row) {
                 if region.frame.midX > row.midX { sides.right = max(sides.right, row.maxX - region.frame.minX) }
                 else { sides.left = max(sides.left, region.frame.maxX) }

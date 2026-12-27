@@ -26,10 +26,12 @@ extension Search {
     /// `POST /v0/search`'s body for `query`, as desktop's palette sends it:
     /// no `types`, so every type is searched; with `v2`, every type named,
     /// as the contract asks of clients that check `searchV2`, so a task
-    /// comes as a `task` and not as its conversation.
-    public static func request(_ query: String, limit: Int = remoteLimit, v2: Bool = false) -> JSONValue {
-        var body: [String: JSONValue] = ["q": .string(query), "limit": .number(Double(limit))]
-        if v2 { body["types"] = .array((resultTypes + v2Types).map(JSONValue.string)) }
+    /// comes as a `task` and not as its conversation. A narrowed `scope`
+    /// names its own types there; a computer without `v2` is asked for every
+    /// type all the same, and the phone keeps the scope's (`scope(_:)`).
+    public static func request(_ query: String, v2: Bool = false, scope: Scope = .everything) -> JSONValue {
+        var body: [String: JSONValue] = ["q": .string(query), "limit": .number(Double(scope.remoteLimit))]
+        if v2 { body["types"] = .array((scope.types ?? resultTypes + v2Types).map(JSONValue.string)) }
         return .object(body)
     }
 
@@ -100,6 +102,8 @@ extension Search {
         public var kind: String?
         /// A message's `user` or `agent`.
         public var role: String?
+        /// Who wrote a channel's message (a `message` with a `channelId` and no `agentId`).
+        public var authorUserId: String?
         /// When a message was accepted, in epoch milliseconds.
         public var createdAt: Double?
         /// `name`, `content` or `path`.
@@ -179,13 +183,13 @@ extension AgentClient {
     /// What the computer finds for `query`, best first, asked as desktop
     /// asks (`{q, limit}`, every type). Results of a type the phone doesn't
     /// know are left out. With `v2` (`capabilities.searchV2`), every type
-    /// is named, `Search.v2Types` with them.
-    public func search(_ query: String, limit: Int = Search.remoteLimit, v2: Bool = false) async throws -> Search.Answer {
-        let answer = try await decode(JSONValue.self, "POST", "/v0/search", json: Search.request(query, limit: limit, v2: v2))
+    /// is named, `Search.v2Types` with them. Only `scope`'s results come back.
+    public func search(_ query: String, v2: Bool = false, scope: Search.Scope = .everything) async throws -> Search.Answer {
+        let answer = try await decode(JSONValue.self, "POST", "/v0/search", json: Search.request(query, v2: v2, scope: scope))
         let known = Set(Search.resultTypes + (v2 ? Search.v2Types : []))
         let results = (answer["results"]?.arrayValue ?? []).compactMap { value -> Search.Result? in
             guard let data = try? JSONEncoder().encode(value), let result = try? JSONDecoder().decode(Search.Result.self, from: data) else { return nil }
-            return known.contains(result.type) ? result : nil
+            return known.contains(result.type) && scope.holds(Search.scope(result)) ? result : nil
         }
         return Search.Answer(results: results, truncated: answer["truncated"]?.boolValue ?? false, partial: answer["partial"]?.boolValue ?? false)
     }

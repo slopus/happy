@@ -6325,6 +6325,12 @@ extension SpanishText {
     public func native_happyReferences_unavailableKind(kind: String) -> String {
         "un elemento no disponible (\(kind))"
     }
+    public var native_search_scopeEverything: String { "Todo" }
+    public var native_search_scopeChannels: String { "Canales" }
+    public var native_search_scopePeople: String { "Personas" }
+    public var native_search_scopeAgents: String { "Agentes" }
+    public var native_search_scopeArtifacts: String { "Artefactos" }
+    public var native_search_scopes: String { "Buscar en" }
     public func native_search_notJoined(kind: String) -> String {
         "\(kind) · sin unirse"
     }

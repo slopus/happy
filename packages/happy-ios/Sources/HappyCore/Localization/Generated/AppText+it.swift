@@ -6325,6 +6325,12 @@ extension ItalianText {
     public func native_happyReferences_unavailableKind(kind: String) -> String {
         "un elemento \(kind) non disponibile"
     }
+    public var native_search_scopeEverything: String { "Tutto" }
+    public var native_search_scopeChannels: String { "Canali" }
+    public var native_search_scopePeople: String { "Persone" }
+    public var native_search_scopeAgents: String { "Agenti" }
+    public var native_search_scopeArtifacts: String { "Artefatti" }
+    public var native_search_scopes: String { "Cerca in" }
     public func native_search_notJoined(kind: String) -> String {
         "\(kind) · non partecipi"
     }

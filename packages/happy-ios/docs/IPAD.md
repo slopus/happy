@@ -67,7 +67,8 @@ search at the head of a computer's list, opening over the header
   Typing does what the phone's does (`HomeViewController.beginSearch`,
   `search(_:)`, `endSearch`). While it is open the field stays at its rest
   with Cancel beside it, and home's list fades from under the results,
-  which have no ground of their own on the sidebar's glass. Happy CLI's
+  which have no ground of their own on the sidebar's glass. What it looks
+  for (`HomeSearchScopes`) is a row under the field, as on the phone. Happy CLI's
   home has no search, on the phone or here.
 - **Settings and compose are a bar at the sidebar's foot**
   (`SidebarBottomBar`, `SidebarBottomBarLayout`): settings in a glass

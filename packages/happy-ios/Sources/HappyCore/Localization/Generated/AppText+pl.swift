@@ -6325,6 +6325,12 @@ extension PolishText {
     public func native_happyReferences_unavailableKind(kind: String) -> String {
         "niedostępny element: \(kind)"
     }
+    public var native_search_scopeEverything: String { "Wszystko" }
+    public var native_search_scopeChannels: String { "Kanały" }
+    public var native_search_scopePeople: String { "Osoby" }
+    public var native_search_scopeAgents: String { "Agenci" }
+    public var native_search_scopeArtifacts: String { "Artefakty" }
+    public var native_search_scopes: String { "Szukaj w" }
     public func native_search_notJoined(kind: String) -> String {
         "\(kind) · nie dołączono"
     }

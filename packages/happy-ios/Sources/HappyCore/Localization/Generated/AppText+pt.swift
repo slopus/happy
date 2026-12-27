@@ -6325,6 +6325,12 @@ extension PortugueseText {
     public func native_happyReferences_unavailableKind(kind: String) -> String {
         "um(a) \(kind) indisponível"
     }
+    public var native_search_scopeEverything: String { "Tudo" }
+    public var native_search_scopeChannels: String { "Canais" }
+    public var native_search_scopePeople: String { "Pessoas" }
+    public var native_search_scopeAgents: String { "Agentes" }
+    public var native_search_scopeArtifacts: String { "Artefatos" }
+    public var native_search_scopes: String { "Pesquisar em" }
     public func native_search_notJoined(kind: String) -> String {
         "\(kind) · sem participação"
     }

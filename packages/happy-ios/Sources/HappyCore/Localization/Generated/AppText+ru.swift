@@ -6325,6 +6325,12 @@ extension RussianText {
     public func native_happyReferences_unavailableKind(kind: String) -> String {
         "недоступный объект (\(kind))"
     }
+    public var native_search_scopeEverything: String { "Всё" }
+    public var native_search_scopeChannels: String { "Каналы" }
+    public var native_search_scopePeople: String { "Люди" }
+    public var native_search_scopeAgents: String { "Агенты" }
+    public var native_search_scopeArtifacts: String { "Артефакты" }
+    public var native_search_scopes: String { "Где искать" }
     public func native_search_notJoined(kind: String) -> String {
         "\(kind) · не подключено"
     }

@@ -6325,6 +6325,12 @@ extension JapaneseText {
     public func native_happyReferences_unavailableKind(kind: String) -> String {
         "利用できない\(kind)"
     }
+    public var native_search_scopeEverything: String { "すべて" }
+    public var native_search_scopeChannels: String { "チャンネル" }
+    public var native_search_scopePeople: String { "メンバー" }
+    public var native_search_scopeAgents: String { "エージェント" }
+    public var native_search_scopeArtifacts: String { "アーティファクト" }
+    public var native_search_scopes: String { "検索対象" }
     public func native_search_notJoined(kind: String) -> String {
         "\(kind) · 未参加"
     }

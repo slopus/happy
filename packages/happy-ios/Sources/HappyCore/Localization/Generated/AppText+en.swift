@@ -6325,6 +6325,12 @@ extension EnglishText {
     public func native_happyReferences_unavailableKind(kind: String) -> String {
         "an unavailable \(kind)"
     }
+    public var native_search_scopeEverything: String { "Everything" }
+    public var native_search_scopeChannels: String { "Channels" }
+    public var native_search_scopePeople: String { "People" }
+    public var native_search_scopeAgents: String { "Agents" }
+    public var native_search_scopeArtifacts: String { "Artifacts" }
+    public var native_search_scopes: String { "Search in" }
     public func native_search_notJoined(kind: String) -> String {
         "\(kind) · not joined"
     }

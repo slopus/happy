@@ -9091,6 +9091,12 @@
     "t": "an unavailable ${kind}",
     "note": "kind is a raw kind word such as artifact or vault"
   },
+  "native.search.scopeEverything": "Everything",
+  "native.search.scopeChannels": "Channels",
+  "native.search.scopePeople": "People",
+  "native.search.scopeAgents": "Agents",
+  "native.search.scopeArtifacts": "Artifacts",
+  "native.search.scopes": "Search in",
   "native.search.notJoined": "${kind} · not joined",
   "native.newSessionChoices.notSupportedBy": "Not supported by ${agent}",
   "native.newSessionScreenModel.ask": "Ask ${agent}",

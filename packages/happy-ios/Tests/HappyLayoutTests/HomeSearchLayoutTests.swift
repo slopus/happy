@@ -22,6 +22,7 @@ final class HomeSearchLayoutTests: XCTestCase {
         XCTAssertEqual(rest.lift, 0)
         XCTAssertEqual(rest.homeAlpha, 1)
         XCTAssertEqual(rest.listTop, 168)
+        XCTAssertEqual(rest.scopesAlpha, 0, "nothing to pick while it is closed")
     }
 
     func testHalfOpenEverythingIsHalfWay() {
@@ -33,6 +34,9 @@ final class HomeSearchLayoutTests: XCTestCase {
         XCTAssertEqual(half.closeScale, 0.5)
         XCTAssertEqual(half.lift, -29)
         XCTAssertEqual(half.homeAlpha, 0.5)
+        XCTAssertEqual(half.scopes, CGRect(x: 0, y: 137, width: 402, height: 44), "it comes up under the pill")
+        XCTAssertEqual(half.scopesAlpha, 0.5)
+        XCTAssertEqual(half.resultsTop, 152, "the results stand still")
         XCTAssertEqual(half.listTop, 168, "the list's own inset never moves")
     }
 
@@ -46,7 +50,9 @@ final class HomeSearchLayoutTests: XCTestCase {
         XCTAssertEqual(open.alpha, 1)
         XCTAssertEqual(open.lift, -58, "the header and the list went as far as the pill")
         XCTAssertEqual(open.homeAlpha, 0)
-        XCTAssertEqual(open.resultsTop, 116)
+        XCTAssertEqual(open.scopes, CGRect(x: 0, y: 108, width: 402, height: 44), "what it looks for, under the pill from edge to edge")
+        XCTAssertEqual(open.scopesAlpha, 1)
+        XCTAssertEqual(open.resultsTop, 152)
     }
 
     /// What lets one spring drive it and turn round anywhere.
@@ -100,7 +106,8 @@ final class HomeSearchLayoutTests: XCTestCase {
         let open = HomeSearchLayout(column: CGRect(x: 62, y: 0, width: 750, height: 402), headerTop: 6, chromeTop: 50, scrolled: 0, progress: 1, placeholder: CGSize(width: 53, height: 20))
         XCTAssertEqual(open.field, CGRect(x: 78, y: 6, width: 666, height: 44))
         XCTAssertEqual(open.close, CGRect(x: 752, y: 6, width: 44, height: 44))
-        XCTAssertEqual(open.resultsTop, 58)
+        XCTAssertEqual(open.scopes, CGRect(x: 62, y: 52, width: 750, height: 44))
+        XCTAssertEqual(open.resultsTop, 96)
     }
 
     /// An iPhone Duo open, its vertical bar in the right 86: the pill has
@@ -132,6 +139,20 @@ final class HomeSearchLayoutTests: XCTestCase {
         XCTAssertEqual(layout(1, rightToLeft: true).field, CGRect(x: 68, y: 24, width: 468, height: 44))
         XCTAssertEqual(layout(1, sides: LayoutInsets(left: 125), rightToLeft: true).close.minX, 133)
         XCTAssertEqual(layout(1, sides: LayoutInsets(left: 125)).field.minX, 133)
+    }
+
+    /// A clock deeper than the header reaches the row under it: that ends
+    /// before it, in the column, and larger words push the results down.
+    func testTheRowUnderItKeepsClearOfTheClockAndGrows() {
+        let open = HomeSearchLayout(column: CGRect(x: 0, y: 0, width: 669, height: 951), headerTop: 24, chromeTop: 80, scrolled: 0, progress: 1,
+                                    openSides: LayoutInsets(right: 125), scopeSides: LayoutInsets(right: 125), scopesHeight: 60, screenWidth: 669,
+                                    placeholder: CGSize(width: 53, height: 20))
+        XCTAssertEqual(open.scopes, CGRect(x: 0, y: 70, width: 544, height: 60))
+        XCTAssertEqual(open.resultsTop, 130)
+        let folded = HomeSearchLayout(column: CGRect(x: 0, y: 0, width: 380, height: 678), headerTop: 24, chromeTop: 80, scrolled: 0, progress: 1,
+                                      placeholder: CGSize(width: 53, height: 20), restsInList: false)
+        XCTAssertEqual(folded.scopes, CGRect(x: 0, y: 70, width: 380, height: 44), "clear of the folded Duo's side bar")
+        XCTAssertEqual(folded.resultsTop, 114)
     }
 
     /// Only an open Duo evens its sides out; folded, either way up, the

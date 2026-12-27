@@ -6325,6 +6325,12 @@ extension GermanText {
     public func native_happyReferences_unavailableKind(kind: String) -> String {
         "nicht verfügbar: \(kind)"
     }
+    public var native_search_scopeEverything: String { "Alles" }
+    public var native_search_scopeChannels: String { "Kanäle" }
+    public var native_search_scopePeople: String { "Personen" }
+    public var native_search_scopeAgents: String { "Agenten" }
+    public var native_search_scopeArtifacts: String { "Artefakte" }
+    public var native_search_scopes: String { "Suchen in" }
     public func native_search_notJoined(kind: String) -> String {
         "\(kind) · nicht beigetreten"
     }

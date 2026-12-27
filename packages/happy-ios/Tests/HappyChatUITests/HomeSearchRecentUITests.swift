@@ -41,15 +41,15 @@ final class HomeSearchRecentUITests: XCTestCase {
         }
         XCTAssertEqual(frames.map(\.minY), frames.map(\.minY).sorted(), "the recent aren't newest first")
         // The field is the header's row, ✕ beside it, and the first card
-        // stands under them: the row's 10 to the bar's foot, and the
-        // grouped list's 8.
+        // stands under them and what search looks for: 2 to that row, its
+        // 44, and the grouped list's 8.
         let close = app.buttons["search-cancel"]
         XCTAssertTrue(close.waitForExistence(timeout: 3))
         sleep(1)
         XCTAssertEqual(field.frame.midY, header.midY, accuracy: 1, "the field isn't in the header's row")
         XCTAssertEqual(close.frame.midY, header.midY, accuracy: 1)
         XCTAssertGreaterThanOrEqual(close.frame.minX, field.frame.maxX, "✕ is over the field")
-        XCTAssertEqual(frames[0].minY - field.frame.maxY, 18, accuracy: 2, "the results start \(frames[0].minY - field.frame.maxY) under the field")
+        XCTAssertEqual(frames[0].minY - field.frame.maxY, 54, accuracy: 2, "the results start \(frames[0].minY - field.frame.maxY) under the field")
         XCTAssertFalse(row("session", "Write the regression test").exists, "a subtask stands alone among the recent")
         XCTAssertFalse(switcher.exists && switcher.isHittable, "the header is still there under search")
         capture("search-recent")

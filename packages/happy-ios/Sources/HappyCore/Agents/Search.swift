@@ -154,9 +154,10 @@ public enum Search {
     /// by its type), then what is the person's own before what isn't
     /// (desktop's tier: a project's conversation or a Surface), then the
     /// latest changed. A key the sidebar holds is its row, which opens as
-    /// the sidebar does.
+    /// the sidebar does. A narrowed `scope` finds only its own kind, and
+    /// with nothing typed all of it, the latest changed first.
     public static func local(rows: [Row], unjoined: [Row] = [], surfaces: [AgentWire.Surface] = [], artifacts: [ArtifactSummary] = [], spaces: [SpaceApp] = [], automata: [Automaton] = [],
-                             query: String) -> [Local] {
+                             query: String, scope: Scope = .everything) -> [Local] {
         struct Candidate {
             var key: String
             var found: Found
@@ -232,10 +233,12 @@ public enum Search {
                                         updatedAt: artifact.updatedAt, detail: artifactTypeLabel(artifact.type)))
         }
         var seen: Set<String> = []
+        let lists = scope != .everything && query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return candidates.enumerated()
             .compactMap { entry -> (order: (Int, Int, Double, Int), local: Local)? in
                 let candidate = entry.element
-                guard let rank = rank(candidate.found.label, query, secondary: candidate.secondary) else { return nil }
+                guard scope.holds(Search.scope(candidate.found)),
+                      let rank = lists ? 0 : rank(candidate.found.label, query, secondary: candidate.secondary) else { return nil }
                 return ((rank, candidate.tier, -candidate.updatedAt, entry.offset), Local(key: candidate.key, found: candidate.found, rank: rank, detail: candidate.detail))
             }
             .sorted { $0.order < $1.order }

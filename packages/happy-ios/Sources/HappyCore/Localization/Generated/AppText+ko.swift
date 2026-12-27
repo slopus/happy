@@ -6325,6 +6325,12 @@ extension KoreanText {
     public func native_happyReferences_unavailableKind(kind: String) -> String {
         "사용할 수 없는 \(kind)"
     }
+    public var native_search_scopeEverything: String { "전체" }
+    public var native_search_scopeChannels: String { "채널" }
+    public var native_search_scopePeople: String { "사람" }
+    public var native_search_scopeAgents: String { "에이전트" }
+    public var native_search_scopeArtifacts: String { "아티팩트" }
+    public var native_search_scopes: String { "검색 범위" }
     public func native_search_notJoined(kind: String) -> String {
         "\(kind) · 참여하지 않음"
     }

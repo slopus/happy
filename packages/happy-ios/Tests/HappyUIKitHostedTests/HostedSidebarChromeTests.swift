@@ -305,12 +305,30 @@ final class HostedSidebarChromeTests: XCTestCase {
         agentHome.view.layoutIfNeeded()
         XCTAssertEqual(frame(search.field, in: agentHome.view).minY, rest.field.minY, "held at its rest while open")
         XCTAssertLessThan(frame(search.field, in: agentHome.view).width, rest.field.width, "Cancel beside it")
+        await results.list.settle()
         try await capture(app, "agent-sidebar-search")
+
+        // What it looks for, a row under the field from edge to edge: picked,
+        // the query stays and only that kind shows.
+        let open = SidebarSearchLayout(width: width, chromeTop: home.contentInsets.chromeTop, scrolled: 0, pinned: true, cancelWidth: nil, scopesHeight: search.scopes.height)
+        XCTAssertEqual(frame(search.scopes, in: agentHome.view), open.scopes)
+        XCTAssertEqual(search.scopes.scope, .everything)
+        func pick(_ scope: HappyCore.Search.Scope) throws {
+            try XCTUnwrap(search.scopes.scroll.subviews.compactMap { $0 as? UIControl }.first { $0.accessibilityIdentifier == "search-scope-\(scope.rawValue)" }).sendActions(for: .touchUpInside)
+        }
+        try pick(.artifacts)
+        try await until("no task among the artifacts") { !results.list.rows.contains { $0.id == "found:space:notes" } }
+        XCTAssertEqual(search.field.text, "notes")
+        await results.list.settle()
+        try await capture(app, "agent-sidebar-search-artifacts")
+        try pick(.everything)
+        try await until("Notes found among everything") { results.list.rows.contains { $0.id == "found:space:notes" } }
 
         search.cancel.sendActions(for: .primaryActionTriggered)
         try await until("closed") { !search.isActive && results.isHidden }
         XCTAssertEqual(home.homeList.alpha, 1)
         XCTAssertEqual(search.field.text, "")
+        XCTAssertEqual(search.scopes.scope, .everything, "closing forgets the kind")
         withExtendedLifetime(app.coordinator) {}
     }
 

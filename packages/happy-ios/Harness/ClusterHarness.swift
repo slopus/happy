@@ -983,6 +983,7 @@ actor ClusterServer: AgentTransport {
         func refuse(_ status: Int, _ code: String, _ error: String) -> HTTP1Response { ok(#"{"code":"\#(code)","error":"\#(error)"}"#, status: status) }
         let sent = body.flatMap { try? JSONValue.decode($0) }
         if let answer = ClusterServerProjects.answer(method, path, sent: body.flatMap { try? JSONValue.decode($0) }) { return answer }
+        if let answer = await ClusterSearch.answer(method, path, sent: sent) { return answer }
         if ClusterShares.served, let answer = ClusterShares.answer(method, path) { return answer }
         if servesCalls, let answer = callsPreview(method, path) { return answer }
         if let answer = ClusterPresence.answer(method, path, sent: sent) { return answer }
@@ -1156,6 +1157,7 @@ actor ClusterServer: AgentTransport {
             bootstrap = ClusterStickers.capable(bootstrap)
             bootstrap = ClusterPresence.capable(bootstrap)
             bootstrap = ClusterPins.capable(bootstrap)
+            bootstrap = ClusterSearch.capable(bootstrap)
             bootstrap = ClusterReactions.capable(bootstrap)
             bootstrap = ClusterEntityIcons.capable(bootstrap)
             bootstrap = ClusterSidebarFolders.capable(bootstrap)
@@ -1179,6 +1181,7 @@ actor ClusterServer: AgentTransport {
                 + (ProcessInfo.processInfo.arguments.contains("-spaces") ? ["\"spaces\":true", "\"privateTasks\":true"] : [])
                 + (ClusterTeamPlaces.served ? ["\"handbook\":true"] : [])
                 + (ClusterServerProjects.served ? ["\"search\":true"] : [])
+                + (ClusterSearch.served ? ClusterSearch.capabilities : [])
                 + (servesReplies ? ["\"channelReplies\":true", "\"channelForwards\":true"] : [])
                 + (servesSidebar ? ["\"sidebarLayout\":true"] : []) + (ClusterSidebarFolders.served ? ClusterSidebarFolders.capabilities : []) + (servesAgentForwards ? ["\"agentForwards\":true", "\"agentMessageForwards\":true", "\"agentReplies\":true"] : [])
                 + (ClusterStickers.offered ? ["\"stickers\":true"] : [])
@@ -1628,12 +1631,16 @@ final class ClusterHarness {
             if let steps = value("-steps", in: arguments) { await walk(steps, home: home, window: window, arguments: arguments) }
             // `-online`: the link as a live one, so titles say what they say then, not "Connecting…".
             if arguments.contains("-online") { session.link.want(.online) }
-            // `-serverprojects -find <query>`: typed into home's search, as a person types it.
+            // `-find <query>` (`-serverprojects` or `-search`): typed into home's search, as a person types it; `-scope`: what it looks for.
             if let query = value("-find", in: arguments) {
                 try? await Task.sleep(for: .seconds(2))
                 home.search.begin()
                 try? await Task.sleep(for: .seconds(1))
-                home.search.field.insertText(query)
+                if query != "-" { home.search.field.insertText(query) }
+                if let scope = value("-scope", in: arguments) {
+                    try? await Task.sleep(for: .seconds(1))
+                    ClusterSearch.pick(scope, in: window)
+                }
             }
             // `-serverprojects -moveproject <id>`: that project up one in the Projects section, as its Move up does.
             if let id = value("-moveproject", in: arguments) {

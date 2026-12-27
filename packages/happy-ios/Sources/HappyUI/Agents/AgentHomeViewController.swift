@@ -197,6 +197,8 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         search.onWillBegin = { [weak self] in self?.raiseSearch() }
         search.onBegin = { [weak self] in self?.searchBegan() }
         search.onChange = { [weak self] query in self?.searched(query) }
+        search.scopes.onPick = { [weak self] scope in self?.v2.search(in: scope) }
+        search.scopes.onResize = { [weak self] in self?.view.setNeedsLayout() }
         search.onEnd = { [weak self] animated in self?.searchEnded(animated: animated) }
         v2.onSearchEnded = { [weak self] animated in self?.search.end(animated: animated) }
         // At rest it is in the list, and goes with it by itself.
@@ -596,6 +598,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     /// cover home, home's own otherwise.
     private func updateEdge() {
         HeaderBar.edge(v2.resultsList ?? v2.list, in: self)
+        search.scopes.follow(v2.resultsList)
     }
 
     private func startCall() {
@@ -740,10 +743,10 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         if traitCollection.isSidebarColumn {
             announcement?.place(over: view)
             // The list starts under the field; what search finds, under
-            // the field held at its rest.
-            let rest = SidebarSearchLayout(width: view.bounds.width, chromeTop: insets.chromeTop, scrolled: 0, pinned: true, cancelWidth: nil)
+            // the field held at its rest and what it looks for.
+            let rest = SidebarSearchLayout(width: view.bounds.width, chromeTop: insets.chromeTop, scrolled: 0, pinned: true, cancelWidth: nil, scopesHeight: search.scopes.height)
             insets.contentTop = rest.listTop
-            searchInsets.chromeTop = rest.listTop
+            searchInsets.chromeTop = rest.resultsTop
         } else {
             // The list starts under the pill, and under its announcement's
             // card at its head; what search finds, under the header's row.
@@ -761,9 +764,12 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         // The sides the list's cards keep (`SidebarList`), even on an open Duo.
         let sides = ChatScreenLayout.sides(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets))
         let home = HomeLayout(size: view.bounds.size, contentTop: 0, chromeTop: 0, listBottom: 0, maxWidth: ContentWidth.maxWidth, sides: sides)
+        let scopesHeight = search.scopes.height
         return HomeSearchLayout(
             column: home.column, headerTop: searchHeader.top(in: view) ?? chromeTop, chromeTop: chromeTop, scrolled: scrolled,
-            progress: searchIsUp ? 1 : 0, openSides: searchHeader.occludedSides(in: view), screenWidth: view.bounds.width, placeholder: search.placeholderSize, restsInList: !isCompactRail,
+            progress: searchIsUp ? 1 : 0, openSides: searchHeader.occludedSides(in: view),
+            scopeSides: searchHeader.occludedSides(in: view, below: HomeSearchLayout.Metrics.height + HomeSearchLayout.Metrics.scopesSpacing, height: scopesHeight),
+            scopesHeight: scopesHeight, screenWidth: view.bounds.width, placeholder: search.placeholderSize, restsInList: !isCompactRail,
             rightToLeft: view.effectiveUserInterfaceLayoutDirection == .rightToLeft
         )
     }
@@ -779,7 +785,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
             v2.listLift = 0
             search.apply(SidebarSearchLayout(
                 width: view.bounds.width, chromeTop: v2.contentInsets.chromeTop, scrolled: scrolled,
-                pinned: search.isActive, cancelWidth: search.cancelWidth
+                pinned: search.isActive, cancelWidth: search.cancelWidth, scopesHeight: search.scopes.height
             ), in: view.bounds)
             return
         }

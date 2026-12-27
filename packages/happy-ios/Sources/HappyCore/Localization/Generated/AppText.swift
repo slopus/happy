@@ -11518,6 +11518,18 @@ public protocol AppText: Sendable {
     /// native.happyReferences.unavailableKind: an unavailable ${kind}
     /// - Note: kind is a raw kind word such as artifact or vault
     func native_happyReferences_unavailableKind(kind: String) -> String
+    /// native.search.scopeEverything: Everything
+    var native_search_scopeEverything: String { get }
+    /// native.search.scopeChannels: Channels
+    var native_search_scopeChannels: String { get }
+    /// native.search.scopePeople: People
+    var native_search_scopePeople: String { get }
+    /// native.search.scopeAgents: Agents
+    var native_search_scopeAgents: String { get }
+    /// native.search.scopeArtifacts: Artifacts
+    var native_search_scopeArtifacts: String { get }
+    /// native.search.scopes: Search in
+    var native_search_scopes: String { get }
     /// native.search.notJoined: ${kind} · not joined
     func native_search_notJoined(kind: String) -> String
     /// native.newSessionChoices.notSupportedBy: Not supported by ${agent}
@@ -12364,7 +12376,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5369)
+        index.reserveCapacity(5375)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -18135,6 +18147,12 @@ extension TranslationCatalog {
         index["native.cloudProviders.unreachable"] = { text, values in text.native_cloudProviders_unreachable(vendor: values.text("vendor")) }
         index["native.cloudProviders.refused"] = { text, values in text.native_cloudProviders_refused(vendor: values.text("vendor")) }
         index["native.happyReferences.unavailableKind"] = { text, values in text.native_happyReferences_unavailableKind(kind: values.text("kind")) }
+        index["native.search.scopeEverything"] = { text, _ in text.native_search_scopeEverything }
+        index["native.search.scopeChannels"] = { text, _ in text.native_search_scopeChannels }
+        index["native.search.scopePeople"] = { text, _ in text.native_search_scopePeople }
+        index["native.search.scopeAgents"] = { text, _ in text.native_search_scopeAgents }
+        index["native.search.scopeArtifacts"] = { text, _ in text.native_search_scopeArtifacts }
+        index["native.search.scopes"] = { text, _ in text.native_search_scopes }
         index["native.search.notJoined"] = { text, values in text.native_search_notJoined(kind: values.text("kind")) }
         index["native.newSessionChoices.notSupportedBy"] = { text, values in text.native_newSessionChoices_notSupportedBy(agent: values.text("agent")) }
         index["native.newSessionScreenModel.ask"] = { text, values in text.native_newSessionScreenModel_ask(agent: values.text("agent")) }
@@ -18319,15 +18337,15 @@ extension TranslationCatalog {
         index["native.entityIcons.title"] = { text, _ in text.native_entityIcons_title }
         index["native.entityIcons.name"] = { text, _ in text.native_entityIcons_name }
         index["native.entityIcons.color"] = { text, _ in text.native_entityIcons_color }
+    }
+
+    private static func fill26(_ index: inout [String: Lookup]) {
         index["native.entityIcons.icons"] = { text, _ in text.native_entityIcons_icons }
         index["native.entityIcons.upload"] = { text, _ in text.native_entityIcons_upload }
         index["native.entityIcons.renameFailed"] = { text, values in text.native_entityIcons_renameFailed(name: values.text("name")) }
         index["native.entityIcons.tabMinimal"] = { text, _ in text.native_entityIcons_tabMinimal }
         index["native.entityIcons.tabEmoji"] = { text, _ in text.native_entityIcons_tabEmoji }
         index["native.entityIcons.searchEmoji"] = { text, _ in text.native_entityIcons_searchEmoji }
-    }
-
-    private static func fill26(_ index: inout [String: Lookup]) {
         index["native.entityIcons.category.smileys"] = { text, _ in text.native_entityIcons_category_smileys }
         index["native.entityIcons.category.people"] = { text, _ in text.native_entityIcons_category_people }
         index["native.entityIcons.category.animals"] = { text, _ in text.native_entityIcons_category_animals }
