@@ -3040,4 +3040,200 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
         }
         expect(findHostAll('library-modal-submatch-task:/projects/p-lab/features/vision-lab:GFT-beta0002')).toHaveLength(0);
     });
+
+    it('deduplicates same-project child sessions from top-level flat list while keeping nested rendering, search, filters, and workspace navigation intact', async () => {
+        mock.projectSessionMatchesTask.mockImplementation((metadata: any, machineId: string, featurePath: string, taskId: string, directory: string) => {
+            if (!metadata || metadata.machineId !== machineId) return false;
+            if (metadata.goalBoard) return metadata.goalBoard.taskId === taskId && metadata.goalBoard.featurePath === featurePath;
+            const normalize = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '');
+            return typeof metadata.path === 'string' && normalize(metadata.path) === normalize(directory);
+        });
+        const now = Date.now();
+        mock.sessions = {
+            'parent-ops': {
+                id: 'parent-ops',
+                active: true,
+                thinking: false,
+                updatedAt: now - 2000,
+                seq: 3,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/p1/tasks/01-tree',
+                    flavor: 'codex',
+                    summary: { text: 'Image OPS 正式同设备父会话' },
+                    goalBoard: { featurePath: '/p1', taskId: 't1' },
+                    delegationV2: {
+                        tasks: [
+                            {
+                                id: 'dt-ops-child',
+                                parentSessionId: 'parent-ops',
+                                childSessionId: 'child-ops',
+                                title: '请结合各条所选原文逐条回答',
+                                status: 'running',
+                                agent: 'antigravity',
+                                updatedAt: now,
+                            },
+                            {
+                                id: 'dt-board-only-child',
+                                parentSessionId: 'parent-ops',
+                                childSessionId: 'child-board-only',
+                                title: '仅任务历史关联子会话',
+                                status: 'idle',
+                                agent: 'codex',
+                                updatedAt: now - 3000,
+                            },
+                        ],
+                    },
+                },
+                agentState: {
+                    requests: {
+                        'req-parent': { tool: 'bash', arguments: {}, createdAt: now - 1500 },
+                    },
+                },
+            },
+            'child-ops': {
+                id: 'child-ops',
+                active: true,
+                thinking: true,
+                updatedAt: now,
+                seq: 2,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/p1/tasks/01-tree',
+                    flavor: 'antigravity',
+                    parentSessionId: 'parent-ops',
+                    linkedChildSession: true,
+                    goalBoard: { featurePath: '/p1', taskId: 't1' },
+                    summary: { text: '请结合各条所选原文逐条回答' },
+                },
+                agentState: {},
+            },
+            'child-board-only': {
+                id: 'child-board-only',
+                active: true,
+                thinking: false,
+                updatedAt: now - 3000,
+                seq: 2,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/p1',
+                    flavor: 'codex',
+                    parentSessionId: 'parent-ops',
+                    linkedChildSession: true,
+                    summary: { text: '仅任务历史关联子会话' },
+                },
+                agentState: {},
+            },
+            'done-ops': {
+                id: 'done-ops',
+                active: true,
+                thinking: false,
+                updatedAt: now - 1000,
+                seq: 2,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/p1/tasks/01-tree',
+                    flavor: 'claude',
+                    goalBoard: { featurePath: '/p1', taskId: 't1' },
+                    summary: { text: '认可入口分两阶段' },
+                },
+                agentState: {},
+            },
+        };
+
+        mock.boardsByFeature = {
+            ...mock.boardsByFeature,
+            '/p1': {
+                ...mock.boardsByFeature['/p1'],
+                sessions: {
+                    t1: [
+                        { sessionId: 'parent-ops', title: 'Image OPS 正式同设备父会话', directory: '/p1/tasks/01-tree', updatedAt: now - 2000, executed: true },
+                        { sessionId: 'child-ops', title: '请结合各条所选原文逐条回答', directory: '/p1/tasks/01-tree', updatedAt: now, executed: true },
+                        { sessionId: 'child-board-only', title: '仅任务历史关联子会话', directory: '/repos/worktree-board-only', updatedAt: now - 3000, executed: true },
+                        { sessionId: 'done-ops', title: '认可入口分两阶段', directory: '/p1/tasks/01-tree', updatedAt: now - 1000, executed: true },
+                    ],
+                },
+            },
+        };
+
+        const onNavigate = vi.fn();
+        const onOpenSession = vi.fn();
+        renderWorkspace({
+            selectedTaskId: undefined,
+            selectedConversationId: undefined,
+            onNavigate,
+            onOpenSession,
+        });
+        await act(async () => {});
+
+        const findHostAll = (testID: string) =>
+            renderer.root.findAll((n: any) => typeof n.type === 'string' && n.props?.testID === testID);
+        const findHost = (testID: string) => {
+            const matches = findHostAll(testID);
+            expect(matches.length, `expected host with testID=${testID}`).toBeGreaterThan(0);
+            return matches[0];
+        };
+
+        // 1) Same-project children must NOT render as duplicate top-level rows, only nested beneath parent-ops.
+        expect(findHostAll('tree-session-parent-ops')).toHaveLength(1);
+        expect(findHostAll('tree-session-done-ops')).toHaveLength(1);
+        expect(findHostAll('tree-session-child-ops')).toHaveLength(0);
+        expect(findHostAll('tree-session-child-board-only')).toHaveLength(0);
+        expect(findHostAll('tree-session-child-session:child-ops')).toHaveLength(1);
+        expect(findHostAll('tree-session-child-session:child-board-only')).toHaveLength(1);
+
+        // 2) Clicking the goal-scoped nested child navigates directly inside the workspace.
+        act(() => findHost('tree-session-child-session:child-ops').props.onPress());
+        expect(onNavigate).toHaveBeenLastCalledWith(expect.objectContaining({
+            project: '/p1',
+            feature: '/p1',
+            task: 't1',
+            conversation: 'child-ops',
+        }));
+        expect(onOpenSession).not.toHaveBeenCalled();
+
+        // 3) Clicking a folded board-only child (without directGoalScope) falls back to its folded workspace scope instead of leaving workspace.
+        act(() => findHost('tree-session-child-session:child-board-only').props.onPress());
+        expect(onNavigate).toHaveBeenLastCalledWith(expect.objectContaining({
+            project: '/p1',
+            feature: '/p1',
+            task: 't1',
+            conversation: 'child-board-only',
+        }));
+        expect(onOpenSession).not.toHaveBeenCalled();
+
+        // 4) Filtering to running keeps parent-ops + child-ops visible without resurrecting top-level child duplicate.
+        act(() => findHost('tree-filter-running').props.onPress());
+        expect(findHostAll('tree-session-parent-ops')).toHaveLength(1);
+        expect(findHostAll('tree-session-done-ops')).toHaveLength(0);
+        expect(findHostAll('tree-session-child-ops')).toHaveLength(0);
+        expect(findHostAll('tree-session-child-session:child-ops')).toHaveLength(1);
+
+        // 5) Searching by folded child title keeps parent + child visible and never duplicates top-level child row.
+        act(() => findHost('tree-filter-all').props.onPress());
+        act(() => findHost('tree-search-input').props.onChangeText('请结合各条所选原文'));
+        expect(findHostAll('tree-session-parent-ops')).toHaveLength(1);
+        expect(findHostAll('tree-session-child-ops')).toHaveLength(0);
+        expect(findHostAll('tree-session-child-session:child-ops')).toHaveLength(1);
+
+        // 6) Searching by project title ("Project One") must NOT force-expand collapsed idle/completed parents or break manual collapse toggle.
+        act(() => findHost('tree-search-input').props.onChangeText('Project One'));
+        act(() => findHost('tree-session-children-toggle-parent-ops').props.onPress({ stopPropagation() {} }));
+        expect(findHostAll('tree-session-child-session:child-ops')).toHaveLength(0);
+        expect(findHostAll('tree-session-child-session:child-board-only')).toHaveLength(0);
+        act(() => findHost('tree-search-input').props.onChangeText(''));
+
+        // 7) Navigating selectedConversationId to a folded child re-expands a previously collapsed parent so active conversation is visible.
+        renderWorkspace({
+            selectedTaskId: 't1',
+            selectedConversationId: 'child-board-only',
+            onNavigate,
+            onOpenSession,
+        });
+        await act(async () => {});
+        expect(findHostAll('tree-session-child-session:child-board-only')).toHaveLength(1);
+        // User can still manually collapse after selection settles without getting locked open.
+        act(() => findHost('tree-session-children-toggle-parent-ops').props.onPress({ stopPropagation() {} }));
+        expect(findHostAll('tree-session-child-session:child-board-only')).toHaveLength(0);
+    });
 });

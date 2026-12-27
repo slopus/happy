@@ -920,14 +920,134 @@ export type ProjectFlatScopeInput = {
     taskSessionsMap: Record<string, TreeSessionRow[]>;
 };
 
+function safeSessionTimestamp(value: unknown): number {
+    return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+}
+
+/**
+ * Remove project-level flat rows that are already nested under another surviving session
+ * in the same project via `childrenByParent`, preventing a child session from rendering both
+ * at the project root and inline beneath its parent. Cross-project/orphan children whose parent
+ * is not in `flatSessions` stay visible; keeping a root only hides children directly listed in
+ * `childrenByParent[root]` so non-flattened graphs never vanish unreachable descendants; and
+ * malformed cycles keep the newest surviving root regardless of input order.
+ */
+export function filterNestedProjectFlatSessions(
+    flatSessions: ProjectFlatSessionItem[],
+    childrenByParent?: Record<string, ActiveChildSessionRow[]>,
+): ProjectFlatSessionItem[] {
+    if (!childrenByParent || flatSessions.length === 0) return flatSessions;
+
+    const byId = new Map<string, ProjectFlatSessionItem>();
+    for (const item of flatSessions) {
+        byId.set(item.session.sessionId, item);
+    }
+
+    const inProjectChildren = new Map<string, string[]>();
+    const inProjectParents = new Map<string, string[]>();
+    for (const item of flatSessions) {
+        const parentId = item.session.sessionId;
+        const children = childrenByParent[parentId];
+        if (!children || children.length === 0) continue;
+        const matched: string[] = [];
+        for (const child of children) {
+            const cid = child.sessionId;
+            if (!cid || cid === parentId || !byId.has(cid)) continue;
+            matched.push(cid);
+            const parents = inProjectParents.get(cid) ?? [];
+            parents.push(parentId);
+            inProjectParents.set(cid, parents);
+        }
+        if (matched.length > 0) {
+            inProjectChildren.set(parentId, matched);
+        }
+    }
+
+    const keptRoots = new Set<string>();
+    const hiddenChildIds = new Set<string>();
+
+    if (inProjectParents.size > 0) {
+        const keepRootAndHideDirectChildren = (rootId: string) => {
+            keptRoots.add(rootId);
+            for (const cid of inProjectChildren.get(rootId) ?? []) {
+                if (cid === rootId || keptRoots.has(cid)) continue;
+                hiddenChildIds.add(cid);
+            }
+        };
+
+        // 1) All true roots (not listed under any other session in this project).
+        for (const item of flatSessions) {
+            const id = item.session.sessionId;
+            if (!inProjectParents.has(id)) {
+                keepRootAndHideDirectChildren(id);
+            }
+        }
+
+        // 2) Remaining unhandled sessions: either descendants whose own parent was already hidden
+        //    in a non-flattened graph (keep them so they stay reachable), or pure cycles (keep newest first).
+        while (keptRoots.size + hiddenChildIds.size < flatSessions.length) {
+            let bestOrphanId: string | null = null;
+            let bestCycleId: string | null = null;
+            const betterCandidate = (candidateId: string, currentBestId: string | null): boolean => {
+                if (!currentBestId) return true;
+                const candTime = safeSessionTimestamp(byId.get(candidateId)?.session.updatedAt);
+                const bestTime = safeSessionTimestamp(byId.get(currentBestId)?.session.updatedAt);
+                return candTime > bestTime || (candTime === bestTime && candidateId.localeCompare(currentBestId) > 0);
+            };
+
+            for (const item of flatSessions) {
+                const id = item.session.sessionId;
+                if (keptRoots.has(id) || hiddenChildIds.has(id)) continue;
+                const parents = inProjectParents.get(id) ?? [];
+                const allParentsHidden = parents.length > 0 && parents.every(pid => hiddenChildIds.has(pid));
+                if (allParentsHidden) {
+                    if (betterCandidate(id, bestOrphanId)) bestOrphanId = id;
+                } else if (betterCandidate(id, bestCycleId)) {
+                    bestCycleId = id;
+                }
+            }
+
+            const chosen = bestOrphanId ?? bestCycleId;
+            if (!chosen) break;
+            keepRootAndHideDirectChildren(chosen);
+        }
+    }
+
+    const effectiveUpdatedAtById = new Map<string, number>();
+    for (const item of flatSessions) {
+        const id = item.session.sessionId;
+        if (hiddenChildIds.has(id)) continue;
+        let latest = safeSessionTimestamp(item.session.updatedAt);
+        for (const child of childrenByParent[id] ?? []) {
+            const childTime = safeSessionTimestamp(child.updatedAt);
+            const foldedTime = child.sessionId ? safeSessionTimestamp(byId.get(child.sessionId)?.session.updatedAt) : 0;
+            const bestChildTime = Math.max(childTime, foldedTime);
+            if (bestChildTime > latest) latest = bestChildTime;
+        }
+        effectiveUpdatedAtById.set(id, latest);
+    }
+
+    return flatSessions
+        .filter(item => !hiddenChildIds.has(item.session.sessionId))
+        .sort(
+            (a, b) =>
+                (effectiveUpdatedAtById.get(b.session.sessionId) ?? 0) - (effectiveUpdatedAtById.get(a.session.sessionId) ?? 0)
+                || safeSessionTimestamp(b.session.updatedAt) - safeSessionTimestamp(a.session.updatedAt)
+                || b.session.sessionId.localeCompare(a.session.sessionId),
+        );
+}
+
 /**
  * Flatten all sessions belonging to a project (project root, sub-features, and tasks)
  * into a single chronological list sorted by most recent activity, deduplicating by sessionId
  * while preserving the most specific binding (task > sub-feature > project root).
+ * When `childrenByParent` is provided, sessions already nested beneath another session in the
+ * same project are folded under their parent instead of rendering twice.
  */
 export function buildProjectFlatSessions(
     projectScopeInput: ProjectFlatScopeInput,
     featureInputs: ProjectFlatScopeInput[],
+    childrenByParent?: Record<string, ActiveChildSessionRow[]>,
 ): ProjectFlatSessionItem[] {
     const byId = new Map<string, { item: ProjectFlatSessionItem; rank: number }>();
 
@@ -976,9 +1096,11 @@ export function buildProjectFlatSessions(
         });
     }
 
-    return [...byId.values()]
+    const flat = [...byId.values()]
         .map(entry => entry.item)
         .sort((a, b) => b.session.updatedAt - a.session.updatedAt || b.session.sessionId.localeCompare(a.session.sessionId));
+
+    return childrenByParent ? filterNestedProjectFlatSessions(flat, childrenByParent) : flat;
 }
 
 export function computeProjectFlatCounts(
@@ -1013,7 +1135,7 @@ export function sessionMatchesStatusFilter(status: TreeSessionStatus, filter: Wo
 export function childMatchesQuery(child: ActiveChildSessionRow, query: string): boolean {
     const q = query.trim().toLowerCase();
     if (!q) return true;
-    return `${child.title} ${child.roleName ?? ''} ${child.agent ?? ''}`.toLowerCase().includes(q);
+    return `${child.title} ${child.roleName ?? ''} ${child.agent ?? ''} ${child.directGoalScope?.taskId ?? ''}`.toLowerCase().includes(q);
 }
 
 export function sessionRowMatchesFilter(

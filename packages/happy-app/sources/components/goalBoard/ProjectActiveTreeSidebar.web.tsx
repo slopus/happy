@@ -21,6 +21,7 @@ import {
     buildTaskTreeSessions,
     childMatchesQuery,
     computeProjectFlatCounts,
+    filterNestedProjectFlatSessions,
     normalizeArchivePath,
     sessionMatchesStatusFilter,
     sessionRowMatchesFilter,
@@ -313,13 +314,69 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
         }
     }, [props.projectGroups]);
 
+    const extractRevealSessionId = React.useCallback((testID: string): string | null => {
+        if (testID.startsWith('tree-session-child-session:')) {
+            return testID.slice('tree-session-child-session:'.length) || null;
+        }
+        if (
+            testID.startsWith('tree-session-')
+            && !testID.startsWith('tree-session-child-')
+            && !testID.startsWith('tree-session-status-')
+            && !testID.startsWith('tree-session-menu-')
+            && !testID.startsWith('tree-session-time-')
+            && !testID.startsWith('tree-session-context-')
+            && !testID.startsWith('tree-session-children-toggle-')
+        ) {
+            return testID.slice('tree-session-'.length) || null;
+        }
+        return null;
+    }, []);
+
+    const expandParentsForChildSession = React.useCallback((childSessionId: string) => {
+        const map = props.childrenByParent;
+        if (!map || !childSessionId) return;
+        const parentIds: string[] = [];
+        for (const [parentId, children] of Object.entries(map)) {
+            if (children.some(c => c.sessionId === childSessionId)) {
+                parentIds.push(parentId);
+            }
+        }
+        if (parentIds.length === 0) return;
+        setExpandedTreeParents(prev => {
+            let changed = false;
+            const next = { ...prev };
+            for (const pid of parentIds) {
+                if (next[pid] !== true) {
+                    next[pid] = true;
+                    changed = true;
+                }
+            }
+            return changed ? next : prev;
+        });
+    }, [props.childrenByParent]);
+
+    const prevSelectedConversationRef = React.useRef<string | undefined>(props.selectedConversationId);
+    React.useEffect(() => {
+        const prev = prevSelectedConversationRef.current;
+        const next = props.selectedConversationId;
+        prevSelectedConversationRef.current = next;
+        if (next && next !== prev) {
+            expandParentsForChildSession(next);
+        }
+    }, [props.selectedConversationId, expandParentsForChildSession]);
+
     React.useEffect(() => {
         const target = props.revealTarget;
         if (!target) return;
         if (target.testID.startsWith('tree-task-') || target.testID.startsWith('tree-feature-')) {
             setCollapsedGoalSections(prev => (Object.keys(prev).length === 0 ? prev : {}));
+            return;
         }
-    }, [props.revealTarget]);
+        const revealSessionId = extractRevealSessionId(target.testID);
+        if (revealSessionId) {
+            expandParentsForChildSession(revealSessionId);
+        }
+    }, [props.revealTarget, extractRevealSessionId, expandParentsForChildSession]);
 
     React.useEffect(() => {
         const target = props.revealTarget;
@@ -339,12 +396,21 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
 
         const findTargetEl = (): HTMLElement | null => {
             const candidates = rootEl.querySelectorAll<HTMLElement>('[data-testid]');
+            const revealSessionId = extractRevealSessionId(target.testID);
+            const fallbackChildTestID = revealSessionId && !target.testID.startsWith('tree-session-child-session:')
+                ? `tree-session-child-session:${revealSessionId}`
+                : null;
+            let fallbackEl: HTMLElement | null = null;
             for (const node of candidates) {
-                if (node.getAttribute('data-testid') === target.testID) {
+                const tid = node.getAttribute('data-testid');
+                if (tid === target.testID) {
                     return node;
                 }
+                if (fallbackChildTestID && tid === fallbackChildTestID) {
+                    fallbackEl = node;
+                }
             }
-            return null;
+            return fallbackEl;
         };
 
         const resolveScrollContainer = (el: HTMLElement): { node: HTMLElement; overflows: boolean } | null => {
@@ -456,7 +522,21 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
             consumeReveal();
         }, Math.max(0, MAX_WAIT_MS - elapsed));
         return () => clearTimeout(timeout);
-    }, [props.revealTarget, props.onRevealHandled, props.projectGroups, props.boards, props.expandedProjects, props.expandedFeatures, collapsedGoalSections, q, filterActive]);
+    }, [
+        props.revealTarget,
+        props.onRevealHandled,
+        props.projectGroups,
+        props.boards,
+        props.expandedProjects,
+        props.expandedFeatures,
+        props.childrenByParent,
+        props.selectedConversationId,
+        expandedTreeParents,
+        collapsedGoalSections,
+        extractRevealSessionId,
+        q,
+        filterActive,
+    ]);
 
     const hoverBg = surfaces ? surfaces.surface : theme.colors.surfaceHigh;
     const pressedBg = surfaces ? surfaces.pressed : theme.colors.surfacePressed;
@@ -473,9 +553,13 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
 
     let visibleProjectCount = 0;
 
-    const renderChildSessionRow = (child: ActiveChildSessionRow, testIDPrefix: string) => {
+    const renderChildSessionRow = (
+        child: ActiveChildSessionRow,
+        testIDPrefix: string,
+        onSelectOverride?: () => void,
+    ) => {
         const isChildSelected = !!child.sessionId && props.selectedConversationId === child.sessionId;
-        const clickable = !!child.sessionId && !!props.onSelectActiveSession;
+        const clickable = !!child.sessionId && (!!onSelectOverride || !!props.onSelectActiveSession);
         return (
             <InteractivePressable
                 key={child.id}
@@ -489,7 +573,9 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                 selectedBg={selectedBg}
                 focusColor={theme.colors.textLink}
                 onPress={() => {
-                    if (child.sessionId && props.onSelectActiveSession) {
+                    if (onSelectOverride) {
+                        onSelectOverride();
+                    } else if (child.sessionId && props.onSelectActiveSession) {
                         props.onSelectActiveSession({
                             sessionId: child.sessionId,
                             directGoalScope: child.directGoalScope,
@@ -518,14 +604,20 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
         onPress: () => void,
         contextLabel?: string,
         parentMatchedDirectly = true,
+        childHelpers?: {
+            matchesQuery?: (child: ActiveChildSessionRow) => boolean;
+            getFallbackSelect?: (child: ActiveChildSessionRow) => (() => void) | undefined;
+        },
     ) => {
         const nestedChildren = props.childrenByParent?.[sess.sessionId] ?? [];
         const hasNestedChildren = nestedChildren.length > 0;
         const defaultExpanded = nestedChildren.some(
             c => c.status === 'running' || c.status === 'attention' || c.status === 'failed' || (!!c.sessionId && c.sessionId === props.selectedConversationId),
         );
+        const childMatchesCurrentQuery = (c: ActiveChildSessionRow) =>
+            childMatchesQuery(c, q) || Boolean(childHelpers?.matchesQuery?.(c));
         const matchedChildrenByQuery = q.length > 0
-            ? nestedChildren.filter(c => childMatchesQuery(c, q) && (!filterActive || sessionMatchesStatusFilter(c.status, props.filter)))
+            ? nestedChildren.filter(c => childMatchesCurrentQuery(c) && (!filterActive || sessionMatchesStatusFilter(c.status, props.filter)))
             : [];
         const matchedChildrenByFilter = filterActive && !sessionMatchesStatusFilter(sess.status, props.filter)
             ? nestedChildren.filter(c => sessionMatchesStatusFilter(c.status, props.filter))
@@ -619,7 +711,13 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                 </View>
                 {nestedOpen && (
                     <View style={styles.childBranch}>
-                        {visibleChildren.map(child => renderChildSessionRow(child, 'tree-session-child'))}
+                        {visibleChildren.map(child =>
+                            renderChildSessionRow(
+                                child,
+                                'tree-session-child',
+                                childHelpers?.getFallbackSelect?.(child),
+                            ),
+                        )}
                     </View>
                 )}
             </View>
@@ -792,7 +890,15 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
         const projectScopeEval = evaluateScope(group.projectScope, projectMatchedQuery);
         const featureEvals = group.features.map(feature => evaluateScope(feature, projectMatchedQuery));
 
-        const allFlatSessions = buildProjectFlatSessions(projectScopeEval, featureEvals);
+        const rawFlatSessions = buildProjectFlatSessions(projectScopeEval, featureEvals);
+        const allFlatSessions = filterNestedProjectFlatSessions(rawFlatSessions, props.childrenByParent);
+        const topLevelFlatIds = new Set(allFlatSessions.map(item => item.session.sessionId));
+        const foldedChildFlatById = new Map<string, ProjectFlatSessionItem>();
+        for (const item of rawFlatSessions) {
+            if (!topLevelFlatIds.has(item.session.sessionId)) {
+                foldedChildFlatById.set(item.session.sessionId, item);
+            }
+        }
         for (const item of allFlatSessions) {
             visibleSessionIds.add(item.session.sessionId);
             for (const child of props.childrenByParent?.[item.session.sessionId] ?? []) {
@@ -800,21 +906,32 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
             }
         }
         const projectCounts = computeProjectFlatCounts(allFlatSessions, props.childrenByParent);
+        const flatItemOwnMatchesQuery = (item: ProjectFlatSessionItem) =>
+            q.length > 0 && (
+                item.session.displayTitle.toLowerCase().includes(q)
+                || (item.contextLabel ?? '').toLowerCase().includes(q)
+                || (
+                    (!item.scope.isDirect || item.scope.title.toLowerCase() !== group.title.toLowerCase())
+                    && item.scope.title.toLowerCase().includes(q)
+                )
+                || (item.task?.id ?? '').toLowerCase().includes(q)
+                || (item.task?.legacyIds ?? []).some(id => id.toLowerCase().includes(q))
+            );
         const flatItemMatchesDirectly = (item: ProjectFlatSessionItem) =>
-            projectMatchedQuery
-            || !q
-            || item.session.displayTitle.toLowerCase().includes(q)
-            || (item.contextLabel ?? '').toLowerCase().includes(q)
-            || item.scope.title.toLowerCase().includes(q)
-            || (item.task?.id ?? '').toLowerCase().includes(q)
-            || (item.task?.legacyIds ?? []).some(id => id.toLowerCase().includes(q));
+            projectMatchedQuery || !q || flatItemOwnMatchesQuery(item);
+        const foldedChildMatchesQuery = (child: ActiveChildSessionRow) => {
+            if (!child.sessionId) return false;
+            const folded = foldedChildFlatById.get(child.sessionId);
+            return Boolean(folded && flatItemOwnMatchesQuery(folded));
+        };
         const filteredFlatSessions = allFlatSessions.filter(item => {
             if (flatItemMatchesDirectly(item)) {
                 return sessionRowMatchesFilter(item.session, props.filter, props.childrenByParent);
             }
             const children = props.childrenByParent?.[item.session.sessionId] ?? [];
             return children.some(
-                c => childMatchesQuery(c, q) && (!filterActive || sessionMatchesStatusFilter(c.status, props.filter)),
+                c => (childMatchesQuery(c, q) || foldedChildMatchesQuery(c))
+                    && (!filterActive || sessionMatchesStatusFilter(c.status, props.filter)),
             );
         });
 
@@ -1122,6 +1239,27 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                                         () => handleSelectFlatSession(item),
                                         item.contextLabel,
                                         flatItemMatchesDirectly(item),
+                                        {
+                                            matchesQuery: foldedChildMatchesQuery,
+                                            getFallbackSelect: child => {
+                                                if (!child.sessionId) return undefined;
+                                                const folded = foldedChildFlatById.get(child.sessionId);
+                                                if (!folded) return undefined;
+                                                const direct = child.directGoalScope;
+                                                const directStrictlyMoreSpecific = Boolean(
+                                                    direct && (
+                                                        (direct.taskId && !folded.task)
+                                                        || (
+                                                            direct.featurePath
+                                                            && !folded.task
+                                                            && folded.scope.isDirect
+                                                            && normalizeArchivePath(direct.featurePath) !== normalizeArchivePath(folded.scope.featurePath)
+                                                        )
+                                                    ),
+                                                );
+                                                return directStrictlyMoreSpecific ? undefined : () => handleSelectFlatSession(folded);
+                                            },
+                                        },
                                     );
                                 })}
                             </View>

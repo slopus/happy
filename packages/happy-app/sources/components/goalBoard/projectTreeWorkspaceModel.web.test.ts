@@ -72,6 +72,7 @@ import {
     collectAllWorkspaceFeatures,
     computeFeatureLiveCounts,
     computeProjectFlatCounts,
+    filterNestedProjectFlatSessions,
     groupActiveWorkspaceProjects,
     resolveActiveWorkspaceFeatures,
     resolveSessionGoalScope,
@@ -1041,6 +1042,86 @@ describe('projectTreeWorkspaceModel', () => {
             ],
         });
         expect(counts).toEqual({ running: 1, attention: 1, totalSessions: 3 });
+
+        // When childrenByParent is passed to buildProjectFlatSessions, same-project children are folded
+        // under their parent, effective activity bubbles the parent up, and counts stay exact.
+        const deduped = buildProjectFlatSessions(
+            {
+                scope: goalGroup.projectScope,
+                globalRows: [
+                    { sessionId: 's-proj', title: '项目主会话', displayTitle: '项目主会话', directory: '/p-goal', updatedAt: 350, executed: true, status: 'completed' },
+                    { sessionId: 's-orphan-child', title: '跨项目子会话', displayTitle: '跨项目子会话', directory: '/p-goal', updatedAt: 150, executed: true, status: 'idle' },
+                ],
+                tasks: [],
+                taskSessionsMap: {},
+            },
+            [
+                {
+                    scope: featScope,
+                    globalRows: [
+                        { sessionId: 's-feat', title: '父会话', displayTitle: '父会话', directory: '/p-goal/features/f1', updatedAt: 200, executed: true, status: 'attention' },
+                    ],
+                    tasks: [taskA],
+                    taskSessionsMap: {
+                        t1: [
+                            { sessionId: 's-child', title: '同项目子会话', displayTitle: '同项目子会话', directory: '/p-goal/features/f1/tasks/01', updatedAt: 500, executed: true, status: 'running' },
+                            { sessionId: 's-grandchild', title: '同项目孙会话', displayTitle: '同项目孙会话', directory: '/p-goal/features/f1/tasks/01', updatedAt: 480, executed: true, status: 'idle' },
+                        ],
+                    },
+                },
+            ],
+            {
+                's-feat': [
+                    { id: 'session:s-child', sessionId: 's-child', title: '同项目子会话', status: 'running', updatedAt: 500, kind: 'delegated' },
+                    { id: 'session:s-grandchild', sessionId: 's-grandchild', title: '同项目孙会话', status: 'idle', updatedAt: 480, kind: 'linked' },
+                ],
+                's-child': [
+                    { id: 'session:s-grandchild', sessionId: 's-grandchild', title: '同项目孙会话', status: 'idle', updatedAt: 480, kind: 'linked' },
+                ],
+                'external-parent-not-in-project': [
+                    { id: 'session:s-orphan-child', sessionId: 's-orphan-child', title: '跨项目子会话', status: 'idle', updatedAt: 150, kind: 'linked' },
+                ],
+            },
+        );
+        // s-child & s-grandchild are folded under s-feat; s-orphan-child stays because its parent is outside this project;
+        // s-feat bubbles above s-proj via its active child's updatedAt (500 > 350) while preserving its own updatedAt (200).
+        expect(deduped.map(item => item.session.sessionId)).toEqual(['s-feat', 's-proj', 's-orphan-child']);
+        expect(deduped[0].session.updatedAt).toBe(200);
+        expect(computeProjectFlatCounts(deduped, {
+            's-feat': [
+                { id: 'session:s-child', sessionId: 's-child', title: '同项目子会话', status: 'running', updatedAt: 500, kind: 'delegated' },
+                { id: 'session:s-grandchild', sessionId: 's-grandchild', title: '同项目孙会话', status: 'idle', updatedAt: 480, kind: 'linked' },
+            ],
+        })).toEqual({ running: 1, attention: 1, totalSessions: 3 });
+
+        // Cycle safeguard: a malformed 2-cycle keeps the newer session as root regardless of input order.
+        const cycA = { session: { sessionId: 'cyc-a', title: 'A', displayTitle: 'A', directory: '/p-goal', updatedAt: 600, executed: true, status: 'idle' as const }, scope: goalGroup.projectScope };
+        const cycB = { session: { sessionId: 'cyc-b', title: 'B', displayTitle: 'B', directory: '/p-goal', updatedAt: 400, executed: true, status: 'idle' as const }, scope: goalGroup.projectScope };
+        const cycMap = {
+            'cyc-a': [{ id: 'session:cyc-b', sessionId: 'cyc-b', title: 'B', status: 'idle' as const, updatedAt: 400, kind: 'linked' as const }],
+            'cyc-b': [{ id: 'session:cyc-a', sessionId: 'cyc-a', title: 'A', status: 'idle' as const, updatedAt: 600, kind: 'linked' as const }],
+        };
+        expect(filterNestedProjectFlatSessions([cycA, cycB], cycMap).map(item => item.session.sessionId)).toEqual(['cyc-a']);
+        expect(filterNestedProjectFlatSessions([cycB, cycA], cycMap).map(item => item.session.sessionId)).toEqual(['cyc-a']);
+
+        // Non-flattened direct-only graph { P: [C], C: [G] }: keeping P only hides C (directly rendered under P)
+        // and preserves G as a reachable row instead of vanishing it.
+        const rowP = { session: { sessionId: 'nf-p', title: 'P', displayTitle: 'P', directory: '/p-goal', updatedAt: 100, executed: true, status: 'idle' as const }, scope: goalGroup.projectScope };
+        const rowC = { session: { sessionId: 'nf-c', title: 'C', displayTitle: 'C', directory: '/p-goal', updatedAt: 300, executed: true, status: 'idle' as const }, scope: goalGroup.projectScope };
+        const rowG = { session: { sessionId: 'nf-g', title: 'G', displayTitle: 'G', directory: '/p-goal', updatedAt: 200, executed: true, status: 'idle' as const }, scope: goalGroup.projectScope };
+        expect(filterNestedProjectFlatSessions([rowP, rowC, rowG], {
+            'nf-p': [{ id: 'session:nf-c', sessionId: 'nf-c', title: 'C', status: 'idle', updatedAt: 0, kind: 'delegated' }],
+            'nf-c': [{ id: 'session:nf-g', sessionId: 'nf-g', title: 'G', status: 'idle', updatedAt: 200, kind: 'delegated' }],
+        }).map(item => item.session.sessionId)).toEqual(['nf-p', 'nf-g']);
+
+        // Folded history updatedAt fallback + NaN safety in sorting.
+        const rowNan = { session: { sessionId: 'nan-s', title: 'NaN', displayTitle: 'NaN', directory: '/p-goal', updatedAt: Number.NaN, executed: true, status: 'idle' as const }, scope: goalGroup.projectScope };
+        const rowHistParent = { session: { sessionId: 'hist-p', title: 'HistParent', displayTitle: 'HistParent', directory: '/p-goal', updatedAt: 50, executed: true, status: 'idle' as const }, scope: goalGroup.projectScope };
+        const rowHistChild = { session: { sessionId: 'hist-c', title: 'HistChild', displayTitle: 'HistChild', directory: '/p-goal', updatedAt: 900, executed: true, status: 'idle' as const }, scope: goalGroup.projectScope };
+        const rowMiddle = { session: { sessionId: 'mid-s', title: 'Mid', displayTitle: 'Mid', directory: '/p-goal', updatedAt: 400, executed: true, status: 'idle' as const }, scope: goalGroup.projectScope };
+        expect(filterNestedProjectFlatSessions([rowNan, rowMiddle, rowHistParent, rowHistChild], {
+            'hist-p': [{ id: 'session:hist-c', sessionId: 'hist-c', title: 'HistChild', status: 'idle', updatedAt: 0, kind: 'delegated' }],
+        }).map(item => item.session.sessionId)).toEqual(['hist-p', 'mid-s', 'nan-s']);
     });
 
     it('matches GFT task IDs, legacyIds, and child agent/role labels in taskMatchesFilter and childMatchesQuery', () => {
@@ -1070,10 +1151,12 @@ describe('projectTreeWorkspaceModel', () => {
             status: 'running' as const,
             updatedAt: 100,
             kind: 'delegated' as const,
+            directGoalScope: { projectPath: '/projects/jacky-skills', featurePath: '/projects/jacky-skills/features/image-effect-exploration', taskId: 'GFT-sf7e23ed' },
         };
         expect(childMatchesQuery(child, 'codex')).toBe(true);
         expect(childMatchesQuery(child, '只读审查')).toBe(true);
         expect(childMatchesQuery(child, '选路边界')).toBe(true);
+        expect(childMatchesQuery(child, 'gft-sf7e23ed')).toBe(true);
         expect(childMatchesQuery(child, '无关词')).toBe(false);
     });
 
