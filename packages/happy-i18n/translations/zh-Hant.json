@@ -829,7 +829,7 @@
     "onboarding.openBody": "這是電腦上設定的最後一步，QR 碼會顯示在那裡。",
     "onboarding.scanStep": "掃描 QR 碼",
     "onboarding.setUpServer": "設定伺服器",
-    "onboarding.scanHint": "從 happy.engineering 下載 Happy Desktop，選擇「連結手機 App」。\n也可以在終端機中執行 npx happy。",
+    "onboarding.scanHint": "從 happy.engineering 下載 Happy Desktop，選擇「連結手機 App」。",
     "onboarding.scanButton": "掃描 QR 碼",
     "onboarding.pasteLink": "無法掃描 QR 碼？改為貼上連結",
     "onboarding.pasteLinkTitle": "貼上連結",

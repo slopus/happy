@@ -894,7 +894,7 @@ public protocol AppText: Sendable {
     var onboarding_restoreUseKey: String { get }
     /// onboarding.scanButton: Scan QR code
     var onboarding_scanButton: String { get }
-    /// onboarding.scanHint: Get Happy Desktop at happy.engineering and choose Link Mobile App. Or run npx happy in your terminal.
+    /// onboarding.scanHint: Get Happy Desktop at happy.engineering and choose Link Mobile App.
     var onboarding_scanHint: String { get }
     /// onboarding.scanStep: Scan the QR code
     var onboarding_scanStep: String { get }
