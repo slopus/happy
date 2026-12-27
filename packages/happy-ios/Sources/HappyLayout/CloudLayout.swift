@@ -32,6 +32,8 @@ public struct CloudWelcomeLayout: Equatable, Sendable {
     public var secondary: CGRect
     /// Continue with email, under GitHub's; zero without it.
     public var tertiary: CGRect = .zero
+    /// Visible only where the assigned welcome offers a separate way past sign-in.
+    public var skip: CGRect = .zero
 
     /// The "Last used" badge on `button`: astride its top edge, its end
     /// `badgeInset` in from the button's, so the button's words never move.
@@ -46,17 +48,26 @@ public struct CloudWelcomeLayout: Equatable, Sendable {
     /// `google` or `tertiary` leaves that one out. `startGallery` is the
     /// first screen's slides' top, which these take as far as they fit.
     public init(size: CGSize, safeArea: LayoutInsets, button buttonSize: CGSize, google googleSize: CGSize = .zero, secondary: CGSize,
-                tertiary: CGSize = .zero, slides: [StartLayout.Slide], dots: CGSize, startGallery: CGFloat? = nil) {
+                tertiary: CGSize = .zero, slides: [StartLayout.Slide], dots: CGSize, startGallery: CGFloat? = nil, skip: CGSize = .zero) {
         let googleRoom = googleSize.height > 0 ? Metrics.googleGap + googleSize.height : 0
         // Apple's button and Google's are one block where Start is;
         // GitHub's and email's one block under it, as `StartLayout`'s
         // second action, the last 24 above the bottom inset.
-        let lower = tertiary.height > 0
+        var lower = tertiary.height > 0
             ? CGSize(width: max(secondary.width, tertiary.width), height: secondary.height + StartLayout.Metrics.buttonGap + tertiary.height)
             : secondary
-        start = StartLayout(size: size, safeArea: safeArea,
-                            button: CGSize(width: max(buttonSize.width, googleSize.width), height: buttonSize.height + googleRoom),
-                            cloud: lower, slides: slides, dots: dots, galleryTop: startGallery)
+        let skipRoom = skip.height > 0 ? StartLayout.Metrics.buttonGap + skip.height : 0
+        lower.height += skipRoom
+        lower.width = max(lower.width, skip.width)
+        func gallery(compact: Bool) -> StartLayout {
+            StartLayout(size: size, safeArea: safeArea,
+                        button: CGSize(width: max(buttonSize.width, googleSize.width), height: buttonSize.height + googleRoom),
+                        cloud: lower, slides: slides, dots: dots, galleryTop: startGallery, compactGallery: compact)
+        }
+        let usual = gallery(compact: false)
+        // On a short phone use the gallery's compact art before making
+        // the person scroll to discover the fifth action.
+        start = skipRoom > 0 && usual.contentHeight > size.height - safeArea.top - safeArea.bottom ? gallery(compact: true) : usual
         let block = start.button
         button = CGRect(x: block.minX, y: block.maxY - googleRoom - buttonSize.height, width: block.width, height: buttonSize.height)
         google = googleSize.height > 0
@@ -65,7 +76,10 @@ public struct CloudWelcomeLayout: Equatable, Sendable {
         let cloud = start.cloud
         self.secondary = CGRect(x: cloud.minX, y: cloud.minY, width: cloud.width, height: secondary.height)
         if tertiary.height > 0 {
-            self.tertiary = CGRect(x: cloud.minX, y: cloud.maxY - tertiary.height, width: cloud.width, height: tertiary.height)
+            self.tertiary = CGRect(x: cloud.minX, y: cloud.maxY - skipRoom - tertiary.height, width: cloud.width, height: tertiary.height)
+        }
+        if skip.height > 0 {
+            self.skip = CGRect(x: cloud.minX, y: cloud.maxY - skip.height, width: cloud.width, height: skip.height)
         }
     }
 }

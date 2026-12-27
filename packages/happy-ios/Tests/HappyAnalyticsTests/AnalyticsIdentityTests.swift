@@ -302,6 +302,24 @@ final class AnalyticsIdentityTests: XCTestCase {
 
     // MARK: Onboarding
 
+    func testOnlyTheAssignedProviderScreenSaysWhichChoiceItShowed() async throws {
+        let http = http()
+        let analytics = started(http)
+        for variant in [WelcomeVariant.authFirst, .authMenu, .authRequired] {
+            let root = NSObject()
+            analytics.onboardingStepViewed(.signIn, on: root, welcomeVariant: variant)
+            analytics.onboardingStepViewed(.signIn, on: root, welcomeVariant: variant)
+            analytics.onboardingStepLeft(root)
+        }
+        analytics.onboardingStepViewed(.welcome)
+        analytics.onboardingStepViewed(.signIn)
+        analytics.onboardingStepViewed(.welcome, welcomeVariant: .authFirst)
+        analytics.onboardingStepViewed(.signIn, welcomeVariant: .qrFirst)
+        let events = try await sent(analytics, http)
+        XCTAssertEqual(events.map { $0["properties"]?["welcome_variant"]?.stringValue }, ["auth_first", "auth_menu", "auth_required", nil, nil, nil, nil])
+        XCTAssertEqual(events.prefix(3).map { $0["properties"]?["step"]?.stringValue }, ["sign_in", "sign_in", "sign_in"])
+    }
+
     func testWelcomeAssignmentOnlyTagsAnAssignedArrivalAndHonorsOptOut() async throws {
         let http = http()
         let analytics = started(http)

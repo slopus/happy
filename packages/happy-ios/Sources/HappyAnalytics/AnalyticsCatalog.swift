@@ -186,7 +186,7 @@ public enum AnalyticsEvent: Equatable, Sendable {
         case .onboardingStepViewed(let step, let surface, let previous, let avatar, let welcomeVariant):
             ["step": .word(step)].merging(surface.map { ["surface": .word($0)] } ?? [:]) { $1 }.merging(Self.previous(previous)) { $1 }
                 .merging(avatar.map { ["interview_avatar": .string($0.rawValue)] } ?? [:]) { $1 }
-                .merging(step == .welcome ? welcomeVariant.map { ["welcome_variant": .string($0.rawValue)] } ?? [:] : [:]) { $1 }
+                .merging(Self.welcomeProperties(step, variant: welcomeVariant)) { $1 }
         case .signInCompleted(let method, let isNewAccount, let surface, let provider):
             ["method": .word(method), "surface": .word(surface)].merging(isNewAccount.map { ["is_new_account": .bool($0)] } ?? [:]) { $1 }
                 .merging(Self.provider(provider, happyCloud: method == .happyCloud)) { $1 }
@@ -576,6 +576,11 @@ extension AnalyticsEvent {
     }
 
     // MARK: Onboarding
+
+    private static func welcomeProperties(_ step: OnboardingStep, variant: WelcomeVariant?) -> [String: JSONValue] {
+        guard let variant, step == (variant.signIn == nil ? .welcome : .signIn) else { return [:] }
+        return ["welcome_variant": .string(variant.rawValue)]
+    }
 
     /// How the person goes on from Start: `scanCode` is Scan QR code or
     /// Enter link. A phone sends no `team_server` or `self_hosted`: Start's

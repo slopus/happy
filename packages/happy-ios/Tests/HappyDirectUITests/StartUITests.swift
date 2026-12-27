@@ -75,15 +75,64 @@ final class StartUITests: XCTestCase {
 
     func testInstalledWelcomeSurvivesRelaunch() {
         app.launchArguments = []
+        let roots = ["connect-scan", "start-button", "cloud-apple"]
         app.launch()
-        XCTAssertTrue(app.pageIndicators["start-dots"].waitForExistence(timeout: 20))
-        let first = app.buttons["connect-scan"].exists
-        XCTAssertEqual(app.buttons["start-button"].exists, !first)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier IN %@", roots)).firstMatch.waitForExistence(timeout: 20))
+        let first = roots.filter { app.buttons[$0].exists }
+        XCTAssertEqual(first.count, 1)
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.pageIndicators["start-dots"].waitForExistence(timeout: 20))
-        XCTAssertEqual(app.buttons["connect-scan"].exists, first)
-        XCTAssertEqual(app.buttons["start-button"].exists, !first)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier IN %@", roots)).firstMatch.waitForExistence(timeout: 20))
+        XCTAssertEqual(roots.filter { app.buttons[$0].exists }, first)
+    }
+
+    func testSignInWelcomeChoices() {
+        for variant in ["auth_first", "auth_menu", "auth_required"] {
+            app.launchArguments = ["-HappyWelcomeVariant", variant]
+            app.launch()
+            XCTAssertTrue(app.buttons["cloud-apple"].waitForExistence(timeout: 20))
+            XCTAssertTrue(app.staticTexts["Welcome to Happy"].exists)
+            XCTAssertTrue(app.staticTexts["Next, scan a QR code to connect your computer or server."].exists)
+            XCTAssertFalse(app.staticTexts["Happy Cloud"].exists)
+            XCTAssertFalse(app.pageIndicators["start-dots"].exists)
+            for id in ["cloud-apple", "cloud-google", "cloud-github", "cloud-email"] { XCTAssertTrue(app.buttons[id].exists, id) }
+            XCTAssertFalse(app.buttons["connect-scan"].exists)
+            let skip = app.buttons["auth-skip"]
+            XCTAssertEqual(skip.exists, variant == "auth_first")
+            pause(0.7)
+            capture(variant)
+            if variant == "auth_first" {
+                app.buttons["cloud-email"].tap()
+                XCTAssertTrue(app.textFields["cloud-email-address"].waitForExistence(timeout: 5))
+                XCTAssertTrue(app.staticTexts["We’ll email you a code to continue."].exists)
+                pause(0.8)
+                capture("welcome-email")
+                app.navigationBars.buttons.element(boundBy: 0).tap()
+                XCTAssertTrue(skip.waitForExistence(timeout: 5))
+            }
+            if variant != "auth_first" {
+                app.buttons["cloud-welcome-more"].tap()
+                XCTAssertTrue(app.buttons["Get help"].waitForExistence(timeout: 5))
+                pause(0.5)
+                capture("\(variant)-menu")
+                let action = app.buttons["Continue without an account"]
+                XCTAssertEqual(action.exists, variant == "auth_menu")
+                if variant == "auth_required" { break }
+                action.tap()
+            } else {
+                XCTAssertEqual(skip.label, "Continue without an account")
+                XCTAssertTrue(skip.isHittable)
+                XCTAssertLessThanOrEqual(skip.frame.maxY, app.frame.maxY)
+                skip.tap()
+            }
+            XCTAssertTrue(app.buttons["connect-scan"].waitForExistence(timeout: 5))
+            XCTAssertFalse(app.buttons["scanner-more"].exists)
+            XCTAssertTrue(app.staticTexts["connect-hint"].label.contains("happy.engineering"))
+            pause(0.6)
+            capture("\(variant)-qr")
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            XCTAssertTrue(app.buttons["cloud-apple"].waitForExistence(timeout: 5))
+        }
     }
 
     func testClassicRootKeepsBothWaysAndTheFullMenu() {
@@ -172,7 +221,8 @@ final class StartUITests: XCTestCase {
         let hintFrame = hint.frame
         XCTAssertTrue(hint.label.contains("Happy Desktop"))
         XCTAssertTrue(hint.label.contains("happy.engineering"))
-        XCTAssertGreaterThanOrEqual(hintFrame.height, 59)
+        XCTAssertTrue(hint.label.replacingOccurrences(of: "\u{00A0}", with: " ").contains("Link Mobile App"))
+        XCTAssertFalse(hint.label.contains("npx"))
         XCTAssertGreaterThanOrEqual(frame.minY - hintFrame.maxY, 14)
         XCTAssertGreaterThanOrEqual(hintFrame.minY, app.pageIndicators["start-dots"].frame.maxY)
         XCTAssertEqual(hintFrame.midX, frame.midX, accuracy: 1)
