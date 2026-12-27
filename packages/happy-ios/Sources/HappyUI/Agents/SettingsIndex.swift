@@ -116,10 +116,12 @@ enum SettingsIndex {
         [appearance, hideProjects, shimmerInLowPower, groupToolCalls, showThinking, alwaysBubbles, hideSubtasks, sendReadReceipts, highlightSubtasks, profile, changeAgentName, changeAgentAvatar, agentVoice, dataStorage, connection, supportBoba, agents, usage, systemMonitor, dictationOpensTask, multilingualDictation, chatPages, subtleSend, privacySettings, analytics, connectAgent, addAccount] + aboutRows
     }
 
-    /// Cloud has no project settings; paired and self-hosted agents keep them.
-    static func computer(isCloud: Bool, computeAvailable: Bool = false) -> [Entry] {
-        guard isCloud else { return computer }
-        return computer.filter { $0.id != hideProjects.id }.flatMap { entry in
+    /// Search offers the same monitor sources as Settings. Cloud also has
+    /// no project settings; paired and self-hosted agents keep them.
+    static func computer(isCloud: Bool, computeAvailable: Bool = false, monitorAvailable: Bool = false) -> [Entry] {
+        let entries = monitorAvailable ? computer : computer.filter { $0.id != systemMonitor.id }
+        guard isCloud else { return entries }
+        return entries.filter { $0.id != hideProjects.id }.flatMap { entry in
             entry.id == usage.id ? (computeAvailable ? [computes] : []) + [secrets, policies, entry]
                 : entry.id == privacySettings.id ? [members, teams, entry]
                 : entry.id == dataStorage.id ? [entry, notifications] : [entry]

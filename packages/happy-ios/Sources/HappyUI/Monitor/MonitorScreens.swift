@@ -8,6 +8,12 @@ import UIKit
 /// is none to read yet. None is ever made for it.
 @MainActor
 enum MonitorScreens {
+    /// Desktop offers the standalone monitor only when health advertises
+    /// a source. Cloud's per-computer monitoring belongs under Compute.
+    static func offered(_ home: HomeSnapshot) -> Bool {
+        home.serves("hostSystemMonitor") || home.serves("systemMonitorSurfaces")
+    }
+
     static func open(session: Session, from controller: UIViewController) {
         Task { [weak controller] in
             let screen = await make(session: session)
