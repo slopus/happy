@@ -507,6 +507,8 @@ extension EnglishText {
         "The task could not be started. \(reason) Your text and attachments are still here."
     }
     public var newWork_taskNote: String { "A task is one piece of work, big or small. It can reach across several projects and hand parts off to subtasks." }
+    public var onboarding_connectBody: String { "Scan the QR code on your computer or open an invitation link on this phone." }
+    public var onboarding_connectTitle: String { "Connect to Happy" }
     public var onboarding_createAccount: String { "Create account" }
     public var onboarding_drawerEmpty: String { "Nothing here so far. Your activity, plugins and more will appear here once you finish onboarding." }
     public var onboarding_getHelp: String { "Get help" }
@@ -560,6 +562,7 @@ extension EnglishText {
     public var onboarding_scanStep: String { "Scan the QR code" }
     public var onboarding_secretKeyBody: String { "Paste your secret key. It is in Happy › Settings › Account on your other device." }
     public var onboarding_secretKeyTitle: String { "Secret Key" }
+    public var onboarding_setUpServer: String { "Set up a server" }
     public var onboarding_settingsServer: String { "Server" }
     public var onboarding_settingsServerDefault: String { "Default" }
     public var onboarding_settingsTitle: String { "Settings" }

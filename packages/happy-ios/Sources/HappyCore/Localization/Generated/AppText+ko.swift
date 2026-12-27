@@ -507,6 +507,8 @@ extension KoreanText {
         "작업을 시작하지 못했습니다. \(reason) 입력한 텍스트와 첨부 파일은 그대로 남아 있습니다."
     }
     public var newWork_taskNote: String { "작업은 크든 작든 하나의 일 단위입니다. 여러 프로젝트에 걸칠 수 있고 일부를 하위 작업에 맡길 수 있습니다." }
+    public var onboarding_connectBody: String { "컴퓨터에 표시된 QR 코드를 스캔하거나 이 휴대폰에서 초대 링크를 여세요." }
+    public var onboarding_connectTitle: String { "Happy에 연결" }
     public var onboarding_createAccount: String { "계정 만들기" }
     public var onboarding_drawerEmpty: String { "아직 아무것도 없습니다. 온보딩을 마치면 활동, 플러그인 등이 여기에 표시됩니다." }
     public var onboarding_getHelp: String { "도움 받기" }
@@ -560,6 +562,7 @@ extension KoreanText {
     public var onboarding_scanStep: String { "QR 코드 스캔" }
     public var onboarding_secretKeyBody: String { "비밀 키를 붙여넣으세요. 다른 기기의 Happy › 설정 › 계정에서 확인할 수 있습니다." }
     public var onboarding_secretKeyTitle: String { "비밀 키" }
+    public var onboarding_setUpServer: String { "서버 설정" }
     public var onboarding_settingsServer: String { "서버" }
     public var onboarding_settingsServerDefault: String { "기본값" }
     public var onboarding_settingsTitle: String { "설정" }

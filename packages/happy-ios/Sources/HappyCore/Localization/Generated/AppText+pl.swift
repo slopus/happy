@@ -507,6 +507,8 @@ extension PolishText {
         "Nie udało się rozpocząć zadania. \(reason) Twój tekst i załączniki wciąż tu są."
     }
     public var newWork_taskNote: String { "Zadanie to jedna praca, duża lub mała. Może obejmować kilka projektów i przekazywać części podzadaniom." }
+    public var onboarding_connectBody: String { "Zeskanuj kod QR z ekranu komputera lub otwórz link z zaproszeniem na tym telefonie." }
+    public var onboarding_connectTitle: String { "Połącz się z Happy" }
     public var onboarding_createAccount: String { "Utwórz konto" }
     public var onboarding_drawerEmpty: String { "Na razie nic tu nie ma. Twoja aktywność, wtyczki i nie tylko pojawią się tutaj po zakończeniu wdrażania." }
     public var onboarding_getHelp: String { "Uzyskaj pomoc" }
@@ -560,6 +562,7 @@ extension PolishText {
     public var onboarding_scanStep: String { "Zeskanuj kod QR" }
     public var onboarding_secretKeyBody: String { "Wklej swój klucz tajny. Znajdziesz go w Happy › Ustawienia › Konto na drugim urządzeniu." }
     public var onboarding_secretKeyTitle: String { "Klucz tajny" }
+    public var onboarding_setUpServer: String { "Skonfiguruj serwer" }
     public var onboarding_settingsServer: String { "Serwer" }
     public var onboarding_settingsServerDefault: String { "Domyślny" }
     public var onboarding_settingsTitle: String { "Ustawienia" }

@@ -507,6 +507,8 @@ extension JapaneseText {
         "タスクを開始できませんでした。\(reason)テキストと添付ファイルはそのまま残っています。"
     }
     public var newWork_taskNote: String { "タスクは大小を問わない、ひとつの作業です。複数のプロジェクトにまたがって作業し、一部をサブタスクに任せることもできます。" }
+    public var onboarding_connectBody: String { "パソコンに表示された QR コードをスキャンするか、このスマートフォンで招待リンクを開いてください。" }
+    public var onboarding_connectTitle: String { "Happy に接続" }
     public var onboarding_createAccount: String { "アカウントを作成" }
     public var onboarding_drawerEmpty: String { "まだ何もありません。オンボーディングを完了すると、アクティビティやプラグインなどがここに表示されます。" }
     public var onboarding_getHelp: String { "ヘルプ" }
@@ -560,6 +562,7 @@ extension JapaneseText {
     public var onboarding_scanStep: String { "QR コードをスキャン" }
     public var onboarding_secretKeyBody: String { "シークレットキーを貼り付けてください。もう一台のデバイスの Happy › 設定 › アカウント にあります。" }
     public var onboarding_secretKeyTitle: String { "シークレットキー" }
+    public var onboarding_setUpServer: String { "サーバーを設定" }
     public var onboarding_settingsServer: String { "サーバー" }
     public var onboarding_settingsServerDefault: String { "デフォルト" }
     public var onboarding_settingsTitle: String { "設定" }
