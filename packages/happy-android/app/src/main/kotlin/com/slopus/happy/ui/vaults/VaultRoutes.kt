@@ -109,7 +109,7 @@ private fun VaultPathScreen(session: AgentSession, route: VaultPathRoute, comput
         session.client.cloud && (refused == 403 || refused == 404) -> VaultNotAvailable(onBack, session, route.vaultId)
         item != null && item.isFolder -> VaultFolderScreen(session, route.vaultId, item.id, item.name, onBack, open)
         item != null -> VaultFileScreen(session, route.vaultId, item.id, null, item.name, computer, onBack, open)
-        else -> com.slopus.happy.ui.artifacts.PlaceScaffold(com.slopus.happy.vaults.VaultNames.shown(name), onBack, "vault.path") {
+        else -> com.slopus.happy.ui.artifacts.PlaceScaffold(session.vaults.routes.shown(name), onBack, "vault.path") {
             when {
                 result == null -> com.slopus.happy.ui.components.LoadingIndicator()
                 result.isFailure -> com.slopus.happy.ui.surfaces.SeedlingEmpty(

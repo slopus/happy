@@ -55,7 +55,6 @@ import com.slopus.happy.vaults.VaultDownloads
 import com.slopus.happy.vaults.VaultItem
 import com.slopus.happy.vaults.VaultEvent
 import com.slopus.happy.vaults.VaultLocation
-import com.slopus.happy.vaults.VaultNames
 import com.slopus.happy.vaults.VaultPreview
 import com.slopus.happy.vaults.VaultPreviewKind
 import kotlinx.coroutines.CancellationException
@@ -195,12 +194,12 @@ fun VaultFileScreen(session: AgentSession, vaultId: String, itemId: String, vers
     val actions = rememberVaultActions(session, vaultId, open)
     val entry = state.location?.item
     actions.within = state.location?.ancestors?.lastOrNull()?.let { it.name to (state.location?.ancestors?.size == 1) }
-    val title = entry?.shownName ?: VaultNames.shown(name)
+    val title = entry?.shownName ?: session.vaults.routes.shown(name)
     val subtitle = version?.let { stringResource(R.string.vaults_version_number, it) }
     var viewing by remember { mutableStateOf(false) }
     val bar: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
         if (entry != null) {
-            if (version != null && entry.deletedAt == null && state.location?.inTrash != true && actions.writable) {
+            if (version != null && !entry.zipped && entry.deletedAt == null && state.location?.inTrash != true && actions.writable) {
                 IconButton(onClick = { actions.restoreVersion(entry, version) }) {
                     Icon(Ionicon.ArrowUndoOutline, 24.dp, HappyTheme.colors.text, contentDescription = stringResource(R.string.vaults_restore_version))
                 }

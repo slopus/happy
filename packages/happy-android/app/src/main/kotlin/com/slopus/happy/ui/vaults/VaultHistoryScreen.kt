@@ -197,7 +197,7 @@ fun VaultHistoryScreen(session: AgentSession, vaultId: String, itemId: String, f
     val actions = rememberVaultActions(session, vaultId, open)
     val entry = state.location?.item
     var viewing by remember { mutableStateOf<Int?>(null) }
-    PlaceScaffold(stringResource(R.string.vaults_history), onBack, VaultHistoryTags.SCREEN, subtitle = entry?.shownName ?: VaultNames.shown(name)) {
+    PlaceScaffold(stringResource(R.string.vaults_history), onBack, VaultHistoryTags.SCREEN, subtitle = entry?.shownName ?: session.vaults.routes.shown(name)) {
         val versions = state.versions
         val activity = state.activity
         when {
@@ -215,7 +215,7 @@ fun VaultHistoryScreen(session: AgentSession, vaultId: String, itemId: String, f
                                 if (VaultPreview.inViewer(entry)) viewing = version.number
                                 else open(VaultFileRoute(session.connectionId, vaultId, itemId, if (current) null else version.number, entry.shownName))
                             },
-                            onRestore = if (current || state.location?.inTrash == true || !actions.writable) null else ({ actions.restoreVersion(entry, version.number) }),
+                            onRestore = if (current || state.location?.inTrash == true || entry.zipped || !actions.writable) null else ({ actions.restoreVersion(entry, version.number) }),
                             onPin = { model.pin(version) },
                             onSave = { actions.save(entry, version.number) },
                         )
@@ -223,7 +223,7 @@ fun VaultHistoryScreen(session: AgentSession, vaultId: String, itemId: String, f
                 }
                 item(key = "activity") { SectionTitle(stringResource(R.string.vaults_activity)) }
                 items(activity, key = { "a${it.id}" }) { record ->
-                    ActivityRow(record, vaultActor(record.actor, state.people, state.agents), state.folders)
+                    ActivityRow(record, vaultActor(record.actor, state.people, state.agents), state.folders, session.vaults.routes::shown)
                 }
             }
         }
@@ -299,16 +299,16 @@ internal fun VersionRow(
 
 /** One activity record: what happened in words, who and when under it. */
 @Composable
-internal fun ActivityRow(record: VaultActivity, actor: String, folders: Map<String, String>) {
+internal fun ActivityRow(record: VaultActivity, actor: String, folders: Map<String, String>, shown: (String) -> String = VaultNames::shown) {
     val root = stringResource(R.string.vaults_root)
     val another = stringResource(R.string.vaults_another_folder)
     fun folder(id: String?): String = if (id == null) root else folders[id] ?: another
     val what = when (record.kind) {
         "created" -> stringResource(if (record.copiedFrom != null) R.string.vaults_activity_copied else R.string.vaults_activity_created)
         "moved" -> when {
-            record.fromParentId == record.toParentId -> stringResource(R.string.vaults_activity_renamed, VaultNames.shown(record.fromName.orEmpty()), VaultNames.shown(record.toName.orEmpty()))
+            record.fromParentId == record.toParentId -> stringResource(R.string.vaults_activity_renamed, shown(record.fromName.orEmpty()), shown(record.toName.orEmpty()))
             record.fromName == record.toName -> stringResource(R.string.vaults_activity_moved, folder(record.fromParentId), folder(record.toParentId))
-            else -> stringResource(R.string.vaults_activity_moved_renamed, VaultNames.shown(record.toName.orEmpty()), folder(record.toParentId))
+            else -> stringResource(R.string.vaults_activity_moved_renamed, shown(record.toName.orEmpty()), folder(record.toParentId))
         }
         "deleted" -> stringResource(R.string.vaults_activity_deleted)
         "restored" -> stringResource(R.string.vaults_activity_restored, folder(record.parentId))

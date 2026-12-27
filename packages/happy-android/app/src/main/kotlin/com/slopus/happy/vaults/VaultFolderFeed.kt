@@ -89,7 +89,7 @@ class VaultFolderFeed(
     private val key: String get() = "vault:$vaultId:${parentId ?: "root"}"
 
     private fun restore(kept: JsonObject) {
-        val entries = (kept["entries"] as? JsonArray).orEmpty().mapNotNull { VaultItem.parse(it) }
+        val entries = (kept["entries"] as? JsonArray).orEmpty().mapNotNull { VaultItem.parse(it)?.let(routes::here) }
         if (entries.isEmpty() && kept["entries"] == null) return
         listing.page(entries)
         stateFlow.value = stateFlow.value.copy(loaded = true)

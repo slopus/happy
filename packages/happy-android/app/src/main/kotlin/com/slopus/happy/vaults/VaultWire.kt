@@ -68,13 +68,21 @@ data class VaultItem(
     val updatedBy: VaultActor = VaultActor(),
     val deletedAt: Long? = null,
     val version: String,
+    /** The phone's own mark, never the wire's: a file of many the server keeps as one, only ever read as its zip ([plain]). */
+    val zipped: Boolean = false,
 ) {
     val isFolder: Boolean get() = kind == FOLDER
     val isArtifact: Boolean get() = kind == ARTIFACT
     val isFile: Boolean get() = kind == FILE
 
     /** [name] as people read it: an app's without its ".artifact". */
-    val shownName: String get() = VaultNames.shown(name)
+    val shownName: String get() = if (isArtifact) VaultNames.shown(name) else name
+
+    /**
+     * This item as Happy Cloud's are drawn: vaults there have no apps, so an artifact made while they
+     * had is a file like any other, under its whole name, downloaded as a zip ([zipped]).
+     */
+    fun plain(): VaultItem = if (isArtifact) copy(kind = FILE, zipped = true, artifact = null) else this
 
     /** [changes] of a `vault.folder.updated` or `vault.file.updated` laid over this item, now at [version]. Null when they don't read. */
     fun changed(changes: JsonObject, version: String): VaultItem? = try {
@@ -96,7 +104,9 @@ data class VaultItem(
 /**
  * The ".artifact" suffix: only an artifact's name has it, and the daemon,
  * the API and a saved `.artifact` file carry it, never the screens, where
- * an app is told apart by its icon and its live preview.
+ * an app is told apart by its icon and its live preview. That is a local
+ * daemon's: Happy Cloud's vaults have no apps, and its names are drawn
+ * whole ([VaultClient.shown]).
  */
 object VaultNames {
     const val ARTIFACT_SUFFIX = ".artifact"

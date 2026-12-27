@@ -174,7 +174,7 @@ object LinkPreviews {
         copy(title = folder.name.ifBlank { title }, image = folder.icon?.let { HappyPreview.Image(it.path, thumbhash = it.thumbhash, icon = it) })
 
     private fun vaultFile(kind: LinkKind, id: String, path: String, held: Held) = LinkPreview(
-        kind, com.slopus.happy.vaults.VaultNames.shown(path.substringAfterLast('/')),
+        kind, path.substringAfterLast('/').let { if (held.cloud) it else com.slopus.happy.vaults.VaultNames.shown(it) },
         (held.surfaces[id]?.name ?: held.references.vaults[id] ?: held.references.surfaces[id])?.ifBlank { null }?.let(LinkDetail::Words),
     )
 

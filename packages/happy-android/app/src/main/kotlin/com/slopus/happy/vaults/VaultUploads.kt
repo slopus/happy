@@ -89,9 +89,9 @@ class VaultUploads(
     /** Tasks answered `403` or `404`, which a vault lost a moment ago also answers. */
     private val denied = HashSet<String>()
 
-    /** Uploads [source] into [parentId]: an artifact when its name ends in ".artifact", otherwise a file. */
+    /** Uploads [source] into [parentId]: an artifact when its name ends in ".artifact" on a local daemon, otherwise a file (Happy Cloud refuses that name). */
     fun add(vaultId: String, parentId: String?, source: VaultUploadSource): String {
-        val kind = if (VaultNames.isArtifact(source.name)) VaultItem.ARTIFACT else VaultItem.FILE
+        val kind = if (routes.apps && VaultNames.isArtifact(source.name)) VaultItem.ARTIFACT else VaultItem.FILE
         return start(Task(AgentClient.newId(), vaultId, parentId, source.name, source.size, kind), source)
     }
 
@@ -279,7 +279,7 @@ class VaultUploads(
                 return
             } catch (e: AgentApiException) {
                 if (e.status != 409 || e.code != "name_taken") throw e
-                val taken = VaultClient.conflictItem(e)
+                val taken = routes.conflictItem(e)
                 if (keepingBoth || taken == null || taken.kind != task.kind) {
                     keepingBoth = true
                     copy += 1
@@ -314,7 +314,7 @@ class VaultUploads(
         routes.newVersion(entry, uploadId = uploadId, operationId = operationId).first
     } catch (e: AgentApiException) {
         if (e.status != 409 || e.code == "name_taken") throw e
-        val current = VaultClient.conflictItem(e) ?: routes.location(entry).item
+        val current = routes.conflictItem(e) ?: routes.location(entry).item
         if (current.deletedAt != null) throw e
         routes.newVersion(current, uploadId = uploadId, operationId = operationId).first
     }

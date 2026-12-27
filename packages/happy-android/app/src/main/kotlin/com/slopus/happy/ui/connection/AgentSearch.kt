@@ -74,6 +74,7 @@ import com.slopus.happy.ui.components.HomeCardPlace
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.avatar.PlaceholderAvatar
+import com.slopus.happy.vaults.VaultItem
 import com.slopus.happy.vaults.VaultNames
 import com.slopus.happy.ui.messaging.ChannelMark
 import com.slopus.happy.ui.messaging.DirectMessageMark
@@ -690,7 +691,7 @@ fun agentSearchResults(
     val local = localSearch(feed, query, label, words, sources, places).take(AgentSearch.FOUND_LIMIT)
     val hits = remote?.hits.orEmpty().filter { searchHitOpens(it, cloud) }
     val fused = SearchFusion.fuse(hits, local, SearchHit::fusionKey, { it.rank }, { it.key }).take(AgentSearch.FOUND_LIMIT)
-    val names = SearchNames(feed, label, sources, words)
+    val names = SearchNames(feed, label, sources, words, cloud)
     val found = ArrayList<AgentSearchResult>()
     fused.forEachIndexed { index, one ->
         val place = HomeCardPlace(first = index == 0, last = index == fused.lastIndex)
@@ -758,7 +759,7 @@ private fun scopedResults(
     val more = hits.entries.filter { it.key !in held }
         .sortedBy { (_, hit) -> hit is SearchHit.Message || searchHitSnippet(hit) != null }
         .take(AgentSearch.SCOPE_LIMIT)
-    val names = SearchNames(feed, label, sources, words)
+    val names = SearchNames(feed, label, sources, words, cloud)
     val last = local.size + more.size - 1
     val out = ArrayList<AgentSearchResult>()
     fun place() = HomeCardPlace(first = out.isEmpty(), last = out.size == last)
@@ -782,7 +783,7 @@ private fun scopedResults(
 }
 
 /** What the phone holds to name what the daemon found by ID, and the words for it. */
-private class SearchNames(feed: AgentFeed, label: (AgentFeedRow) -> String?, sources: AgentSearchSources, private val words: AgentSearchWords) {
+private class SearchNames(feed: AgentFeed, label: (AgentFeedRow) -> String?, sources: AgentSearchSources, private val words: AgentSearchWords, private val cloud: Boolean) {
     private val surfaces: Map<String, AgentFeedRow.Surface> = sources.surfaces.associate { it.row.id to it.row }
     private val vaults: Map<String, String> = sources.vaults.associate { it.row.id to it.row.name }
     private val artifacts: Map<String, String> = sources.artifacts.associate { it.ref.id to it.ref.title }
@@ -803,6 +804,9 @@ private class SearchNames(feed: AgentFeed, label: (AgentFeedRow) -> String?, sou
     /** A todo list's or calendar's title, the artifact that holds what was found. */
     fun artifactTitle(id: String): String? = artifacts[id]?.ifEmpty { null }
 
+    /** Where a vault's file or folder is; only a local daemon's vaults have apps, whose names lose their ".artifact". */
+    private fun path(path: String): String = if (cloud) path else VaultNames.shownPath(path)
+
     /** A daemon's result's name as its row shows it (desktop's `remoteRow` title); a message is its words. */
     fun title(hit: SearchHit): String = when (hit) {
         is SearchHit.Message -> searchLine(hit.snippet).orEmpty()
@@ -814,8 +818,8 @@ private class SearchNames(feed: AgentFeed, label: (AgentFeedRow) -> String?, sou
     fun detail(hit: SearchHit): String? {
         fun joined(vararg parts: String?) = parts.filterNotNull().filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { null }
         return when (hit) {
-            is SearchHit.VaultFile -> joined(vaultName(hit.vaultId), VaultNames.shownPath(hit.path))
-            is SearchHit.VaultFolder -> joined(vaultName(hit.vaultId), VaultNames.shownPath(hit.path))
+            is SearchHit.VaultFile -> joined(vaultName(hit.vaultId), path(hit.path))
+            is SearchHit.VaultFolder -> joined(vaultName(hit.vaultId), path(hit.path))
             is SearchHit.Document -> words.artifactType(CollaborativeType.DOCUMENT)
             is SearchHit.Todo -> joined(if (hit.status == "completed") words.done else null, artifactTitle(hit.surfaceId))
             is SearchHit.CalendarEvent -> joined(artifactTitle(hit.surfaceId), hit.start.takeIf { it > 0 }?.let { words.day(it, !hit.allDay, hit.allDay) })
@@ -1133,7 +1137,7 @@ private fun artifactGlyph(type: String): Ionicon = when (type) {
 
 /** A daemon's result's name, as its row shows it: a vault app without its ".artifact". Blank where it has none yet. */
 internal fun searchHitTitle(hit: SearchHit): String = when (hit) {
-    is SearchHit.VaultFile -> VaultNames.shown(hit.name)
+    is SearchHit.VaultFile -> if (hit.kind == VaultItem.ARTIFACT) VaultNames.shown(hit.name) else hit.name
     is SearchHit.VaultFolder -> hit.name
     is SearchHit.Document -> hit.name
     // Its conversation's title, which the row is given ([AgentSearchResult.Found.conversation]).
@@ -1175,7 +1179,7 @@ internal fun searchLine(text: String?): String? = text?.replace(Regex("\\s+"), "
 
 /** A daemon's result's glyph, as the phone draws the same kind of thing. */
 private fun searchHitGlyph(hit: SearchHit): Ionicon = when (hit) {
-    is SearchHit.VaultFile -> if (hit.kind == "artifact") Ionicon.AppsOutline else Ionicon.DocumentOutline
+    is SearchHit.VaultFile -> if (hit.kind == VaultItem.ARTIFACT) Ionicon.AppsOutline else Ionicon.DocumentOutline
     is SearchHit.VaultFolder -> Ionicon.FolderOutline
     is SearchHit.Document -> Ionicon.DocumentTextOutline
     is SearchHit.Message -> Ionicon.ChatbubblesOutline

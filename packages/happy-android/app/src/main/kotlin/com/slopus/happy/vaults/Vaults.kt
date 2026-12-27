@@ -25,7 +25,10 @@ class Vaults(
     private val local = MutableSharedFlow<VaultEvent>(extraBufferCapacity = 256)
 
     /** Every vault event, the journal's and the phone's own answers. */
-    val events: Flow<VaultEvent> = merge(journal.mapNotNull(VaultEvent::of), local)
+    val events: Flow<VaultEvent> = merge(
+        journal.mapNotNull { event -> VaultEvent.of(event)?.let { if (it is VaultEvent.Created) VaultEvent.Created(routes.here(it.item)) else it } },
+        local,
+    )
 
     val uploads = VaultUploads(routes, scope, placed = ::known)
 
