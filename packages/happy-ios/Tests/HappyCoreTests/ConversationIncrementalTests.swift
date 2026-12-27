@@ -95,6 +95,12 @@ final class ConversationIncrementalTests: XCTestCase {
         let after = try await settled(latest) { tool("old", in: $0)?.running == false }
         XCTAssertNil(tool("old", in: after)?.startedAt)
         XCTAssertEqual(tool("new", in: after)?.startedAt, started)
+        XCTAssertNil(tool("new", in: after)?.tookMs)
+        // One seen to end keeps how long it took.
+        await engine.spaces.externalEvent(await server.complete(call: "new"))
+        let over = try await settled(latest) { tool("new", in: $0)?.running == false }
+        let took = try XCTUnwrap(tool("new", in: over)?.tookMs)
+        XCTAssertLessThan(took, 60_000)
         await conversation.stop()
     }
 

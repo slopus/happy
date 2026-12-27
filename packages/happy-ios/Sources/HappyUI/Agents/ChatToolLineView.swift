@@ -330,8 +330,10 @@ struct ChatToolClock: @unchecked Sendable {
 
     /// The room it keeps from the start, so the words beside it hold still
     /// as it counts: its longest for hours.
-    var width: CGFloat {
-        ChatTextLayout(unwrapped: ChatTextStyles.toolCount.string(ChatItem.TurnEnd.duration(3_599_000), color: ink, in: text)).size.width
+    var width: CGFloat { size.width }
+
+    var size: CGSize {
+        ChatTextLayout(unwrapped: ChatTextStyles.toolCount.string(ChatItem.TurnEnd.duration(3_599_000), color: ink, in: text)).size
     }
 
     /// What it says at `now`: nothing in a call's first second, as most

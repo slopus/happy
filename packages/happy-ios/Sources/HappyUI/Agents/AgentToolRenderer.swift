@@ -95,8 +95,12 @@ enum AgentToolRenderer {
         let status = MeasuredText(ChatTextStyles.toolDetailStatus.string(W.status(detail.status), color: colors.ink, in: environment), maxLines: 1)
         let statusSize = status.layout(width: 10_000).size
         let lead: CGFloat = detail.status == .running ? 16 : 0
+        // Under the status: counting while it runs, then how long it took.
+        let clock = detail.startedAt.map { ChatToolClock(since: $0, ink: Palette.textSecondary, text: environment) }
+        let took = detail.tookMs.flatMap { $0 >= 1_000 ? MeasuredText(ChatTextStyles.toolCount.string(ChatItem.TurnEnd.duration($0), color: Palette.textSecondary, in: environment), maxLines: 1) : nil }
+        let time = clock.map(\.size) ?? took.map { $0.layout(width: 10_000).size }
         func layout(_ width: CGFloat) -> ToolDetailHeaderLayout {
-            ToolDetailHeaderLayout(width: width, title: title.measurable, subtitle: subtitle?.measurable, pillText: statusSize, pillLead: lead)
+            ToolDetailHeaderLayout(width: width, title: title.measurable, subtitle: subtitle?.measurable, pillText: statusSize, pillLead: lead, time: time)
         }
         return ChatPiece(measurable: Measurable { layout($0).size }) { frame in
             let layout = layout(frame.width)
@@ -115,6 +119,9 @@ enum AgentToolRenderer {
                 items.append(.spinner(spinner, tint: colors.ink, scale: 0.6))
             }
             items.append(.text(status.layout(width: 10_000), place(layout.pillText)))
+            if let frame = layout.time {
+                if let clock { items.append(.clock(clock, frame: place(frame))) } else if let took { items.append(.text(took.layout(width: 10_000), place(frame))) }
+            }
             return (items, [])
         }
     }

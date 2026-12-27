@@ -255,7 +255,7 @@ internal fun ToolLine(
         val since = tool.startedAt
         if (tool.running && since != null && motion?.leave == null) {
             Spacer(Modifier.width(TurnRowSpec.gap))
-            ToolClock(since, ink)
+            ToolClock(since, ink, Modifier.testTag(TurnRowTags.TOOL_CLOCK))
         }
     }
 }
@@ -265,9 +265,9 @@ private const val CLOCK_ROOM_MILLIS = 3_599_000L
 
 /** How long a call has run, at its line's far right: nothing in its first second, as most are over by then. */
 @Composable
-private fun ToolClock(since: Long, ink: Color) {
+internal fun ToolClock(since: Long, ink: Color, modifier: Modifier = Modifier) {
     val seconds = rememberElapsedSeconds(since)
-    Box(Modifier.testTag(TurnRowTags.TOOL_CLOCK).clearAndSetSemantics {}, contentAlignment = Alignment.CenterEnd) {
+    Box(modifier.clearAndSetSemantics {}, contentAlignment = Alignment.CenterEnd) {
         Text(turnDuration(CLOCK_ROOM_MILLIS), style = TurnRowSpec.count, maxLines = 1, softWrap = false, modifier = Modifier.alpha(0f))
         if (seconds > 0) Text(turnDuration(seconds * 1_000), style = TurnRowSpec.count, color = ink, maxLines = 1, softWrap = false)
     }
