@@ -952,7 +952,7 @@
     "onboarding.openBody": "C’est la dernière étape de la configuration sur votre ordinateur. Un code QR s’y affiche.",
     "onboarding.scanStep": "Scannez le code QR",
     "onboarding.setUpServer": "Configurer un serveur",
-    "onboarding.scanHint": "Dans Happy Desktop, choisissez « Associer l’app mobile » ou lancez npx happy dans le terminal.",
+    "onboarding.scanHint": "Téléchargez Happy Desktop sur happy.engineering et choisissez « Associer l’app mobile ».\nOu lancez npx happy dans le terminal.",
     "onboarding.scanButton": "Scanner le code QR",
     "onboarding.pasteLink": "Impossible de scanner le code QR ? Collez plutôt le lien",
     "onboarding.pasteLinkTitle": "Coller le lien",
