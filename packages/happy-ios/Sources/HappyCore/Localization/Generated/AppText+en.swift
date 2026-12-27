@@ -569,9 +569,7 @@ extension EnglishText {
     public var onboarding_terminalComment: String { "# Prefer the terminal?" }
     public var onboarding_terminalInstall: String { "npm install -g happy" }
     public var onboarding_terminalRun: String { "happy" }
-    public var onboarding_welcomeBody: String { "Next, scan a QR code to connect your computer or server." }
     public var onboarding_welcomeEmailBody: String { "We’ll email you a code to continue." }
-    public var onboarding_welcomeTitle: String { "Welcome to Happy" }
     public var profile_details: String { "Details" }
     public var profile_firstName: String { "First Name" }
     public var profile_lastName: String { "Last Name" }
