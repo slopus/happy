@@ -829,6 +829,7 @@
     "onboarding.openBody": "这是电脑上设置的最后一步，二维码会显示在那里。",
     "onboarding.scanStep": "扫描二维码",
     "onboarding.setUpServer": "设置服务器",
+    "onboarding.scanHint": "在 Happy Desktop 中选择“关联手机 App”，或在终端中运行 npx happy。",
     "onboarding.scanButton": "扫描二维码",
     "onboarding.pasteLink": "无法扫描二维码？改为粘贴链接",
     "onboarding.pasteLinkTitle": "粘贴链接",
