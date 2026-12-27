@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -56,6 +58,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -76,10 +79,16 @@ private class MakingTeam(val team: ShareTeam) : Transport by team {
     /** The server makes a draft task as a thread opens, and has a home card. */
     var drafts = false
     var cards = false
+    /** The server makes private tasks. */
+    var privates = false
+    /** What was asked of tasks, and each message sent, in order: method, path and body. */
+    val asks = CopyOnWriteArrayList<Triple<String, String, JsonObject>>()
 
     override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
         fun ok(answer: String) = TransportResponse(200, mapOf("content-type" to "application/json"), answer.toByteArray())
         if (path == "/v0/permissions") return ok("""{"owner":false,"granted":["content.write","messaging.channels.create"]}""")
+        if (body != null && (path.startsWith("/v0/tasks") || path.endsWith("/send"))) asks += Triple(method, path, Json.parseToJsonElement(body.decodeToString()).jsonObject)
+        if (method == "PATCH" && path.startsWith("/v0/tasks/")) return ok("{}")
         if (path == "/v0/home-cards" && cards) return ok("""{"cards":[{"id":"audit","title":"Audit a dependency","text":"Check one package","emoji":"🔍","action":{"label":"Audit it"}}]}""")
         if (path == "/v0/cloud/providers") return ok("""{"providers":[{"id":"codex","name":"Codex","vendors":["openai"],"models":["openai/gpt-6.2-sol"]}]}""")
         if (method != "POST") {
@@ -89,7 +98,7 @@ private class MakingTeam(val team: ShareTeam) : Transport by team {
             val config = Json.parseToJsonElement(team.request("GET", "/v0/config", credential, null, headers, category).text).jsonObject["config"]
             return ok(
                 answer.body.decodeToString()
-                    .replace("\"channelReplies\":true", "\"channelReplies\":true,\"taskDrafts\":$drafts,\"homeCards\":$cards")
+                    .replace("\"channelReplies\":true", "\"channelReplies\":true,\"taskDrafts\":$drafts,\"privateTasks\":$privates,\"homeCards\":$cards")
                     .replace("\"projects\":[]", "\"projects\":[],\"config\":$config")
                     .replace("\"teammates\":[", "\"teammates\":[{\"id\":\"bo\",\"name\":\"Bo Hall\"},{\"id\":\"cy\",\"name\":\"Cy Park\"},"),
             )
@@ -361,6 +370,55 @@ class NewTabFlowTest {
         assertEquals(listOf("dm [bo, cy]"), team.made)
         back()
         assertStack("home")
+    }
+
+    private fun openAPrivateThreadForADay() {
+        team.privates = true
+        compose()
+        waitFor("private tasks") { graph.agentSessions.session(connection)!!.privateTasksAvailable.value }
+        rule.node(NewTabTags.THREAD).performClick()
+        waitForNode(PrivateTaskTags.mode(true))
+        rule.node(PrivateTaskTags.TIMER).assertDoesNotExist()
+        rule.node(PrivateTaskTags.mode(true)).performClick()
+        waitForNode(PrivateTaskTags.TIMER)
+        rule.node(PrivateTaskTags.TIMER).performClick()
+        rule.onNodeWithText("1 day").performClick()
+        waitFor("1 day picked") { rule.onAllNodes(hasText("1 day") and hasAnyAncestor(hasTestTag(PrivateTaskTags.TIMER)), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun send() {
+        rule.node(ConversationComposerTags.INPUT).performTextInput("Look into the slow build")
+        rule.waitForIdle()
+        rule.node(ConversationComposerTags.PRIMARY).performClick()
+        waitFor("the send") { team.asks.any { it.second.endsWith("/send") } }
+    }
+
+    @Test fun `a private thread is made private with its timer, before its words go`() {
+        openAPrivateThreadForADay()
+        send()
+        val (method, path, made) = team.asks.first()
+        assertEquals("POST /v0/tasks", "$method $path")
+        assertEquals(JsonPrimitive(true), made["private"])
+        assertEquals(JsonPrimitive(86_400_000L), made["selfDestructAfterMs"])
+        assertTrue("the words after it: ${team.asks}", team.asks[1].second.endsWith("/send"))
+        back()
+        assertStack("home")
+    }
+
+    @Test fun `where a thread is a draft at once, private and its timer are told before its words go`() {
+        team.drafts = true
+        openAPrivateThreadForADay()
+        send()
+        val before = team.asks.takeWhile { !it.second.endsWith("/send") }.flatMap { it.third.entries }.map { it.key to it.value }
+        assertTrue("$before", ("private" to JsonPrimitive(true)) in before && ("selfDestructAfterMs" to JsonPrimitive(86_400_000L)) in before)
+    }
+
+    @Test fun `Shared picked again hides the timer, and the thread goes shared`() {
+        openAPrivateThreadForADay()
+        rule.node(PrivateTaskTags.mode(false)).performClick()
+        waitFor("the timer gone") { rule.onAllNodes(hasTestTag(PrivateTaskTags.TIMER), useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
+        send()
+        assertTrue("${team.asks}", team.asks.none { "private" in it.third || "selfDestructAfterMs" in it.third })
     }
 
     @Test fun `an unsent draft reopened from home is its thread at once, its words kept, and Back is home`() {

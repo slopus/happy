@@ -1,9 +1,11 @@
 package com.slopus.happy.ui.conversation
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -166,4 +168,27 @@ class NewTabLayoutTest {
         rule.node(HomeCardsTags.STACK).assertIsDisplayed()
         rule.node(ConversationComposerTags.INPUT).assertIsNotFocused()
     }
+
+    /** With the keyboard up a private thread's timer is whole between the header and the composer, and opens its menu there. */
+    private fun assertTimerInReach() {
+        val page = NewTabSample(privateTasks = true)
+        page.choice = page.choice.copy(private = true)
+        rule.setHappyContent { page.Thread() }
+        page.insets(rule, NewTabSample.KEYBOARD)
+        val timer = rule.node(PrivateTaskTags.TIMER)
+        val (header, composer) = rule.node(ConversationScreenTags.BAR).bounds.bottom to rule.node(ConversationComposerTags.PILL).bounds.top
+        assertTrue("under the header at $header: ${timer.bounds}", timer.bounds.top >= header)
+        assertTrue("over the composer at $composer: ${timer.bounds}", timer.bounds.bottom <= composer)
+        timer.performTouchInput { click(topCenter + Offset(0f, 2f)) }
+        rule.onNodeWithText("1 day").performClick()
+        rule.runOnIdle { assertEquals(86_400_000L, page.choice.selfDestructAfterMs) }
+    }
+
+    @Test fun `a private thread's timer is in reach with the keyboard up`() = assertTimerInReach()
+
+    @Test @Config(qualifiers = SMALL)
+    fun `on a small phone too`() = assertTimerInReach()
+
+    @Test @Config(qualifiers = SMALL, fontScale = 1.3f)
+    fun `on a small phone with a larger font too`() = assertTimerInReach()
 }

@@ -99,6 +99,10 @@ class NewTabShots {
     @Test fun thread() = thread("phone-light", NewTabSample(privateTasks = true), up = true)
     @Test fun threadAtRest() = thread("rest-phone-light", NewTabSample(privateTasks = true), up = false)
     @Test @Config(qualifiers = SMALL) fun threadSmall() = thread("small-light", NewTabSample(privateTasks = true), up = true)
+    private fun privateThread(name: String) = thread(name, NewTabSample(privateTasks = true).apply { choice = choice.copy(private = true, selfDestructAfterMs = SelfDestructTimer.Day.afterMs) }, up = true)
+    @Test fun threadPrivate() = privateThread("private-phone-light")
+    @Test @Config(qualifiers = SMALL) fun threadPrivateSmall() = privateThread("private-small-light")
+    @Test @Config(qualifiers = SMALL, fontScale = 1.3f) fun threadPrivateSmallLargeFont() = privateThread("private-small-font130-light")
     @Test fun threadCards() = thread("cards-phone-light", NewTabSample(privateTasks = true, cards = true), up = false)
 
     @Test fun channelPicker() {
