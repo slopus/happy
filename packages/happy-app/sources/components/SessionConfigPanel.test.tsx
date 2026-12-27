@@ -1426,4 +1426,187 @@ describe('SessionConfigPanel composer layout', () => {
         expect(mocks.readCodexModels.mock.calls.some(([m, dir]) => m === 'other-mac' && dir === '/Users/test/happy')).toBe(false);
         expect(mocks.readCodexModels).toHaveBeenCalledWith('other-mac', '/Users/other', { expectedCodexAccountProfileId: null });
     });
+
+    it('supports selecting No project, hides worktree, filters scratch paths from recents, and keeps live catalog probing valid', async () => {
+        mocks.discoverCodex = true;
+        mocks.readCodexModels.mockResolvedValue({
+            source: 'codex-native',
+            observedAt: 1700000005000,
+            models: [{ code: 'gpt-6.3-astra', value: 'GPT-6.3 Astra', isDefault: true }],
+        });
+        mocks.sessionsOverride = [
+            {
+                id: 'scratch-old',
+                metadata: {
+                    machineId: 'mac',
+                    path: '/Users/test/.happy/scratch/2026-12-27-old00001',
+                    homeDir: '/Users/test',
+                    happyHomeDir: '/Users/test/.happy',
+                    flavor: 'codex',
+                },
+            },
+            {
+                id: 'repo-1',
+                metadata: {
+                    machineId: 'mac',
+                    path: '/Users/test/happy',
+                    homeDir: '/Users/test',
+                    happyHomeDir: '/Users/test/.happy',
+                    flavor: 'codex',
+                },
+            },
+        ];
+        mocks.draftStore.setState({
+            selectedMachineId: 'mac',
+            selectedPath: '/Users/test/happy',
+            agentType: 'codex',
+            worktreeKey: '/Users/test/happy--wt',
+            sessionType: 'worktree',
+            modelMode: 'default',
+            modelSelection: undefined,
+            effortSelection: undefined,
+        });
+
+        await act(async () => {
+            renderer = TestRenderer.create(<SessionConfigPanel layout="inline" collapsible={false} />);
+            await Promise.resolve();
+        });
+
+        const worktreeTriggers = () => renderer.root.findAll(
+            (node: any) => typeof node.type === 'string' && node.props.testID === 'session-config-worktree-trigger',
+        );
+        expect(worktreeTriggers()).toHaveLength(1);
+
+        // Open the Project path picker modal and verify scratch history is filtered out.
+        act(() => {
+            renderer.root.findByProps({ testID: 'session-config-path-trigger' }).props.onPress();
+        });
+        const pickerText = renderer.root.findAllByType('Text').map((node: any) => String(node.props.children));
+        expect(pickerText.some((line: string) => line.includes('2026-12-27-old00001'))).toBe(false);
+        expect(pickerText.some((line: string) => line.includes('/Users/test/happy'))).toBe(true);
+
+        // Select "No project" inside the existing PathPicker.
+        mocks.readCodexModels.mockClear();
+        await act(async () => {
+            renderer.root.findByProps({ testID: 'path-picker-no-project' }).props.onPress();
+            await Promise.resolve();
+        });
+
+        expect(mocks.setPath).toHaveBeenCalledWith('__scratch__');
+        await act(async () => {
+            mocks.draftStore.setState({ selectedPath: '__scratch__', worktreeKey: null });
+            await Promise.resolve();
+        });
+        expect(worktreeTriggers()).toHaveLength(0);
+        const pathTriggerTexts = renderer.root
+            .findByProps({ testID: 'session-config-path-trigger' })
+            .findAllByType('Text')
+            .map((node: any) => String(node.props.children));
+        expect(pathTriggerTexts).toContain('directoryPicker.noProject');
+        expect(mocks.readCodexModels).toHaveBeenCalledWith('mac', '/Users/test', { expectedCodexAccountProfileId: null });
+
+        // Re-open the picker under ginghamDark and verify the selected No project row uses ginghamDark.surfaceSelected.
+        const { appThemes } = await import('@/themePacks');
+        act(() => {
+            renderer.root.findByProps({ testID: 'session-config-path-trigger' }).props.onPress();
+        });
+        const selectedNoProjectRow = renderer.root.findAll(
+            (node: any) => typeof node.type === 'string' && node.props.testID === 'path-picker-no-project',
+        )[0];
+        const resolveRowStyle = (state: { pressed: boolean; hovered?: boolean }) => {
+            const raw = typeof selectedNoProjectRow.props.style === 'function'
+                ? selectedNoProjectRow.props.style(state)
+                : selectedNoProjectRow.props.style;
+            return Array.isArray(raw) ? Object.assign({}, ...raw.filter(Boolean)) : raw;
+        };
+        expect(resolveRowStyle({ pressed: false, hovered: false }).backgroundColor).toBe(appThemes.ginghamDark.colors.surfaceSelected);
+        expect(resolveRowStyle({ pressed: true, hovered: false }).backgroundColor).toBe(appThemes.ginghamDark.colors.surfacePressed);
+    });
+
+    it('immediately drops stale worktree selection when selectedPath transitions externally to No project', async () => {
+        mocks.cliAvailability.claude = true;
+        mocks.listWorktrees.mockResolvedValueOnce([
+            { path: '/Users/test/happy--wt', branch: 'feat/wt', isMain: false },
+        ]);
+        mocks.readClaudeModels.mockResolvedValue({
+            source: 'claude-native',
+            observedAt: 1,
+            models: [{ code: 'opus', value: 'Opus' }],
+        });
+        mocks.draftStore.setState({
+            selectedMachineId: 'mac',
+            selectedPath: '/Users/test/happy',
+            agentType: 'claude',
+            worktreeKey: '/Users/test/happy--wt',
+            sessionType: 'worktree',
+            modelMode: 'opus',
+        });
+
+        const ref = React.createRef<any>();
+        await act(async () => {
+            renderer = TestRenderer.create(<SessionConfigPanel ref={ref} layout="inline" collapsible={false} />);
+            await Promise.resolve();
+        });
+        expect(ref.current.getSelection().worktreeKey).toBe('/Users/test/happy--wt');
+
+        mocks.readClaudeModels.mockClear();
+        await act(async () => {
+            mocks.draftStore.setState({ selectedPath: '__scratch__' });
+            await Promise.resolve();
+        });
+
+        expect(ref.current.getSelection().worktreeKey).toBe('__none__');
+        expect(mocks.setWorktreeKey).toHaveBeenCalledWith(null);
+        expect(mocks.readClaudeModels).toHaveBeenCalledWith('mac', '/Users/test');
+        expect(mocks.readClaudeModels.mock.calls.some(([, dir]) => dir === '/Users/test/happy--wt')).toBe(false);
+    });
+
+    it('masks scratch directory details in SessionComposerDirectorySelector and browses from home', async () => {
+        const onSwitch = vi.fn().mockResolvedValue({ success: true });
+        mocks.browseDirectory.mockResolvedValue({
+            success: true,
+            path: '/Users/test',
+            home: '/Users/test',
+            roots: [],
+            parent: null,
+            directories: [],
+        });
+
+        await act(async () => {
+            renderer = TestRenderer.create(
+                <SessionComposerDirectorySelector
+                    currentPath="/Users/test/.happy/scratch/2026-12-27-abcd1234"
+                    currentPathLabel="directoryPicker.noProject"
+                    homeDir="/Users/test"
+                    isScratch
+                    machineId="mac"
+                    machineOnline
+                    recentPaths={['/Users/test/happy']}
+                    switching={false}
+                    onSwitch={onSwitch}
+                    onInvalidStateChange={vi.fn()}
+                />,
+            );
+        });
+
+        const trigger = renderer.root.findByProps({ testID: 'session-working-directory-trigger' });
+        expect(trigger.props.accessibilityLabel).toBe('components.messageComposer.workingDirectory: directoryPicker.noProject');
+        expect(trigger.props.accessibilityLabel).not.toContain('2026-12-27-abcd1234');
+
+        act(() => trigger.props.onHoverIn());
+        const tooltipText = renderer.root
+            .findByProps({ testID: 'session-working-directory-tooltip' })
+            .findAllByType('Text')
+            .map((node: any) => String(node.props.children));
+        expect(tooltipText).toEqual(['directoryPicker.noProject']);
+
+        act(() => trigger.props.onPress());
+        const input = renderer.root.findByProps({ testID: 'session-working-directory-input' });
+        expect(input.props.value).toBe('');
+
+        await act(async () => {
+            renderer.root.findByProps({ testID: 'session-working-directory-browse' }).props.onPress();
+        });
+        expect(mocks.browseDirectory).toHaveBeenCalledWith('mac', '');
+    });
 });

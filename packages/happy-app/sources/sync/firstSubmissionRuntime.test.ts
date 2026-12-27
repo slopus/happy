@@ -11,7 +11,10 @@ vi.mock('@/auth/tokenStorage', () => ({ TokenStorage: { getCredentials: async ()
 vi.mock('./sync', () => ({ sync: { sendMessage: send, awaitLocalMessageProjection: project } }));
 vi.mock('./ensureSessionHydratedWithRetry', () => ({ ensureSessionHydratedWithRetry: hydrate }));
 vi.mock('./sessionAssociations', () => ({ applyPendingSessionAssociations: applyAssociations }));
-vi.mock('./storage', () => ({ storage: { getState: () => ({ sessions: { 'session-1': { metadata: { machineId: 'machine-1', path: '/repo' } } } }) } }));
+vi.mock('./storage', () => ({ storage: { getState: () => ({
+    machines: { 'machine-1': { id: 'machine-1', metadata: { homeDir: '/Users/test', happyHomeDir: '/Users/test/.happy' } } },
+    sessions: { 'session-1': { metadata: { machineId: 'machine-1', path: '/repo' } } },
+}) } }));
 vi.mock('@/hooks/useSpawnSession', () => ({ configureSpawnedSession: vi.fn() }));
 vi.mock('@/modal', () => ({ Modal: { alert, confirm } }));
 vi.mock('expo-router', () => ({ router: { push } }));
@@ -138,5 +141,48 @@ describe('first submission launch errors', () => {
         expect(await submitted).toBe(false);
         expect(alert).not.toHaveBeenCalled();
         expect(firstSubmission.getSnapshot()).toBeNull();
+    });
+
+    it('auto-approves directory creation only for valid direct scratch workspace directories', async () => {
+        machineRPC.mockResolvedValue({ type: 'success', sessionId: 'session-1' });
+
+        expect(await firstSubmission.submit(
+            { ...input, agent: 'claude', path: '/Users/test/.happy/scratch/2026-12-27-abcd1234', isScratch: true },
+            { images: [], directory: '/Users/test/.happy/scratch/2026-12-27-abcd1234' },
+        )).toBe(true);
+        expect(machineRPC).toHaveBeenCalledWith(
+            'machine-1',
+            'spawn-happy-session',
+            expect.objectContaining({
+                directory: '/Users/test/.happy/scratch/2026-12-27-abcd1234',
+                approvedNewDirectoryCreation: true,
+            }),
+            expect.anything(),
+        );
+        expect(confirm).not.toHaveBeenCalled();
+
+        for (const unsafeDirectory of [
+            '~/.happy/scratch/2026-12-27-abcd1234',
+            '__scratch__',
+            '/Users/test/.happy/scratch',
+            '/Users/test/.happy/scratch/2026-12-27-abcd1234/nested',
+            '/Users/test/.happy-dev/scratch/2026-12-27-abcd1234',
+        ]) {
+            await firstSubmission.dismiss();
+            machineRPC.mockClear();
+            expect(await firstSubmission.submit(
+                { ...input, agent: 'claude', path: unsafeDirectory },
+                { images: [], directory: unsafeDirectory },
+            )).toBe(true);
+            expect(machineRPC).toHaveBeenCalledWith(
+                'machine-1',
+                'spawn-happy-session',
+                expect.objectContaining({
+                    directory: unsafeDirectory,
+                    approvedNewDirectoryCreation: false,
+                }),
+                expect.anything(),
+            );
+        }
     });
 });

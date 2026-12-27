@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Typography } from '@/constants/Typography';
 import { Session } from '@/sync/storageTypes';
 import { formatPathRelativeToHome } from '@/utils/sessionUtils';
+import { isScratchSessionPath } from '@/utils/scratchWorkspace';
 import { storage, useSetting } from '@/sync/storage';
 import { t } from '@/text';
 import { Modal } from '@/modal';
@@ -112,7 +113,15 @@ export const SessionInfoDropdown = React.memo(({ session, machineName, online, t
     const metadata = session.metadata;
     const flavor = metadata?.flavor ?? undefined;
     const agentLabel = resolveSessionInfoAgentLabel(flavor, t);
-    const pathName = metadata?.path ? formatPathRelativeToHome(metadata.path, metadata.homeDir) : null;
+    const isScratch = isScratchSessionPath(metadata?.path, {
+        happyHomeDir: metadata?.happyHomeDir,
+        homeDir: metadata?.homeDir,
+    });
+    const pathName = isScratch
+        ? t('directoryPicker.noProject')
+        : metadata?.path
+            ? formatPathRelativeToHome(metadata.path, metadata.homeDir)
+            : null;
     const infoExperience = React.useMemo(
         () => getRunningSessionInfoExperience(flavor),
         [flavor],

@@ -4,9 +4,11 @@ import { formatPathRelativeToHome } from '@/utils/sessionUtils';
 import { sortSessionsForList } from '@/utils/sessionPinning';
 import { compareSessionOrder } from './sessionOrdering';
 import { getSessionActivityTime } from '@/utils/sessionActivity';
+import { SCRATCH_WORKSPACE_SENTINEL, isScratchSessionPath } from '@/utils/scratchWorkspace';
 
 export interface SessionNavigationProjectGroup {
     displayPath: string;
+    isScratch?: boolean;
     key: string;
     path: string;
     sessions: SessionRowData[];
@@ -60,11 +62,13 @@ export function getSessionNavigationProjectKey(machineId: string, projectPath: s
 
 export function buildSessionNavigationGroups({
     machines,
+    noProjectLabel = 'No project',
     pinnedOrder,
     sessions,
     unknownLabel,
 }: {
     machines: Machine[];
+    noProjectLabel?: string;
     pinnedOrder: string[];
     sessions: SessionRowData[];
     unknownLabel: string;
@@ -89,11 +93,16 @@ export function buildSessionNavigationGroups({
             machineGroups.set(machineId, machineGroup);
         }
 
-        const projectPath = session.path || '';
+        const rawPath = session.path || '';
+        const homeDir = session.homeDir ?? machine?.metadata?.homeDir ?? undefined;
+        const happyHomeDir = session.happyHomeDir ?? machine?.metadata?.happyHomeDir ?? undefined;
+        const isScratch = isScratchSessionPath(rawPath, { happyHomeDir, homeDir });
+        const projectPath = isScratch ? SCRATCH_WORKSPACE_SENTINEL : rawPath;
         let projectGroup = machineGroup.projects.get(projectPath);
         if (!projectGroup) {
             projectGroup = {
-                displayPath: formatPathRelativeToHome(projectPath, session.homeDir ?? undefined),
+                displayPath: isScratch ? noProjectLabel : formatPathRelativeToHome(projectPath, homeDir),
+                ...(isScratch ? { isScratch: true } : {}),
                 key: getSessionNavigationProjectKey(machineId, projectPath),
                 path: projectPath,
                 sessions: [],
@@ -112,7 +121,12 @@ export function buildSessionNavigationGroups({
                     ...project,
                     sessions: sortSessionsForList(project.sessions, pinnedOrder),
                 }))
-                .sort((a, b) => a.displayPath.localeCompare(b.displayPath)),
+                .sort((a, b) => {
+                    if (Boolean(a.isScratch) !== Boolean(b.isScratch)) {
+                        return a.isScratch ? -1 : 1;
+                    }
+                    return a.displayPath.localeCompare(b.displayPath);
+                }),
         }))
         .sort((a, b) => a.machineName.localeCompare(b.machineName));
 }

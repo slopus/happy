@@ -2,6 +2,7 @@ import * as React from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
+import { NoProjectIcon } from '@/components/NoProjectIcon';
 import { SessionHistoryList } from '@/components/SessionHistoryList';
 import { SettingsScopeBar } from '@/components/settings/SettingsScopeBar';
 import { SettingsSelect, type SettingsSelectOption } from '@/components/settings/SettingsSelect';
@@ -53,8 +54,8 @@ export const ArchivedSessionsSettingsView = React.memo(function ArchivedSessions
     );
 
     const filteredSessions = React.useMemo(
-        () => filterArchivedSessions(archivedSessions, { project: projectFilter, machine: machineFilter }),
-        [archivedSessions, machineFilter, projectFilter],
+        () => filterArchivedSessions(archivedSessions, { project: projectFilter, machine: machineFilter }, machines),
+        [archivedSessions, machines, machineFilter, projectFilter],
     );
 
     const visibleSessionIds = React.useMemo(
@@ -111,9 +112,9 @@ export const ArchivedSessionsSettingsView = React.memo(function ArchivedSessions
         if (facets.noProjectCount > 0 || projectFilter === ARCHIVE_FILTER_NO_PROJECT) {
             items.push({
                 value: ARCHIVE_FILTER_NO_PROJECT,
-                label: tr('无项目', 'No project'),
+                label: t('directoryPicker.noProject'),
                 meta: facets.noProjectCount > 0 ? String(facets.noProjectCount) : undefined,
-                icon: <Ionicons name="folder-outline" size={14} color={theme.colors.textSecondary} />,
+                icon: <NoProjectIcon size={14} color={theme.colors.textSecondary} />,
                 testID: 'archive-project-option-none',
             });
         }

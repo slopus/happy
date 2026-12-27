@@ -4,6 +4,7 @@ import { t } from '@/text';
 import { buildResumeCommand, buildResumeCommandBlock, ResumeCommandBlock } from './resumeCommand';
 import { isArchivedLifecycleState } from './sessionLifecycle';
 import { getDelegationWait, isDelegationWait, type DelegationWait } from './sessionDelegation';
+import { isScratchSessionPath } from './scratchWorkspace';
 
 export type SessionState = DelegationWait | 'idle' | 'running' | 'permission_required' | 'failed' | 'completed';
 
@@ -163,6 +164,12 @@ export function formatPathRelativeToHome(path: string, homeDir?: string): string
  */
 export function getSessionSubtitle(session: Session): string {
     if (session.metadata) {
+        if (isScratchSessionPath(session.metadata.path, {
+            happyHomeDir: session.metadata.happyHomeDir,
+            homeDir: session.metadata.homeDir,
+        })) {
+            return t('directoryPicker.noProject');
+        }
         return formatPathRelativeToHome(session.metadata.path, session.metadata.homeDir);
     }
     return t('status.unknown');

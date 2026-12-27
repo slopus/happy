@@ -429,6 +429,9 @@ export const en: TranslationStructure = {
         selectCurrent: ({ name }: { name: string }) => `Select “${name}”`,
         loadError: 'Unable to read this folder. Check that the drive is connected and the folder is accessible.',
         closeBrowser: 'Close folder browser',
+        noProject: 'No project',
+        noProjectDescription: 'Start without a project repo using an isolated temporary folder',
+        noProjectUnavailable: 'Unable to create a temporary folder on this machine.',
     },
     aiServiceConsent: {
         chatOnlyHint: "Only questions and answers are allowed. Terminal, file system, and browser operations are excluded.",

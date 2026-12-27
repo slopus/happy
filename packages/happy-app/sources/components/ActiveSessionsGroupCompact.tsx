@@ -127,6 +127,7 @@ export function useActiveSessionListItems({
     // collapsible units users scan to find recent sessions.
     const machineGroups = React.useMemo(() => buildSessionNavigationGroups({
         machines,
+        noProjectLabel: t('directoryPicker.noProject'),
         pinnedOrder: desktopSections ? sessionManagement.preferences.pinnedOrder : [],
         sessions: desktopSections ? sessions : partitionedSessions.regular,
         unknownLabel: t('status.unknown'),
@@ -271,6 +272,7 @@ export function useActiveSessionListItems({
                         session={firstSession}
                         displayPath={projectGroup.displayPath}
                         expanded={expanded}
+                        isScratch={projectGroup.isScratch}
                         machineId={machineGroup.machineId}
                         path={projectGroup.path}
                         onCreateSession={() => router.navigate('/new')}

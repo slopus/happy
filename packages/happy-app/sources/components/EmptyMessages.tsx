@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Typography } from '@/constants/Typography';
 import { Session } from '@/sync/storageTypes';
 import { useSessionStatus, formatPathRelativeToHome } from '@/utils/sessionUtils';
+import { isScratchSessionPath } from '@/utils/scratchWorkspace';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { t } from '@/text';
 
@@ -107,7 +108,12 @@ export function EmptyMessages({ session }: EmptyMessagesProps) {
             
             {session.metadata?.path && (
                 <Text style={styles.pathText}>
-                    {formatPathRelativeToHome(session.metadata.path, session.metadata.homeDir)}
+                    {isScratchSessionPath(session.metadata.path, {
+                        happyHomeDir: session.metadata.happyHomeDir,
+                        homeDir: session.metadata.homeDir,
+                    })
+                        ? t('directoryPicker.noProject')
+                        : formatPathRelativeToHome(session.metadata.path, session.metadata.homeDir)}
                 </Text>
             )}
             

@@ -9,6 +9,7 @@ import { t } from '@/text';
 import type { SessionRowData } from '@/sync/storage';
 import { StatusDot } from './StatusDot';
 import { SessionActionsPopover, type SessionActionsAnchor } from './SessionActionsPopover';
+import { NoProjectIcon } from './NoProjectIcon';
 
 function anchorFromEvent(event: any): SessionActionsAnchor {
     const target = event?.currentTarget ?? event?.nativeEvent?.target;
@@ -40,6 +41,7 @@ export const ProjectSectionHeader = React.memo(({
     current,
     displayPath,
     expanded,
+    isScratch = false,
     machineId,
     onCreateSession,
     onToggle,
@@ -51,6 +53,7 @@ export const ProjectSectionHeader = React.memo(({
     current: boolean;
     displayPath: string;
     expanded: boolean;
+    isScratch?: boolean;
     machineId: string;
     onCreateSession: () => void;
     onToggle: () => void;
@@ -62,10 +65,12 @@ export const ProjectSectionHeader = React.memo(({
     const { theme } = useUnistyles();
     const [hovered, setHovered] = React.useState(false);
     const [menuAnchor, setMenuAnchor] = React.useState<SessionActionsAnchor | null>(null);
-    const repoFolderName = (path || session.path || displayPath)
-        .split(/[/\\]/)
-        .filter(Boolean)
-        .pop() || displayPath;
+    const repoFolderName = isScratch
+        ? displayPath
+        : (path || session.path || displayPath)
+            .split(/[/\\]/)
+            .filter(Boolean)
+            .pop() || displayPath;
     const showActions = Platform.OS === 'web' && (hovered || !!menuAnchor);
 
     const openContextMenu = React.useCallback((event: any) => {
@@ -110,11 +115,18 @@ export const ProjectSectionHeader = React.memo(({
                 {...contextMenuProps}
             >
                 <View style={styles.sectionFolder}>
-                    <Feather
-                        name="folder"
-                        size={18}
-                        color={current ? theme.colors.text : theme.colors.textSecondary}
-                    />
+                    {isScratch ? (
+                        <NoProjectIcon
+                            size={18}
+                            color={current ? theme.colors.text : theme.colors.textSecondary}
+                        />
+                    ) : (
+                        <Feather
+                            name="folder"
+                            size={18}
+                            color={current ? theme.colors.text : theme.colors.textSecondary}
+                        />
+                    )}
                 </View>
                 <Text
                     style={[styles.sectionHeaderPath, expanded && styles.sectionHeaderPathExpanded]}

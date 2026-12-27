@@ -158,6 +158,7 @@ export interface SessionRowData {
     machineId: string | null;
     path: string | null;
     homeDir: string | null;
+    happyHomeDir?: string | null;
     completedTodosCount: number;
     totalTodosCount: number;
     hasUnread: boolean;
@@ -211,6 +212,7 @@ export function buildSessionRowData(session: ConversationSessionProjection, unre
         machineId: session.metadata?.machineId ?? null,
         path: session.metadata?.path ?? null,
         homeDir: session.metadata?.homeDir ?? null,
+        happyHomeDir: session.metadata?.happyHomeDir ?? null,
         completedTodosCount: session.todos?.filter(todo => todo.status === 'completed').length ?? 0,
         totalTodosCount: session.todos?.length ?? 0,
         hasUnread: (session.conversationSessionIds ?? [session.id]).some(id => unreadSessionIds?.has(id) === true),

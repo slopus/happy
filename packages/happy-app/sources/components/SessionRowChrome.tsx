@@ -22,6 +22,7 @@ import {
 } from '@/utils/sessionRowPresentation';
 import { isSessionArchived } from '@/utils/sessionLifecycle';
 import { ComposerTooltip } from '@/components/DesktopShortcutTooltip';
+import { NoProjectIcon } from '@/components/NoProjectIcon';
 
 const INITIAL_INTERACTION = { focused: false, hovered: false };
 const DETAILS_CARD_GAP = 16;
@@ -146,6 +147,7 @@ export function useSessionRowPresentation(session: SessionRowData): SessionRowPr
 
     return React.useMemo(() => buildSessionRowPresentation(session, machineName, {
         disconnected: t('status.disconnected'),
+        noProject: t('directoryPicker.noProject'),
         remoteLocation: (name) => t('sessionInfo.sessionRowRemoteLocation', { name }),
         unknownLocation: t('sessionInfo.sessionRowUnknownLocation'),
         unknownAgent: t('sessionInfo.sessionRowUnknownAgent'),
@@ -204,16 +206,24 @@ export const SessionRowDetails = React.memo(function SessionRowDetails({
     const { height: viewportHeight, width: viewportWidth } = useWindowDimensions();
     if (!visible || !anchor) return null;
 
-    const projectName = (presentation.path || presentation.project)
-        .split(/[/\\]/)
-        .filter(Boolean)
-        .pop() || presentation.project;
-    const details = [
-        { icon: 'folder', value: projectName, strong: true },
-        { icon: 'git-branch', value: presentation.project || presentation.path, strong: false },
-        { icon: 'check-square', value: presentation.status, strong: false },
-        { icon: 'monitor', value: `${presentation.machine} · ${presentation.agent}`, strong: false },
-    ] as const;
+    const projectName = presentation.isScratch
+        ? presentation.project
+        : (presentation.path || presentation.project)
+            .split(/[/\\]/)
+            .filter(Boolean)
+            .pop() || presentation.project;
+    const details: ReadonlyArray<{ icon: 'no-project' | 'folder' | 'git-branch' | 'check-square' | 'monitor'; value: string; strong: boolean }> = presentation.isScratch
+        ? [
+            { icon: 'no-project', value: projectName, strong: true },
+            { icon: 'check-square', value: presentation.status, strong: false },
+            { icon: 'monitor', value: `${presentation.machine} · ${presentation.agent}`, strong: false },
+        ]
+        : [
+            { icon: 'folder', value: projectName, strong: true },
+            { icon: 'git-branch', value: presentation.project || presentation.path, strong: false },
+            { icon: 'check-square', value: presentation.status, strong: false },
+            { icon: 'monitor', value: `${presentation.machine} · ${presentation.agent}`, strong: false },
+        ];
 
     const cardWidth = 340;
     const estimatedHeight = 150;
@@ -236,7 +246,11 @@ export const SessionRowDetails = React.memo(function SessionRowDetails({
             {details.map((detail) => (
                 <View key={`${detail.icon}-${detail.value}`} style={styles.detailRow}>
                     <View style={styles.detailIconSlot}>
-                        <Feather color={theme.colors.textSecondary} name={detail.icon} size={15} />
+                        {detail.icon === 'no-project' ? (
+                            <NoProjectIcon color={theme.colors.textSecondary} size={15} />
+                        ) : (
+                            <Feather color={theme.colors.textSecondary} name={detail.icon} size={15} />
+                        )}
                     </View>
                     <Text
                         numberOfLines={1}

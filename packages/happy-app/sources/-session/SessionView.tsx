@@ -175,6 +175,7 @@ import { prefetchPierreDiff } from '@/components/diff/PierreDiffView';
 import { GitFileStatus } from '@/sync/gitStatusFiles';
 import { useOverlayNav } from '@/-session/sessionOverlayNav';
 import { formatPathRelativeToHome, getResumeCommandBlock, getSessionName, useSessionStatus } from '@/utils/sessionUtils';
+import { isScratchSessionPath } from '@/utils/scratchWorkspace';
 import { useSessionQuickActions } from '@/hooks/useSessionQuickActions';
 import { useSessionTaskPermission } from '@/hooks/useSessionTaskPermission';
 import { useSessionWorkingDirectory } from '@/hooks/useSessionWorkingDirectory';
@@ -2278,6 +2279,8 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         prefetchPierreDiff();
     }, []);
 
+    const sessionMachine = useMachine(session?.metadata?.machineId ?? '');
+
     // Compute header props based on session state
     const headerProps = useMemo(() => {
         if (!session && sessionResolution !== 'not-found') {
@@ -2287,15 +2290,19 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
             return { title: t('errors.sessionDeleted'), folderName: undefined, isConnected: false };
         }
         const isConnected = session.presence === 'online';
+        const isScratch = isScratchSessionPath(session.metadata?.path, {
+            happyHomeDir: session.metadata?.happyHomeDir ?? sessionMachine?.metadata?.happyHomeDir,
+            homeDir: session.metadata?.homeDir ?? sessionMachine?.metadata?.homeDir,
+        });
         const pathSegments = session.metadata?.path?.split(/[/\\]/).filter(Boolean);
-        const folderName = pathSegments?.[pathSegments.length - 1];
+        const folderName = isScratch ? t('directoryPicker.noProject') : pathSegments?.[pathSegments.length - 1];
         const sessionName = getSessionName(session);
         return {
             title: sessionName,
             folderName,
             isConnected,
         };
-    }, [session, sessionResolution]);
+    }, [session, sessionMachine?.metadata?.happyHomeDir, sessionMachine?.metadata?.homeDir, sessionResolution]);
 
     // Header chip (replaces the breadcrumb title): shows the running session's
     // agent + machine + connection state. The dropdown keeps runtime identity
@@ -2339,7 +2346,6 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         const flavor = session?.metadata?.flavor ?? 'claude';
         return AGENT_LABELS[flavor] ?? flavor;
     }, [session?.metadata?.flavor]);
-    const sessionMachine = useMachine(session?.metadata?.machineId ?? '');
     const machineName = sessionMachine?.metadata?.displayName
         || session?.metadata?.name
         || sessionMachine?.metadata?.host
@@ -3925,8 +3931,9 @@ function SessionViewLoaded({
         }
         return {
             currentPath: workingDirectory.currentPath,
-            currentPathLabel: workingDirectory.currentPathLabel,
+            currentPathLabel: workingDirectory.isScratch ? t('directoryPicker.noProject') : workingDirectory.currentPathLabel,
             homeDir: workingDirectory.homeDir,
+            isScratch: workingDirectory.isScratch,
             machineId: workingDirectory.machineId,
             machineOnline: workingDirectory.machineOnline,
             recentPaths: workingDirectory.recentPaths,

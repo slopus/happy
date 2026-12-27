@@ -6,6 +6,7 @@ import { sanitizePendingSessionAssociations } from './composeAssociationDraft';
 
 export type FirstSubmissionInput = {
     text: string; prompt: string; machineId: string; path: string | null;
+    isScratch?: boolean;
     agent: NewSessionAgentType; worktreeKey: string | null;
     permissionMode?: string | null; modelMode?: string | null; effortLevel?: string | null;
     discussing?: boolean;
@@ -26,6 +27,7 @@ export type FirstSubmissionSnapshot = FirstSubmissionInput & {
 export type FirstSubmissionLive = {
     images: AttachmentPreview[];
     directory?: string;
+    scratchContext?: { happyHomeDir?: string | null; homeDir?: string | null };
     environmentVariables?: Record<string, string>;
     released?: () => void;
     accepted?: () => void;
@@ -118,10 +120,10 @@ export class FirstSubmissionOwner {
         const generation = this.generation;
         const current = () => generation === this.generation && this.current();
         // Explicit whitelist: never serialize live API credentials, blobs or machine metadata.
-        const { text, prompt, machineId, path, agent, worktreeKey, permissionMode, modelMode, effortLevel, fastMode, discussing, sidebarListId, expectedCodexAccountProfileId, magpieModel, roleConfigurationId } = input;
+        const { text, prompt, machineId, path, isScratch, agent, worktreeKey, permissionMode, modelMode, effortLevel, fastMode, discussing, sidebarListId, expectedCodexAccountProfileId, magpieModel, roleConfigurationId } = input;
         this.live = { ...live, images: live.images.map(image => ({ ...image })) };
         this.receipt = undefined;
-        this.publish({ version: 1, scope: this.scope, phase: 'saving', text, prompt, machineId, path, agent, worktreeKey,
+        this.publish({ version: 1, scope: this.scope, phase: 'saving', text, prompt, machineId, path, ...(isScratch ? { isScratch: true } : {}), agent, worktreeKey,
             permissionMode, modelMode, effortLevel, fastMode, discussing, sidebarListId, expectedCodexAccountProfileId, magpieModel, roleConfigurationId,
             ...(associations === undefined ? {} : { associations }), attachments: input.attachments.map(({ id, name }) => ({ id, name })) });
         try {

@@ -1422,6 +1422,9 @@ export const zhHans: TranslationStructure = {
         selectCurrent: ({ name }: { name: string }) => `选择“${name}”`,
         loadError: '无法读取此文件夹，请确认硬盘已连接且目录可访问。',
         closeBrowser: '关闭文件夹浏览',
+        noProject: '无项目',
+        noProjectDescription: '不绑定项目仓，自动使用独立临时目录',
+        noProjectUnavailable: '无法在此设备上创建临时目录。',
     },
     aiServiceConsent: {
         chatOnlyHint: "仅允许问答。不包含终端、文件系统或浏览器操作。",

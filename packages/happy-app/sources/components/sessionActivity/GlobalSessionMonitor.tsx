@@ -9,6 +9,7 @@ import { isProjectSessionDeleted, subscribeProjectSessionDeletions, getProjectSe
 import { storage } from '@/sync/storage';
 import { t } from '@/text';
 import { wakeLabel } from '@/utils/sessionSnoozeTime';
+import { isScratchSessionPath } from '@/utils/scratchWorkspace';
 import { formatLastSeen, getSessionName } from '@/utils/sessionUtils';
 import {
     activityCategories,
@@ -212,13 +213,25 @@ export function GlobalSessionMonitor({
             .catch(reportMutationError);
     }, [reportMutationError]);
 
-    const originOf = (session: SessionActivity['session']) => (
-        (session.metadata?.goalBoard?.featurePath ?? session.metadata?.path)
+    const originOf = (session: SessionActivity['session']) => {
+        const featurePath = session.metadata?.goalBoard?.featurePath;
+        if (!featurePath) {
+            const sessionMachine = session.metadata?.machineId
+                ? storage.getState?.()?.machines?.[session.metadata.machineId]
+                : undefined;
+            if (isScratchSessionPath(session.metadata?.path, {
+                happyHomeDir: session.metadata?.happyHomeDir ?? sessionMachine?.metadata?.happyHomeDir,
+                homeDir: session.metadata?.homeDir ?? sessionMachine?.metadata?.homeDir,
+            })) {
+                return t('directoryPicker.noProject');
+            }
+        }
+        return (featurePath ?? session.metadata?.path)
             ?.replace(/\\/g, '/')
             .split('/')
             .filter(Boolean)
-            .pop() || words.scopeUnknown
-    );
+            .pop() || words.scopeUnknown;
+    };
 
     // iOS pageSheet already renders below the status bar; Android full modal respects top safe area.
     const modalTopPadding = Platform.OS === 'ios' ? 12 : Math.max(safeArea.top, 12);

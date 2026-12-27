@@ -1,7 +1,9 @@
 import type { SessionRowData } from '@/sync/storage';
+import { isScratchSessionPath } from '@/utils/scratchWorkspace';
 
 export interface SessionRowPresentationLabels {
     disconnected: string;
+    noProject?: string;
     remoteLocation: (machineName: string) => string;
     unknownLocation: string;
     unknownAgent: string;
@@ -13,6 +15,7 @@ export interface SessionRowPresentation {
     title: string;
     project: string;
     path: string;
+    isScratch?: boolean;
     machine: string;
     agent: string;
     relativeTime: string;
@@ -53,9 +56,15 @@ export function buildSessionRowPresentation(
         ? machineName || session.machineId!
         : labels.unknownLocation;
     const path = session.path || session.subtitle;
-    const project = session.path
-        ? formatProjectPath(session.path, session.homeDir)
-        : session.subtitle;
+    const isScratch = isScratchSessionPath(session.path, {
+        happyHomeDir: session.happyHomeDir,
+        homeDir: session.homeDir,
+    });
+    const project = isScratch
+        ? (labels.noProject ?? 'No project')
+        : session.path
+            ? formatProjectPath(session.path, session.homeDir)
+            : session.subtitle;
     const timestamp = session.activeAt ?? session.createdAt;
     const locationText = hasMachine
         ? labels.remoteLocation(resolvedMachine)
@@ -64,7 +73,8 @@ export function buildSessionRowPresentation(
     return {
         title: session.name,
         project,
-        path,
+        path: isScratch ? project : path,
+        ...(isScratch ? { isScratch: true } : {}),
         machine: resolvedMachine,
         agent: displayAgentFlavor(session.flavor, labels.unknownAgent),
         relativeTime: timestamp ? labels.relativeTime(timestamp) : '',

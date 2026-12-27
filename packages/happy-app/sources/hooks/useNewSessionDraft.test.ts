@@ -76,4 +76,23 @@ describe('useNewSessionDraft', () => {
         expect(useNewSessionDraft.getState().modelSelection).toEqual({ agent: 'codex', defaultValue: 'gpt-6-astra' });
     });
 
+    it('preserves No project scratch selection across machine switches while clearing regular paths', async () => {
+        vi.resetModules();
+        vi.doMock('@/sync/storage', () => ({ storage: { getState: () => ({ settings: { agentDefaultOverrides: {} } }) } }));
+        vi.doMock('@/sync/persistence', () => ({ loadNewSessionDraft: () => null, saveNewSessionDraft: vi.fn() }));
+        const { createNewSessionDraftStore } = await import('./useNewSessionDraft');
+        const { SCRATCH_WORKSPACE_SENTINEL } = await import('@/utils/scratchWorkspace');
+
+        const draft = createNewSessionDraftStore(null, () => {});
+        draft.getState().setMachineId('machine-a');
+        draft.getState().setPath('/Users/jacky/happy');
+        draft.getState().setMachineId('machine-b');
+        expect(draft.getState().selectedPath).toBeNull();
+
+        draft.getState().setPath(SCRATCH_WORKSPACE_SENTINEL);
+        draft.getState().setMachineId('machine-c');
+        expect(draft.getState().selectedMachineId).toBe('machine-c');
+        expect(draft.getState().selectedPath).toBe(SCRATCH_WORKSPACE_SENTINEL);
+    });
+
 });

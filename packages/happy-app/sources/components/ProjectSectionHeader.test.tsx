@@ -176,6 +176,32 @@ describe('ProjectSectionHeader desktop hover actions', () => {
         });
         act(() => renderer.unmount());
     });
+
+    it('renders No project group with displayPath and prepares scratch sentinel on new-session click', () => {
+        const onCreateSession = vi.fn();
+        const { renderer } = renderHeader({
+            displayPath: '无项目',
+            isScratch: true,
+            onCreateSession,
+            path: '__scratch__',
+            testID: 'project-scratch',
+        });
+
+        expect(findHostByTestId(renderer, 'project-scratch').props.accessibilityLabel).toBe('无项目');
+        expect(renderer.root.findAllByType('Feather')).toHaveLength(0);
+
+        const header = findHostByTestId(renderer, 'project-scratch-container');
+        act(() => header.props.onMouseEnter());
+        act(() => renderer.root.findByProps({ testID: 'project-scratch-new-session-action' }).props.onPress({
+            preventDefault: vi.fn(),
+            stopPropagation: vi.fn(),
+        }));
+
+        expect(mocks.setMachineId).toHaveBeenCalledWith('machine-1');
+        expect(mocks.setPath).toHaveBeenCalledWith('__scratch__');
+        expect(onCreateSession).toHaveBeenCalledOnce();
+        act(() => renderer.unmount());
+    });
 });
 
 describe('prepareNewSessionForProject', () => {

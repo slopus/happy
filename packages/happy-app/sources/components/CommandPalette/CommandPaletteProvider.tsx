@@ -13,6 +13,7 @@ import { useNavigateToSession } from '@/hooks/useNavigateToSession';
 import { useDesktopSettingsModal } from '@/components/DesktopSettingsModal';
 import { getLanguageNativeName, SUPPORTED_LANGUAGES, t } from '@/text';
 import { formatLastSeen } from '@/utils/sessionUtils';
+import { isScratchSessionPath } from '@/utils/scratchWorkspace';
 import type { Message } from '@/sync/typesMessage';
 import { projectConversationSessions, resolveConversationSessionId, type ConversationSessionProjection } from '@/sync/conversationSession';
 
@@ -219,7 +220,12 @@ function WebCommandPaletteProvider({ children }: { children: React.ReactNode }) 
         // Reuse the existing session file browser. The focused variant lands directly in its search input.
         if (projectSession) {
             const filesRoute = `/session/${projectSession.executionSessionId ?? projectSession.id}/files`;
-            const projectPath = projectSession.metadata?.path ?? t('common.files');
+            const projectMachine = projectSession.metadata?.machineId ? machines[projectSession.metadata.machineId] : undefined;
+            const projectIsScratch = isScratchSessionPath(projectSession.metadata?.path, {
+                happyHomeDir: projectSession.metadata?.happyHomeDir ?? projectMachine?.metadata?.happyHomeDir,
+                homeDir: projectSession.metadata?.homeDir ?? projectMachine?.metadata?.homeDir,
+            });
+            const projectPath = (projectIsScratch ? t('directoryPicker.noProject') : projectSession.metadata?.path) ?? t('common.files');
             cmds.push(
                 {
                     id: 'open-project-folder',
@@ -244,9 +250,17 @@ function WebCommandPaletteProvider({ children }: { children: React.ReactNode }) 
         // the first loaded user message remains a separate searchable/displayed summary.
         recentSessions.forEach((session, index) => {
             const path = session.metadata?.path ?? '';
-            const projectName = path ? projectNameFromPath(path) : null;
             const machineId = session.metadata?.machineId;
             const machine = machineId ? machines[machineId] : undefined;
+            const isScratch = isScratchSessionPath(path, {
+                happyHomeDir: session.metadata?.happyHomeDir ?? machine?.metadata?.happyHomeDir,
+                homeDir: session.metadata?.homeDir ?? machine?.metadata?.homeDir,
+            });
+            const projectName = isScratch
+                ? t('directoryPicker.noProject')
+                : path
+                    ? projectNameFromPath(path)
+                    : null;
             const machineName = machine?.metadata?.displayName
                 || machine?.metadata?.host
                 || session.metadata?.host
@@ -261,7 +275,7 @@ function WebCommandPaletteProvider({ children }: { children: React.ReactNode }) 
             cmds.push({
                 id: `session-${session.id}`,
                 title: sessionName,
-                subtitle: path || t('commandPalette.switchToSession'),
+                subtitle: (isScratch ? t('directoryPicker.noProject') : path) || t('commandPalette.switchToSession'),
                 metadata: [
                     ...(firstMessageSummary ? [{ icon: 'chatbubble-outline', text: firstMessageSummary }] : []),
                     ...(projectName ? [{ icon: 'folder-outline', text: projectName }] : []),
@@ -270,7 +284,7 @@ function WebCommandPaletteProvider({ children }: { children: React.ReactNode }) 
                     { icon: 'time-outline', text: formatLastSeen(session.updatedAt) },
                 ],
                 keywords: [
-                    path,
+                    isScratch ? null : path,
                     firstMessageSummary,
                     projectName,
                     machineName,

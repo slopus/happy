@@ -1,6 +1,7 @@
 import type { Machine, Session } from '@/sync/storageTypes';
 import { isMachineOnline } from '@/utils/machineUtils';
 import { formatPathRelativeToHome } from '@/utils/sessionUtils';
+import { isScratchSessionPath } from '@/utils/scratchWorkspace';
 
 export const ARCHIVE_FILTER_ALL = '__all__';
 export const ARCHIVE_FILTER_NO_PROJECT = '__none__';
@@ -48,9 +49,16 @@ export function buildArchiveFilterFacets(
     let noProjectCount = 0;
     const machineCountMap = new Map<string, number>();
 
+    const machinesById = new Map(machines.map((machine) => [machine.id, machine]));
+
     for (const session of archivedSessions) {
         const rawPath = session.metadata?.path?.trim() ?? '';
-        if (!rawPath) {
+        const machine = session.metadata?.machineId ? machinesById.get(session.metadata.machineId) : undefined;
+        const isScratch = isScratchSessionPath(rawPath, {
+            happyHomeDir: session.metadata?.happyHomeDir ?? machine?.metadata?.happyHomeDir,
+            homeDir: session.metadata?.homeDir ?? machine?.metadata?.homeDir,
+        });
+        if (!rawPath || isScratch) {
             noProjectCount += 1;
         } else {
             const existing = projectMap.get(rawPath);
@@ -74,7 +82,6 @@ export function buildArchiveFilterFacets(
         }
     }
 
-    const machinesById = new Map(machines.map((machine) => [machine.id, machine]));
     const machineIds = new Set<string>([...machines.map((m) => m.id), ...machineCountMap.keys()]);
 
     const machineFacets: ArchiveMachineFacet[] = Array.from(machineIds)
@@ -108,7 +115,9 @@ export function buildArchiveFilterFacets(
 export function filterArchivedSessions(
     archivedSessions: readonly Session[],
     criteria: ArchiveFilterCriteria,
+    machines?: readonly Machine[],
 ): Session[] {
+    const machinesById = machines ? new Map(machines.map((machine) => [machine.id, machine])) : null;
     return archivedSessions.filter((session) => {
         if (criteria.machine !== ARCHIVE_FILTER_ALL) {
             const machineId = session.metadata?.machineId?.trim() ?? '';
@@ -117,8 +126,13 @@ export function filterArchivedSessions(
 
         if (criteria.project !== ARCHIVE_FILTER_ALL) {
             const rawPath = session.metadata?.path?.trim() ?? '';
+            const machine = session.metadata?.machineId ? machinesById?.get(session.metadata.machineId) : undefined;
+            const isScratch = isScratchSessionPath(rawPath, {
+                happyHomeDir: session.metadata?.happyHomeDir ?? machine?.metadata?.happyHomeDir,
+                homeDir: session.metadata?.homeDir ?? machine?.metadata?.homeDir,
+            });
             if (criteria.project === ARCHIVE_FILTER_NO_PROJECT) {
-                if (rawPath.length > 0) return false;
+                if (rawPath.length > 0 && !isScratch) return false;
             } else if (rawPath !== criteria.project) {
                 return false;
             }

@@ -70,6 +70,7 @@ describe('buildSessionRowPresentation', () => {
                 tooltip: 'Remote · Mac mini',
             },
         });
+        expect(result.isScratch).toBeUndefined();
     });
 
     it('does not claim an exact local machine when machineId is absent', () => {
@@ -82,6 +83,21 @@ describe('buildSessionRowPresentation', () => {
             tooltip: 'Location unknown/local',
         });
         expect(result.status).toBe('Idle · Disconnected');
+    });
+
+    it('displays the No project label instead of the raw scratch directory path', () => {
+        const result = buildSessionRowPresentation(
+            session({
+                path: '/Users/jacky/.happy/scratch/2026-12-27-a8f3k29b',
+                happyHomeDir: '/Users/jacky/.happy',
+            }),
+            'Mac mini',
+            { ...labels, noProject: '无项目' },
+        );
+
+        expect(result.project).toBe('无项目');
+        expect(result.path).toBe('无项目');
+        expect(result.isScratch).toBe(true);
     });
 });
 

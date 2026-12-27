@@ -38,7 +38,9 @@ import { isMachineOnline } from '@/utils/machineUtils';
 import { listWorktrees } from '@/utils/worktree';
 import { machineBrowseDirectory, type BrowseDirectoryRoot } from '@/sync/ops';
 import { DirectoryRootPicker } from './DirectoryRootPicker';
+import { NoProjectIcon } from './NoProjectIcon';
 import { resolveAbsolutePath } from '@/utils/pathUtils';
+import { SCRATCH_WORKSPACE_SENTINEL, isScratchSessionPath, isScratchWorkspaceSelection } from '@/utils/scratchWorkspace';
 import { formatPathRelativeToHome, formatLastSeen } from '@/utils/sessionUtils';
 import { useNewSessionDraft } from '@/hooks/useNewSessionDraft';
 import { useCodexAccounts } from '@/hooks/useCodexAccounts';
@@ -322,6 +324,7 @@ export function PathPickerContent({
     onChangeValue,
     onDone,
     embedded = false,
+    allowNoProject = false,
     manualInput = true,
     inputPlaceholder,
     customPathLabel = 'using custom path above',
@@ -337,6 +340,7 @@ export function PathPickerContent({
     onChangeValue: (value: string) => void;
     onDone?: () => void;
     embedded?: boolean;
+    allowNoProject?: boolean;
     manualInput?: boolean;
     inputPlaceholder?: string;
     customPathLabel?: string;
@@ -347,6 +351,8 @@ export function PathPickerContent({
     const { height } = useWindowDimensions();
     const inputRef = React.useRef<TextInput>(null);
     const currentValue = value ?? '';
+    const isScratchSelected = allowNoProject && isScratchWorkspaceSelection(currentValue);
+    const inputValue = isScratchSelected ? '' : currentValue;
     const [selection, setSelection] = React.useState<{ start: number; end: number } | undefined>(undefined);
 
     // Point-and-click browse mode. Off by default so opening the picker no
@@ -400,10 +406,10 @@ export function PathPickerContent({
 
     const startBrowsing = React.useCallback(() => {
         setBrowsing(true);
-        const trimmed = currentValue.trim();
+        const trimmed = inputValue.trim();
         // Seed from the current selection if any, otherwise from home.
         loadDir(trimmed ? resolveAbsolutePath(trimmed, homeDir) : '');
-    }, [currentValue, homeDir, loadDir]);
+    }, [inputValue, homeDir, loadDir]);
 
     const selectFolder = React.useCallback((path: string) => {
         onChangeValue(path);
@@ -413,7 +419,10 @@ export function PathPickerContent({
     const crumbs = React.useMemo(() => buildCrumbs(browsePath, browseHome ?? homeDir, browseRoots.find((root) => root.path === browseRoot)), [browsePath, browseHome, homeDir, browseRoots, browseRoot]);
 
     const matchedItemKey = React.useMemo(() => {
-        const normalizedValue = normalizePathForComparison(currentValue, homeDir);
+        if (isScratchSelected) {
+            return null;
+        }
+        const normalizedValue = normalizePathForComparison(inputValue, homeDir);
         if (!normalizedValue) {
             return null;
         }
@@ -423,14 +432,14 @@ export function PathPickerContent({
         );
 
         return match?.key ?? null;
-    }, [currentValue, homeDir, items]);
+    }, [inputValue, isScratchSelected, homeDir, items]);
 
     // Recent rows now select-and-close directly (no longer just fill the field).
     const handleSuggestionPress = React.useCallback((item: PickerItem) => {
         selectFolder(item.key);
     }, [selectFolder]);
 
-    const isCustomPath = currentValue.trim().length > 0 && matchedItemKey === null;
+    const isCustomPath = !isScratchSelected && inputValue.trim().length > 0 && matchedItemKey === null;
     const handleSelectionChange = React.useCallback((event: NativeSyntheticEvent<TextInputSelectionChangeEventData>) => {
         setSelection(event.nativeEvent.selection);
     }, []);
@@ -452,7 +461,7 @@ export function PathPickerContent({
             <View style={pickerStyles.pathInputField}>
                 <TextInput
                     ref={inputRef}
-                    value={currentValue}
+                    value={inputValue}
                     onChangeText={onChangeValue}
                     onSelectionChange={handleSelectionChange}
                     selection={selection}
@@ -648,6 +657,43 @@ export function PathPickerContent({
                         </Text>
                     )}
 
+                    {allowNoProject && (
+                        <Pressable
+                            testID="path-picker-no-project"
+                            onPress={() => selectFolder(SCRATCH_WORKSPACE_SENTINEL)}
+                            accessibilityRole="radio"
+                            accessibilityState={{ checked: isScratchSelected }}
+                            aria-checked={isScratchSelected}
+                            accessibilityLabel={`${t('directoryPicker.noProject')}, ${t('directoryPicker.noProjectDescription')}`}
+                            style={(p: { pressed: boolean; hovered?: boolean }) => [
+                                pickerStyles.option,
+                                embedded && pickerStyles.embeddedOption,
+                                isScratchSelected && { backgroundColor: theme.colors.surfaceSelected },
+                                (p.pressed || p.hovered) && { backgroundColor: theme.colors.surfacePressed },
+                            ]}
+                        >
+                            <NoProjectIcon
+                                size={16}
+                                color={isScratchSelected ? theme.colors.text : theme.colors.textSecondary}
+                            />
+                            <View style={{ flex: 1, minWidth: 0 }}>
+                                <Text style={[pickerStyles.optionText, { color: theme.colors.text }]} numberOfLines={1}>
+                                    {t('directoryPicker.noProject')}
+                                </Text>
+                                <Text style={[pickerStyles.optionSubtitle, { color: theme.colors.textSecondary }]} numberOfLines={2}>
+                                    {t('directoryPicker.noProjectDescription')}
+                                </Text>
+                            </View>
+                            {isScratchSelected && (
+                                <Ionicons
+                                    name="checkmark-circle"
+                                    size={18}
+                                    color={theme.colors.button.primary.background}
+                                />
+                            )}
+                        </Pressable>
+                    )}
+
                     {/* Point-and-click browse entry — no typing required */}
                     {canBrowse && (
                         <Pressable
@@ -836,12 +882,20 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
         const selectedPath = draft.selectedPath;
         const setSelectedPath = draft.setPath;
         const [worktreeKey, setWorktreeKey] = React.useState<string>(
-            draft.worktreeKey ?? (draft.sessionType === 'worktree' ? '__new__' : '__none__')
+            isScratchWorkspaceSelection(draft.selectedPath)
+                ? '__none__'
+                : draft.worktreeKey ?? (draft.sessionType === 'worktree' ? '__new__' : '__none__')
         );
         React.useEffect(() => {
-            draft.setSessionType(worktreeKey !== '__none__' ? 'worktree' : 'simple');
-            draft.setWorktreeKey(worktreeKey === '__none__' ? null : worktreeKey);
-        }, [worktreeKey]);
+            if (isScratchWorkspaceSelection(draft.selectedPath) || (draft.worktreeKey === null && draft.sessionType !== 'worktree')) {
+                setWorktreeKey((current) => (current === '__none__' ? current : '__none__'));
+            }
+        }, [draft.selectedPath, draft.worktreeKey, draft.sessionType]);
+        React.useEffect(() => {
+            const nextWorktreeKey = isScratchWorkspaceSelection(draft.selectedPath) ? '__none__' : worktreeKey;
+            draft.setSessionType(nextWorktreeKey !== '__none__' ? 'worktree' : 'simple');
+            draft.setWorktreeKey(nextWorktreeKey === '__none__' ? null : nextWorktreeKey);
+        }, [worktreeKey, draft.selectedPath]);
 
         // Picker selections are local UI state; selected values that affect sends
         // are persisted through the shared new-session draft store.
@@ -892,6 +946,8 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
             [allMachines, selectedMachineId],
         );
         const selectedHomeDir = selectedMachine?.metadata?.homeDir;
+        const selectedHappyHomeDir = selectedMachine?.metadata?.happyHomeDir;
+        const isNoProject = isScratchWorkspaceSelection(selectedPath);
 
         // Build machine picker items: online first, then offline
         const machineItems = React.useMemo<PickerItem[]>(() => {
@@ -912,14 +968,22 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
         const pathItems = React.useMemo<PickerItem[]>(() => {
             if (!selectedMachineId || !sessions) return [];
             const paths = new Set<string>();
+            const homeDir = selectedMachine?.metadata?.homeDir;
+            const happyHomeDir = selectedMachine?.metadata?.happyHomeDir;
             for (const s of sessions) {
                 if (typeof s === 'string') continue;
                 const session = s as Session;
-                if (session.metadata?.machineId === selectedMachineId && session.metadata?.path) {
-                    paths.add(session.metadata.path);
+                const sessionPath = session.metadata?.path;
+                if (session.metadata?.machineId === selectedMachineId && sessionPath) {
+                    if (isScratchSessionPath(sessionPath, {
+                        happyHomeDir: session.metadata?.happyHomeDir ?? happyHomeDir,
+                        homeDir: session.metadata?.homeDir ?? homeDir,
+                    })) {
+                        continue;
+                    }
+                    paths.add(sessionPath);
                 }
             }
-            const homeDir = selectedMachine?.metadata?.homeDir;
             return Array.from(paths).sort().map(p => ({
                 key: p,
                 label: formatPathRelativeToHome(p, homeDir),
@@ -936,12 +1000,16 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
         }, [selectedMachineId, pathItems, selectedPath, setSelectedPath]);
 
         const resolvedSelectedPath = React.useMemo(() => {
+            if (isNoProject) {
+                return null;
+            }
             return normalizePathForComparison(selectedPath, selectedHomeDir);
-        }, [selectedHomeDir, selectedPath]);
+        }, [isNoProject, selectedHomeDir, selectedPath]);
 
         const handleSelectedPathChange = React.useCallback((nextPath: string) => {
-            const nextResolvedPath = normalizePathForComparison(nextPath, selectedHomeDir);
-            if (nextResolvedPath !== resolvedSelectedPath) {
+            const nextIsNoProject = isScratchWorkspaceSelection(nextPath);
+            const nextResolvedPath = nextIsNoProject ? null : normalizePathForComparison(nextPath, selectedHomeDir);
+            if (nextIsNoProject || nextResolvedPath !== resolvedSelectedPath) {
                 setWorktreeKey('__none__');
             }
             setSelectedPath(nextPath);
@@ -1037,7 +1105,11 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
             agent === 'codex' && (codexAccountProfileId === undefined || !metadata?.models?.length)
                 ? [{ key: 'default', name: t('agentInput.model.cliAutomatic'), description: null }]
                 : getSuggestedModelModes(agent, metadata, t), [codexAccountProfileId]);
-        const catalogDirectory = worktreeKey && !['__none__', '__new__'].includes(worktreeKey) ? worktreeKey : resolvedSelectedPath ?? selectedHomeDir ?? null;
+        const effectiveWorktreeKey = isNoProject ? '__none__' : worktreeKey;
+        const scratchFallbackCatalogDir = isNoProject ? (selectedHomeDir ?? selectedHappyHomeDir ?? null) : null;
+        const catalogDirectory = effectiveWorktreeKey && !['__none__', '__new__'].includes(effectiveWorktreeKey)
+            ? effectiveWorktreeKey
+            : resolvedSelectedPath ?? selectedHomeDir ?? scratchFallbackCatalogDir;
         const canDiscoverMagpie = selectedAgent === 'codex' && !!selectedMachine && isMachineOnline(selectedMachine) && !!selectedMachine.metadata?.magpieModelCatalog
             && availableAgents.some(agent => agent.key === 'codex');
         const magpie = useMagpieModelCatalog(selectedMachineId, catalogDirectory, canDiscoverMagpie);
@@ -1064,7 +1136,9 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
             [selectedAgent, selectedMachineId, sessions, codexAccountProfileId],
         );
         const pendingClaudeSelection = React.useRef<{ model: string | null; effort: string | null; machineId: string | null } | null>(null);
-        const claudeCatalogDirectory = worktreeKey && !['__none__', '__new__'].includes(worktreeKey) ? worktreeKey : resolvedSelectedPath;
+        const claudeCatalogDirectory = effectiveWorktreeKey && !['__none__', '__new__'].includes(effectiveWorktreeKey)
+            ? effectiveWorktreeKey
+            : resolvedSelectedPath ?? scratchFallbackCatalogDir;
         const claudeSelectionScope = JSON.stringify([selectedMachineId, claudeCatalogDirectory]);
         const verifiedClaudeSelection = React.useRef<{ scope: string; model: ModelMode } | null>(null);
         const claudeModels = useClaudeModelCatalog({
@@ -1072,9 +1146,9 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
             directory: claudeCatalogDirectory,
             enabled: selectedAgent === 'claude' && !!selectedMachine && isMachineOnline(selectedMachine),
         });
-        const codexCatalogDirectory = worktreeKey && !['__none__', '__new__'].includes(worktreeKey)
-            ? worktreeKey
-            : debouncedResolvedSelectedPath ?? selectedHomeDir ?? null;
+        const codexCatalogDirectory = effectiveWorktreeKey && !['__none__', '__new__'].includes(effectiveWorktreeKey)
+            ? effectiveWorktreeKey
+            : debouncedResolvedSelectedPath ?? selectedHomeDir ?? scratchFallbackCatalogDir;
         const canDiscoverCodex = selectedAgent === 'codex'
             && !!selectedMachine
             && isMachineOnline(selectedMachine)
@@ -1280,7 +1354,7 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
             && !antigravityEffortRange.includes(resolvedModeSelection.effortLevel);
         const antigravitySelectionUnavailable = explicitAntigravityMissing || explicitAntigravityEffortMissing
             || (selectedAgent === 'antigravity' && antigravityModels.verified && antigravityModels.catalog?.models.length === 0);
-        const supportsWorktree = configExperience.showWorktree && getSupportsWorktree(selectedAgent);
+        const supportsWorktree = !isNoProject && configExperience.showWorktree && getSupportsWorktree(selectedAgent);
         const showModel = configExperience.showModeDetails && modelModes.length > 1;
         const showEffort = configExperience.showModeDetails && (effortLevels.length > 0 || (selectedAgent === 'antigravity' && !!resolvedModeSelection.effortLevel && resolvedModeSelection.effortLevel !== 'default'));
         const supportsFast = selectedAgent === 'codex' && supportsCodexFast(effectiveModelMetadata, currentModelKey);
@@ -1490,9 +1564,11 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
 
         // Display values
         const machineName = selectedMachine ? getMachineName(selectedMachine) : 'Select machine';
-        const pathName = trimPathInput(selectedPath)
-            ? formatPathRelativeToHome(trimPathInput(selectedPath), selectedHomeDir)
-            : '~';
+        const pathName = isNoProject
+            ? t('directoryPicker.noProject')
+            : trimPathInput(selectedPath)
+                ? formatPathRelativeToHome(trimPathInput(selectedPath), selectedHomeDir)
+                : '~';
         const worktreeLabel = worktreeKey === '__none__'
             ? 'no worktree'
             : worktreeKey === '__new__'
@@ -1621,14 +1697,14 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
                 effortKey: selectedAgent === 'antigravity' ? (awaitingNativeAntigravityEffort ? null : resolvedModeSelection.effortLevel) : selectedAgent === 'codex' && !effectiveModelMetadata?.models?.length ? null
                     : selectedAgent === 'codex' && resolvedModeSelection.effortLevel === 'default' ? 'default'
                     : normalizeModelEffortKey(selectedAgent, currentModelKey, resolvedModeSelection.effortLevel ?? null, effectiveModelMetadata) ?? null,
-                worktreeKey,
+                worktreeKey: effectiveWorktreeKey,
                 fastMode: supportsFast && fastMode,
                 ...(useMagpie ? { magpieModel: draft.modelMode, expectedCodexAccountProfileId: null }
                     : selectedAgent === 'codex' && codexAccountProfileId !== undefined
                       ? { expectedCodexAccountProfileId: codexAccountProfileId } : {}),
             }),
             closePickers: dismissPicker,
-        }), [currentPermission?.key, currentModelKey, draft.modelMode, modelModes, draft.effortLevel, resolvedModeSelection.effortLevel, worktreeKey, fastMode, supportsFast, dismissPicker, selectedAgent, codexAccountProfileId, effectiveModelMetadata, explicitCodexMissing, antigravitySelectionUnavailable, awaitingNativeAntigravityModel, awaitingNativeAntigravityEffort, useMagpie]);
+        }), [currentPermission?.key, currentModelKey, draft.modelMode, modelModes, draft.effortLevel, resolvedModeSelection.effortLevel, effectiveWorktreeKey, fastMode, supportsFast, dismissPicker, selectedAgent, codexAccountProfileId, effectiveModelMetadata, explicitCodexMissing, antigravitySelectionUnavailable, awaitingNativeAntigravityModel, awaitingNativeAntigravityEffort, useMagpie]);
 
         // Android uses a bottom sheet so options do not expand inside the
         // composer. iOS and desktop sidebars retain their existing inline layout.
@@ -1647,6 +1723,7 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
                     onChangeValue={handleSelectedPathChange}
                     onDone={dismissPicker}
                     embedded={embedded}
+                    allowNoProject
                 />
             ) : pickerData ? (
                 <PickerContent
@@ -1792,7 +1869,7 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
                                     ref={(node) => capturePickerTrigger('path', node)}
                                     testID="session-config-path-trigger"
                                     accessibilityRole="button"
-                                    accessibilityLabel={`Project: ${pathName}`}
+                                    accessibilityLabel={isNoProject ? t('directoryPicker.noProject') : `Project: ${pathName}`}
                                     accessibilityState={{ expanded: activePicker === 'path' }}
                                     aria-expanded={activePicker === 'path'}
                                     onPress={(event) => togglePicker('path', event)}
@@ -1800,10 +1877,14 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
                                 onHoverOut={() => setHoveredComposerControl(null)}
                                     style={(p: { pressed: boolean; hovered?: boolean }) => [styles.composerConfigChip, (p.pressed || hoveredComposerControl === 'path') && styles.composerConfigChipPressed]}
                                 >
-                                    <Ionicons name="folder-outline" size={14} color={theme.colors.textSecondary} />
+                                    {isNoProject ? (
+                                        <NoProjectIcon size={14} color={theme.colors.textSecondary} />
+                                    ) : (
+                                        <Ionicons name="folder-outline" size={14} color={theme.colors.textSecondary} />
+                                    )}
                                     <Text style={styles.composerConfigChipText} numberOfLines={1}>{pathName}</Text>
                                     <Ionicons name="chevron-down" size={11} color={theme.colors.textSecondary} />
-                                <ComposerTooltip testID="composer-path-tooltip" label={'Project'} visible={isWeb && hoveredComposerControl === 'path' && activePicker !== 'path'} />
+                                <ComposerTooltip testID="composer-path-tooltip" label={isNoProject ? t('directoryPicker.noProject') : 'Project'} visible={isWeb && hoveredComposerControl === 'path' && activePicker !== 'path'} />
                                 </Pressable>
                             )}
 
@@ -2026,7 +2107,11 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
                                             style={(p: { pressed: boolean; hovered?: boolean }) => [styles.configRow, (p.pressed || p.hovered) && styles.configRowPressed]}
                                             onPress={(event) => togglePicker('path', event)}
                                         >
-                                            <Ionicons name="folder-outline" size={15} color={theme.colors.textSecondary} />
+                                            {isNoProject ? (
+                                                <NoProjectIcon size={15} color={theme.colors.textSecondary} />
+                                            ) : (
+                                                <Ionicons name="folder-outline" size={15} color={theme.colors.textSecondary} />
+                                            )}
                                             <Text style={[styles.configLabel, styles.configValueText]} numberOfLines={1}>
                                                 {pathName}
                                             </Text>
@@ -2155,11 +2240,15 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
                                     style={(p: { pressed: boolean; hovered?: boolean }) => [styles.collapsedRow, { flex: 1 }, (p.pressed || p.hovered) && styles.configRowPressed]}
                                     onPress={(event) => togglePicker('path', event)}
                                 >
-                                    <Ionicons
-                                        name={'folder-outline'}
-                                        size={15}
-                                        color={theme.colors.textSecondary}
-                                    />
+                                    {isNoProject ? (
+                                        <NoProjectIcon size={15} color={theme.colors.textSecondary} />
+                                    ) : (
+                                        <Ionicons
+                                            name={'folder-outline'}
+                                            size={15}
+                                            color={theme.colors.textSecondary}
+                                        />
+                                    )}
                                     <Text style={[styles.configLabel, { flex: 1 }]} numberOfLines={1}>
                                         {pathName}
                                     </Text>
@@ -2745,6 +2834,14 @@ const pickerStyles = {
         minWidth: 0,
         flexShrink: 1,
         fontSize: Platform.OS === 'web' ? 14 : 15,
+        ...Typography.default(),
+        ...Platform.select({ web: { userSelect: 'none' } as any, default: {} }),
+    } as const,
+    optionSubtitle: {
+        minWidth: 0,
+        flexShrink: 1,
+        fontSize: 12,
+        marginTop: 2,
         ...Typography.default(),
         ...Platform.select({ web: { userSelect: 'none' } as any, default: {} }),
     } as const,

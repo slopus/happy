@@ -70,6 +70,7 @@ import {
 } from '@/sync/sidebarOrganization';
 import { isMachineOnline } from '@/utils/machineUtils';
 import { formatPathRelativeToHome } from '@/utils/sessionUtils';
+import { isScratchSessionPath } from '@/utils/scratchWorkspace';
 import { CompactSessionRow } from './ActiveSessionsGroupCompact';
 import { useSessionManagementPreferences } from '@/hooks/useSessionManagementPreferences';
 import { SessionHistoryList } from './SessionHistoryList';
@@ -1055,7 +1056,15 @@ function ListEditorDialog({ list, onClose, onDelete, onSave, organization, sessi
         if (!machineId) return [];
         const paths = new Set<string>();
         sessions.forEach((session) => {
-            if (session.machineId === machineId && session.path) paths.add(session.path);
+            if (session.machineId === machineId && session.path) {
+                if (isScratchSessionPath(session.path, {
+                    happyHomeDir: session.happyHomeDir ?? selectedMachine?.metadata?.happyHomeDir,
+                    homeDir: session.homeDir ?? selectedMachine?.metadata?.homeDir,
+                })) {
+                    return;
+                }
+                paths.add(session.path);
+            }
         });
         return Array.from(paths).sort().map((value) => ({
             key: value,

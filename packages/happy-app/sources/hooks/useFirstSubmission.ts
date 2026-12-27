@@ -5,6 +5,7 @@ import { ensureSessionHydratedWithRetry } from '@/sync/ensureSessionHydratedWith
 import { useNavigateToSession } from './useNavigateToSession';
 import type { SpawnSessionArgs } from './useSpawnSession';
 import { resolveAbsolutePath } from '@/utils/pathUtils';
+import { createScratchSessionDirectory, isScratchWorkspaceSelection } from '@/utils/scratchWorkspace';
 import { getServerUrl } from '@/sync/serverConfig';
 import { Modal } from '@/modal';
 import { t } from '@/text';
@@ -27,11 +28,39 @@ export function useFirstSubmission() {
     }, [pending, navigate]);
     const submit = React.useCallback((args: SpawnSessionArgs & { associations?: PendingSessionAssociations }, text: string, released: () => void, accepted: () => void) => {
         const { machine, images, environmentVariables, ...input } = args;
-        const directory = args.worktreeKey && !['__none__', '__new__'].includes(args.worktreeKey)
-            ? args.worktreeKey : resolveAbsolutePath(args.path?.trim() || '~', machine.metadata?.homeDir);
+        const isScratch = isScratchWorkspaceSelection(args.path);
+        const scratchDirectory = isScratch
+            ? createScratchSessionDirectory({
+                happyHomeDir: machine.metadata?.happyHomeDir,
+                homeDir: machine.metadata?.homeDir,
+            })
+            : null;
+        if (isScratch && !scratchDirectory) {
+            Modal.alert(t('common.error'), t('directoryPicker.noProjectUnavailable'));
+            return Promise.resolve(false);
+        }
+        const directory = scratchDirectory
+            ?? (args.worktreeKey && !['__none__', '__new__'].includes(args.worktreeKey)
+                ? args.worktreeKey
+                : resolveAbsolutePath(args.path?.trim() || '~', machine.metadata?.homeDir));
         const scope = getFirstSubmissionScope();
-        return firstSubmission.submit({ ...input, path: directory, text, attachments: (images ?? []).map(({ id, name }) => ({ id, name })) },
-            { images: images ?? [], directory, environmentVariables, released, accepted,
+        return firstSubmission.submit({
+            ...input,
+            path: directory,
+            ...(isScratch ? { isScratch: true } : {}),
+            text,
+            attachments: (images ?? []).map(({ id, name }) => ({ id, name })),
+        },
+            {
+                images: images ?? [],
+                directory,
+                scratchContext: {
+                    happyHomeDir: machine.metadata?.happyHomeDir,
+                    homeDir: machine.metadata?.homeDir,
+                },
+                environmentVariables,
+                released,
+                accepted,
                 replacementSaveFailed: () => {
                     if (mounted.current && scope && scope === getFirstSubmissionScope() && getServerUrl() === scope.serverUrl) {
                         Modal.alert(t('common.error'), t('newSession.submissionSaveFailed'));

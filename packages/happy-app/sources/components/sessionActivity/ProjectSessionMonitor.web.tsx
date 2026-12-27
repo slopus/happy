@@ -7,6 +7,7 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { storage } from '@/sync/storage';
 import { isProjectSessionDeleted, subscribeProjectSessionDeletions, getProjectSessionDeletionRevision } from '@/sync/projectSessionLinks';
 import { formatLastSeen, getSessionName } from '@/utils/sessionUtils';
+import { isScratchSessionPath } from '@/utils/scratchWorkspace';
 import { wakeLabel } from '@/utils/sessionSnoozeTime';
 import { t } from '@/text';
 import { Typography } from '@/constants/Typography';
@@ -217,13 +218,26 @@ function SessionMonitorRoot({ scope: initialScope, knownScopes: initialScopes = 
             .filter(owner => matchesActivityScope(row, owner))
             .sort((a, b) => a.path.length - b.path.length)
             .map(owner => owner.title);
-        return titles.length
-            ? [...new Set(titles)].join(' / ')
-            : (row.session.metadata?.goalBoard?.featurePath ?? row.session.metadata?.path)
-                ?.replace(/\\/g, '/')
-                .split('/')
-                .filter(Boolean)
-                .pop() || words.scopeUnknown;
+        if (titles.length) {
+            return [...new Set(titles)].join(' / ');
+        }
+        const featurePath = row.session.metadata?.goalBoard?.featurePath;
+        if (!featurePath) {
+            const sessionMachine = row.session.metadata?.machineId
+                ? storage.getState?.()?.machines?.[row.session.metadata.machineId]
+                : undefined;
+            if (isScratchSessionPath(row.session.metadata?.path, {
+                happyHomeDir: row.session.metadata?.happyHomeDir ?? sessionMachine?.metadata?.happyHomeDir,
+                homeDir: row.session.metadata?.homeDir ?? sessionMachine?.metadata?.homeDir,
+            })) {
+                return t('directoryPicker.noProject');
+            }
+        }
+        return (featurePath ?? row.session.metadata?.path)
+            ?.replace(/\\/g, '/')
+            .split('/')
+            .filter(Boolean)
+            .pop() || words.scopeUnknown;
     };
 
     const visible = scoped.filter(row => row.category === category);

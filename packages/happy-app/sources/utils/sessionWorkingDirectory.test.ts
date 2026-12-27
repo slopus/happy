@@ -47,6 +47,25 @@ describe('session working directory presentation', () => {
         ]);
     });
 
+    it('formats scratch session directories as No project and excludes them from recent directories', () => {
+        expect(formatWorkingDirectoryLabel('/Users/jacky/.happy/scratch/2026-12-27-a1b2c3d4', '/Users/jacky', {
+            happyHomeDir: '/Users/jacky/.happy',
+            noProjectLabel: '无项目',
+        })).toBe('无项目');
+
+        const scratchSession = session('scratch-1', 'mac-1', '/Users/jacky/.happy/scratch/2026-12-27-a1b2c3d4', 90);
+        scratchSession.metadata = {
+            ...scratchSession.metadata!,
+            homeDir: '/Users/jacky',
+            happyHomeDir: '/Users/jacky/.happy',
+        };
+        const repoSession = session('repo-1', 'mac-1', '/Users/jacky/happy', 80);
+
+        expect(getRecentWorkingDirectories([scratchSession, repoSession], 'mac-1', '/repo/current')).toEqual([
+            '/Users/jacky/happy',
+        ]);
+    });
+
     it('only maps flavors the daemon can spawn', () => {
         expect(resolveWorkingDirectoryAgent('codex')).toBe('codex');
         expect(resolveWorkingDirectoryAgent('ask')).toBeNull();

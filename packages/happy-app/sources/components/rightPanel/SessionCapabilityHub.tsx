@@ -18,6 +18,7 @@ import type { SessionActionItem } from '@/hooks/useSessionQuickActions';
 import type { Session } from '@/sync/storageTypes';
 import type { CapabilityKey, QuickPromptCapabilityItem } from './sessionCapabilityHubModel';
 import { formatPathRelativeToHome } from '@/utils/sessionUtils';
+import { isScratchSessionPath } from '@/utils/scratchWorkspace';
 import { SessionFolderBrowserView } from './SessionFolderBrowserView';
 import { TailscalePreviewHubView } from './TailscalePreviewHubView';
 import { getMachineTailscaleSnapshot } from '@/sync/tailscaleDirect';
@@ -289,6 +290,10 @@ const SessionCapabilityHubLoaded = React.memo(function SessionCapabilityHubLoade
 
                     // 文件夹浏览卡：不在 model.blocks 中，单独渲染，必须在 find 之前
                     if (key === 'folderBrowser') {
+                        const isScratch = isScratchSessionPath(rootPath, {
+                            happyHomeDir: props.session.metadata?.happyHomeDir ?? machine?.metadata?.happyHomeDir,
+                            homeDir: homeDir ?? machine?.metadata?.homeDir,
+                        });
                         return (
                             <CapabilityBlockCard
                                 count={folderCount ?? 0}
@@ -296,7 +301,7 @@ const SessionCapabilityHubLoaded = React.memo(function SessionCapabilityHubLoade
                                 icon={<Ionicons color={rootPath ? theme.colors.text : theme.colors.textSecondary} name="folder-outline" size={16} />}
                                 key={key}
                                 onPress={rootPath ? () => setSelectedKey(key) : undefined}
-                                preview={rootPath ? formatPathRelativeToHome(rootPath, homeDir ?? undefined) : null}
+                                preview={rootPath ? (isScratch ? t('directoryPicker.noProject') : formatPathRelativeToHome(rootPath, homeDir ?? undefined)) : null}
                                 title={t('rightPanelCapabilityHub.blocks.folderBrowser')}
                             />
                         );

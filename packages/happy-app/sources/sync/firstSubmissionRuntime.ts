@@ -19,6 +19,7 @@ import { sessionStartupTraceRuntime, type WebStartupTraceHandle } from './sessio
 import { bindRoleConfigurationSession } from './roleConfigurationHandoff';
 import { accountRuntimeCurrent } from '@/auth/accountRuntime';
 import { resolveFirstSubmissionAssociationWorkspace } from './firstSubmissionAssociationWorkspace';
+import { isAutoApprovableScratchDirectory } from '@/utils/scratchWorkspace';
 
 const disk = new MMKV({ id: 'first-submission-v1' });
 let trace: { id: string; start: number; previous: number; handle: WebStartupTraceHandle } | undefined;
@@ -26,11 +27,16 @@ export const firstSubmission = new FirstSubmissionOwner({
     read: scope => disk.getString(scope),
     save: async (scope, value) => { await writeDeviceStorage(disk, scope, value); },
     spawn: async (input, live, current) => {
-        let approved = false;
+        const targetDirectory = live.directory ?? input.path ?? '~';
+        const machine = storage.getState()?.machines?.[input.machineId];
+        let approved = isAutoApprovableScratchDirectory(targetDirectory, {
+            happyHomeDir: live.scratchContext?.happyHomeDir ?? machine?.metadata?.happyHomeDir,
+            homeDir: live.scratchContext?.homeDir ?? machine?.metadata?.homeDir,
+        });
         for (;;) {
             if (!current()) return { type: 'cancelled' };
             const result = await machineSpawnNewSession({ machineId: input.machineId,
-                directory: live.directory ?? input.path ?? '~', agent: input.agent,
+                directory: targetDirectory, agent: input.agent,
                 environmentVariables: live.environmentVariables, approvedNewDirectoryCreation: approved,
                 expectedCodexAccountProfileId: input.expectedCodexAccountProfileId,
                 ...(input.magpieModel ? { magpieModel: input.magpieModel } : {}),

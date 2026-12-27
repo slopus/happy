@@ -17,6 +17,7 @@ import { storage } from '@/sync/storage';
 import { resolveAgentDefaultConfig } from '@/sync/agentDefaults';
 import type { PermissionModeKey } from '@/components/PermissionModeSelector';
 import { normalizeTaskPermissionMode } from '@/utils/taskPermissionModes';
+import { SCRATCH_WORKSPACE_SENTINEL, isScratchWorkspaceSelection } from '@/utils/scratchWorkspace';
 
 export interface NewSessionDraftState {
     input: string;
@@ -90,8 +91,12 @@ export function createNewSessionDraftStore(initial: NewSessionDraft | null, save
     worktreeKey: initial?.worktreeKey ?? null,
 
     setInput: (input) => { set({ input }); persist(get()); },
-    setMachineId: (id) => { set({ selectedMachineId: id, selectedPath: null, worktreeKey: null,
-        ...(id !== get().selectedMachineId && get().useMagpie ? { useMagpie: undefined, modelMode: 'default', modelSelection: undefined, fastMode: false } : {}) }); persist(get()); },
+    setMachineId: (id) => {
+        const preservedPath = isScratchWorkspaceSelection(get().selectedPath) ? SCRATCH_WORKSPACE_SENTINEL : null;
+        set({ selectedMachineId: id, selectedPath: preservedPath, worktreeKey: null,
+            ...(id !== get().selectedMachineId && get().useMagpie ? { useMagpie: undefined, modelMode: 'default', modelSelection: undefined, fastMode: false } : {}) });
+        persist(get());
+    },
     setPath: (path) => { set({ selectedPath: path, worktreeKey: null }); persist(get()); },
     setAgentType: (agent) => {
         if (agent !== get().agentType) set({ agentType: agent, permissionSelection: undefined, modelSelection: undefined, effortSelection: undefined, useMagpie: undefined });

@@ -12,6 +12,7 @@ import {
     resolveWorkingDirectorySwitchStrategy,
 } from '@/utils/sessionWorkingDirectory';
 import { ensureSessionHydratedWithRetry } from '@/sync/ensureSessionHydratedWithRetry';
+import { isScratchSessionPath } from '@/utils/scratchWorkspace';
 
 export type WorkingDirectorySwitchResult =
     | { success: true; changed: boolean; path: string }
@@ -36,11 +37,13 @@ export function useSessionWorkingDirectory(
     const sessions = useAllSessions();
     const currentPath = session.metadata?.path ?? '';
     const homeDir = machine?.metadata?.homeDir ?? session.metadata?.homeDir;
+    const happyHomeDir = machine?.metadata?.happyHomeDir ?? session.metadata?.happyHomeDir;
+    const isScratch = isScratchSessionPath(currentPath, { happyHomeDir, homeDir });
     const [switching, setSwitching] = React.useState(false);
 
     const recentPaths = React.useMemo(
-        () => getRecentWorkingDirectories(sessions, machineId, currentPath),
-        [currentPath, machineId, sessions],
+        () => getRecentWorkingDirectories(sessions, machineId, currentPath, 6, { happyHomeDir, homeDir }),
+        [currentPath, happyHomeDir, homeDir, machineId, sessions],
     );
 
     const switchDirectory = React.useCallback(async (candidate: string): Promise<WorkingDirectorySwitchResult> => {
@@ -124,6 +127,7 @@ export function useSessionWorkingDirectory(
         currentPathLabel: formatWorkingDirectoryLabel(currentPath, homeDir),
         fullPath: currentPath,
         homeDir,
+        isScratch,
         machineId,
         machineOnline: Boolean(machine && isMachineOnline(machine)),
         recentPaths,

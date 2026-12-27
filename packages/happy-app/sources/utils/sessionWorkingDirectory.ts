@@ -1,9 +1,20 @@
 import type { Session } from '@/sync/storageTypes';
 import type { NewSessionAgentType } from '@/sync/persistence';
+import { isScratchSessionPath } from '@/utils/scratchWorkspace';
 
 const MAX_DIRECTORY_LABEL_LENGTH = 32;
 
-export function formatWorkingDirectoryLabel(path: string, homeDir?: string): string {
+export function formatWorkingDirectoryLabel(
+    path: string,
+    homeDir?: string,
+    options?: { happyHomeDir?: string | null; noProjectLabel?: string },
+): string {
+    if (options?.noProjectLabel && isScratchSessionPath(path, {
+        happyHomeDir: options.happyHomeDir,
+        homeDir,
+    })) {
+        return options.noProjectLabel;
+    }
     const normalizedHome = homeDir?.replace(/[\\/]+$/, '');
     const relative = normalizedHome && (path === normalizedHome || path.startsWith(`${normalizedHome}/`) || path.startsWith(`${normalizedHome}\\`))
         ? `~${path.slice(normalizedHome.length)}`
@@ -23,6 +34,7 @@ export function getRecentWorkingDirectories(
     machineId: string,
     currentPath: string,
     limit: number = 6,
+    machineContext?: { happyHomeDir?: string | null; homeDir?: string | null },
 ): string[] {
     const seen = new Set<string>([currentPath]);
     const paths: string[] = [];
@@ -30,6 +42,12 @@ export function getRecentWorkingDirectories(
     for (const session of [...sessions].sort((a, b) => b.updatedAt - a.updatedAt)) {
         const path = session.metadata?.path;
         if (session.metadata?.machineId !== machineId || !path || seen.has(path)) {
+            continue;
+        }
+        if (isScratchSessionPath(path, {
+            happyHomeDir: session.metadata?.happyHomeDir ?? machineContext?.happyHomeDir,
+            homeDir: session.metadata?.homeDir ?? machineContext?.homeDir,
+        })) {
             continue;
         }
         seen.add(path);

@@ -6,6 +6,7 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { FileIcon } from '@/components/FileIcon';
 import { sessionListDirectory } from '@/sync/ops';
 import { formatPathRelativeToHome } from '@/utils/sessionUtils';
+import { isScratchSessionPath } from '@/utils/scratchWorkspace';
 import { t } from '@/text';
 import { hapticsLight } from '../haptics';
 import { useRightSwipePanel } from '../RightSwipePanelHost';
@@ -82,6 +83,19 @@ export const SessionFolderBrowserView = React.memo(function SessionFolderBrowser
     }, [currentPath, openFile]);
 
     const upEnabled = canGoUp(currentPath, homeDir, rootPath);
+    const headerPathLabel = React.useMemo(() => {
+        if (isScratchSessionPath(rootPath, { homeDir })) {
+            const cleanRoot = rootPath.replace(/[\\/]+$/, '');
+            const cleanCurrent = currentPath.replace(/[\\/]+$/, '');
+            if (cleanCurrent === cleanRoot) {
+                return t('directoryPicker.noProject');
+            }
+            if (cleanCurrent.startsWith(`${cleanRoot}/`) || cleanCurrent.startsWith(`${cleanRoot}\\`)) {
+                return `${t('directoryPicker.noProject')}${cleanCurrent.slice(cleanRoot.length)}`;
+            }
+        }
+        return formatPathRelativeToHome(currentPath, homeDir);
+    }, [currentPath, homeDir, rootPath]);
 
     return (
         <View style={styles.container}>
@@ -94,7 +108,7 @@ export const SessionFolderBrowserView = React.memo(function SessionFolderBrowser
                 </Pressable>
                 <View style={styles.headerCopy}>
                     <Text ellipsizeMode="head" numberOfLines={1} style={[styles.headerPath, { color: theme.colors.text }]}>
-                        {formatPathRelativeToHome(currentPath, homeDir)}
+                        {headerPathLabel}
                     </Text>
                     {status === 'ready' ? (
                         <Text style={[styles.headerMeta, { color: theme.colors.textSecondary }]}>

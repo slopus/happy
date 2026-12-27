@@ -187,4 +187,51 @@ describe('session navigation groups', () => {
         expect(groups.reduce((count, group) => count + group.projects.length, 0)).toBe(10);
         expect(groups.flatMap((group) => group.projects).flatMap((project) => project.sessions)).toHaveLength(50);
     });
+
+    it('merges isolated per-session scratch folders into a single No project group ordered first', () => {
+        const groups = buildSessionNavigationGroups({
+            machines: [machine('machine-b', 'Studio')],
+            noProjectLabel: '无项目',
+            pinnedOrder: [],
+            sessions: [
+                session({ id: 'repo-a', machineId: 'machine-b', path: '/Users/jacky/alpha', createdAt: 10 }),
+                session({
+                    id: 'scratch-1',
+                    machineId: 'machine-b',
+                    path: '/Users/jacky/.happy/scratch/2026-12-27-aaaa1111',
+                    happyHomeDir: '/Users/jacky/.happy',
+                    createdAt: 20,
+                }),
+                session({
+                    id: 'scratch-2',
+                    machineId: 'machine-b',
+                    path: '/Users/jacky/.happy/scratch/2026-12-27-bbbb2222',
+                    happyHomeDir: '/Users/jacky/.happy',
+                    createdAt: 30,
+                }),
+            ],
+            unknownLabel: 'Unknown',
+        });
+
+        expect(groups).toHaveLength(1);
+        expect(groups[0].projects.map((project) => ({
+            displayPath: project.displayPath,
+            isScratch: project.isScratch,
+            path: project.path,
+            sessionIds: project.sessions.map((item) => item.id),
+        }))).toEqual([
+            {
+                displayPath: '无项目',
+                isScratch: true,
+                path: '__scratch__',
+                sessionIds: ['scratch-2', 'scratch-1'],
+            },
+            {
+                displayPath: '~/alpha',
+                isScratch: undefined,
+                path: '/Users/jacky/alpha',
+                sessionIds: ['repo-a'],
+            },
+        ]);
+    });
 });

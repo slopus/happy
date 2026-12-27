@@ -13,6 +13,7 @@ import { resolveAgentDefaultConfig } from '@/sync/agentDefaults';
 import { isTaskPermissionModeSelectable, normalizeTaskPermissionMode } from '@/utils/taskPermissionModes';
 import { machineSpawnNewSession, machineSpawnConversationSession, machineCancelConversationLaunch, sessionPrepareConversation, sessionSetPermissionMode, type SpawnSessionResult } from '@/sync/ops';
 import { resolveAbsolutePath } from '@/utils/pathUtils';
+import { createScratchSessionDirectory, isAutoApprovableScratchDirectory, isScratchWorkspaceSelection } from '@/utils/scratchWorkspace';
 import { isMachineOnline } from '@/utils/machineUtils';
 import { useNavigateToSession } from '@/hooks/useNavigateToSession';
 import type { Machine } from '@/sync/storageTypes';
@@ -256,14 +257,31 @@ export function createSessionSpawner(options: SessionSpawnerOptions = {}) {
 
         beginSending();
         try {
+            const isScratch = isScratchWorkspaceSelection(path);
+            const scratchDirectory = isScratch
+                ? createScratchSessionDirectory({
+                    happyHomeDir: machine.metadata?.happyHomeDir,
+                    homeDir: machine.metadata?.homeDir,
+                })
+                : null;
+            if (isScratch && !scratchDirectory) {
+                const message = t('directoryPicker.noProjectUnavailable');
+                Modal.alert(t('common.error'), message);
+                return { type: 'error', message, notDispatched: true };
+            }
             const pathToUse = (path ?? '').trim() || '~';
-            const absolutePath = resolveAbsolutePath(pathToUse, machine.metadata?.homeDir);
+            const absolutePath = scratchDirectory ?? resolveAbsolutePath(pathToUse, machine.metadata?.homeDir);
 
             // Existing worktree → spawn directly in it. Worktree creation remains
             // owned by /new and is not supported by this straightforward core.
-            const spawnDirectory = (worktreeKey && worktreeKey !== '__none__' && worktreeKey !== '__new__')
+            const spawnDirectory = (!isScratch && worktreeKey && worktreeKey !== '__none__' && worktreeKey !== '__new__')
                 ? worktreeKey
                 : absolutePath;
+            const initialApprovedDirectoryCreation = approvedNewDirectoryCreation
+                || isAutoApprovableScratchDirectory(spawnDirectory, {
+                    happyHomeDir: machine.metadata?.happyHomeDir,
+                    homeDir: machine.metadata?.homeDir,
+                });
 
             const runSpawn = async (approved: boolean): Promise<SpawnSessionCoreResult> => {
                 const restored = resumeTarget;
@@ -331,7 +349,7 @@ export function createSessionSpawner(options: SessionSpawnerOptions = {}) {
                 }
             };
 
-            return await runSpawn(approvedNewDirectoryCreation);
+            return await runSpawn(initialApprovedDirectoryCreation);
         } catch (error) {
             const message = error instanceof Error ? error.message : 'Failed to start session';
             if (mountedRef.current) Modal.alert(t('common.error'), message);

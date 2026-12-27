@@ -14,12 +14,14 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { t } from '@/text';
 import { machineBrowseDirectory, type BrowseDirectoryEntry, type BrowseDirectoryRoot } from '@/sync/ops';
 import { DirectoryRootPicker } from './DirectoryRootPicker';
+import { NoProjectIcon } from './NoProjectIcon';
 import { formatWorkingDirectoryLabel } from '@/utils/sessionWorkingDirectory';
 
 export type SessionComposerDirectorySelectorConfig = {
     currentPath: string;
     currentPathLabel: string;
     homeDir?: string;
+    isScratch?: boolean;
     machineId: string;
     machineOnline: boolean;
     recentPaths: string[];
@@ -35,7 +37,7 @@ export const SessionComposerDirectorySelector = React.memo(function SessionCompo
     const { theme } = useUnistyles();
     const [open, setOpen] = React.useState(false);
     const [hovered, setHovered] = React.useState(false);
-    const [candidate, setCandidate] = React.useState(props.currentPath);
+    const [candidate, setCandidate] = React.useState(props.isScratch ? '' : props.currentPath);
     const [error, setError] = React.useState<string | null>(null);
     const [browsing, setBrowsing] = React.useState(false);
     const [browseLoading, setBrowseLoading] = React.useState(false);
@@ -53,11 +55,11 @@ export const SessionComposerDirectorySelector = React.memo(function SessionCompo
         setBrowseDirectories([]);
         setBrowseRoots([]);
         setBrowseLoading(false);
-        setCandidate(props.currentPath);
+        setCandidate(props.isScratch ? '' : props.currentPath);
         setError(null);
         setBrowsing(false);
         props.onInvalidStateChange(false);
-    }, [props.currentPath, props.machineId, props.onInvalidStateChange]);
+    }, [props.currentPath, props.isScratch, props.machineId, props.onInvalidStateChange]);
 
     React.useEffect(() => {
         resetPicker();
@@ -77,8 +79,9 @@ export const SessionComposerDirectorySelector = React.memo(function SessionCompo
     const updateCandidate = React.useCallback((path: string) => {
         setCandidate(path);
         setError(null);
-        props.onInvalidStateChange(path.trim() !== props.currentPath);
-    }, [props.currentPath, props.onInvalidStateChange]);
+        const trimmed = path.trim();
+        props.onInvalidStateChange(props.isScratch ? trimmed.length > 0 : trimmed !== props.currentPath);
+    }, [props.currentPath, props.isScratch, props.onInvalidStateChange]);
 
     const describeError = React.useCallback((reason: string) => {
         switch (reason) {
@@ -151,10 +154,12 @@ export const SessionComposerDirectorySelector = React.memo(function SessionCompo
 
     const startBrowsing = React.useCallback(() => {
         setBrowsing(true);
-        void loadDirectory(candidate.trim() || props.currentPath);
-    }, [candidate, loadDirectory, props.currentPath]);
+        void loadDirectory(candidate.trim() || (props.isScratch ? '' : props.currentPath));
+    }, [candidate, loadDirectory, props.currentPath, props.isScratch]);
 
     const busy = props.switching || browseLoading;
+    const displayLabel = props.isScratch ? t('directoryPicker.noProject') : props.currentPathLabel;
+    const tooltipLabel = props.isScratch ? displayLabel : props.currentPath;
     // Keep the current path inspectable even while the Agent is offline.
     // Only an in-flight switch disables the disclosure itself; browse/apply
     // remain guarded separately and surface the reconnect guidance.
@@ -165,7 +170,7 @@ export const SessionComposerDirectorySelector = React.memo(function SessionCompo
             <Pressable
                 testID="session-working-directory-trigger"
                 accessibilityRole="button"
-                accessibilityLabel={`${t('components.messageComposer.workingDirectory')}: ${props.currentPath}`}
+                accessibilityLabel={`${t('components.messageComposer.workingDirectory')}: ${tooltipLabel}`}
                 accessibilityHint={t('components.messageComposer.workingDirectoryFutureHint')}
                 disabled={chipDisabled}
                 onPress={openPicker}
@@ -179,16 +184,18 @@ export const SessionComposerDirectorySelector = React.memo(function SessionCompo
             >
                 {props.switching ? (
                     <ActivityIndicator size="small" color={theme.colors.button.secondary.tint} />
+                ) : props.isScratch ? (
+                    <NoProjectIcon size={15} color={theme.colors.button.secondary.tint} />
                 ) : (
                     <Ionicons name="folder-outline" size={15} color={theme.colors.button.secondary.tint} />
                 )}
-                <Text style={styles.chipText} numberOfLines={1}>{props.currentPathLabel}</Text>
+                <Text style={styles.chipText} numberOfLines={1}>{displayLabel}</Text>
                 <Ionicons name="chevron-down" size={12} color={theme.colors.textSecondary} />
             </Pressable>
 
             {hovered && !open && Platform.OS === 'web' ? (
                 <View style={styles.tooltip} pointerEvents="none" testID="session-working-directory-tooltip">
-                    <Text style={styles.tooltipText}>{props.currentPath}</Text>
+                    <Text style={styles.tooltipText}>{tooltipLabel}</Text>
                 </View>
             ) : null}
 

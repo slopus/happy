@@ -12,6 +12,7 @@ import { machineStopDaemon, machineUpdateMetadata, machineDelete } from '@/sync/
 import { Modal } from '@/modal';
 import { formatPathRelativeToHome, getSessionName, getSessionSubtitle } from '@/utils/sessionUtils';
 import { isMachineOnline } from '@/utils/machineUtils';
+import { isScratchSessionPath } from '@/utils/scratchWorkspace';
 import { sync } from '@/sync/sync';
 import { useUnistyles, StyleSheet } from 'react-native-unistyles';
 import { t } from '@/text';
@@ -178,11 +179,17 @@ export default function MachineDetailScreen() {
         const paths = new Set<string>();
         machineSessions.forEach(session => {
             if (session.metadata?.path) {
+                if (isScratchSessionPath(session.metadata.path, {
+                    happyHomeDir: session.metadata.happyHomeDir ?? machine?.metadata?.happyHomeDir,
+                    homeDir: session.metadata.homeDir ?? machine?.metadata?.homeDir,
+                })) {
+                    return;
+                }
                 paths.add(session.metadata.path);
             }
         });
         return Array.from(paths).sort();
-    }, [machineSessions]);
+    }, [machine?.metadata?.happyHomeDir, machine?.metadata?.homeDir, machineSessions]);
 
     const pathsToShow = useMemo(() => {
         if (showAllPaths) return recentPaths;

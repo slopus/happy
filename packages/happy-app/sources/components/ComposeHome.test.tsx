@@ -374,6 +374,25 @@ describe('ComposeHome session hydration recovery', () => {
         } finally { act(() => renderer.unmount()); }
     });
 
+    it('spawns No project drafts inside an isolated scratch directory with auto-approved creation and no project associations', async () => {
+        mocks.draft.selectedPath = '__scratch__';
+        mocks.ensureSessionHydrated.mockResolvedValue(true);
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(<ComposeHome />); });
+        try {
+            expect(mocks.associationProps.path).toBeNull();
+            act(() => renderer.root.findByType('MessageComposer').props.onChangeText('Quick scratch calculation'));
+            await act(async () => { renderer.root.findByType('MessageComposer').props.onSend(); });
+            expect(mocks.machineSpawnNewSession).toHaveBeenCalledWith(expect.objectContaining({
+                directory: expect.stringMatching(/^\/Users\/test\/\.happy\/scratch\/\d{4}-\d{2}-\d{2}-[a-z0-9]+$/),
+                approvedNewDirectoryCreation: true,
+            }));
+            expect(Modal.confirm).not.toHaveBeenCalled();
+            expect(mocks.applyPendingAssociations).not.toHaveBeenCalled();
+            expect(mocks.sendMessage).toHaveBeenCalledOnce();
+        } finally { act(() => renderer.unmount()); }
+    });
+
     it.each([['codex', 'read-only'], ['claude', 'plan']])('starts %s in discussion mode and preserves it in the created session', async (agent, permissionMode) => {
         mocks.draft.agentType = agent;
         mocks.codingAgents = { 'machine-1': ['codex', 'claude'] };

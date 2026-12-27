@@ -56,6 +56,7 @@ import { Modal } from '@/modal';
 import type { AttachmentPreview } from '@/sync/attachmentTypes';
 import { sync } from '@/sync/sync';
 import { resolveAbsolutePath } from '@/utils/pathUtils';
+import { isScratchSessionPath, isScratchWorkspaceSelection } from '@/utils/scratchWorkspace';
 import { useDesktopWorkspaceLayout } from '@/hooks/useDesktopWorkspaceLayout';
 import { useDesktopSettingsModal } from './DesktopSettingsModal';
 import { GlobalSessionMobileHeaderEntry } from './sessionActivity/GlobalSessionMonitor';
@@ -216,7 +217,8 @@ export const ComposeHome = React.memo(({ variant = 'home', roleConfigurationId }
         return agents.find((a) => a.id === agentId && a.kind !== 'image-styles') ?? null;
     }, [agentId, agents]);
     const online = selectedMachine ? isMachineOnline(selectedMachine) : false;
-    const associationDirectory = worktreeKey === '__new__' ? null
+    const isNoProject = isScratchWorkspaceSelection(selectedPath);
+    const associationDirectory = isNoProject || worktreeKey === '__new__' ? null
         : worktreeKey && worktreeKey !== '__none__' ? worktreeKey
             : resolveAbsolutePath(selectedPath?.trim() || '~', selectedMachine?.metadata?.homeDir);
     const associationDraft = useComposeAssociationDraft(selectedMachineId, associationDirectory);
@@ -315,9 +317,12 @@ export const ComposeHome = React.memo(({ variant = 'home', roleConfigurationId }
             userAttachmentIds: userImages.map((image) => image.id),
             images: (images ?? []).map(image => ({ ...image })),
         };
-        const associationPath = spawnSettings.worktreeKey && !['__none__', '__new__'].includes(spawnSettings.worktreeKey)
-            ? spawnSettings.worktreeKey : resolveAbsolutePath(draft.selectedPath?.trim() || '~', machine!.metadata?.homeDir);
-        const submittedAssociations = Platform.OS === 'web'
+        const associationPath = isScratchWorkspaceSelection(draft.selectedPath)
+            ? null
+            : spawnSettings.worktreeKey && !['__none__', '__new__'].includes(spawnSettings.worktreeKey)
+                ? spawnSettings.worktreeKey
+                : resolveAbsolutePath(draft.selectedPath?.trim() || '~', machine!.metadata?.homeDir);
+        const submittedAssociations = Platform.OS === 'web' && associationPath
             ? captureComposeAssociationDraft(draft.selectedMachineId!, associationPath) : null;
         setReleasedSubmission(null);
         void submit({
@@ -518,7 +523,16 @@ export const ComposeHome = React.memo(({ variant = 'home', roleConfigurationId }
                                 {showReleasedPreview && releasedSubmission && releasedSubmission.images.length > 0 && <SubmittedAttachmentPreview images={releasedSubmission.images} testID="compose-home-starting-attachments" />}
                                 <Text selectable style={styles.startingSubmissionText} testID="compose-home-starting-text">{pending.text}</Text>
                             </ScrollView>
-                            <Text style={styles.startingSubmissionProgress}>{[pending.agent, pending.modelMode, pending.path].filter(Boolean).join(' · ')}</Text>
+                            <Text style={styles.startingSubmissionProgress}>{[
+                                pending.agent,
+                                pending.modelMode,
+                                (pending.isScratch || isScratchSessionPath(pending.path, {
+                                    happyHomeDir: machines.find((m) => m.id === pending.machineId)?.metadata?.happyHomeDir,
+                                    homeDir: machines.find((m) => m.id === pending.machineId)?.metadata?.homeDir,
+                                }))
+                                    ? t('directoryPicker.noProject')
+                                    : pending.path,
+                            ].filter(Boolean).join(' · ')}</Text>
                             <Text style={styles.startingSubmissionProgress} accessibilityLiveRegion="polite">
                                 {pending.phase === 'restored' ? t('newSession.submissionRestored') : pending.phase === 'failed'
                                     ? pending.failure === 'storage' ? t('newSession.submissionSaveFailed')
