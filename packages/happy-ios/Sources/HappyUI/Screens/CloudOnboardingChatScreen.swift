@@ -537,7 +537,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
     private func completed(_ named: CloudServer) {
         report.completed(here: finishesHere)
         // The chat was this server's walk: it opens on its Chief of Staff (`OnboardingPresenter.chatted`).
-        if let origin = named.origin { OnboardingPresenter.chatted.insert(origin) }
+        if let key = CloudScreens.cacheKey(for: named, context: context) { OnboardingPresenter.chatted.insert(key) }
         handedOff = true
         watchSteps()
         redraw()

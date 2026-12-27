@@ -3,8 +3,7 @@ import Foundation
 /// The label this phone keeps of the last Happy Cloud sign-in: the email
 /// and the way it was made (Apple, Google, GitHub, email), so the sign-in
 /// can say "Last used" on that way and fill in the address. It is a label
-/// and nothing more: the account's session is never stored (a security
-/// rule), so choosing it always starts a real sign-in. Kept in
+/// only. The refresh token lives in the Keychain. Kept in
 /// UserDefaults, replaced by the next sign-in.
 public struct CloudLastSignIn: Codable, Equatable, Sendable {
     /// The sign-in ways the phone knows, by the accounts service's names.
@@ -38,15 +37,18 @@ public struct CloudLastSignIn: Codable, Equatable, Sendable {
 }
 
 /// The account as the API names it (`GET /v1/me`).
-public struct CloudMe: Decodable, Equatable, Sendable {
+public struct CloudMe: Codable, Equatable, Sendable {
     public var id: String
     public var name: String?
     public var email: String?
 
-    public init(id: String, name: String? = nil, email: String? = nil) {
+    public var username: String?
+
+    public init(id: String, name: String? = nil, email: String? = nil, username: String? = nil) {
         self.id = id
         self.name = name
         self.email = email
+        self.username = username
     }
 }
 

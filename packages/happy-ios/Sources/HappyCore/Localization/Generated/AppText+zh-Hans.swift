@@ -2618,6 +2618,10 @@ extension SimplifiedChineseText {
     public var native_chat_label_processes: String { "进程" }
     public var native_chat_label_tasks: String { "任务" }
     public var native_tools_commandNoOutput: String { "[命令已完成，无输出]" }
+    public var native_cloudConnect_accounts: String { "Happy 账号" }
+    public var native_cloudConnect_addAccount: String { "添加账号" }
+    public var native_cloudConnect_signOut: String { "退出登录" }
+    public var native_cloudConnect_signOutWarning: String { "此账号的服务器将从此设备移除。其他账号不受影响。" }
     public var native_cloudConnect_appleFailed: String { "无法使用 Apple 登录。请重试或选择其他登录方式。" }
     public var native_cloudConnect_text: String { "由 Happy 托管、安全加固的高性能智能体控制平面。" }
     public var native_cloudConnect_text_2: String { "为团队而生" }

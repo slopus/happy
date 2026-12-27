@@ -2618,6 +2618,10 @@ extension GermanText {
     public var native_chat_label_processes: String { "Prozesse" }
     public var native_chat_label_tasks: String { "Aufgaben" }
     public var native_tools_commandNoOutput: String { "[Befehl ohne Ausgabe abgeschlossen]" }
+    public var native_cloudConnect_accounts: String { "Happy-Konten" }
+    public var native_cloudConnect_addAccount: String { "Konto hinzufügen" }
+    public var native_cloudConnect_signOut: String { "Abmelden" }
+    public var native_cloudConnect_signOutWarning: String { "Die Server dieses Kontos werden von diesem Gerät entfernt. Andere Konten bleiben unverändert." }
     public var native_cloudConnect_appleFailed: String { "Anmeldung mit Apple fehlgeschlagen. Versuche es erneut oder wähle eine andere Anmeldeart." }
     public var native_cloudConnect_text: String { "Eine abgesicherte, leistungsstarke Steuerzentrale für deine Agents, gehostet von Happy." }
     public var native_cloudConnect_text_2: String { "Für Teams gebaut" }

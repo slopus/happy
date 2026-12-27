@@ -2618,6 +2618,10 @@ extension RussianText {
     public var native_chat_label_processes: String { "процессов" }
     public var native_chat_label_tasks: String { "задач" }
     public var native_tools_commandNoOutput: String { "[Команда выполнена без вывода]" }
+    public var native_cloudConnect_accounts: String { "Аккаунты Happy" }
+    public var native_cloudConnect_addAccount: String { "Добавить аккаунт" }
+    public var native_cloudConnect_signOut: String { "Выйти" }
+    public var native_cloudConnect_signOutWarning: String { "Серверы этого аккаунта будут удалены с устройства. Другие аккаунты не изменятся." }
     public var native_cloudConnect_appleFailed: String { "Не удалось войти через Apple. Повторите попытку или выберите другой способ входа." }
     public var native_cloudConnect_text: String { "Защищённая высокопроизводительная панель управления вашими агентами, размещённая в Happy." }
     public var native_cloudConnect_text_2: String { "Для команд" }
