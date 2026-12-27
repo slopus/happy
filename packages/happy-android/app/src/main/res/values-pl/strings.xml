@@ -887,6 +887,7 @@
     <string name="onboarding_set_up_server">Skonfiguruj serwer</string>
     <string name="onboarding_sign_up_title">Załóż konto Happy</string>
     <string name="onboarding_sign_up_body">Następnie zeskanuj kod QR, aby połączyć się z komputerem lub serwerem.</string>
+    <string name="onboarding_sign_up_email_body">Wyślemy Ci e-mailem kod, aby zalogować się lub utworzyć konto Happy.</string>
     <string name="onboarding_continue_without_account">Kontynuuj bez konta</string>
     <string name="onboarding_scan_hint">Pobierz Happy Desktop ze strony happy.engineering i wybierz „Połącz telefon”.</string>
     <string name="onboarding_scan_button">Skanuj kod QR</string>

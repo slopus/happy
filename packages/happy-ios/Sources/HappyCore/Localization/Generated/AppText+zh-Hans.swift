@@ -567,6 +567,7 @@ extension SimplifiedChineseText {
     public var onboarding_settingsServerDefault: String { "默认" }
     public var onboarding_settingsTitle: String { "设置" }
     public var onboarding_signUpBody: String { "接下来，扫描二维码连接电脑或服务器。" }
+    public var onboarding_signUpEmailBody: String { "我们会通过电子邮件发送验证码，供你登录或创建 Happy 账号。" }
     public var onboarding_signUpTitle: String { "注册 Happy 账号" }
     public var onboarding_terminalComment: String { "# 更喜欢终端？" }
     public var onboarding_terminalInstall: String { "npm install -g happy" }

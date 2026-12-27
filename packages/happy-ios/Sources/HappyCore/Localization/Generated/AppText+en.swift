@@ -567,6 +567,7 @@ extension EnglishText {
     public var onboarding_settingsServerDefault: String { "Default" }
     public var onboarding_settingsTitle: String { "Settings" }
     public var onboarding_signUpBody: String { "Next, scan a QR code to connect your computer or server." }
+    public var onboarding_signUpEmailBody: String { "We’ll email you a code to sign in or create your Happy account." }
     public var onboarding_signUpTitle: String { "Sign up for Happy" }
     public var onboarding_terminalComment: String { "# Prefer the terminal?" }
     public var onboarding_terminalInstall: String { "npm install -g happy" }
