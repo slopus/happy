@@ -507,6 +507,7 @@ extension GermanText {
         "Die Aufgabe konnte nicht gestartet werden. \(reason) Dein Text und deine Anhänge sind noch da."
     }
     public var newWork_taskNote: String { "Eine Aufgabe ist ein Stück Arbeit, groß oder klein. Sie kann mehrere Projekte umfassen und Teile an Teilaufgaben abgeben." }
+    public var onboarding_continueWithoutAccount: String { "Ohne Konto fortfahren" }
     public var onboarding_createAccount: String { "Konto erstellen" }
     public var onboarding_drawerEmpty: String { "Hier ist noch nichts. Deine Aktivitäten, Plugins und mehr erscheinen hier, sobald du die Einrichtung abgeschlossen hast." }
     public var onboarding_getHelp: String { "Hilfe holen" }

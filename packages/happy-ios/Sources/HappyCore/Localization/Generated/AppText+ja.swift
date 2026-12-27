@@ -507,6 +507,7 @@ extension JapaneseText {
         "タスクを開始できませんでした。\(reason)テキストと添付ファイルはそのまま残っています。"
     }
     public var newWork_taskNote: String { "タスクは大小を問わない、ひとつの作業です。複数のプロジェクトにまたがって作業し、一部をサブタスクに任せることもできます。" }
+    public var onboarding_continueWithoutAccount: String { "アカウントなしで続ける" }
     public var onboarding_createAccount: String { "アカウントを作成" }
     public var onboarding_drawerEmpty: String { "まだ何もありません。オンボーディングを完了すると、アクティビティやプラグインなどがここに表示されます。" }
     public var onboarding_getHelp: String { "ヘルプ" }
