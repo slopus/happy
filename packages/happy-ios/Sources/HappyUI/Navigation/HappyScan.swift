@@ -145,6 +145,7 @@ enum HappyScan {
             return .happyLink
         }
         let route = route(text, intent: intent, context: context)
+        if WelcomeEntry.holdIfRequired(text, route: route, on: controller, context: context) { return .signingIn }
         // External links ask before the coordinator clears any presentations.
         if start != .openedLink {
             guard await OnboardingScan.allows(OnboardingScan.destination(route, start: start), from: controller, context: context) else { return .ended }

@@ -24,7 +24,7 @@ enum AccountAdding {
 
     /// The first screen, full screen with Close from Add or Settings.
     static func connect(context: AppContext, from controller: UIViewController) {
-        present(StartViewController(context: context), context: context, from: controller)
+        present(WelcomeEntry.first(context: context), context: context, from: controller)
     }
 
     /// Entering a link, restoring an account, and the relay server: the
@@ -98,6 +98,7 @@ enum AccountAdding {
         if let connect = first as? StartViewController {
             connect.onClose = close
         } else {
+            if let welcome = first as? CloudWelcomeViewController, welcome.entry != nil { welcome.closeEntry = close }
             // The flow moves the button to whatever screen is its first
             // (`CloudFlowDriver`): it leaves the step on screen as it is
             // pressed, else the one it opened on. The onboarding chat is
