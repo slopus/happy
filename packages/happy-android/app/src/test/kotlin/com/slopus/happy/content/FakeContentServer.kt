@@ -54,6 +54,8 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
     @Volatile var offline = false
     /** The next change is done, but its answer lost. */
     @Volatile var loseNextAnswer = false
+    /** Refuses to read any agent, for a reason that says nothing of the agent. */
+    @Volatile var refusesReads = false
     /** Makes and renames nothing. */
     @Volatile var refuses = false
     /** A read of content answers once this is, though it was read before. */
@@ -187,6 +189,9 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
         calls += "$method $route"
         if (method != "GET") body?.let(bodies::add)
         if (parts[0] == "tasks" && one == null) return if (method == "POST") make(body!!) else refuse(404)
+        if (parts[0] == "agents" && refusesReads) return refuse(403)
+        // One it has and the member may not read says so on its agent alone, as `visibility.rs` does.
+        if (one != null && !reads(one) && parts[0] == "agents" && !one.draft && !one.private) return refuse(403, "no_access")
         if (one == null || !reads(one)) return refuse(404)
         return when (parts[0]) {
             "agents" -> ok(buildJsonObject { put("agent", agent(one)) })
@@ -245,7 +250,7 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
     }
 
     private fun ok(body: JsonObject, status: Int = 200) = TransportResponse(status, mapOf("content-type" to "application/json"), body.toString().toByteArray())
-    private fun refuse(status: Int) = TransportResponse(status, mapOf("content-type" to "application/json"), body = """{"error":"${if (status == 404) "Not found." else "No."}","code":"${when (status) { 404 -> "not_found"; 403 -> "forbidden"; 409 -> "conflict"; else -> "invalid_request" }}"}""".toByteArray())
+    private fun refuse(status: Int, code: String? = null) = TransportResponse(status, mapOf("content-type" to "application/json"), body = """{"error":"${if (status == 404) "Not found." else "No."}","code":"${code ?: when (status) { 404 -> "not_found"; 403 -> "forbidden"; 409 -> "conflict"; else -> "invalid_request" }}"}""".toByteArray())
 
     override suspend fun stream(path: String, credential: String, headers: Map<String, String>, silenceMillis: Long) =
         (rest ?: throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)).stream(path, credential, headers, silenceMillis)

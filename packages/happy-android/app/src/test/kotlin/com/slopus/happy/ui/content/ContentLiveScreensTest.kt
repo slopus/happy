@@ -96,7 +96,7 @@ class ContentLiveScreensTest {
 
     @After fun tearDown() = scope.cancel()
 
-    private fun until(what: String, millis: Long = 20_000, check: () -> Boolean) {
+    private fun until(what: String, seen: () -> String = { "" }, millis: Long = 20_000, check: () -> Boolean) {
         val end = System.currentTimeMillis() + millis
         while (System.currentTimeMillis() < end) {
             org.robolectric.shadows.ShadowLooper.idleMainLooper()
@@ -104,7 +104,7 @@ class ContentLiveScreensTest {
             if (check()) return
             Thread.sleep(15)
         }
-        throw AssertionError("never came: $what; the page has ${editing()?.text}, asked ${shown.wire.asked.takeLast(25)}")
+        throw AssertionError("never came: $what; the page has ${editing()?.text}, asked ${shown.wire.asked.takeLast(25)} ${seen()}")
     }
 
     private fun aWhile(millis: Long) {
@@ -269,9 +269,9 @@ class ContentLiveScreensTest {
             val body = """{"targets":{"kind":"agent","ids":["$taskId"]},"mode":"deny","description":"Read only.","rules":{"rules":[{"users":["${bob.me}"],"actions":["write"]}]}}"""
             policyOf(ann.client.send("POST", "/v0/policies", AgentClient.json.parseToJsonElement(body).jsonObject).text)
         }
-        until("he only reads", PROMPT) { has("Venue") && readOnly() }
+        until("he only reads", millis = PROMPT) { has("Venue") && readOnly() }
         policy = enable(policy, false)
-        until("he writes again", PROMPT) { has("Venue") && editable() }
+        until("he writes again", millis = PROMPT) { has("Venue") && editable() }
 
         // Typed with no connection, while it is taken away again.
         bob.wire.offline = true
@@ -286,7 +286,7 @@ class ContentLiveScreensTest {
         until("copied") { "typed on the plane" in clipboard.primaryClip?.getItemAt(0)?.text.toString() }
         until("he only reads, the server's") { !says("Changes not saved") && has("Venue") && !has("typed on the plane") && readOnly() }
         enable(policy, false)
-        until("he writes once more", PROMPT) { editable() }
+        until("he writes once more", millis = PROMPT) { editable() }
 
         if (document) rule.runOnIdle { editing()!!.text.let { it.insert(it.length, " booked") } }
         else runBlocking { bob.session.todoLists.add(id, "booked") }
@@ -294,6 +294,79 @@ class ContentLiveScreensTest {
         until("saved") { "booked" in stored() }
         assertTrue("never sent", "plane" !in stored())
     }
+
+    private enum class Away { No, Offline, Behind }
+
+    /** A policy takes the reading away from someone who has it open, as they look, with no connection, or with the app behind: the page closes, home has it no more, and nothing of it is left on the phone. */
+    private fun readingGoes(kind: ContentKind, away: Away) {
+        val document = kind == ContentKind.Document
+        val (id, taskId) = runBlocking {
+            val id = ann.session.createContent(kind, ids())
+            ann.session.retitle(ann.shown(id)!!, "Quokka offsite")
+            LivePhone.eventually("his") { bob.shown(id)?.writes == true }
+            if (document) DocumentRoutes.sendUpdate(ann.client, id, AgentClient.newId(), DocumentFixtures.withoutIDs("Aardvark venue"), DocumentHome.Own)
+            else ann.session.todoLists.add(id, "Aardvark venue")
+            // Its conversation is on his phone too.
+            val hers = ann.session.conversations.hold(id) { ann.session.makeConversation(id, null) }
+            LivePhone.eventually("her chat") { hers.conversation.state.value.let { it.synced && it.canSend } }
+            hers.conversation.send("Numbat question\n#fake: say Numbat answer")
+            val his = bob.session.conversations.hold(id) { bob.session.makeConversation(id, null) }
+            LivePhone.eventually("the answer, kept") { "Numbat answer" in his.conversation.state.value.rows.toString() && bob.keeps("Numbat answer") }
+            his.release()
+            id to ann.shown(id)!!.taskId!!
+        }
+        shown = bob
+        rule.setHappyContent {
+            root = LocalView.current
+            nav = rememberNavController()
+            com.slopus.happy.ui.layout.ProvideWindowLayout {
+                NavHost(nav, startDestination = "home") {
+                    composable("home") { androidx.compose.material3.Text("at home") }
+                    composable<ConversationRoute> { entry -> ContentPageEntry(bob.session, nav, entry, entry.toRoute<ConversationRoute>()) { place -> Chat(id, place) } }
+                }
+                ContentEffects(nav, bob.session)
+            }
+        }
+        rule.runOnIdle { nav.navigate(ConversationRoute("c", id)) }
+        fun has(words: String) = if (document) reads(words) else says(words)
+        until("open") { has("Aardvark venue") && !says("at home") }
+        fun listed() = bob.session.feed.value.conversations.any { it.agentId == id }
+        assertTrue(listed())
+        // A document is kept as its update, whose words are in it as they are.
+        until("kept to read offline") { bob.keeps("Aardvark") }
+
+        assertTrue("live", bob.wire.linked)
+        when (away) {
+            Away.No -> Unit
+            Away.Offline -> bob.wire.offline = true
+            Away.Behind -> {
+                bob.front.value = false
+                until("its link stopped") { !bob.wire.linked }
+            }
+        }
+        val from = bob.wire.asked.size
+        runBlocking {
+            val body = """{"targets":{"kind":"agent","ids":["$taskId"]},"mode":"deny","description":"Not his.","rules":{"rules":[{"users":["${bob.me}"],"actions":["read","write"]}]}}"""
+            ann.client.send("POST", "/v0/policies", AgentClient.json.parseToJsonElement(body).jsonObject)
+        }
+        if (away != Away.No) {
+            aWhile(500)
+            assertTrue("it can't know yet", has("Aardvark venue"))
+        }
+        bob.wire.offline = false
+        bob.front.value = true
+        until("it closed, and says so", { bob.wire.asked.drop(from).toString() }) { says("at home") && says("“Quokka offsite” is no longer available") }
+        assertTrue("the agent says why: ${bob.wire.asked.drop(from)}", bob.wire.asked.drop(from).any { it == "GET /v0/agents/$id 403" })
+        until("home has it no more") { !listed() && taskId !in bob.session.catalog.value.tasks && id !in bob.session.catalog.value.agents }
+        until("nothing left on his phone") { listOf("Aardvark", "Quokka", "Numbat").none(bob::keeps) }
+        assertTrue("hers goes on", ann.shown(id)!!.writes)
+    }
+    @Test fun aPolicyTakesAnOpenDocument() = readingGoes(ContentKind.Document, Away.No)
+    @Test fun aPolicyTakesAnOpenTodoList() = readingGoes(ContentKind.TodoList, Away.No)
+    @Test fun aPolicyTakesADocumentWhileOffline() = readingGoes(ContentKind.Document, Away.Offline)
+    @Test fun aPolicyTakesATodoListWhileOffline() = readingGoes(ContentKind.TodoList, Away.Offline)
+    @Test fun aPolicyTakesADocumentWhileBehind() = readingGoes(ContentKind.Document, Away.Behind)
+    @Test fun aPolicyTakesATodoListWhileBehind() = readingGoes(ContentKind.TodoList, Away.Behind)
 
     @Test fun aPolicyTakesOnlyTheWritingOfADocument() = writingComesAndGoes(ContentKind.Document)
     @Test fun aPolicyTakesOnlyTheWritingOfATodoList() = writingComesAndGoes(ContentKind.TodoList)

@@ -48,6 +48,8 @@ import java.util.concurrent.TimeUnit
 class LivePhone private constructor(name: String, val token: String, base: URI, private val scope: CoroutineScope) {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     val wire = Loopback(base)
+    /** The app is in front; behind, its link stops as the app's does. */
+    val front = MutableStateFlow(true)
     val files = File(context.cacheDir, "live-$name-${System.nanoTime()}")
     lateinit var session: AgentSession
     lateinit var me: String
@@ -61,7 +63,7 @@ class LivePhone private constructor(name: String, val token: String, base: URI, 
         val connections = AgentConnections(ExpoSecureStore(secrets, SoftwareKeys(), keychainService = "$name.keys"), registry, makeTransport = { wire })
         val origin = AgentOrigin.parse("https://acme.happy-clusters.com")
         val id = connections.addServer(origin, OAuthCredential("jwt", "happy", "https://acme.happy-clusters.com/refresh", "none", origin.value, userId = me), AccessToken(token, null), fallbackName = name).id
-        session = AgentSession(id, connections, File(files, "catalog.json"), MutableStateFlow(true), scope, { wire })
+        session = AgentSession(id, connections, File(files, "catalog.json"), front, scope, { wire })
         eventually("$name's server") { contents.offer.value != null && session.catalog.value.loaded && session.status.value == AgentLinkStatus.Connected }
         return this
     }
@@ -84,6 +86,8 @@ class LivePhone private constructor(name: String, val token: String, base: URI, 
                 if (value) synchronized(streams) { streams.forEach { runCatching { it.close() } }; streams.clear() }
             }
         private val streams = ArrayList<Socket>()
+        /** An event stream is open. */
+        val linked get() = synchronized(streams) { streams.any { !it.isClosed } }
         private val http = OkHttpClient.Builder().readTimeout(30, TimeUnit.SECONDS).build()
 
         override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse = withContext(Dispatchers.IO) {

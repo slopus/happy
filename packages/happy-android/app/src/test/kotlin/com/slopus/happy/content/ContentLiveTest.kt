@@ -73,6 +73,11 @@ class ContentLiveTest {
         assertEquals(ContentKind.entries.toList(), ann.contents.offer.value!!.kinds)
         for (kind in ContentKind.entries) {
             val other = ContentKind.entries.first { it != kind }
+            // One another test left empty would be opened again.
+            ann.session.catalog.value.emptyDraftAgent(kind)?.let { left ->
+                ann.session.retitle(ann.shown(left)!!, "Left over")
+                eventually("no empty one") { ann.session.catalog.value.emptyDraftAgent(kind) == null }
+            }
             val ids = ids()
             val id = ann.session.createContent(kind, ids)
             assertEquals(ids.agentId, id)
