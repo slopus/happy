@@ -935,8 +935,6 @@
     "onboarding.openStep": "Open Happy and choose Link Mobile App",
     "onboarding.openBody": "It’s the last step of setup on your computer. A QR code appears there.",
     "onboarding.scanStep": "Scan the QR code",
-    "onboarding.connectTitle": "Connect to Happy",
-    "onboarding.connectBody": "Scan the QR code on your computer or open an invitation link on this phone.",
     "onboarding.setUpServer": "Set up a server",
     "onboarding.scanButton": "Scan QR code",
     "onboarding.pasteLink": "Can’t scan QR code? Paste link instead",

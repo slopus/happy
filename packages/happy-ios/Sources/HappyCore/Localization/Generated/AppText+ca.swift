@@ -507,8 +507,6 @@ extension CatalanText {
         "No s’ha pogut iniciar la tasca. \(reason) El teu text i els adjunts encara hi són."
     }
     public var newWork_taskNote: String { "Una tasca és una feina, gran o petita. Pot abastar diversos projectes i passar-ne parts a subtasques." }
-    public var onboarding_connectBody: String { "Escaneja el codi QR de l’ordinador o obre un enllaç d’invitació en aquest telèfon." }
-    public var onboarding_connectTitle: String { "Connecta’t a Happy" }
     public var onboarding_createAccount: String { "Crea un compte" }
     public var onboarding_drawerEmpty: String { "Encara no hi ha res aquí. La teva activitat, els connectors i més apareixeran aquí quan acabis la configuració inicial." }
     public var onboarding_getHelp: String { "Obtén ajuda" }

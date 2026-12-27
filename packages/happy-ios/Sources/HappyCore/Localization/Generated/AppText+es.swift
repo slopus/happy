@@ -507,8 +507,6 @@ extension SpanishText {
         "No se pudo iniciar la tarea. \(reason) Tu texto y tus adjuntos siguen aquí."
     }
     public var newWork_taskNote: String { "Una tarea es un trabajo, grande o pequeño. Puede abarcar varios proyectos y delegar partes en subtareas." }
-    public var onboarding_connectBody: String { "Escanea el código QR de tu ordenador o abre un enlace de invitación en este teléfono." }
-    public var onboarding_connectTitle: String { "Conéctate a Happy" }
     public var onboarding_createAccount: String { "Crear cuenta" }
     public var onboarding_drawerEmpty: String { "Aún no hay nada aquí. Tu actividad, tus plugins y más aparecerán aquí cuando termines la configuración inicial." }
     public var onboarding_getHelp: String { "Obtener ayuda" }

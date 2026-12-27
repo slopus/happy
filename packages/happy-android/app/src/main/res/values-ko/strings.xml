@@ -821,8 +821,6 @@
     <string name="onboarding_open_step">Happy를 열고 Link Mobile App 선택</string>
     <string name="onboarding_open_body">컴퓨터에서 진행하는 설정의 마지막 단계입니다. 그곳에 QR 코드가 표시됩니다.</string>
     <string name="onboarding_scan_step">QR 코드 스캔</string>
-    <string name="onboarding_connect_title">Happy에 연결</string>
-    <string name="onboarding_connect_body">컴퓨터에 표시된 QR 코드를 스캔하거나 이 휴대폰에서 초대 링크를 여세요.</string>
     <string name="onboarding_set_up_server">서버 설정</string>
     <string name="onboarding_scan_button">QR 코드 스캔</string>
     <string name="onboarding_paste_link">QR 코드를 스캔할 수 없나요? 링크를 붙여넣으세요</string>

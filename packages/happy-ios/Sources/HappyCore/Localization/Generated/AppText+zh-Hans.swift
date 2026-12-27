@@ -507,8 +507,6 @@ extension SimplifiedChineseText {
         "无法启动任务。\(reason)你的文字和附件仍保留在这里。"
     }
     public var newWork_taskNote: String { "任务是一项工作，可大可小。它可以跨多个项目，并把部分工作交给子任务。" }
-    public var onboarding_connectBody: String { "扫描电脑上显示的二维码，或在这部手机上打开邀请链接。" }
-    public var onboarding_connectTitle: String { "连接到 Happy" }
     public var onboarding_createAccount: String { "创建账户" }
     public var onboarding_drawerEmpty: String { "这里暂时还没有内容。完成新手引导后，你的动态、插件等将显示在这里。" }
     public var onboarding_getHelp: String { "获取帮助" }
