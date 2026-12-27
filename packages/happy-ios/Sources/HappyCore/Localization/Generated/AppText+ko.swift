@@ -6784,6 +6784,43 @@ extension KoreanText {
     public func native_serverProjects_owner(name: String) -> String {
         "소유자: \(name)"
     }
+    public var native_serverDocuments_untitledDocument: String { "제목 없는 문서" }
+    public var native_serverDocuments_untitledList: String { "제목 없는 목록" }
+    public var native_serverDocuments_document: String { "문서" }
+    public var native_serverDocuments_todoList: String { "할 일 목록" }
+    public var native_serverDocuments_newDocument: String { "새 문서" }
+    public var native_serverDocuments_newTodoList: String { "새 할 일 목록" }
+    public var native_serverDocuments_viewOnly: String { "보기 전용" }
+    public var native_serverDocuments_title: String { "제목" }
+    public var native_serverDocuments_changePicture: String { "사진 변경" }
+    public var native_serverDocuments_rename: String { "이름 변경" }
+    public var native_serverDocuments_renameFailed: String { "이름을 변경할 수 없음" }
+    public var native_serverDocuments_createFailed: String { "만들 수 없음" }
+    public var native_serverDocuments_lost: String { "더 이상 사용할 수 없음" }
+    public var native_serverDocuments_lostBody: String { "삭제되었거나 더 이상 접근할 수 없습니다." }
+    public func native_serverDocuments_unsaved(title: String) -> String {
+        "“\(title)”의 변경 사항이 저장되지 않음"
+    }
+    public var native_serverDocuments_unsavedBody: String { "더 이상 편집할 수 없습니다. 작성한 내용을 보관하려면 복사하세요." }
+    public var native_serverDocuments_copyText: String { "텍스트 복사" }
+    public var native_serverDocuments_discard: String { "버리기" }
+    public var native_serverDocuments_chat: String { "에이전트에게 묻기" }
+    public var native_serverDocuments_documentDetail: String { "함께 페이지 작성하기" }
+    public var native_serverDocuments_todoListDetail: String { "함께 할 일 완료하기" }
+    public var native_serverDocuments_openSidebar: String { "사이드바 열기" }
+    public var native_serverDocuments_closeSidebar: String { "사이드바 닫기" }
+    public var native_serverDocuments_chatDocument: String { "이 문서에 대해 묻거나 수정을 요청하세요." }
+    public var native_serverDocuments_chatList: String { "이 목록에 대해 묻거나 수정을 요청하세요." }
+    public var native_serverDocuments_chatDocumentRead: String { "이 문서에 대해 무엇이든 물어보세요." }
+    public var native_serverDocuments_chatListRead: String { "이 목록에 대해 무엇이든 물어보세요." }
+    public var native_serverDocuments_askSummarize: String { "이 문서를 요약해 줘" }
+    public var native_serverDocuments_askKeyPoints: String { "아직 해결되지 않은 질문은 뭐야?" }
+    public var native_serverDocuments_askProofread: String { "맞춤법과 문법을 고쳐 줘" }
+    public var native_serverDocuments_askContinue: String { "끝에서부터 이어서 써 줘" }
+    public var native_serverDocuments_askFirst: String { "무엇부터 해야 할까?" }
+    public var native_serverDocuments_askLeft: String { "남은 일을 요약해 줘" }
+    public var native_serverDocuments_askSplit: String { "가장 큰 할 일을 단계로 나눠 줘" }
+    public var native_serverDocuments_askGroup: String { "할 일을 제목별로 묶어 줘" }
     public var native_sidebarArrangement_addToFolder: String { "폴더에 추가" }
     public var native_sidebarArrangement_moveToFolder: String { "폴더로 이동" }
     public var native_sidebarArrangement_newFolder: String { "새 폴더" }

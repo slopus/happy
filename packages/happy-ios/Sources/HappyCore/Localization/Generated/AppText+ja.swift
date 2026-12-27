@@ -6784,6 +6784,43 @@ extension JapaneseText {
     public func native_serverProjects_owner(name: String) -> String {
         "オーナー: \(name)"
     }
+    public var native_serverDocuments_untitledDocument: String { "無題のドキュメント" }
+    public var native_serverDocuments_untitledList: String { "無題のリスト" }
+    public var native_serverDocuments_document: String { "ドキュメント" }
+    public var native_serverDocuments_todoList: String { "ToDo リスト" }
+    public var native_serverDocuments_newDocument: String { "新規ドキュメント" }
+    public var native_serverDocuments_newTodoList: String { "新規 ToDo リスト" }
+    public var native_serverDocuments_viewOnly: String { "閲覧のみ" }
+    public var native_serverDocuments_title: String { "タイトル" }
+    public var native_serverDocuments_changePicture: String { "画像を変更" }
+    public var native_serverDocuments_rename: String { "名前を変更" }
+    public var native_serverDocuments_renameFailed: String { "名前を変更できませんでした" }
+    public var native_serverDocuments_createFailed: String { "作成できませんでした" }
+    public var native_serverDocuments_lost: String { "利用できなくなりました" }
+    public var native_serverDocuments_lostBody: String { "削除されたか、アクセスできなくなりました。" }
+    public func native_serverDocuments_unsaved(title: String) -> String {
+        "「\(title)」への変更は保存されませんでした"
+    }
+    public var native_serverDocuments_unsavedBody: String { "もう編集できません。書いた内容を残すにはコピーしてください。" }
+    public var native_serverDocuments_copyText: String { "テキストをコピー" }
+    public var native_serverDocuments_discard: String { "破棄" }
+    public var native_serverDocuments_chat: String { "エージェントに聞く" }
+    public var native_serverDocuments_documentDetail: String { "みんなで1つのページを書く" }
+    public var native_serverDocuments_todoListDetail: String { "みんなでタスクを片付ける" }
+    public var native_serverDocuments_openSidebar: String { "サイドバーを開く" }
+    public var native_serverDocuments_closeSidebar: String { "サイドバーを閉じる" }
+    public var native_serverDocuments_chatDocument: String { "このドキュメントについて質問したり、変更を頼んだりできます。" }
+    public var native_serverDocuments_chatList: String { "このリストについて質問したり、変更を頼んだりできます。" }
+    public var native_serverDocuments_chatDocumentRead: String { "このドキュメントについて何でも質問できます。" }
+    public var native_serverDocuments_chatListRead: String { "このリストについて何でも質問できます。" }
+    public var native_serverDocuments_askSummarize: String { "このドキュメントを要約して" }
+    public var native_serverDocuments_askKeyPoints: String { "まだ答えの出ていない点は？" }
+    public var native_serverDocuments_askProofread: String { "誤字と文法を直して" }
+    public var native_serverDocuments_askContinue: String { "最後から続きを書いて" }
+    public var native_serverDocuments_askFirst: String { "最初に何をすべき？" }
+    public var native_serverDocuments_askLeft: String { "残っているものをまとめて" }
+    public var native_serverDocuments_askSplit: String { "一番大きな ToDo を手順に分けて" }
+    public var native_serverDocuments_askGroup: String { "ToDo を見出しごとにまとめて" }
     public var native_sidebarArrangement_addToFolder: String { "フォルダに追加" }
     public var native_sidebarArrangement_moveToFolder: String { "フォルダへ移動" }
     public var native_sidebarArrangement_newFolder: String { "新規フォルダ" }

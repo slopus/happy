@@ -1168,6 +1168,7 @@ public actor Store {
     public func newTask(openingDraft taskId: String) async -> NewTask? {
         if let unsent, unsent.isDraft, unsent.identity.taskId == taskId, !(await unsent.isSent), !settled(unsent) { return unsent }
         guard let kept = tasks.first(where: { $0["id"]?.stringValue == taskId }), kept["draft"]?.boolValue == true,
+              kept["about"].map({ $0 == .null }) ?? true,
               kept["archivedAt"].map({ $0 == .null }) ?? true,
               let agentId = kept["agent"]?["id"]?.stringValue else { return nil }
         let workspaceId = kept["agent"]?["workspaceId"]?.stringValue ?? kept["workspaceId"]?.stringValue ?? ""
@@ -1183,7 +1184,8 @@ public actor Store {
     /// discarded elsewhere. Not read yet, it still is.
     private func settled(_ task: NewTask) -> Bool {
         guard let kept = tasks.first(where: { $0["id"]?.stringValue == task.identity.taskId }) else { return false }
-        return kept["draft"]?.boolValue != true || kept["archivedAt"].map { $0 != .null } == true
+        // One with content is a document now, or a kind made after this app: never new work.
+        return kept["draft"]?.boolValue != true || kept["about"].map { $0 != .null } == true || kept["archivedAt"].map { $0 != .null } == true
     }
 
     /// The draft compose would open again was archived: the next compose makes another.

@@ -6784,6 +6784,43 @@ extension CatalanText {
     public func native_serverProjects_owner(name: String) -> String {
         "Propietari: \(name)"
     }
+    public var native_serverDocuments_untitledDocument: String { "Document sense títol" }
+    public var native_serverDocuments_untitledList: String { "Llista sense títol" }
+    public var native_serverDocuments_document: String { "Document" }
+    public var native_serverDocuments_todoList: String { "Llista de tasques" }
+    public var native_serverDocuments_newDocument: String { "Document nou" }
+    public var native_serverDocuments_newTodoList: String { "Llista de tasques nova" }
+    public var native_serverDocuments_viewOnly: String { "Només lectura" }
+    public var native_serverDocuments_title: String { "Títol" }
+    public var native_serverDocuments_changePicture: String { "Canvia la imatge" }
+    public var native_serverDocuments_rename: String { "Canvia el nom" }
+    public var native_serverDocuments_renameFailed: String { "No s’ha pogut canviar el nom" }
+    public var native_serverDocuments_createFailed: String { "No s’ha pogut crear" }
+    public var native_serverDocuments_lost: String { "Ja no està disponible" }
+    public var native_serverDocuments_lostBody: String { "S’ha suprimit o ja no hi tens accés." }
+    public func native_serverDocuments_unsaved(title: String) -> String {
+        "Els canvis a «\(title)» no s’han desat"
+    }
+    public var native_serverDocuments_unsavedBody: String { "Ja no ho pots editar. Copia el que has escrit per conservar-ho." }
+    public var native_serverDocuments_copyText: String { "Copia el text" }
+    public var native_serverDocuments_discard: String { "Descarta" }
+    public var native_serverDocuments_chat: String { "Pregunta a l’agent" }
+    public var native_serverDocuments_documentDetail: String { "Escriviu una pàgina plegats" }
+    public var native_serverDocuments_todoListDetail: String { "Completeu tasques plegats" }
+    public var native_serverDocuments_openSidebar: String { "Obre la barra lateral" }
+    public var native_serverDocuments_closeSidebar: String { "Tanca la barra lateral" }
+    public var native_serverDocuments_chatDocument: String { "Pregunta sobre aquest document o demana que el canviï." }
+    public var native_serverDocuments_chatList: String { "Pregunta sobre aquesta llista o demana que la canviï." }
+    public var native_serverDocuments_chatDocumentRead: String { "Pregunta el que vulguis sobre aquest document." }
+    public var native_serverDocuments_chatListRead: String { "Pregunta el que vulguis sobre aquesta llista." }
+    public var native_serverDocuments_askSummarize: String { "Resumeix aquest document" }
+    public var native_serverDocuments_askKeyPoints: String { "Quines preguntes queden obertes aquí?" }
+    public var native_serverDocuments_askProofread: String { "Corregeix l’ortografia i la gramàtica" }
+    public var native_serverDocuments_askContinue: String { "Continua escrivint des del final" }
+    public var native_serverDocuments_askFirst: String { "Què cal fer primer?" }
+    public var native_serverDocuments_askLeft: String { "Resumeix què queda" }
+    public var native_serverDocuments_askSplit: String { "Divideix la tasca més gran en passos" }
+    public var native_serverDocuments_askGroup: String { "Agrupa les tasques sota encapçalaments" }
     public var native_sidebarArrangement_addToFolder: String { "Afegeix a la carpeta" }
     public var native_sidebarArrangement_moveToFolder: String { "Mou a la carpeta" }
     public var native_sidebarArrangement_newFolder: String { "Carpeta nova" }

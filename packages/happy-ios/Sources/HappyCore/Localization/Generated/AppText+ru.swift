@@ -6784,6 +6784,43 @@ extension RussianText {
     public func native_serverProjects_owner(name: String) -> String {
         "Владелец: \(name)"
     }
+    public var native_serverDocuments_untitledDocument: String { "Документ без названия" }
+    public var native_serverDocuments_untitledList: String { "Список без названия" }
+    public var native_serverDocuments_document: String { "Документ" }
+    public var native_serverDocuments_todoList: String { "Список дел" }
+    public var native_serverDocuments_newDocument: String { "Новый документ" }
+    public var native_serverDocuments_newTodoList: String { "Новый список дел" }
+    public var native_serverDocuments_viewOnly: String { "Только просмотр" }
+    public var native_serverDocuments_title: String { "Название" }
+    public var native_serverDocuments_changePicture: String { "Изменить картинку" }
+    public var native_serverDocuments_rename: String { "Переименовать" }
+    public var native_serverDocuments_renameFailed: String { "Не удалось переименовать" }
+    public var native_serverDocuments_createFailed: String { "Не удалось создать" }
+    public var native_serverDocuments_lost: String { "Больше недоступно" }
+    public var native_serverDocuments_lostBody: String { "Удалено, или у вас больше нет доступа." }
+    public func native_serverDocuments_unsaved(title: String) -> String {
+        "Изменения в «\(title)» не сохранены"
+    }
+    public var native_serverDocuments_unsavedBody: String { "Вы больше не можете это редактировать. Скопируйте написанное, чтобы не потерять." }
+    public var native_serverDocuments_copyText: String { "Скопировать текст" }
+    public var native_serverDocuments_discard: String { "Не сохранять" }
+    public var native_serverDocuments_chat: String { "Спросить агента" }
+    public var native_serverDocuments_documentDetail: String { "Писать страницу вместе" }
+    public var native_serverDocuments_todoListDetail: String { "Отмечать дела вместе" }
+    public var native_serverDocuments_openSidebar: String { "Открыть боковую панель" }
+    public var native_serverDocuments_closeSidebar: String { "Закрыть боковую панель" }
+    public var native_serverDocuments_chatDocument: String { "Спросите об этом документе или попросите что-то в нём изменить." }
+    public var native_serverDocuments_chatList: String { "Спросите об этом списке или попросите что-то в нём изменить." }
+    public var native_serverDocuments_chatDocumentRead: String { "Спросите что угодно об этом документе." }
+    public var native_serverDocuments_chatListRead: String { "Спросите что угодно об этом списке." }
+    public var native_serverDocuments_askSummarize: String { "Кратко перескажи документ" }
+    public var native_serverDocuments_askKeyPoints: String { "Какие вопросы здесь остались открытыми?" }
+    public var native_serverDocuments_askProofread: String { "Исправь орфографию и грамматику" }
+    public var native_serverDocuments_askContinue: String { "Продолжи текст с конца" }
+    public var native_serverDocuments_askFirst: String { "Что сделать в первую очередь?" }
+    public var native_serverDocuments_askLeft: String { "Кратко расскажи, что осталось" }
+    public var native_serverDocuments_askSplit: String { "Разбей самое большое дело на шаги" }
+    public var native_serverDocuments_askGroup: String { "Сгруппируй дела под заголовками" }
     public var native_sidebarArrangement_addToFolder: String { "Добавить в папку" }
     public var native_sidebarArrangement_moveToFolder: String { "Переместить в папку" }
     public var native_sidebarArrangement_newFolder: String { "Новая папка" }

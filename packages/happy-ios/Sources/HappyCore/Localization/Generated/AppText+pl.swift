@@ -6784,6 +6784,43 @@ extension PolishText {
     public func native_serverProjects_owner(name: String) -> String {
         "Właściciel: \(name)"
     }
+    public var native_serverDocuments_untitledDocument: String { "Dokument bez tytułu" }
+    public var native_serverDocuments_untitledList: String { "Lista bez tytułu" }
+    public var native_serverDocuments_document: String { "Dokument" }
+    public var native_serverDocuments_todoList: String { "Lista zadań" }
+    public var native_serverDocuments_newDocument: String { "Nowy dokument" }
+    public var native_serverDocuments_newTodoList: String { "Nowa lista zadań" }
+    public var native_serverDocuments_viewOnly: String { "Tylko do odczytu" }
+    public var native_serverDocuments_title: String { "Tytuł" }
+    public var native_serverDocuments_changePicture: String { "Zmień obraz" }
+    public var native_serverDocuments_rename: String { "Zmień nazwę" }
+    public var native_serverDocuments_renameFailed: String { "Nie udało się zmienić nazwy" }
+    public var native_serverDocuments_createFailed: String { "Nie udało się utworzyć" }
+    public var native_serverDocuments_lost: String { "Już niedostępne" }
+    public var native_serverDocuments_lostBody: String { "Usunięto to albo nie masz już dostępu." }
+    public func native_serverDocuments_unsaved(title: String) -> String {
+        "Zmiany w „\(title)” nie zostały zapisane"
+    }
+    public var native_serverDocuments_unsavedBody: String { "Nie możesz już tego edytować. Skopiuj swój tekst, aby go zachować." }
+    public var native_serverDocuments_copyText: String { "Kopiuj tekst" }
+    public var native_serverDocuments_discard: String { "Odrzuć" }
+    public var native_serverDocuments_chat: String { "Zapytaj agenta" }
+    public var native_serverDocuments_documentDetail: String { "Wspólne pisanie strony" }
+    public var native_serverDocuments_todoListDetail: String { "Wspólne odhaczanie zadań" }
+    public var native_serverDocuments_openSidebar: String { "Otwórz pasek boczny" }
+    public var native_serverDocuments_closeSidebar: String { "Zamknij pasek boczny" }
+    public var native_serverDocuments_chatDocument: String { "Zapytaj o ten dokument albo poproś o zmiany." }
+    public var native_serverDocuments_chatList: String { "Zapytaj o tę listę albo poproś o zmiany." }
+    public var native_serverDocuments_chatDocumentRead: String { "Zapytaj o cokolwiek w tym dokumencie." }
+    public var native_serverDocuments_chatListRead: String { "Zapytaj o cokolwiek na tej liście." }
+    public var native_serverDocuments_askSummarize: String { "Streść ten dokument" }
+    public var native_serverDocuments_askKeyPoints: String { "Jakie pytania są tu nadal otwarte?" }
+    public var native_serverDocuments_askProofread: String { "Popraw pisownię i gramatykę" }
+    public var native_serverDocuments_askContinue: String { "Pisz dalej od końca" }
+    public var native_serverDocuments_askFirst: String { "Co zrobić najpierw?" }
+    public var native_serverDocuments_askLeft: String { "Podsumuj, co zostało" }
+    public var native_serverDocuments_askSplit: String { "Podziel największe zadanie na kroki" }
+    public var native_serverDocuments_askGroup: String { "Pogrupuj zadania pod nagłówkami" }
     public var native_sidebarArrangement_addToFolder: String { "Dodaj do folderu" }
     public var native_sidebarArrangement_moveToFolder: String { "Przenieś do folderu" }
     public var native_sidebarArrangement_newFolder: String { "Nowy folder" }

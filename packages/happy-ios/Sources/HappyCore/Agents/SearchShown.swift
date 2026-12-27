@@ -67,12 +67,16 @@ extension Search {
         /// The server has projects on (`ServerProject.featureFlag`): its
         /// `project` results are its projects, shown; off, they are passed over.
         public var serverProjects: Bool
+        /// The server has documents and todo lists on (`ServerDocument`): a
+        /// task that is one says so.
+        public var documents: Bool
 
         /// A Happy Cluster's results: its vaults have no apps, so every file goes by its whole name.
         public var cluster: Bool
 
         public init(surfaces: [String: AgentWire.Surface] = [:], artifacts: [String: String] = [:], conversations: [String: String] = [:], channels: [String: Row] = [:], people: [String: String] = [:], timeZone: TimeZone = .current, locale: Locale = AppLocalization.locale,
-                    v2: Bool = false, serverProjects: Bool = false, cluster: Bool = false) {
+                    v2: Bool = false, serverProjects: Bool = false, cluster: Bool = false, documents: Bool = false) {
+            self.documents = documents
             self.serverProjects = serverProjects
             self.cluster = cluster
             self.surfaces = surfaces
@@ -175,6 +179,7 @@ extension Search {
             let line = parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
             return line.isEmpty ? nil : line
         }
+        let content = names.documents ? result.about?.document?.kind : nil
         let surfaceName = result.vault.flatMap { names.surfaces[$0]?.name }
         var shown: Shown
         switch result.type {
@@ -252,7 +257,7 @@ extension Search {
             guard let agentId = result.agentId else { return nil }
             let title = result.title ?? ""
             let state = result.archived == true ? L.native_searchShown_archived : result.draft == true ? L.native_searchShown_draft : result.joined == false ? L.native_searchShown_notJoined : nil
-            shown = Shown(title: title, detail: joined([L.native_searchShown_task, state]), glyph: "agents", opens: .conversation(agentId: agentId, title: title))
+            shown = Shown(title: ServerDocument.isUnnamed(title) ? content?.untitled ?? title : title, detail: joined([content?.label ?? L.native_searchShown_task, state]), glyph: content?.glyph ?? "agents", opens: .conversation(agentId: agentId, title: title))
         case "bot", "automaton":
             // One the reader has no conversation with has nowhere to open.
             guard let agentId = result.agentId else { return nil }
@@ -282,8 +287,8 @@ extension Search {
         case "agent":
             guard let agentId = result.agentId, result.archived != true, result.workspaceId != nil || names.v2 else { return nil }
             let title = result.title ?? ""
-            shown = Shown(title: title, detail: agentKindLabel(result.kind),
-                          glyph: result.kind == "task" || result.kind == "bot" ? "agents" : "chatbubbles-outline",
+            shown = Shown(title: ServerDocument.isUnnamed(title) ? content?.untitled ?? title : title, detail: content?.label ?? agentKindLabel(result.kind),
+                          glyph: content?.glyph ?? (result.kind == "task" || result.kind == "bot" ? "agents" : "chatbubbles-outline"),
                           opens: .conversation(agentId: agentId, title: title))
         default:
             return nil

@@ -45,6 +45,21 @@ private actor ListServer: AgentTransport {
             let list = String(decoding: try JSONEncoder().encode([Self.channel("general", "general")]), as: UTF8.self)
             return .init(status: 200, body: Data(#"{"channels":\#(list),"cursor":"c"}"#.utf8))
         }
+        if method == "POST", route == "/v0/tasks", let about = json?["about"], let kind = ServerDocument.Kind(wire: about["kind"]?.stringValue, format: 1) {
+            posts.append((route, json))
+            try await Task.sleep(for: .milliseconds(300))
+            if failures > 0 {
+                failures -= 1
+                return .init(status: 500, body: Data(#"{"error":"Try again"}"#.utf8))
+            }
+            let id = json?["agentId"] ?? .null
+            let content: JSONValue = .object(["kind": .string(kind.wire), "id": id, "format": .number(1)])
+            let made: JSONValue = .object([
+                "id": json?["id"] ?? .null, "name": .string("New Task"), "status": .string("active"), "ownerUserId": .string("steve"), "canEdit": .bool(true), "about": content,
+                "agent": .object(["id": id, "status": .string("idle"), "about": content]),
+            ])
+            return .init(status: 201, body: try JSONEncoder().encode(JSONValue.object(["task": made])))
+        }
         if method == "POST", !route.hasSuffix("/open"), !route.hasSuffix("/read") {
             posts.append((route, json))
             if route == "/v0/messaging/channels" || route == "/v0/messaging/dms" {
@@ -252,6 +267,71 @@ final class HostedComposeListTests: XCTestCase {
         MessagingScreens.replace(people, with: made)
         try await settle()
         XCTAssertEqual(navigation.viewControllers, [home, made])
+    }
+
+    // MARK: Document and Todo list
+
+    /// The list as it is where the server has documents, heard while it is open.
+    private func offered() {
+        var home = session.home
+        home.documents = .init(on: true, kinds: [.document, .todoList])
+        session.receive(home: home)
+        list.view.layoutIfNeeded()
+    }
+
+    func testDocumentAndTodoListComeAfterDMWhereTheServerHasThem() async throws {
+        offered()
+        func all(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap(all) }
+        let ids = all(list.view).compactMap { $0 as? NewTabRow }.sorted { $0.frame.minY < $1.frame.minY }.compactMap(\.accessibilityIdentifier)
+        XCTAssertEqual(ids.prefix(6), ["new-tab-thread", "new-tab-channel", "new-tab-dm", "new-tab-document", "new-tab-todoList", "new-tab-go-spaces"])
+        XCTAssertEqual(ids.count, 14)
+        XCTAssertTrue(try row("new-tab-document").isEnabled)
+    }
+
+    /// Only what is both offered and known here, in the server's order;
+    /// gone again when the flag goes off.
+    func testTheListHoldsTheKindsTheServerOffersInItsOrder() async throws {
+        for (kinds, ids) in [([ServerDocument.Kind.todoList, .document], ["new-tab-todoList", "new-tab-document"]), ([.document], ["new-tab-document"]), ([], [])] {
+            var home = session.home
+            home.documents = .init(on: true, kinds: kinds)
+            session.receive(home: home)
+            list.view.layoutIfNeeded()
+            func all(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap(all) }
+            let rows = all(list.view).compactMap { $0 as? NewTabRow }.sorted { $0.frame.minY < $1.frame.minY }.compactMap(\.accessibilityIdentifier)
+            XCTAssertEqual(Array(rows.dropFirst(3).prefix(while: { !$0.hasPrefix("new-tab-go-") })), ids)
+        }
+    }
+
+    func testADoubleTapMakesOneAndItStandsOverHome() async throws {
+        offered()
+        try row("new-tab-todoList").sendActions(for: .touchUpInside)
+        try row("new-tab-todoList").sendActions(for: .touchUpInside)
+        try await wait("the todo list") { self.navigation.topViewController is TodoListViewController }
+        try await settle()
+        XCTAssertEqual(navigation.viewControllers.count, 2, "the list is gone from under it")
+        let made = await server.posts.filter { $0.path == "/v0/tasks" }
+        XCTAssertEqual(made.count, 1)
+        XCTAssertEqual(made.first?.body?["about"], .object(["kind": .string("todo_list")]))
+        XCTAssertNil(made.first?.body?["name"], "the server names it")
+    }
+
+    /// It says so and stays; asked again, it is the same request.
+    func testOneThatCannotBeMadeStaysOnTheList() async throws {
+        offered()
+        await server.failNext()
+        list.open(.content(.document))
+        try await wait("the error") { self.list.presentedViewController is UIAlertController }
+        XCTAssertEqual(navigation.viewControllers, [home, list])
+        list.dismiss(animated: false)
+        try await settle()
+        list.open(.content(.document))
+        try await wait("the document") { self.navigation.topViewController is DocumentViewController }
+        let made = await server.posts.filter { $0.path == "/v0/tasks" }
+        XCTAssertEqual(made.count, 2)
+        for field in ["id", "agentId", "mutationId"] {
+            XCTAssertNotNil(made[0].body?[field], field)
+            XCTAssertEqual(made[0].body?[field], made[1].body?[field], field)
+        }
     }
 
     func testAPlaceStandsOverHome() async throws {

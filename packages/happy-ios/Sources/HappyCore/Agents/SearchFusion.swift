@@ -105,6 +105,8 @@ extension Search {
         /// A task the reader left, and one of their own drafts.
         public var left: Bool?
         public var draft: Bool?
+        /// The content a task has (`ServerDocument`), where the server says.
+        public var about: AgentWire.About?
         /// A page's nearest listed ancestor, nil at the top.
         public var parentId: String?
         /// One of the app's own pages (`page`): which (`PlaceRows.pageIds`).

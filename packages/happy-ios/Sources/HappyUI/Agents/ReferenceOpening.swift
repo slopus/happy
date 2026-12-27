@@ -83,6 +83,7 @@ extension UIViewController {
         if let here = self as? MessageFocusing, here.focus(message) { return }
         switch message.conversation {
         case .agent(let agentId):
+            if ServerDocumentScreens.open(agentId, messageId: message.messageId, session: session, from: self) { return }
             let row = rows.first { ($0.kind == .space || $0.kind == .session) && $0.agentId == agentId }
             let intro: ChatViewController.Intro? = switch row?.mark {
             case .clay(let slug)?: .clay(slug)
@@ -145,6 +146,7 @@ extension UIViewController {
             if references.isPrivate(reference) { (self as? NoAccessSaying)?.sayNoAccess() }
             return
         }
+        if ServerDocumentScreens.open(entity.agentId, session: session, from: self) { return }
         // A bot's or task's own conversation opens as its row opens it: renamed in its bar, its mark in the intro.
         let row = rows.first { $0.kind == .space && $0.agentId == entity.agentId }
         let intro: ChatViewController.Intro? = switch row?.mark {

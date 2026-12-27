@@ -191,9 +191,9 @@ final class EntityIconActions {
         // Its picture where the server keeps one; its name either way.
         let pictures = offered(session)
         let faces = (icons: pictures && icons(session), art: pictures && art(session), emoji: pictures && emoji(session))
-        if row.targetKind == "task", row.kind == .space, row.depth == 0, !row.isDraft {
+        if row.targetKind == "task", row.kind == .space, row.depth == 0, !row.isDraft || row.about != nil {
             let may = may(session, row.canEdit, else: session.gate.allows(.contentWrite))
-            return Subject(target: .task(id), name: row.label == Strings.untitled ? "" : row.label, renamable: may, mark: row.mark, markTint: MarkTint.of(row),
+            return Subject(target: .task(id), name: row.label == Strings.untitled || row.about != nil && row.isPlaceholder ? "" : row.label, renamable: may, mark: row.mark, markTint: MarkTint.of(row),
                            pick: row.avatarPick, removable: row.ownIcon, customColor: row.customIconColor,
                            icons: faces.icons, art: faces.art, emoji: faces.emoji, editable: may && pictures)
         }

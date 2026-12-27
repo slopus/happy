@@ -12324,6 +12324,95 @@ public protocol AppText: Sendable {
     var native_serverProjects_empty: String { get }
     /// native.serverProjects.owner: Owned by ${name}
     func native_serverProjects_owner(name: String) -> String
+    /// native.serverDocuments.untitledDocument: Untitled document
+    var native_serverDocuments_untitledDocument: String { get }
+    /// native.serverDocuments.untitledList: Untitled list
+    var native_serverDocuments_untitledList: String { get }
+    /// native.serverDocuments.document: Document
+    var native_serverDocuments_document: String { get }
+    /// native.serverDocuments.todoList: Todo list
+    var native_serverDocuments_todoList: String { get }
+    /// native.serverDocuments.newDocument: New document
+    var native_serverDocuments_newDocument: String { get }
+    /// native.serverDocuments.newTodoList: New todo list
+    var native_serverDocuments_newTodoList: String { get }
+    /// native.serverDocuments.viewOnly: View only
+    /// - Note: A small label under the title of a document the person may read but not edit. Short.
+    var native_serverDocuments_viewOnly: String { get }
+    /// native.serverDocuments.title: Title
+    /// - Note: VoiceOver's name for the title field in a document's or todo list's header.
+    var native_serverDocuments_title: String { get }
+    /// native.serverDocuments.changePicture: Change picture
+    var native_serverDocuments_changePicture: String { get }
+    /// native.serverDocuments.rename: Rename
+    var native_serverDocuments_rename: String { get }
+    /// native.serverDocuments.renameFailed: Couldn’t rename
+    var native_serverDocuments_renameFailed: String { get }
+    /// native.serverDocuments.createFailed: Couldn’t create it
+    var native_serverDocuments_createFailed: String { get }
+    /// native.serverDocuments.lost: No longer available
+    var native_serverDocuments_lost: String { get }
+    /// native.serverDocuments.lostBody: It was deleted, or you no longer have access to it.
+    var native_serverDocuments_lostBody: String { get }
+    /// native.serverDocuments.unsaved: Changes to “${title}” were not saved
+    func native_serverDocuments_unsaved(title: String) -> String
+    /// native.serverDocuments.unsavedBody: You can no longer edit it. Copy what you wrote to keep it.
+    var native_serverDocuments_unsavedBody: String { get }
+    /// native.serverDocuments.copyText: Copy text
+    var native_serverDocuments_copyText: String { get }
+    /// native.serverDocuments.discard: Discard
+    /// - Note: In an alert about text that could not be saved: let it go. The other button is Copy text.
+    var native_serverDocuments_discard: String { get }
+    /// native.serverDocuments.chat: Ask the agent
+    /// - Note: VoiceOver's hint on the sidebar icon in a document's or todo list's header, after "Open sidebar".
+    var native_serverDocuments_chat: String { get }
+    /// native.serverDocuments.documentDetail: Write a page together
+    /// - Note: Under the Document row of the New Tab page, as native.newTab.dmDetail is under DM.
+    var native_serverDocuments_documentDetail: String { get }
+    /// native.serverDocuments.todoListDetail: Tick things off together
+    /// - Note: Under the Todo list row of the New Tab page.
+    var native_serverDocuments_todoListDetail: String { get }
+    /// native.serverDocuments.openSidebar: Open sidebar
+    /// - Note: VoiceOver, on the sidebar icon in a document's or todo list's header: opens the right sidebar, which holds its agent. Its hint is "Ask the agent".
+    var native_serverDocuments_openSidebar: String { get }
+    /// native.serverDocuments.closeSidebar: Close sidebar
+    var native_serverDocuments_closeSidebar: String { get }
+    /// native.serverDocuments.chatDocument: Ask about this document, or have it changed for you.
+    /// - Note: The line in the empty agent chat of a document, over a few suggestions.
+    var native_serverDocuments_chatDocument: String { get }
+    /// native.serverDocuments.chatList: Ask about this list, or have it changed for you.
+    /// - Note: The line in the empty agent chat of a todo list, over a few suggestions.
+    var native_serverDocuments_chatList: String { get }
+    /// native.serverDocuments.chatDocumentRead: Ask anything about this document.
+    /// - Note: The same line for someone who may not edit the document.
+    var native_serverDocuments_chatDocumentRead: String { get }
+    /// native.serverDocuments.chatListRead: Ask anything about this list.
+    /// - Note: The same line for someone who may not edit the todo list.
+    var native_serverDocuments_chatListRead: String { get }
+    /// native.serverDocuments.askSummarize: Summarize this document
+    /// - Note: A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message.
+    var native_serverDocuments_askSummarize: String { get }
+    /// native.serverDocuments.askKeyPoints: What are the open questions here?
+    /// - Note: A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message.
+    var native_serverDocuments_askKeyPoints: String { get }
+    /// native.serverDocuments.askProofread: Fix spelling and grammar
+    /// - Note: A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message.
+    var native_serverDocuments_askProofread: String { get }
+    /// native.serverDocuments.askContinue: Continue writing from the end
+    /// - Note: A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message.
+    var native_serverDocuments_askContinue: String { get }
+    /// native.serverDocuments.askFirst: What should be done first?
+    /// - Note: A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message.
+    var native_serverDocuments_askFirst: String { get }
+    /// native.serverDocuments.askLeft: Summarize what is left
+    /// - Note: A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message.
+    var native_serverDocuments_askLeft: String { get }
+    /// native.serverDocuments.askSplit: Break the biggest todo into steps
+    /// - Note: A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message.
+    var native_serverDocuments_askSplit: String { get }
+    /// native.serverDocuments.askGroup: Group the todos under headings
+    /// - Note: A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message.
+    var native_serverDocuments_askGroup: String { get }
     /// native.sidebarArrangement.addToFolder: Add to folder
     /// - Note: Menu item on a sidebar row: opens a list of the space's folders (and New folder) to put the item in.
     var native_sidebarArrangement_addToFolder: String { get }
@@ -12381,7 +12470,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5378)
+        index.reserveCapacity(5413)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -12409,6 +12498,7 @@ extension TranslationCatalog {
         fill24(&index)
         fill25(&index)
         fill26(&index)
+        fill27(&index)
         return index
     }()
 
@@ -18529,6 +18619,44 @@ extension TranslationCatalog {
         index["native.serverProjects.untitled"] = { text, _ in text.native_serverProjects_untitled }
         index["native.serverProjects.empty"] = { text, _ in text.native_serverProjects_empty }
         index["native.serverProjects.owner"] = { text, values in text.native_serverProjects_owner(name: values.text("name")) }
+        index["native.serverDocuments.untitledDocument"] = { text, _ in text.native_serverDocuments_untitledDocument }
+        index["native.serverDocuments.untitledList"] = { text, _ in text.native_serverDocuments_untitledList }
+        index["native.serverDocuments.document"] = { text, _ in text.native_serverDocuments_document }
+        index["native.serverDocuments.todoList"] = { text, _ in text.native_serverDocuments_todoList }
+        index["native.serverDocuments.newDocument"] = { text, _ in text.native_serverDocuments_newDocument }
+        index["native.serverDocuments.newTodoList"] = { text, _ in text.native_serverDocuments_newTodoList }
+        index["native.serverDocuments.viewOnly"] = { text, _ in text.native_serverDocuments_viewOnly }
+        index["native.serverDocuments.title"] = { text, _ in text.native_serverDocuments_title }
+        index["native.serverDocuments.changePicture"] = { text, _ in text.native_serverDocuments_changePicture }
+        index["native.serverDocuments.rename"] = { text, _ in text.native_serverDocuments_rename }
+        index["native.serverDocuments.renameFailed"] = { text, _ in text.native_serverDocuments_renameFailed }
+        index["native.serverDocuments.createFailed"] = { text, _ in text.native_serverDocuments_createFailed }
+        index["native.serverDocuments.lost"] = { text, _ in text.native_serverDocuments_lost }
+        index["native.serverDocuments.lostBody"] = { text, _ in text.native_serverDocuments_lostBody }
+        index["native.serverDocuments.unsaved"] = { text, values in text.native_serverDocuments_unsaved(title: values.text("title")) }
+        index["native.serverDocuments.unsavedBody"] = { text, _ in text.native_serverDocuments_unsavedBody }
+        index["native.serverDocuments.copyText"] = { text, _ in text.native_serverDocuments_copyText }
+        index["native.serverDocuments.discard"] = { text, _ in text.native_serverDocuments_discard }
+        index["native.serverDocuments.chat"] = { text, _ in text.native_serverDocuments_chat }
+        index["native.serverDocuments.documentDetail"] = { text, _ in text.native_serverDocuments_documentDetail }
+        index["native.serverDocuments.todoListDetail"] = { text, _ in text.native_serverDocuments_todoListDetail }
+        index["native.serverDocuments.openSidebar"] = { text, _ in text.native_serverDocuments_openSidebar }
+        index["native.serverDocuments.closeSidebar"] = { text, _ in text.native_serverDocuments_closeSidebar }
+        index["native.serverDocuments.chatDocument"] = { text, _ in text.native_serverDocuments_chatDocument }
+        index["native.serverDocuments.chatList"] = { text, _ in text.native_serverDocuments_chatList }
+        index["native.serverDocuments.chatDocumentRead"] = { text, _ in text.native_serverDocuments_chatDocumentRead }
+        index["native.serverDocuments.chatListRead"] = { text, _ in text.native_serverDocuments_chatListRead }
+        index["native.serverDocuments.askSummarize"] = { text, _ in text.native_serverDocuments_askSummarize }
+        index["native.serverDocuments.askKeyPoints"] = { text, _ in text.native_serverDocuments_askKeyPoints }
+        index["native.serverDocuments.askProofread"] = { text, _ in text.native_serverDocuments_askProofread }
+        index["native.serverDocuments.askContinue"] = { text, _ in text.native_serverDocuments_askContinue }
+    }
+
+    private static func fill27(_ index: inout [String: Lookup]) {
+        index["native.serverDocuments.askFirst"] = { text, _ in text.native_serverDocuments_askFirst }
+        index["native.serverDocuments.askLeft"] = { text, _ in text.native_serverDocuments_askLeft }
+        index["native.serverDocuments.askSplit"] = { text, _ in text.native_serverDocuments_askSplit }
+        index["native.serverDocuments.askGroup"] = { text, _ in text.native_serverDocuments_askGroup }
         index["native.sidebarArrangement.addToFolder"] = { text, _ in text.native_sidebarArrangement_addToFolder }
         index["native.sidebarArrangement.moveToFolder"] = { text, _ in text.native_sidebarArrangement_moveToFolder }
         index["native.sidebarArrangement.newFolder"] = { text, _ in text.native_sidebarArrangement_newFolder }

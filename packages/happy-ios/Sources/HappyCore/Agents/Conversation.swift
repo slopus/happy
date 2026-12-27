@@ -597,6 +597,9 @@ public struct ChatSnapshot: Equatable, Sendable {
     /// The server said it has no such conversation (a 404 to its read):
     /// an agent since gone, or one a push or a link made up.
     public var notFound = false
+    /// The document or todo list its task is, where this app knows its kind:
+    /// the conversation is shown beside that, not on its own.
+    public var about: ServerDocument.Ref?
     /// The conversation's own title, once the daemon has written one: what
     /// the header reads while its row has no name of its own.
     public var title: String?
@@ -1844,6 +1847,8 @@ public actor Conversation {
             }
             if let running = changes["subagents"]?["running"]?.numberValue.flatMap(Int.init(exactly:)) { subagentsRunning = running }
             if let value = changes["title"] { snapshot.title = value.stringValue }
+            // It took content, while it is open here perhaps.
+            if parentAgentId == nil, let about = AgentWire.About(of: changes) { snapshot.about = about.document }
             if agentState == before { return }
         case "agent.draft.updated":
             guard let draft = payload["draft"].flatMap({ Self.decode(AgentWire.Draft.self, $0) }) else { return }
@@ -2652,7 +2657,12 @@ public actor Conversation {
             publish()
         }
         // A new task's is kept under the ID named for it here.
-        guard let kept = await drafts.draft(agentId), kept.updatedAt > draft.updatedAt else { return }
+        guard let kept = await drafts.draft(agentId), kept.updatedAt > draft.updatedAt else {
+            // Typed on the screen before this one, which kept its words to
+            // itself: they arrive for this one.
+            if !draft.text.isEmpty { snapshot.draftArrivals += 1 }
+            return
+        }
         draft = kept
         snapshot.draft = kept.text
         snapshot.draftUpdatedAt = kept.updatedAt
@@ -3136,13 +3146,14 @@ public actor Conversation {
         var asking: String?
         var subagentsRunning: Int
         var title: String?
+        var about: ServerDocument.Ref?
         var run: String?
         var startedAt: Double?
     }
 
     private var agentState: AgentState {
         AgentState(status: status, working: snapshot.working, wait: wait, retrying: retrying, question: question, asking: asking?.question.id,
-                   subagentsRunning: subagentsRunning, title: snapshot.title, run: activeRun?.id, startedAt: activeRun?.startedAt)
+                   subagentsRunning: subagentsRunning, title: snapshot.title, about: snapshot.about, run: activeRun?.id, startedAt: activeRun?.startedAt)
     }
 
     private func publish() {
@@ -3267,6 +3278,7 @@ public actor Conversation {
             parentAgentId = agent.parentAgentId
             snapshot.parentAgentId = agent.parentAgentId
             snapshot.title = agent.title
+            snapshot.about = agent.parentAgentId == nil ? agent.about?.document : nil
         }
     }
 

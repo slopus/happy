@@ -198,7 +198,7 @@ public enum Search {
                 candidate.updatedAt = catalog[id]?.updatedAt ?? 0
                 candidate.detail = surfaceTypeLabel(type)
             case "task", "bot", "agent", "automaton":
-                candidate.detail = agentKindLabel(row.targetKind == "agent" ? "chat" : row.targetKind)
+                candidate.detail = row.about?.kind.label ?? agentKindLabel(row.targetKind == "agent" ? "chat" : row.targetKind)
             case "space", "openSpace":
                 candidate.detail = L.native_search_space
             case ServerProject.rowKind, ServerProject.sectionKind:

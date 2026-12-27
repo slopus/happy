@@ -215,6 +215,10 @@ public struct Row: Equatable, Sendable, Identifiable {
     /// The label is a placeholder, not a name: a draft task with none yet
     /// says "New Tab", in italic and muted, until it has one.
     public var isPlaceholder = false
+    /// The document or todo list the task is (`ServerDocument`): it opens
+    /// that, with its conversation beside it. Nil for a plain task, one of a
+    /// kind this app doesn't know among them.
+    public var about: ServerDocument.Ref?
     /// A private task, its owner's alone for good (`private`).
     public var isPrivate = false
     /// A private task's self-destruct time (ms); nil for no timer.

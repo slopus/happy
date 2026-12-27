@@ -969,6 +969,10 @@ final class DetailMarkView: UIView {
     var glyphTint: (ink: ColorToken, fill: ColorToken)? {
         didSet { apply() }
     }
+    /// A glyph's size on its tile: the detail's, or a smaller mark's own.
+    var glyphSize: CGFloat = 40 {
+        didSet { if glyphSize != oldValue { apply() } }
+    }
     /// A person's picture or placeholder, drawn as a circle.
     var round = false {
         didSet { if round != oldValue { setNeedsLayout() } }
@@ -1045,7 +1049,7 @@ final class DetailMarkView: UIView {
             picture.contentMode = .center
             picture.backgroundColor = UIColor(glyphTint?.fill ?? Palette.settingsTilePurple)
             picture.tintColor = UIColor(glyphTint?.ink ?? Palette.settingsGlyph)
-            picture.image = Glyphs.image(name, size: 40)
+            picture.image = Glyphs.image(name, size: glyphSize)
         case .none:
             picture.contentMode = .center
             picture.backgroundColor = UIColor(Palette.settingsTilePurple)

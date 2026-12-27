@@ -403,6 +403,23 @@ final class HostedTodoListTests: HostedTodoCase {
         try await captureBoth(opened.window, "todo-list", list: screen.list)
     }
 
+    /// On the chats' wallpaper the cards are filled as its bubbles are; an
+    /// artifact's keep the grouped page's.
+    func testOnlyAListOnTheWallpaperTakesTheBubblesColour() {
+        var input = TodoListInput()
+        input.width = 390
+        input.state = TodoListState()
+        input.state.status = .ready
+        let plain = TodoListItems.items(input).items
+        input.wallpapered = true
+        let lying = TodoListItems.items(input).items
+        XCTAssertTrue(plain.contains { $0.card != nil })
+        XCTAssertTrue(plain.allSatisfy { $0.fill == nil })
+        XCTAssertTrue(lying.allSatisfy { $0.fill == ($0.card == nil ? nil : Palette.otherBubble) })
+        XCTAssertEqual(plain.map(\.size), lying.map(\.size), "the same layout")
+        XCTAssertNotEqual(plain.first { $0.id == "todo:empty" }?.drawing, lying.first { $0.id == "todo:empty" }?.drawing)
+    }
+
     func testAddingEditingAndCheckingOff() async throws {
         let computer = TodoComputer()
         await computer.seed("Oat milk")

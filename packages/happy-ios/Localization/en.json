@@ -10117,6 +10117,98 @@
   "native.serverProjects.untitled": "Project",
   "native.serverProjects.empty": "Nothing here yet.",
   "native.serverProjects.owner": "Owned by ${name}",
+  "native.serverDocuments.untitledDocument": "Untitled document",
+  "native.serverDocuments.untitledList": "Untitled list",
+  "native.serverDocuments.document": "Document",
+  "native.serverDocuments.todoList": "Todo list",
+  "native.serverDocuments.newDocument": "New document",
+  "native.serverDocuments.newTodoList": "New todo list",
+  "native.serverDocuments.viewOnly": {
+    "t": "View only",
+    "note": "A small label under the title of a document the person may read but not edit. Short."
+  },
+  "native.serverDocuments.title": {
+    "t": "Title",
+    "note": "VoiceOver's name for the title field in a document's or todo list's header."
+  },
+  "native.serverDocuments.changePicture": "Change picture",
+  "native.serverDocuments.rename": "Rename",
+  "native.serverDocuments.renameFailed": "Couldn’t rename",
+  "native.serverDocuments.createFailed": "Couldn’t create it",
+  "native.serverDocuments.lost": "No longer available",
+  "native.serverDocuments.lostBody": "It was deleted, or you no longer have access to it.",
+  "native.serverDocuments.unsaved": "Changes to “${title}” were not saved",
+  "native.serverDocuments.unsavedBody": "You can no longer edit it. Copy what you wrote to keep it.",
+  "native.serverDocuments.copyText": "Copy text",
+  "native.serverDocuments.discard": {
+    "t": "Discard",
+    "note": "In an alert about text that could not be saved: let it go. The other button is Copy text."
+  },
+  "native.serverDocuments.chat": {
+    "t": "Ask the agent",
+    "note": "VoiceOver's hint on the sidebar icon in a document's or todo list's header, after \"Open sidebar\"."
+  },
+  "native.serverDocuments.documentDetail": {
+    "t": "Write a page together",
+    "note": "Under the Document row of the New Tab page, as native.newTab.dmDetail is under DM."
+  },
+  "native.serverDocuments.todoListDetail": {
+    "t": "Tick things off together",
+    "note": "Under the Todo list row of the New Tab page."
+  },
+  "native.serverDocuments.openSidebar": {
+    "t": "Open sidebar",
+    "note": "VoiceOver, on the sidebar icon in a document's or todo list's header: opens the right sidebar, which holds its agent. Its hint is \"Ask the agent\"."
+  },
+  "native.serverDocuments.closeSidebar": "Close sidebar",
+  "native.serverDocuments.chatDocument": {
+    "t": "Ask about this document, or have it changed for you.",
+    "note": "The line in the empty agent chat of a document, over a few suggestions."
+  },
+  "native.serverDocuments.chatList": {
+    "t": "Ask about this list, or have it changed for you.",
+    "note": "The line in the empty agent chat of a todo list, over a few suggestions."
+  },
+  "native.serverDocuments.chatDocumentRead": {
+    "t": "Ask anything about this document.",
+    "note": "The same line for someone who may not edit the document."
+  },
+  "native.serverDocuments.chatListRead": {
+    "t": "Ask anything about this list.",
+    "note": "The same line for someone who may not edit the todo list."
+  },
+  "native.serverDocuments.askSummarize": {
+    "t": "Summarize this document",
+    "note": "A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message."
+  },
+  "native.serverDocuments.askKeyPoints": {
+    "t": "What are the open questions here?",
+    "note": "A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message."
+  },
+  "native.serverDocuments.askProofread": {
+    "t": "Fix spelling and grammar",
+    "note": "A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message."
+  },
+  "native.serverDocuments.askContinue": {
+    "t": "Continue writing from the end",
+    "note": "A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message."
+  },
+  "native.serverDocuments.askFirst": {
+    "t": "What should be done first?",
+    "note": "A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message."
+  },
+  "native.serverDocuments.askLeft": {
+    "t": "Summarize what is left",
+    "note": "A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message."
+  },
+  "native.serverDocuments.askSplit": {
+    "t": "Break the biggest todo into steps",
+    "note": "A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message."
+  },
+  "native.serverDocuments.askGroup": {
+    "t": "Group the todos under headings",
+    "note": "A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message."
+  },
   "native.sidebarArrangement.addToFolder": {
     "t": "Add to folder",
     "note": "Menu item on a sidebar row: opens a list of the space's folders (and New folder) to put the item in."

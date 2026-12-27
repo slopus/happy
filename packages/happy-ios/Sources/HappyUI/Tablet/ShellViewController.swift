@@ -500,9 +500,11 @@ public final class ShellViewController: UIViewController {
         defer { rewriting = false }
         let stack = SplitStack.collapsed(sidebar: sidebar.viewControllers, main: main.viewControllers, placeholder: placeholder)
         isExpanded = false
-        sidebar.setViewControllers([], animated: false)
-        main.setViewControllers([placeholder], animated: false)
-        leave(sidebar, main)
+        ScreenMoves.perform(in: view) {
+            sidebar.setViewControllers([], animated: false)
+            main.setViewControllers([placeholder], animated: false)
+            leave(sidebar, main)
+        }
         phone.setViewControllers(stack, animated: false)
         placeToggle()
         updateTopEdges()
@@ -516,8 +518,10 @@ public final class ShellViewController: UIViewController {
         defer { rewriting = false }
         let columns = SplitStack.expanded(phone.viewControllers, placeholder: placeholder)
         isExpanded = true
-        phone.setViewControllers([], animated: false)
-        leave(phone)
+        ScreenMoves.perform(in: view) {
+            phone.setViewControllers([], animated: false)
+            leave(phone)
+        }
         sidebar.setViewControllers(columns.sidebar, animated: false)
         main.setViewControllers(columns.main, animated: false)
         followMainPanel()

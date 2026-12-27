@@ -166,6 +166,9 @@ final class ClientToolScreens: ClientToolHost {
             return ClientToolView(url: reference(.agent, chat.shownAgentId), kind: "conversation", title: known(chat.shownAgentId) ?? title)
         case let channel as ChannelViewController: return ClientToolView(url: reference(.channel, channel.channelId), kind: "channel", title: title)
         case let viewer as ArtifactViewController: return ClientToolView(url: reference(.artifact, viewer.artifact.id), kind: "artifact", title: viewer.artifact.title.isEmpty ? title : viewer.artifact.title)
+        case let content as any ServerDocumentShowing where content.server != nil:
+            guard let page = content.server else { return ClientToolView(kind: "other", title: title) }
+            return ClientToolView(url: reference(.agent, page.ref.id), kind: page.ref.kind.wire, title: page.shownTitle)
         case let document as DocumentViewController: return ClientToolView(url: reference(.artifact, document.artifactId), kind: "document", title: title)
         case let todos as TodoListViewController: return ClientToolView(url: reference(.artifact, todos.artifactId), kind: "todo_list", title: title)
         case let space as SpaceViewController: return ClientToolView(url: reference(.space, space.id), kind: "space", title: title)

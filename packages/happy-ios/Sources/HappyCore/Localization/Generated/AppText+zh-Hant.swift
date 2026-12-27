@@ -6784,6 +6784,43 @@ extension TraditionalChineseText {
     public func native_serverProjects_owner(name: String) -> String {
         "擁有者：\(name)"
     }
+    public var native_serverDocuments_untitledDocument: String { "未命名文件" }
+    public var native_serverDocuments_untitledList: String { "未命名清單" }
+    public var native_serverDocuments_document: String { "文件" }
+    public var native_serverDocuments_todoList: String { "待辦清單" }
+    public var native_serverDocuments_newDocument: String { "新增文件" }
+    public var native_serverDocuments_newTodoList: String { "新增待辦清單" }
+    public var native_serverDocuments_viewOnly: String { "僅供檢視" }
+    public var native_serverDocuments_title: String { "標題" }
+    public var native_serverDocuments_changePicture: String { "更換圖片" }
+    public var native_serverDocuments_rename: String { "重新命名" }
+    public var native_serverDocuments_renameFailed: String { "無法重新命名" }
+    public var native_serverDocuments_createFailed: String { "無法建立" }
+    public var native_serverDocuments_lost: String { "已無法使用" }
+    public var native_serverDocuments_lostBody: String { "它已被刪除，或您不再有存取權。" }
+    public func native_serverDocuments_unsaved(title: String) -> String {
+        "對「\(title)」的變更未儲存"
+    }
+    public var native_serverDocuments_unsavedBody: String { "您無法再編輯它。請複製您寫的內容以便保留。" }
+    public var native_serverDocuments_copyText: String { "複製文字" }
+    public var native_serverDocuments_discard: String { "捨棄" }
+    public var native_serverDocuments_chat: String { "詢問代理" }
+    public var native_serverDocuments_documentDetail: String { "一起撰寫頁面" }
+    public var native_serverDocuments_todoListDetail: String { "一起完成待辦事項" }
+    public var native_serverDocuments_openSidebar: String { "打開側邊欄" }
+    public var native_serverDocuments_closeSidebar: String { "關閉側邊欄" }
+    public var native_serverDocuments_chatDocument: String { "詢問這份文件的問題，或請代理幫您修改。" }
+    public var native_serverDocuments_chatList: String { "詢問這份清單的問題，或請代理幫您修改。" }
+    public var native_serverDocuments_chatDocumentRead: String { "詢問這份文件的任何問題。" }
+    public var native_serverDocuments_chatListRead: String { "詢問這份清單的任何問題。" }
+    public var native_serverDocuments_askSummarize: String { "總結這份文件" }
+    public var native_serverDocuments_askKeyPoints: String { "這裡還有哪些未解決的問題？" }
+    public var native_serverDocuments_askProofread: String { "修正拼字和文法" }
+    public var native_serverDocuments_askContinue: String { "從結尾處繼續寫" }
+    public var native_serverDocuments_askFirst: String { "應該先做什麼？" }
+    public var native_serverDocuments_askLeft: String { "總結還剩哪些" }
+    public var native_serverDocuments_askSplit: String { "把最大的待辦拆成幾步" }
+    public var native_serverDocuments_askGroup: String { "把待辦依標題分組" }
     public var native_sidebarArrangement_addToFolder: String { "加入資料夾" }
     public var native_sidebarArrangement_moveToFolder: String { "移到資料夾" }
     public var native_sidebarArrangement_newFolder: String { "新增資料夾" }

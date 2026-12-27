@@ -6784,6 +6784,43 @@ extension ItalianText {
     public func native_serverProjects_owner(name: String) -> String {
         "Proprietario: \(name)"
     }
+    public var native_serverDocuments_untitledDocument: String { "Documento senza titolo" }
+    public var native_serverDocuments_untitledList: String { "Lista senza titolo" }
+    public var native_serverDocuments_document: String { "Documento" }
+    public var native_serverDocuments_todoList: String { "Lista di cose da fare" }
+    public var native_serverDocuments_newDocument: String { "Nuovo documento" }
+    public var native_serverDocuments_newTodoList: String { "Nuova lista di cose da fare" }
+    public var native_serverDocuments_viewOnly: String { "Sola lettura" }
+    public var native_serverDocuments_title: String { "Titolo" }
+    public var native_serverDocuments_changePicture: String { "Cambia immagine" }
+    public var native_serverDocuments_rename: String { "Rinomina" }
+    public var native_serverDocuments_renameFailed: String { "Impossibile rinominare" }
+    public var native_serverDocuments_createFailed: String { "Impossibile crearlo" }
+    public var native_serverDocuments_lost: String { "Non più disponibile" }
+    public var native_serverDocuments_lostBody: String { "È stato eliminato o non hai più accesso." }
+    public func native_serverDocuments_unsaved(title: String) -> String {
+        "Le modifiche a “\(title)” non sono state salvate"
+    }
+    public var native_serverDocuments_unsavedBody: String { "Non puoi più modificarlo. Copia quello che hai scritto per conservarlo." }
+    public var native_serverDocuments_copyText: String { "Copia testo" }
+    public var native_serverDocuments_discard: String { "Scarta" }
+    public var native_serverDocuments_chat: String { "Chiedi all’agente" }
+    public var native_serverDocuments_documentDetail: String { "Scrivere una pagina insieme" }
+    public var native_serverDocuments_todoListDetail: String { "Completare attività insieme" }
+    public var native_serverDocuments_openSidebar: String { "Apri barra laterale" }
+    public var native_serverDocuments_closeSidebar: String { "Chiudi barra laterale" }
+    public var native_serverDocuments_chatDocument: String { "Chiedi qualcosa su questo documento o fallo modificare." }
+    public var native_serverDocuments_chatList: String { "Chiedi qualcosa su questa lista o falla modificare." }
+    public var native_serverDocuments_chatDocumentRead: String { "Chiedi qualsiasi cosa su questo documento." }
+    public var native_serverDocuments_chatListRead: String { "Chiedi qualsiasi cosa su questa lista." }
+    public var native_serverDocuments_askSummarize: String { "Riassumi questo documento" }
+    public var native_serverDocuments_askKeyPoints: String { "Quali domande restano aperte qui?" }
+    public var native_serverDocuments_askProofread: String { "Correggi ortografia e grammatica" }
+    public var native_serverDocuments_askContinue: String { "Continua a scrivere dalla fine" }
+    public var native_serverDocuments_askFirst: String { "Cosa fare per prima?" }
+    public var native_serverDocuments_askLeft: String { "Riassumi cosa resta" }
+    public var native_serverDocuments_askSplit: String { "Dividi la cosa più grande in passaggi" }
+    public var native_serverDocuments_askGroup: String { "Raggruppa le cose da fare sotto dei titoli" }
     public var native_sidebarArrangement_addToFolder: String { "Aggiungi a cartella" }
     public var native_sidebarArrangement_moveToFolder: String { "Sposta in cartella" }
     public var native_sidebarArrangement_newFolder: String { "Nuova cartella" }

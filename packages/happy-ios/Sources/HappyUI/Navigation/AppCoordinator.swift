@@ -498,6 +498,7 @@ public final class AppCoordinator {
             artifact.pinned = reference.version != nil
             navigation.openArtifact(artifact, session: session, on: navigation)
         case .agent:
+            if let top = shell.topViewController, ServerDocumentScreens.open(reference.id, session: session, from: top) { return }
             let row = session.snapshot.allRows.first { ($0.kind == .space || $0.kind == .session) && $0.agentId == reference.id }
             navigation.pushViewController(ChatViewController(session: session, agentId: reference.id, title: row?.label ?? "", spaceId: row?.spaceId, intro: nil), animated: true)
         case .channel:

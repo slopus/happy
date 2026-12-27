@@ -29,6 +29,8 @@ final class ComposeListUITests: XCTestCase {
         XCTAssertTrue(element("new-tab-thread").waitForExistence(timeout: 10), "compose didn't open the list")
         sleep(1)
         XCTAssertFalse(app.keyboards.firstMatch.exists, "the list has a keyboard")
+        // Its server has no `documents` flag.
+        XCTAssertFalse(element("new-tab-document").exists || element("new-tab-todoList").exists, "documents without the flag")
         XCTAssertEqual(app.textViews.count + app.searchFields.count + app.textFields.count, 0, "the list has an input")
     }
 

@@ -6784,6 +6784,43 @@ extension FrenchText {
     public func native_serverProjects_owner(name: String) -> String {
         "Propriétaire : \(name)"
     }
+    public var native_serverDocuments_untitledDocument: String { "Document sans titre" }
+    public var native_serverDocuments_untitledList: String { "Liste sans titre" }
+    public var native_serverDocuments_document: String { "Document" }
+    public var native_serverDocuments_todoList: String { "Liste de to-do" }
+    public var native_serverDocuments_newDocument: String { "Nouveau document" }
+    public var native_serverDocuments_newTodoList: String { "Nouvelle liste de to-do" }
+    public var native_serverDocuments_viewOnly: String { "Lecture seule" }
+    public var native_serverDocuments_title: String { "Titre" }
+    public var native_serverDocuments_changePicture: String { "Changer l’image" }
+    public var native_serverDocuments_rename: String { "Renommer" }
+    public var native_serverDocuments_renameFailed: String { "Impossible de renommer" }
+    public var native_serverDocuments_createFailed: String { "Création impossible" }
+    public var native_serverDocuments_lost: String { "Plus disponible" }
+    public var native_serverDocuments_lostBody: String { "Il a été supprimé ou vous n’y avez plus accès." }
+    public func native_serverDocuments_unsaved(title: String) -> String {
+        "Les modifications de « \(title) » n’ont pas été enregistrées"
+    }
+    public var native_serverDocuments_unsavedBody: String { "Vous ne pouvez plus le modifier. Copiez votre texte pour le garder." }
+    public var native_serverDocuments_copyText: String { "Copier le texte" }
+    public var native_serverDocuments_discard: String { "Abandonner" }
+    public var native_serverDocuments_chat: String { "Demander à l’agent" }
+    public var native_serverDocuments_documentDetail: String { "Écrire une page à plusieurs" }
+    public var native_serverDocuments_todoListDetail: String { "Cocher des tâches à plusieurs" }
+    public var native_serverDocuments_openSidebar: String { "Ouvrir la barre latérale" }
+    public var native_serverDocuments_closeSidebar: String { "Fermer la barre latérale" }
+    public var native_serverDocuments_chatDocument: String { "Posez une question sur ce document ou faites-le modifier." }
+    public var native_serverDocuments_chatList: String { "Posez une question sur cette liste ou faites-la modifier." }
+    public var native_serverDocuments_chatDocumentRead: String { "Posez toute question sur ce document." }
+    public var native_serverDocuments_chatListRead: String { "Posez toute question sur cette liste." }
+    public var native_serverDocuments_askSummarize: String { "Résume ce document" }
+    public var native_serverDocuments_askKeyPoints: String { "Quelles questions restent ouvertes ici ?" }
+    public var native_serverDocuments_askProofread: String { "Corrige l’orthographe et la grammaire" }
+    public var native_serverDocuments_askContinue: String { "Continue à écrire à partir de la fin" }
+    public var native_serverDocuments_askFirst: String { "Que faut-il faire en premier ?" }
+    public var native_serverDocuments_askLeft: String { "Résume ce qui reste" }
+    public var native_serverDocuments_askSplit: String { "Découpe le plus gros to-do en étapes" }
+    public var native_serverDocuments_askGroup: String { "Regroupe les to-do sous des titres" }
     public var native_sidebarArrangement_addToFolder: String { "Ajouter au dossier" }
     public var native_sidebarArrangement_moveToFolder: String { "Déplacer vers un dossier" }
     public var native_sidebarArrangement_newFolder: String { "Nouveau dossier" }

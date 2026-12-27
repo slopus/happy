@@ -371,6 +371,8 @@ final class HomeViewController: UIViewController {
         }
         if previous != drawerRows { onRows?(drawerRows) }
         if previousArrangement != arrangement { onArrangement?() }
+        if let told = toldUnsaved, !agentHome.unsavedEdits.contains(told) { toldUnsaved = nil }
+        if !agentHome.unsavedEdits.isEmpty { tellUnsaved() }
         if search != nil { showResults() }
         warmUp()
         applyChrome()
@@ -678,7 +680,7 @@ final class HomeViewController: UIViewController {
                 switch found {
                 case .row(let held):
                     // A project wears its own avatar, as its tab does.
-                    row = Row(id: id, nodeId: id, kind: .result, label: held.label, mark: ServerProject.opened(held) != nil ? held.mark : .glyph(Self.glyph(held)))
+                    row = Row(id: id, nodeId: id, kind: .result, label: held.label, mark: ServerProject.opened(held) != nil || held.about != nil ? held.mark : .glyph(Self.glyph(held)))
                     row.isPlaceholder = held.isPlaceholder
                     runs[id] = { [weak self] in self?.open(held) }
                 case .surface(let surface):
@@ -797,7 +799,7 @@ final class HomeViewController: UIViewController {
         }
         let names = Dictionary(teammates.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         return HappyCore.Search.Names(surfaces: named, artifacts: titles, conversations: conversations, channels: channels, people: names, v2: session?.home.serves("searchV2") == true,
-                                      serverProjects: session?.home.serverProjects != nil, cluster: session?.isCloud == true)
+                                      serverProjects: session?.home.serverProjects != nil, cluster: session?.isCloud == true, documents: session?.home.documents?.on == true)
     }
 
     /// A sidebar row's glyph among the results, as the computer's result
@@ -826,9 +828,11 @@ final class HomeViewController: UIViewController {
         switch opens {
         case .conversation(let agentId, let title):
             session.warm.tap(agentId)
+            if let screen = ServerDocumentScreens.conversation(agentId, session: session) { return show(screen, for: row) }
             show(ChatViewController(session: session, agentId: agentId, title: title.isEmpty ? Strings.untitledSession : title, spaceId: nil, intro: nil), for: row)
         case .message(let agentId, let messageId, let title):
             session.warm.tap(agentId)
+            if let screen = ServerDocumentScreens.conversation(agentId, messageId: messageId, session: session) { return show(screen, for: row) }
             show(ChatViewController(session: session, agentId: agentId, title: title, spaceId: nil, intro: nil, focusing: messageId), for: row)
         case .channelMessage(let channelId, let messageId, let title):
             show(ChannelViewController(session: session, channelId: channelId, title: title, focusing: messageId), for: row)
@@ -928,6 +932,12 @@ final class HomeViewController: UIViewController {
                 self?.endSearch(animated: false)
                 self?.makeNewWork(library: true)
             },
+        ] + ServerDocumentScreens.offered(session).map { kind in
+            QuickAction(id: "new-\(kind.wire)", title: kind.screen.new, glyph: kind.glyph) { [weak self] in
+                self?.endSearch(animated: false)
+                self?.makeServerDocument(kind)
+            }
+        } + [
             QuickAction(id: "connect-agent", title: Strings.connectAgent, glyph: "laptop-outline") { [weak self] in
                 guard let self else { return }
                 AccountAdding.begin(context: context, from: self)
@@ -1023,6 +1033,7 @@ final class HomeViewController: UIViewController {
         if shown is MemoryViewController { return rows.first { $0.targetKind == "memory" }?.id }
         if shown is FilesViewController { return rows.first { $0.targetKind == "files" }?.id }
         if let channel = shown as? ChannelViewController { return MessagingRows.rowId(channel.channelId) }
+        if let ref = (shown as? any ServerDocumentShowing)?.server?.ref { return rows.first { $0.about == ref }?.id }
         if let project = shown as? ServerProjectViewController { return rows.first { ServerProject.opened($0) == project.projectId }?.id }
         return nil
     }
@@ -1101,24 +1112,34 @@ final class HomeViewController: UIViewController {
             beginSearch()
         case .create:
             compose()
+        case .space where session.home.shows(row.about) != nil:
+            // A document or todo list, a draft too: its content, over its conversation.
+            guard let screen = ServerDocumentScreens.make(session: session, row: row) else { return openConversation(row, animated: animated) }
+            sidebar.selectedRowId = row.id
+            if let agentId = row.agentId { session.warm.tap(agentId) }
+            show(screen, for: row, animated: animated)
         case .space where row.isDraft && row.targetKind == "task" && row.targetId != nil:
             sidebar.selectedRowId = row.id
             openDraft(row, animated: animated)
         case .space, .session:
-            guard var agentId = row.agentId else { return }
-            sidebar.selectedRowId = row.id
-            // Mentioned there: it opens on the mention, in whichever of the
-            // task's conversations it is.
-            let mention = row.mentionAt
-            if let mentioned = mention?.agentId { agentId = mentioned }
-            session.warm.tap(agentId)
-            let space = row.spaceId.flatMap { id in snapshotSpace(id) }
-            let chat = ChatViewController(session: session, agentId: agentId, title: agentId == row.agentId ? row.label : "", spaceId: row.spaceId, intro: space,
-                                          focusing: mention?.messageId)
-            show(chat, for: row, animated: animated)
+            openConversation(row, animated: animated)
         default:
             break
         }
+    }
+
+    private func openConversation(_ row: Row, animated: Bool) {
+        guard let session, var agentId = row.agentId else { return }
+        sidebar.selectedRowId = row.id
+        // Mentioned there: it opens on the mention, in whichever of the
+        // task's conversations it is.
+        let mention = row.mentionAt
+        if let mentioned = mention?.agentId { agentId = mentioned }
+        session.warm.tap(agentId)
+        let space = row.spaceId.flatMap { id in snapshotSpace(id) }
+        let chat = ChatViewController(session: session, agentId: agentId, title: agentId == row.agentId ? row.label : "", spaceId: row.spaceId, intro: space,
+                                      focusing: mention?.messageId)
+        show(chat, for: row, animated: animated)
     }
 
     /// A draft task's row: the new work it still is (`Store.newTask(openingDraft:)`); one the store no
@@ -1227,6 +1248,48 @@ final class HomeViewController: UIViewController {
             place.append(MenuItem(title: Strings.Widgets.deleteWidget, icon: "trash-outline", destructive: true) { [weak self] in self?.deleteWidget(widget) })
         }
         return [place] + (messaging ?? [])
+    }
+
+    /// Makes a document or todo list and opens it at once, its title taking the keyboard.
+    func makeServerDocument(_ kind: ServerDocument.Kind) {
+        guard let session, ServerDocumentScreens.offered(session).contains(kind), let host = parent ?? navigationController?.topViewController, !opening else { return }
+        opening = true
+        Haptics.play(.newWork)
+        ServerDocumentScreens.create(kind, session: session, on: host) { [weak self] screen in
+            self?.navigationController?.pushViewController(screen, animated: true)
+        } done: { [weak self] in self?.opening = false }
+    }
+
+    private func serverDocumentActions() -> [UIAction] {
+        ServerDocumentScreens.offered(session).map { kind in
+            UIAction(title: kind.screen.new, image: Glyphs.image(kind.glyph, size: 20)) { [weak self] _ in self?.makeServerDocument(kind) }
+        }
+    }
+
+    /// Tells the person of changes that will never be saved, one document at a time.
+    private func tellUnsaved() {
+        guard !tellingUnsaved, let session, let edits = agentHome.unsavedEdits.first(where: { $0 != toldUnsaved }),
+              var top = navigationController?.view.window?.rootViewController else { return }
+        while let over = top.presentedViewController, !over.isBeingDismissed { top = over }
+        tellingUnsaved = true
+        guard top.presentedViewController == nil, !top.isBeingPresented, !(top is UIAlertController) else {
+            // Something is on its way over or off the screen: after it.
+            Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(600))
+                self?.tellingUnsaved = false
+                self?.tellUnsaved()
+            }
+            return
+        }
+        ServerDocumentScreens.tell(edits, on: top) { [weak self] in
+            Task {
+                await session.engine.dismissUnsavedEdits(edits)
+                // Home may still hold them for a moment.
+                self?.toldUnsaved = edits
+                self?.tellingUnsaved = false
+                self?.tellUnsaved()
+            }
+        }
     }
 
     /// A row of the Projects section: Move up and Move down, the person's
@@ -1362,6 +1425,7 @@ final class HomeViewController: UIViewController {
         }
         return UIMenu(title: shown.name, children: [
             UIMenu(options: .displayInline, children: spaces + [create]),
+            UIMenu(options: .displayInline, children: serverDocumentActions()),
             UIMenu(options: .displayInline, children: [rename, addList, addIcons, addAvatars] + newFolder),
             UIMenu(options: .displayInline, children: [delete]),
         ])
@@ -1552,6 +1616,10 @@ final class HomeViewController: UIViewController {
 
     /// Held while a vault's new name is asked and sent.
     private var vaultActions: VaultActions?
+    /// Changes that were not saved are being said (`tellUnsaved`).
+    private var tellingUnsaved = false
+    /// What was said last, while home still holds it.
+    private var toldUnsaved: UnsavedEdits?
 
     #if DEBUG || HAPPY_FIXTURES
     private var harnessHold: HoldOverlay?

@@ -82,6 +82,14 @@ public struct HomeSnapshot: Equatable, Sendable {
     /// order for the Projects section, while its `projects` flag is on;
     /// nil while it is off, or unread.
     public var serverProjects: [ServerProject]?
+    /// What the server says of documents and todo lists (`ServerDocument`):
+    /// tasks with content; nil while unread, where one is a plain task.
+    public var documents: ServerDocument.Offer?
+    /// Those found out of the person's reach here, by their agents: the
+    /// server has no such conversation for them any more.
+    public var lostContent: Set<String> = []
+    /// Changes to them that will never be saved, until the person was told.
+    public var unsavedEdits: [UnsavedEdits] = []
 
     public func serves(_ flag: String) -> Bool { capabilities.contains(flag) }
     /// The tasks whose agents are cleaning up before their archive: a chat
@@ -229,6 +237,23 @@ public actor SyncEngine {
     /// (`ServerProject.ordered`).
     private var serverProjectOrder: [String] = []
     private static let serverProjectOrderKey = "serverProjectOrder"
+    /// Whether the server has documents and todo lists, read as its
+    /// projects are and kept for the next launch.
+    private var documentsOffer: ServerDocument.Offer?
+    private var documentsRead = (reading: false, again: false, done: false)
+    private static let documentsOfferKey = "documentsOffer"
+    /// The content opened here, by `ServerDocument.Ref.key`, with what each
+    /// was called: what the phone may hold, and lets go of as soon as the
+    /// person may no longer read it.
+    private var keptContent: [String: String] = [:]
+    private static let keptContentKey = "keptContent"
+    /// Asked for now; true: asked again meanwhile.
+    private var contentAsking: [ServerDocument.Ref: Bool] = [:]
+    /// Not in home's list, and the server says still the person's to read
+    /// (an archived one): not asked again until something moves access.
+    private var contentSettled: Set<ServerDocument.Ref> = []
+    private var lostContent: Set<String> = []
+    private var unsavedEdits: [UnsavedEdits] = []
     private var feedFollowing: Task<Void, Never>?
     /// A cluster's vaults (`Vaults`): read on every connect, on coming back
     /// to the foreground and on each event that may change the list, kept
@@ -296,6 +321,10 @@ public actor SyncEngine {
     /// agents' work, and each read is the whole bootstrap (~0.5 MB).
     private let rereadInterval: Duration
     private var lastRead: ContinuousClock.Instant?
+    /// The wait before home is read again, and whether that is urgent.
+    private var rereadWait: Task<Void, Never>?
+    private var rereadUrgent = false
+    private static let urgentInterval: Duration = .seconds(1)
     /// The process the open stream comes from, and where it began when it
     /// began from now: until a read that began after it lands
     /// (`coverStream`), what came before it may be missing from home.
@@ -430,14 +459,16 @@ public actor SyncEngine {
             else { try await SyncEngine.deliver(intent, client: client) }
         })
         self.intents = intents
-        documents = DocumentLibrary(client: client, directory: directory)
+        let unsaved = UnsavedDelivery()
+        documents = DocumentLibrary(client: client, directory: directory, unsaved: { await unsaved.tell($0) })
         viewers = ViewersStore { streamId, targets, activity in try await client.putViewers(streamId: streamId, targets: targets, activity: activity) }
         presence = PresenceStore { ids in try await client.peoplePresence(ids) }
         clientTools = ClientToolsStore(routes: client, connection: connectionID ?? "")
         let spaces = Store(client: client, offline: offline, intents: intents)
         self.spaces = spaces
         let keep = EngineResources()
-        todos = TodoLibrary(routes: client, outbox: intents, keep: keep, events: { await spaces.events(matching: ["todo."]) })
+        todos = TodoLibrary(routes: client, outbox: intents, keep: keep, events: { await spaces.events(matching: ["todo.", "todoList.todo."]) },
+                            unsaved: { await unsaved.tell($0) })
         todoDelivery.library = todos
         vaults = VaultLibrary(routes: client, keep: keep, events: { await spaces.events(matching: ["vault."]) })
         feed = FeedLibrary(routes: client, outbox: intents, keep: keep)
@@ -457,6 +488,7 @@ public actor SyncEngine {
         stickers = StickerLibrary(routes: client, keep: keep)
         forward.engine = self
         keep.engine = self
+        unsaved.engine = self
         client.featureRefusals.listen { [weak self] feature in Task { await self?.refused(feature) } }
         client.stickerRefusals.listen { [stickers] in Task { await stickers.refused() } }
     }
@@ -582,6 +614,7 @@ public actor SyncEngine {
         readAutomata()
         readServerProjects()
         readVaults()
+        readDocumentsOffer()
     }
 
     /// Whether this pause still owns the engine when done: no other pause
@@ -791,6 +824,12 @@ public actor SyncEngine {
                 serverProjectOrder = (kept.value.arrayValue ?? []).compactMap(\.stringValue)
             }
             if cloud, vaultsHeld == nil { vaultsHeld = try await keptVaults(database) }
+            if cloud, documentsOffer == nil, let kept = try await database.checkpoint(Self.documentsOfferKey) {
+                documentsOffer = ServerDocument.Offer(config: kept.value)
+            }
+            if cloud, let kept = try await database.checkpoint(Self.keptContentKey) {
+                keptContent.merge((kept.value.objectValue ?? [:]).compactMapValues(\.stringValue)) { held, _ in held }
+            }
             if users.isEmpty, let kept = try await database.checkpoint("users"),
                let list = try? JSONDecoder().decode([Lossy<TeamUser>].self, from: JSONEncoder().encode(kept.value)) {
                 users = Dictionary(list.compactMap(\.value).map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
@@ -944,6 +983,7 @@ public actor SyncEngine {
                         readFeatures()
                         readServerProjects()
                         readVaults()
+                        readDocumentsOffer()
                         await feed.opened()
                         await lookups.opened()
                         // The documents on screen, as the chat on screen.
@@ -1021,6 +1061,10 @@ public actor SyncEngine {
                         publish()
                     }
                     if cloud, let type = event["type"]?.stringValue, type == ServerProject.event || type == AccountFeatures.updated { readServerProjects() }
+                    if cloud, let type = event["type"]?.stringValue {
+                        if type == AccountFeatures.updated { readDocumentsOffer() }
+                        contentNews(type, event["payload"] ?? .null, generation: generation, cursor: frame.id)
+                    }
                     if cloud, event["type"] == .string(AccountFeatures.updated), let list = AccountFeatures.read(event["payload"]) {
                         if featuresRead.reading { featuresRead.again = true }
                         await adopt(AccountFeatures(list))
@@ -1252,8 +1296,11 @@ public actor SyncEngine {
     /// together is read once; and again with backoff until a read lands.
     /// `news`: the event that asked, which a read whose cursor is at or past
     /// it already has, as a replay's news has once a read beside it lands.
-    private func scheduleReconcile(_ generation: Int, soon: Bool = true, news id: String? = nil) {
+    /// `urgent`: who may read what moved, so an open page may have to close:
+    /// it waits for `urgentInterval` after the last read alone.
+    private func scheduleReconcile(_ generation: Int, soon: Bool = true, news id: String? = nil, urgent: Bool = false) {
         if let id, let cursor, id <= cursor { return }
+        if urgent, !rereadUrgent { rereadUrgent = true; rereadWait?.cancel() }
         newsThrough = dirty ? newsThrough.flatMap { through in id.map { max(through, $0) } } : id
         dirty = true
         signalled += 1
@@ -1264,10 +1311,12 @@ public actor SyncEngine {
             while dirty && current(generation) {
                 do {
                     if !now {
-                        let due = max(.now + .milliseconds(200), lastRead.map { $0 + rereadInterval } ?? .now)
-                        try await Task.sleep(until: due, clock: .continuous)
+                        // Cut short, it is urgent since: the wait is worked out again.
+                        while await waitToReread() {}
+                        try Task.checkCancellation()
                     }
                     now = false
+                    rereadUrgent = false
                     dirty = false
                     lastRead = .now
                     try await reconcile(generation)
@@ -1296,6 +1345,16 @@ public actor SyncEngine {
             }
             if self.generation == generation { refresh = nil }
         }
+    }
+
+    /// Whether the wait was cut short by urgent news.
+    private func waitToReread() async -> Bool {
+        let interval = rereadUrgent ? min(rereadInterval, Self.urgentInterval) : rereadInterval, wasUrgent = rereadUrgent
+        let due = max(.now + .milliseconds(200), lastRead.map { $0 + interval } ?? .now)
+        let wait = Task { _ = try? await Task.sleep(until: due, clock: .continuous) }
+        rereadWait = wait
+        await withTaskCancellationHandler { await wait.value } onCancel: { wait.cancel() }
+        return !Task.isCancelled && rereadUrgent && !wasUrgent
     }
 
     private func reconcile(_ generation: Int) async throws {
@@ -1388,6 +1447,8 @@ public actor SyncEngine {
         if !automataRead.done { readAutomata() }
         if !serverProjectsRead.done { readServerProjects() }
         if !vaultsRead.done || client.servesVaults != (vaultsHeld != nil) { readVaults() }
+        if !documentsRead.done { readDocumentsOffer() }
+        checkKeptContent()
         // The Feed's names wait for a bootstrap to know the rest by.
         await wantReferences()
     }
@@ -1589,6 +1650,169 @@ public actor SyncEngine {
         guard !stopped, let index = vaultsHeld?.firstIndex(where: { $0.id == id }), var vaults = vaultsHeld else { return }
         vaults[index].name = name
         await holdVaults(vaults)
+    }
+
+    // MARK: Documents and todo lists
+
+    /// Reads whether the server has them on, and which kinds it makes. A
+    /// read that fails keeps what was read; a flag found off shows each as
+    /// the plain task it is, and deletes nothing.
+    private func readDocumentsOffer() {
+        guard cloud, !stopped else { return }
+        guard !documentsRead.reading else { documentsRead.again = true; return }
+        documentsRead.reading = true
+        documentsRead.again = false
+        let client = client
+        Task { await self.landDocumentsOffer(try? await client.serverDocumentsOffer()) }
+    }
+
+    private func landDocumentsOffer(_ read: ServerDocument.Offer?) {
+        let again = documentsRead.again
+        documentsRead.reading = false
+        // News came while it was on its way: what it read may be older.
+        if again { readDocumentsOffer(); return }
+        guard let read, !stopped else { return }
+        documentsRead.done = true
+        guard read != documentsOffer else { return }
+        documentsOffer = read
+        derive()
+        Task { try? await keepResource(Self.documentsOfferKey, value: read.kept) }
+    }
+
+    /// The content of `ref` is shown here: from now on the phone may hold
+    /// it, and its conversation, until the person may no longer read it.
+    public func contentOpened(_ ref: ServerDocument.Ref) async {
+        guard !stopped else { return }
+        lostContent.remove(ref.id)
+        contentSettled.remove(ref)
+        guard keptContent[ref.key] == nil else { return }
+        keptContent[ref.key] = snapshot.content(ref.id).map { $0.isPlaceholder ? "" : $0.label } ?? ""
+        await saveKeptContent()
+    }
+
+    private func saveKeptContent() async {
+        try? await keepResource(Self.keptContentKey, value: .object(keptContent.mapValues(JSONValue.string)))
+    }
+
+    /// What an event may have moved of who reads what is kept here: a task
+    /// that left the person's reach is asked for at once; after a change of
+    /// policies or teams home is read again, and what it no longer has is.
+    private func contentNews(_ type: String, _ payload: JSONValue, generation: Int, cursor: String?) {
+        guard !keptContent.isEmpty || documentsOffer?.on == true else { return }
+        if ServerDocument.movesAccess(type) {
+            contentSettled.removeAll()
+            return scheduleReconcile(generation, news: cursor, urgent: true)
+        }
+        let taskId: String? = switch type {
+        case "task.removed", "task.deleted": payload["taskId"]?.stringValue
+        case "task.left": payload["membership"]?["taskId"]?.stringValue
+        case "task.updated" where payload["changes"]?["private"] == .bool(true): payload["taskId"]?.stringValue
+        default: nil
+        }
+        guard let taskId else { return }
+        guard let task = desktop?.tasks?.first(where: { $0.id == taskId }) else {
+            // A task home doesn't hold: opened before home was read, or
+            // archived. It may be any of those kept here that home doesn't.
+            let listed = Set((desktop?.tasks ?? []).compactMap { $0.agent?.id })
+            for ref in keptContent.keys.compactMap(ServerDocument.Ref.init) where !listed.contains(ref.id) {
+                contentSettled.remove(ref)
+                checkContent(ref)
+            }
+            return
+        }
+        guard let ref = task.document else { return }
+        contentSettled.remove(ref)
+        if keptContent[ref.key] != nil { checkContent(ref) }
+    }
+
+    /// What is kept and home no longer lists: the server is asked for each.
+    private func checkKeptContent() {
+        guard let desktop, !keptContent.isEmpty || !lostContent.isEmpty else { return }
+        let listed = Set((desktop.tasks ?? []).compactMap { $0.agent?.id })
+        // Shared with them again.
+        if !lostContent.isDisjoint(with: listed) { lostContent.subtract(listed); derive() }
+        for ref in keptContent.keys.compactMap(ServerDocument.Ref.init) where !listed.contains(ref.id) && !contentSettled.contains(ref) { checkContent(ref) }
+    }
+
+    /// Asks the server whether the person may still read `ref`'s task: its
+    /// 404, or 403 `no_access`, is the end of it here. Asked by a screen on one that was refused
+    /// or that home doesn't list too.
+    public func checkContent(_ ref: ServerDocument.Ref) {
+        guard !stopped else { return }
+        guard contentAsking[ref] == nil else { contentAsking[ref] = true; return }
+        contentAsking[ref] = false
+        let client = client
+        Task {
+            var gone: Bool?
+            do {
+                _ = try await client.agent(ref.id)
+                gone = false
+            } catch AgentClientError.status(404, _, _) {
+                gone = true
+            } catch AgentClientError.status(403, code: "no_access", _) {
+                // A task that is neither private nor a draft, which the
+                // policies no longer let the person read: it exists, not for them.
+                gone = true
+            } catch {}
+            await self.contentAnswered(ref, gone: gone)
+        }
+    }
+
+    private func contentAnswered(_ ref: ServerDocument.Ref, gone: Bool?) async {
+        // Asked again meanwhile: that answer may be older than why.
+        if contentAsking.removeValue(forKey: ref) == true { return checkContent(ref) }
+        switch gone {
+        case true: await loseContent(ref)
+        case false: contentSettled.insert(ref)
+        case nil: break
+        }
+    }
+
+    /// Out of the person's reach: nothing of its content or its
+    /// conversation stays on the phone.
+    private func loseContent(_ ref: ServerDocument.Ref) async {
+        guard !stopped else { return }
+        lostContent.insert(ref.id)
+        // Home may still hold it: the event that took it away names only
+        // the person's membership.
+        desktop?.tasks?.removeAll { $0.agent?.id == ref.id }
+        agentIndex = nil
+        derive()
+        scheduleReconcile(generation)
+        switch ref.kind {
+        case .document: await documents.lost(ref.key)
+        case .todoList: await todos.lost(ref.key)
+        }
+        guard !stopped else { return }
+        try? await database().forgetConversation("conversation:\(ref.id)")
+        // Last: until all of it went, the next launch tries again.
+        guard lostContent.contains(ref.id), keptContent.removeValue(forKey: ref.key) != nil else { return }
+        await saveKeptContent()
+    }
+
+    /// Changes that will never be saved, for whoever tells the person.
+    func tellUnsaved(_ edits: UnsavedEdits) {
+        guard !stopped else { return }
+        var edits = edits
+        if edits.title.isEmpty {
+            let row = snapshot.content(edits.ref.id)
+            edits.title = row.map { $0.isPlaceholder ? "" : $0.label } ?? keptContent[edits.ref.key] ?? ""
+        }
+        unsavedEdits = UnsavedEdits.adding(edits, to: unsavedEdits)
+        derive()
+        // What the person may do with it changed: home says what it is now,
+        // and the page stops taking words that would be refused too.
+        scheduleReconcile(generation, urgent: true)
+    }
+
+    /// The person was told of `edits`. What is still to be told.
+    @discardableResult
+    public func dismissUnsavedEdits(_ edits: UnsavedEdits) -> [UnsavedEdits] {
+        let left = UnsavedEdits.dropping(edits, from: unsavedEdits)
+        guard left != unsavedEdits else { return left }
+        unsavedEdits = left
+        derive()
+        return left
     }
 
     /// The person visited `key` (`task:<id>`, `channel:<id>`, `project:<id>`,
@@ -1867,7 +2091,7 @@ public actor SyncEngine {
                                                               handbook: desktop.health?.supports(Handbook.capability) == true,
                                                               memory: cloud && features.available(AccountFeatures.memory), files: desktop.health?.supports(cloud ? Vaults.capability : Files.capability) == true,
                                                               messaging: messagingRows(me: desktop.profile?.userId), brought: overlay.brought, shares: sharesShown,
-                                                              serverProjects: shownServerProjects))
+                                                              serverProjects: shownServerProjects, documents: documentsOffer?.on == true))
             recentAgents = SidebarRows.recentAgents(desktop, brought: overlay.brought)
             unreadTasks = Set((desktop.taskMemberships ?? []).filter { $0.unread != nil }.map(\.taskId))
             agentRows = [:]
@@ -1897,11 +2121,18 @@ public actor SyncEngine {
             snapshot.widgets = widgetsState
             followStickers(desktop.health?.supports(StickerLibrary.capability) == true)
             arrange()
-            snapshot.unjoinedTasks = SidebarRows.unjoinedTasks(desktop)
+            snapshot.unjoinedTasks = SidebarRows.unjoinedTasks(desktop, documents: documentsOffer?.on == true)
             snapshot.archivingTasks = Set((desktop.tasks ?? []).filter(\.isArchiving).map(\.id))
             snapshot.botKinds = desktop.bots?.contains { $0.kind != nil } == true
             snapshot.chiefOfStaffName = desktop.chiefOfStaffName
             snapshot.serverProjects = shownServerProjects
+            for row in snapshot.allRows {
+                // What it was called, for what is said of it once it is gone.
+                if let ref = row.about, !row.isPlaceholder, keptContent[ref.key] != nil { keptContent[ref.key] = row.label }
+            }
+            snapshot.documents = documentsOffer
+            snapshot.lostContent = lostContent
+            snapshot.unsavedEdits = unsavedEdits
             snapshot.hidesSubtasksServed = desktop.hidesSubtasksServed
             sayActivity(desktop.health?.supports("viewersPresence") == true)
             serveClientTools(desktop.health?.supports(ClientToolWire.capability) == true)
@@ -1965,7 +2196,7 @@ public actor SyncEngine {
             for (before, after) in zip(patch.before, patch.after) {
                 let was = SidebarRows.Drawn(before), now = SidebarRows.Drawn(after)
                 guard was != now else { continue }
-                if was.archived != now.archived { return deriveSoon() }
+                if was.archived != now.archived || was.about != now.about { return deriveSoon() }
                 // Recent goes by activity: one that did something after the
                 // task above it moves up.
                 if let above = recentAgents[after.id], let at = above, (after.lastActivityAt ?? 0) > at, before.lastActivityAt != after.lastActivityAt { deriveSoon() }
@@ -2963,6 +3194,14 @@ final class EngineResources: TodoKeep, FeedKeep, MessagingKeep, @unchecked Senda
 
     func read(_ key: String) async -> JSONValue? { try? await engine?.cachedResource(key) }
     func write(_ key: String, _ value: JSONValue) async { try? await engine?.keepResource(key, value: value) }
+}
+
+/// The content engines' way to the account, which is made after them.
+final class UnsavedDelivery: @unchecked Sendable {
+    /// Set once, as the engine finishes its init.
+    weak var engine: SyncEngine?
+
+    func tell(_ edits: UnsavedEdits) async { await engine?.tellUnsaved(edits) }
 }
 
 // MARK: Shares

@@ -8,18 +8,28 @@ import UIKit
 /// typed or picked here. Thread, first, opens new work (`NewWork`); Channel
 /// and DM, their pickers (`MessagingPickerViewController`); the rest, the
 /// places of Go to. Nothing is made, here or on the server, by opening it.
+/// Document and Todo list make one as they are tapped, its title to type.
 ///
 /// It is a step on the way (`ComposeStep`): what it leads to takes its
 /// place in the stack, so Back from there goes where compose was opened.
 final class NewTabViewController: UIViewController, ComposeStep {
-    enum Option: CaseIterable {
+    enum Option: Hashable {
         case thread, channel, dm
+        /// A task with content, of a kind the server makes.
+        case content(ServerDocument.Kind)
         case spaces, plugins, automations, widgets, artifacts, activity, handbook, memory, files
+
+        /// The page's rows: what to start, what to make, then the places.
+        static func all(_ kinds: [ServerDocument.Kind]) -> [Option] {
+            [.thread, .channel, .dm] + kinds.map(Option.content)
+                + [.spaces, .plugins, .automations, .widgets, .artifacts, .activity, .handbook, .memory, .files]
+        }
     }
 
     private let session: Session
     private let scroll = NewTabScrollView()
-    private let rows = Option.allCases.map { NewTabRow(name: $0.name, detail: $0.detail, scene: $0.scene) }
+    private var options: [Option] = []
+    private var rows: [NewTabRow] = []
     private var messaging: MessagingLibrary.State
     private var following: Task<Void, Never>?
     private var homeWatch: Watch?
@@ -51,14 +61,7 @@ final class NewTabViewController: UIViewController, ComposeStep {
         scroll.accessibilityIdentifier = "new-tab-list"
         view.addSubview(scroll)
         HeaderBar.edge(scroll, in: self)
-        for (row, option) in zip(rows, Option.allCases) {
-            row.accessibilityIdentifier = option.identifier
-            row.addAction(UIAction { [weak self, row] _ in
-                row.play()
-                self?.open(option)
-            }, for: .touchUpInside)
-            scroll.addSubview(row)
-        }
+        showRows()
         homeWatch = session.watchHome { [weak self] _ in self?.showAvailable() }
         snapshotWatch = session.watch { [weak self] _ in self?.showAvailable() }
         accessWatch = session.watchAccess { [weak self] in self?.showAvailable() }
@@ -92,13 +95,37 @@ final class NewTabViewController: UIViewController, ComposeStep {
 
     // MARK: What there is
 
+    /// The rows there are; one already here stays as it is.
+    private func showRows() {
+        let next = Option.all(session.home.documents?.kinds ?? [])
+        guard next != options else { return }
+        let old = Dictionary(uniqueKeysWithValues: zip(options, rows))
+        for (option, row) in old where !next.contains(option) { row.removeFromSuperview() }
+        options = next
+        rows = next.map { old[$0] ?? row($0) }
+        view.setNeedsLayout()
+    }
+
+    private func row(_ option: Option) -> NewTabRow {
+        let row = NewTabRow(name: option.name, detail: option.detail, scene: option.scene)
+        row.accessibilityIdentifier = option.identifier
+        row.addAction(UIAction { [weak self, weak row] _ in
+            row?.play()
+            self?.open(option)
+        }, for: .touchUpInside)
+        scroll.addSubview(row)
+        return row
+    }
+
     /// What this server has: a row it hasn't is dimmed and can't be tapped.
     private func showAvailable() {
+        showRows()
         let kinds = Set(session.home.allRows.compactMap(\.targetKind))
-        for (row, option) in zip(rows, Option.allCases) {
+        for (row, option) in zip(rows, options) {
             let has = switch option {
             case .thread: session.gate.allows(.contentWrite)
             case .channel, .dm: messaging.loaded && messaging.available
+            case .content: session.gate.allows(.contentWrite)
             case .spaces: session.snapshot.references.servesSpaces
             case .plugins: kinds.contains("plugins")
             case .automations: kinds.contains("automations")
@@ -121,6 +148,7 @@ final class NewTabViewController: UIViewController, ComposeStep {
         case .thread: openThread(on: navigation)
         case .channel: navigation.pushViewController(MessagingPickerViewController(session: session, kind: .channel), animated: true)
         case .dm: navigation.pushViewController(MessagingPickerViewController(session: session, kind: .dm), animated: true)
+        case .content(let kind): make(kind)
         case .spaces: go(to: ArtifactsViewController(session: session, opensOnSpaces: true))
         case .plugins: go(to: PluginsViewController(session: session))
         case .automations: go(to: AutomationsViewController(session: session))
@@ -131,6 +159,15 @@ final class NewTabViewController: UIViewController, ComposeStep {
         case .memory: go(to: MemoryViewController(session: session))
         case .files: go(to: FilesViewController(session: session))
         }
+    }
+
+    private func make(_ kind: ServerDocument.Kind) {
+        opening = true
+        Haptics.play(.newWork)
+        ServerDocumentScreens.create(kind, session: session, on: self) { [weak self] screen in
+            guard let self, navigationController?.topViewController === self else { return }
+            go(to: screen)
+        } done: { [weak self] in self?.opening = false }
     }
 
     private func go(to place: UIViewController) {
@@ -156,13 +193,14 @@ final class NewTabViewController: UIViewController, ComposeStep {
 
 extension NewTabViewController {
     /// Every row's animated emoji, read ahead at launch (`AnimatedSceneView.preloadNewWork`).
-    nonisolated static var scenes: [StateScene] { Option.allCases.map(\.scene) }
+    nonisolated static var scenes: [StateScene] { Option.all(ServerDocument.Kind.allCases).map(\.scene) }
 }
 
 extension NewTabViewController.Option {
     var identifier: String {
         switch self {
         case .thread, .channel, .dm: "new-tab-\(self)"
+        case .content(let kind): "new-tab-\(kind.rawValue)"
         default: "new-tab-go-\(self)"
         }
     }
@@ -173,6 +211,7 @@ extension NewTabViewController.Option {
         case .thread: .robot
         case .channel: .mirrorBall
         case .dm: .openHands
+        case .content(let kind): kind.scene
         case .spaces: .magicWand
         case .plugins: .sparkles
         case .automations: .owl
@@ -190,6 +229,7 @@ extension NewTabViewController.Option {
         case .thread: Strings.NewTab.thread
         case .channel: Strings.NewTab.channel
         case .dm: Strings.NewTab.dm
+        case .content(let kind): kind.label
         case .spaces: Strings.NewTab.spaces
         case .plugins: Strings.NewTab.plugins
         case .automations: Strings.NewTab.automations
@@ -207,6 +247,7 @@ extension NewTabViewController.Option {
         case .thread: Strings.NewTab.threadDetail
         case .channel: Strings.NewTab.channelDetail
         case .dm: Strings.NewTab.dmDetail
+        case .content(let kind): kind.screen.detail
         case .spaces: Strings.NewTab.spacesDetail
         case .plugins: Strings.NewTab.pluginsDetail
         case .automations: Strings.NewTab.automationsDetail

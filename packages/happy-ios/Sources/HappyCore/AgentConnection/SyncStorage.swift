@@ -122,6 +122,14 @@ public actor SyncStorage {
         return true
     }
 
+    /// Its content is out of the person's reach: what was kept goes, and a
+    /// chat still open on it keeps nothing more. One opened later may.
+    func forgetConversation(_ name: String) throws {
+        try checkOpen()
+        conversationOwners[name] = ConversationOwner()
+        try database.write { try $0.execute(sql: "DELETE FROM checkpoint WHERE name = ?", arguments: [name]) }
+    }
+
     public func commit(_ checkpoint: Checkpoint, named name: String, settings: [UserSetting]? = nil, expectedSettingsRevision: Int? = nil) throws {
         try checkOpen()
         if let expectedSettingsRevision, settingRevision != expectedSettingsRevision { throw ChangedDuringRead() }

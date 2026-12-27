@@ -305,7 +305,7 @@ actor ClusterServer: AgentTransport {
         // With `-iconavatars`, #media (in its custom icon) stands in for #seven.
         let fourth = ProcessInfo.processInfo.arguments.contains("-iconavatars") ? "channel:jump" : "channel:seven"
         let pinned = icons ? ["channel:general", "channel:launch", "channel:humans", fourth, "bot:helper", "channel:olga"] : ["channel:general", "bot:helper", "channel:olga"]
-        let made = (ClusterServerProjects.served ? ["project:prjrelaunch"] : []) + (placesItems ? placedItems : [])
+        let made = (ClusterServerProjects.served ? ["project:prjrelaunch"] : []) + (ClusterServerDocuments.served ? ClusterServerDocuments.items : []) + (placesItems ? placedItems : [])
         // With projects, the server places `nav:projects` too, which the new sidebar draws nowhere.
         // `-folders`: the folders under #release, what they hold standing nowhere else.
         let folders = ClusterSidebarFolders.served ? ClusterSidebarFolders.items : []
@@ -982,6 +982,17 @@ actor ClusterServer: AgentTransport {
         func ok(_ text: String, status: Int = 200) -> HTTP1Response { HTTP1Response(status: status, headers: ["content-type": "application/json"], body: Data(text.utf8)) }
         func refuse(_ status: Int, _ code: String, _ error: String) -> HTTP1Response { ok(#"{"code":"\#(code)","error":"\#(error)"}"#, status: status) }
         let sent = body.flatMap { try? JSONValue.decode($0) }
+        if let answer = await ClusterServerDocuments.shared.answer(method, path, sent: sent) {
+            publish(answer.events)
+            // `-named <seconds>`: the server names it that long after it was made.
+            if method == "POST", path == "/v0/tasks", let wait = ClusterServerDocuments.value("-named").flatMap(Double.init) {
+                Task {
+                    try? await Task.sleep(for: .seconds(wait))
+                    if let id = await ClusterServerDocuments.shared.made() { self.publish(await ClusterServerDocuments.shared.name(id)) }
+                }
+            }
+            return answer.response
+        }
         if let answer = ClusterServerProjects.answer(method, path, sent: body.flatMap { try? JSONValue.decode($0) }) { return answer }
         if let answer = await ClusterSearch.answer(method, path, sent: sent) { return answer }
         if ClusterShares.served, let answer = ClusterShares.answer(method, path) { return answer }
@@ -1115,6 +1126,12 @@ actor ClusterServer: AgentTransport {
                 bootstrap = bootstrap.replacingOccurrences(of: #""tasks":["#, with: #""tasks":[{"id":"d1","draft":true,"ownerUserId":"steve","status":"active","agent":{"id":"d1-agent","workspaceId":"wd","status":"idle"}},"#)
                     .replacingOccurrences(of: #""taskMemberships":["#, with: #""taskMemberships":[{"taskId":"d1"},"#)
             }
+            if ClusterServerDocuments.served {
+                if !bootstrap.contains(#""capabilities":{"#) {
+                    bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"privateTasks":true}}}"#
+                }
+                bootstrap = await ClusterServerDocuments.shared.added(to: bootstrap)
+            }
             // `-widgets`: the server keeps widgets, for the New Tab page's Go to.
             if ProcessInfo.processInfo.arguments.contains("-widgets") {
                 bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"widgets":true,"#)
@@ -1180,7 +1197,7 @@ actor ClusterServer: AgentTransport {
                 + (ClusterAutomata.servesEntries ? [ClusterAutomata.entryCapabilities] : [])
                 + (ProcessInfo.processInfo.arguments.contains("-spaces") ? ["\"spaces\":true", "\"privateTasks\":true"] : [])
                 + (ClusterTeamPlaces.served ? ["\"handbook\":true"] : [])
-                + (ClusterServerProjects.served ? ["\"search\":true"] : [])
+                + (ClusterServerProjects.served || ClusterServerDocuments.served ? ["\"search\":true"] : [])
                 + (ClusterSearch.served ? ClusterSearch.capabilities : [])
                 + (servesReplies ? ["\"channelReplies\":true", "\"channelForwards\":true"] : [])
                 + (servesSidebar ? ["\"sidebarLayout\":true"] : []) + (ClusterSidebarFolders.served ? ClusterSidebarFolders.capabilities : []) + (servesAgentForwards ? ["\"agentForwards\":true", "\"agentMessageForwards\":true", "\"agentReplies\":true"] : [])
@@ -1359,13 +1376,31 @@ actor ClusterServer: AgentTransport {
         return refuse(404, "not_found", "Not here.")
     }
 
+    /// What happens to documents while they are open: `-accessto read|none <seconds>`, `-becomes <kind> <seconds>` and `-named <seconds>`.
+    private func changeDocuments() {
+        func after(_ seconds: String?, _ events: @escaping @Sendable () async -> [(type: String, payload: String)]) {
+            guard let seconds = seconds.flatMap(Double.init) else { return }
+            Task {
+                try? await Task.sleep(for: .seconds(seconds))
+                self.publish(await events())
+            }
+        }
+        typealias Documents = ClusterServerDocuments
+        if let to = Documents.value("-accessto"), let ref = Documents.value("-open").flatMap(ServerDocument.Ref.init) {
+            after(Documents.value("-accessto", 2)) { await Documents.shared.change(ref.id, to: to) }
+        }
+        if let kind = Documents.value("-becomes") { after(Documents.value("-becomes", 2)) { await Documents.shared.become(kind) } }
+    }
+
     func stream(path: String, credential: String, headers: [String: String]) async throws -> HTTP1Stream {
         // `-calls` opens the stream too: whether calls are offered is read at its hello.
         // So does `-agentforwards`: without one a chat's header soon says the network blocks Happy.
-        guard livePipelines || servesCalls || servesAgentForwards || ClusterAutomataLooks.served || ClusterStickers.switches != nil || ClusterShares.served else { throw URLError(.notConnectedToInternet) }
+        guard livePipelines || servesCalls || servesAgentForwards || ClusterAutomataLooks.served || ClusterStickers.switches != nil || ClusterShares.served || ClusterServerDocuments.served else { throw URLError(.notConnectedToInternet) }
         let (body, continuation) = AsyncThrowingStream<Data, Error>.makeStream()
         streams.append(continuation)
-        continuation.yield(Data("event: hello\ndata: {\"cursor\":\"cursor-1\",\"resumed\":true}\n\n".utf8))
+        let named = ClusterServerDocuments.served ? #","streamId":"s1""# : ""
+        continuation.yield(Data("event: hello\ndata: {\"cursor\":\"cursor-1\",\"resumed\":true\(named)}\n\n".utf8))
+        if ClusterServerDocuments.served, streams.count == 1 { changeDocuments() }
         if let seconds = ClusterStickers.switches, streams.count == 1 {
             Task {
                 while !Task.isCancelled {
@@ -1602,6 +1637,7 @@ final class ClusterHarness {
                         // `-shares -open share:<screen>`: Share anything's screens, every chat's draft kept.
                         await ClusterShares.seed(session)
                         shell.setStack([home] + ClusterShares.open(String(open.dropFirst("share:".count)), session: session), animated: false)
+                    } else if ClusterServerDocuments.served, await ClusterServerDocuments.open(open, session: session, home: home, window: window, show: { shell.setStack([home, $0], animated: false) }) {
                     } else if open == "forwardtask" {
                         shell.setStack([home, ChatViewController(session: session, agentId: "t1-agent", title: "Plan the launch", spaceId: nil, intro: nil)], animated: false)
                     } else if open == "chat" {
@@ -1693,6 +1729,9 @@ final class ClusterHarness {
                     try? await Task.sleep(for: .seconds(2))
                     project.edit()
                 }
+            case let open? where ClusterServerDocuments.served:
+                try? await Task.sleep(for: .seconds(1))
+                _ = await ClusterServerDocuments.open(open, session: session, home: home, window: window) { navigation.pushViewController($0, animated: false) }
             case "drawer":
                 // The phone's drawer open over home, its places listed.
                 PhoneDrawer.of(navigation)?.open(animated: false)

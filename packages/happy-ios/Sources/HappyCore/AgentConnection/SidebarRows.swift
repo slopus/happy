@@ -32,7 +32,7 @@ public enum SidebarRows {
     /// which only the old list draws (Steve, 2026-12-26) and search reads.
     public static func make(_ desktop: DesktopSnapshot, settings: [String: JSONValue], users: [String: TeamUser] = [:], feed: FeedRow? = nil, openedSpaces: [SpaceApp.Opened] = [], plugins: Bool = false, pipelines: Bool = false,
                             automations: Bool = false, widgets: Bool = false, handbook: Bool = false, memory: Bool = false, files: Bool = false, messaging: [Row] = [], brought: [String: Double] = [:], shares: [Shares.Entry] = [],
-                            serverProjects: [ServerProject]? = nil) -> [Row] {
+                            serverProjects: [ServerProject]? = nil, documents: Bool = false) -> [Row] {
         var rows: [Row] = []
         var descendants = Set<String>()
         // Subtasks stay out, as the person asked (§11): reached from their parent instead.
@@ -101,6 +101,7 @@ public enum SidebarRows {
                     row.label = L.native_agents_newWork
                     row.isPlaceholder = true
                 }
+                if documents, let owner { wear(owner, on: &row) }
                 row.ownIcon = owner?.avatar?.isOwn == true
                 row.builtInIcon = owner?.avatar?.builtIn
                 row.customIconColor = owner?.avatar?.isCustomIcon == true ? owner?.avatar?.iconColor : nil
@@ -323,6 +324,8 @@ public enum SidebarRows {
         var title: String?
         var minute: Double?
         var archived: Bool
+        /// The content it has: one that takes some is another row.
+        var about: AgentWire.About?
 
         init(_ agent: AgentWire.Agent) {
             status = Rows.activity(agent)
@@ -330,6 +333,7 @@ public enum SidebarRows {
             title = agent.title
             minute = agent.activityAt.map(Rows.minute)
             archived = agent.isArchived
+            about = agent.about
         }
     }
 
@@ -362,6 +366,19 @@ public enum SidebarRows {
         if let url = avatar.url, url.hasPrefix("/v0/") { return .image(path: url, thumbhash: avatar.thumbhash) }
         if avatar.kind == "image" { return .image(path: "/v0/projects/\(AgentClient.escape(id))/avatar", thumbhash: avatar.thumbhash) }
         return .placeholder(seed: id)
+    }
+
+    /// A task that is a document or todo list, on its row: without a
+    /// picture of its own it wears its kind's glyph, and without a name yet
+    /// what an unnamed one is shown as.
+    private static func wear(_ task: DesktopSnapshot.Owner, on row: inout Row) {
+        guard let ref = task.document, ref.id == row.agentId else { return }
+        row.about = ref
+        if AgentWire.Avatar.icon(task.avatar, path: EntityIconTarget.task(task.id).path) == nil { row.mark = .glyph(ref.kind.glyph) }
+        if ServerDocument.isUnnamed(task.name), ServerDocument.isUnnamed(task.agent?.title) {
+            row.label = ref.kind.untitled
+            row.isPlaceholder = true
+        }
     }
 
     /// A bot's or task's face, as its home row wears it: a bot's picture, a
@@ -413,7 +430,7 @@ public enum SidebarRows {
     /// The active tasks the person isn't in, as rows that open their
     /// conversations: what desktop's palette finds among its task
     /// directory, which home doesn't list.
-    public static func unjoinedTasks(_ desktop: DesktopSnapshot) -> [Row] {
+    public static func unjoinedTasks(_ desktop: DesktopSnapshot, documents: Bool = false) -> [Row] {
         let joined = Set((desktop.taskMemberships ?? []).map(\.taskId))
         return (desktop.tasks ?? []).compactMap { task in
             guard !joined.contains(task.id), !task.isArchived, let agent = task.agent, !agent.isArchived else { return nil }
@@ -426,6 +443,10 @@ public enum SidebarRows {
             row.ownIcon = task.avatar?.isOwn == true
             row.customIconColor = task.avatar?.isCustomIcon == true ? task.avatar?.iconColor : nil
             row.avatarPick = task.avatar?.pick
+            if documents {
+                row.mark = AgentWire.Avatar.icon(task.avatar, path: EntityIconTarget.task(task.id).path) ?? row.mark
+                wear(task, on: &row)
+            }
             return row
         }
     }

@@ -44,6 +44,14 @@ rewritten) are `SplitRule`, `MainPanelLayout` and `SplitStack` in
   area (`MainPanelPlaceholderLayout`), never a stretched home. It plays
   once each time the panel empties and holds its last frame; a tap plays
   it again.
+- **A screen that changes stacks isn't closed.** It hears that it
+  disappeared as a closed one does, so what lets go of what it follows in
+  `viewDidDisappear` asks `ScreenMoves.closes`.
+- **A document's conversation is beside it** (`ServerDocumentPage`), in a
+  sidebar at the trailing edge, where the panel has room for both
+  (`SidePanelLayout`); narrower, as on every phone, it is pushed over the
+  document. It moves between the two as the window changes, its keyboard
+  and unsent message with it.
 - **The selection follows the main panel.** Whenever its root changes the
   shell tells home (`MainPanelFollowing`), which selects that row: the row
   it was opened from, else the row of that conversation or session. On a

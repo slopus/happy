@@ -459,6 +459,10 @@ final class HostedSplitShellTests: XCTestCase {
             XCTAssertEqual(probe.heard.last, "appeared", "\(width): \(probe.heard)")
             XCTAssertNotNil(probe.view.window, "\(width)")
         }
+        // Moved, not closed: it goes on following what it shows.
+        XCTAssertFalse(probe.closed)
+        shell.setStack([home], animated: false)
+        try await until("closed") { probe.closed }
         withExtendedLifetime(app.coordinator) {}
     }
 
@@ -630,6 +634,7 @@ final class HostedSplitShellTests: XCTestCase {
 /// What a screen is told of its appearance, in order.
 private final class AppearanceProbe: UIViewController {
     private(set) var heard: [String] = []
+    private(set) var closed = false
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
@@ -639,6 +644,7 @@ private final class AppearanceProbe: UIViewController {
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         heard.append("disappeared")
+        if ScreenMoves.closes(self) { closed = true }
     }
 }
 #endif

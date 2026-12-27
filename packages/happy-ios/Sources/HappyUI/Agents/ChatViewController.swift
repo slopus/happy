@@ -295,6 +295,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private var channelsLooked: Set<String> = []
     /// Opened to send something on: the keyboard comes up with it.
     var startsWriting = false
+    /// Opened in place of a conversation the person was typing in.
+    var startsTyping = false
     #if DEBUG
     private var probe: ScrollProbe?
     private var composeTrace: ComposeTrace?
@@ -321,7 +323,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private var page = ChatPage.chat
     /// The items the chat had when it was swiped away: replies since are unread.
     private var seenAway: Set<String>?
-    private var popWaits = false
+    /// The back swipe its pages wait for: its stack's, which may change.
+    private weak var popAwaited: UIGestureRecognizer?
     private var titleView: ChatTitleView { header.titleView }
     /// Who else has this conversation open, floating under the title so
     /// the title keeps the bar's middle; a new task gets it once the
@@ -350,10 +353,34 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// Those of them still waiting for the agent, as last shown.
     private var ownWaiting: Set<String> = []
     private var typing: TypingFollower?
+    /// What it is beside, for a conversation opened from a thing of the
+    /// server's: it names it, and says what to ask while it is empty.
+    var about: ChatAbout? {
+        didSet {
+            guard about != oldValue, isViewLoaded else { return }
+            // One that turned out to be beside something shares as that does.
+            if (oldValue == nil) != (about == nil) { showHeader(animated: false) }
+            applyTitle()
+            showAbout()
+        }
+    }
+    /// Told as it is laid out and as it appears, for what it is beside to
+    /// place it anew (`ServerDocumentPage`).
+    var placed: () -> Void = {}
+    private var aboutView: ChatAboutView?
+    private var appeared = false
+    /// Over a conversation opened as a plain one whose task has content,
+    /// until that takes its place.
+    private var cover: UIView?
+    /// Shown as a plain conversation: one that becomes a document's then
+    /// opens in its sidebar, with what was being written.
+    private var shownPlain = false
+    private var switchWaits = false
 
     init(session: Session, agentId: String, title: String, spaceId: String?, intro: Intro?, newTask: NewTask? = nil, prefill: ChatPrefill? = nil, saying: String? = nil, previewing: Bool = false,
-         focusing messageId: String? = nil) {
+         focusing messageId: String? = nil, about: ChatAbout? = nil) {
         self.session = session
+        self.about = about
         focusMessageId = previewing ? nil : messageId
         self.saying = previewing ? nil : saying
         self.spaceId = spaceId
@@ -390,7 +417,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                                        maxPhotoBytes: AttachmentRules.maxImageBytes)
         super.init(nibName: nil, bundle: nil)
         self.title = title
-        if newTask == nil, !title.isEmpty { card.configuration.placeholder = Strings.Composer.reply(to: title) }
+        if newTask == nil, about == nil, !title.isEmpty { card.configuration.placeholder = Strings.Composer.reply(to: title) }
         titleView.text = title
         header.resize()
         navigationItem.titleView = header
@@ -757,6 +784,13 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        appeared = true
+        if belongsBeside(chat) { return }
+        placed()
+        if startsTyping {
+            startsTyping = false
+            card.focus()
+        }
         focusIfReady()
         if startsWriting {
             startsWriting = false
@@ -765,8 +799,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         sayForwardRefused()
         automatonShare?.appeared()
         // The edge's swipe is always back's, on every page.
-        if pagesOn, !popWaits, let pop = navigationController?.interactivePopGestureRecognizer {
-            popWaits = true
+        if pagesOn, let pop = navigationController?.interactivePopGestureRecognizer, pop !== popAwaited {
+            popAwaited = pop
             pager.panGestureRecognizer.require(toFail: pop)
             pager.leave.require(toFail: pop)
             // UltraList's pan begins for sideways motion too: it waits for
@@ -839,7 +873,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             keyboard.deactivate()
             landKeyboardRiders()
         }
-        if isMovingFromParent || navigationController == nil {
+        if ScreenMoves.closes(self) {
             ultraKeyboard?.invalidate()
             ultraKeyboard = nil
             following?.cancel()
@@ -1501,7 +1535,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// Compose is home's alone (Steve), never a conversation's.
     private func showHeader(animated: Bool) {
         var items: [HeaderBar.Trailing: UIBarButtonItem] = [:]
-        if !previewing, let share = automatonShare?.barItem(from: self) ?? (media.agentId.isEmpty ? nil : conversationShare) { items[.share] = share }
+        if !previewing, let share = automatonShare?.barItem(from: self) ?? (media.agentId.isEmpty || about != nil ? nil : conversationShare) { items[.share] = share }
         if let automaton, automaton.hasCanvas { items[.canvas] = automaton.toggleItem }
         let pending: [UIBarButtonItem] = offersPrivate && !newWorkPanelGone ? [privateItem] : []
         ConversationHeader.show(headerShown, title: header, items: HeaderBar.trailing(items), pending: pending, on: navigationItem, animated: animated)
@@ -1695,6 +1729,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         followPins()
         followReceipts()
         followTyping()
+        if belongsBeside(chat) { return }
         let busy = References.busy(in: home.allRows)
         if busy != homeBusy {
             let shown = subagentReferences
@@ -1738,12 +1773,12 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let own = chat.title.flatMap { $0.isEmpty ? nil : $0 }
         // Opened with no name and on no row (an agent newer than the home
         // this phone has read, from a push or a link): its own title.
-        guard let label = rowName.map({ $0.titled ? $0.label : own ?? $0.label }) ?? (unnamed ? own : nil) else { return }
+        guard let label = about?.title ?? rowName.map({ $0.titled ? $0.label : own ?? $0.label }) ?? (unnamed ? own : nil) else { return }
         // A draft's "New Tab" is a placeholder: italic, muted, never a name.
-        let placeholder = own == nil && rowName?.placeholder == true && rowName?.titled == false
+        let placeholder = about == nil && own == nil && rowName?.placeholder == true && rowName?.titled == false
         if titleView.isPlaceholder != placeholder { titleView.isPlaceholder = placeholder; header.resize() }
         if title != label { title = label }
-        if newTask == nil { card.configuration.placeholder = placeholder ? Strings.Composer.inputPlaceholder : Strings.Composer.reply(to: label) }
+        if newTask == nil { card.configuration.placeholder = placeholder || about != nil ? Strings.Composer.inputPlaceholder : Strings.Composer.reply(to: label) }
         if titleView.text != label { titleView.text = label; header.resize() }
         if previewing, previewTitle.text != label {
             previewTitle.text = label
@@ -1777,6 +1812,37 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         placeholder.accessibilityLabel = [Strings.Chat.loadFailed, said].compactMap { $0 }.joined(separator: ". ")
         placeholder.isHidden = false
         view.setNeedsLayout()
+    }
+
+    /// An empty conversation beside something says what may be asked of it.
+    private func showAbout() {
+        guard let about, chat.items.isEmpty, chat.loaded, !chat.notFound else {
+            aboutView?.isHidden = true
+            return
+        }
+        let shown = aboutView ?? {
+            let view = ChatAboutView()
+            view.onPick = { [weak self] words in self?.ask(words) }
+            self.view.insertSubview(view, aboveSubview: ultra)
+            aboutView = view
+            return view
+        }()
+        shown.show(about, enabled: mayWrite != false)
+        shown.isHidden = false
+        view.setNeedsLayout()
+    }
+
+    /// A suggestion, sent as if typed; what was being typed stays.
+    private func ask(_ words: String) {
+        guard mayWrite != false, !acceptingSend else { return }
+        let typed = card.text
+        guard typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            card.focus()
+            return
+        }
+        Haptics.play(.pick)
+        saying = words
+        sendSaid()
     }
 
     private func applyIntro() {
@@ -1832,6 +1898,12 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             chat = snapshot
             return
         }
+        if belongsBeside(snapshot) {
+            chat = snapshot
+            return
+        }
+        uncover()
+        if snapshot.loaded, viewIfLoaded?.window != nil { shownPlain = true }
         let wasSettled = settled(chat)
         let modeChanged = chat.mode != snapshot.mode
         chat = snapshot
@@ -1858,6 +1930,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         if wasSettled != settled(snapshot), let intro { introView.configure(intro, settled: settled(snapshot)) }
         showIntro()
         showMissing()
+        showAbout()
         if !snapshot.items.isEmpty { dismissNewWorkPanel() }
         updatePrimary()
         updateChips()
@@ -1865,6 +1938,69 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         followPages()
         replan()
         view.setNeedsLayout()
+    }
+
+    /// The conversation of a task with content (`ServerDocument`) opens
+    /// that instead, however it was opened, with this in its sidebar
+    /// (`ServerDocumentScreens.replace`): at once where it already had it,
+    /// and live where it was made one while it was open here.
+    @discardableResult
+    private func belongsBeside(_ snapshot: ChatSnapshot) -> Bool {
+        guard about == nil, !previewing, !creating, snapshot.about?.id == media.agentId, let ref = session.home.shows(snapshot.about) else { return false }
+        // On a phone, or wherever a sidebar has no room, this screen is that
+        // conversation already: the content goes under it, and nothing here
+        // is touched, not the keyboard nor what is being written.
+        if shownPlain, appeared, view.window != nil, transitionCoordinator == nil,
+           ServerDocumentScreens.put(ref, under: self, session: session) { return false }
+        // What only this screen holds is not left behind: it goes on as the
+        // conversation it is until that is sent, or put away.
+        guard !holdsBack else {
+            uncover()
+            waitToSwitch()
+            return false
+        }
+        if !shownPlain, cover == nil {
+            let cover = UIView(frame: view.bounds)
+            cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            cover.backgroundColor = view.backgroundColor
+            view.addSubview(cover)
+            self.cover = cover
+        }
+        guard appeared, view.window != nil, navigationController?.topViewController === self, transitionCoordinator == nil else {
+            waitToSwitch()
+            return !shownPlain
+        }
+        var opening: ServerDocumentPage.Opening?
+        let words = Mentions.markdown(card.text, links: mentionLinks)
+        if shownPlain || focusMessageId != nil || !words.isEmpty {
+            opening = .init(messageId: focusMessageId, draft: words.isEmpty ? nil : Draft(text: words, updatedAt: lastDraftEdit, synced: false), typing: card.isTextFocused)
+        }
+        ServerDocumentScreens.replace(self, with: ref, opening, session: session)
+        return true
+    }
+
+    /// Pictures waiting to be sent, a message on its way or being spoken,
+    /// words not yet put in, or something open over the conversation.
+    private var holdsBack: Bool {
+        !pictures.images.isEmpty || acceptingSend || card.isDictating || saying != nil || (prefill != nil && !prefilled) || presentedViewController != nil
+    }
+
+    private func uncover() {
+        cover?.removeFromSuperview()
+        cover = nil
+    }
+
+    private func waitToSwitch() {
+        guard !switchWaits else { return }
+        switchWaits = true
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard let self else { return }
+            switchWaits = false
+            // Out of sight, it is looked at again as it comes back.
+            guard viewIfLoaded?.window != nil else { return }
+            belongsBeside(chat)
+        }
     }
 
     // MARK: Model
@@ -2632,6 +2768,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         super.viewDidLayoutSubviews()
         if wallpaper.frame != view.bounds { wallpaper.frame = view.bounds }
         if previewing { return layoutPreview() }
+        placed()
         placeUnavailable(unavailable)
         planInPlace()
         replan()
@@ -2722,6 +2859,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                           keyboard: insetMotion)
         // Centred in what the transcript shows of itself.
         missing?.frame = screen.list.inset(by: UIEdgeInsets(top: view.safeAreaInsets.top, left: 0, bottom: listBottom, right: 0))
+        aboutView?.frame = screen.list.inset(by: UIEdgeInsets(top: view.safeAreaInsets.top, left: 0, bottom: listBottom, right: 0))
         layoutTranscript()
         updateHeaderEdge()
         ultraKeyboard?.refresh()
@@ -2873,6 +3011,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         readOnlyNote.text = !role ? Strings.readOnlyConversation : archived ? Strings.Automata.archived : taskAccess?.state == .archiving ? Strings.taskBeingArchived : Strings.taskArchivedLocked
         guard may != mayWrite else { return view.setNeedsLayout() }
         mayWrite = may
+        showAbout()
         card.configuration.isEditable = may
         card.isHidden = !may
         quoteBar.isHidden = !may

@@ -611,7 +611,11 @@ final class Session {
     func receive(home snapshot: HomeSnapshot) {
         if snapshot.live, !home.live { images.retryFailed(); reconnected() }
         let automata = snapshot.automata != home.automata || snapshot.automataArchived != home.automataArchived
+        let lost = snapshot.lostContent.subtracting(home.lostContent)
         home = snapshot
+        // Out of the person's reach: no event ends a run they no longer
+        // see, so what was read of its conversation is dropped.
+        for agentId in lost { warm.forget(agentId) }
         if automata { warm.automataChanged() }
         let channels = References.Channel.all(in: snapshot.allRows)
         let serverProjects = snapshot.serverProjects.map { Dictionary($0.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }) }
