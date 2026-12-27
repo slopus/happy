@@ -569,9 +569,7 @@ extension PolishText {
     public var onboarding_terminalComment: String { "# Wolisz terminal?" }
     public var onboarding_terminalInstall: String { "npm install -g happy" }
     public var onboarding_terminalRun: String { "happy" }
-    public var onboarding_welcomeBody: String { "Następnie zeskanuj kod QR, aby połączyć się z komputerem lub serwerem." }
     public var onboarding_welcomeEmailBody: String { "Wyślemy Ci e-mailem kod, aby przejść dalej." }
-    public var onboarding_welcomeTitle: String { "Witamy w Happy" }
     public var profile_details: String { "Szczegóły" }
     public var profile_firstName: String { "Imię" }
     public var profile_lastName: String { "Nazwisko" }

@@ -885,8 +885,6 @@
     <string name="onboarding_open_body">To ostatni krok konfiguracji na komputerze. Pojawi się tam kod QR.</string>
     <string name="onboarding_scan_step">Zeskanuj kod QR</string>
     <string name="onboarding_set_up_server">Skonfiguruj serwer</string>
-    <string name="onboarding_welcome_title">Witamy w Happy</string>
-    <string name="onboarding_welcome_body">Następnie zeskanuj kod QR, aby połączyć się z komputerem lub serwerem.</string>
     <string name="onboarding_welcome_email_body">Wyślemy Ci e-mailem kod, aby przejść dalej.</string>
     <string name="onboarding_continue_without_account">Kontynuuj bez konta</string>
     <string name="onboarding_scan_hint">Pobierz Happy Desktop ze strony happy.engineering i wybierz „Połącz telefon”.</string>
