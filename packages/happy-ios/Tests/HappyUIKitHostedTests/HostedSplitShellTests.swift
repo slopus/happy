@@ -561,9 +561,13 @@ final class HostedSplitShellTests: XCTestCase {
         XCTAssertEqual(shell.main.viewControllers, [chat])
         XCTAssertEqual(home.homeList.selectedRowId, "space:ios")
 
-        // Compose: new work is the main panel's root, and no row is selected.
+        // Compose: the New Tab page is the main panel's root, and no row is
+        // selected; its Thread opens new work over it.
         agentHome.compose()
-        try await until("new work") { (shell.main.viewControllers.first as? ChatViewController).map { $0 !== chat } ?? false }
+        try await until("the New Tab page") { shell.main.viewControllers.first is NewTabViewController && shell.main.transitionCoordinator == nil }
+        XCTAssertNil(home.homeList.selectedRowId)
+        (shell.main.viewControllers.first as? NewTabViewController)?.open(.thread)
+        try await until("new work") { (shell.main.topViewController as? ChatViewController).map { $0 !== chat } ?? false }
         XCTAssertNil(home.homeList.selectedRowId)
         withExtendedLifetime(coordinator) {}
     }

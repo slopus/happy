@@ -11716,9 +11716,6 @@ public protocol AppText: Sendable {
     /// native.sidebarArrangement.addAvatars: Add large bot avatars
     /// - Note: Menu item: add a row of large bot avatars to a sidebar space.
     var native_sidebarArrangement_addAvatars: String { get }
-    /// native.newTab.start: Start
-    /// - Note: Section heading on the New Tab page: what to start (a thread, channel or DM).
-    var native_newTab_start: String { get }
     /// native.newTab.thread: Thread
     /// - Note: Card on the New Tab page: start a conversation with an agent.
     var native_newTab_thread: String { get }
@@ -11728,9 +11725,6 @@ public protocol AppText: Sendable {
     /// native.newTab.dm: DM
     /// - Note: Card on the New Tab page: a direct message. Use the usual short form for direct message in the language.
     var native_newTab_dm: String { get }
-    /// native.newTab.goTo: Go to
-    /// - Note: Section heading on the New Tab page: places to go to (Spaces, Plugins, Automations).
-    var native_newTab_goTo: String { get }
     /// native.newTab.spaces: Spaces
     /// - Note: Card on the New Tab page: the Spaces page (Happy apps).
     var native_newTab_spaces: String { get }
@@ -11770,8 +11764,8 @@ public protocol AppText: Sendable {
     /// native.newTab.findChannel: Find a channel or type a new name…
     /// - Note: Search field placeholder.
     var native_newTab_findChannel: String { get }
-    /// native.newTab.newChannel: + New channel
-    /// - Note: List row; keep the leading “+ ”.
+    /// native.newTab.newChannel: New channel
+    /// - Note: List row, beside a plus.
     var native_newTab_newChannel: String { get }
     /// native.newTab.createChannel: Create #${name}
     /// - Note: List row: create a channel with the typed name; keep # right before the name.
@@ -11779,8 +11773,8 @@ public protocol AppText: Sendable {
     /// native.newTab.findPerson: Find a person…
     /// - Note: Search field placeholder.
     var native_newTab_findPerson: String { get }
-    /// native.newTab.newGroupDM: + New group DM
-    /// - Note: List row; keep the leading “+ ”. DM: direct message, the same short form as the DM card.
+    /// native.newTab.newGroupDM: New group DM
+    /// - Note: List row, beside a plus. DM: direct message, the same short form as the DM card.
     var native_newTab_newGroupDM: String { get }
     /// native.newTab.recent: Recent
     /// - Note: List section heading: recent channels or conversations.
@@ -11788,33 +11782,9 @@ public protocol AppText: Sendable {
     /// native.newTab.people: People
     /// - Note: List section heading.
     var native_newTab_people: String { get }
-    /// native.newTab.inLabel: In:
-    /// - Note: Short label before the chosen channel, above the composer.
-    var native_newTab_inLabel: String { get }
-    /// native.newTab.toLabel: To:
-    /// - Note: Short label before the chosen people, above the composer.
-    var native_newTab_toLabel: String { get }
-    /// native.newTab.createAndSend: Create & send
-    /// - Note: Button: create the new channel and send the message.
-    var native_newTab_createAndSend: String { get }
-    /// native.newTab.send: Send
-    /// - Note: Button.
-    var native_newTab_send: String { get }
-    /// native.newTab.pickChannel: Pick a channel
-    /// - Note: Placeholder after “In:” when no channel is chosen yet.
-    var native_newTab_pickChannel: String { get }
-    /// native.newTab.pickPeople: Pick someone
-    /// - Note: Placeholder after “To:” when nobody is chosen yet.
-    var native_newTab_pickPeople: String { get }
     /// native.newTab.notAvailable: Not available on this server
     /// - Note: Under a card the server doesn't offer.
     var native_newTab_notAvailable: String { get }
-    /// native.newTab.picturesInThreads: Pictures go in a thread for now. Remove them to send here, or pick Thread.
-    /// - Note: Thread is the card's name; use the same word as for the Thread card.
-    var native_newTab_picturesInThreads: String { get }
-    /// native.newTab.sendFailed: Couldn’t send
-    /// - Note: Error notice.
-    var native_newTab_sendFailed: String { get }
     /// native.widgets.title: Widgets
     /// - Note: Page and sidebar item name. A widget is a live card an agent makes and keeps up to date.
     var native_widgets_title: String { get }
@@ -12394,7 +12364,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5379)
+        index.reserveCapacity(5369)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -18295,11 +18265,9 @@ extension TranslationCatalog {
         index["native.sidebarArrangement.pinAsAvatar"] = { text, _ in text.native_sidebarArrangement_pinAsAvatar }
         index["native.sidebarArrangement.separate"] = { text, _ in text.native_sidebarArrangement_separate }
         index["native.sidebarArrangement.addAvatars"] = { text, _ in text.native_sidebarArrangement_addAvatars }
-        index["native.newTab.start"] = { text, _ in text.native_newTab_start }
         index["native.newTab.thread"] = { text, _ in text.native_newTab_thread }
         index["native.newTab.channel"] = { text, _ in text.native_newTab_channel }
         index["native.newTab.dm"] = { text, _ in text.native_newTab_dm }
-        index["native.newTab.goTo"] = { text, _ in text.native_newTab_goTo }
         index["native.newTab.spaces"] = { text, _ in text.native_newTab_spaces }
         index["native.newTab.plugins"] = { text, _ in text.native_newTab_plugins }
         index["native.newTab.automations"] = { text, _ in text.native_newTab_automations }
@@ -18319,15 +18287,7 @@ extension TranslationCatalog {
         index["native.newTab.newGroupDM"] = { text, _ in text.native_newTab_newGroupDM }
         index["native.newTab.recent"] = { text, _ in text.native_newTab_recent }
         index["native.newTab.people"] = { text, _ in text.native_newTab_people }
-        index["native.newTab.inLabel"] = { text, _ in text.native_newTab_inLabel }
-        index["native.newTab.toLabel"] = { text, _ in text.native_newTab_toLabel }
-        index["native.newTab.createAndSend"] = { text, _ in text.native_newTab_createAndSend }
-        index["native.newTab.send"] = { text, _ in text.native_newTab_send }
-        index["native.newTab.pickChannel"] = { text, _ in text.native_newTab_pickChannel }
-        index["native.newTab.pickPeople"] = { text, _ in text.native_newTab_pickPeople }
         index["native.newTab.notAvailable"] = { text, _ in text.native_newTab_notAvailable }
-        index["native.newTab.picturesInThreads"] = { text, _ in text.native_newTab_picturesInThreads }
-        index["native.newTab.sendFailed"] = { text, _ in text.native_newTab_sendFailed }
         index["native.widgets.title"] = { text, _ in text.native_widgets_title }
         index["native.widgets.create"] = { text, _ in text.native_widgets_create }
         index["native.widgets.createDetail"] = { text, values in text.native_widgets_createDetail(name: values.text("name")) }
@@ -18355,9 +18315,6 @@ extension TranslationCatalog {
         index["native.entityIcons.restore"] = { text, _ in text.native_entityIcons_restore }
         index["native.entityIcons.edit"] = { text, _ in text.native_entityIcons_edit }
         index["native.entityIcons.failed"] = { text, values in text.native_entityIcons_failed(name: values.text("name")) }
-    }
-
-    private static func fill26(_ index: inout [String: Lookup]) {
         index["native.entityIcons.failedUnnamed"] = { text, _ in text.native_entityIcons_failedUnnamed }
         index["native.entityIcons.title"] = { text, _ in text.native_entityIcons_title }
         index["native.entityIcons.name"] = { text, _ in text.native_entityIcons_name }
@@ -18368,6 +18325,9 @@ extension TranslationCatalog {
         index["native.entityIcons.tabMinimal"] = { text, _ in text.native_entityIcons_tabMinimal }
         index["native.entityIcons.tabEmoji"] = { text, _ in text.native_entityIcons_tabEmoji }
         index["native.entityIcons.searchEmoji"] = { text, _ in text.native_entityIcons_searchEmoji }
+    }
+
+    private static func fill26(_ index: inout [String: Lookup]) {
         index["native.entityIcons.category.smileys"] = { text, _ in text.native_entityIcons_category_smileys }
         index["native.entityIcons.category.people"] = { text, _ in text.native_entityIcons_category_people }
         index["native.entityIcons.category.animals"] = { text, _ in text.native_entityIcons_category_animals }

@@ -90,9 +90,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// (`HomeCardsView`); new work's only.
     private let homeCardsView: HomeCardsView?
     private var homeCardsWatch: (@MainActor () -> Void)?
-    /// The New Tab page's Thread, Channel and DM, in the panel's place
-    /// (`NewTabController`); new work's only, until its first message.
-    private var newTab: NewTabController?
     /// The card being started and the task ID it goes under, kept so a
     /// second try of the same card answers the same task.
     private var cardStart: (cardId: String, taskId: String, mutationId: String)?
@@ -520,7 +517,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             guard let self else { return }
             card.configuration.attachments = pictures.images.map { AgentInputAttachmentPreview($0) }
             updatePrimary()
-            showWriting()
         }
         if newWorkPanel != nil { followGlobalSkills() }
         if let newWorkPanel, let newTask {
@@ -551,7 +547,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             lastDraftEdit = openingDraft.updatedAt
             showDraft(openingDraft.text)
         }
-        if newWorkPanel != nil { setUpNewTab() }
         followDeletion()
         view.addSubview(composerScrim)
         jump.isHidden = true
@@ -1170,7 +1165,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let held = list.isTracking || list.isDragging || list.isDecelerating
         insetMotion = ChatUltraKeyboard.Change(transition: .keyboard(duration), compensates: !held)
         defer { insetMotion = nil }
-        newTabHeld = true
         UIView.animate(withDuration: duration, delay: 0, options: [UIView.AnimationOptions(rawValue: curve << 16), .beginFromCurrentState, .allowUserInteraction]) {
             // The bar goes or comes back in the keyboard's time, so the
             // transcript moves once.
@@ -1179,9 +1173,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             self.view.layoutIfNeeded()
         }
         keyboardHeading(top >= view.bounds.maxY ? .down : .up)
-        keyboardMotionEnds = CACurrentMediaTime() + duration
-        rideGoTo()
-        followNewTab()
     }
 
     /// The keyboard is headed away or back: the card folds as it leaves
@@ -1215,8 +1206,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     }
 
     /// What rides the keyboard: placed from its top, so carried with it.
-    /// The New Tab page isn't one: it is placed on every frame from where
-    /// the card is drawn (`placeNewTab`).
     private var keyboardRiders: [UIView] { [card, quoteBar, questionDock, formTray, jump, composerScrim, slash.list, mentions.list, stickers.offer, awayStrip] + (newWorkPanel.map { [$0] } ?? []) }
 
     /// The list's keyboard moved: the screen takes its new layout at once,
@@ -1227,9 +1216,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// bottom, so its height moves too.
     private func followUltraKeyboard(_ change: ChatUltraKeyboard.Change) {
         guard isViewLoaded, view.window != nil else { return }
-        // A finger's move is drawn at once, from the card as laid out; a
-        // motion from the card's next frame on.
-        newTabHeld = !change.transition.isImmediate
         ChatComposerMotion.follow(list: ultra.list, riders: keyboardRiders, scrim: composerScrim, finishes: change.finishes) {
             insetMotion = change
             defer { insetMotion = nil }
@@ -1241,11 +1227,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // put straight back up (a swipe back let go) has no heading: up is
         // where it is.
         keyboardHeading(change.heading ?? ((ultraKeyboard?.height ?? 0) > 0 ? .up : nil))
-        if change.transition.curve == .keyboardSpring, !change.transition.isImmediate {
-            keyboardMotionEnds = CACurrentMediaTime() + change.transition.duration
-            rideGoTo()
-        }
-        followNewTab()
     }
 
     /// The screen has gone or the keyboard is done with: nothing the list's
@@ -1278,7 +1259,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         ChatScreenLayout.compactCard(
             short: short,
             large: traitCollection.userInterfaceIdiom == .pad || ChatScreenLayout.isLarge(view.bounds.size),
-            focused: card.isTextFocused && !keyboardLeaving,
+            // Coming in with the keyboard, it has the focus from its first
+            // frame, so it doesn't open again once the push is over.
+            focused: card.isTextFocused && !keyboardLeaving || keyboardPushed && focusPending && focusesOnOpen,
             hasContent: !card.isEmpty || !card.configuration.attachments.isEmpty
         )
     }
@@ -1364,10 +1347,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     }
 
     /// The keyboard is this screen's, or a form's field in its transcript
-    /// or the New Tab page's finder has it: a drag down the transcript
-    /// carries it away all the same.
+    /// has it: a drag down the transcript carries it away all the same.
     private var hasKeyboard: Bool {
-        ownsKeyboard || formField?.isFirstResponder == true || newTab?.view.field.isFirstResponder == true
+        ownsKeyboard || formField?.isFirstResponder == true
     }
 
     /// The form's field that last took the keyboard (`genUIFieldBeganEditing`),
@@ -1387,8 +1369,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         guard let newWorkPanel, !newWorkPanelGone else { return }
         let layout = newWorkPanel.layout(width: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets), top: view.safeAreaInsets.top, bottom: card.minY)
         newWorkPanel.place(layout)
-        // Held, the card's motion is placed from its next frame.
-        if newTab != nil, !newTabHeld { followNewTab(now: true) }
         if let homeCardsView {
             if homeCardsView.frame != view.bounds { homeCardsView.frame = view.bounds }
             homeCardsView.room = (view.safeAreaInsets.top, card.minY, LayoutInsets(view.safeAreaInsets))
@@ -1407,146 +1387,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     private func applyHomeCards() {
         guard let homeCardsView, let newWorkPanel, !newWorkPanelGone else { return }
-        // The New Tab page's cards stand in the panel's place, the server's
-        // cards' too; a private task, a thread alone, shows the panel as ever.
-        let tab = newTab != nil && !newWorkPanel.isPrivate
-        newTab?.view.isHidden = !tab
-        let shows = !tab && !homeCardsView.cards.isEmpty && !newWorkPanel.isPrivate
+        let shows = !homeCardsView.cards.isEmpty && !newWorkPanel.isPrivate
         if !shows, homeCardsView.isExpanded { homeCardsView.setExpanded(false, animated: false) }
         homeCardsView.isHidden = !shows
-        newWorkPanel.isHidden = shows || tab
+        newWorkPanel.isHidden = shows
         view.setNeedsLayout()
-    }
-
-    // MARK: New Tab
-
-    /// The card is about to be given its motion: the page stays as drawn
-    /// until the motion is on the card, so its first frame is the card's.
-    private var newTabHeld = false
-
-    /// The New Tab page placed now, unless the card has just been given a
-    /// motion that its presentation shows only from the next frame, and on
-    /// every frame after while the card moves.
-    private func followNewTab(now: Bool = false) {
-        newTabHeld = false
-        guard let tab = newTab?.view else { return }
-        if now, !placeNewTab() { return }
-        tab.follow { [weak self] in self?.placeNewTab() ?? false }
-    }
-
-    /// The New Tab page for the card as it is drawn this frame: under the
-    /// keyboard's motion the layer's presentation, which is where the
-    /// keyboard is; else the card as laid out, as a finger's move leaves
-    /// it (the presentation shows that only from the next frame). True
-    /// while something still moves.
-    private func placeNewTab() -> Bool {
-        guard let tab = newTab?.view, !tab.isHidden, !newWorkPanelGone else { return false }
-        let moving = card.layer.animationKeys()?.isEmpty == false
-        let drawn = moving ? card.layer.presentation()?.frame ?? card.frame : card.frame
-        if let ride = goToRide {
-            if moving, tab.isRiding {
-                tab.ride(NewTabMotion.ridden(from: ride.from, to: ride.to, at: drawn.minY))
-            } else {
-                goToRide = nil
-                tab.endRide()
-            }
-        }
-        tab.place(NewTabLayout(width: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets), top: headerFoot, composer: drawn, finding: tab.isFinding, row: tab.showsRow, goTo: tab.goToShown))
-        return moving
-    }
-
-    /// The composer is written in, or no longer: Go to gives way to it, or
-    /// comes back, riding the keyboard's motion where the keyboard comes or
-    /// goes with it (`rideGoTo`), else on its own spring.
-    private func showWriting() {
-        guard let tab = newTab?.view, !newWorkPanelGone else { return }
-        let writing = card.isTextFocused || !composerIsEmpty
-        guard tab.writing != writing else { return }
-        tab.writing = writing
-        // The keyboard's notification came first: its motion is on the card.
-        if CACurrentMediaTime() < keyboardMotionEnds { rideGoTo() }
-        if !newTabHeld { followNewTab() }
-    }
-
-    /// When the keyboard's last motion on the card ends.
-    private var keyboardMotionEnds: CFTimeInterval = 0
-
-    /// The composer's move Go to rides: its top from where it is drawn to
-    /// where it is laid out.
-    private var goToRide: (from: CGFloat, to: CGFloat)?
-
-    /// The composer has just been given the keyboard's motion: Go to, on
-    /// its way, rides it from here, so the Starts glide one way only. The
-    /// keyboard's alone: the card reshaping on focus is too short a move.
-    private func rideGoTo() {
-        guard let tab = newTab?.view, tab.goToMoving, card.layer.animationKeys()?.isEmpty == false else { return }
-        let from = card.layer.presentation()?.frame.minY ?? card.frame.minY
-        guard abs(card.frame.minY - from) >= 1 else { return }
-        goToRide = (from, card.frame.minY)
-        tab.beginRide()
-    }
-
-    /// The header's foot in this view, its floating buttons (Back,
-    /// Shared | Private) included: nothing of the New Tab page goes above it.
-    /// The bar counts only when it draws something over the page's column:
-    /// where the system puts Back and the status bar in a column at the
-    /// side (iPhone Duo), the empty bar over the page takes no room from it.
-    private var headerFoot: CGFloat {
-        let band = view.bounds.inset(by: UIEdgeInsets(top: 0, left: view.safeAreaInsets.left, bottom: 0, right: view.safeAreaInsets.right))
-        var feet = [view.window?.safeAreaInsets.top ?? view.safeAreaInsets.top]
-        if let bar = navigationController?.navigationBar, !bar.isHidden, bar.window != nil, !drawnFeet(in: bar, over: band).isEmpty {
-            feet.append(bar.convert(bar.bounds, to: view).maxY)
-        }
-        let control = privateItem.control
-        if offersPrivate, control.window != nil, !control.isHidden {
-            feet.append(control.convert(control.bounds, to: view).maxY)
-        }
-        return feet.max() ?? 0
-    }
-
-    /// The feet of the buttons, words and pictures `bar` shows over `band`:
-    /// a button by its whole frame, an empty title by none.
-    private func drawnFeet(in bar: UIView, over band: CGRect) -> [CGFloat] {
-        var feet: [CGFloat] = []
-        for sub in bar.subviews where !sub.isHidden && sub.alpha > 0.01 {
-            guard sub is UIControl || sub is UILabel || sub is UIImageView else {
-                feet += drawnFeet(in: sub, over: band)
-                continue
-            }
-            let frame = sub.convert(sub.bounds, to: view)
-            if !frame.isEmpty, frame.minX < band.maxX, frame.maxX > band.minX, shows(sub) { feet.append(frame.maxY) }
-        }
-        return feet
-    }
-
-    /// Words, a picture, or a view holding one.
-    private func shows(_ view: UIView) -> Bool {
-        if view.isHidden || view.alpha <= 0.01 { return false }
-        if let label = view as? UILabel { return label.text?.isEmpty == false || label.attributedText?.length ?? 0 > 0 }
-        if let image = view as? UIImageView { return image.image != nil }
-        return view.subviews.contains { shows($0) }
-    }
-
-    private func setUpNewTab() {
-        let tab = NewTabController(session: session, host: self)
-        newTab = tab
-        tab.text = { [weak self] in self?.card.text ?? "" }
-        tab.hasPictures = { [weak self] in self?.pictures.images.isEmpty == false }
-        tab.clearComposer = { [weak self] in self?.card.setText("", selection: NSRange(location: 0, length: 0)) }
-        // Private is a thread's: it shows while Thread is picked. Nothing
-        // else moves, and nothing animates; the cards' scroll view runs on
-        // over the row's room only while no row shows.
-        tab.onStart = { [weak self] _ in
-            self?.showHeader(animated: false)
-            _ = self?.placeNewTab()
-        }
-        tab.view.onFinding = { [weak self, weak tab] in
-            tab?.view.findingChanged()
-            self?.view.setNeedsLayout()
-        }
-        view.addSubview(tab.view)
-        applyHomeCards()
-        showWriting()
     }
 
     /// A card's action: the server makes the task, its context and prompt
@@ -1596,14 +1441,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         newWorkPanel.dismiss()
         homeCardsWatch?()
         homeCardsWatch = nil
-        if let tab = newTab?.view, !tab.isHidden {
-            tab.isUserInteractionEnabled = false
-            UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
-                tab.alpha = 0
-            } completion: { _ in
-                tab.isHidden = true
-            }
-        }
         if let homeCardsView, !homeCardsView.isHidden {
             UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
                 homeCardsView.alpha = 0
@@ -1612,6 +1449,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             }
         }
         showHeader(animated: true)
+        // A conversation now: Back leads past the New Tab page.
+        ComposeNavigation.arrived(at: self)
     }
 
     /// New work's Shared | Private, at the bar's right until its first
@@ -1661,7 +1500,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         var items: [HeaderBar.Trailing: UIBarButtonItem] = [:]
         if !previewing, let share = automatonShare?.barItem(from: self) ?? (media.agentId.isEmpty ? nil : conversationShare) { items[.share] = share }
         if let automaton, automaton.hasCanvas { items[.canvas] = automaton.toggleItem }
-        let pending: [UIBarButtonItem] = offersPrivate && !newWorkPanelGone && (newTab?.shownStart ?? .thread) == .thread ? [privateItem] : []
+        let pending: [UIBarButtonItem] = offersPrivate && !newWorkPanelGone ? [privateItem] : []
         ConversationHeader.show(headerShown, title: header, items: HeaderBar.trailing(items), pending: pending, on: navigationItem, animated: animated)
         updateViewers(animated: animated)
     }
@@ -3451,8 +3290,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     private func send() {
         guard !acceptingSend, !awaitingOriginals else { return }
-        // A channel's or a DM's message, from the New Tab page.
-        if !newWorkPanelGone, newTab?.send() == true { return }
         typing?.stopped()
         let typed = card.text.trimmingCharacters(in: .whitespacesAndNewlines)
         // The mentions shown as "@Name" go as their links.
@@ -3660,7 +3497,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// is attached stay in the composer.
     private func send(_ sticker: Sticker) {
         guard !acceptingSend, mayWrite == true, forward == nil else { return }
-        if !newWorkPanelGone, newTab?.send(sticker) == true { return }
         typing?.stopped()
         acceptingSend = true
         Haptics.play(.send)
@@ -4111,8 +3947,6 @@ extension ChatViewController: AgentInputCardDelegate {
     func agentInputCardDidChangeText(_ card: AgentInputCardView) {
         reshapeCard()
         updatePrimary()
-        newTab?.textChanged()
-        showWriting()
         updateSlash()
         updateMentions()
         stickers.textChanged()
@@ -4158,9 +3992,6 @@ extension ChatViewController: AgentInputCardDelegate {
     func agentInputCardDidChangeFocus(_ card: AgentInputCardView) {
         if card.isTextFocused { keyboardLeaving = false }
         stickers.focusChanged()
-        // Before the card reshapes: a keyboard already on its way is the
-        // motion Go to rides.
-        showWriting()
         reshapeCard()
     }
 
@@ -4505,6 +4336,10 @@ extension ChatViewController: ComposeTraced {
         card.textView.isFirstResponder ? "composer" : newWorkPanel?.name.isFirstResponder == true ? "name" : "none"
     }
     var traceComposer: UIView? { card }
+    var traceComposerRest: CGFloat? {
+        ChatScreenLayout(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets), keyboardTop: view.bounds.maxY,
+                         maxContentWidth: ContentWidth.maxWidth, tabBar: tabBarHeight, placement: .glass) { [card] _ in card.bounds.height }.card.maxY
+    }
     var tracePanel: UIView? { newWorkPanelGone ? nil : newWorkPanel }
     var traceRoom: (top: CGFloat, bottom: CGFloat) { (view.safeAreaInsets.top, card.frame.minY) }
 }

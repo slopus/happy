@@ -331,7 +331,7 @@ final class HostedSidebarChromeTests: XCTestCase {
         try await until("settings in the main panel") { shell.main.viewControllers.first is SettingsViewController }
         try await settle(shell)
         agentHome.bottomBar.compose.sendActions(for: .primaryActionTriggered)
-        try await until("new work in the main panel") { shell.main.viewControllers.first is ChatViewController }
+        try await until("the New Tab page in the main panel") { shell.main.viewControllers.first is NewTabViewController }
         XCTAssertEqual(shell.sidebar.viewControllers, [agentHome], "the sidebar never pushes")
         withExtendedLifetime(app.coordinator) {}
     }

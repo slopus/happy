@@ -6500,11 +6500,9 @@ extension PolishText {
     public var native_sidebarArrangement_pinAsAvatar: String { "Przypnij jako duży awatar" }
     public var native_sidebarArrangement_separate: String { "Rozdziel karty" }
     public var native_sidebarArrangement_addAvatars: String { "Dodaj duże awatary botów" }
-    public var native_newTab_start: String { "Zacznij" }
     public var native_newTab_thread: String { "Wątek" }
     public var native_newTab_channel: String { "Kanał" }
     public var native_newTab_dm: String { "DM" }
-    public var native_newTab_goTo: String { "Przejdź do" }
     public var native_newTab_spaces: String { "Spaces" }
     public var native_newTab_plugins: String { "Plugins" }
     public var native_newTab_automations: String { "Automations" }
@@ -6518,23 +6516,15 @@ extension PolishText {
     public var native_newTab_artifactsDetail: String { "Dokumenty, strony i pliki" }
     public var native_newTab_activityDetail: String { "Co robią Twoi agenci" }
     public var native_newTab_findChannel: String { "Znajdź kanał lub wpisz nową nazwę…" }
-    public var native_newTab_newChannel: String { "+ Nowy kanał" }
+    public var native_newTab_newChannel: String { "Nowy kanał" }
     public func native_newTab_createChannel(name: String) -> String {
         "Utwórz #\(name)"
     }
     public var native_newTab_findPerson: String { "Znajdź osobę…" }
-    public var native_newTab_newGroupDM: String { "+ Nowa grupowa wiadomość" }
+    public var native_newTab_newGroupDM: String { "Nowa grupowa wiadomość" }
     public var native_newTab_recent: String { "Ostatnie" }
     public var native_newTab_people: String { "Osoby" }
-    public var native_newTab_inLabel: String { "W:" }
-    public var native_newTab_toLabel: String { "Do:" }
-    public var native_newTab_createAndSend: String { "Utwórz i wyślij" }
-    public var native_newTab_send: String { "Wyślij" }
-    public var native_newTab_pickChannel: String { "Wybierz kanał" }
-    public var native_newTab_pickPeople: String { "Wybierz odbiorcę" }
     public var native_newTab_notAvailable: String { "Niedostępne na tym serwerze" }
-    public var native_newTab_picturesInThreads: String { "Obrazy na razie trafiają do wątku. Usuń je, aby wysłać tutaj, lub wybierz Wątek." }
-    public var native_newTab_sendFailed: String { "Nie udało się wysłać" }
     public var native_widgets_title: String { "Widgets" }
     public var native_widgets_create: String { "Utwórz widżet" }
     public func native_widgets_createDetail(name: String) -> String {

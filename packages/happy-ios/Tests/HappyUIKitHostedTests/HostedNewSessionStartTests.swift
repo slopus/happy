@@ -197,21 +197,17 @@ final class HostedNewSessionStartTests: XCTestCase {
         XCTAssertEqual(memory?.last?["modelId"], .string("openai/sol"))
     }
 
-    /// Opened again with words kept in it, the New Tab page's first layout
-    /// is the one it stays in: Go to already gone, the Starts where they rest.
-    func testNewWorkWithAKeptDraftOpensWhereItRests() async throws {
+    /// Opened again with words kept in it, new work has them in its first
+    /// frame, and they stay.
+    func testNewWorkWithAKeptDraftOpensWithItsWords() async throws {
         try await pair()
         let task = await session.store.newTask()
         await session.drafts.keep(task.agentId, Draft(text: "Look at the login bug", updatedAt: 1000, synced: true))
         let chat = await NewWork.chat(session, task: task)
         chat.loadViewIfNeeded()
         XCTAssertEqual(chat.card.text, "Look at the login bug")
-        let tab = try XCTUnwrap(Self.views(chat.view).compactMap { $0 as? NewTabView }.first)
-        XCTAssertTrue(tab.writing)
-        XCTAssertEqual(tab.goToShown, 0)
         _ = try await host(chat)
         for _ in 0..<30 {
-            XCTAssertEqual(tab.goToShown, 0)
             XCTAssertEqual(chat.card.text, "Look at the login bug")
             try await Task.sleep(for: .milliseconds(20))
         }

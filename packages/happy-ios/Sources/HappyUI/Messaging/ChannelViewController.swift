@@ -6,9 +6,10 @@ import UIKit
 import UltraList
 
 enum MessagingScreens {
+    /// `channel` in place of `current`, and of compose's steps under it.
     @MainActor static func replace(_ current: UIViewController, with channel: ChannelViewController) {
         guard let navigation = current.navigationController, navigation.topViewController === current else { return }
-        navigation.setViewControllers(Array(navigation.viewControllers.dropLast()) + [channel], animated: true)
+        navigation.setViewControllers(ComposeNavigation.leaving(navigation.viewControllers.dropLast()) + [channel], animated: true)
     }
 }
 

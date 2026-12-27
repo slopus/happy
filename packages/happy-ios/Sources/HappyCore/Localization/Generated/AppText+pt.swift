@@ -6500,11 +6500,9 @@ extension PortugueseText {
     public var native_sidebarArrangement_pinAsAvatar: String { "Fixar como avatar grande" }
     public var native_sidebarArrangement_separate: String { "Separar abas" }
     public var native_sidebarArrangement_addAvatars: String { "Adicionar avatares grandes de bots" }
-    public var native_newTab_start: String { "Iniciar" }
     public var native_newTab_thread: String { "Conversa" }
     public var native_newTab_channel: String { "Canal" }
     public var native_newTab_dm: String { "DM" }
-    public var native_newTab_goTo: String { "Ir para" }
     public var native_newTab_spaces: String { "Spaces" }
     public var native_newTab_plugins: String { "Plugins" }
     public var native_newTab_automations: String { "Automações" }
@@ -6518,23 +6516,15 @@ extension PortugueseText {
     public var native_newTab_artifactsDetail: String { "Documentos, páginas e arquivos" }
     public var native_newTab_activityDetail: String { "O que seus agentes estão fazendo" }
     public var native_newTab_findChannel: String { "Encontre um canal ou digite um novo nome…" }
-    public var native_newTab_newChannel: String { "+ Novo canal" }
+    public var native_newTab_newChannel: String { "Novo canal" }
     public func native_newTab_createChannel(name: String) -> String {
         "Criar #\(name)"
     }
     public var native_newTab_findPerson: String { "Encontre uma pessoa…" }
-    public var native_newTab_newGroupDM: String { "+ Nova DM em grupo" }
+    public var native_newTab_newGroupDM: String { "Nova DM em grupo" }
     public var native_newTab_recent: String { "Recentes" }
     public var native_newTab_people: String { "Pessoas" }
-    public var native_newTab_inLabel: String { "Em:" }
-    public var native_newTab_toLabel: String { "Para:" }
-    public var native_newTab_createAndSend: String { "Criar e enviar" }
-    public var native_newTab_send: String { "Enviar" }
-    public var native_newTab_pickChannel: String { "Escolha um canal" }
-    public var native_newTab_pickPeople: String { "Escolha alguém" }
     public var native_newTab_notAvailable: String { "Indisponível neste servidor" }
-    public var native_newTab_picturesInThreads: String { "Imagens ficam em uma conversa por enquanto. Remova-as para enviar aqui ou escolha Conversa." }
-    public var native_newTab_sendFailed: String { "Não foi possível enviar" }
     public var native_widgets_title: String { "Widgets" }
     public var native_widgets_create: String { "Criar um widget" }
     public func native_widgets_createDetail(name: String) -> String {
