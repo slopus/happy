@@ -1163,6 +1163,11 @@ the assigned `welcome` screen. `classic` shows the existing choices and
 menu leaves the field out. An invitation or other link that skips the
 welcome records no exposure. Treat a missing value as unassigned.
 
+To measure use of the full setup in B, look for `control_used` with
+`screen = step_welcome` and `control = open` after the QR-first exposure.
+Opening the menu alone records `more`. Count people who choose setup in
+their original group even if they finish onboarding through that route.
+
 Compare the share of installs that finish first sign-in within 24 hours of
 their first measured welcome. Count each install once, including anyone
 who uses the menu. The PostHog query below gives each install a full day
