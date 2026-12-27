@@ -633,7 +633,7 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
     init(context: AppContext, expired: Bool = false, entry: WelcomeVariant? = nil) {
         self.entry = entry
         if entry != nil {
-            gallery = StartGalleryView(slides: [.init(art: .logo, title: L.onboarding_welcomeTitle, body: L.onboarding_welcomeBody)])
+            gallery = StartGalleryView(slides: StartGalleryView.startSlides)
         } else {
             gallery = StartGalleryView(slides: Self.slides, interval: StartGalleryView.cloudInterval)
         }
@@ -812,7 +812,7 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
             insets.top = max(0, insets.top - bar.frame.height)
         }
         let layout = Self.layout(size: view.bounds.size, safeArea: LayoutInsets(insets), buttons: [appleButton, google, github, email],
-                                 slides: gallery.slides, dots: entry == nil ? gallery.dotsSize : .zero, reference: reference,
+                                 slides: gallery.slides, dots: gallery.dotsSize, reference: reference,
                                  skip: skip?.layout(width: StartLayout.Metrics.buttonMinWidth).size ?? .zero)
         scroll.frame = view.bounds
         scroll.contentSize = CGSize(width: view.bounds.width, height: insets.top + layout.start.contentHeight + insets.bottom)
