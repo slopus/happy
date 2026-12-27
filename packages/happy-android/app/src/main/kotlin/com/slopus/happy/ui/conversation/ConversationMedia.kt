@@ -157,18 +157,21 @@ fun MediaTile(
     val colors = HappyTheme.colors
     // In a bubble of its own the bubble is its edge: no corners or hairline of the tile's inside it.
     val bare = LocalMediaBare.current
+    // The conversation may show it twice, under its call and among the words: the viewer flies from the one tapped.
+    val place = remember { Any() }
+    val open = onClick?.let { { ViewerOrigins.Shared.opening(cacheKey, place); it() } }
     val shape = if (bare) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(ConversationMediaSpec.radius)
     Box(
         modifier
             .testTag(ConversationMediaTags.TILE)
             // The viewer opens from it and closes into it, by the key it pages by.
-            .then(if (onClick != null) Modifier.viewerOrigin(cacheKey, ConversationMediaSpec.radius) else Modifier)
+            .then(if (onClick != null) Modifier.viewerOrigin(cacheKey, ConversationMediaSpec.radius, place) else Modifier)
             .clip(shape)
             .background(colors.surfacePressed)
             .then(
                 when {
-                    onLongClick != null -> Modifier.combinedClickable(role = Role.Button, onLongClick = onLongClick, onClick = onClick ?: {})
-                    onClick != null -> Modifier.clickable(role = Role.Button, onClick = onClick)
+                    onLongClick != null -> Modifier.combinedClickable(role = Role.Button, onLongClick = onLongClick, onClick = open ?: {})
+                    open != null -> Modifier.clickable(role = Role.Button, onClick = open)
                     else -> Modifier
                 },
             )

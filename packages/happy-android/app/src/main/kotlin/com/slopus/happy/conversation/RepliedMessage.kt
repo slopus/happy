@@ -50,7 +50,7 @@ data class RepliedMessage(
         val item = file?.ref("", 0)?.item
         val sticker = item?.sticker
         val embed = embeds.firstOrNull()
-        val named = markdownFirstLine(ConversationRowBuilder.plain(text, references), LINE) ?: when {
+        val named = markdownFirstLine(ConversationRowBuilder.plain(if (from.agent != null) MediaLayouts.words(text) else text, references), LINE) ?: when {
             file != null -> file.name.takeIf { sticker == null && item?.kind != "image" && item?.kind != "video" }
             else -> embed?.words?.let(::line)
         }?.ifBlank { null }

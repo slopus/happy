@@ -20,8 +20,11 @@ object TurnFold {
         val status = group.indexOfFirst { it is ConversationRow.TurnEnd }
         if (status < 0) return group
         val ended = group[status] as ConversationRow.TurnEnd
-        val anchor = group.indexOfLast { it is ConversationRow.Text || it is ConversationRow.GenUi }.takeIf { it >= 0 } ?: group.indexOfLast(::isStep).takeIf { it >= 0 }
-        val kept = group.indices.filter { index -> index == anchor || keeps(group[index], grouped) }
+        val answer = group.indexOfLast { it.saidIn != null || it is ConversationRow.GenUi }.takeIf { it >= 0 }
+        // Pictures among its words part an answer into rows: all of them stay, and the control rides the first.
+        val block = answer?.let { group[it].saidIn }
+        val anchor = (if (block != null) group.indexOfFirst { it.saidIn == block } else answer) ?: group.indexOfLast(::isStep).takeIf { it >= 0 }
+        val kept = group.indices.filter { index -> index == anchor || (block != null && group[index].saidIn == block) || keeps(group[index], grouped) }
         val folded = if (kept.size == group.size) {
             group
         } else {
@@ -49,6 +52,7 @@ object TurnFold {
     /** What a closed turn still shows. */
     private fun keeps(row: ConversationRow, grouped: Boolean): Boolean = when (row) {
         is ConversationRow.Text, is ConversationRow.Reasoning -> false
+        is ConversationRow.Media -> !row.inWords
         is ConversationRow.Tool -> if (grouped) !ToolSections.joins(row) else row.tool.isResult
         // Answered, a question stays as it was filled in: it never folds away.
         is ConversationRow.Ask -> true
@@ -64,5 +68,5 @@ object TurnFold {
     }
 
     /** What the open control may ride (desktop's `withTrace`): the agent's words, its thinking or one of its steps. */
-    private fun holdsTrace(row: ConversationRow): Boolean = row is ConversationRow.Text || row is ConversationRow.GenUi || row is ConversationRow.Reasoning || isStep(row)
+    private fun holdsTrace(row: ConversationRow): Boolean = row.saidIn != null || row is ConversationRow.GenUi || row is ConversationRow.Reasoning || isStep(row)
 }

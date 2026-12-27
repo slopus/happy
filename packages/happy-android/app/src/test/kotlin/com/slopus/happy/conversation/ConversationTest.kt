@@ -476,6 +476,28 @@ class ConversationTest {
         assertEquals(reads + 1, agent.paths("GET").count { it.endsWith("/bootstrap") })
     }
 
+    /** `<div>` never closed: held back while it may still close, and no longer. */
+    @Test fun `a reply that is over shows a block it never closed, whatever the agent does next`() = runTest {
+        val text = "Use this:\\n\\n<div class='card'>\\n\\nand close it at the end."
+        val whole = text.replace("\\n", "\n")
+        fun ConversationState.said(id: String) = rows.filterIsInstance<ConversationRow.Text>().filter { it.key.startsWith("$id:") }.map { it.current }
+        val chat = conversation(FakeAgent())
+        advanceUntilIdle()
+        signals.emit(event("run.started", """{"agentId":"a1","run":{"id":"r1","status":"running","startedAt":5},"acceptedMessageIds":[]}"""))
+        signals.emit(event("message.created", """{"agentId":"a1","runId":"r1","message":{"id":"m","role":"agent","createdAt":5,"content":[{"type":"text","text":"$text"}],"metadata":{}}}"""))
+        advanceUntilIdle()
+        assertEquals("being written", listOf("Use this:"), chat.state.value.said("m"))
+        signals.emit(event("message.created", """{"agentId":"a1","runId":"r1","message":{"id":"m2","role":"agent","createdAt":6,"content":[{"type":"text","text":"$text"}],"metadata":{}}}"""))
+        advanceUntilIdle()
+        assertEquals("another message follows it", listOf(whole), chat.state.value.said("m"))
+        assertEquals(listOf("Use this:"), chat.state.value.said("m2"))
+        signals.emit(event("run.finished", """{"agentId":"a1","run":{"id":"r1","status":"completed","startedAt":5,"endedAt":10}}"""))
+        signals.emit(event("agent.updated", """{"agentId":"a1","changes":{"status":"thinking"}}"""))
+        advanceUntilIdle()
+        assertTrue(chat.state.value.working)
+        assertEquals("its turn is over", listOf(whole), chat.state.value.said("m2"))
+    }
+
     private val thinkingRun = """{"agentId":"a1","run":{"id":"r1","status":"running","startedAt":5},"acceptedMessageIds":[]}"""
 
     /** Thinking, then answering: reasoning in block 0, the answer in block 1. */
@@ -2676,7 +2698,7 @@ class ConversationTest {
     private fun run(id: String, status: String, vararg messages: String) =
         """{"id":"$id","status":"$status","startedAt":1,"messages":[${messages.joinToString(",")}]}"""
 
-    private fun kept(hasMore: Boolean, vararg runs: String, version: Int = 5): JsonObject =
+    private fun kept(hasMore: Boolean, vararg runs: String, version: Int = 6): JsonObject =
         Json.parseToJsonElement("""{"version":$version,"hasMore":$hasMore,"pending":[],"runs":[${runs.joinToString(",")}]}""").jsonObject
 
     private val keptTwoRuns get() = kept(

@@ -193,7 +193,8 @@ object ConversationViewing {
             val messageId = (row as? ConversationRow.User)?.messageId ?: row.key.substringBefore(':')
             for (index in from until entries.size) entries[index] = entries[index].copy(messageId = messageId)
         }
-        return entries
+        // One a layout in the agent's words shows again is the page it was: two of a key can't be paged.
+        return entries.distinctBy { it.item.key }
     }
 
     private fun presented(items: List<MediaRef>, pictureLabel: String, videoLabel: String, stickers: Boolean): List<Entry> =

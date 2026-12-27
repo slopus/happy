@@ -73,7 +73,12 @@ data class MediaItem(
     val sticker: StickerMark? = null,
     /** The digest its bytes are known by, where a sticker's is. */
     val digest: String? = null,
+    /** The file it came from on the agent's machine, by which a layout in the agent's words names it ([MediaLayouts]). */
+    val source: Source? = null,
 ) {
+    /** [path] as the agent wrote it, and the file it was. */
+    data class Source(val path: String, val absolutePath: String)
+
     val isVisual: Boolean get() = kind == "image" || kind == "video"
 
     companion object {
@@ -91,6 +96,7 @@ data class MediaItem(
                 seconds = o["durationMs"].num?.div(1000.0),
                 animated = o["animated"].bool == true,
                 sticker = StickerMark.parse(o["sticker"]),
+                source = o["source"].obj?.let { source -> source["path"].str?.let { Source(it, source["absolutePath"].str ?: it) } },
             )
         }
     }

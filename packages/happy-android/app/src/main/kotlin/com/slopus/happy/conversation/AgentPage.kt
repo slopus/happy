@@ -227,7 +227,8 @@ data class Shared(val media: List<SharedMedia> = emptyList(), val links: List<Sh
                     }
                     is ConversationRow.Text -> links += links(row.current)
                     is ConversationRow.Picture -> media += SharedMedia.Picture(row.key, 0, row.image)
-                    is ConversationRow.Media -> row.items.forEach { if (it.item.sticker == null) media += SharedMedia.Presented(it) }
+                    // Pictures among the words were shown before, where they count.
+                    is ConversationRow.Media -> if (!row.inWords) row.items.forEach { if (it.item.sticker == null) media += SharedMedia.Presented(it) }
                     else -> Unit
                 }
             }
