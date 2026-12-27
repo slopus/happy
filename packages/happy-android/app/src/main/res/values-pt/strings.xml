@@ -864,7 +864,7 @@
     <string name="onboarding_open_body">É a última etapa da configuração no computador. Um código QR aparece lá.</string>
     <string name="onboarding_scan_step">Escaneie o código QR</string>
     <string name="onboarding_set_up_server">Configurar um servidor</string>
-    <string name="onboarding_scan_hint">Baixe o Happy Desktop em happy.engineering e escolha “Vincular o app para celular”.\nOu execute npx\u00A0happy no terminal.</string>
+    <string name="onboarding_scan_hint">Baixe o Happy Desktop em happy.engineering e escolha “Vincular o app para celular”.</string>
     <string name="onboarding_scan_button">Escanear código QR</string>
     <string name="onboarding_paste_link">Não consegue escanear o código QR? Cole o link</string>
     <string name="onboarding_paste_link_title">Colar link</string>
