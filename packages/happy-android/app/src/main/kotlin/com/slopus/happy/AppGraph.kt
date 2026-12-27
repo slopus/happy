@@ -11,6 +11,7 @@ import com.slopus.happy.accounts.CredentialLocation
 import com.slopus.happy.accounts.LockedAccount
 import com.slopus.happy.accounts.RnServerConfigImporter
 import com.slopus.happy.accounts.accountId
+import com.slopus.happy.analytics.WelcomeVariant
 import com.slopus.happy.call.CallController
 import com.slopus.happy.call.LegacyCallAccount
 import com.slopus.happy.call.LegacyCallAccounts
@@ -171,6 +172,8 @@ class AppGraph(
     cloudHttp: OkHttpClient? = null,
     /** Tests' way to every agent and server, in place of the network. */
     agentTransport: ((com.slopus.happy.connection.AgentConnectionCredentials) -> com.slopus.happy.connection.Transport)? = null,
+    /** HappyApplication supplies the persisted draw. Fixtures default to the original flow. */
+    val welcomeVariant: WelcomeVariant = WelcomeVariant.Classic,
 ) {
     private val appContext: Context = context.applicationContext ?: context
 

@@ -320,7 +320,7 @@ internal fun AccountMenuDropdown(
             )
         }
         if (menu.entries.isNotEmpty() || menu.waitlisted.isNotEmpty()) HappyMenuDivider()
-        // One way to add, as iOS's account switcher (Steve: "+ Add", nothing of Happy Cloud's here): Self Hosted or Happy Cloud, then Scan QR code.
+        // One way to add, as iOS's account switcher (Steve: "+ Add", nothing of Happy Cloud's here): the same scanner entrance as first launch.
         HappyMenuItem(
             label = stringResource(R.string.account_menu_add),
             leading = {

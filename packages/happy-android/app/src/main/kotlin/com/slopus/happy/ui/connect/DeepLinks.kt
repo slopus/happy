@@ -1,6 +1,8 @@
 package com.slopus.happy.ui.connect
 
 import android.content.Intent
+import com.slopus.happy.auth.TERMINAL_URL_PREFIX
+import com.slopus.happy.auth.terminalPublicKey
 import com.slopus.happy.agent.HappyLink
 import com.slopus.happy.agent.HappyUrls
 import com.slopus.happy.connection.CloudInviteLink
@@ -43,7 +45,10 @@ sealed interface DeepLink {
      * [publicKey] is the first search parameter's name, as the screen reads
      * it; null shows "Invalid Connection Link".
      */
-    data class Terminal(val publicKey: String?) : DeepLink
+    data class Terminal(val publicKey: String?) : DeepLink {
+        // A malformed key must not switch to a saved account or offer the Accept button.
+        internal val validKey = publicKey?.takeIf { terminalPublicKey(TERMINAL_URL_PREFIX + it) != null }
+    }
 
     /**
      * terminal/connect.tsx: the CLI's web link (`/terminal/connect#key=…`).
