@@ -276,6 +276,8 @@ data class AgentPageState(
     val creator: String? = null,
     /** The workspace it works in, whose Git changes it opens; null where it has none known. */
     val workspaceId: String? = null,
+    /** Cloud tasks and subtasks can browse /context without a workspace. */
+    val contextFiles: Boolean = false,
     /** That workspace's changed lines, as home's row counts them. */
     val lineChanges: com.slopus.happy.agent.WorkspaceLineChanges? = null,
     /** The mode of the chat this page was opened over, whose permission mode it shows and picks; null opened from anywhere else. */
@@ -304,7 +306,7 @@ class AgentPageActions(
     val kept: KeptMedia? = null,
     /** The workspace's changes against its base ([WorkspaceChangesRoute]). */
     val onOpenChanges: (String) -> Unit = {},
-    /** The workspace's folder ([com.slopus.happy.ui.files.WorkspaceFilesRoute]). */
+    /** The local workspace's folder, or a Cloud task's folder by its current agent ID. */
     val onOpenFiles: (String) -> Unit = {},
     /** A permission mode picked here, sent through the chat beneath as its header's menu sends it. */
     val onModeChange: (Mode) -> Unit = {},
@@ -1020,6 +1022,8 @@ private fun Details(state: AgentPageState, actions: AgentPageActions) {
                     tag = AgentPageTags.CHANGES,
                 )
             }
+        }
+        (if (state.contextFiles) state.agentId else state.workspaceId)?.let { id ->
             add { last ->
                 DetailRow(stringResource(R.string.common_files), "", last, chevron = true, onClick = { actions.onOpenFiles(id) }, tag = AgentPageTags.FILES)
             }

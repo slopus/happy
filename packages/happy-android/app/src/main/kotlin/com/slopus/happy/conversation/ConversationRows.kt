@@ -5,6 +5,7 @@ import com.slopus.happy.genui.GenUiActionResult
 import com.slopus.happy.chat.markdown.MarkdownBlock
 import com.slopus.happy.chat.markdown.inkMentions
 import com.slopus.happy.chat.markdown.markOwnMentions
+import com.slopus.happy.chat.markdown.markContextFiles
 import com.slopus.happy.chat.markdown.parseMessageMarkdown
 import com.slopus.happy.chat.num
 import com.slopus.happy.chat.obj
@@ -604,6 +605,7 @@ enum class Activity { AwaitingAnswer, WaitingForModel, Thinking, PreparingTools,
 class ConversationRowBuilder(
     /** Lays out a streaming block's words before its row reads them; null where nothing does. */
     private val typesetter: RowTypesetter? = null,
+    private val contextFiles: Boolean = false,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     /**
@@ -653,7 +655,7 @@ class ConversationRowBuilder(
         // Rows that can't be built are the message's placeholder, never a broken chat.
         val rows = try {
             build(message, agentId, parentAgentId, streaming, if (streaming) ::live else null, references, hasPage, here, catalog, display)
-                .let { built -> self?.invoke()?.let { me -> ownMentions(built, me) } ?: built }
+                .let { built -> markLinks(built, self?.invoke()) }
                 .let { built -> inkOwnBubbles(built, self?.invoke()) }
         } catch (e: Exception) {
             listOf(undisplayable(message.id, "rows: ${e.javaClass.simpleName}"))
@@ -680,12 +682,16 @@ class ConversationRowBuilder(
         else inkMentions(row.blocks).let { if (it === row.blocks) row else row.copy(blocks = it) }
     }
 
-    private fun ownMentions(rows: List<ConversationRow>, me: String): List<ConversationRow> {
-        val mine = { url: String -> HappyReferences.mentions(url, me) }
+    private fun markLinks(rows: List<ConversationRow>, me: String?): List<ConversationRow> {
+        if (me == null && !contextFiles) return rows
+        fun mark(blocks: List<MarkdownBlock>): List<MarkdownBlock> {
+            val marked = if (me == null) blocks else markOwnMentions(blocks) { HappyReferences.mentions(it, me) }
+            return if (contextFiles) markContextFiles(marked) else marked
+        }
         return rows.map { row ->
             when (row) {
-                is ConversationRow.Text -> markOwnMentions(row.blocks, mine).let { if (it === row.blocks) row else row.copy(blocks = it) }
-                is ConversationRow.User -> markOwnMentions(row.blocks, mine).let { if (it === row.blocks) row else row.copy(blocks = it) }
+                is ConversationRow.Text -> mark(row.blocks).let { if (it === row.blocks) row else row.copy(blocks = it) }
+                is ConversationRow.User -> mark(row.blocks).let { if (it === row.blocks) row else row.copy(blocks = it) }
                 else -> row
             }
         }

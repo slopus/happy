@@ -197,10 +197,11 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
     val botEdits = com.slopus.happy.ui.bots.rememberBotRowActions(session, pictures && builtIn)
     val taskEdits = com.slopus.happy.ui.connection.rememberTaskIconActions(session, avatars, builtIn, away = true)
     val edits = com.slopus.happy.ui.connection.rememberEntityAvatarEdits(session)
+    val kind = if (row == null && task != null) AgentKind.Task else agentKind(row, agent?.subtask, agent?.parentAgentId)
     val state = AgentPageState(
         agentId = route.agentId,
         name = row?.title ?: automaton?.name?.ifBlank { null } ?: (bot ?: task)?.string("name")?.ifBlank { null } ?: agent?.title?.takeIf { it.isNotBlank() } ?: warm?.title,
-        kind = if (row == null && task != null) AgentKind.Task else agentKind(row, agent?.subtask, agent?.parentAgentId),
+        kind = kind,
         icon = automaton?.icon ?: bot?.let(EntityIcon::bot) ?: task?.let(EntityIcon::task),
         editable = when {
             bot != null -> com.slopus.happy.agent.botCanEdit(bot)
@@ -226,8 +227,9 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
         workspace = workspace?.takeIf { projectId != null && it.string("id") != projectId }?.string("name")?.takeIf { it.isNotBlank() },
         creator = agent?.creatorUserId?.let(people::get)?.name?.takeIf { it.isNotBlank() },
         parent = agent?.parentAgentId?.let { id -> AgentPageParent(id, feed.title(id) ?: catalog.agent(id)?.title?.takeIf { it.isNotBlank() }) },
-        // Happy Cloud has no folders: no Changes or Files.
+        // A Cloud task has storage even when it has no computer or Git workspace.
         workspaceId = (agent?.workspaceId ?: row?.workspaceId)?.takeUnless { session.client.cloud },
+        contextFiles = session.client.cloud && (kind == AgentKind.Task || kind == AgentKind.Subtask),
         lineChanges = row?.lineChanges,
         // The chat beneath picks it, once it knows its mode or the catalog's default, as its header did.
         chatMode = held?.let { warm?.mode ?: warm?.catalog?.defaults },
@@ -238,7 +240,6 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
     val kept = rememberKeptMedia(graph, session, route.agentId)
     val connections by graph.agentConnections.accounts.collectAsStateWithLifecycle()
     val connection = connections.firstOrNull { it.id == route.connectionId }
-    val kind = state.kind
     val failedChange = stringResource(R.string.private_task_change_failed)
     val failedDelete = stringResource(R.string.private_task_delete_failed)
     val context0 = LocalContext.current
@@ -260,7 +261,10 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
             onOpenConversation = { id -> if (id == route.agentId) nav.popBackStack() else nav.openConversation(route.connectionId, id) },
             onWant = model::want,
             onOpenChanges = { workspaceId -> nav.navigate(WorkspaceChangesRoute(route.connectionId, workspaceId)) },
-            onOpenFiles = { workspaceId -> nav.navigate(com.slopus.happy.ui.files.WorkspaceFilesRoute(route.connectionId, workspaceId)) },
+            onOpenFiles = { id ->
+                if (session.client.cloud) nav.navigate(com.slopus.happy.ui.files.ContextRoute(route.connectionId, id, com.slopus.happy.agent.ContextFiles.ROOT, directory = true))
+                else nav.navigate(com.slopus.happy.ui.files.WorkspaceFilesRoute(route.connectionId, id))
+            },
             loadMedia = { ref -> ConversationApi(session.conversationRequest()).media(route.agentId, ref) },
             loadMediaRange = { ref, range ->
                 session.client.send(

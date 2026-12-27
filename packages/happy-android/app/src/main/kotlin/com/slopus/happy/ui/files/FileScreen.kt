@@ -121,6 +121,8 @@ sealed interface FileLoad {
     data object Loading : FileLoad
     data class Failed(val message: Words) : FileLoad
     data object Binary : FileLoad
+    /** A downloaded PDF the platform can render directly from disk. */
+    class Pdf(val file: java.io.File) : FileLoad
     /** [stale]: the copy kept from an earlier read, shown because this one failed (offline), and why. */
     data class Loaded(val content: String, val diff: String?, val stale: Words? = null) : FileLoad
 
@@ -347,7 +349,11 @@ fun FileScreen(
                     )
                 }
             }
-            FileLoad.Binary -> Centered(stringResource(R.string.files_binary_file), colors.textSecondary, stringResource(R.string.files_cannot_display_binary), fileName)
+            FileLoad.Binary, is FileLoad.Pdf -> {
+                var failed by remember(load) { mutableStateOf(false) }
+                if (load is FileLoad.Pdf && !failed) com.slopus.happy.ui.vaults.VaultPdfView(load.file) { failed = true }
+                else Centered(stringResource(R.string.files_binary_file), colors.textSecondary, stringResource(R.string.files_cannot_display_binary), fileName)
+            }
             is FileLoad.Loaded -> LoadedFile(load, filePath, line, column)
             is FileLoad.Picture -> PictureFile(load, filePath)
             is FileLoad.Model -> ModelViewer(load.bytes, fileName, load.format)
