@@ -6,8 +6,21 @@ import HappyWire
 import UIKit
 import XCTest
 
+/// The renames `CleanupTransport` was sent, as "<path> <name>".
+private actor SentRenames {
+    private(set) var all: [String] = []
+    func add(_ rename: String) { all.append(rename) }
+}
+
 private struct CleanupTransport: AgentTransport {
+    var renames = SentRenames()
+
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
+        if method == "PATCH" {
+            let name = body.flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) }?["name"]?.stringValue ?? ""
+            await renames.add("\(path) \(name)")
+            return HTTP1Response(status: 200, body: Data("{}".utf8))
+        }
         if path == "/v0/permissions" {
             return HTTP1Response(status: 200, body: Data(#"{"granted":["content.write"],"permissions":[{"id":"policy.edit"}]}"#.utf8))
         }
@@ -15,7 +28,7 @@ private struct CleanupTransport: AgentTransport {
             return HTTP1Response(status: 200, body: Data(#"{"ready":true,"capabilities":{"vaultsApi":true}}"#.utf8))
         }
         if path == "/v0/vaults" {
-            return HTTP1Response(status: 200, body: Data(#"{"vaults":[{"id":"policy","name":"Instructions","access":"write","policyVault":true},{"id":"designs","name":"Designs","access":"write"}]}"#.utf8))
+            return HTTP1Response(status: 200, body: Data(#"{"vaults":[{"id":"policy","name":"Instructions","access":"write","policyVault":true},{"id":"designs","name":"Designs","access":"write"},{"id":"shared","name":"Shared","access":"read"}]}"#.utf8))
         }
         if path == "/v0/surfaces" {
             return HTTP1Response(status: 200, body: Data(#"{"surfaces":[{"id":"designs","type":"vault","name":"Designs"}]}"#.utf8))
@@ -29,10 +42,10 @@ private struct CleanupTransport: AgentTransport {
 
 @MainActor
 final class HostedCloudSettingsCleanupTests: XCTestCase {
-    private func rig(server: String?) async throws -> (AppContext, String) {
+    private func rig(server: String?, renames: SentRenames = SentRenames()) async throws -> (AppContext, String) {
         let account = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "cleanup-test",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
-            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in CleanupTransport() })
+            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in CleanupTransport(renames: renames) })
         await account.agentConnections.setForeground(false)
         let connection: AgentConnection
         if let server {
@@ -294,41 +307,85 @@ final class HostedCloudSettingsCleanupTests: XCTestCase {
         add(shot)
     }
 
-    /// Nobody renames a cluster's vault from the app (Steve: "Do not offer
-    /// rename to vaults"): not its row's menu, its own screen's or the
-    /// Files page's, for someone who may change everything in it. What is
-    /// in it still can be; a Happy Agent's vault as before.
-    func testAClustersVaultOffersNoRename() async throws {
+    /// A vault is renamed from its row's menu, its own screen's and the
+    /// Files page's, through a cluster's `/v0/vaults/:id` or a Happy
+    /// Agent's Surface. Whoever may only read it can't, nor anyone the
+    /// Policy vault: greyed in the first and last, absent from its screen's.
+    func testAVaultIsRenamedFromEachOfItsMenus() async throws {
         try XCTSkipUnless(SurfaceKinds.vaultsEnabled, "vaults are hidden")
         for server in [HappyCloud.server(named: "settings-test"), nil] {
             let cloud = server != nil
-            let (context, id) = try await rig(server: server)
+            let renames = SentRenames()
+            let (context, id) = try await rig(server: server, renames: renames)
             let home = HomeViewController(context: context, computer: id)
             _ = try await host(home)
             let session = try XCTUnwrap(Session.session(for: id, context: context))
             if cloud { try await until { session.vaultAccess("designs").canEditSettings(session.gate) } }
 
-            var row = Row(id: "row", nodeId: "row", kind: .space, label: "Designs", mark: .glyph("vault"), targetKind: cloud ? "vault" : "surface")
-            row.targetId = "designs"
-            row.surfaceType = "vault"
-            let held = (home.menu(row) ?? []).flatMap { $0 }.map(\.title)
-            XCTAssertEqual(held.contains(Strings.Vaults.rename), !cloud, "\(held)")
+            func held(_ vaultId: String) throws -> MenuItem {
+                var row = Row(id: "row", nodeId: "row", kind: .space, label: "Designs", mark: .glyph("vault"), targetKind: cloud ? "vault" : "surface")
+                row.targetId = vaultId
+                row.surfaceType = "vault"
+                return try XCTUnwrap((home.menu(row) ?? []).flatMap { $0 }.first { $0.title == Strings.Vaults.rename })
+            }
+            func sent(_ count: Int) async throws -> [String] {
+                for _ in 0..<250 where await renames.all.count < count { try await Task.sleep(for: .milliseconds(20)) }
+                return await renames.all
+            }
+            let route = cloud ? "/v0/vaults/designs" : "/v0/surfaces/designs"
 
-            let vault = VaultViewController(session: session, surfaceId: "designs", vaultName: "Designs")
+            let row = try held("designs")
+            XCTAssertFalse(row.disabled)
+            row.run()
+            try await name("One", over: home)
+            var all = try await sent(1)
+            XCTAssertEqual(all, ["\(route) One"])
+
+            let vault = VaultViewController(session: session, surfaceId: "designs", vaultName: "One")
             _ = try await host(vault)
-            let more = Self.titles(vault.moreItems())
-            XCTAssertTrue(more.contains(Strings.Vaults.settings), "\(more)")
-            XCTAssertEqual(more.contains(Strings.Vaults.rename), !cloud, "\(more)")
+            try XCTUnwrap(Self.rename(in: vault.moreItems())).performWithSender(nil, target: nil)
+            try await name("Two", over: vault)
+            all = try await sent(2)
+            XCTAssertEqual(all.last, "\(route) Two")
+            try await until { vault.title == "Two" }
 
             let files = FilesViewController(session: session)
             _ = try await host(files)
             try await until { files.lists("vault:designs") }
-            XCTAssertEqual(files.menu("vault:designs").map { Self.titles($0.children) } ?? [], cloud ? [] : [Strings.Vaults.rename])
+            let page = try XCTUnwrap(Self.rename(in: files.menu("vault:designs")?.children ?? []))
+            XCTAssertFalse(page.attributes.contains(.disabled))
+            page.performWithSender(nil, target: nil)
+            try await name("Three", over: files)
+            all = try await sent(3)
+            XCTAssertEqual(all.last, "\(route) Three")
+            guard cloud else { continue }
+            // Its screen, open all along, follows a rename made elsewhere.
+            try await until { vault.title == "Three" }
+
+            for closed in ["shared", "policy"] {
+                XCTAssertTrue(try held(closed).disabled, closed)
+                XCTAssertNil(Self.rename(in: VaultViewController(session: session, surfaceId: closed, vaultName: closed).moreItems()), closed)
+                XCTAssertEqual(Self.rename(in: files.menu("vault:\(closed)")?.children ?? [])?.attributes.contains(.disabled), true, closed)
+            }
         }
     }
 
-    private static func titles(_ items: [UIMenuElement]) -> [String] {
-        items.flatMap { item in (item as? UIMenu).map { titles($0.children) } ?? [item.title] }
+    private static func rename(in items: [UIMenuElement]) -> UIAction? {
+        items.lazy.compactMap { ($0 as? UIMenu).map { rename(in: $0.children) } ?? ($0 as? UIAction).flatMap { $0.title == Strings.Vaults.rename ? $0 : nil } }.first
+    }
+
+    /// Answers the name asked over `screen`, as typed and saved.
+    private func name(_ name: String, over screen: UIViewController) async throws {
+        try await until { screen.presentedViewController is UIAlertController && screen.presentedViewController?.transitionCoordinator == nil }
+        let alert = try XCTUnwrap(screen.presentedViewController as? UIAlertController)
+        XCTAssertEqual(alert.title, Strings.Vaults.renameTitle)
+        alert.textFields?.first?.text = name
+        let save = try XCTUnwrap(alert.actions.first { $0.title == Strings.Vaults.save })
+        // UIAlertAction exposes no public invocation API to hosted tests.
+        typealias Handler = @convention(block) (UIAlertAction) -> Void
+        let handler = try XCTUnwrap(save.value(forKey: "handler"))
+        await withCheckedContinuation { done in alert.dismiss(animated: false) { done.resume() } }
+        unsafeBitCast(handler as AnyObject, to: Handler.self)(save)
     }
 
     func testLocalSearchKeepsThePolicyVaultLock() async throws {

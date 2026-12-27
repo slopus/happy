@@ -1581,6 +1581,16 @@ public actor SyncEngine {
         for follower in vaultFollowers.values { follower.yield(vaultsHeld) }
     }
 
+    /// Renames a vault for everyone. A cluster's takes the name here at
+    /// once; a Happy Agent's is a Surface.
+    public func renameVault(_ id: String, name: String) async throws {
+        guard cloud else { return try await renameSurface(id, name: name) }
+        try await client.renameVault(id, name: name)
+        guard !stopped, let index = vaultsHeld?.firstIndex(where: { $0.id == id }), var vaults = vaultsHeld else { return }
+        vaults[index].name = name
+        await holdVaults(vaults)
+    }
+
     /// The person visited `key` (`task:<id>`, `channel:<id>`, `project:<id>`,
     /// `nav:plugins`, `artifact:<id>` …), however it was opened: its row,
     /// search, a link, a notification. The server adds it to the sidebar
@@ -2210,7 +2220,7 @@ public actor SyncEngine {
     /// Renames a Surface for everyone. One the person is in is read again
     /// by its event; one only placed in the sidebar was read once, so its
     /// row takes the name here.
-    public func renameSurface(_ id: String, name: String) async throws {
+    private func renameSurface(_ id: String, name: String) async throws {
         try await client.renameSurface(id, name: name)
         let item = "surface:\(id)"
         guard !stopped, case .surface(var surface, let agentId, let artifactId)? = placedRead[item] else { return }

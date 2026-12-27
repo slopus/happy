@@ -58,9 +58,11 @@ final class VaultItemsTests: XCTestCase {
         _ = try await client.putViewers(streamId: "s", targets: [.vault("v1")])
         await engine.visited(Vaults.item("v2"))
         await engine.join(surfaceId: "v1")
-        await server.setVaults(#"[{"id":"v1","name":"Design files","access":"write"},{"id":"v2","name":"Policy","access":"read","policyVault":true}]"#)
-        await server.emit("vault.updated", ["vault": .object(["id": "v1", "name": "Design files"])])
-        try await eventually("a name changed elsewhere shows") { await self.home(engine)?.arranged?.contains { $0.label == "Design files" } == true }
+        try await engine.renameVault("v1", name: "Design files")
+        try await eventually("its name changes at once") { await self.home(engine)?.arranged?.contains { $0.label == "Design files" } == true }
+        await server.setVaults(#"[{"id":"v1","name":"Brand","access":"write"},{"id":"v2","name":"Policy","access":"read","policyVault":true}]"#)
+        await server.emit("vault.updated", ["vault": .object(["id": "v1", "name": "Brand"])])
+        try await eventually("a name changed elsewhere shows") { await self.home(engine)?.arranged?.contains { $0.label == "Brand" } == true }
 
         let before = await server.asked.filter { $0.path == "/v0/bootstrap/desktop" || $0.path == "/v0/vaults" }.count
         await server.emit("surface.updated", ["surfaceId": "v1", "changes": .object(["name": "Old name"])])
@@ -79,7 +81,9 @@ final class VaultItemsTests: XCTestCase {
         XCTAssertEqual(asked.map(\.path).filter { $0.hasPrefix("/v0/surfaces") }, [])
         XCTAssertTrue(asked.contains { $0.path == "/v0/vaults" })
         XCTAssertTrue(asked.contains { $0.path.hasPrefix("/v0/vaults/v1/items") })
-        XCTAssertFalse(asked.contains { $0.method == "PATCH" }, "the app never renames a vault")
+        let rename = asked.first { $0.method == "PATCH" }
+        XCTAssertEqual(rename?.path, "/v0/vaults/v1")
+        XCTAssertEqual(rename?.body?["name"], "Design files")
         let sent = try XCTUnwrap(asked.first { $0.path == "/v0/search" }?.body?["types"]?.arrayValue?.compactMap(\.stringValue))
         XCTAssertTrue(sent.contains("vault"))
         XCTAssertFalse(sent.contains("surface"))
@@ -120,7 +124,7 @@ final class VaultItemsTests: XCTestCase {
         _ = try await client.vaultEntries("v1", parentId: nil, pageCursor: nil)
         let found = try await client.search("design")
         XCTAssertEqual(found.results.map(\.key), ["surface:v1", "surface:s1", "vault_file:f1"])
-        try await client.renameSurface("v1", name: "Design files")
+        try await client.renameVault("v1", name: "Design files")
         try await eventually("home is read") { await self.home(engine)?.live == true }
         let reads = await server.asked.filter { $0.path == "/v0/bootstrap/desktop" }.count
         await server.emit("surface.updated", ["surfaceId": "v1"])
