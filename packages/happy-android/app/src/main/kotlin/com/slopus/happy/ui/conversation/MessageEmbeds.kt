@@ -300,7 +300,10 @@ internal fun EmbeddedGenUiCard(card: ConversationRow.EmbeddedCard, ground: Color
                 if (ref != null) media?.let { runCatching { it(ref) }.getOrNull() }
                 else card.digests[file]?.let { digest -> read?.let { runCatching { it(digest) }.getOrNull() } }
             },
-            key = { file -> card.digests[file] },
+            key = { file ->
+                val ref = card.refs[file]
+                if (ref != null) media?.let { card.digests[file] ?: ref.key } else read?.let { card.digests[file] }
+            },
         )
     }
     val state = remember(card.key) { GenUiState() }

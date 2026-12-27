@@ -117,7 +117,7 @@ fun WidgetCard(widget: Widget, modifier: Modifier = Modifier, inset: Dp = 0.dp, 
             },
             cached = { null },
             load = { file -> widget.mediaPath(file)?.let { path -> host?.load?.invoke(path) } },
-            key = { file -> widget.pictures[file]?.let { "widget/${widget.id}/${it.index}/${widget.digests[file].orEmpty()}" } },
+            key = { file -> if (host == null) null else widget.pictures[file]?.let { "widget/${widget.id}/${it.index}/${widget.digests[file].orEmpty()}" } },
         )
     }
     GenUiView(widget.document, modifier.testTag(WidgetTags.card(widget.id)), genUi, state, inset = inset, framed = true)

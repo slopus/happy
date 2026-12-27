@@ -273,7 +273,12 @@ object GenUi {
         val raw = obj.obj("elements") ?: JsonObject(emptyMap())
         val parsed = raw.mapNotNull { (key, value) -> element(value)?.let { key to it } }.toMap()
         val viewers = obj.obj("viewers")?.mapNotNull { (group, items) ->
-            (items as? JsonArray)?.let { group to it.filterIsInstance<JsonObject>().mapNotNull(::viewerItem) }
+            // Dropping one bad item would move every following image's index.
+            if (items !is JsonArray) return@mapNotNull null
+            group to items.map { item ->
+                if (item !is JsonObject) return@mapNotNull null
+                viewerItem(item) ?: return@mapNotNull null
+            }
         }?.toMap() ?: emptyMap()
         return RenderDocument(obj.string("fallback"), obj.string("root"), prune(parsed), viewers)
     }
@@ -317,7 +322,11 @@ object GenUi {
             else Element.Image(
                 file, width.toInt(), height.toInt(), thumbhash, alt, shape, p.enum("role", ImageRole.Figure),
                 p.string("overlay"),
-                p.obj("viewer")?.let { v -> v.string("group")?.let { g -> v.number("index")?.let { ViewerRef(g, it.toInt()) } } },
+                p.obj("viewer")?.let { v ->
+                    val group = v.string("group") ?: return@let null
+                    val index = v.number("index")?.takeIf { it >= 0 && it == it.toInt().toDouble() } ?: return@let null
+                    ViewerRef(group, index.toInt())
+                },
             )
         }
         "pill" -> p.string("text")?.let { Element.Pill(it, p.enum("tone", Tone.Neutral), IconName.of(p.string("icon"))) }

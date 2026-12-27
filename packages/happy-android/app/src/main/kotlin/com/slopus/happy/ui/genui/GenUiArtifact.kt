@@ -102,10 +102,7 @@ fun rememberGenUiArtifactHost(
                 }
             },
             onView = { _, viewer ->
-                val group = ui.document.viewers[viewer.group].orEmpty()
-                val items = group.mapNotNull { ui.pictures[it.file] }
-                val wanted = group.getOrNull(viewer.index)?.let { ui.pictures[it.file] }
-                if (items.isNotEmpty()) view(items, items.indexOf(wanted).coerceAtLeast(0))
+                ui.document.viewerPages(viewer) { ui.pictures[it.file] }?.let { (items, index) -> view(items, index) }
             },
             supports = { action ->
                 // Read in composition, so the button enables once the computer's health has said.
