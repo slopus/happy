@@ -166,7 +166,7 @@ class CloudAdmissionShots {
         try {
             lateinit var nav: NavHostController
             rule.setContent { HappyApp(graph, onNavigationReady = { nav = it }) }
-            rule.node(StartTags.CONTENT).assertIsDisplayed()
+            rule.node(StartTags.SCAN).assertIsDisplayed()
             rule.onNodeWithText(title, useUnmergedTree = true).assertDoesNotExist()
 
             runBlocking { graph.auth.createAccount() }

@@ -1,5 +1,7 @@
 package com.slopus.happy.ui.connect
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertTextContains
@@ -27,11 +29,14 @@ import com.slopus.happy.testing.FakeHappyServer
 import com.slopus.happy.testing.SoftwareKeys
 import com.slopus.happy.ui.HappyApp
 import com.slopus.happy.ui.PHONE
+import com.slopus.happy.ui.openServerSetup
 import com.slopus.happy.ui.components.PromptTags
 import com.slopus.happy.ui.connection.phoneLink
 import com.slopus.happy.ui.connection.offlineTransport
 import com.slopus.happy.ui.connection.phoneCloud
+import com.slopus.happy.ui.home.AccountMenuTags
 import com.slopus.happy.ui.home.HomeTags
+import kotlinx.coroutines.runBlocking
 import com.slopus.happy.ui.start.InstallDesktopTags
 import com.slopus.happy.ui.start.StartTags
 import java.util.concurrent.CopyOnWriteArrayList
@@ -48,7 +53,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The first run's own scanner (Continue, then Scan QR code) and its Enter
+ * First launch, Add and the scanner under Pair my computer, plus Enter
  * link manually, in the whole app with nothing on the phone, reading each
  * code Happy shows: a Happy CLI terminal's and account's (the relay), an
  * agent's `happy://direct?` and the same bundle on `link.happy.page`, and
@@ -64,7 +69,12 @@ class ScannerPathsTest {
 
     private class Camera : QrScanner {
         val codes = ArrayDeque<String>()
-        override suspend fun scan(request: ScanRequest): ScanResult = ScanResult.Scanned(codes.removeFirst())
+        var next: ScanResult? = null
+        var lastRequest: ScanRequest? = null
+        override suspend fun scan(request: ScanRequest): ScanResult {
+            lastRequest = request
+            return next?.also { next = null } ?: ScanResult.Scanned(codes.removeFirst())
+        }
     }
 
     private val camera = Camera()
@@ -85,8 +95,13 @@ class ScannerPathsTest {
         server.close()
     }
 
-    private fun open() {
+    private fun launch() {
         rule.setContent { CompositionLocalProvider(LocalQrScanner provides camera) { HappyApp(graph) } }
+    }
+
+    private fun open() {
+        launch()
+        rule.openServerSetup()
         // Pair my computer: the desktop instructions and their Scan QR code.
         rule.onNodeWithTag(StartTags.CONNECT).performClick()
         rule.waitUntilAtLeastOneExists(hasTestTag(InstallDesktopTags.SCAN), 5_000)
@@ -189,5 +204,140 @@ class ScannerPathsTest {
         await("This code is invalid")
         assertTrue(nothingOfTheRelay)
         assertNull(graph.agentPairing.value)
+    }
+
+    private fun welcomeScan(result: ScanResult) {
+        camera.next = result
+        rule.onNodeWithTag(StartTags.SCAN).performClick()
+        assertEquals(ScanRequest(ways = listOf(ScannerWay.EnterLink, ScannerWay.Help)), camera.lastRequest)
+        rule.onNodeWithText("Switch setup?").assertDoesNotExist()
+    }
+
+    private fun offer(url: String) = assertTrue(DeepLinks.offer(Intent(Intent.ACTION_VIEW, Uri.parse(url))))
+
+    @Test fun serverSetupIsOnePushAndRetainsItsScanner() {
+        launch()
+        rule.openServerSetup()
+        rule.onNodeWithTag(StartTags.TOGGLE_CLOUD).performClick()
+        camera.next = ScanResult.Cancelled
+        rule.onNodeWithTag(StartTags.SCAN).performClick()
+        assertEquals(listOf(ScannerWay.EnterLink, ScannerWay.Restore, ScannerWay.Server, ScannerWay.Help), camera.lastRequest?.ways)
+        rule.onNodeWithContentDescription("Back").performClick()
+        await("Connect to Happy")
+        rule.onNodeWithTag(StartTags.TOGGLE).assertDoesNotExist()
+        welcomeScan(ScanResult.Cancelled)
+        rule.onNodeWithText("Connect to Happy").assertExists()
+    }
+
+    @Test fun aScannedTerminalWaitsForConsentAndRejectIsFinal() {
+        launch()
+        val terminal = Sodium.boxKeypair()
+        val url = TERMINAL_URL_PREFIX + encodeBase64(terminal.publicKey, Base64Variant.Url)
+        server.addTerminalRequest(terminal.publicKey, supportsV2 = false)
+        welcomeScan(ScanResult.Scanned(url))
+        await("New Happy CLI account")
+        rule.onNodeWithTag(TerminalScreenTags.REJECT).performClick()
+        await("Connect to Happy")
+        assertTrue(nothingOfTheRelay)
+        // The no-camera fallback has the very same approval policy.
+        welcomeScan(ScanResult.Failed(ScanFailure.NoCamera))
+        rule.onNodeWithTag(PromptTags.INPUT).performTextInput(url)
+        rule.onNodeWithTag(PromptTags.CONFIRM).performClick()
+        await("New Happy CLI account")
+        assertTrue(nothingOfTheRelay)
+        rule.onNodeWithTag(TerminalScreenTags.ACCEPT).performClick()
+        rule.waitUntilAtLeastOneExists(hasTestTag(HomeTags.LINK), 15_000)
+        assertEquals(1, server.requestsTo("/v1/auth").size)
+        val account = graph.auth.state.value as AuthState.SignedIn
+        val response = synchronized(server) { server.terminalRequests.getValue(encodeBase64(terminal.publicKey)).response!! }
+        assertArrayEquals(account.credentials.secretBytes(), decryptBox(decodeBase64(response), terminal.secretKey))
+    }
+
+    @Test fun addNeverGrantsTheOpenAccountToTheScannedTerminal() {
+        runBlocking { graph.auth.createAccount() }
+        val before = graph.auth.state.value as AuthState.SignedIn
+        launch()
+        rule.waitUntilAtLeastOneExists(hasTestTag(AccountMenuTags.BUTTON), 10_000)
+        rule.onNodeWithTag(AccountMenuTags.BUTTON).performClick()
+        rule.onNodeWithTag(AccountMenuTags.ADD).performClick()
+        await("Connect to Happy")
+        rule.onNodeWithTag(StartTags.CLOSE).assertExists()
+        val terminal = Sodium.boxKeypair()
+        server.addTerminalRequest(terminal.publicKey, supportsV2 = false)
+        welcomeScan(ScanResult.Scanned(TERMINAL_URL_PREFIX + encodeBase64(terminal.publicKey, Base64Variant.Url)))
+        await("New Happy CLI account")
+        assertEquals(before, graph.auth.state.value)
+        assertEquals(1, graph.accountStore.registry.value.entries.size)
+        rule.onNodeWithTag(TerminalScreenTags.ACCEPT).performClick()
+        rule.waitUntil(15_000) { graph.accountStore.registry.value.entries.size == 2 }
+        val after = graph.auth.state.value as AuthState.SignedIn
+        assertTrue(!before.credentials.secretBytes().contentEquals(after.credentials.secretBytes()))
+        val response = synchronized(server) { server.terminalRequests.getValue(encodeBase64(terminal.publicKey)).response!! }
+        assertArrayEquals(after.credentials.secretBytes(), decryptBox(decodeBase64(response), terminal.secretKey))
+    }
+
+    @Test fun aTerminalIntentOnColdStartNeedsOneApproval() {
+        val terminal = Sodium.boxKeypair()
+        offer(TERMINAL_URL_PREFIX + encodeBase64(terminal.publicKey, Base64Variant.Url))
+        launch()
+        await("New Happy CLI account")
+        rule.onNodeWithTag(TerminalScreenTags.REJECT).performClick()
+        await("Connect to Happy")
+        assertTrue(nothingOfTheRelay)
+        assertNull(DeepLinks.pending.value)
+    }
+
+    @Test fun aMalformedTerminalOrUnrelatedCodeCannotStartSignIn() {
+        launch()
+        welcomeScan(ScanResult.Scanned("happy://terminal?abc"))
+        await("Invalid authentication URL")
+        rule.onNodeWithText("OK").performClick()
+        welcomeScan(ScanResult.Scanned("https://example.com/"))
+        await("isn't a Happy code")
+        rule.onNodeWithText("OK").performClick()
+        offer("happy://terminal?abc")
+        await("Invalid Connection Link")
+        rule.onNodeWithTag(TerminalScreenTags.ACCEPT).assertDoesNotExist()
+        assertTrue(nothingOfTheRelay && nothingOfCloud)
+    }
+
+    @Test fun theWelcomeScannerPairsAnAgent() {
+        launch()
+        welcomeScan(ScanResult.Scanned(direct()))
+        assertPairing()
+    }
+
+    @Test fun aColdAgentLinkPairsAnAgent() {
+        offer(direct().replace(PairingLink.PREFIX, PairingLink.WEB_PREFIX))
+        launch()
+        assertPairing()
+    }
+
+    private val invitation = "https://join.happy.engineering/#AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde"
+
+    private fun assertInvitePreview() {
+        await("Sign in to join")
+        assertEquals(1, cloudAsked.count { it == "/v1/invites/preview" })
+        assertTrue("/v1/invites/accept" !in cloudAsked && nothingOfCloud && nothingOfTheRelay)
+    }
+
+    @Test fun scanningAnEmailInvitationPreviewsIt() {
+        launch()
+        welcomeScan(ScanResult.Scanned(invitation))
+        assertInvitePreview()
+    }
+
+    @Test fun aColdEmailInvitationPreviewsIt() {
+        offer(invitation)
+        launch()
+        assertInvitePreview()
+    }
+
+    @Test fun aWarmEmailInvitationDismissesTheMenuAndPreviewsIt() {
+        launch()
+        rule.onNodeWithTag(StartTags.MORE).performClick()
+        offer(invitation)
+        assertInvitePreview()
+        rule.onNodeWithTag(StartTags.MENU).assertDoesNotExist()
     }
 }

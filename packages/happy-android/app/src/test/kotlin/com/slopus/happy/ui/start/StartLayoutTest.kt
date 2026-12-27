@@ -65,6 +65,7 @@ class StartLayoutTest {
                     connecting = false,
                     onStart = { taps += "start" },
                     onScan = { taps += "scan" },
+                    onBack = { taps += "back" },
                     onEnterLink = { taps += "link" },
                     onRestore = { taps += "restore" },
                     onServer = { taps += "server" },
@@ -100,13 +101,13 @@ class StartLayoutTest {
     @Test
     fun phoneLayout() {
         show()
-        // No header: the gradient fills the window, and so does the content with no insets.
-        rule.node(HeaderTags.BAR).assertDoesNotExist()
+        // The transparent bar shares the window with the gradient.
+        rule.node(HeaderTags.BAR).assertExists()
         assertBox("background", rule.node(StartTags.BACKGROUND).bounds, 0.dp, 0.dp, PHONE_WIDTH.dp, PHONE_HEIGHT.dp)
         assertBox("content", rule.node(StartTags.CONTENT).bounds, 0.dp, 0.dp, PHONE_WIDTH.dp, PHONE_HEIGHT.dp)
 
-        // ⋮ top right, a 48 target 4 in.
-        assertBox("more", rule.node(StartTags.MORE).bounds, (PHONE_WIDTH - 4 - 48).dp, 4.dp, 48.dp, 48.dp)
+        // ⋮ top right, centred in the 64 bar.
+        assertBox("more", rule.node(StartTags.MORE).bounds, (PHONE_WIDTH - 4 - 48).dp, 8.dp, 48.dp, 48.dp)
 
         // Connect: centred across, as wide as its label but at least 280 (iOS).
         val connect = rule.node(StartTags.CONNECT).bounds
@@ -114,7 +115,7 @@ class StartLayoutTest {
         assertDp("connect height", 50, connect.height)
         assertDp("connect centred", (PHONE_WIDTH / 2f).dp, (connect.left + connect.right) / 2)
 
-        // No logotype (Steve): the top row holds the ⋮ alone.
+        // No logotype (Steve): the top row holds Back and ⋮.
         rule.onNodeWithContentDescription("Happy").assertDoesNotExist()
 
         // Scan QR code 24 above the bottom, as wide as Start; the slides centred in the space above the toggle.
@@ -140,7 +141,7 @@ class StartLayoutTest {
     @Test
     fun aPhoneKeptWaitingChoosesAndReadsWhy() {
         rule.setHappyContent {
-            StartScreen(connecting = false, onStart = { taps += it.name }, onScan = { taps += "scan" }, waitlist = true)
+            StartScreen(connecting = false, onStart = { taps += it.name }, onScan = { taps += "scan" }, onBack = {}, waitlist = true)
         }
         rule.node(StartTags.CLOSE).assertDoesNotExist()
         rule.node(StartTags.TOGGLE).assertExists()
@@ -185,7 +186,7 @@ class StartLayoutTest {
         rule.waitForIdle()
         assertBox("background", rule.node(StartTags.BACKGROUND).bounds, 0.dp, 0.dp, PHONE_WIDTH.dp, PHONE_HEIGHT.dp)
         assertBox("content", rule.node(StartTags.CONTENT).bounds, 0.dp, 24.dp, PHONE_WIDTH.dp, (PHONE_HEIGHT - 24 - 48).dp)
-        assertDp("more under the status bar", 24 + 4, rule.node(StartTags.MORE).bounds.top)
+        assertDp("more under the status bar", 24 + 8, rule.node(StartTags.MORE).bounds.top)
         assertMiddle(gallery, rule.node(StartTags.CONNECT).bounds, (PHONE_HEIGHT - 48).dp, top = 24.dp)
     }
 

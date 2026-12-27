@@ -53,7 +53,7 @@ class StartGalleryTest {
 
     private fun show() {
         rule.setHappyContent {
-            StartScreen(connecting = false, onStart = {}, onScan = {})
+            StartScreen(connecting = false, onStart = {}, onScan = {}, onBack = {})
         }
     }
 
@@ -185,7 +185,7 @@ class StartGalleryTabletTest {
     @Test
     fun tabletLayout() {
         rule.setHappyContent {
-            StartScreen(connecting = false, onStart = {}, onScan = {})
+            StartScreen(connecting = false, onStart = {}, onScan = {}, onBack = {})
         }
         val art = rule.node(StartGalleryTags.art(0)).bounds
         assertBox("art", art, ((1280 - 128) / 2f).dp, art.top, 128.dp, 128.dp)

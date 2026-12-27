@@ -22,7 +22,7 @@ import java.io.File
 private const val TABLET = "w800dp-h1280dp-mdpi"
 private const val TABLET_LAND = "w1280dp-h800dp-mdpi"
 
-/** The first screen's two sides, Connect's, and where Start goes, for review: written only when HAPPY_SHOTS_DIR is set. */
+/** First launch, Add, server setup and its next steps, for review: written only when HAPPY_SHOTS_DIR is set. */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = PHONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -35,7 +35,7 @@ class StartShots {
         dir!!.mkdirs()
         // The scenes read ahead, as app start does: a held clock never waits for the IO read.
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        for (raw in (StartSlides + com.slopus.happy.ui.connection.CloudSlides).mapNotNull { (it.art as? StartSlide.Art.Scene)?.raw } + com.slopus.happy.R.raw.state_tickets) {
+        for (raw in (StartSlides + com.slopus.happy.ui.connection.CloudSlides).mapNotNull { (it.art as? StartSlide.Art.Scene)?.raw } + com.slopus.happy.R.raw.state_tickets + com.slopus.happy.R.raw.state_tv) {
             com.slopus.happy.ui.components.StateCompositions.get(context, raw)
         }
         rule.mainClock.autoAdvance = false
@@ -45,10 +45,10 @@ class StartShots {
         File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    @Test fun cloud() = shot("1-first-screen-cloud") { StartScreen(connecting = false, onStart = {}, onScan = {}, initialWay = StartWay.Cloud) }
-    @Test fun selfHosted() = shot("2-first-screen-self-hosted") { StartScreen(connecting = false, onStart = {}, onScan = {}, initialWay = StartWay.SelfHosted) }
-    @Test fun cloudDark() = shot("3-first-screen-dark", dark = true) { StartScreen(connecting = false, onStart = {}, onScan = {}, initialWay = StartWay.Cloud) }
-    @Test fun connect() = shot("4-connect-add-server") { StartScreen(connecting = false, onStart = {}, onScan = {}, onClose = {}) }
+    @Test fun cloud() = shot("1-setup-cloud") { StartScreen(connecting = false, onStart = {}, onScan = {}, onBack = {}, initialWay = StartWay.Cloud) }
+    @Test fun selfHosted() = shot("2-setup-self-hosted") { StartScreen(connecting = false, onStart = {}, onScan = {}, onBack = {}, initialWay = StartWay.SelfHosted) }
+    @Test fun cloudDark() = shot("3-setup-dark", dark = true) { StartScreen(connecting = false, onStart = {}, onScan = {}, onBack = {}, initialWay = StartWay.Cloud) }
+    @Test fun connect() = shot("4-connect-add") { ConnectScreen(scanning = false, onScan = {}, onSetUpServer = {}, onClose = {}) }
 
     @Test fun signIn() = shot("5-cloud-sign-in") {
         CloudScreen(
@@ -81,7 +81,7 @@ class StartShots {
     @Composable private fun create() = com.slopus.happy.ui.connection.CloudCreateScreen(
         name = "", availability = null, busy = false, failure = null, onName = {}, onCreate = {}, onBack = {}, first = true,
     )
-    @Composable private fun first() = StartScreen(connecting = false, onStart = {}, onScan = {}, initialWay = StartWay.Cloud)
+    @Composable private fun first() = ConnectScreen(scanning = false, onScan = {}, onSetUpServer = {})
 
     @Test fun welcomeDark() = shot("5b-cloud-sign-in-dark", dark = true) { welcome() }
     @Test fun welcomeRemembered() = shot("5c-cloud-sign-in-last-used") {

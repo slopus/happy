@@ -112,6 +112,8 @@ import com.slopus.happy.ui.conversation.openConversation
 import com.slopus.happy.ui.session.SessionInfoRoute
 import com.slopus.happy.ui.start.InstallDesktop
 import com.slopus.happy.ui.start.InstallDesktopRoute
+import com.slopus.happy.ui.start.ServerSetup
+import com.slopus.happy.ui.start.ServerSetupRoute
 import com.slopus.happy.ui.start.Start
 import com.slopus.happy.ui.start.UnlockAccount
 import com.slopus.happy.ui.start.UnlockAccountRoute
@@ -208,7 +210,7 @@ fun HappyApp(
                   serverLabel = rememberCustomServerLabel(graph),
               )
               add.scanSwitch = com.slopus.happy.ui.connect.rememberScanSwitch(graph, nav)
-              // Connect (the account menu's, Settings' Add): the first screen, Happy Cloud or Self Hosted.
+              // Connect (the account menu's, Settings' Add): the same scanner entrance as first launch.
               val connect = com.slopus.happy.ui.connection.rememberConnect(nav)
               // The account menu's waitlist row: that server's waitlist page over home, with its ✕.
               val openWaitlist: (String) -> Unit = remember(nav) { { id -> nav.navigate(com.slopus.happy.ui.connection.CloudWaitlistRoute(id, closes = true)) { launchSingleTop = true } } }
@@ -358,6 +360,7 @@ fun HappyApp(
                             if (unlock != null) UnlockFailed(graph, nav, add, unlock, unlocking) else Start(graph, nav, add)
                         }
                         page<UnlockAccountRoute> { entry -> UnlockAccount(graph, nav, entry.toRoute<UnlockAccountRoute>().id) }
+                        page<ServerSetupRoute> { ServerSetup(graph, nav, add) }
                         page<InstallDesktopRoute> { InstallDesktop(graph, nav, add) }
                         page<com.slopus.happy.ui.connection.ConnectRoute> { com.slopus.happy.ui.connection.Connect(graph, nav, add) }
                         // Home itself, or with home in the tablet's sidebar the empty main panel.

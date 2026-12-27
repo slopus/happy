@@ -100,12 +100,12 @@ class NavMotionTest {
 
     private fun show(direction: LayoutDirection = LayoutDirection.Ltr) {
         graph = AppGraph(context, clientId = "android/test", defaultServerUrl = server.url, secureStoreKeys = SoftwareKeys(), databaseName = null)
-        // Self Hosted is chosen first: Start pairs a computer.
         rule.setContent {
             events = checkNotNull(LocalNavigationEventDispatcherOwner.current).navigationEventDispatcher
             CompositionLocalProvider(LocalLayoutDirection provides direction) { HappyApp(graph) }
         }
-        rule.waitUntilAtLeastOneExists(hasTestTag(StartTags.CONTENT), 5_000)
+        rule.openServerSetup()
+        rule.waitForIdle()
     }
 
     /** Start, a push to the next screen; the clock is held from the tap on. */

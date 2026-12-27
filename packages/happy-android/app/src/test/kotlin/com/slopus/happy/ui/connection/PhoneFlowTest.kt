@@ -93,6 +93,7 @@ internal fun phoneCloud(
     asked += path
     request.body?.let { body -> okio.Buffer().also(body::writeTo).readUtf8().let { bodies += it } }
     val (code, body) = when (path) {
+        "/v1/invites/preview" -> 200 to """{"server":{"name":"acme","displayName":"Acme","image":null},"inviter":null,"roleName":"Member","expiresAt":"2030-12-05T10:00:00Z"}"""
         "/v1/phone-pairing/claim" -> claim()
         "/v1/phone-pairing/redeem" -> redeem()
         "/v1/phone-pairing/cancel" -> 204 to ""
