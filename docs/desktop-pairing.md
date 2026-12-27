@@ -1,8 +1,11 @@
 # Connect Happy on a phone
 
-On first launch or when adding an account, tap **Scan QR code** and point the camera at the code on your computer. If you received an invitation by email, open its link on the phone instead. Happy reads the code or link to decide which connection to open. You don't need to pick a server type first.
+On your computer, choose **Link Mobile App** in Happy Desktop setup. For the CLI, run `npx happy` in a terminal and choose **Mobile App** when prompted. If you received an invitation by email, open its link on the phone to review it directly.
 
-For setup from scratch, choose **⋯ → Set up a server**. This opens the existing Self Hosted and Happy Cloud choices, with Happy CLI recovery and server settings in that screen's menu. Back returns to the gallery with its single **Scan QR code** button.
+The [mobile welcome experiment](product-analytics.md#mobile-welcome-experiment) has two versions on first launch and when adding an account. Both recognize the same links and codes.
+
+- **A · Classic** keeps the existing gallery, setup choices and scan action.
+- **B · QR first** keeps the gallery and shows one **Scan QR code** button. Point the camera at the code on your computer. Happy uses the code to choose the connection. For setup from scratch, choose **⋯ → Set up a server**. The existing choices, Happy CLI recovery and server settings remain available there. Back returns to the single button.
 
 ## Scanner compatibility on iOS and Android
 
@@ -21,7 +24,7 @@ The URL fragment stays out of requests to the link page. Never send full links t
 
 Use a scratch Cloud server and a test account. Run these checks on both platforms with the candidate native desktop build.
 
-1. Start with no accounts, then repeat from Add. Check that the camera waits for a tap, cancel returns to the same screen, and the server setup menu opens the full setup flow. Dismissing Add should leave the current account unchanged.
+1. Try each version with no accounts and then from Add. Check that the same version appears after relaunch, the camera waits for a tap and cancel returns to the same screen. In B, check that the server setup menu opens A's full setup flow. Dismissing Add should leave the current account unchanged.
 2. Try each row above through the in-app scanner. Check that a malformed or expired code and a look-alike domain cannot authorize access. Verify existing account recovery, team server and share links retain their routes.
 3. Open an email invitation with Happy running and after quitting. Check the invitation appears directly. Try an expired invitation and reject a valid one. Neither should add a server.
 4. Check both directions of Cloud pairing. Confirm the right server when several are available. Cancel on the phone, then leave the QR screen on desktop during a separate attempt. Neither action should silently install a session. Check that reusing an approved code fails.

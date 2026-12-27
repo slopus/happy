@@ -463,8 +463,9 @@ Definitions:
   members, team invites, teams, computers, model providers, plugins and
   vault. There is no handbook screen on iOS.
 - Getting in: **Scan QR code** on the first screen or Add records
-  `onboarding_way_chosen` with `scan_code`. **⋯ → Set up a server**
-  opens the previous choices without committing to a way. There, Pair my
+  `onboarding_way_chosen` with `scan_code`. In the QR-first variant,
+  **⋯ → Set up a server** opens the classic choices without committing
+  to a way. In the classic flow, Pair my
   computer records `my_computer`, Happy Cloud records `happy_cloud`, and
   Scan QR code or Enter link records `scan_code`. Continue on this phone
   on Open Happy on your computer records `happy_cloud`. That screen's
@@ -738,8 +739,8 @@ can stay or go:
   are no pages, so they tell as they show. Arrivals are kept only while
   analytics is on, and forgotten as it goes off. Android has no Handbook.
 - Onboarding and accounts: **Scan QR code** on the first screen or Add
-  records `onboarding_way_chosen` with `scan_code`. **⋮ → Set up a server**
-  opens the previous choices. Choosing Happy Cloud records `happy_cloud`,
+  records `onboarding_way_chosen` with `scan_code`. In the QR-first variant,
+  **⋮ → Set up a server** opens the classic choices. Choosing Happy Cloud records `happy_cloud`,
   Pair my computer records `my_computer`, and Scan QR code or Enter link
   manually records `scan_code`. The app reads the surface as the person
   chooses, including `add_account` when adding another account.
@@ -1147,6 +1148,55 @@ WHERE event IN ('cloud_delivery_changed', 'cloud_recovery_completed', 'cloud_syn
   AND timestamp >= now() - INTERVAL 7 DAY
 GROUP BY platform, version, event, outcome, duration, surface
 ORDER BY platform, version, event, outcome, duration, surface
+```
+
+## Mobile welcome experiment
+
+Each mobile installation draws once with equal probability and saves its
+choice locally. The welcome opens offline and stays the same on relaunch
+and Add. The choice is independent of the analytics switch and install ID.
+The usual opt-out applies to all measurement.
+
+Catalog version 16 adds `welcome_variant` to `onboarding_step_viewed` for
+the assigned `welcome` screen. `classic` shows the existing choices and
+`qr_first` shows the gallery with one scan button. Opening setup from the
+menu leaves the field out. An invitation or other link that skips the
+welcome records no exposure. Treat a missing value as unassigned.
+
+Compare the share of installs that finish first sign-in within 24 hours of
+their first measured welcome. Count each install once, including anyone
+who uses the menu. The PostHog query below gives each install a full day
+to finish. Review the split and conversion separately by platform. Use
+`add_account` in both filters for a separate look at Add. Standard Android
+builds can include internal testers. For a release comparison, restrict
+the welcome events to the builds under test.
+
+```sql
+WITH exposed AS (
+    SELECT distinct_id, properties.os AS platform,
+           argMin(properties.welcome_variant, timestamp) AS variant,
+           min(timestamp) AS shown_at
+    FROM events
+    WHERE event = 'onboarding_step_viewed' AND properties.step = 'welcome'
+      AND properties.welcome_variant IN ('classic', 'qr_first')
+      AND properties.surface = 'first_launch'
+      AND properties.os IN ('ios', 'android') AND properties.flavor = 'standard'
+    GROUP BY distinct_id, properties.os
+    HAVING min(timestamp) <= now() - INTERVAL 24 HOUR
+), completions AS (
+    SELECT distinct_id, properties.os AS platform, timestamp AS signed_in_at
+    FROM events
+    WHERE event = 'sign_in_completed' AND properties.surface = 'first_launch'
+      AND properties.os IN ('ios', 'android') AND properties.flavor = 'standard'
+)
+SELECT e.platform, e.variant, uniqExact(e.distinct_id) AS installs,
+       uniqExactIf(e.distinct_id, c.signed_in_at >= e.shown_at
+                   AND c.signed_in_at < e.shown_at + INTERVAL 24 HOUR) AS signed_in,
+       round(100.0 * signed_in / nullIf(installs, 0), 2) AS conversion_pct
+FROM exposed AS e
+LEFT JOIN completions AS c ON c.distinct_id = e.distinct_id AND c.platform = e.platform
+GROUP BY e.platform, e.variant
+ORDER BY e.platform, e.variant
 ```
 
 ## Mobile rating click-through rate
