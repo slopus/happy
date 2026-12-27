@@ -373,6 +373,8 @@ export class ApiClient {
   }
 
   async getOrCreateSession(opts: {
+    /** Run-once workers cannot wait for an interactive offline reconnect. */
+    retryGatewayErrors?: boolean,
     tag: string,
     metadata: Metadata,
     state: AgentState | null,
@@ -415,7 +417,7 @@ export class ApiClient {
     }
     // Create session
     try {
-      const response = await axios.post<CreateSessionResponse & { ownership?: unknown }>(
+      const create = (timeout: number) => axios.post<CreateSessionResponse & { ownership?: unknown }>(
         `${configuration.serverUrl}/v1/sessions`,
         ownershipProof ? { ...body, ...(executionProof ? { executionProof } : {}), ownershipProof }
           : opts.executionProof ? { ...body, executionProof } : body,
@@ -425,9 +427,31 @@ export class ApiClient {
             'Content-Type': 'application/json',
             'X-Happy-Client': `cli-coding-session/${configuration.currentCliVersion}`
           },
-          timeout: 60000 // 1 minute timeout for very bad network connections
+          timeout
         }
       )
+
+      // The server deduplicates by account and tag. A gateway can lose a reply
+      // after commit, so reuse the exact ciphertext and key, never re-prepare.
+      // Signed creation has its own admission protocol and cannot be replayed.
+      const retry = opts.retryGatewayErrors && !executionProof && !ownershipProof;
+      const deadline = Date.now() + 50_000; // leave time for the daemon startup webhook
+      let response: Awaited<ReturnType<typeof create>>;
+      for (let attempt = 0; ; attempt++) {
+        try {
+          response = await create(retry ? Math.max(1, deadline - Date.now()) : 60_000);
+          break;
+        } catch (error) {
+          if (!retry) throw error;
+          const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+          const delay = [1_000, 3_000][attempt];
+          if (!status || ![502, 503, 504].includes(status)
+            || !delay || Date.now() + delay >= deadline) throw error;
+          logger.debug(`[API] Session creation returned ${status}, retrying in ${delay}ms`);
+          await new Promise(resolve => setTimeout(resolve, delay));
+          if (Date.now() >= deadline) throw error;
+        }
+      }
 
       if (ownershipProof) {
         const receipt = ownershipCreatedSchema.parse(response.data.ownership);

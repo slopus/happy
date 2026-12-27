@@ -2258,6 +2258,9 @@ export async function claudeRemoteLauncher(session: Session): Promise<'switch' |
                     session.client.sendSessionEvent({ type: 'message', message: launchFailure, isError: true });
                     // A launch that died before its first message opened no turn; this opens one if needed.
                     session.client.failClaudeLaunchTurn(launchFailureReason ? { failureReason: launchFailureReason } : undefined);
+                    // A failed run-once worker has no next prompt. Waiting here
+                    // keeps its worktree busy and blocks the remaining PR queue.
+                    if (session.exitAfterFirstTurn && !continuation && !heldRequest) exitReason = 'exit';
                     launchFailure = null;
                     launchFailureReason = undefined;
                 }

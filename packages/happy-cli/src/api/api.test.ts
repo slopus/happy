@@ -30,6 +30,8 @@ vi.mock('@/ui/logger', () => ({
 
 // Mock encryption utilities
 vi.mock('./encryption', () => ({
+    getRandomBytes: vi.fn((size: number) => new Uint8Array(size)),
+    wrapDataEncryptionKey: vi.fn(() => new Uint8Array(32)),
     decodeBase64: vi.fn((data: string) => data),
     encodeBase64: vi.fn((data: any) => data),
     decrypt: vi.fn((_key: any, _variant: any, data: any) => data),
@@ -98,6 +100,43 @@ describe('Api server error handling', () => {
     });
 
     describe('getOrCreateSession', () => {
+        it('retries a lost worker creation response with the same tag and encrypted payload', async () => {
+            vi.useFakeTimers();
+            try {
+                const worker = await ApiClient.create({
+                    token: 'fake-token',
+                    encryption: { type: 'dataKey', publicKey: new Uint8Array(32), machineKey: new Uint8Array(32) },
+                });
+                mockPost.mockRejectedValueOnce({ response: { status: 503 }, isAxiosError: true })
+                    .mockResolvedValueOnce({ data: { session: {
+                        id: 'worker', seq: 0, metadata: testMetadata, metadataVersion: 0, agentState: null, agentStateVersion: 0,
+                    } } });
+                const result = worker.getOrCreateSession({ tag: 'worker', metadata: testMetadata, state: null, retryGatewayErrors: true });
+                await vi.advanceTimersByTimeAsync(1000);
+                expect((await result)?.id).toBe('worker');
+                expect(mockPost).toHaveBeenCalledTimes(2);
+                expect(mockPost.mock.calls[1][1]).toBe(mockPost.mock.calls[0][1]);
+                expect(mockPost.mock.calls[1][2].timeout).toBeLessThan(mockPost.mock.calls[0][2].timeout);
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it.each([[502, true, 3], [503, true, 3], [504, true, 3], [503, false, 1], [500, true, 1]] as const)(
+            'bounds creation attempts for HTTP %i (retry=%s)', async (status, retryGatewayErrors, attempts) => {
+                vi.useFakeTimers();
+                try {
+                    mockPost.mockRejectedValue({ response: { status }, isAxiosError: true });
+                    const result = api.getOrCreateSession({ tag: 'worker', metadata: testMetadata, state: null, retryGatewayErrors });
+                    await vi.advanceTimersByTimeAsync(5000);
+                    await expect(result).resolves.toBeNull();
+                    expect(mockPost).toHaveBeenCalledTimes(attempts);
+                } finally {
+                    vi.useRealTimers();
+                }
+            },
+        );
+
         it('should return null when Happy server is unreachable (ECONNREFUSED)', async () => {
             const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
 
@@ -346,7 +385,7 @@ describe('Api server error handling', () => {
         it.each([{ code: 'ECONNREFUSED' }, { response: { status: 503 } }])('never falls back to an offline session after a proof create fails', async error => {
             mockPost.mockRejectedValue(error);
             await expect(api.getOrCreateSession({ tag: 'tag-v2', metadata: testMetadata, state: null,
-                executionProof: async () => proof,
+                retryGatewayErrors: true, executionProof: async () => proof,
             })).rejects.toThrow('Execution-bound session creation failed');
             expect(mockPost).toHaveBeenCalledOnce();
         });

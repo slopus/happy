@@ -485,7 +485,10 @@ export async function runCodex(opts: {
             agentState: state,
         };
     } else {
-        response = await api.getOrCreateSession({ tag: sessionTag, metadata, state });
+        response = await api.getOrCreateSession({
+            tag: sessionTag, metadata, state,
+            ...(preparedInitialPrompt.exitAfterFirstTurn ? { retryGatewayErrors: true } : {}),
+        });
     }
     assertCodexAutomationServerAvailable({
         automationRunOnceRequested,

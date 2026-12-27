@@ -528,7 +528,10 @@ export async function runClaude(principal: RunnerPrincipal, options: StartOption
             agentState: state,
         };
     } else {
-        response = await api.getOrCreateSession({ tag: sessionTag, metadata, state });
+        response = await api.getOrCreateSession({
+            tag: sessionTag, metadata, state,
+            ...(preparedInitialPrompt.exitAfterFirstTurn ? { retryGatewayErrors: true } : {}),
+        });
     }
 
     // A launch that requires confirmed delivery has nothing to confirm against
