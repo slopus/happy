@@ -16,6 +16,8 @@
     <string name="new_tab_thread_description">에이전트와 대화</string>
     <string name="new_tab_channel_description">팀에 게시</string>
     <string name="new_tab_dm_description">사람에게 메시지</string>
+    <string name="new_tab_document_description">함께 페이지 작성하기</string>
+    <string name="new_tab_todo_list_description">함께 할 일 완료하기</string>
     <string name="new_tab_spaces_description">앱 만들기 및 열기</string>
     <string name="new_tab_plugins_description">도구와 스킬 추가</string>
     <string name="new_tab_automations_description">일정에 따라 실행</string>

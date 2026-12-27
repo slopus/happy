@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -115,6 +116,7 @@ import com.slopus.happy.ui.home.LocalHomeRowObserver
 import com.slopus.happy.ui.home.UnreadDotColor
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
+import com.slopus.happy.ui.content.look
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
 import kotlinx.coroutines.CancellationException
@@ -321,8 +323,8 @@ fun ServerProjectMark(id: String, icon: com.slopus.happy.agent.EntityIcon?, size
 
 /** [glyph] on its softly tinted tile, the mark's square at [size]. */
 @Composable
-internal fun TileMark(glyph: Ionicon, tile: RowTile, size: Dp = AgentHomeSpec.mark) =
-    TileBox(tile, size) { glyphSize, ink -> Icon(glyph, glyphSize, ink) }
+internal fun TileMark(glyph: Ionicon, tile: RowTile, size: Dp = AgentHomeSpec.mark, radius: Dp = AgentHomeSpec.tileRadius) =
+    TileBox(tile, size, radius) { glyphSize, ink -> Icon(glyph, glyphSize, ink) }
 
 /** An Octicon on its tile: Activity's pulse, as desktop's `feed` icon draws it. */
 @Composable
@@ -330,10 +332,10 @@ internal fun TileMark(glyph: Octicon, tile: RowTile, size: Dp = AgentHomeSpec.ma
     TileBox(tile, size) { glyphSize, ink -> Icon(glyph, glyphSize, ink) }
 
 @Composable
-private fun TileBox(tile: RowTile, size: Dp, glyph: @Composable (Dp, Color) -> Unit) {
+private fun TileBox(tile: RowTile, size: Dp, radius: Dp = AgentHomeSpec.tileRadius, glyph: @Composable (Dp, Color) -> Unit) {
     val dark = HappyTheme.colors.dark
     Box(
-        Modifier.size(size).clip(RoundedCornerShape(AgentHomeSpec.tileRadius)).background(tile.fill(dark)),
+        Modifier.size(size).clip(RoundedCornerShape(radius)).background(tile.fill(dark)),
         contentAlignment = Alignment.Center,
     ) {
         glyph(AgentHomeSpec.tileGlyph * (size / AgentHomeSpec.mark), tile.ink(dark))
@@ -381,19 +383,41 @@ val LocalSubtasksHighlighted = compositionLocalOf { false }
  * the Chief of Staff without one its own picture ([ChiefOfStaffMark]); any
  * other bot without one, and every task, the placeholder its own ID picks,
  * a rounded square like a picture, moving with Animated Avatars on.
- * [radius] rounds a picture's and a placeholder's corners.
+ * [radius] rounds a picture's and a placeholder's corners. A task with
+ * content ([AgentFeedRow.Conversation.content]) wears its kind's own mark
+ * where it has no picture of its own, its author's face being none, and over
+ * the one it has a small one at its corner ([ContentBadge]).
  */
 @Composable
 internal fun ConversationMark(row: AgentFeedRow.Conversation, size: Dp, radius: Dp = AgentHomeSpec.tileRadius) {
     val picture = row.picture
     val icon = row.icon
+    val content = row.content
     when {
+        content != null && icon == null -> Box(Modifier.testTag(com.slopus.happy.ui.content.ContentTags.mark(content))) { com.slopus.happy.ui.content.ContentMark(content, size, radius) }
+        content != null && icon != null -> Box(Modifier.size(size)) {
+            EntityIconMark(icon, size, radius)
+            ContentBadge(content, size, Modifier.align(Alignment.BottomEnd))
+        }
         icon != null -> EntityIconMark(icon, size, radius)
         picture != null -> AgentPicture(picture, row.thumbhash, size, radius)
         row.happy -> ChiefOfStaffMark(size, radius)
         else -> PlaceholderAvatar(row.seed ?: row.agentId, size, shape = RoundedCornerShape(radius))
     }
 }
+
+/** At the corner of a [mark]-wide picture, that its task is a document, a todo list or whatever else: the kind's glyph on a disc of the page's ground. */
+@Composable
+private fun ContentBadge(kind: com.slopus.happy.content.ContentKind, mark: Dp, modifier: Modifier) {
+    val size = mark * CONTENT_BADGE
+    Box(
+        modifier.offset(size / 5, size / 5).size(size).clip(androidx.compose.foundation.shape.CircleShape).background(HappyTheme.colors.surface)
+            .testTag(com.slopus.happy.ui.content.ContentTags.mark(kind)),
+        contentAlignment = Alignment.Center,
+    ) { Icon(kind.look.glyph, size * 0.72f, HappyTheme.colors.text) }
+}
+
+private const val CONTENT_BADGE = 0.5f
 
 /**
  * A task's, Space's, channel's or bot's own icon at [size]. An icon ([EntityIcon.look], catalog or custom)

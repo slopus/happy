@@ -16,6 +16,8 @@
     <string name="new_tab_thread_description">Parler à un agent</string>
     <string name="new_tab_channel_description">Publier pour votre équipe</string>
     <string name="new_tab_dm_description">Écrire à une personne</string>
+    <string name="new_tab_document_description">Écrire une page à plusieurs</string>
+    <string name="new_tab_todo_list_description">Cocher des tâches à plusieurs</string>
     <string name="new_tab_spaces_description">Créer et ouvrir des apps</string>
     <string name="new_tab_plugins_description">Ajouter des outils et des skills</string>
     <string name="new_tab_automations_description">Exécuter selon un planning</string>

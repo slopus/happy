@@ -23,7 +23,7 @@ import java.io.RandomAccessFile
  * loses nothing either. Not thread-safe, and disk work: [DocumentSync] owns
  * it, off the main thread.
  */
-class DocumentKeep(val directory: File) {
+class DocumentKeep(val directory: File, private val seal: com.slopus.happy.data.WriteSeal = com.slopus.happy.data.WriteSeal()) {
     @Serializable
     data class Meta(
         /** The computer's last head this phone saw. */
@@ -85,8 +85,15 @@ class DocumentKeep(val directory: File) {
 
     val exists: Boolean get() = stateFile.exists()
 
+    /** Set by [forget]: nothing is written again. */
+    private var forgotten = false
+
+    private fun writing(block: () -> Unit) {
+        if (!forgotten) seal.write(block)
+    }
+
     /** Keeps one local change at once. */
-    fun append(update: ByteArray) {
+    fun append(update: ByteArray) = writing {
         val file = log ?: run {
             directory.mkdirs()
             RandomAccessFile(logFile, "rw").also {
@@ -105,7 +112,7 @@ class DocumentKeep(val directory: File) {
     }
 
     /** The whole replica, after which the log is empty. */
-    fun writeState(state: ByteArray) {
+    fun writeState(state: ByteArray) = writing {
         directory.mkdirs()
         atomically(stateFile) { it.writeBytes(state) }
         val open = log
@@ -118,18 +125,18 @@ class DocumentKeep(val directory: File) {
         logSize = 0
     }
 
-    fun writeMeta(meta: Meta) {
+    fun writeMeta(meta: Meta) = writing {
         directory.mkdirs()
         atomically(metaFile) { it.writeText(AgentClient.json.encodeToString(Meta.serializer(), meta)) }
     }
 
-    fun writeSending(sending: Sending?) {
+    fun writeSending(sending: Sending?) = writing {
         if (sending == null) {
             sendingFile.delete()
-            return
+        } else {
+            directory.mkdirs()
+            atomically(sendingFile) { it.writeText(AgentClient.json.encodeToString(Sending.serializer(), sending)) }
         }
-        directory.mkdirs()
-        atomically(sendingFile) { it.writeText(AgentClient.json.encodeToString(Sending.serializer(), sending)) }
     }
 
     fun close() {
@@ -137,7 +144,13 @@ class DocumentKeep(val directory: File) {
         log = null
     }
 
-    /** Forgets the document: it was removed, or the computer's copy replaces this one. */
+    /** Takes the document off this phone for good: what is still under way writes nothing of it back. */
+    fun forget() {
+        forgotten = true
+        remove()
+    }
+
+    /** Clears what is kept, for the computer's copy to replace it. */
     fun remove() {
         close()
         directory.deleteRecursively()

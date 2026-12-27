@@ -91,22 +91,48 @@ object DocumentScreenTags {
  * documents shows the Markdown, read-only.
  */
 @Composable
-fun DocumentScreen(session: AgentSession, surfaceId: String, name: String, onBack: () -> Unit, onHistory: () -> Unit = {}, menu: ArtifactMenuSlot = {}) {
-    val holder = viewModel(key = "document:${session.connectionId}:$surfaceId") { DocumentHolder(session, surfaceId) }
+fun DocumentScreen(
+    session: AgentSession,
+    surfaceId: String,
+    name: String,
+    onBack: () -> Unit,
+    onHistory: () -> Unit = {},
+    menu: ArtifactMenuSlot = {},
+    /** Where it lives: the artifacts' documents, or the server's own ([AgentSession.ownDocuments]). */
+    library: com.slopus.happy.documents.DocumentLibrary = session.documents,
+    viewing: ViewerTarget = ViewerTarget.artifact(surfaceId),
+    /** False where the person only reads this one, whatever their role; it may turn while the screen is up. */
+    editable: Boolean = true,
+    /** Stands in the bar's title's place, given what the bar says under it. */
+    heading: (@Composable (subtitle: String?) -> Unit)? = null,
+    /** Said under the title in place of where saving stands. */
+    label: String? = null,
+    /** The computer says it is gone. */
+    onGone: () -> Unit = {},
+) {
+    val holder = viewModel(key = "document:${library.home}:${session.connectionId}:$surfaceId") { DocumentHolder(session, surfaceId, library) }
     val phase by holder.phase.collectAsStateWithLifecycle()
     val save by holder.save.collectAsStateWithLifecycle()
     val notice by holder.notice.collectAsStateWithLifecycle()
     val peers by holder.peers.collectAsStateWithLifecycle()
     val viewersAvailability by session.viewers.availability.collectAsStateWithLifecycle()
     // A role that reads but doesn't write sees the document as it is: no cursor, no keyboard, no renaming.
-    val writes = session.permissions.collectAsStateWithLifecycle().value.canWrite
-    LaunchedEffect(writes) { holder.controller?.editable = writes }
+    val writes = session.permissions.collectAsStateWithLifecycle().value.canWrite && editable
     var focused by remember { mutableStateOf(false) }
     var active by remember { mutableStateOf(emptySet<DocumentTool>()) }
     var linking by remember { mutableStateOf<Pair<String?, (String?) -> Unit>?>(null) }
     val context = LocalContext.current
+    LaunchedEffect(writes) {
+        val controller = holder.controller ?: return@LaunchedEffect
+        // It may turn while they type: the keyboard and cursor go with the right to.
+        if (!writes) hideKeyboard(context, controller.textView)
+        controller.editable = writes
+    }
+    // The server's own may be shared with the person again: back on screen, it opens anew.
+    if (library.home == com.slopus.happy.documents.DocumentHome.Own) LaunchedEffect(holder) { holder.reopen() }
+    LaunchedEffect(phase) { if (phase == DocumentHolder.Phase.Gone) onGone() }
 
-    val subtitle = when {
+    val subtitle = label ?: when {
         phase is DocumentHolder.Phase.Markdown && (phase as DocumentHolder.Phase.Markdown).text != null -> stringResource(R.string.document_markdown_only)
         phase !is DocumentHolder.Phase.Ready -> null
         notice != null -> stringResource(R.string.document_refused).let { words -> notice?.takeIf { it.isNotEmpty() }?.let { "$words $it" } ?: words }
@@ -128,7 +154,7 @@ fun DocumentScreen(session: AgentSession, surfaceId: String, name: String, onBac
         onBack = onBack,
         actions = {
             // One indicator: viewers' faces, editors listed with their cursor colour on a tap; the peers stand in where the computer serves no viewers.
-            ViewersSlot(session, ViewerTarget.artifact(surfaceId), editors = remember(peers) { peers.map { ViewersEditor(it.name, Color(peerColorInt(it.color))) } })
+            ViewersSlot(session, viewing, editors = remember(peers) { peers.map { ViewersEditor(it.name, Color(peerColorInt(it.color))) } })
             if (viewersAvailability != ViewersAvailability.Served) DocumentPeers(peers)
             menu { close ->
                 HappyMenuItem(stringResource(R.string.document_history), onClick = { close(); onHistory() })
@@ -137,6 +163,7 @@ fun DocumentScreen(session: AgentSession, surfaceId: String, name: String, onBac
         onTool = { holder.controller?.run(it) },
         onStyle = { holder.controller?.setStyle(it) },
         onDone = { holder.controller?.textView?.let { view -> hideKeyboard(context, view) } },
+        heading = heading?.let { { it(subtitle) } },
     ) { editor ->
         val fallbackName = stringResource(R.string.document_someone)
         DocumentEditorView(
@@ -194,9 +221,10 @@ internal fun DocumentPage(
     onTool: (DocumentTool) -> Unit = {},
     onStyle: (Int) -> Unit = {},
     onDone: () -> Unit = {},
+    heading: (@Composable () -> Unit)? = null,
     editorView: @Composable (DocumentEditor) -> Unit,
 ) {
-    PlaceScaffold(title = title, onBack = onBack, tag = DocumentScreenTags.SCREEN, subtitle = subtitle, actions = actions) {
+    PlaceScaffold(title = title, onBack = onBack, tag = DocumentScreenTags.SCREEN, subtitle = subtitle, actions = actions, heading = heading) {
         Column(Modifier.fillMaxSize().imePadding()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (phase) {

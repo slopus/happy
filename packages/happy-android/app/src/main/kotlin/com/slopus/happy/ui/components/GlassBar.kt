@@ -2,6 +2,8 @@ package com.slopus.happy.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -136,8 +138,9 @@ fun GlassBarLayout(
  * it is held below the bar, which then has no feather (nothing passes under
  * it, and what rests at the bar's foot must not lie under one), unless a
  * list in it claims the bar's room ([LocalBarInset], as [ItemList] does) and
- * starts under it instead, the feather's room included. [solid]: see
- * [GlassBarLayout].
+ * starts under it instead, the feather's room included. [solid] and
+ * [backdrop]: see [GlassBarLayout]. [under] is drawn behind the content over
+ * the whole page, the bar's room too, and stays as the content scrolls.
  */
 @Composable
 fun GlassBarScreen(
@@ -145,11 +148,14 @@ fun GlassBarScreen(
     ground: Color,
     modifier: Modifier = Modifier,
     solid: Boolean = false,
+    backdrop: (DrawScope.() -> Unit)? = null,
+    under: (@Composable BoxScope.() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val claims = remember { BarClaims() }
-    GlassBarLayout(bar, ground, modifier, feathered = !solid && claims.count > 0, solid = solid) { top ->
+    GlassBarLayout(bar, ground, modifier, backdrop = backdrop, feathered = !solid && claims.count > 0, solid = solid) { top ->
         val inset = remember(top) { BarInset(top, claims) }
+        if (under != null) Box(Modifier.fillMaxSize(), content = under)
         Box(
             Modifier.layout { measurable, constraints ->
                 val pad = if (inset.claims > 0) 0 else (inset.top - GlassSpec.feather).roundToPx()

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="content_kind_document">Dokument</string>
+    <string name="content_kind_todo_list">To-do-Liste</string>
+    <string name="content_untitled_document">Unbenanntes Dokument</string>
+    <string name="content_untitled_todo_list">Unbenannte Liste</string>
+    <string name="content_title">Titel</string>
+    <string name="content_view_only">Nur Ansicht</string>
+    <string name="content_lost_title">„%1$s“ ist nicht mehr verfügbar</string>
+    <string name="content_lost_body">Es wurde gelöscht, oder du hast keinen Zugriff mehr darauf.</string>
+    <string name="content_create_failed">Konnte nicht erstellt werden</string>
+    <string name="content_unsaved_title">Änderungen nicht gespeichert</string>
+    <string name="content_unsaved_body">Deine letzten Änderungen an „%1$s“ wurden nicht gespeichert. Der Server hat sie nicht angenommen.</string>
+    <string name="content_unsaved_copy">Meinen Text kopieren</string>
+    <string name="content_title_failed">Titel konnte nicht geändert werden</string>
+    <string name="content_sidebar_open">Seitenleiste öffnen</string>
+    <string name="content_sidebar_close">Seitenleiste schließen</string>
+    <string name="content_chat_document">Frag etwas zu diesem Dokument oder lass es vom Agent ändern.</string>
+    <string name="content_chat_document_reader">Frag den Agent etwas zu diesem Dokument.</string>
+    <string name="content_chat_todo_list">Frag etwas zu dieser Liste oder lass sie vom Agent ändern.</string>
+    <string name="content_chat_todo_list_reader">Frag den Agent etwas zu dieser Liste.</string>
+    <string name="content_ask_document_summary">Fasse dieses Dokument zusammen</string>
+    <string name="content_ask_document_improve">Verbessere den Text</string>
+    <string name="content_ask_document_continue">Schreib dort weiter, wo es endet</string>
+    <string name="content_ask_document_points">Was sind die wichtigsten Punkte?</string>
+    <string name="content_ask_document_open">Was bleibt offen?</string>
+    <string name="content_ask_todo_next">Was sollte zuerst erledigt werden?</string>
+    <string name="content_ask_todo_tidy">Räum diese Liste auf</string>
+    <string name="content_ask_todo_split">Teile große To-dos in kleinere auf</string>
+    <string name="content_ask_todo_summary">Fasse diese Liste zusammen</string>
+    <string name="content_ask_todo_done">Was ist bisher erledigt?</string>
+</resources>

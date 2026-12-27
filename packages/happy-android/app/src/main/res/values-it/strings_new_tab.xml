@@ -11,6 +11,8 @@
     <string name="new_tab_thread_description">Parla con un agente</string>
     <string name="new_tab_channel_description">Scrivi al tuo team</string>
     <string name="new_tab_dm_description">Scrivi a una persona</string>
+    <string name="new_tab_document_description">Scrivere una pagina insieme</string>
+    <string name="new_tab_todo_list_description">Completare attività insieme</string>
     <string name="new_tab_spaces_description">Crea e apri app</string>
     <string name="new_tab_plugins_description">Aggiungi strumenti e abilità</string>
     <string name="new_tab_automations_description">Esegui secondo una pianificazione</string>

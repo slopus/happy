@@ -1,5 +1,6 @@
 package com.slopus.happy.agent
 
+import com.slopus.happy.content.ContentKind
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -250,9 +251,11 @@ data class AgentCatalog(
      * the one `POST /v0/tasks` reuses): unnamed, nothing sent.
      * Compose opens it rather than making another.
      */
-    fun emptyDraftAgent(): String? = tasks.values.filter { task ->
+    fun emptyDraftAgent(kind: ContentKind? = null): String? = tasks.values.filter { task ->
         val agent = (task["agent"] as? JsonObject)?.string("id")?.let(agents::get) ?: task["agent"] as? JsonObject
-        task.string("id") in memberships && (task["draft"] as? JsonPrimitive)?.content == "true" && !task.isArchived() &&
+        // One with content, of any kind, is no new thread; a kind's own is one still shared, as a new one is.
+        val same = if (kind == null) !hasContent(task) && !hasContent(agent) else (ContentKind.of(task["about"]) ?: ContentKind.of(agent?.get("about"))) == kind && !isPrivate(task)
+        same && task.string("id") in memberships && (task["draft"] as? JsonPrimitive)?.content == "true" && !task.isArchived() &&
             task.string("name").let { it == null || it == DRAFT_NAME } &&
             (agent?.get("lastActivityAt") as? JsonPrimitive)?.content.let { it == null || it == (task["createdAt"] as? JsonPrimitive)?.content }
     }.maxByOrNull { (it["createdAt"] as? JsonPrimitive)?.content?.toLongOrNull() ?: 0 }?.let { (it["agent"] as? JsonObject)?.string("id") }
@@ -260,6 +263,36 @@ data class AgentCatalog(
     /** Whether [agentId] is a draft task's (happy-cluster's `draft: true`): the person's alone, until its first message publishes it. */
     fun isDraft(agentId: String): Boolean = tasks.values.any { task ->
         (task["draft"] as? JsonPrimitive)?.content == "true" && (task["agent"] as? JsonObject)?.string("id") == agentId
+    }
+
+    /**
+     * What [agentId]'s task has as its content, where this app can show it; null for an ordinary task's, and for one
+     * whose kind or format it doesn't know, which is one all the same. Said by the task, or by its agent alone.
+     */
+    fun contentOf(agentId: String, task: JsonObject? = taskOf(agentId)): ContentKind? = ContentKind.of(task?.get("about")) ?: ContentKind.of(agents[agentId]?.get("about"))
+
+    /** Every agent whose task has content this app can show. */
+    fun contents(): Map<String, ContentKind> = buildMap {
+        for ((id, agent) in agents) ContentKind.of(agent["about"])?.let { put(id, it) }
+        for (task in tasks.values) ContentKind.of(task["about"])?.let { kind -> (task["agent"] as? JsonObject)?.string("id")?.let { put(it, kind) } }
+    }
+
+    private fun hasContent(resource: JsonObject?): Boolean = resource?.get("about").let { it != null && it != JsonNull }
+
+    /** [agentId]'s task gone with everything under it, and the agents that went. */
+    fun withoutAgentTask(agentId: String): Pair<AgentCatalog, Set<String>> {
+        val gone = HashSet<String>().apply { add(agentId) }
+        do {
+            val found = agents.filter { (id, agent) -> id !in gone && (agent.string("rootAgentId") in gone || agent.string("parentAgentId") in gone) }.keys
+            gone += found
+        } while (found.isNotEmpty())
+        val task = taskOf(agentId)?.string("id")
+        return copy(
+            tasks = if (task == null) tasks else tasks - task,
+            memberships = if (task == null) memberships else memberships - task,
+            agents = agents - gone,
+            conversationReads = conversationReads - gone,
+        ) to gone
     }
 
     /** The task whose agent is [agentId]; null for none here. */

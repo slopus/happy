@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -36,17 +37,25 @@ import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.Transport
 import com.slopus.happy.connection.TransportResponse
 import com.slopus.happy.connection.jwt
+import com.slopus.happy.agent.FakeAgent
+import com.slopus.happy.agent.Wire
+import com.slopus.happy.content.ContentKind
+import com.slopus.happy.content.ContentOffer
+import com.slopus.happy.content.DOCUMENTS_FEATURE_FLAG
+import com.slopus.happy.content.FakeContentServer
 import com.slopus.happy.share.ShareTeam
 import com.slopus.happy.testing.SoftwareKeys
 import com.slopus.happy.ui.HappyApp
 import com.slopus.happy.ui.HomeRoute
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.backStackEntries
+import com.slopus.happy.ui.bounds
 import com.slopus.happy.ui.components.HeaderTags
 import com.slopus.happy.ui.connection.AgentHomeTags
 import com.slopus.happy.ui.connection.offlineTransport
 import com.slopus.happy.ui.connection.phoneCloud
 import com.slopus.happy.ui.connection.tenantOrigin
+import com.slopus.happy.ui.content.ContentTags
 import com.slopus.happy.ui.isOnActivePage
 import com.slopus.happy.ui.messaging.ChannelPagesTags
 import com.slopus.happy.ui.messaging.ChannelRoute
@@ -81,12 +90,34 @@ private class MakingTeam(val team: ShareTeam) : Transport by team {
     var cards = false
     /** The server makes private tasks. */
     var privates = false
+    /** The server's tasks have content, and those it holds; it offers [kinds], and [refuses] makes none. */
+    var contents: FakeContentServer? = null
+    var kinds: String? = """[{"kind":"document","format":1},{"kind":"todo_list","format":1}]"""
+    /** Its live events, for a test that sends some; else [team]'s, which sends none. */
+    var events: FakeAgent? = null
+    var refuses = false
+    /** The IDs they were asked to be made under. */
+    val ids = CopyOnWriteArrayList<String>()
+    var permissions = """{"owner":false,"granted":["content.write","messaging.channels.create"]}"""
     /** What was asked of tasks, and each message sent, in order: method, path and body. */
     val asks = CopyOnWriteArrayList<Triple<String, String, JsonObject>>()
 
     override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
         fun ok(answer: String) = TransportResponse(200, mapOf("content-type" to "application/json"), answer.toByteArray())
-        if (path == "/v0/permissions") return ok("""{"owner":false,"granted":["content.write","messaging.channels.create"]}""")
+        if (path == "/v0/permissions") return ok(permissions)
+        contents?.let { server ->
+            val about = if (method == "POST" && path == "/v0/tasks") Json.parseToJsonElement(body!!.decodeToString()).jsonObject.let { it["about"]?.jsonObject?.to(it) } else null
+            if (about != null) {
+                made += (about.first["kind"] as JsonPrimitive).content
+                ids += about.second["agentId"].toString()
+                answers.await()
+                server.refuses = refuses
+                return server.request(method, path, credential, body, headers, category)
+            }
+            val at = path.substringBefore('?').split('/')
+            if (at.getOrNull(2) in setOf("agents", "tasks", "documents", "todo-lists") && at.getOrNull(3)?.removePrefix("task-") in server.agents()) return server.request(method, path, credential, body, headers, category)
+        }
+        if (path == "/v0/config") return ok(config(credential, headers, category).toString())
         if (body != null && (path.startsWith("/v0/tasks") || path.endsWith("/send"))) asks += Triple(method, path, Json.parseToJsonElement(body.decodeToString()).jsonObject)
         if (method == "PATCH" && path.startsWith("/v0/tasks/")) return ok("{}")
         if (path == "/v0/home-cards" && cards) return ok("""{"cards":[{"id":"audit","title":"Audit a dependency","text":"Check one package","emoji":"🔍","action":{"label":"Audit it"}}]}""")
@@ -95,7 +126,7 @@ private class MakingTeam(val team: ShareTeam) : Transport by team {
             val answer = team.request(method, path, credential, body, headers, category)
             if (path.substringBefore('?') !in setOf("/v0/health", "/v0/bootstrap/desktop")) return answer
             // Two teammates Sam has no DM with, what this server can do, and its models, which a bootstrap carries.
-            val config = Json.parseToJsonElement(team.request("GET", "/v0/config", credential, null, headers, category).text).jsonObject["config"]
+            val config = config(credential, headers, category)["config"]
             return ok(
                 answer.body.decodeToString()
                     .replace("\"channelReplies\":true", "\"channelReplies\":true,\"taskDrafts\":$drafts,\"privateTasks\":$privates,\"homeCards\":$cards")
@@ -126,6 +157,15 @@ private class MakingTeam(val team: ShareTeam) : Transport by team {
             }
             else -> team.request(method, path, credential, body, headers, category)
         }
+    }
+
+    override suspend fun stream(path: String, credential: String, headers: Map<String, String>, silenceMillis: Long) =
+        (events ?: team).stream(path, credential, headers, silenceMillis)
+
+    private suspend fun config(credential: String, headers: Map<String, String>, category: RequestCategory): JsonObject {
+        val answer = Json.parseToJsonElement(team.request("GET", "/v0/config", credential, null, headers, category).text).jsonObject
+        if (contents == null) return answer
+        return JsonObject(answer + ("config" to JsonObject(answer["config"]!!.jsonObject + ("featureFlags" to JsonArray(listOf(JsonPrimitive(DOCUMENTS_FEATURE_FLAG)))) + (kinds?.let { mapOf(ContentOffer.KINDS to Json.parseToJsonElement(it)) } ?: emptyMap()))))
     }
 
     private fun task(id: String, agent: String, draft: Boolean) =
@@ -176,8 +216,8 @@ class NewTabFlowTest {
 
     private fun back() = rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
 
-    /** Signed in at home, and compose tapped. */
-    private fun compose(button: String = AgentHomeTags.COMPOSE) {
+    /** Signed in at home. */
+    private fun connect() {
         connection = runBlocking {
             graph.agentConnections.addServer(
                 tenantOrigin, OAuthCredential("happy-accounts", CloudAccount.CLIENT_ID, "${HappyCloud.api!!.value}/token", "kept-refresh", "${tenantOrigin.value}/", "sam"),
@@ -189,6 +229,12 @@ class NewTabFlowTest {
             events = checkNotNull(LocalNavigationEventDispatcherOwner.current).navigationEventDispatcher
             HappyApp(graph, onNavigationReady = { nav = it })
         }
+        waitFor("home") { ::nav.isInitialized && rule.runOnUiThread<Boolean> { nav.currentBackStackEntry != null } }
+    }
+
+    /** Signed in at home, and compose tapped. */
+    private fun compose(button: String = AgentHomeTags.COMPOSE) {
+        connect()
         waitForNode(button)
         rule.node(button).performClick()
         waitForNode(NewTabTags.CHANNEL)
@@ -268,6 +314,124 @@ class NewTabFlowTest {
         assertStack("home", "dm-ann")
         back()
         assertStack("home")
+    }
+
+    /** A server with documents and todo lists; the list is composed and has them. */
+    private fun composeWithContents(): FakeContentServer {
+        val server = FakeContentServer("sam", rest = team.team).apply { emptyDocuments = true }
+        team.contents = server
+        compose()
+        waitForNode(NewTabTags.make(ContentKind.Document))
+        return server
+    }
+
+    /** [row] tapped twice makes one, opened in the list's place with its title taken up. */
+    private fun assertMakes(row: String, kind: ContentKind, back: () -> Unit) {
+        val server = composeWithContents()
+        rule.node(row).performTouchInput { doubleClick() }
+        rule.node(row).performClick()
+        assertStack("home", "list")
+        team.answers.complete(Unit)
+        assertStack("home", "thread")
+        waitForNode(ContentTags.TITLE, isFocused())
+        assertEquals("one made", listOf(kind.wire), team.made)
+        assertEquals("a draft of its own", 1, server.calls.count { it == "POST /v0/tasks" })
+        back()
+        assertStack("home")
+    }
+
+    @Test fun `Document makes one, its title to type, and Back lands on home`() = assertMakes(NewTabTags.make(ContentKind.Document), ContentKind.Document) { back() }
+
+    @Test fun `Todo list makes one, its title to type, and the header's Back lands on home`() =
+        assertMakes(NewTabTags.make(ContentKind.TodoList), ContentKind.TodoList) { rule.node(ConversationScreenTags.BACK).performClick() }
+
+    @Test fun `one that can't be made is said over the list, which stays`() {
+        team.refuses = true
+        team.answers.complete(Unit)
+        composeWithContents()
+        rule.node(NewTabTags.make(ContentKind.Document)).performClick()
+        waitFor("why") { rule.onAllNodes(hasText("Couldn't create it")).fetchSemanticsNodes().isNotEmpty() }
+        assertStack("home", "list")
+        rule.onNodeWithText("OK").performClick()
+        // And it can be asked again, as the same one.
+        team.refuses = false
+        rule.node(NewTabTags.make(ContentKind.Document)).performClick()
+        assertStack("home", "thread")
+        assertEquals(listOf("document", "document"), team.made)
+        assertEquals("one ID", 1, team.ids.distinct().size)
+    }
+
+    @Test fun `left while it is made, nothing opens over where the person went`() {
+        val server = composeWithContents()
+        rule.node(NewTabTags.make(ContentKind.Document)).performClick()
+        waitFor("asked") { team.made.isNotEmpty() }
+        back()
+        assertStack("home")
+        team.answers.complete(Unit)
+        rule.waitForIdle()
+        assertStack("home")
+        assertTrue("${server.calls}", server.calls.none { it.endsWith("/state") })
+    }
+
+    private fun assertOffersNothing() {
+        waitFor("what it offers") { graph.agentSessions.session(connection)!!.contents!!.offer.value != null }
+        for (kind in ContentKind.entries) rule.node(NewTabTags.make(kind)).assertDoesNotExist()
+    }
+
+    @Test fun `without documents the list has neither`() {
+        compose()
+        assertOffersNothing()
+    }
+
+    @Test fun `a server that doesn't say what it makes offers nothing`() {
+        team.contents = FakeContentServer("sam", rest = team.team)
+        team.kinds = null
+        compose()
+        assertOffersNothing()
+    }
+
+    @Test fun `the list has the kinds this app knows, in the server's order, between DM and the places to go`() {
+        team.kinds = """[{"kind":"keynote","format":1},{"kind":"todo_list","format":1},{"kind":"document","format":1},{"kind":"document","format":9}]"""
+        composeWithContents()
+        val rows = listOf(NewTabTags.DM, NewTabTags.make(ContentKind.TodoList), NewTabTags.make(ContentKind.Document), NewTabTags.goTo("spaces")).map { rule.node(it).bounds }
+        rows.zipWithNext { above, below -> assertEquals(above.bottom.value, below.top.value, 1f) }
+    }
+
+    /** The thread's agent makes it a document while the next message is being typed: the page turns, the words stay, and Back is home. */
+    @Test fun `a thread that becomes a document keeps the message being typed`() {
+        val events = FakeAgent().also { team.events = it }
+        val server = FakeContentServer("sam", rest = team.team)
+        team.contents = server
+        events.frames.trySend(Wire.hello("c0"))
+        compose()
+        sendAThread()
+        val agent = rule.runOnUiThread<String> { nav.currentBackStackEntry!!.shownConversation()!!.agentId }
+        rule.node(ConversationComposerTags.INPUT).performTextInput("And the tests")
+        rule.waitForIdle()
+        server.put(ContentKind.Document, agent, "Slow build", owner = "sam")
+        val about = Json.parseToJsonElement("""{"kind":"document","id":"$agent","format":1}""")
+        events.frames.trySend(Wire.frame("c1", "agent.updated", Wire.updated("agentId", agent, "v1", "v2", JsonObject(mapOf("about" to about)))))
+        waitForNode(ContentTags.SIDEBAR_COLUMN, hasTestTag(ContentTags.SIDEBAR_COLUMN))
+        waitForNode(ConversationComposerTags.INPUT, hasText("And the tests"))
+        assertStack("home", "list", "thread")
+        back()
+        waitForNode(ContentTags.SIDEBAR)
+        assertStack("home", "list", "thread")
+        rule.node(ContentTags.SIDEBAR).performClick()
+        waitForNode(ConversationComposerTags.INPUT, hasText("And the tests"))
+        back()
+        waitForNode(ContentTags.SIDEBAR)
+        back()
+        assertStack("home")
+    }
+
+    @Test fun `someone who may not write has them dimmed`() {
+        team.permissions = """{"owner":false,"granted":[],"known":["content.write"]}"""
+        team.contents = FakeContentServer("sam", rest = team.team)
+        connect()
+        rule.runOnUiThread { nav.openNewTab(connection) }
+        waitForNode(NewTabTags.make(ContentKind.Document), isNotEnabled())
+        waitForNode(NewTabTags.make(ContentKind.TodoList), isNotEnabled())
     }
 
     @Test fun `Back from a picker lands on the list`() {

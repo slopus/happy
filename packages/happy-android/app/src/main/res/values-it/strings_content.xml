@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="content_kind_document">Documento</string>
+    <string name="content_kind_todo_list">Lista di cose da fare</string>
+    <string name="content_untitled_document">Documento senza titolo</string>
+    <string name="content_untitled_todo_list">Lista senza titolo</string>
+    <string name="content_title">Titolo</string>
+    <string name="content_view_only">Sola lettura</string>
+    <string name="content_lost_title">«%1$s» non è più disponibile</string>
+    <string name="content_lost_body">È stato eliminato oppure non puoi più accedervi.</string>
+    <string name="content_create_failed">Impossibile creare</string>
+    <string name="content_unsaved_title">Modifiche non salvate</string>
+    <string name="content_unsaved_body">Le tue ultime modifiche a «%1$s» non sono state salvate. Il server non le ha accettate.</string>
+    <string name="content_unsaved_copy">Copia il mio testo</string>
+    <string name="content_title_failed">Impossibile modificare il titolo</string>
+    <string name="content_sidebar_open">Apri barra laterale</string>
+    <string name="content_sidebar_close">Chiudi barra laterale</string>
+    <string name="content_chat_document">Chiedi di questo documento o fallo modificare all\'agente.</string>
+    <string name="content_chat_document_reader">Chiedi all\'agente di questo documento.</string>
+    <string name="content_chat_todo_list">Chiedi di questa lista o falla modificare all\'agente.</string>
+    <string name="content_chat_todo_list_reader">Chiedi all\'agente di questa lista.</string>
+    <string name="content_ask_document_summary">Riassumi questo documento</string>
+    <string name="content_ask_document_improve">Migliora il testo</string>
+    <string name="content_ask_document_continue">Continua a scrivere da dove finisce</string>
+    <string name="content_ask_document_points">Quali sono i punti chiave?</string>
+    <string name="content_ask_document_open">Che cosa lascia in sospeso?</string>
+    <string name="content_ask_todo_next">Che cosa conviene fare per prima?</string>
+    <string name="content_ask_todo_tidy">Riordina questa lista</string>
+    <string name="content_ask_todo_split">Dividi le attività grandi in altre più piccole</string>
+    <string name="content_ask_todo_summary">Riassumi questa lista</string>
+    <string name="content_ask_todo_done">Che cosa è stato fatto finora?</string>
+</resources>

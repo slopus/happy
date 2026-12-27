@@ -16,6 +16,8 @@
     <string name="new_tab_thread_description">Talk to an agent</string>
     <string name="new_tab_channel_description">Post to your team</string>
     <string name="new_tab_dm_description">Message a person</string>
+    <string name="new_tab_document_description">Write a page together</string>
+    <string name="new_tab_todo_list_description">Tick things off together</string>
     <string name="new_tab_spaces_description">Build and open apps</string>
     <string name="new_tab_plugins_description">Add tools and skills</string>
     <string name="new_tab_automations_description">Run on a schedule</string>

@@ -17,6 +17,8 @@ enum class NewTabAnimation(@RawRes val raw: Int, val restsOnFirstFrame: Boolean 
     Thread(R.raw.state_robot),
     Channel(R.raw.state_mirror_ball),
     Dm(R.raw.state_open_hands),
+    Document(R.raw.state_hatching_chick),
+    TodoList(R.raw.state_confetti_ball),
     Spaces(R.raw.state_magic_wand, restsOnFirstFrame = true),
     Plugins(R.raw.state_sparkles),
     Automations(R.raw.state_owl),
