@@ -37,7 +37,6 @@ import com.slopus.happy.ui.surfaces.SeedlingEmpty
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
 import com.slopus.happy.vaults.VaultItem
-import com.slopus.happy.vaults.VaultNames
 import com.slopus.happy.vaults.VaultEvent
 import com.slopus.happy.vaults.VaultPreview
 import com.slopus.happy.vaults.VaultTrashItem
@@ -128,7 +127,7 @@ fun VaultTrashScreen(session: AgentSession, vaultId: String, onBack: () -> Unit,
                 item(key = "note") { TrashNote(state.trashDays, state.known) }
                 items(items, key = { it.item.id }) { item ->
                     val entry = item.item
-                    val was = VaultNames.shownPath(item.path.substringBeforeLast('/')).ifEmpty { "/" }
+                    val was = session.vaults.routes.shownPath(item.path.substringBeforeLast('/')).ifEmpty { "/" }
                     val detail = stringResource(R.string.vaults_deleted_from, vaultTime(entry.deletedAt ?: 0), was)
                     VaultItemRow(entry, last = item === items.last(), actions = actions, detail = detail, inTrash = true, onClick = {
                         when {

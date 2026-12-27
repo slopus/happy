@@ -30,6 +30,18 @@ data class VaultPage<T>(val items: List<T>, val next: String?)
  * whose body carries the current item.
  */
 class VaultClient(private val client: AgentClient) {
+    /** Whether its vaults have apps (".artifact" files that open live): a local daemon's do, Happy Cloud's no longer. */
+    val apps: Boolean get() = !client.cloud
+
+    /** [name] as people read it here: an app's without its ".artifact". */
+    fun shown(name: String): String = if (apps) VaultNames.shown(name) else name
+
+    /** [path] as people read it here. */
+    fun shownPath(path: String): String = if (apps) VaultNames.shownPath(path) else path
+
+    /** [item] as this connection's are drawn. */
+    fun here(item: VaultItem): VaultItem = if (apps) item else item.plain()
+
     fun base(vaultId: String) = (if (client.cloud) "/v0/vaults/" else "/v0/surfaces/vault/") + AgentClient.escape(vaultId)
 
     fun folderPath(vaultId: String, folderId: String) = "${base(vaultId)}/folders/${AgentClient.escape(folderId)}"
@@ -57,13 +69,13 @@ class VaultClient(private val client: AgentClient) {
     private fun next(body: JsonObject): String? = (body["nextPageCursor"] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     /** The folder or file an answer carries. */
-    private fun itemOf(body: JsonObject): VaultItem = itemIn(body)
+    private fun itemOf(body: JsonObject): VaultItem = itemIn(body)?.let(::here)
         ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
 
     /** One page of [parentId]'s live children, folders and files (the root when null). */
     suspend fun children(vaultId: String, parentId: String?, page: String? = null, sort: VaultSortField = VaultSortField.Name, limit: Int = 500): VaultPage<VaultItem> {
         val body = read("${base(vaultId)}/items" + query("parentId" to parentId, "sort" to sort.wire, "limit" to limit, "pageCursor" to page))
-        return VaultPage(list(body, "items"), next(body))
+        return VaultPage(list<VaultItem>(body, "items").map(::here), next(body))
     }
 
     /**
@@ -91,7 +103,7 @@ class VaultClient(private val client: AgentClient) {
     /** Where a folder ([folder]) or a file is, and whether it is in the Trash. */
     suspend fun location(vaultId: String, itemId: String, folder: Boolean): VaultLocation {
         val body = read(if (folder) folderPath(vaultId, itemId) else filePath(vaultId, itemId))
-        return decode<VaultLocation>(JsonObject(body + ("item" to (body[if (folder) "folder" else "file"] ?: JsonNull))))
+        return decode<VaultLocation>(JsonObject(body + ("item" to (body[if (folder) "folder" else "file"] ?: JsonNull))))?.let { it.copy(item = here(it.item)) }
             ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
     }
 
@@ -99,7 +111,7 @@ class VaultClient(private val client: AgentClient) {
 
     suspend fun trash(vaultId: String, page: String? = null): VaultPage<VaultTrashItem> {
         val body = read("${base(vaultId)}/trash" + query("pageCursor" to page))
-        return VaultPage(list(body, "items"), next(body))
+        return VaultPage(list<VaultTrashItem>(body, "items").map { it.copy(item = here(it.item)) }, next(body))
     }
 
     suspend fun versions(vaultId: String, fileId: String, page: String? = null): VaultPage<VaultVersion> {
@@ -203,7 +215,8 @@ class VaultClient(private val client: AgentClient) {
         client.send("GET", artifactFilePath(vaultId, fileId, number, path), category = RequestCategory.File).body
 
     /**
-     * A download as one file: an artifact's version as its `.artifact` file,
+     * A download as one file: an artifact's version as its `.artifact` file
+     * (Happy Cloud's as a zip),
      * a live folder's tree as a zip, or (an empty [item] ID) the whole vault's.
      */
     suspend fun zip(item: VaultItem, artifactVersion: Int? = null): ByteArray {
@@ -239,12 +252,12 @@ class VaultClient(private val client: AgentClient) {
 
     private fun ifMatch(item: VaultItem) = mapOf("If-Match" to item.version)
 
+    /** The item a `409` carries: the current one after a stale `If-Match`, or the sibling with a taken name. */
+    fun conflictItem(error: AgentApiException): VaultItem? = itemIn(error.body.obj)?.let(::here)
+
     companion object {
         /** The folder or file a body carries, as `folder`, `file` or `item`. */
         internal fun itemIn(body: JsonObject?): VaultItem? = body?.let { VaultItem.parse(it["file"] ?: it["folder"] ?: it["item"]) }
-
-        /** The item a `409` carries: the current one after a stale `If-Match`, or the sibling with a taken name. */
-        fun conflictItem(error: AgentApiException): VaultItem? = itemIn(error.body.obj)
 
         /** Where a refused append really is (`409` with the current upload). */
         fun conflictUpload(error: AgentApiException): VaultUploadState? = decode<VaultUploadState>(error.body.obj?.get("upload"))

@@ -271,7 +271,7 @@ internal fun VaultFolderContent(
             contentPadding = PaddingValues(top = barInsetTop(), bottom = 32.dp),
         ) {
             items(uploads, key = { "upload-${it.id}" }, contentType = { "upload" }) { task ->
-                VaultUploadRow(task, onCancel = { onCancelUpload(task) }, onRetry = { onRetryUpload(task) })
+                VaultUploadRow(task, onCancel = { onCancelUpload(task) }, onRetry = { onRetryUpload(task) }, shown = { name -> actions?.routes?.shown(name) ?: VaultNames.shown(name) })
             }
             items(state.entries, key = { it.id }, contentType = { "entry" }) { entry ->
                 VaultItemRow(entry, last = entry === state.entries.last(), actions = actions, onClick = { onOpen(entry) })
@@ -364,7 +364,7 @@ internal fun VaultTile(entry: VaultItem, modifier: Modifier = Modifier) {
 
 /** An upload into this folder: a ring for how much has gone, the name over how it is going, and Cancel. A failed one retries on a tap. */
 @Composable
-internal fun VaultUploadRow(task: VaultUploads.Task, onCancel: () -> Unit, onRetry: () -> Unit) {
+internal fun VaultUploadRow(task: VaultUploads.Task, onCancel: () -> Unit, onRetry: () -> Unit, shown: (String) -> String = VaultNames::shown) {
     val colors = HappyTheme.colors
     Row(
         Modifier
@@ -386,7 +386,7 @@ internal fun VaultUploadRow(task: VaultUploads.Task, onCancel: () -> Unit, onRet
             }
         }
         Column(Modifier.padding(start = VaultRowSpec.textX - VaultRowSpec.tileX - VaultRowSpec.tile).weight(1f).padding(vertical = 8.dp)) {
-            Text(VaultNames.shown(task.name), style = VaultText.name, color = colors.text, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+            Text(shown(task.name), style = VaultText.name, color = colors.text, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
             Text(uploadDetail(task), style = VaultText.meta, color = if (task.status == VaultUploads.Status.Failed) colors.textDestructive else colors.textSecondary, maxLines = if (task.status == VaultUploads.Status.Failed) 3 else 1, modifier = Modifier.padding(top = 2.dp))
         }
         IconButton(onClick = onCancel, modifier = Modifier.size(VaultRowSpec.more).testTag(VaultFolderTags.UPLOAD_CANCEL)) {
@@ -421,7 +421,7 @@ private fun NameTakenAlert(session: AgentSession, task: VaultUploads.Task) {
     val uploads = session.vaults.uploads
     HappyAlert(
         Alert(
-            title = stringResource(R.string.vaults_name_taken_title, VaultNames.shown(task.name)),
+            title = stringResource(R.string.vaults_name_taken_title, session.vaults.routes.shown(task.name)),
             message = stringResource(R.string.vaults_name_taken_message),
             buttons = listOf(
                 AlertButton(stringResource(R.string.common_cancel)) { uploads.cancel(task.id) },
@@ -526,7 +526,7 @@ internal fun ColumnScope.VaultItemMenuItems(entry: VaultItem, actions: VaultActi
     val changes = actions.canChange(entry)
     if (changes) HappyMenuItem(stringResource(R.string.vaults_rename), onClick = { close(); actions.rename(entry) }, leading = { MenuGlyph(Ionicon.CreateOutline) })
     if (changes) HappyMenuItem(stringResource(R.string.vaults_move), onClick = { close(); actions.move(entry) }, leading = { MenuGlyph(Ionicon.MoveOutline) })
-    if (!entry.isFolder && actions.writable) HappyMenuItem(stringResource(R.string.vaults_upload_new_version), onClick = { close(); actions.replace(entry) }, leading = { MenuGlyph(Ionicon.CloudUploadOutline) })
+    if (!entry.isFolder && !entry.zipped && actions.writable) HappyMenuItem(stringResource(R.string.vaults_upload_new_version), onClick = { close(); actions.replace(entry) }, leading = { MenuGlyph(Ionicon.CloudUploadOutline) })
     if (changes) HappyMenuItem(stringResource(R.string.vaults_delete), onClick = { close(); actions.delete(entry) }, leading = { MenuGlyph(Ionicon.TrashOutline) }, destructive = true)
 }
 

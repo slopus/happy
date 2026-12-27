@@ -261,7 +261,9 @@ sealed interface SearchHit {
                 else -> return null
             }
             return try {
-                AgentClient.json.decodeFromJsonElement(serializer, obj).takeIf {
+                val hit = AgentClient.json.decodeFromJsonElement(serializer, obj)
+                // Happy Cloud's vaults have no apps: one that was is a file like any other.
+                (if (cloud && hit is VaultFile) hit.copy(kind = "file") else hit).takeIf {
                     (it !is Space || (it.spaceType == "html" && com.slopus.happy.spaces.Space.validId(it.spaceId))) && (it !is Page || it.pageId in PAGE_IDS)
                 }
             } catch (_: Exception) {

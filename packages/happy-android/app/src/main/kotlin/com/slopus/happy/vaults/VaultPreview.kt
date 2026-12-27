@@ -35,7 +35,7 @@ object VaultPreview {
 
     fun kind(entry: VaultItem, size: Long? = entry.size): VaultPreviewKind {
         if (entry.isArtifact) return VaultPreviewKind.App
-        if (!entry.isFile) return VaultPreviewKind.Other
+        if (!entry.isFile || entry.zipped) return VaultPreviewKind.Other
         val type = entry.mediaType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
         val extension = entry.name.substringAfterLast('.', "").lowercase()
         return when {

@@ -185,7 +185,7 @@ class VaultActions internal constructor(
                     request(entry)
                 } catch (e: AgentApiException) {
                     if (e.status != 409 || e.code == "name_taken") throw e
-                    val current = VaultClient.conflictItem(e) ?: throw e
+                    val current = routes.conflictItem(e) ?: throw e
                     if (current.version == entry.version) throw e
                     session.vaults.known(current)
                     request(current)
@@ -200,7 +200,7 @@ class VaultActions internal constructor(
     }
 
     private fun describe(e: Exception, name: String): String = when {
-        e is AgentApiException && e.code == "name_taken" -> resources.getString(R.string.vaults_name_taken, VaultNames.shown(name))
+        e is AgentApiException && e.code == "name_taken" -> resources.getString(R.string.vaults_name_taken, routes.shown(name))
         e is AgentApiException && e.status == 409 -> resources.getString(R.string.vaults_changed_elsewhere)
         else -> resources.problemText(Conversation.describe(e))
     }
@@ -364,12 +364,13 @@ internal fun vaultShare(uri: Uri, entry: VaultItem): Intent = Intent(Intent.ACTI
 /**
  * [typed] as [entry]'s new name. An app's is typed without its ".artifact",
  * which it keeps unseen; a folder's or plain file's can't take one (null).
+ * Happy Cloud's has its whole name to change ([VaultItem.zipped]).
  */
 internal fun newName(entry: VaultItem, typed: String): String? {
     val name = typed.trim()
     return when {
         entry.isArtifact -> if (name == entry.shownName) entry.name else VaultNames.appName(name)
-        VaultNames.isArtifact(name) -> null
+        VaultNames.isArtifact(name) && !entry.zipped -> null
         else -> name
     }
 }
@@ -512,7 +513,7 @@ fun VaultActionsHost(actions: VaultActions) {
         AlertDialog(
             onDismissRequest = {},
             modifier = Modifier.testTag(VaultActionTags.TRANSFER),
-            title = { Text(stringResource(R.string.vaults_downloading, VaultNames.shown(transfer.name))) },
+            title = { Text(stringResource(R.string.vaults_downloading, actions.routes.shown(transfer.name))) },
             text = {
                 Column {
                     val total = transfer.total

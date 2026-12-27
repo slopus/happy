@@ -7,7 +7,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -220,6 +222,7 @@ class VaultTabTest {
             putJsonArray("items") {
                 add(entry("f1", "Brand", "folder")); add(entry("f2", "Screens", "folder"))
                 add(entry("e1", "Launch plan.md", "file", 4_210)); add(entry("e2", "Pricing.pdf", "file", 812_400)); add(entry("e3", "Roadmap.xlsx", "file", 48_900))
+                add(entry("e4", "Launch.artifact", "artifact", 90_000))
             }
         }
         agent.resources["/v0/permissions"] = buildJsonObject {
@@ -227,6 +230,7 @@ class VaultTabTest {
             putJsonArray("permissions") { add(buildJsonObject { put("id", "content.write") }) }
         }
         agent.resources["/v0/vaults/v1/items?sort=name&limit=500"] = items
+        agent.resources["/v0/vaults/v1/files/e4"] = buildJsonObject { put("file", entry("e4", "Launch.artifact", "artifact", 90_000)); put("path", "/Launch.artifact") }
         val secrets = context.getSharedPreferences(AgentConnections.SECRETS_PREFS, Context.MODE_PRIVATE).also { it.edit().clear().commit() }
         val registry = context.getSharedPreferences(AgentConnections.REGISTRY_PREFS, Context.MODE_PRIVATE).also { it.edit().clear().commit() }
         val connections = AgentConnections(ExpoSecureStore(secrets, SoftwareKeys(), keychainService = AgentConnections.KEYCHAIN_SERVICE), registry, makeTransport = { agent })
@@ -254,6 +258,31 @@ class VaultTabTest {
         for (gone in listOf("Leave", "Chat", "Nobody has joined")) rule.onNodeWithText(gone).assertDoesNotExist()
         shot("vault-tab-menu")
         assertEquals(emptyList<String>(), agent.calls.filter { "/v0/surfaces" in it })
+    }
+
+    /** One made while vaults had apps, its page and its menu: a file's, that nothing here opens. */
+    @Test fun aFormerAppIsAFileToKeepNotToOpen() {
+        val agent = FakeAgent(Wire.bootstrap(capabilities = mapOf("vaults" to true, "vaultsApi" to true)))
+        val session = cluster(agent)
+        rule.waitUntil(10_000) { session.vaultList.value["v1"] != null && session.permissions.value.gated }
+        var page by androidx.compose.runtime.mutableStateOf(false)
+        rule.setHappyContent {
+            if (page) VaultFileScreen(session, "v1", "e4", null, "Launch.artifact", "", {}, { opened += it }) else VaultFolderScreen(session, "v1", null, "Design files", {}, { opened += it })
+        }
+        rule.waitUntil(10_000) { rule.onAllNodes(androidx.compose.ui.test.hasText("Launch.artifact")).fetchSemanticsNodes().isNotEmpty() }
+        shot("former-app-row")
+        rule.onNodeWithText("Launch.artifact").performClick()
+        assertEquals(listOf<Any>(VaultFileRoute(session.connectionId, "v1", "e4", name = "Launch.artifact")), opened)
+        page = true
+        rule.waitUntil(10_000) { rule.onAllNodes(androidx.compose.ui.test.hasTestTag(VaultFileTags.OTHER)).fetchSemanticsNodes().isNotEmpty() }
+        shot("former-app-page")
+        rule.node(VaultFolderTags.MORE).performClick()
+        rule.waitForIdle()
+        for (offered in listOf("Rename", "Move", "Delete")) rule.onNodeWithText(offered, substring = true).assertExists()
+        rule.onNodeWithText("Upload new version").assertDoesNotExist()
+        rule.onAllNodes(androidx.compose.ui.test.hasText("App", substring = false)).fetchSemanticsNodes().let { assertEquals(0, it.size) }
+        shot("former-app-menu")
+        assertEquals(emptyList<String>(), agent.calls.filter { "/artifact/" in it || "/v0/surfaces" in it })
     }
 
     @Test fun anOpenPageInALostVaultIsNotAvailableWithWhatWasNotSaved() {

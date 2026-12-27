@@ -284,7 +284,7 @@ fun HappyApp(
                                     go.open(null) {
                                         nav.navigate(
                                             if (folder) com.slopus.happy.ui.vaults.VaultFolderRoute(account.id, vaultId, itemId, name)
-                                            else com.slopus.happy.ui.vaults.VaultFileRoute(account.id, vaultId, itemId, name = com.slopus.happy.vaults.VaultNames.shown(name)),
+                                            else com.slopus.happy.ui.vaults.VaultFileRoute(account.id, vaultId, itemId, name = graph.agentSessions.session(account.id)?.vaults?.routes?.shown(name) ?: name),
                                         )
                                     }
                                 },

@@ -4220,6 +4220,16 @@ model, two wires, chosen by `client.cloud`:
   and a `200` with `version: null` is success. A Restore version tap keeps its
   own `operationId` through its `If-Match` retry. Uploads live in memory, so
   they don't resume after the process dies.
+- **Happy Cloud's vaults have no apps** (Steve: "Remove artifacts from
+  vaults"). An artifact already in one is a file like any other:
+  `VaultClient.here` reads every item, event and kept folder's entry as
+  `VaultItem.plain` (`zipped`), so nothing past it sees an artifact. It has
+  its whole name (`VaultClient.shown`), no label or live page, and is
+  renamed, moved, deleted, restored and downloaded as `name.artifact.zip`,
+  but offers no new version and no Restore version. Uploading a
+  "*.artifact" is a file's upload the server refuses, for good
+  (`VaultPlainArtifactsTest`). The rest of this section's apps are a local
+  daemon's.
 - **Apps**: people call an artifact an app, in every string. Its stored name
   keeps the ".artifact" suffix (API calls, and the `.artifact` file a download
   or share writes from `/versions/:n/zip`), but no screen shows it:
