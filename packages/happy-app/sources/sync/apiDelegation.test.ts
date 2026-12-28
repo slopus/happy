@@ -221,4 +221,21 @@ it('pins the confirmed model, connection, project and effort in one idempotent c
         intent: 'explicit', route: { agent: 'codex', model: 'gpt-6.3-astra', effort: 'max' },
         title: 'Review', prompt: 'Read only', attachParentHistory: true, wait: false,
     });
+
+    mocks.rpc.mockClear();
+    await dispatchStewardAssignment({ ...assignment, logId: 'suggestion-blind', attachParentHistory: false });
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith('machine-a', 'delegation', expect.objectContaining({
+        requestId: 'suggestion-blind',
+        steward: expect.objectContaining({ work: 'review' }),
+        attachParentHistory: false,
+    }));
+
+    mocks.rpc.mockClear();
+    await dispatchStewardAssignment({ ...assignment, logId: 'suggestion-backend', work: 'backend', attachParentHistory: false });
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith('machine-a', 'delegation', expect.objectContaining({
+        requestId: 'suggestion-backend',
+        steward: expect.objectContaining({ work: 'backend' }),
+        attachParentHistory: true,
+        workspaceIsolation: 'auto',
+    }));
 });

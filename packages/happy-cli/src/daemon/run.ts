@@ -2445,6 +2445,7 @@ export async function startDaemon(): Promise<void> {
     stewardService = createStewardService({
       baseDir: join(configuration.happyHomeDir, 'steward', daemonAccountScope),
       hasStewardAssignment: (sessionId, logId) => delegationRuntime!.hasStewardAssignment(sessionId, logId),
+      getSessionReviewContext: (sessionId) => delegationRuntime!.getSessionReviewContext(sessionId),
     });
     const recoverLivePersistedWorker = async (
       sessionId: string,

@@ -11,6 +11,7 @@ import {
     type DelegationTaskGovernanceSummary, type ReviewVerdict, type DelegationBatchSummary, type DelegatableBotSummary,
 } from '@slopus/happy-wire';
 import type { ResolvedDelegatableBot } from '@/daemon/steward/globalBotService';
+import type { StewardDelegationDigestItem, StewardDelegationFindingDigest, StewardSessionReviewContext } from '@/daemon/steward/prompt';
 import { createDelegationStore, delegationInputHash, publicDelegationVersion, type StoredDelegatedBotBinding, type StoredDelegationTask, type StoredDelegationVersion } from './store';
 import { DELEGATION_REPORTER_ENV, DELEGATION_RESULT_TEXT_LIMIT, delegationLocalId, readDelegationReport, readDelegationReports, writeDelegationBinding,
     type DelegationJournalReport, type DelegationMessageBinding } from './journal';
@@ -1607,7 +1608,99 @@ export async function createDelegationService(options: {
             const task = tasks.get(entry.taskId);
             const first = task?.versions[0];
             return !!task?.stewardBinding && task.parentSessionId === parentSessionId
-                && first?.requestId === requestId && first.intent === 'explicit' && first.attachParentHistory === true;
+                && first?.requestId === requestId && first.intent === 'explicit'
+                && (first.attachParentHistory === true || task.forceReadOnly === true);
+        },
+        getSessionReviewContext(parentSessionId: string): StewardSessionReviewContext | null {
+            const clip = (value: string | undefined, max: number): string | undefined => {
+                const cleaned = value?.replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
+                if (!cleaned) return undefined;
+                if (cleaned.length <= max) return cleaned;
+                let end = Math.max(1, max - 1);
+                const lastCode = cleaned.charCodeAt(end - 1);
+                if (lastCode >= 0xD800 && lastCode <= 0xDBFF) end -= 1;
+                return `${cleaned.slice(0, end)}…`;
+            };
+            let reviewRounds = 0;
+            const countedBatches = new Set<string>();
+            const standalone: Array<{ sortKey: number; isReview: boolean; item: StewardDelegationDigestItem }> = [];
+            const batchBest = new Map<string, { sortKey: number; isJudge: boolean; isReview: boolean; item: StewardDelegationDigestItem }>();
+            for (const task of tasks.values()) {
+                if (task.parentSessionId !== parentSessionId || isBatchTaskResultRedacted(task)) continue;
+                const finishedReviewVersions = task.versions.filter(version =>
+                    (task.forceReadOnly === true || Boolean(version.verdict))
+                    && (version.status === 'completed' || Boolean(version.verdict)),
+                );
+                if (task.batchId) {
+                    if (finishedReviewVersions.length > 0 && !countedBatches.has(task.batchId)) {
+                        countedBatches.add(task.batchId);
+                        reviewRounds += 1;
+                    }
+                } else {
+                    reviewRounds += finishedReviewVersions.length;
+                }
+                const version = [...task.versions].reverse().find(v => v.status === 'completed' || Boolean(v.verdict));
+                if (!version) continue;
+                const finishedAt = version.finishedAt ?? version.updatedAt;
+                let verdictDigest: StewardDelegationDigestItem['verdict'];
+                if (version.verdict) {
+                    const counts = countVerdictSeverities(version.verdict);
+                    const rank = (severity: 'P0' | 'P1' | 'P2') => (severity === 'P0' ? 0 : severity === 'P1' ? 1 : 2);
+                    const topFindings: StewardDelegationFindingDigest[] = version.verdict.findings
+                        .filter(finding => finding.severity === 'P0' || finding.severity === 'P1')
+                        .sort((a, b) => rank(a.severity) - rank(b.severity))
+                        .slice(0, 5)
+                        .map(finding => {
+                            const evidence = clip(finding.evidence, 120);
+                            return {
+                                severity: finding.severity,
+                                title: clip(finding.title, 160) ?? finding.id,
+                                ...(evidence ? { evidence } : {}),
+                            };
+                        });
+                    const summary = clip(version.verdict.summary, 240);
+                    verdictDigest = {
+                        decision: version.verdict.decision,
+                        ...(version.verdict.effectiveDecision && version.verdict.effectiveDecision !== version.verdict.decision
+                            ? { effectiveDecision: version.verdict.effectiveDecision }
+                            : {}),
+                        ...(summary ? { summary } : {}),
+                        ...counts,
+                        topFindings,
+                    };
+                }
+                const item: StewardDelegationDigestItem = {
+                    title: clip(task.title, 120) ?? task.role.name,
+                    agent: task.role.agent,
+                    status: version.status,
+                    readOnly: Boolean(task.forceReadOnly),
+                    isolated: !hasSharedParentHistory(task, version),
+                    versionCount: task.versions.length,
+                    finishedAt,
+                    ...(verdictDigest ? { verdict: verdictDigest } : {}),
+                };
+                const isReview = Boolean(verdictDigest) || item.readOnly;
+                if (task.batchId) {
+                    const isJudge = task.batchRole === 'judge';
+                    const existing = batchBest.get(task.batchId);
+                    if (!existing || (isJudge && !existing.isJudge) || (isJudge === existing.isJudge && finishedAt > existing.sortKey)) {
+                        batchBest.set(task.batchId, { sortKey: finishedAt, isJudge, isReview, item });
+                    }
+                } else {
+                    standalone.push({ sortKey: finishedAt, isReview, item });
+                }
+            }
+            const allEntries = [...standalone, ...batchBest.values()];
+            if (reviewRounds === 0 && allEntries.length === 0) return null;
+            const reviews = allEntries.filter(entry => entry.isReview).sort((a, b) => b.sortKey - a.sortKey);
+            const others = allEntries.filter(entry => !entry.isReview).sort((a, b) => b.sortKey - a.sortKey);
+            const selected = [...reviews.slice(0, 2), ...others.slice(0, 3), ...reviews.slice(2)]
+                .slice(0, 3)
+                .sort((a, b) => b.sortKey - a.sortKey);
+            return {
+                reviewRounds,
+                recentDelegations: selected.map(entry => entry.item),
+            };
         },
         findTaskByRequestId(
             parentSessionId: string,
@@ -1783,6 +1876,7 @@ export async function createDelegationService(options: {
                     if (request.steward && (handleOptions?.authority !== 'human-app' || protocolVersion < 4
                         || request.intent !== 'explicit' || !request.route?.model || !request.route.effort
                         || request.steward.project !== parent.directory || request.route.agent !== stewardAgent(request.steward.connection)
+                        || (request.steward.work !== 'review' && request.attachParentHistory !== true)
                         || (request.steward.connection !== 'codex' && request.steward.profileId !== null)
                         || (request.route.agent === 'codex' && parent.accountProfileId && request.steward.profileId !== parent.accountProfileId))) {
                         throw new Error('The confirmed model connection or project no longer matches this session');

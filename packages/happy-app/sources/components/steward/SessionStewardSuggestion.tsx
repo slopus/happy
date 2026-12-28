@@ -45,7 +45,7 @@ export function SessionStewardSuggestion(props: {
             />
         );
     }
-    const { work, route } = suggestion.assignment;
+    const { work, route, isolated } = suggestion.assignment;
     const prompt = suggestion.prefillText;
     if (!machineId || !project || !logId || !prompt) return null;
     return <StewardSuggestionCapsule suggestion={{
@@ -53,6 +53,10 @@ export function SessionStewardSuggestion(props: {
         reason: workName(work) + ' · ' + routeLabel(route) + '\n' + suggestion.reason,
     }} feedback={feedback} watchBadgeCount={watchBadgeCount} onDismiss={onDismiss} onRate={onRate} onOpenWatchList={onOpenWatchList} onAccept={() => open({
         machineId, directory: project, project, work, route,
-        dispatch: { sessionId, logId, prompt, onSent: () => onAccept(logId) },
+        dispatch: {
+            sessionId, logId, prompt,
+            ...(work === 'review' && isolated ? { isolated: true } : {}),
+            onSent: () => onAccept(logId),
+        },
     })} />;
 }

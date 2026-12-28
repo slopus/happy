@@ -1731,4 +1731,102 @@ describe('persistent delegation coordinator', () => {
         });
         expect(blockedRevise.success).toBe(false);
     });
+
+    it('supports blind steward reviews without parent history and summarizes structured review verdicts for steward', async () => {
+        const f = await fixture();
+        f.deps.prepareAttachedHistory = vi.fn();
+        const human = { authority: 'human-app' as const };
+        expect(f.service.getSessionReviewContext(f.parent.id)).toBeNull();
+
+        // Non-review steward work still requires parent history attachment.
+        const rejectedBackend = await f.service.handle({
+            action: 'start', protocolVersion: 4, requestId: 'backend-no-history', parentSessionId: f.parent.id,
+            intent: 'explicit', title: 'Backend', prompt: 'Implement feature', attachParentHistory: false,
+            route: { agent: 'codex', model: 'gpt-6.3-astra', effort: 'max' },
+            steward: { work: 'backend', project: f.parent.directory, connection: 'codex', profileId: f.parent.accountProfileId! },
+        }, undefined, human);
+        expect(rejectedBackend.success).toBe(false);
+
+        // Blind steward review succeeds without prepareAttachedHistory and counts for steward assignment accounting.
+        const blindReq = {
+            action: 'start' as const, protocolVersion: 4 as const, requestId: 'blind-review-1', parentSessionId: f.parent.id,
+            intent: 'explicit' as const, title: 'Blind Review', prompt: 'Inspect auth.ts for regressions', attachParentHistory: false,
+            route: { agent: 'codex' as const, model: 'gpt-6.3-astra', effort: 'max' },
+            steward: { work: 'review' as const, project: f.parent.directory, connection: 'codex' as const, profileId: f.parent.accountProfileId! },
+        };
+        const started = await f.service.handle(blindReq, undefined, human);
+        expect(started.success).toBe(true);
+        expect(f.service.hasStewardAssignment(f.parent.id, blindReq.requestId)).toBe(true);
+        const sent = await f.nextSent();
+        expect(sent.options).toMatchObject({ readOnly: true, permissionMode: 'read-only' });
+        expect(sent.options.attachedHistory).toBeUndefined();
+        expect(f.deps.prepareAttachedHistory).not.toHaveBeenCalled();
+
+        // Complete the blind review with a structured paws-verdict block containing P0/P1/P2 findings.
+        const verdictReply = [
+            'Found critical and major issues.',
+            '```paws-verdict',
+            JSON.stringify({
+                decision: 'request-changes',
+                summary: 'Token check can be bypassed on fallback path',
+                findings: [
+                    { id: 'P2-1', severity: 'P2', title: 'Minor naming nit', impact: 'style', evidence: 'auth.ts:10', suggestedFix: 'rename' },
+                    { id: 'P1-1', severity: 'P1', title: 'Missing timeout guard', impact: 'hangs', evidence: 'auth.ts:42', suggestedFix: 'add timeout' },
+                    { id: 'P0-1', severity: 'P0', title: 'Fallback skips signature check', impact: 'auth bypass', evidence: 'auth.ts:88', suggestedFix: 'verify signature' },
+                ],
+            }),
+            '```',
+        ].join('\n');
+        finish(sent, verdictReply);
+        await vi.waitFor(() => {
+            const ctx = f.service.getSessionReviewContext(f.parent.id);
+            expect(ctx?.reviewRounds).toBe(1);
+            expect(ctx?.recentDelegations[0]).toMatchObject({
+                title: 'Blind Review',
+                agent: 'codex',
+                status: 'completed',
+                readOnly: true,
+                isolated: true,
+                versionCount: 1,
+                verdict: {
+                    decision: 'request-changes',
+                    summary: 'Token check can be bypassed on fallback path',
+                    p0: 1,
+                    p1: 1,
+                    p2: 1,
+                    topFindings: [
+                        { severity: 'P0', title: 'Fallback skips signature check', evidence: 'auth.ts:88' },
+                        { severity: 'P1', title: 'Missing timeout guard', evidence: 'auth.ts:42' },
+                    ],
+                },
+            });
+        });
+
+        // Unsealed blind-review batch stays hidden; once sealed, multiple batch reviewers count as 1 review round.
+        let batchSealed = false;
+        f.service.setBatchReadGuard(() => batchSealed);
+        for (const slotId of ['slot-1', 'slot-2']) {
+            await f.service.startBatchTask({
+                parent: f.parent,
+                requestId: `batch-req-${slotId}`,
+                batchId: '11111111-1111-1111-1111-111111111111',
+                batchSlotId: slotId,
+                batchRole: 'reviewer',
+                title: `Batch ${slotId}`,
+                prompt: 'Blind check',
+                route: { agent: 'codex', model: 'gpt-6.3-astra', effort: 'high' },
+            });
+            const batchSent = await f.nextSent(slotId === 'slot-1' ? 1 : 2);
+            finish(batchSent, `Batch review ${slotId} ok`);
+        }
+        await vi.waitFor(() => {
+            expect(f.service.findTaskByRequestId(f.parent.id, 'batch-req-slot-1')?.task.status).toBe('completed');
+            expect(f.service.findTaskByRequestId(f.parent.id, 'batch-req-slot-2')?.task.status).toBe('completed');
+        });
+        expect(f.service.getSessionReviewContext(f.parent.id)?.reviewRounds).toBe(1);
+        batchSealed = true;
+        const sealedCtx = f.service.getSessionReviewContext(f.parent.id);
+        expect(sealedCtx?.reviewRounds).toBe(2);
+        expect(sealedCtx?.recentDelegations.filter(item => item.title.startsWith('Batch '))).toHaveLength(1);
+    });
 });

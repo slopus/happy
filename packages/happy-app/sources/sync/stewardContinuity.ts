@@ -3,9 +3,11 @@ import type { StewardAdviseRequest } from '@slopus/happy-wire';
 import { accountStorageId, assertAccountRuntime, getRuntimeAccountSelection } from '@/auth/accountRuntime';
 import { MMKV } from '@/persistence/deviceStorage';
 import { getCurrentLanguage } from '@/text';
+import { getDelegationWait } from '@/utils/sessionDelegation';
 import { isArchivedLifecycleState } from '@/utils/sessionLifecycle';
 import { adviseSteward, cancelStewardAdvise, fetchStewardState, isMachineStewardSupported } from './apiSteward';
-import { applyStewardRecordUpdate, applyStewardSnapshot, getStewardMachineCache } from './stewardStore';
+import { readSessionStewardAutoAdvance } from './stewardAutoAdvanceStatus';
+import { applyStewardRecordUpdate, applyStewardSnapshot, getStewardMachineCache, subscribeStewardStore } from './stewardStore';
 import { isConversationSessionCurrent } from './conversationSession';
 import { storage } from './storage';
 import { messageStagingQueue } from './messageStagingQueueRuntime';
@@ -17,14 +19,14 @@ import { buildPeerSessionDigests } from '@/hooks/useStewardWindowWatch';
 type Input = Pick<StewardAdviseRequest, 'availableAgents' | 'preferredModels' | 'currentAgent'
     | 'canOpenSideChat' | 'projectPath' | 'contextUsagePercent' | 'hasDraft' | 'peerSessions'>;
 type Turn = { turnId?: string; updatedAt: number; status: string };
-type Pending = { runningId?: string; previousTail: string | null; previousCompletion?: number };
+type Pending = { runningId?: string; previousTail: string | null; previousCompletion?: number; delegationWait?: boolean };
 const markers = new MMKV({ id: accountStorageId('steward-pending') });
 const watchLifetime = 24 * 60 * 60 * 1000;
 
 type Watch = {
     pending?: Pending;
     recover?: boolean;
-    request?: { id: string; tail: string; controller: AbortController };
+    request?: { id: string; tail: string; turnId?: string; completedAt?: number; controller: AbortController };
     stop?: () => void;
 };
 
@@ -49,9 +51,32 @@ export function stewardExecution(machineId: string, sessionId: string) {
     // Only a positively observed running turn survives a reload. No replay
     // from a cached transcript, draft or a previous account generation.
     const markerKey = encodeURIComponent(key);
+    function isSuppressed(state = storage.getState()): boolean {
+        const cache = getStewardMachineCache(machineId);
+        if (cache?.snapshot.config.enabled === false || cache?.sessionMutedById[sessionId]) {
+            return true;
+        }
+        const daemonAutoAdvance = readSessionStewardAutoAdvance(state.machines[machineId], sessionId);
+        const cachedAutoAdvance = cache?.sessionAutoAdvanceById?.[sessionId] ?? null;
+        const candidates = [daemonAutoAdvance, cachedAutoAdvance].filter((item): item is NonNullable<typeof item> => Boolean(item));
+        if (candidates.length === 0) return false;
+        candidates.sort((a, b) => b.updatedAt - a.updatedAt);
+        const winner = candidates[0];
+        if (!winner.enabled && winner.stopReason === 'user_stopped') return false;
+        return Boolean(winner.enabled);
+    }
+    function clearMarker() {
+        if (!current()) return;
+        try {
+            if (markers.contains(markerKey)) markers.delete(markerKey);
+        } catch { /* daemon also deduplicates terminal judgments */ }
+    }
     function remember(pending: Pending) {
-        if (!pending.runningId) return;
-        const value = JSON.stringify({ ...pending, expires: Date.now() + watchLifetime });
+        if (!pending.runningId) {
+            clearMarker();
+            return;
+        }
+        const value = JSON.stringify({ runningId: pending.runningId, previousTail: pending.previousTail, expires: Date.now() + watchLifetime });
         try { markers.set(markerKey, value); } catch { /* memory-only recovery */ }
     }
     function restore(): Pending | undefined {
@@ -93,13 +118,33 @@ export function stewardExecution(machineId: string, sessionId: string) {
     function arm(turn: Turn | null | undefined, tail: string | null) {
         if (!machineId || !current()) return;
         const runningId = turn?.status === 'running' ? turn.turnId : undefined;
+        const previousCompletion = turn?.status === 'completed' ? turn.updatedAt : undefined;
         const existing = watches.get(key);
-        if (existing?.pending && !existing.request && existing.pending.runningId === runningId) return;
+        if (existing?.pending && !existing.request
+            && !existing.pending.delegationWait
+            && existing.pending.runningId === runningId
+            && existing.pending.previousTail === tail
+            && existing.pending.previousCompletion === previousCompletion) return;
         clear();
-        const pending = { runningId, previousTail: tail,
-            previousCompletion: turn?.status === 'completed' ? turn.updatedAt : undefined };
+        const pending = { runningId, previousTail: tail, previousCompletion };
         ensure().pending = pending;
         remember(pending);
+    }
+    function armDelegationWait(turn: Turn | null | undefined, tail: string | null) {
+        if (!machineId || !current()) return;
+        const existing = watches.get(key);
+        // Never clobber an active running watch, in-flight request, missed-turn recovery, or reload marker.
+        if (existing?.request || existing?.pending) return;
+        const previousCompletion = turn?.status === 'completed' ? turn.updatedAt : undefined;
+        const pending: Pending = { runningId: undefined, previousTail: tail, previousCompletion, delegationWait: true };
+        ensure().pending = pending;
+        remember(pending);
+    }
+    function clearDelegationWait() {
+        const watch = watches.get(key);
+        if (watch?.pending?.delegationWait && !watch.request) {
+            clear();
+        }
     }
     function defer() {
         const watch = watches.get(key);
@@ -121,7 +166,7 @@ export function stewardExecution(machineId: string, sessionId: string) {
         const turnId = summary.latestStableTurnId.slice(0, 160);
         if (watches.get(key)?.request?.tail === turnId) return;
         const cache = getStewardMachineCache(machineId);
-        if (cache?.snapshot.config.enabled === false || cache?.sessionMutedById[sessionId]
+        if (isSuppressed()
             || cache?.sessionLogsById[sessionId]?.some(l => l.turnId === turnId && l.outcome !== 'cancelled')) {
             clear();
             return;
@@ -131,7 +176,14 @@ export function stewardExecution(machineId: string, sessionId: string) {
         const requestId = 'stw-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
         watch.recover = false;
         const controller = new AbortController();
-        watch.request = { id: requestId, tail: turnId, controller };
+        const submittedTurn = storage.getState().sessions[sessionId]?.agentState?.turnStatus;
+        const request = {
+            id: requestId,
+            tail: turnId,
+            ...(submittedTurn?.status === 'completed' ? { turnId: submittedTurn.turnId, completedAt: submittedTurn.updatedAt } : {}),
+            controller,
+        };
+        watch.request = request;
         emit();
         const { peerSessions, ...baseInput } = input;
         void adviseSteward(machineId, {
@@ -146,8 +198,32 @@ export function stewardExecution(machineId: string, sessionId: string) {
             ...(summary.latestOptions.length ? { options: summary.latestOptions } : {}),
             ...(summary.latestOptionGroups.length ? { optionGroups: summary.latestOptionGroups } : {}),
         }).then(result => {
-            if (watches.get(key) !== watch || !current()) return;
-            watch.pending = undefined;
+            if (watches.get(key) !== watch || watch.request !== request || !current()) return;
+            const liveState = storage.getState();
+            const liveSession = liveState.sessions[sessionId];
+            const liveTurn = liveSession?.agentState?.turnStatus;
+            const keepWatchingDelegation = Boolean(
+                !isSuppressed(liveState)
+                && liveSession
+                && liveSession.metadata?.machineId === machineId
+                && !isArchivedLifecycleState(liveSession.metadata.lifecycleState)
+                && getDelegationWait(liveSession)
+                && liveTurn?.status !== 'failed'
+                && liveTurn?.status !== 'cancelled',
+            );
+            if (keepWatchingDelegation) {
+                watch.pending = {
+                    runningId: liveTurn?.status === 'running' ? liveTurn.turnId : undefined,
+                    previousTail: turnId,
+                    previousCompletion: liveTurn?.status === 'completed' ? liveTurn.updatedAt : undefined,
+                    delegationWait: true,
+                };
+                remember(watch.pending);
+                if (watch.stop) watch.recover = true;
+            } else {
+                watch.pending = undefined;
+                clearMarker();
+            }
             if (result.state) {
                 applyStewardSnapshot(machineId, result.state, sessionId);
             } else if (result.record?.sessionId === sessionId) {
@@ -161,10 +237,11 @@ export function stewardExecution(machineId: string, sessionId: string) {
                 }
             }
         }).catch(() => {
+            if (watches.get(key) !== watch || watch.request !== request) return;
             // A later verified visit may recover a missed turn. No timed retries.
             watch.recover = true;
         }).finally(() => {
-            if (watches.get(key) !== watch) return;
+            if (watches.get(key) !== watch || watch.request !== request) return;
             watch.request = undefined;
             if (!watch.pending) clear();
             emit();
@@ -196,7 +273,8 @@ export function stewardExecution(machineId: string, sessionId: string) {
             const state = storage.getState();
             const session = state.sessions[sessionId];
             if (!current() || !session || session.metadata?.machineId !== machineId
-                || isArchivedLifecycleState(session.metadata.lifecycleState)) return clear();
+                || isArchivedLifecycleState(session.metadata.lifecycleState)
+                || isSuppressed(state)) return clear();
             const turn = session.agentState?.turnStatus;
             if (turn?.status === 'failed' || turn?.status === 'cancelled') return clear();
             if (state.socketStatus !== 'connected') {
@@ -204,15 +282,46 @@ export function stewardExecution(machineId: string, sessionId: string) {
                 return;
             }
             if (watch.request) {
-                if (turn?.status === 'running' || session.hasPendingLocalMessages) clear();
-                return;
+                const newerCompleted = Boolean(
+                    turn?.status === 'completed'
+                    && (
+                        (watch.request.turnId && turn.turnId && turn.turnId !== watch.request.turnId)
+                        || (watch.request.completedAt !== undefined && turn.updatedAt !== watch.request.completedAt)
+                    ),
+                );
+                if (turn?.status === 'running' || session.hasPendingLocalMessages || newerCompleted) {
+                    const staleRequest = watch.request;
+                    watch.request = undefined;
+                    staleRequest.controller.abort();
+                    if (current()) void cancelStewardAdvise(machineId, { requestId: staleRequest.id }).catch(() => undefined);
+                    watch.pending = {
+                        runningId: turn?.status === 'running' ? turn.turnId : undefined,
+                        previousTail: staleRequest.tail,
+                        previousCompletion: newerCompleted
+                            ? staleRequest.completedAt
+                            : (turn?.status === 'completed' ? turn.updatedAt : undefined),
+                    };
+                    remember(watch.pending);
+                    watch.recover = true;
+                    emit();
+                    if (!newerCompleted) return;
+                } else {
+                    return;
+                }
             }
             if (turn?.status === 'running' && watch.pending) {
-                if (watch.pending.runningId !== turn.turnId) {
+                if (watch.pending.runningId !== turn.turnId || watch.pending.delegationWait) {
                     watch.pending.runningId = turn.turnId;
+                    watch.pending.delegationWait = false;
                     remember(watch.pending);
                 }
                 return;
+            }
+            if (watch.pending?.delegationWait && !watch.request && !getDelegationWait(session)
+                && !session.thinking && !session.hasPendingLocalMessages && !session.agentState?.queuedMessages
+                && !hasQueuedInput()
+                && (turn?.status !== 'completed' || turn.updatedAt === watch.pending.previousCompletion)) {
+                return clear();
             }
             if (!watch.pending || reading || !turn?.turnId || turn.status !== 'completed'
                 || turn.updatedAt === watch.pending.previousCompletion
@@ -264,9 +373,10 @@ export function stewardExecution(machineId: string, sessionId: string) {
             observe();
         });
         const unsubscribeStaging = messageStagingQueue.subscribe(observe);
+        const unsubscribeSteward = subscribeStewardStore(observe);
         const expiry = setTimeout(clear, watchLifetime);
-        watch.stop = () => { unsubscribe(); unsubscribeStaging(); clearTimeout(expiry); };
+        watch.stop = () => { unsubscribe(); unsubscribeStaging(); unsubscribeSteward(); clearTimeout(expiry); };
         observe();
     }
-    return { arm, clear, attach, detach, defer, missed, submit, checking: () => !!watches.get(key)?.request };
+    return { arm, armDelegationWait, clearDelegationWait, clear, attach, detach, defer, missed, submit, checking: () => !!watches.get(key)?.request };
 }

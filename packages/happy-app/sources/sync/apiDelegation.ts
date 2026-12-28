@@ -66,14 +66,15 @@ export async function delegationRequest(sessionId: string, input: AppDelegationR
 // One proposal ID is also one idempotency key, including after transport timeouts.
 export async function dispatchStewardAssignment(input: {
     sessionId: string; logId: string; project: string; work: StewardWork; route: StewardRoute;
-    profileId: string | null; title: string; prompt: string;
+    profileId: string | null; title: string; prompt: string; attachParentHistory?: boolean;
 }) {
     const { work, route, project, profileId } = input;
+    const attachParentHistory = work === 'review' ? (input.attachParentHistory ?? true) : true;
     const result = await delegationRequest(input.sessionId, {
         action: 'start', requestId: input.logId, intent: 'explicit', wait: false,
         steward: { work, project, connection: route.connection, profileId },
         route: { agent: stewardAgent(route.connection), model: route.model, effort: route.effort },
-        title: input.title, prompt: input.prompt.trim(), attachParentHistory: true,
+        title: input.title, prompt: input.prompt.trim(), attachParentHistory,
         ...(['frontend', 'backend', 'debug'].includes(work) ? { workspaceIsolation: 'auto' as const } : {}),
     });
     if (!result.task) throw new Error(t('delegation.invalidResponse'));

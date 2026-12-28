@@ -1546,4 +1546,107 @@ describe('confirmed model assignments', () => {
         expect(other.success && other.record?.suggestion?.assignment?.route.model).toBe('gpt-6.3-astra');
         restored.dispose();
     });
+
+    it('injects daemon review context, honors isolated only for review, and allows blind review dispatch', async () => {
+        const dir = await makeTempDir();
+        const prompts: string[] = [];
+        let judgeReply = {
+            ...decision,
+            work: 'review' as const,
+            isolated: true,
+            reason: '一审仍有未收口 P1 且方案尚未验证兜底路径，建议独立盲审。',
+            prefillText: 'Read-only blind review of auth.ts: verify fallback path and return paws-verdict.',
+        };
+        const executor = vi.fn<StewardJudgeExecutor>(async (input) => {
+            prompts.push(input.userPrompt);
+            return {
+                text: JSON.stringify(judgeReply),
+                usage: { inputTokens: 120, cachedInputTokens: 0, outputTokens: 50, reported: true },
+            };
+        });
+        let persisted: string | undefined;
+        const service = createStewardService({
+            baseDir: dir,
+            executor,
+            hasStewardAssignment: (parent, id) => parent === base.sessionId && persisted === id,
+            getSessionReviewContext: (parent) => parent === base.sessionId ? {
+                reviewRounds: 1,
+                recentDelegations: [{
+                    title: 'Plan Review',
+                    agent: 'codex',
+                    status: 'completed',
+                    readOnly: true,
+                    isolated: false,
+                    versionCount: 1,
+                    finishedAt: 1_700_000_000_000,
+                    verdict: {
+                        decision: 'request-changes',
+                        summary: 'Fallback path unverified',
+                        p0: 0,
+                        p1: 2,
+                        p2: 0,
+                        topFindings: [{ severity: 'P1', title: 'Fallback skips guard', evidence: 'auth.ts:88' }],
+                    },
+                }],
+            } : null,
+        });
+
+        const proposal = await service.handle(base);
+        if (!proposal.success || !proposal.record?.suggestion?.assignment) throw new Error('Expected blind review proposal');
+        expect(proposal.record.suggestion.assignment.isolated).toBe(true);
+        const sentPayload = JSON.parse(prompts[0]);
+        expect(sentPayload.reviewContext).toMatchObject({
+            reviewRounds: 1,
+            recentDelegations: [expect.objectContaining({
+                verdict: expect.objectContaining({ decision: 'request-changes', p1: 2 }),
+            })],
+        });
+
+        const blindDispatch = {
+            action: 'start' as const, protocolVersion: 4 as const, intent: 'explicit' as const,
+            parentSessionId: base.sessionId, requestId: proposal.record.id, prompt: 'Blind review brief',
+            attachParentHistory: false,
+            steward: { work: 'review' as const, connection: 'magpie' as const, project: base.projectPath, profileId: null },
+            route: { agent: 'codex' as const, model: 'gpt-6.3-astra', effort: 'max' },
+        };
+        const dispatched = await service.dispatchAssignment(blindDispatch, async () => {
+            persisted = blindDispatch.requestId;
+            return { success: true, taskId: 'blind-task' };
+        });
+        expect(dispatched).toMatchObject({ success: true, taskId: 'blind-task' });
+        const afterAccept = await service.handle({ action: 'get_state', sessionId: base.sessionId });
+        expect(afterAccept.success && afterAccept.state?.blindReviewSupported).toBe(true);
+        expect(afterAccept.success && afterAccept.state?.stats.all.accepted).toBe(1);
+
+        // Non-review delegate ignores isolated=true and also tolerates isolated=null without dropping the suggestion.
+        judgeReply = {
+            decision: 'suggest',
+            kind: 'delegate',
+            work: 'backend',
+            isolated: null,
+            reason: '派发后端实现',
+            ctaLabel: '派发后端',
+            prefillText: 'Implement backend handler',
+            summary: '派发后端',
+        } as unknown as typeof judgeReply;
+        const nonReview = await service.handle({ ...base, requestId: 'req-backend', turnId: 'turn-backend' });
+        if (!nonReview.success || !nonReview.record?.suggestion?.assignment) throw new Error('Expected backend proposal');
+        expect(nonReview.record.suggestion.assignment.isolated).toBeUndefined();
+        const activeState = await service.handle({ action: 'get_state', sessionId: base.sessionId });
+        if (!activeState.success || !activeState.state) throw new Error('Expected active state');
+        expect(isCurrentAssignment(activeState.state, {
+            ...blindDispatch,
+            requestId: nonReview.record.id,
+            steward: { ...blindDispatch.steward, work: 'backend' },
+            attachParentHistory: false,
+        })).toBe(false);
+        expect(isCurrentAssignment(activeState.state, {
+            ...blindDispatch,
+            requestId: nonReview.record.id,
+            steward: { ...blindDispatch.steward, work: 'backend' },
+            attachParentHistory: true,
+        })).toBe(true);
+
+        await service.dispose();
+    });
 });

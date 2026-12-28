@@ -26,6 +26,7 @@ import {
     resolveStewardLocale,
     sanitizeSummary,
     selectRelevantPreferences,
+    type StewardSessionReviewContext,
 } from './prompt';
 import { StewardStore, StewardStoreError } from './store';
 
@@ -46,6 +47,7 @@ export interface CreateStewardServiceOptions {
     binaries?: StewardJudgeBinaryConfig;
     autoAdvance?: StewardAutoAdvanceCoordinator;
     hasStewardAssignment?: (parentSessionId: string, requestId: string) => boolean;
+    getSessionReviewContext?: (parentSessionId: string) => StewardSessionReviewContext | null;
     now?: () => number;
 }
 
@@ -101,7 +103,8 @@ export function isCurrentAssignment(state: StewardStateSnapshot, request: Extrac
     const log = state.recentLogs.find(entry => entry.sessionId === request.parentSessionId);
     const proposal = log?.suggestion?.assignment;
     if (!log || log.id !== request.requestId || log.outcome !== 'suggested' || log.projectPath !== project
-        || !proposal || proposal.work !== work || !request.attachParentHistory) return false;
+        || !proposal || proposal.work !== work
+        || (work !== 'review' && request.attachParentHistory !== true)) return false;
     const current = stewardRoute(state.config.routing, project, work);
     const selected = StewardRouteSchema.safeParse({ connection, model: request.route.model, effort: request.route.effort });
     return !!current && current.model === proposal.route.model && current.connection === proposal.route.connection
@@ -138,6 +141,7 @@ export function createStewardService(options: CreateStewardServiceOptions): Stew
             dynamicModels: true,
             modelRouting: true,
             stewardV2: true,
+            blindReviewSupported: true as const,
             ...(autoAdvance ? { autoAdvanceSupported: true as const } : {}),
             revision: snap.revision,
             config: snap.config,
@@ -244,10 +248,19 @@ export function createStewardService(options: CreateStewardServiceOptions): Stew
             // When a turn only bypassed normal gates because of <options>, forbid general capsule suggestions (P2-16).
             const optionsOnly = !normalEligible && eligibleForOptionRec;
             const startedAt = now();
+            let reviewContext: StewardSessionReviewContext | null = null;
+            if (options.getSessionReviewContext) {
+                try {
+                    reviewContext = options.getSessionReviewContext(request.sessionId) ?? null;
+                } catch {
+                    reviewContext = null;
+                }
+            }
             const prompt = buildStewardJudgePrompt(request, relevantPrefs, {
                 optionsOnly,
                 routing: config.routing,
                 talkativeness: config.talkativeness,
+                reviewContext,
             });
 
             let run: StewardJudgeRunResult | null = null;

@@ -12,6 +12,36 @@ import {
     type StewardTargetAgent,
 } from '@slopus/happy-wire';
 
+export interface StewardDelegationFindingDigest {
+    severity: 'P0' | 'P1' | 'P2';
+    title: string;
+    evidence?: string;
+}
+
+export interface StewardDelegationDigestItem {
+    title: string;
+    agent: string;
+    status: string;
+    readOnly: boolean;
+    isolated: boolean;
+    versionCount: number;
+    finishedAt: number;
+    verdict?: {
+        decision: string;
+        effectiveDecision?: string;
+        summary?: string;
+        p0: number;
+        p1: number;
+        p2: number;
+        topFindings: StewardDelegationFindingDigest[];
+    };
+}
+
+export interface StewardSessionReviewContext {
+    reviewRounds: number;
+    recentDelegations: StewardDelegationDigestItem[];
+}
+
 export interface StewardJudgePrompt {
     systemPrompt: string;
     userPrompt: string;
@@ -27,6 +57,7 @@ const RawJudgeDecisionSchema = z.discriminatedUnion('decision', [
         kind: StewardSuggestionKindSchema,
         targetAgent: StewardTargetAgentSchema.optional(),
         work: StewardWorkSchema.optional(),
+        isolated: z.boolean().nullish(),
         stage: z.enum(['exploring', 'confirmed', 'review_requested']).optional(),
         evidence: z.string().max(300).optional(),
         reason: z.string().trim().min(1).max(280),
@@ -126,7 +157,12 @@ function normalizedOptionGroups(request: StewardAdviseRequest): StewardOptionGro
 export function buildStewardJudgePrompt(
     request: StewardAdviseRequest,
     relevantPreferences: { positives: StewardMemoryRule[]; negatives: StewardMemoryRule[]; all: StewardMemoryRule[] },
-    opts?: { optionsOnly?: boolean; routing?: StewardRouting; talkativeness?: StewardTalkativeness },
+    opts?: {
+        optionsOnly?: boolean;
+        routing?: StewardRouting;
+        talkativeness?: StewardTalkativeness;
+        reviewContext?: StewardSessionReviewContext | null;
+    },
 ): StewardJudgePrompt {
     const locale = resolveStewardLocale(request.language);
     const otherAgents = request.availableAgents.filter(agent => agent !== request.currentAgent);
@@ -177,7 +213,7 @@ export function buildStewardJudgePrompt(
         'Allowed JSON outputs:',
         '1. {"decision":"silent","summary":"short reason"}',
         ...(optionsOnly ? [] : [
-            `2. {"decision":"suggest","kind":"${allowedKinds.join('|')}",${request.modelRouting ? '"work":"product|planning|writing|visual|frontend|backend|review|debug|browser",' : '"targetAgent":"codex|claude|antigravity (required ONLY for handoff)",'}"reason":"one or two crisp sentences","ctaLabel":"short button label (omit for pure commentary without prefillText)","prefillText":"concise editable user prompt (required for handoff/delegate/parallel/compact; optional for commentary; concrete follow-up question for sidechat)","memoryKey":"stable-kebab-key","matchedPreferenceId":"optional matching pref id","summary":"short log line"}`,
+            `2. {"decision":"suggest","kind":"${allowedKinds.join('|')}",${request.modelRouting ? '"work":"product|planning|writing|visual|frontend|backend|review|debug|browser","isolated":true|false (optional, ONLY for work="review")' : '"targetAgent":"codex|claude|antigravity (required ONLY for handoff)"'},"reason":"one or two crisp sentences","ctaLabel":"short button label (omit for pure commentary without prefillText)","prefillText":"concise editable user prompt (required for handoff/delegate/parallel/compact; optional for commentary; concrete follow-up question for sidechat)","memoryKey":"stable-kebab-key","matchedPreferenceId":"optional matching pref id","summary":"short log line"}`,
         ]),
         '3. {"decision":"recommend_option","optionGroupKey":"exact group key from optionGroups","optionIndex":0,"basis":"concise evidence from user preference","memoryKey":"stable-kebab-key","matchedPreferenceId":"matching pref id","summary":"short log line"}',
         '',
@@ -187,6 +223,10 @@ export function buildStewardJudgePrompt(
             'When to choose each kind:',
             ...(request.modelRouting ? [
                 '- handoff: work=review ONLY. Proactively propose an independent read-only review whenever a plan, design, or significant change is ready or carries risk — do not wait for the user to ask. Write a concrete read-only review brief.',
+                '  If reviewContext is present, treat its reviewRounds and recentDelegations (including structured verdict decisions and P0/P1 findings) as ground truth for prior reviews in this session.',
+                '  When a prior review returned request-changes or unresolved P0/P1 findings (or the plan/code materially changed after review) AND the assistant is moving to implement or dismissing findings with verbal claims instead of code/test evidence, propose handoff(work=review) with isolated=true for a clean blind re-review.',
+                '  Only set isolated=true when the reviewer can verify the target from repo files/diff or a self-contained prefillText (name the target files/scope, disputed assumptions to test, and request file:line evidence + a trailing paws-verdict JSON block). If the draft only exists in chat messages and is not yet in files, keep isolated=false so the reviewer receives the conversation snapshot.',
+                '  Avoid infinite review loops: if reviewContext.reviewRounds >= 2, or the latest review already approved with p0=0 and p1=0 and no material rewrite happened since, do NOT propose another review.',
                 '- delegate: proactively propose delegating a concrete, substantial, separable next step as soon as the direction is clear (even when <options> are shown). Choose the deliverable: product, planning, writing, visual, frontend, backend, debug, or browser. Never delegate a review as implementation.',
             ] : [
                 '- handoff: a concrete plan/proposal/design draft was just completed and handing off to a DIFFERENT available agent (' + (otherAgents.join(', ') || 'none') + ') for independent review adds clear value. Never pick handoff if otherAgents is empty.',
@@ -240,6 +280,9 @@ export function buildStewardJudgePrompt(
         }) } : {}),
         optionGroups,
         ...(request.peerSessions?.length ? { peerSessions: request.peerSessions.slice(0, 5) } : {}),
+        ...(opts?.reviewContext && (opts.reviewContext.reviewRounds > 0 || opts.reviewContext.recentDelegations.length > 0)
+            ? { reviewContext: opts.reviewContext }
+            : {}),
         userPreferences: prefLines,
         recentMessages: digest,
     };
@@ -430,7 +473,8 @@ export function parseStewardJudgeOutput(
             || (user && explicitRefusal.test(user))) {
             return { outcome: 'silent', summary: defaultSilent };
         }
-        assignment = { work, route };
+        const isolated = work === 'review' && decision.isolated === true;
+        assignment = { work, route, ...(isolated ? { isolated: true } : {}) };
         decision.targetAgent = stewardAgent(route.connection);
     } else if (decision.kind === 'handoff') {
         if (!decision.targetAgent || !otherAgents.includes(decision.targetAgent)) {

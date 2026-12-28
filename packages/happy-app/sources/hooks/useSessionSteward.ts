@@ -65,6 +65,7 @@ export interface UseSessionStewardParams {
     hasMoreNewer: boolean;
     isDisconnected: boolean;
     isTaskRunning: boolean;
+    isWaitingForDelegation?: boolean;
     isTurnCompleted: boolean;
     turnStatus?: StewardTurnStatus | null;
     contextUsagePercent?: number | null;
@@ -172,6 +173,7 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
         hasMoreNewer,
         isDisconnected,
         isTaskRunning,
+        isWaitingForDelegation = false,
         isTurnCompleted,
         turnStatus,
         contextUsagePercent,
@@ -380,16 +382,22 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
         return () => execution.detach(readInput());
     }, [execution, isFocused, readInput]);
 
-    // Capture a running turn before the user leaves. A cold visit to an already
-    // completed transcript does not authorize replaying its history.
+    // Capture a running turn OR an active delegation/review wait before the user leaves.
+    // A cold visit to an already completed idle transcript does not authorize replaying its history,
+    // and passive delegation-wait arming must never clobber an active watch, missed-turn recovery, or reload marker.
     React.useEffect(() => {
         if (!isFocused) return;
         if (!config.enabled || sessionMuted || autoAdvanceEnabled || rawTurnStatus === 'failed' || rawTurnStatus === 'cancelled') {
             execution.clear();
         } else if (supported && (rawTurnStatus === 'running' || (!rawTurnStatus && isTaskRunning))) {
             execution.arm(turnStatus, latestStableTurnId);
+        } else if (supported && isWaitingForDelegation && !checking && !isTaskRunning
+            && isLoaded && verifiedTailEpoch !== null && isAtLatest && !hasMoreNewer) {
+            execution.armDelegationWait(turnStatus, latestStableTurnId);
+        } else if (!isWaitingForDelegation && !isTaskRunning && rawTurnStatus !== 'running') {
+            execution.clearDelegationWait();
         }
-    }, [execution, isFocused, config.enabled, sessionMuted, autoAdvanceEnabled, supported, isTaskRunning, rawTurnStatus, runningTurnId, latestStableTurnId]);
+    }, [execution, isFocused, config.enabled, sessionMuted, autoAdvanceEnabled, supported, isTaskRunning, isWaitingForDelegation, checking, isLoaded, verifiedTailEpoch, isAtLatest, hasMoreNewer, rawTurnStatus, runningTurnId, completedTurnKey, latestStableTurnId]);
 
     // A verified return can consume just the outstanding turn. Never use an
     // older window, a failed response, or the assistant of another turn.

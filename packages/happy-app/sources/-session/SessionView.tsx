@@ -77,6 +77,7 @@ import { resolvePortableForkAgent } from '@/sync/portableForkRuntime';
 import { listSessionSideChats } from '@/sync/sideChatQuery';
 import { assertPortableContextSourceScope } from '@/sync/portableContextScope';
 import { isSessionArchived } from '@/utils/sessionLifecycle';
+import { isDelegationWait } from '@/utils/sessionDelegation';
 import { MessageStagingQueueView } from '@/components/MessageStagingQueueView';
 import { canSteerProjectedStagedMessage, projectConversationStagedMessages } from '@/sync/conversationStagingProjection';
 import { copyConversationSwitchDraftRecovery, messageStagingQueue, preserveConversationSwitchDraft, stageSessionMessage } from '@/sync/messageStagingQueueRuntime';
@@ -4530,6 +4531,7 @@ function SessionViewLoaded({
         hasMoreNewer,
         isDisconnected,
         isTaskRunning,
+        isWaitingForDelegation: isDelegationWait(sessionStatus.state),
         isTurnCompleted: stewardTurnCompleted,
         turnStatus: session.agentState?.turnStatus ?? null,
         contextUsagePercent: stewardContextPercent,

@@ -20,7 +20,7 @@ export type RouteDialogProps = {
     machineId: string; directory: string | null; work: StewardWork; route: StewardRoute;
 } & (
     | { project: string | null; patch: (patch: StewardConfigPatch) => Promise<boolean>; dispatch?: never }
-    | { project: string; patch?: never; dispatch: { logId: string; sessionId: string; prompt: string; onSent: () => void } }
+    | { project: string; patch?: never; dispatch: { logId: string; sessionId: string; prompt: string; isolated?: boolean; onSent: () => void } }
 );
 
 function useRouteCatalog(machineId: string, directory: string | null, route: StewardRoute) {
@@ -79,7 +79,14 @@ export function StewardRouteDialog(props: RouteDialogProps & { onClose: () => vo
     const [error, setError] = React.useState('');
     const busy = React.useRef(false);
     const { models, profileId, loading, refresh, localMagpie } = useRouteCatalog(machineId, directory, choice);
-    const routing = useStewardMachineCache(machineId)?.snapshot.config.routing;
+    const snapshot = useStewardMachineCache(machineId)?.snapshot;
+    const routing = snapshot?.config.routing;
+    const canBlindReview = work === 'review' && (snapshot?.blindReviewSupported === true || dispatch?.isolated === true);
+    const [isolated, setIsolated] = React.useState(Boolean(canBlindReview && dispatch?.isolated));
+    React.useEffect(() => {
+        setIsolated(Boolean(canBlindReview && dispatch?.isolated));
+    }, [work, dispatch?.logId, dispatch?.isolated, canBlindReview]);
+    const effectiveIsolated = canBlindReview && isolated;
     const preset = !routing?.rules.some(r => r.work === work && (r.project === project || r.project === null));
     const needsMagpie = localMagpie && choice.connection === 'codex';
     // Only built-in presets follow the local provider. An explicit saved
@@ -105,6 +112,7 @@ export function StewardRouteDialog(props: RouteDialogProps & { onClose: () => vo
                 await dispatchStewardAssignment({
                     logId: dispatch.logId, sessionId: dispatch.sessionId, project: props.project,
                     work, title: workName(work), prompt, route, profileId,
+                    ...(work === 'review' ? { attachParentHistory: !effectiveIsolated } : {}),
                 });
                 dispatch.onSent();
             }
@@ -122,10 +130,30 @@ export function StewardRouteDialog(props: RouteDialogProps & { onClose: () => vo
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
             <Text style={styles.hint}>{project ?? t('steward.globalScope')}</Text>
             {dispatch && <>
-                <Text style={styles.hint}>{work === 'review' ? t('steward.routeReview') : t('steward.routeTask')}</Text>
+                <Text style={styles.hint}>
+                    {work === 'review'
+                        ? (effectiveIsolated ? t('steward.routeReviewBlind') : t('steward.routeReview'))
+                        : t('steward.routeTask')}
+                </Text>
                 <TextInput testID="steward-route-prompt" style={styles.input} multiline editable={!pending}
                     accessibilityLabel={t('steward.routePrompt')} maxLength={4000} value={prompt} onChangeText={setPrompt}
                     placeholderTextColor={theme.colors.textSecondary} />
+                {canBlindReview && <View style={styles.row}>
+                    <Choice
+                        testID="steward-route-review-blind"
+                        label={t('steward.reviewModeBlind')}
+                        selected={effectiveIsolated}
+                        disabled={pending}
+                        onPress={() => setIsolated(true)}
+                    />
+                    <Choice
+                        testID="steward-route-review-snapshot"
+                        label={t('steward.reviewModeSnapshot')}
+                        selected={!effectiveIsolated}
+                        disabled={pending}
+                        onPress={() => setIsolated(false)}
+                    />
+                </View>}
             </>}
             <View style={styles.row}>{StewardConnectionSchema.options.map(connection =>
                 <Choice key={connection} label={connections[connection]} selected={connection === route.connection}

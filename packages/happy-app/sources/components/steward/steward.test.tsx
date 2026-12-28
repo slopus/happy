@@ -1825,9 +1825,52 @@ describe('Steward model assignments', () => {
         expect(dispatchStewardAssignment).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
             prompt: 'Edited', logId: 'proposal', sessionId: 's', project: '/p',
             route: { connection: 'codex', model: 'future', effort: 'persistent' },
+            attachParentHistory: true,
         }));
         expect(onClose).toHaveBeenCalledOnce();
         expect(onAccept).toHaveBeenCalledWith('proposal');
+    });
+
+    it('defaults review dialog to blind mode when steward proposes isolated review and allows toggling to snapshot', async () => {
+        vi.mocked(dispatchStewardAssignment).mockClear();
+        const onAccept = vi.fn();
+        const onClose = vi.fn();
+        const suggestion = {
+            kind: 'handoff' as const, targetAgent: 'codex' as const, reason: 'Unresolved P1', ctaLabel: 'Check',
+            prefillText: 'Self-contained blind review brief',
+            assignment: { work: 'review' as const, isolated: true, route: { connection: 'codex' as const, model: 'future', effort: 'persistent' } },
+        };
+        await act(async () => {
+            renderer = TestRenderer.create(<SessionStewardSuggestion sessionId="s" project="/p" machineId="m-a"
+                logId="proposal-blind" suggestion={suggestion} onAccept={onAccept} onDismiss={vi.fn()} />);
+        });
+        await act(async () => { renderer!.root.findByProps({ testID: 'steward-suggestion-accept' }).props.onPress(); });
+        const props = vi.mocked(Modal.show).mock.calls.at(-1)![0].props as any;
+        expect(props.dispatch.isolated).toBe(true);
+        await act(async () => { renderer!.update(<StewardRouteDialog {...props} onClose={onClose} />); });
+
+        expect(renderer!.root.findByProps({ testID: 'steward-route-review-blind' }).props.selected).toBe(true);
+        expect(renderer!.root.findByProps({ testID: 'steward-route-review-snapshot' }).props.selected).toBe(false);
+        await act(async () => { renderer!.root.findByProps({ testID: 'steward-route-confirm' }).props.onPress(); });
+        expect(dispatchStewardAssignment).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+            logId: 'proposal-blind', work: 'review', attachParentHistory: false,
+        }));
+
+        // User can toggle from blind mode to snapshot mode inside the confirmation dialog.
+        vi.mocked(dispatchStewardAssignment).mockClear();
+        await act(async () => { renderer!.update(<StewardRouteDialog {...props} onClose={onClose} />); });
+        await act(async () => { renderer!.root.findByProps({ testID: 'steward-route-review-snapshot' }).props.onPress(); });
+        expect(renderer!.root.findByProps({ testID: 'steward-route-review-snapshot' }).props.selected).toBe(true);
+        await act(async () => { renderer!.root.findByProps({ testID: 'steward-route-confirm' }).props.onPress(); });
+        expect(dispatchStewardAssignment).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+            logId: 'proposal-blind', work: 'review', attachParentHistory: true,
+        }));
+
+        // Legacy daemon without blindReviewSupported hides the blind toggle when steward did not propose isolated.
+        const legacyProps = { ...props, dispatch: { ...props.dispatch, logId: 'proposal-legacy', isolated: undefined } };
+        await act(async () => { renderer!.update(<StewardRouteDialog {...legacyProps} onClose={onClose} />); });
+        expect(renderer!.root.findAllByProps({ testID: 'steward-route-review-blind' })).toHaveLength(0);
+        expect(renderer!.root.findAllByProps({ testID: 'steward-route-review-snapshot' })).toHaveLength(0);
     });
 });
 
@@ -2063,5 +2106,245 @@ describe('Steward across navigation and engine changes', () => {
         expect(controller.recentLogs[1].feedback).toBe('up');
         expect(controller.sessionMuted).toBe(false);
         expect(mockApi.adviseSteward).not.toHaveBeenCalled();
+    });
+
+    it('keeps watching while waiting for a delegated review after leaving and judges the background follow-up turn', async () => {
+        const id = 'wait-review-after-idle';
+        const t1Completed = { status: 'completed' as const, updatedAt: 100, turnId: 'turn-a' };
+        const t1Msg: Message = { kind: 'agent-text', id: 'a', localId: null, createdAt: 90, text: '已派发 Codex 独立评审。' };
+        mockApi.wireIds = { a: 'wire-a', b: 'wire-b' };
+        publish(id, t1Completed, 1, {
+            metadata: {
+                machineId: 'm-a',
+                path: '/project',
+                delegationV2: {
+                    version: 2,
+                    roles: [],
+                    tasks: [{
+                        id: 'task-rev', parentSessionId: id, title: '独立评审', roleName: 'Reviewer',
+                        agent: 'codex', version: 1, status: 'running', startedAt: 80, updatedAt: 95, resultAvailable: false,
+                    }],
+                },
+            },
+        });
+        await mount({
+            ...props(id),
+            messages: [t1Msg, user],
+            isTaskRunning: false,
+            isWaitingForDelegation: true,
+            isTurnCompleted: true,
+            turnStatus: t1Completed,
+        });
+        await leave();
+        // Background: delegation finishes, wakes main session into turn-b, then turn-b completes.
+        await act(async () => publish(id, running, 2));
+        await act(async () => publish(id, completed, 3));
+        expect(mockApi.adviseSteward).toHaveBeenCalledTimes(1);
+        expect(mockApi.adviseSteward).toHaveBeenCalledWith('m-a', expect.objectContaining({
+            sessionId: id,
+            turnId: 'wire-b:text:0',
+        }));
+        expect(mockApi.observers.size).toBe(0);
+    });
+
+    it('re-arms after T1 advise finishes while detached during waiting_review and judges T2 when delegation wakes the session', async () => {
+        const id = 'wait-review-inflight-t1';
+        const t1Running = { status: 'running' as const, updatedAt: 80, turnId: 'turn-a' };
+        const t1Completed = { status: 'completed' as const, updatedAt: 100, turnId: 'turn-a' };
+        const t1Msg: Message = { kind: 'agent-text', id: 'a', localId: null, createdAt: 90, text: '已派发 Codex 评审，等待回信。'.repeat(10) };
+        mockApi.wireIds = { a: 'wire-a', b: 'wire-b' };
+        const waitingMetadata = {
+            machineId: 'm-a',
+            path: '/project',
+            delegationV2: {
+                version: 2,
+                roles: [],
+                tasks: [{
+                    id: 'task-rev', parentSessionId: id, title: '独立评审', roleName: 'Reviewer',
+                    agent: 'codex', version: 1, status: 'running', startedAt: 85, updatedAt: 95, resultAvailable: false,
+                }],
+            },
+        };
+        let resolveT1!: (r: unknown) => void;
+        mockApi.adviseSteward
+            .mockImplementationOnce(() => new Promise(resolve => { resolveT1 = resolve; }))
+            .mockImplementationOnce(async (_, req) => ({ revision: 3, record: record(req.sessionId, 't2-rec') }));
+
+        publish(id, t1Running, 1, { metadata: waitingMetadata });
+        await mount({ ...props(id), turnStatus: t1Running });
+        await act(async () => {
+            publish(id, t1Completed, 2, { metadata: waitingMetadata });
+            renderer!.update(<Harness
+                {...props(id)}
+                messages={[t1Msg, user]}
+                isTaskRunning={false}
+                isWaitingForDelegation={true}
+                isTurnCompleted={true}
+                turnStatus={t1Completed}
+                verifiedTailEpoch={1}
+            />);
+        });
+        expect(controller.checking).toBe(true);
+        // User leaves while T1 advise is still running.
+        await leave();
+        // T1 advise finishes while delegation is still running -> watch must stay armed instead of clearing.
+        await act(async () => resolveT1({ revision: 2, record: { ...record(id, 't1-rec'), turnId: 'wire-a:text:0' } }));
+        expect(mockApi.observers.size).toBeGreaterThan(0);
+
+        // Later, delegation completes and wakes main session into turn-b -> completes in background.
+        await act(async () => publish(id, running, 2));
+        await act(async () => publish(id, completed, 3));
+        expect(mockApi.adviseSteward).toHaveBeenCalledTimes(2);
+        expect(mockApi.adviseSteward).toHaveBeenLastCalledWith('m-a', expect.objectContaining({
+            sessionId: id,
+            turnId: 'wire-b:text:0',
+        }));
+        expect(mockApi.observers.size).toBe(0);
+    });
+
+    it('aborts stale T1 advise if delegation wakes T2 early while detached, and still judges T2 on completion', async () => {
+        const id = 'wait-review-early-wake';
+        const t1Running = { status: 'running' as const, updatedAt: 80, turnId: 'turn-a' };
+        const t1Completed = { status: 'completed' as const, updatedAt: 100, turnId: 'turn-a' };
+        const t1Msg: Message = { kind: 'agent-text', id: 'a', localId: null, createdAt: 90, text: '已派发独立评审。'.repeat(10) };
+        mockApi.wireIds = { a: 'wire-a', b: 'wire-b' };
+        let resolveStaleT1!: (r: unknown) => void;
+        mockApi.adviseSteward
+            .mockImplementationOnce(() => new Promise(resolve => { resolveStaleT1 = resolve; }))
+            .mockImplementationOnce(async (_, req) => ({ revision: 3, record: record(req.sessionId, 't2-rec') }));
+
+        publish(id, t1Running, 1);
+        await mount({ ...props(id), turnStatus: t1Running });
+        await act(async () => {
+            publish(id, t1Completed, 2);
+            renderer!.update(<Harness
+                {...props(id)}
+                messages={[t1Msg, user]}
+                isTaskRunning={false}
+                isWaitingForDelegation={true}
+                isTurnCompleted={true}
+                turnStatus={t1Completed}
+                verifiedTailEpoch={1}
+            />);
+        });
+        await leave();
+        // Delegation wakes T2 BEFORE T1 advise returns -> T1 advise is cancelled, watch stays alive for T2.
+        await act(async () => publish(id, running, 2));
+        expect(mockApi.cancelStewardAdvise).toHaveBeenCalledTimes(1);
+        // Late resolution of stale T1 must not corrupt T2 watch.
+        await act(async () => resolveStaleT1({ revision: 2, record: record(id, 'stale-t1') }));
+        await act(async () => publish(id, completed, 3));
+        expect(mockApi.adviseSteward).toHaveBeenCalledTimes(2);
+        expect(mockApi.adviseSteward).toHaveBeenLastCalledWith('m-a', expect.objectContaining({
+            sessionId: id,
+            turnId: 'wire-b:text:0',
+        }));
+        expect(mockApi.observers.size).toBe(0);
+    });
+
+    it('preserves missed-turn recovery on return during waiting_review and clears leaked watchers when delegation cancels or coalesced T2 completes', async () => {
+        // P1-1: User leaves while turn-b is running; turn-b finishes with waiting_review while offline;
+        // returning must NOT let passive delegation-wait arming clobber missed() recovery.
+        const id1 = 'wait-review-missed-recovery';
+        publish(id1, running, 1);
+        await mount(props(id1));
+        await leave();
+        mockApi.readStewardTail.mockRejectedValueOnce(new Error('offline'));
+        await act(async () => publish(id1, completed, 3));
+        await mount({
+            ...props(id1),
+            ...done,
+            isWaitingForDelegation: true,
+        });
+        expect(mockApi.adviseSteward).toHaveBeenCalledTimes(1);
+        await leave();
+
+        // P1-2: Cancelled delegation while detached cleans up subscriptions immediately (no 24h leak).
+        const id2 = 'wait-review-cancelled-cleanup';
+        const t1Completed = { status: 'completed' as const, updatedAt: 100, turnId: 'turn-a' };
+        const t1Msg: Message = { kind: 'agent-text', id: 'a', localId: null, createdAt: 90, text: '已派发独立评审。' };
+        mockApi.wireIds = { a: 'wire-a', b: 'wire-b' };
+        publish(id2, t1Completed, 1, {
+            metadata: {
+                machineId: 'm-a',
+                path: '/project',
+                delegationV2: {
+                    version: 2,
+                    roles: [],
+                    tasks: [{
+                        id: 'task-cancel', parentSessionId: id2, title: '独立评审', roleName: 'Reviewer',
+                        agent: 'codex', version: 1, status: 'running', startedAt: 80, updatedAt: 95, resultAvailable: false,
+                    }],
+                },
+            },
+        });
+        await mount({
+            ...props(id2),
+            messages: [t1Msg, user],
+            isTaskRunning: false,
+            isWaitingForDelegation: true,
+            isTurnCompleted: true,
+            turnStatus: t1Completed,
+        });
+        await leave();
+        expect(mockApi.observers.size).toBeGreaterThan(0);
+        // Delegation is cancelled without waking the parent -> observer must unsubscribe cleanly.
+        await act(async () => publish(id2, t1Completed, 1, {
+            metadata: {
+                machineId: 'm-a',
+                path: '/project',
+                delegationV2: {
+                    version: 2,
+                    roles: [],
+                    tasks: [{
+                        id: 'task-cancel', parentSessionId: id2, title: '独立评审', roleName: 'Reviewer',
+                        agent: 'codex', version: 1, status: 'cancelled', startedAt: 80, updatedAt: 110, resultAvailable: false,
+                    }],
+                },
+            },
+        }));
+        expect(mockApi.observers.size).toBe(0);
+
+        // P2-1 + P1-3: Coalesced T2 completion while T1 advise is in-flight aborts T1 and judges T2 immediately,
+        // and non-running transitions clear stale MMKV reload markers.
+        const id3 = 'wait-review-coalesced-t2';
+        mockApi.adviseSteward.mockReset();
+        mockApi.cancelStewardAdvise.mockReset();
+        let resolveT1!: (r: unknown) => void;
+        mockApi.adviseSteward
+            .mockImplementationOnce(() => new Promise(resolve => { resolveT1 = resolve; }))
+            .mockImplementationOnce(async (_, req) => ({ revision: 3, record: record(req.sessionId, 't2-coalesced') }));
+        const t1Running = { status: 'running' as const, updatedAt: 80, turnId: 'turn-a' };
+        const delSpy = vi.spyOn(MMKV.prototype, 'delete');
+        try {
+            publish(id3, t1Running, 1);
+            await mount({ ...props(id3), turnStatus: t1Running });
+            await act(async () => {
+                publish(id3, t1Completed, 2);
+                renderer!.update(<Harness
+                    {...props(id3)}
+                    messages={[t1Msg, user]}
+                    isTaskRunning={false}
+                    isWaitingForDelegation={true}
+                    isTurnCompleted={true}
+                    turnStatus={t1Completed}
+                    verifiedTailEpoch={1}
+                />);
+            });
+            await leave();
+            // T2 completes directly without an intermediate running event observed.
+            await act(async () => publish(id3, completed, 3));
+            expect(mockApi.cancelStewardAdvise).toHaveBeenCalledTimes(1);
+            expect(mockApi.adviseSteward).toHaveBeenCalledTimes(2);
+            expect(mockApi.adviseSteward).toHaveBeenLastCalledWith('m-a', expect.objectContaining({
+                sessionId: id3,
+                turnId: 'wire-b:text:0',
+            }));
+            expect(delSpy).toHaveBeenCalled();
+            await act(async () => resolveT1({ revision: 2, record: { ...record(id3, 'stale-t1'), turnId: 'wire-a:text:0' } }));
+            expect(mockApi.observers.size).toBe(0);
+        } finally {
+            delSpy.mockRestore();
+        }
     });
 });

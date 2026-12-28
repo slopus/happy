@@ -170,7 +170,11 @@ export const StewardMemoryRuleSchema = z.object({
 export type StewardMemoryRule = z.infer<typeof StewardMemoryRuleSchema>;
 
 export const StewardSuggestionSchema = z.object({
-    assignment: z.object({ work: StewardWorkSchema, route: StewardRouteSchema }).optional(),
+    assignment: z.object({
+        work: StewardWorkSchema,
+        route: StewardRouteSchema,
+        isolated: z.boolean().optional(),
+    }).optional(),
     kind: StewardSuggestionKindSchema,
     targetAgent: StewardTargetAgentSchema.optional(),
     reason: z.string().trim().min(1).max(280),
@@ -443,6 +447,7 @@ export const StewardStateSnapshotSchema = z.object({
     modelRouting: z.literal(true).optional(),
     stewardV2: z.literal(true).optional(),
     autoAdvanceSupported: z.literal(true).optional(),
+    blindReviewSupported: z.literal(true).optional(),
     protocolVersion: z.literal(STEWARD_PROTOCOL_VERSION),
     dynamicModels: z.literal(true).optional(),
     revision: z.number().int().nonnegative().default(0),
