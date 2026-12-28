@@ -40,7 +40,7 @@ class CallsStoreTest {
         override suspend fun leave(callId: String, mutationId: String): Call { asked += "leave"; return call.copy(status = CallStatus.Ended) }
         override suspend fun decline(callId: String, mutationId: String): Call { asked += "decline"; return call }
         override suspend fun call(callId: String): Call? { asked += "get $callId"; return if (callId in missing) null else call.copy(id = callId) }
-        override suspend fun history(channelId: String, before: String?, limit: Int) = listOf(call) to null
+        override suspend fun history(channelId: String, before: String?, limit: Int): Pair<List<Call>, String?> { asked += "list $channelId $limit"; return listOf(call) to null }
         override suspend fun recording(callId: String): CallRecording? = recording
         override suspend fun track(callId: String, participantId: String, track: String, from: Long) = ByteArray(0)
     }
@@ -259,5 +259,26 @@ class CallsStoreTest {
         assertEquals(emptyMap<String, Call>(), history.snapshot.value.calls)
         assertEquals(setOf("k1"), history.snapshot.value.gone)
         assertNull(history.snapshot.value.recordings["k1"])
+    }
+
+    @Test
+    fun anOpenChannelsCallGoingOnIsHeldOnOpeningAndAfterAReconnect() = runTest {
+        val backend = Backend(call(CallStatus.Ended), Long.MAX_VALUE / 2)
+        val store = store(backend, Media())
+        val close = store.channelOpen("c1")
+        runCurrent()
+        assertEquals(listOf("list c1 1"), backend.asked)
+        assertEquals("an ended call is no channel's current one", emptyMap<String, Call>(), store.snapshot.value.live)
+        // One started while the phone was away is read on the reconnect.
+        backend.call = call(CallStatus.Active, startedBy = "them")
+        events.emit(AgentEvent(null, AgentEvent.HELLO, JsonObject(emptyMap())))
+        runCurrent()
+        assertEquals("k1", store.snapshot.value.live["c1"]?.id)
+        // Closed, it isn't read again.
+        close()
+        backend.asked.clear()
+        events.emit(AgentEvent(null, AgentEvent.HELLO, JsonObject(emptyMap())))
+        runCurrent()
+        assertTrue(backend.asked.none { it.startsWith("list") })
     }
 }

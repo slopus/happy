@@ -545,7 +545,11 @@ private class CallHistoryHolder(store: com.slopus.happy.calls.CallsStore, channe
 private fun rememberChannelCall(session: AgentSession, channelId: String): Pair<ChannelCall?, ChannelCallActions> {
     val store = session.calls ?: return null to ChannelCallActions()
     val snapshot by store.snapshot.collectAsStateWithLifecycle()
-    LaunchedEffect(store, channelId, snapshot.offered) { store.channelRead(channelId) }
+    // A call already going on shows its banner as the page opens, and after a reconnect.
+    androidx.compose.runtime.DisposableEffect(store, channelId, snapshot.offered) {
+        val close = store.channelOpen(channelId)
+        onDispose { close() }
+    }
     val context = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var pending by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
