@@ -74,7 +74,7 @@ object AgentForwards {
         val (words, files, embeds) = own(message, agentId, display)
         val forwarded = message.forwarded?.takeIf { words.isEmpty() && files.isEmpty() && embeds.isEmpty() }
         return RepliedMessage(
-            message.id, from(message, agentId, self, writer), RepliedMessage.kept(forwarded?.text ?: words),
+            message.id, from(message, agentId, self, writer), RepliedMessage.kept((forwarded?.text ?: words).let { if (message.role == "agent") MediaLayouts.words(it) else it }),
             (if (forwarded == null) files else message.content.take(message.lead).mapNotNull(::file)).map { it.block() },
             (forwarded?.embeds ?: embeds).lastOfEach().map { embed ->
                 when (embed) {

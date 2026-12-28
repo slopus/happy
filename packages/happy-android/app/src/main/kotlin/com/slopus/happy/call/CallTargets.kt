@@ -10,6 +10,7 @@ import com.slopus.happy.conversation.Delivery
 import com.slopus.happy.conversation.FailureReason
 import com.slopus.happy.conversation.Mode
 import com.slopus.happy.conversation.ModeCatalog
+import com.slopus.happy.conversation.saidIn
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -314,8 +315,14 @@ data class CallTargetState(
                     is ConversationRow.Text -> {
                         val text = row.current
                         if (text.isEmpty()) continue
+                        // Pictures among its words part them into rows, which are one message still.
+                        val before = messages.lastOrNull()?.takeIf { it.role == CallMessage.Role.Assistant && it.id == row.block }
+                        if (before != null) {
+                            messages[messages.lastIndex] = before.copy(text = before.text + "\n\n" + text)
+                            continue
+                        }
                         running += messages.size
-                        messages += CallMessage(row.key, CallMessage.Role.Assistant, text)
+                        messages += CallMessage(row.block, CallMessage.Role.Assistant, text)
                     }
                     is ConversationRow.Failure -> failure = failureText(row.reason)
                     is ConversationRow.TurnEnd -> {
@@ -334,8 +341,9 @@ data class CallTargetState(
             // run still going may end mid-block, and in it words with a step after them (a tool call, more words, a
             // failure) are complete. Anything else after them, the person's message or another agent's, says nothing of that.
             val last = lastStep
-            if (state.working && last is ConversationRow.Text) {
-                val index = messages.indexOfLast { it.role == CallMessage.Role.Assistant && it.id == last.key }
+            val said = last?.saidIn
+            if (state.working && said != null) {
+                val index = messages.indexOfLast { it.role == CallMessage.Role.Assistant && it.id == said }
                 if (index >= 0 && index in running) messages[index] = messages[index].copy(final = false)
             }
             // A message after the last run's end steers an exchange that has no answer yet, which keeps its own; else it starts one.

@@ -688,13 +688,16 @@ private fun MediaCell(media: SharedMedia, store: ConversationMediaStore, opener:
         is SharedMedia.Picture -> pictureLabel
         is SharedMedia.Presented -> if (media.isVideo) videoLabel else media.ref.item.name.ifEmpty { pictureLabel }
     }
+    // The chat under this page may show it too: the viewer flies from the cell tapped.
+    val place = remember { Any() }
+    val open = { ViewerOrigins.Shared.opening(media.key, place); onClick() }
     Box(
         Modifier
             .fillMaxSize()
-            .then(if (media.isVisual) Modifier.viewerOrigin(media.key) else Modifier)
+            .then(if (media.isVisual) Modifier.viewerOrigin(media.key, place = place) else Modifier)
             .testTag(AgentPageTags.MEDIA_CELL)
             .background(colors.surfacePressed)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(role = Role.Button, onClick = open)
             .semantics(mergeDescendants = true) { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
@@ -703,7 +706,7 @@ private fun MediaCell(media: SharedMedia, store: ConversationMediaStore, opener:
                 val bytes = remember(media.key) { InlinePicture.of(media.image).bytes }
                 RemoteImage(model = bytes, contentDescription = null, cacheKey = media.key, modifier = Modifier.fillMaxSize())
             }
-            is SharedMedia.Presented -> PresentedCell(media.ref, media.key, store, opener, starting, onClick)
+            is SharedMedia.Presented -> PresentedCell(media.ref, media.key, store, opener, starting, open)
         }
     }
 }

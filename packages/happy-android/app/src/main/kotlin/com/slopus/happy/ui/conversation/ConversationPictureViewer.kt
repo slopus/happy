@@ -293,7 +293,7 @@ fun PictureViewer(
             origins.hidden = item?.takeIf { !it.isVideo && origins[it.key] != null }?.key
         }
     }
-    DisposableEffect(Unit) { onDispose { origins.hidden = null } }
+    DisposableEffect(Unit) { onDispose { origins.hidden = null; origins.closed() } }
 
     TrackOverlay(true, close)
     WindowDialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {

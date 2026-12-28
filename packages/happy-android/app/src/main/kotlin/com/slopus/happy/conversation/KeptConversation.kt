@@ -60,10 +60,10 @@ data class KeptConversation(
          * 2: file blocks keep their kind, size on screen and thumbhash; 3: a message keeps why an agent wrote it
          * and a pipeline run's result. A phone that kept them without reads them again. 4: messages were checked
          * against the protocol as they came. 5: a forward keeps its cards, and presented media whether the agent only
-         * looked at it. A 3 or 4 still shows, unchecked, until the computer's history is read whole.
+         * looked at it. 6: presented media keeps the file it came from. A 3, 4 or 5 still shows, unchecked, until the computer's history is read whole.
          */
-        private const val VERSION = 5
-        private val UNCHECKED = setOf("3", "4")
+        private const val VERSION = 6
+        private val UNCHECKED = setOf("3", "4", "5")
 
         fun parse(value: JsonObject?): KeptConversation? {
             val o = value ?: return null
@@ -305,6 +305,7 @@ data class KeptConversation(
             item.size?.let { put("size", it) }
             if (item.animated) put("animated", true)
             item.sticker?.let { put("sticker", it.json()) }
+            item.source?.let { putJsonObject("source") { put("path", it.path); put("absolutePath", it.absolutePath) } }
         }
 
         private fun agentJson(agent: AgentInfo): JsonObject = buildJsonObject {

@@ -332,6 +332,8 @@ sealed interface ConversationRow {
         val preview: com.slopus.happy.shares.HappyPreview? = null,
     ) : ConversationRow {
         val current: String get() = live?.content?.value?.text ?: text
+        /** The block of its message it is written in, which pictures among the words part into rows. */
+        val block: String get() = key.substringBefore('/')
     }
 
     /** The model's thinking summary: folded under one line until opened; [live] as [Text]'s. */
@@ -365,7 +367,10 @@ sealed interface ConversationRow {
      * Pictures, videos and files a tool presented, read on demand; [columns]
      * as the tool asked (0: justified rows), under the [tool]'s line.
      */
-    data class Media(override val key: String, val items: List<MediaRef>, val columns: Int = 0, val tool: ToolUse? = null) : ConversationRow
+    data class Media(override val key: String, val items: List<MediaRef>, val columns: Int = 0, val tool: ToolUse? = null) : ConversationRow {
+        /** Pictures the agent's words place ([MediaLayouts]): part of what it says. */
+        val inWords: Boolean get() = '/' in key
+    }
 
     /** Direct message content, measured by the native renderer without a catalog lookup. */
     /**
@@ -561,6 +566,13 @@ sealed interface ConversationRow {
     }
 }
 
+/** The block of its message an agent's words, or the pictures among them, are written in; null for any other row. */
+internal val ConversationRow.saidIn: String? get() = when {
+    this is ConversationRow.Text -> block
+    this is ConversationRow.Media && inWords -> key.substringBefore('/')
+    else -> null
+}
+
 enum class NoticeKind { Compacting, Compacted, CompactionFailed }
 
 /** A service message the phone says its own way, about the person [userId], by their [name] now. */
@@ -648,21 +660,39 @@ class ConversationRowBuilder(
      * [names]: the message's words may hold a reference, or it shows an artifact's card, so its rows follow [references];
      * a configuration record's follow [catalog].
      */
-    private class Built(val message: Message, val streaming: Boolean, val rows: List<ConversationRow>, val references: References?, val names: Boolean, val catalog: ModeCatalog? = null)
+    private class Built(
+        val message: Message, val streaming: Boolean, val rows: List<ConversationRow>, val references: References?, val names: Boolean, val catalog: ModeCatalog? = null,
+        /** What earlier messages had shown by each name its layouts asked for. */
+        val asked: Map<String, MediaRef?> = emptyMap(),
+        /** What its own calls showed, by name. */
+        val shows: Map<String, MediaRef> = emptyMap(),
+        /** No more of it comes, though its run goes on. */
+        val written: Boolean = false,
+        /** What its last block was last seen to hold, as [grow] read it. */
+        val pieces: List<MediaLayouts.Piece>? = null,
+    )
+
+    /** The media shown by the messages built since [fromStart], by the names a layout may use; the latest wins. */
+    private val sources = HashMap<String, MediaRef>()
+
+    /** The conversation's messages are built from its first again. */
+    fun fromStart() = sources.clear()
 
     private val cache = HashMap<String, Built>()
 
     /** The streaming blocks' live words, by row key; a block keeps its holder for as long as it streams. */
     private val lives = HashMap<String, LiveText>()
 
-    fun rows(message: Message, agentId: String, parentAgentId: String?, streaming: Boolean): List<ConversationRow> {
+    /** [written]: no more of the message comes, so nothing in it is held back as unfinished, [streaming] or not. */
+    fun rows(message: Message, agentId: String, parentAgentId: String?, streaming: Boolean, written: Boolean = !streaming): List<ConversationRow> {
         val references = references
         val catalog = catalog.takeIf { message.role == "service" && message.content.any { it is Block.Configuration } }
-        cache[message.id]?.let { if (!streaming && !it.streaming && it.message == message && (!it.names || it.references === references) && it.catalog === catalog) return it.rows }
+        cache[message.id]?.let { if (!streaming && !it.streaming && it.message == message && (!it.names || it.references === references) && it.catalog === catalog && it.asked.all { (source, ref) -> sources[source] == ref }) { sources += it.shows; return it.rows } }
         val here = here
+        val asked = HashMap<String, MediaRef?>()
         // Rows that can't be built are the message's placeholder, never a broken chat.
         val rows = try {
-            build(message, agentId, parentAgentId, streaming, if (streaming) ::live else null, references, hasPage, here, catalog, display)
+            build(message, agentId, parentAgentId, streaming, if (streaming) ::live else null, references, hasPage, here, catalog, display, written) { source -> sources[source].also { asked[source] = it } }
                 .let { built -> markLinks(built, self?.invoke()) }
                 .let { built -> inkOwnBubbles(built, self?.invoke()) }
         } catch (e: Exception) {
@@ -680,7 +710,9 @@ class ConversationRowBuilder(
             else -> Unit
         }
         if (!streaming) lives.keys.removeAll { it.startsWith(message.id + ":") }
-        cache[message.id] = Built(message, streaming, rows, references, names, catalog)
+        val shows = HashMap<String, MediaRef>().apply { message.content.forEach { putAll(sourcesOf(it)) } }
+        sources += shows
+        cache[message.id] = Built(message, streaming, rows, references, names, catalog, asked, shows, written)
         return rows
     }
 
@@ -726,17 +758,39 @@ class ConversationRowBuilder(
     fun grow(message: Message, index: Int): Boolean {
         val built = cache[message.id] ?: return false
         if (!built.streaming) return false
-        val live = lives["${message.id}:$index"] ?: return false
-        if (built.rows.none { (it as? ConversationRow.Text)?.live === live || (it as? ConversationRow.Reasoning)?.live === live }) return false
-        val text = when (val block = message.content.getOrNull(index)) {
-            is Block.Text -> block.text.trim()
-            is Block.Reasoning -> block.text.trim()
+        // Only the last block streams.
+        if (index != message.content.lastIndex || message.content.size != built.message.content.size) return false
+        val key = "${message.id}:$index"
+        var pieces: List<MediaLayouts.Piece>? = null
+        when (val block = message.content.getOrNull(index)) {
+            is Block.Text -> {
+                // Pictures among its words are rows of their own: only the words after the last of them grow.
+                // They are what its rows were built with, not what later messages showed since; a name not asked for then needs a build.
+                var unasked = false
+                val shown = { source: String -> built.shows[source] ?: built.asked[source].also { if (source !in built.asked) unasked = true } }
+                val was = built.pieces ?: MediaLayouts.pieces((built.message.content.getOrNull(index) as? Block.Text)?.text ?: return false, !built.written, shown)
+                val now = MediaLayouts.pieces(block.text, !built.written, shown)
+                if (unasked || now.isEmpty() || now.size != was.size) return false
+                val last = now.lastIndex
+                val words = now[last] as? MediaLayouts.Piece.Words
+                if (words == null || was[last] !is MediaLayouts.Piece.Words) {
+                    if (now != was) return false
+                } else {
+                    for (at in 0 until last) if (now[at] != was[at]) return false
+                    val live = lives[if (last == 0) key else "$key/$last"] ?: return false
+                    if (built.rows.none { (it as? ConversationRow.Text)?.live === live }) return false
+                    live.update(resolved(words.markdown, references, streaming = true, here), true)
+                }
+                pieces = now
+            }
+            is Block.Reasoning -> {
+                val live = lives[key] ?: return false
+                if (built.rows.none { (it as? ConversationRow.Reasoning)?.live === live }) return false
+                live.update(block.text.trim().ifEmpty { return false }, false)
+            }
             else -> return false
         }
-        if (text.isEmpty()) return false
-        val markdown = message.content[index] is Block.Text
-        live.update(if (markdown) resolved(text, references, streaming = true, here) else text, markdown)
-        cache[message.id] = Built(message, true, built.rows, built.references, built.names, built.catalog)
+        cache[message.id] = Built(message, true, built.rows, built.references, built.names, built.catalog, built.asked, built.shows, built.written, pieces)
         return true
     }
 
@@ -763,6 +817,10 @@ class ConversationRowBuilder(
             catalog: ModeCatalog? = null,
             /** [ConversationRowBuilder.display]. */
             display: TranscriptDisplay = TranscriptDisplay.Full,
+            /** No more of the message comes ([ConversationRowBuilder.rows]). */
+            written: Boolean = !streaming,
+            /** The media an earlier message showed, by its file, for a layout in the words ([MediaLayouts]); null knows none. */
+            sourced: ((String) -> MediaRef?)? = null,
         ): List<ConversationRow> {
             val id = message.id
             // An automaton's chat: people's messages, and its agent's replies and cards; nothing else of it.
@@ -853,22 +911,38 @@ class ConversationRowBuilder(
                 )
             }
             val rows = ArrayList<ConversationRow>()
+            val own = HashMap<String, MediaRef>()
             message.content.forEachIndexed { index, block ->
                 val key = "$id:$index"
                 // Only the block being written streams; one a later block followed is done.
                 val growing = live?.takeIf { streaming && index == message.content.lastIndex }
                 when (block) {
-                    is Block.Text -> block.text.trim().takeIf { it.isNotEmpty() }?.let { text ->
-                        val shown = resolved(text, references, growing != null, here)
-                        val holder = growing?.invoke(key, shown, true)
-                        rows += ConversationRow.Text(key, plain(text, references), holder?.content?.value?.blocks ?: parseMessageMarkdown(shown, hasPage), holder)
+                    is Block.Text -> {
+                        // As written, not trimmed: an indented first line is no layout.
+                        val pieces = MediaLayouts.pieces(block.text, growing != null && !written) { source -> own[source] ?: sourced?.invoke(source) }
+                        pieces.forEachIndexed { at, piece ->
+                            val part = if (at == 0) key else "$key/$at"
+                            when (piece) {
+                                is MediaLayouts.Piece.Words -> {
+                                    val writing = growing?.takeIf { at == pieces.lastIndex }
+                                    val shown = resolved(piece.markdown, references, writing != null, here)
+                                    val holder = writing?.invoke(part, shown, true)
+                                    rows += ConversationRow.Text(part, plain(piece.markdown, references), holder?.content?.value?.blocks ?: parseMessageMarkdown(shown, hasPage), holder)
+                                }
+                                is MediaLayouts.Piece.Pictures -> rows += ConversationRow.Media("$key/$at", piece.items)
+                                is MediaLayouts.Piece.Caption -> rows += ConversationRow.Text(part, piece.text, listOf(MarkdownBlock.Text(piece.spans)))
+                            }
+                        }
                     }
                     is Block.Reasoning -> block.text.trim().takeIf { it.isNotEmpty() }?.let {
                         rows += ConversationRow.Reasoning(key, it, streaming && index == message.content.lastIndex, growing?.invoke(key, it, false))
                     }
                     is Block.Image -> rows += ConversationRow.Picture(key, block)
                     is Block.ImageBlob -> rows += ConversationRow.Media(key, listOf(block.ref(id, index)))
-                    is Block.ToolCall -> rows += toolRows(key, block, references, agentId)
+                    is Block.ToolCall -> {
+                        rows += toolRows(key, block, references, agentId)
+                        own += sourcesOf(block)
+                    }
                     is Block.Compaction, is Block.Configuration, is Block.File, is Block.Unknown -> Unit
                 }
             }
@@ -883,6 +957,21 @@ class ConversationRowBuilder(
                 if (last >= 0 && link != null) rows[last] = (rows[last] as ConversationRow.Text).copy(link = link, preview = message.linkPreviews[link])
             }
             return rows
+        }
+
+        /** The media a call showed, by each name a later layout may use for it. */
+        private fun sourcesOf(block: Block): Map<String, MediaRef> {
+            val call = block as? Block.ToolCall ?: return emptyMap()
+            val items = (call.presentation as? Presentation.Media)?.items ?: return emptyMap()
+            val id = call.id ?: return emptyMap()
+            return buildMap {
+                items.forEachIndexed { index, item ->
+                    val source = item.source ?: return@forEachIndexed
+                    val ref = MediaRef(id, index, item)
+                    put(source.path, ref)
+                    put(source.absolutePath, ref)
+                }
+            }
         }
 
         private fun toolRows(key: String, call: Block.ToolCall, references: References?, agentId: String): List<ConversationRow> {

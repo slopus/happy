@@ -2965,6 +2965,7 @@ class Conversation(
      */
     private fun deriveReplies(base: ConversationState): ConversationState {
         builder.catalog = catalog
+        builder.fromStart()
         val ordered = runs.flatMap { (_, ids) -> ids.mapNotNull(messages::get) }
         val said = ordered.flatMap { sentAt(builder.rows(it, agentId, agent?.parentAgentId, false)) }
         val rows = ArrayList(withReactions(said))
@@ -3035,6 +3036,7 @@ class Conversation(
         val parentAgentId = agent?.parentAgentId
         // The models name what a configuration record changed; a catalog read later names it again.
         builder.catalog = catalog
+        builder.fromStart()
         var rows = ArrayList<ConversationRow>()
         val lastRun = lastTurn()
         val waiting = base.question
@@ -3046,9 +3048,11 @@ class Conversation(
             val streaming = working && runId == lastRun
             val turn = ArrayList<ConversationRow>()
             var tools = 0
+            // Its last message is the one being written, while it goes on.
+            val writing = if (streaming && runInfo[runId]?.endedAt == null) ids.lastOrNull { messages[it]?.role == "agent" } else null
             for (id in ids) messages[id]?.let { message ->
                 if (message.role == "agent") tools += message.content.count { it is Block.ToolCall }
-                val built = timed(builder.rows(message, agentId, parentAgentId, streaming && message.role == "agent"), message)
+                val built = timed(builder.rows(message, agentId, parentAgentId, streaming && message.role == "agent", written = id != writing), message)
                 turn += settled(sentAt(if (thinks) built else built.filter { it !is ConversationRow.Reasoning }), waiting)
             }
             val info = runInfo[runId]
@@ -3061,7 +3065,10 @@ class Conversation(
             val endedAt = info?.endedAt
             if (endedAt == null) unended += runId else if (unended.remove(runId)) settling += runId
             if (endedAt != null) {
-                val answer = (turn.lastOrNull { it is ConversationRow.Text } as? ConversationRow.Text)?.text
+                // Its pictures part an answer's words into rows; it is read out whole.
+                val block = turn.lastOrNull { it.saidIn != null }?.saidIn
+                val said = turn.filter { it is ConversationRow.Text && it.block == block }
+                val answer = if (said.size < 2) (said.firstOrNull() as? ConversationRow.Text)?.text else said.joinToString("\n\n") { (it as ConversationRow.Text).text }
                 val ended = ConversationRow.TurnEnd(
                     key = "$runId:status",
                     turn = runId,

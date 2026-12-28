@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.offset
 import com.slopus.happy.chat.markdown.MarkdownBlock
 import com.slopus.happy.conversation.ConversationRow
 import com.slopus.happy.conversation.messageId
+import com.slopus.happy.conversation.saidIn
 import com.slopus.happy.ui.chat.DeliverySpec
 import com.slopus.happy.ui.chat.DeliveryTags
 import com.slopus.happy.ui.chat.LiftSource
@@ -198,7 +199,10 @@ class AgentBubbles(val rows: List<ConversationRow>, val runs: Map<String, AgentR
             shown.forEachIndexed { index, row ->
                 val side = row.side() ?: return@forEachIndexed
                 val newer = near(index, -1)
-                val time = if (row.says() && newer?.says() != true) times[row.key.substringBefore(':')] else null
+                // Pictures among its words part them into bubbles: the last says when.
+                val more = row is ConversationRow.Text && generateSequence(index - 1) { it - 1 }.map(shown::getOrNull)
+                    .takeWhile { it?.saidIn == row.block }.any { it is ConversationRow.Text }
+                val time = if (row.says() && newer?.says() != true && !more) times[row.key.substringBefore(':')] else null
                 runs[row.key] = AgentRun(side == Side.Work, near(index, 1)?.side() != side, newer?.side() != side, time, ended[row.key], closes = newer?.side() == null, sticker = side == Side.Sticker, card = side == Side.Card, attachments = side == Side.Attachments, reactions = reacted[row.key])
             }
             return AgentBubbles(shown, runs)
