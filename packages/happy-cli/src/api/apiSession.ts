@@ -481,7 +481,7 @@ export class ApiSessionClient extends EventEmitter {
         const agentContact: NonNullable<Metadata['runtimeCapabilities']>['agentContact'] = {
             v: 1, runtimeId: this.runtimeId, principal: this.managed ? 'managed' : 'account',
             prompt: !this.managed && mode === 'remote', steer: !this.managed && mode === 'remote' && this.contactSteer,
-            inputEvidence: !this.managed && this.inputEvidenceSupported && mode === 'remote' ? 1 : null, guardedPrompt: 1,
+            inputEvidence: !this.managed && this.inputEvidenceSupported && mode === 'remote' ? 1 : null, guardedPrompt: 1, ...(!this.managed && mode === 'remote' ? { desktopInput: 1 as const } : {}),
             mode, modeEpoch: this.inputGate.modeEpoch,
         };
         this.updateMetadata(meta => ({ ...meta, runtimeCapabilities: { ...meta.runtimeCapabilities, agentContact } }));

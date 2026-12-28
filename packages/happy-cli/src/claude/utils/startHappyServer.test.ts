@@ -925,7 +925,17 @@ describe('approved Desktop computer tools in the session MCP', () => {
             expect(names.includes('local_tool_capabilities')).toBe(eligible);
             expect(names.includes('local_tool_control')).toBe(eligible);
             expect(server.toolNames.includes('local_tool_control')).toBe(eligible);
+            expect(names.includes('desktop_action')).toBe(eligible);
+            expect(server.toolNames.includes('desktop_action')).toBe(eligible);
             expect(requestLocalToolAgent).not.toHaveBeenCalled();
+            if (eligible) {
+                await callTool(server, 2, 'desktop_action', { kind: 'inspect', sessionId: 'other' });
+                await callTool(server, 3, 'desktop_action', { kind: 'settings', tab: 'security' });
+                await callTool(server, 4, 'desktop_action', { kind: 'click', x: 1, y: 2 });
+                expect(requestLocalToolAgent).not.toHaveBeenCalled();
+                await callTool(server, 5, 'desktop_action', { kind: 'inspect' });
+                expect(requestLocalToolAgent).toHaveBeenCalledWith(context, { action: 'desktop', parameters: { kind: 'inspect' } }, expect.any(AbortSignal));
+            }
         } finally {
             server.stop();
             const actual = await vi.importActual<typeof import('@/daemon/localToolAgentRelay')>('@/daemon/localToolAgentRelay');

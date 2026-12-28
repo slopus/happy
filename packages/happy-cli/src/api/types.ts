@@ -538,6 +538,7 @@ export const MessageMetaSchema = z.object({
   personalClaudeBlocked: z.boolean().optional().catch(true),
   // Retain malformed/unknown versions for explicit rejection; never strip into ordinary input.
   hubPrompt: z.unknown().optional(),
+  desktopInputMode: z.unknown().optional(),
   sentFrom: z.string().optional(), // Source identifier
   // aplus-dev-studio specs/codexcli-approval-session-binding R10a — who sent this turn. Declared so
   // the strip-unknown parse keeps them for `inputAttendanceFromMeta`; `.catch` because a malformed
@@ -748,7 +749,7 @@ export type Metadata = {
   runtimeCapabilities?: {
     sessionPrompt?: string,
     agentContact?: { v: 1; runtimeId: string; principal: 'account' | 'managed'; prompt: boolean; steer: boolean;
-      inputEvidence: 1 | null; guardedPrompt: 1 | null; mode: 'remote' | 'local' | 'transitioning'; modeEpoch: number },
+      inputEvidence: 1 | null; guardedPrompt: 1 | null; desktopInput?: 1; mode: 'remote' | 'local' | 'transitioning'; modeEpoch: number },
     saycodeSystemPromptPreference?: boolean,
     /**
      * aplus-dev-studio specs/codexcli-approval-session-binding R15 — this runtime records every

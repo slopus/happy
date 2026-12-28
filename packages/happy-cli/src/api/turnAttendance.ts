@@ -120,6 +120,7 @@ export function inputAttendanceFromMeta(meta: unknown, sessionSource?: unknown):
         // BYOS offline delivery re-seals a message a person typed elsewhere: that is a person.
         if (typeof source === 'string' && AUTOMATIC_DAEMON_SOURCES.has(source)) return 'automatic';
     }
+    if (Object.hasOwn(meta, 'hubPrompt') || Object.hasOwn(meta, 'hubPromptVerification')) return 'automatic';
     // `user`, another device, BYOS offline, no meta or a value this build does not know: a person.
     return 'human';
 }
@@ -251,4 +252,27 @@ export class TurnAttendanceState {
         this.releaseListeners.add(listener);
         return () => { this.releaseListeners.delete(listener); };
     }
+}
+
+/** R13 is stricter than attendance: unknown senders may wait, but cannot clear a refusal. */
+export function liftsToolRefusal(meta: unknown): boolean {
+    if (!meta || typeof meta !== 'object' || Array.isArray(meta) || inputAttendanceFromMeta(meta) !== 'human') return false;
+    if (Object.hasOwn(meta, 'delegatedAttendance')) return false;
+    const field = (key: string) => Object.hasOwn(meta, key) ? (meta as Record<string, unknown>)[key] : undefined;
+    const sender = field('sentFrom');
+    const trigger = field('turnTrigger');
+    if (trigger !== undefined && trigger !== 'user') return false;
+    if (sender === 'daemon') return field('source') === 'byos-offline';
+    if (sender === undefined || sender === 'desktop') return trigger === 'user';
+    return sender === 'ios' || sender === 'android' || sender === 'web' || sender === 'mac';
+}
+
+/** HubInputGate checks the live runtime, epoch and target. Recheck the receiver's mode after async attachment recovery. */
+export function acceptsDesktopInput(meta: unknown, mode: string | undefined, extraAuthority = false): boolean {
+    if (!meta || typeof meta !== 'object' || !Object.hasOwn(meta, 'desktopInputMode')) return true;
+    const row = meta as Record<string, unknown>;
+    if (extraAuthority || process.env.HAPPY_WRITE_SCOPE_SESSION === '1'
+        || (process.env.HAPPY_ADDITIONAL_DIRECTORIES && process.env.HAPPY_ADDITIONAL_DIRECTORIES !== '[]')) return false;
+    return !!mode && row.desktopInputMode === mode && !!row.hubPrompt && row.turnTrigger === 'agent'
+        && row.delegatedAttendance === 'unattended' && row.permissionMode === undefined;
 }

@@ -258,3 +258,27 @@ describe('delegation (spec R12)', () => {
         expect(initialPromptAttendance('attended', 'schedule')).toBe('automatic');
     });
 });
+
+describe('R19 denial memory', () => {
+    it('only lifts a refusal for an explicit personal input', async () => {
+        const { liftsToolRefusal } = await import('./turnAttendance');
+        for (const meta of [undefined, {}, { turnTrigger: 'unknown' }, { turnTrigger: 'agent' },
+            { turnTrigger: 'user', hubPrompt: {} }, { turnTrigger: 'user', delegatedAttendance: 'attended' },
+            { turnTrigger: 'user', sentFrom: 'automation' }, Object.create({ turnTrigger: 'user' })]) {
+            expect(liftsToolRefusal(meta)).toBe(false);
+        }
+        expect(liftsToolRefusal({ turnTrigger: 'user' })).toBe(true);
+        expect(inputAttendanceFromMeta({ hubPrompt: {}, turnTrigger: 'user' })).toBe('automatic');
+    });
+});
+
+it('checks the permission mode again for desktop input and rejects overrides', async () => {
+    const { acceptsDesktopInput } = await import('./turnAttendance');
+    const input = { desktopInputMode: 'default', turnTrigger: 'agent', delegatedAttendance: 'unattended', hubPrompt: { v: 1 } };
+    expect(acceptsDesktopInput(input, 'default')).toBe(true);
+    expect(acceptsDesktopInput(input, 'default', true)).toBe(false);
+    expect(acceptsDesktopInput(input, 'bypassPermissions')).toBe(false);
+    expect(acceptsDesktopInput({ ...input, permissionMode: 'bypassPermissions' }, 'default')).toBe(false);
+    expect(acceptsDesktopInput({ ...input, hubPrompt: undefined }, 'default')).toBe(false);
+    expect(acceptsDesktopInput({ turnTrigger: 'user' }, 'default')).toBe(true);
+});

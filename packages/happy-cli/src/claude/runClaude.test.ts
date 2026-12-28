@@ -107,6 +107,7 @@ vi.mock('@/ui/logger', () => ({
     logger: {
         debug: vi.fn(),
         debugLargeJson: vi.fn(),
+        warn: vi.fn(),
         infoDeveloper: vi.fn(),
     },
 }));
@@ -645,6 +646,23 @@ describe('runClaude remote JSONL scanner', () => {
             expect(harness.sessionClient.sendClaudeSessionMessage).not.toHaveBeenCalled();
             harness.scannerOptions.onMessage(copy);
             expect(harness.sessionClient.sendClaudeSessionMessage).toHaveBeenCalledWith(copy);
+        } finally {
+            await harness.finish();
+        }
+    });
+
+    it('rechecks desktop authority before claiming attachments and queueing the turn', async () => {
+        const harness = await startRemoteRunClaudeHarness({ runOptions: { permissionMode: 'default' } });
+        try {
+            const receive = harness.sessionClient.onUserMessage.mock.calls[0][0];
+            const input = (mode: string) => ({ content: { text: '대화 상태' }, meta: {
+                turnTrigger: 'agent', delegatedAttendance: 'unattended', desktopInputMode: mode, hubPrompt: { v: 1 },
+            } });
+            await receive(input('bypassPermissions'));
+            expect(harness.loopOptions.messageQueue.size()).toBe(0);
+            await receive(input('default'));
+            expect(harness.loopOptions.messageQueue.size()).toBe(1);
+            expect(harness.sessionClient.drainAttachmentsForUserMessage).not.toHaveBeenCalled();
         } finally {
             await harness.finish();
         }
