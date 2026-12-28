@@ -113,6 +113,8 @@ import com.slopus.happy.ui.components.rememberReduceMotion
 import com.slopus.happy.ui.components.rememberThumbHash
 import com.slopus.happy.ui.home.BlockedDotColor
 import com.slopus.happy.ui.home.LocalHomeRowObserver
+import com.slopus.happy.ui.home.SwipeToArchive
+import com.slopus.happy.ui.home.swipeAction
 import com.slopus.happy.ui.home.UnreadDotColor
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
@@ -663,6 +665,10 @@ fun LazyListScope.agentHomeRows(
     onOpenAutomations: () -> Unit = {},
     onOpenWidgets: (String?) -> Unit = {},
     onOpenTeamPage: (AgentFeedRow) -> Unit = {},
+    /** A conversation row's swipe archives what its [AgentFeedRow.Conversation.archive] names; null offers no swipe. */
+    onArchive: ((AgentFeedRow.Conversation) -> Unit)? = null,
+    /** A worktree workspace row's swipe asks to archive what its [AgentFeedRow.Folder.archive] names; null offers no swipe. */
+    onArchiveWorkspace: ((AgentFeedRow.Folder) -> Unit)? = null,
 ) {
     val openers = HomeRowOpeners(onOpen, onOpenArtifacts, onOpenSurface, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging, onOpenInbox, onOpenAutomations, onOpenWidgets, onOpenTeamPage)
     items(items, key = { it.key }, contentType = { (it as? AgentHomeItem.Row)?.row?.let { row -> row::class } ?: it::class }) { item ->
@@ -695,6 +701,8 @@ fun LazyListScope.agentHomeRows(
                 onOpenAutomations = onOpenAutomations,
                 onOpenWidgets = onOpenWidgets,
                 selectedKey = selected,
+                onArchive = onArchive,
+                onArchiveWorkspace = onArchiveWorkspace,
             )
             is AgentHomeItem.Card -> LayoutWidgetCard(item, layout, motion) { onOpenWidgets(item.row.widget.id) }
             is AgentHomeItem.LayoutGap -> Spacer(
@@ -741,6 +749,8 @@ internal fun AgentHomeCardRow(
     onOpenWidgets: (String?) -> Unit = {},
     /** What the tablet's main panel shows ([MainPanelKey]), for the half of a split that opened it. */
     selectedKey: String? = null,
+    onArchive: ((AgentFeedRow.Conversation) -> Unit)? = null,
+    onArchiveWorkspace: ((AgentFeedRow.Folder) -> Unit)? = null,
 ) {
     HomeCardRow(
         place = HomeCardPlace(item.first, item.last),
@@ -762,10 +772,32 @@ internal fun AgentHomeCardRow(
             ActionMenu(held, layout.menuOf(item.row.key, held)) { held = false }
         }
         // An open folder's item stands a level in under it.
-        Box(if (item.nested) Modifier.fillMaxSize().padding(start = AgentHomeSpec.indent) else Modifier.fillMaxSize()) { when (val row = item.row) {
-            is AgentFeedRow.Conversation -> ConversationRow(row, onOpen, onHold)
-            is AgentFeedRow.Folder -> FolderRow(row)
-            // In the layout a Space's entry leaves as any other does, from its hold.
+        Box(if (item.nested) Modifier.fillMaxSize().padding(start = AgentHomeSpec.indent) else Modifier.fillMaxSize()) { LayoutEntrySwipe(layout, item.row.key) { when (val row = item.row) {
+            is AgentFeedRow.Conversation -> if (layout != null) ConversationRow(row, onOpen, onHold)
+            // Swiped left from the card's edge, as iOS's home does: Leave task for a task that is left, else Archive.
+            else SwipeToArchive(
+                enabled = onArchive != null && row.archive != null,
+                onArchive = { onArchive?.invoke(row) },
+                modifier = Modifier.fillMaxSize(),
+                leave = row.archive?.leaves == true,
+                card = true,
+            ) {
+                val act = onArchive?.takeIf { row.archive != null }
+                val label = stringResource(if (row.archive?.leaves == true) R.string.task_leave else R.string.session_archive_action)
+                ConversationRow(row, onOpen, onHold, if (act == null) Modifier else Modifier.swipeAction(label) { act(row) })
+            }
+            // Swiped left, a worktree's workspace uncovers Archive workspace, which asks before it archives (AgentHome).
+            is AgentFeedRow.Folder -> if (layout != null || row.archive == null) FolderRow(row) else SwipeToArchive(
+                enabled = onArchiveWorkspace != null,
+                onArchive = { onArchiveWorkspace?.invoke(row) },
+                modifier = Modifier.fillMaxSize(),
+                workspace = true,
+                card = true,
+            ) {
+                val label = stringResource(R.string.agent_home_archive_workspace)
+                FolderRow(row, onArchiveWorkspace?.let { act -> Modifier.swipeAction(label) { act(row) } } ?: Modifier)
+            }
+            // In the layout a Space's entry leaves as any other does, from its hold or a swipe.
             is AgentFeedRow.OpenSpace -> if (layout != null) PlaceRow(row.title, { PlaceMark(row) }, { onOpenSpace(row.id, row.preview) }, onLongClick = hold)
             else com.slopus.happy.ui.spaces.SpaceShortcut(row, { onOpenSpace(row.id, row.preview) }) { modifier, tap ->
                 PlaceRow(row.title, { PlaceMark(row) }, tap, modifier = modifier)
@@ -838,8 +870,27 @@ internal fun AgentHomeCardRow(
                 dropTarget = layout?.dropInto == row.key,
             )
             is AgentFeedRow.Section -> Unit
-        } }
+        } } }
     }
+}
+
+/**
+ * In the new sidebar ([layout]) every entry swipes out of it, whatever it is,
+ * as iOS's does (SidebarList.swipes): the same Remove from sidebar as its
+ * hold's, with its undo, so nothing is left or archived. A row nested under an
+ * entry ([HomeLayout.keyOf] null) has no swipe. Without a layout, [content] alone.
+ */
+@Composable
+private fun LayoutEntrySwipe(layout: HomeLayout?, rowKey: String, content: @Composable () -> Unit) {
+    if (layout == null) return content()
+    val entry = layout.keyOf(rowKey)
+    SwipeToArchive(
+        enabled = entry != null,
+        onArchive = { entry?.let(layout::remove) },
+        modifier = Modifier.fillMaxSize(),
+        remove = true,
+        card = true,
+    ) { content() }
 }
 
 /** What a shared row does: opens it, and its hold's Share and Share link where it has them. */
@@ -1072,7 +1123,7 @@ private fun titleStart(row: AgentFeedRow): Dp {
  * row opens it.
  */
 @Composable
-private fun ConversationRow(row: AgentFeedRow.Conversation, onOpen: (String) -> Unit, onHold: ((AgentFeedRow.Conversation, Rect) -> Unit)? = null) {
+private fun ConversationRow(row: AgentFeedRow.Conversation, onOpen: (String) -> Unit, onHold: ((AgentFeedRow.Conversation, Rect) -> Unit)? = null, modifier: Modifier = Modifier) {
     LocalHomeRowObserver.current?.let { observe -> SideEffect { observe(row.agentId) } }
     val colors = HappyTheme.colors
     val haptics = LocalHapticFeedback.current
@@ -1085,7 +1136,7 @@ private fun ConversationRow(row: AgentFeedRow.Conversation, onOpen: (String) -> 
     // The call's press of this row ([VoiceTouch]): its light in the card's shape, which clips it, and the ripple.
     val voice = rememberVoiceTouchSource()
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .onPlaced { placed[0] = it }
             .voiceTouch(CallControl.Row(row.agentId), RectangleShape, voice)
@@ -1233,11 +1284,11 @@ private fun PlaceRow(name: String, mark: @Composable () -> Unit, onClick: () -> 
  * project's mark before it ([FolderMarkView]). It opens nothing.
  */
 @Composable
-private fun FolderRow(row: AgentFeedRow.Folder) {
+private fun FolderRow(row: AgentFeedRow.Folder, modifier: Modifier = Modifier) {
     val colors = HappyTheme.colors
     val mark = row.mark
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .semantics { heading() }
             .padding(start = AgentHomeSpec.markInset + AgentHomeSpec.indent * row.depth, end = AgentHomeSpec.paddingEnd),
@@ -1338,6 +1389,9 @@ fun AgentHomeList(
     layout: HomeLayout? = null,
     onOpenAutomations: () -> Unit = {},
     onOpenWidgets: (String?) -> Unit = {},
+    onArchive: ((AgentFeedRow.Conversation) -> Unit)? = null,
+    /** A worktree workspace row's swipe asks to archive it; null offers no swipe. */
+    onArchiveWorkspace: ((AgentFeedRow.Folder) -> Unit)? = null,
 ) {
     val opened = com.slopus.happy.ui.spaces.LocalOpenedSpaces.current
     val teamPages: (AgentFeedRow) -> Unit = LocalTeamPageOpener.current ?: {}
@@ -1370,7 +1424,7 @@ fun AgentHomeList(
             contentPadding = contentPadding,
         ) {
             header?.invoke(this)
-            agentHomeRows(items, reduceMotion, onOpen, onOpenArtifacts, onOpenSurface, onHold, selected, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging = messaging, adds = adds, onOpenInbox = onOpenInbox, layout = layout, onOpenAutomations = onOpenAutomations, onOpenWidgets = onOpenWidgets, onOpenTeamPage = teamPages)
+            agentHomeRows(items, reduceMotion, onOpen, onOpenArtifacts, onOpenSurface, onHold, selected, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging = messaging, adds = adds, onOpenInbox = onOpenInbox, layout = layout, onOpenAutomations = onOpenAutomations, onOpenWidgets = onOpenWidgets, onOpenTeamPage = teamPages, onArchive = onArchive, onArchiveWorkspace = onArchiveWorkspace)
             item(key = "bottom", contentType = "bottom") { bottom() }
         }
     }

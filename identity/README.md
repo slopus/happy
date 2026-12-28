@@ -6,7 +6,8 @@ These files are for reference and reuse. The apps and the website still ship
 their own, so changing one here changes nothing in a product. When a
 shipped asset changes, update its copy here too.
 
-See the [brand book](brand-book/README.md) for how to use the logo.
+See the [brand book](brand-book/README.md) for how to use the logo, the slogan and our
+voice, and [social descriptions](brand-book/social.md) for ready-made copy.
 
 ## What to use
 
@@ -15,6 +16,7 @@ See the [brand book](brand-book/README.md) for how to use the logo.
 | `mark/` | The H mark, black and white. Prefer the SVGs. The `16px` files are the solid H for 16 px icons only. | `slopus.github.io`: `notes/brand/mark.svg` |
 | `logotype/` | The pixel "HAPPY" logotype, near-black (`#18171c`) and white, 5895 px wide | `packages/happy-ios/Sources/HappyUI/Resources/Images/` |
 | `icons/` | The app icon in three styles: `light`, `dark` and `stars` | Rendered from `mark/mark-black.svg`; star field from the iOS app icon |
+| `textures/` | Ten textured icons, each as an animated SVG and a still 1024 px PNG | Drawn for this folder. Rules in the [brand book](brand-book/README.md#textures-and-motion) |
 | `mascot/` | The otter | `.github/mascot.png` |
 | `cloud/` | The liquid metal cloud | `happy-desktop`: `packages/happy-desktop-ui/src/assets/brand/` |
 

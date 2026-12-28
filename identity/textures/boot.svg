@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="boot" viewBox="0 0 987 987" role="img" aria-label="Happy icon, Boot">
+<style>
+#boot .b0{animation:boot-0 6s linear infinite}
+@keyframes boot-0{0%,8%{opacity:1}12%,14%{opacity:.14}17%,100%{opacity:1}}
+#boot .b2{animation:boot-2 6s linear infinite}
+@keyframes boot-2{0%,8%{opacity:1}12%,20%{opacity:.14}23%,100%{opacity:1}}
+#boot .b5{animation:boot-5 6s linear infinite}
+@keyframes boot-5{0%,8%{opacity:1}12%,26%{opacity:.14}29%,100%{opacity:1}}
+#boot .b3{animation:boot-3 6s linear infinite}
+@keyframes boot-3{0%,8%{opacity:1}12%,32%{opacity:.14}35%,100%{opacity:1}}
+#boot .b6{animation:boot-6 6s linear infinite}
+@keyframes boot-6{0%,8%{opacity:1}12%,38%{opacity:.14}41%,100%{opacity:1}}
+#boot .b4{animation:boot-4 6s linear infinite}
+@keyframes boot-4{0%,8%{opacity:1}12%,44%{opacity:.14}47%,100%{opacity:1}}
+#boot .b1{animation:boot-1 6s linear infinite}
+@keyframes boot-1{0%,8%{opacity:1}12%,50%{opacity:.14}53%,100%{opacity:1}}
+@media (prefers-reduced-motion:reduce){#boot *{animation:none!important}}
+</style>
+<defs><clipPath id="boot-tile"><rect width="987" height="987" rx="222"/></clipPath></defs>
+<g clip-path="url(#boot-tile)">
+<rect width="987" height="987" fill="#0a0a0c"/><g transform="translate(190 190)" fill="#fff"><path class="b0" d="M64 0H190V190H0V64A64 64 0 0 1 64 0Z"/><path class="b1" d="M417 0H543A64 64 0 0 1 607 64V190H417Z"/><path class="b2" d="M0 208.5H190V398.5H0Z"/><path class="b3" d="M208.5 208.5H398.5V398.5H208.5Z"/><path class="b4" d="M417 208.5H607V398.5H417Z"/><path class="b5" d="M0 417H190V607H64A64 64 0 0 1 0 543Z"/><path class="b6" d="M417 417H607V543A64 64 0 0 1 543 607H417Z"/></g>
+</g>
+</svg>
