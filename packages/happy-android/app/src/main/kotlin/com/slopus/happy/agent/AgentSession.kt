@@ -262,11 +262,17 @@ class AgentSession internal constructor(
         val asked = listOf(bootstrapAsked, messagesAsked)
         val result = owner.async {
             try {
-                val api = com.slopus.happy.conversation.ConversationApi { method, path, body, category ->
+                val request: com.slopus.happy.conversation.AgentRequest = { method, path, body, category ->
                     val signal = if (path.endsWith("/bootstrap")) bootstrapAsked else messagesAsked
-                    try { client.send(method, path, body, category = category, onAsked = { signal.complete(Unit) }) }
-                    finally { signal.complete(Unit) }
+                    try {
+                        client.send(method, path, body, category = category, onAsked = { signal.complete(Unit) })
+                    } catch (e: AgentApiException) {
+                        throw com.slopus.happy.conversation.ConversationApiException(e.status, e.code, e.message, e.body as? JsonObject)
+                    } finally {
+                        signal.complete(Unit)
+                    }
                 }
+                val api = com.slopus.happy.conversation.ConversationApi(null, request, cloud = client.cloud)
                 val span = Timing.begin("chat.read")
                 Result.success(coroutineScope {
                     val bootstrap = async { api.bootstrap(agentId) }

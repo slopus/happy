@@ -186,7 +186,20 @@ open class ConversationApi(
         val query = StringBuilder("limit=$limit&omitToolData=$omitToolData")
         before?.let { query.append("&before=").append(escape(it)) }
         after?.let { query.append("&after=").append(escape(it)) }
-        return MessagesPage.parse(call("GET", "/v0/agents/${escape(agentId)}/messages?$query")) ?: throw invalid()
+        return MessagesPage.parse(messagePage(agentId, query.toString(), omitToolData)) ?: throw invalid()
+    }
+
+    /** Older servers ignore the summary option and still honor omitToolData. A strict one gets the original query. */
+    private suspend fun messagePage(agentId: String, query: String, summaries: Boolean): JsonObject {
+        val path = "/v0/agents/${escape(agentId)}/messages?$query"
+        if (cloud && summaries) {
+            try {
+                return call("GET", "$path&toolData=summary")
+            } catch (e: ConversationApiException) {
+                if (e.status != 400 && e.status != 404 && e.status != 422) throw e
+            }
+        }
+        return call("GET", path)
     }
 
     /** One current, visible call. An absent call is never looked up in another message. */
@@ -199,7 +212,7 @@ open class ConversationApi(
 
     /** The runs around [messageId] ([MessageWindow]); 404 where it is no message of this conversation. */
     open suspend fun messagesAround(agentId: String, messageId: String, limit: Int = 60): MessageWindow =
-        MessageWindow.parse(call("GET", "/v0/agents/${escape(agentId)}/messages?around=${escape(messageId)}&limit=$limit&omitToolData=true")) ?: throw invalid()
+        MessageWindow.parse(messagePage(agentId, "around=${escape(messageId)}&limit=$limit&omitToolData=true", summaries = true)) ?: throw invalid()
 
     /** Adds ([on]) or takes back the caller's [emoji] on [messageId]: the message's reactions after, `{reactions, myReactions}`. */
     open suspend fun react(agentId: String, messageId: String, emoji: String, on: Boolean): JsonObject =

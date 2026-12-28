@@ -241,7 +241,15 @@ class AgentClient private constructor(
         // deadline wins the race to hand a fully opened stream back to the session.
         var opened: TransportStream? = null
         return try {
-            withTimeoutOrNull(deadlineMillis) { openEvents(after, onAsked).also { opened = it } }
+            withTimeoutOrNull(deadlineMillis) {
+                val stream = try {
+                    openEvents(after, onAsked, summaries = true)
+                } catch (e: AgentApiException) {
+                    if (e.status != 400 && e.status != 404 && e.status != 422) throw e
+                    openEvents(after, onAsked)
+                }
+                stream.also { opened = it }
+            }
                 ?: throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
         } catch (e: Throwable) {
             opened?.close()
@@ -249,9 +257,9 @@ class AgentClient private constructor(
         }
     }
 
-    private suspend fun openEvents(after: String?, onAsked: () -> Unit): TransportStream {
+    private suspend fun openEvents(after: String?, onAsked: () -> Unit, summaries: Boolean = false): TransportStream {
         val link = link()
-        val path = "/v0/events/stream"
+        val path = if (summaries) "/v0/events/stream?toolData=summary" else "/v0/events/stream"
         val headers = apiHeaders(link, path, after?.let { mapOf("Last-Event-ID" to it) } ?: emptyMap())
         observeAsk?.invoke("STREAM", path)
         onAsked()
