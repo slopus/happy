@@ -32,6 +32,20 @@ describe('acknowledged Antigravity permission controls', () => {
     });
     afterEach(() => vi.restoreAllMocks());
 
+    it.each([
+        [{ acpPermissionMode: 'default' }, 'confirm'],
+        [{ acpPermissionMode: 'bypassPermissions', acpScheduledPermissionMode: 'default' }, 'confirm'],
+        [{ acpPermissionMode: 'bypassPermissions', acpScheduledPermissionMode: 'read-only' }, null],
+        [{ acpPermissionMode: 'bypassPermissions' }, 'full-access'],
+    ] as const)('shows the actual Antigravity worker policy for %j', (policy, expected) => {
+        Object.assign(mocks.sessions['agy-ack'].metadata, policy);
+        let renderer: any;
+        act(() => { renderer = TestRenderer.create(<Harness id="agy-ack" />); });
+        expect(controller.level).toBe(expected);
+        if (expected === null) expect(controller.currentMode).toBe('read-only');
+        act(() => renderer.unmount());
+    });
+
     it('stores full access only after the active worker acknowledges the change', async () => {
         let finish!: (accepted: boolean) => void;
         mocks.setMode.mockImplementation(() => new Promise(resolve => { finish = resolve; }));

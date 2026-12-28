@@ -49,6 +49,7 @@ export const MetadataSchema = z.object({
     })).optional(),
     currentOperatingModeCode: z.string().optional(),
     acpPermissionMode: z.enum(['default', 'bypassPermissions']).optional(),
+    acpScheduledPermissionMode: z.enum(['read-only', 'default', 'bypassPermissions']).optional(),
     thoughtLevels: z.array(z.object({
         code: z.string(),
         value: z.string(),

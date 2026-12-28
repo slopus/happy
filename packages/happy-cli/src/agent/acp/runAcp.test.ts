@@ -283,6 +283,7 @@ vi.mock('./AcpBackend', async (importOriginal) => ({
 import { evaluateAcpReadOnlyToolCall, runAcp } from './runAcp';
 import { normalizeAcpPermissionRequest } from './AcpBackend';
 import { DefaultTransport } from '@/agent/transport';
+import { scheduledLaunchPermission } from '@/daemon/scheduledTasks/permissions';
 import { AcpImagePromptError } from './imagePromptError';
 import { createOfflineSessionStub } from '@/utils/offlineSessionStub';
 
@@ -2918,6 +2919,35 @@ describe('runAcp', () => {
     }
   });
 
+  it('executes date and edit without a pending request on a full-access daily Antigravity run', async () => {
+    vi.stubEnv('HAPPY_SCHEDULED_PERMISSION_MODE', 'yolo');
+    const permissionMode = scheduledLaunchPermission('antigravity');
+    vi.stubEnv('HAPPY_SCHEDULED_EPHEMERAL_RUN', '1');
+    let release!: () => void;
+    mocks.backendState.holdPrompt = new Promise<void>(resolve => { release = resolve; });
+    const run = runAcp({ credentials: { token: 't' } as any, agentName: 'antigravity', command: 'antigravity', args: [], startedBy: 'daemon' });
+    try {
+      await vi.waitFor(() => expect(mocks.backendState.startSessionCalls).toBe(1));
+      mocks.getUserMessageHandler()!({
+        role: 'user', localId: 'scheduled:daily',
+        content: { type: 'text', text: 'busy: Daily report' },
+        meta: { sentFrom: 'paws-scheduled-task', permissionMode, permissionModeExplicit: true,
+          scheduledRun: { taskId: '00000000-0000-4000-8000-000000000020', runId: '00000000-0000-4000-8000-000000000021',
+            claimId: '00000000-0000-4000-8000-000000000022', notificationPolicy: 'none', workerInstanceId: 'worker-instance-1' } },
+      });
+      await vi.waitFor(() => expect(mocks.backendState.prompts).toHaveLength(1));
+      const handler = mocks.backendState.constructorArgs.permissionHandler;
+      expect((await handler.handleToolCall('date', 'execute', { CommandLine: 'date "+%Y-%m-%d"' })).decision).toBe('approved');
+      expect((await handler.handleToolCall('edit', 'edit', { Path: 'log.md' })).decision).toBe('approved');
+      expect(Object.keys(mocks.getAgentState().requests ?? {})).toHaveLength(0);
+    } finally {
+      release();
+      mocks.backendState.holdPrompt = null;
+      vi.unstubAllEnvs();
+      await run;
+    }
+  });
+
   it('exits an orphaned ephemeral Antigravity scheduled worker cleanly on idle timeout without archiving', async () => {
     vi.stubEnv('HAPPY_SCHEDULED_EPHEMERAL_RUN', '1');
     vi.stubEnv('HAPPY_SCHEDULED_EPHEMERAL_IDLE_TIMEOUT_MS', '40');
@@ -2981,7 +3011,8 @@ describe('runAcp', () => {
   });
 
   it('enforces per-turn read-only ceiling on scheduled runs, rejects mismatched workerInstanceId, and restores interactive bypass mode', async () => {
-    const latestMeta: Record<string, any> = { flavor: 'antigravity', hostPid: process.pid };
+    let latestMeta: Record<string, any> = { flavor: 'antigravity', hostPid: process.pid };
+    mocks.mockSession.updateMetadata.mockImplementation(apply => { latestMeta = apply(latestMeta); });
     mocks.mockSession.getMetadata.mockImplementation(() => latestMeta);
     let releasePrompt!: () => void;
     mocks.backendState.holdPrompt = new Promise<void>(resolve => { releasePrompt = resolve; });
@@ -3028,6 +3059,8 @@ describe('runAcp', () => {
 
     await vi.waitFor(() => expect(mocks.backendState.prompts).toHaveLength(1));
     const permHandler = mocks.backendState.constructorArgs.permissionHandler;
+    expect(latestMeta.acpScheduledPermissionMode).toBe('read-only');
+    expect(latestMeta.acpPermissionMode).toBe('bypassPermissions');
     const duringScheduled = await permHandler.handleToolCall('call-1', 'run_command', { command: 'rm -rf /tmp/x' });
     expect(duringScheduled.decision).toBe('denied');
 
@@ -3036,6 +3069,7 @@ describe('runAcp', () => {
     mocks.backendState.holdPrompt = null;
     await vi.waitFor(() => expect(mocks.mockSession.sendSessionEvent).toHaveBeenCalledWith({ type: 'ready' }));
 
+    expect(latestMeta.acpScheduledPermissionMode).toBeUndefined();
     const afterScheduled = await permHandler.handleToolCall('call-2', 'run_command', { command: 'echo ok' });
     expect(afterScheduled.decision).toBe('approved');
     expect(mocks.mockSession.beginScheduledTurnDispatch).toHaveBeenCalledOnce();

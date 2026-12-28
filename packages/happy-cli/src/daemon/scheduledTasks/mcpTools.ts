@@ -41,7 +41,7 @@ export const ScheduleTaskMcpInputSchema = z.object({
     newChatEachRun: z.boolean().optional().describe('When true, each run starts a fresh session.'),
     directory: z.string().min(1).max(4096).optional().describe('Working directory (defaults to current session directory).'),
     agent: ScheduledTaskAgentSchema.optional().describe('Execution agent (defaults to current session agent).'),
-    permissionMode: ScheduledTaskMcpPermissionModeSchema.optional().describe('Permission policy: read-only (default), default, acceptEdits, or plan (yolo must be selected explicitly in Paws Settings).'),
+    permissionMode: ScheduledTaskMcpPermissionModeSchema.optional().describe('Permission policy: read-only (default), default (interactive approvals), acceptEdits (not available on Antigravity), or plan. Unattended full access must be selected in Paws Scheduled Tasks Settings.'),
     webhookFilters: z.array(ScheduledTaskWebhookFilterSchema).max(MAX_WEBHOOK_FILTERS).optional().describe('Optional match rules for webhook tasks; all must match.'),
 });
 export type ScheduleTaskMcpInput = z.infer<typeof ScheduleTaskMcpInputSchema>;

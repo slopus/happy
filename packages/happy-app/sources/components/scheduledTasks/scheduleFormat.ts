@@ -161,6 +161,11 @@ export function getAgentDisplayName(agent?: ScheduledTaskAgent | null): string {
     }
 }
 
+// Mirrors the scheduled ACP fallback. Keep the raw value for unrelated edits.
+export function displayedSchedulePermission(agent: ScheduledTaskAgent, mode: ScheduledTaskConfig['permissionMode']) {
+    return agent === 'antigravity' && mode === 'acceptEdits' ? 'default' : mode;
+}
+
 export function getPermissionDisplayKey(mode?: string | null):
     | 'scheduledTasks.readOnly'
     | 'scheduledTasks.standard'

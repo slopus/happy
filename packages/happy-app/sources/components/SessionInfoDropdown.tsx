@@ -137,11 +137,10 @@ export const SessionInfoDropdown = React.memo(({ session, machineName, online, t
             { key: 'confirm', name: t('agentInput.taskPermission.confirm') },
             { key: 'full-access', name: t('agentInput.taskPermission.fullAccess') },
         ];
-    const permissionLabel = taskPermission.level === 'full-access' || taskPermission.fullAccessOnly
-        ? t('agentInput.taskPermission.fullAccess')
-        : taskPermission.supported
-            ? t('agentInput.taskPermission.confirm')
-            : t('agentInput.taskPermission.unavailable');
+    const permissionLabel = !taskPermission.supported ? t('agentInput.taskPermission.unavailable')
+        : taskPermission.currentMode === 'read-only' ? t('agentInput.codexPermissionMode.readOnly')
+        : taskPermission.level === 'full-access' ? t('agentInput.taskPermission.fullAccess')
+        : t('agentInput.taskPermission.confirm');
     const permissionValue = taskPermission.supported
         ? permissionLabel
         : taskPermission.unavailableReason ?? permissionLabel;

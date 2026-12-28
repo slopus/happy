@@ -295,12 +295,23 @@ export function createScheduledTaskMcpControlHandler(deps: ScheduledTaskMcpDaemo
             }
         }
 
+        // This tier cannot run unattended on Antigravity. Reject it before
+        // saving instead of promising edits and delivering an approval prompt.
+        // Existing tasks must still be pausable without changing their policy.
+        const permissionMode = args.permissionMode ?? existingConfig?.permissionMode ?? 'read-only';
+        const boundId = conversationSessionId === undefined ? existing?.conversationSessionId : conversationSessionId;
+        const executionAgent = boundId === req.sessionId ? sessionMeta?.flavor ?? agent : agent;
+        if (permissionMode === 'acceptEdits' && (agent === 'antigravity' || executionAgent === 'antigravity')
+            && (!existing || args.permissionMode !== undefined || args.agent !== undefined || conversationSessionId !== undefined)) {
+            throw new Error('Antigravity does not support acceptEdits. Use default for interactive approvals or read-only for inspection. For unattended full access, select Full access in Paws Scheduled Tasks Settings.');
+        }
+
         const config = ScheduledTaskConfigSchema.parse({
             title,
             prompt,
             directory,
             agent,
-            permissionMode: args.permissionMode ?? existingConfig?.permissionMode ?? 'read-only',
+            permissionMode,
             ...(existing
                 ? (existingConfig?.model ? { model: existingConfig.model } : {})
                 : (req.model ? { model: req.model } : {})),

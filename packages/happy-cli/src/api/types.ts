@@ -455,6 +455,8 @@ export type Metadata = {
   operatingModes?: Array<{ code: string; value: string; description?: string | null }>,
   currentOperatingModeCode?: string,
   acpPermissionMode?: 'default' | 'bypassPermissions',
+  /** Observed scheduled policy, never authority for a later interactive message. */
+  acpScheduledPermissionMode?: 'read-only' | 'default' | 'bypassPermissions',
   thoughtLevels?: Array<{ code: string; value: string; description?: string | null }>,
   currentThoughtLevelCode?: string,
   path: string,

@@ -8,6 +8,7 @@ import TestRenderer from 'react-test-renderer';
 
 const mocks = vi.hoisted(() => ({
     platformOS: 'web',
+    fullAccessOnly: false,
     backHandlers: new Set<() => boolean | null | undefined>(),
     updateEffort: vi.fn(),
     updateModel: vi.fn(),
@@ -76,6 +77,7 @@ vi.mock('@/utils/runningSessionTurnModes', () => ({
 vi.mock('@/hooks/useSessionTaskPermission', () => ({
     useSessionTaskPermission: (_session: unknown, online: boolean) => ({
         level: 'confirm',
+        fullAccessOnly: mocks.fullAccessOnly,
         onLevelChange: vi.fn().mockResolvedValue(true),
         online,
         supported: true,
@@ -180,6 +182,7 @@ describe('SessionInfoDropdown', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         mocks.platformOS = 'web';
+        mocks.fullAccessOnly = false;
         mocks.backHandlers.clear();
         (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
         consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -300,6 +303,15 @@ describe('SessionInfoDropdown', () => {
         expect(renderer.root.findByProps({ testID: 'session-agent-panel-permission' }).props.accessibilityLabel)
             .toContain('Needs confirmation');
 
+        act(() => renderer.unmount());
+    });
+
+    it('does not mistake a single selectable permission for the active scheduled policy', () => {
+        mocks.fullAccessOnly = true;
+        const { renderer } = renderPanel(true);
+        const row = renderer.root.findByProps({ testID: 'session-agent-panel-permission' });
+        expect(row.props.accessibilityLabel).toContain('Needs confirmation');
+        expect(row.props.accessibilityRole).toBeUndefined();
         act(() => renderer.unmount());
     });
 

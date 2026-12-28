@@ -828,6 +828,10 @@ class GenericAcpPermissionHandler extends BasePermissionHandler implements AcpPe
     return this.logPrefix;
   }
 
+  get effectiveMode(): 'read-only' | 'default' | 'bypassPermissions' {
+    return this.readOnlyMode || this.readOnlyLocked ? 'read-only' : this.permissionMode;
+  }
+
   setPermissionMode(mode: 'default' | 'bypassPermissions'): void {
     this.permissionMode = this.readOnlyMode || this.readOnlyLocked ? 'default' : mode;
     if (!this.readOnlyMode && !this.readOnlyLocked && mode === 'bypassPermissions') this.approveAllPending('approved');
@@ -1060,6 +1064,8 @@ export async function runAcp(opts: {
     }
   }
   if (antigravityFullAccess) metadata.acpPermissionMode = 'bypassPermissions';
+  else if (scheduledPermissionCeiling) metadata.acpPermissionMode = 'default';
+  if (scheduledPermissionCeiling && !readOnlyLocked) metadata.acpScheduledPermissionMode = scheduledPermissionCeiling;
   if (opts.agentName === 'antigravity') metadata.capabilities = { ...metadata.capabilities, acpPermissionPolicy: true };
   const response = await api.getOrCreateSession({ tag: sessionTag, metadata, state });
   if (response) {
@@ -1351,9 +1357,14 @@ export async function runAcp(opts: {
 
   const ownsPermissionMetadata = (current: Metadata): boolean => current.flavor === 'antigravity'
     && (typeof current.hostPid !== 'number' || current.hostPid === metadata.hostPid);
+  // Bound sessions can temporarily run below their interactive policy. Publish
+  // what the handler enforces without replacing the user's next-turn choice.
+  const scheduledMode = () => activeScheduledTurn || scheduledPermissionCeiling
+    ? permissionHandler.effectiveMode : undefined;
   const hasPermissionPolicy = (metadata: Metadata): boolean => metadata.capabilities?.acpPermissionPolicy === true
     && (!steerSupported || metadata.capabilities?.steer === true)
     && (permissionModeOverride === null ? metadata.acpPermissionMode !== 'bypassPermissions' : metadata.acpPermissionMode === permissionModeOverride)
+    && metadata.acpScheduledPermissionMode === scheduledMode()
     && (!readOnlyLocked || metadata.delegatedReadOnly === true);
   const publishPermissionPolicy = (force = false): void => {
     const owner = session;
@@ -1366,6 +1377,7 @@ export async function runAcp(opts: {
         acpPermissionPolicy: true,
         ...(steerSupported ? { steer: true } : {}),
       },
+      acpScheduledPermissionMode: scheduledMode(),
       acpPermissionMode: readOnlyLocked ? 'default' : (permissionModeOverride ?? (metadata.acpPermissionMode === 'bypassPermissions' ? undefined : metadata.acpPermissionMode)),
       ...(readOnlyLocked ? { delegatedReadOnly: true } : {}),
     });
@@ -2279,6 +2291,7 @@ export async function runAcp(opts: {
             permissionHandler.setPermissionMode(restoredMode);
           }
         }
+        publishPermissionPolicy();
       };
       const restoreScheduledModelEffort = async () => {
         if (!scheduledModelEffortChanged || ephemeralScheduledRun || shouldExit || scheduledEphemeralExiting || !acpSessionId) return;
@@ -2382,6 +2395,7 @@ export async function runAcp(opts: {
                 : (batch.mode.permissionMode === 'bypassPermissions' ? 'bypassPermissions' : 'default');
               permissionHandler.setPermissionMode(turnMode);
             }
+            publishPermissionPolicy();
             if (!ephemeralScheduledRun && (batch.mode.model || batch.mode.effort)) {
               scheduledPreviousModel = modelSelector?.currentCode ?? legacyModels?.currentModelId ?? null;
               scheduledPreviousEffort = effortSelector?.currentCode ?? null;

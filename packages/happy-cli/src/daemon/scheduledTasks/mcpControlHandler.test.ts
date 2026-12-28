@@ -194,6 +194,18 @@ describe('scheduled task MCP control handler', () => {
         expect(JSON.parse((deleted.result.content[0] as { text: string }).text).deleted).toBe(true);
     });
 
+    it('does not silently create an Antigravity schedule with unsupported edit permissions', async () => {
+        const { handler, storedTasks } = createHarness();
+        const result = await handler(authHeader, {
+            tool: 'schedule_task', sessionId,
+            args: { agent: 'antigravity', newChatEachRun: true, scheduleType: 'daily', time: '09:00',
+                prompt: 'Update the daily log', permissionMode: 'acceptEdits' },
+        });
+        expect(result.result.isError).toBe(true);
+        expect(result.result.content[0]).toMatchObject({ text: expect.stringMatching(/Antigravity.*acceptEdits.*Settings/) });
+        expect(storedTasks.size).toBe(0);
+    });
+
     it('rejects yolo escalation via MCP, creates webhook task without leaking tokens, preserves token on pause, and protects local-handler tasks', async () => {
         const { handler, storedTasks } = createHarness();
         // MCP must never allow self-escalating a task to yolo

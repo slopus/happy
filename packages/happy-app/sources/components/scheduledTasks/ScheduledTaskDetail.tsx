@@ -18,6 +18,7 @@ import {
     formatTaskScheduleLine,
     getAgentDisplayName,
     getNotificationPolicyDisplayKey,
+    displayedSchedulePermission,
     getPermissionDisplayKey,
     getSessionBindingSummary,
     shouldShowEffortSetting,
@@ -818,7 +819,8 @@ export const ScheduledTaskDetail = React.memo(function ScheduledTaskDetail(props
 
     const canEdit = !fixed && Boolean(task.config);
     const directory = task.config?.directory;
-    const isYoloPermission = task.config?.permissionMode === 'yolo';
+    const displayPermission = task.config && displayedSchedulePermission(task.config.agent, task.config.permissionMode);
+    const isYoloPermission = displayPermission === 'yolo';
     const hasMoreRuns = visibleRuns.length < orderedRuns.length;
 
     const runsCard = (
@@ -1118,12 +1120,12 @@ export const ScheduledTaskDetail = React.memo(function ScheduledTaskDetail(props
                                                 color={resolveToneColor(theme, 'warning')}
                                             />
                                             <Text style={styles.permissionPillText}>
-                                                {t(getPermissionDisplayKey(task.config.permissionMode))}
+                                                {t(getPermissionDisplayKey(displayPermission))}
                                             </Text>
                                         </View>
                                     ) : (
                                         <Text style={styles.propertyValue}>
-                                            {t(getPermissionDisplayKey(task.config.permissionMode))}
+                                            {t(getPermissionDisplayKey(displayPermission))}
                                         </Text>
                                     )}
                                 </DetailPropertyRow>

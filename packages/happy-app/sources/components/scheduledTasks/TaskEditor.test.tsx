@@ -263,14 +263,40 @@ it('adapts dialog width for two-column desktop vs single-column narrow layouts a
     expect(mobile.root.findByType(DesktopDialogFrame).props.maxWidth).toBe(680);
 });
 
+it('saves full access on a new timed Antigravity task and keeps a new webhook read-only', async () => {
+    const renderer = await renderEditor({ template: { title: 'Daily', prompt: 'Update report' }, onClose: () => {} });
+    await act(async () => { choice(renderer, 'scheduled-task-engine').props.onChange('antigravity'); });
+    expect(choice(renderer, 'scheduled-task-permissions').props.value).toBe('yolo');
+    await act(async () => { button(renderer, 'scheduled-task-save').props.onPress(); });
+    expect(mocks.save.mock.calls[0][1]).toMatchObject({ agent: 'antigravity', permissionMode: 'yolo' });
+
+    const other = await renderEditor({ onClose: () => {} });
+    await act(async () => { choice(other, 'scheduled-task-repeat').props.onChange('webhook'); });
+    expect(choice(other, 'scheduled-task-permissions').props.value).toBe('read-only');
+    await act(async () => { choice(other, 'scheduled-task-repeat').props.onChange('daily'); });
+    expect(choice(other, 'scheduled-task-permissions').props.value).toBe('yolo');
+    await act(async () => { choice(other, 'scheduled-task-permissions').props.onChange('plan'); });
+    await act(async () => { choice(other, 'scheduled-task-repeat').props.onChange('webhook'); });
+    expect(choice(other, 'scheduled-task-permissions').props.value).toBe('plan');
+});
+
+it('shows legacy Antigravity edit grants as ask-on-tool without raising their saved permissions', async () => {
+    const renderer = await renderEditor({ task: task({ agent: 'antigravity', permissionMode: 'acceptEdits' }), onClose: () => {} });
+    const permissions = choice(renderer, 'scheduled-task-permissions').props;
+    expect(permissions.value).toBe('default');
+    expect(permissions.options.map((o: { key: string }) => o.key)).not.toContain('acceptEdits');
+    await act(async () => { button(renderer, 'scheduled-task-save').props.onPress(); });
+    expect(mocks.save.mock.calls[0][1].permissionMode).toBe('acceptEdits');
+});
+
 it('shows proactive warning callouts for yolo mode, offline machines, and v2 CLI upgrades', async () => {
     mocks.machines = [{ id: 'machine', active: false, metadata: { scheduledTasks: 1, scheduledTasksGenericWebhook: undefined, homeDir: '/work', host: 'Old Mac' } }];
     const renderer = await renderEditor({ onClose: () => {} });
     expect(viewsByTestId(renderer, 'scheduled-task-offline-warning')).toHaveLength(1);
-    expect(viewsByTestId(renderer, 'scheduled-task-upgrade-warning')).toHaveLength(0);
-    await act(async () => { choice(renderer, 'scheduled-task-permissions').props.onChange('yolo'); });
     expect(viewsByTestId(renderer, 'scheduled-task-yolo-warning')).toHaveLength(1);
     expect(viewsByTestId(renderer, 'scheduled-task-upgrade-warning')).toHaveLength(1);
+    await act(async () => { choice(renderer, 'scheduled-task-permissions').props.onChange('read-only'); });
+    expect(viewsByTestId(renderer, 'scheduled-task-upgrade-warning')).toHaveLength(0);
 });
 
 it('does not offer a native model effort that the scheduled execution runtime rejects', async () => {
@@ -325,6 +351,7 @@ it('creates a webhook task with auto-enabled webhook token, verifies genericWebh
         onClose: () => {},
     });
     expect(choice(renderer, 'scheduled-task-repeat').props.value).toBe('webhook');
+    expect(choice(renderer, 'scheduled-task-permissions').props.value).toBe('read-only');
     const agentKeys = (choice(renderer, 'scheduled-task-engine').props.options as Array<{ key: string }>).map(o => o.key);
     expect(agentKeys).toEqual(['codex', 'claude', 'antigravity']);
     const permissionKeys = (choice(renderer, 'scheduled-task-permissions').props.options as Array<{ key: string }>).map(o => o.key);
@@ -504,6 +531,8 @@ it('warns proactively when binding an explicit session on an older CLI machine a
     mocks.machines = [{ id: 'machine', active: true, metadata: { scheduledTasks: 1, scheduledTasksGenericWebhook: undefined, homeDir: '/work', host: 'Old Mac' } }];
     mocks.sessions = [{ id: 'session-1', updatedAt: 1000, metadata: { machineId: 'machine', path: '/work', name: 'Chat 1', flavor: 'codex' } }];
     const r1 = await renderEditor({ onClose: () => {} });
+    // Isolate the binding capability from the separate full-access gate.
+    await act(async () => { choice(r1, 'scheduled-task-permissions').props.onChange('read-only'); });
     expect(viewsByTestId(r1, 'scheduled-task-upgrade-warning')).toHaveLength(0);
     await act(async () => { choice(r1, 'scheduled-task-session-mode').props.onChange('existing'); });
     expect(viewsByTestId(r1, 'scheduled-task-upgrade-warning')).toHaveLength(1);

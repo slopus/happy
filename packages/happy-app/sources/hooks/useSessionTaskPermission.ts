@@ -44,12 +44,22 @@ export function useSessionTaskPermission(
         () => isRetiredAgentFlavor(flavor) ? { permissionMode: 'default' } : resolveAgentDefaultConfig(agentDefaultOverrides, defaultsFlavor),
         [agentDefaultOverrides, defaultsFlavor, flavor],
     );
-    const currentAgentMode = normalizeTaskPermissionMode(flavor,
+    // The old saved 'default' sentinel and a worker reporting ask-on-tool
+    // share a spelling. Never translate a live policy into a full-access badge.
+    const metadata = session.metadata;
+    const enforcedMode = agent === 'antigravity'
+        ? metadata?.delegatedReadOnly === true ? 'read-only'
+            : metadata?.acpScheduledPermissionMode
+                ?? (metadata?.capabilities?.acpPermissionPolicy ? metadata.acpPermissionMode : undefined)
+        : undefined;
+    const currentAgentMode = enforcedMode ?? normalizeTaskPermissionMode(flavor,
         agent === 'antigravity'
             ? session.metadata?.acpPermissionMode ?? effectiveDefaults.permissionMode
             : session.permissionMode ?? session.metadata?.currentOperatingModeCode ?? effectiveDefaults.permissionMode);
     const supported = agent !== null && (agent !== 'antigravity' || session.metadata?.capabilities?.acpPermissionPolicy === true || session.metadata?.acpPermissionMode !== undefined);
-    const level = supported ? getTaskPermissionLevelForAgentMode(flavor, currentAgentMode) : null;
+    const level = !supported || enforcedMode === 'read-only' ? null
+        : enforcedMode === 'default' ? 'confirm'
+        : getTaskPermissionLevelForAgentMode(flavor, currentAgentMode);
     const unavailableReason = online
         ? (supported ? null : t(agent === 'antigravity' ? 'agentInput.taskPermission.updateCli' : 'agentInput.taskPermission.unsupported'))
         : t('newSession.machineOffline');
