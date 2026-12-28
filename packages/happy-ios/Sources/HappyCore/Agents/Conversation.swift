@@ -1465,16 +1465,30 @@ public actor Conversation {
     /// The newest read taken began after the stream that began at `from`.
     private func covered(_ from: String) -> Bool { readCursor.map { from <= $0 } == true }
 
-    /// Runs older than the first one shown.
-    /// A tool call's raw `arguments` and `result` as the computer holds
-    /// them, unbounded: read with its run, which the transcript's pages
-    /// read without tool data. Nil when it isn't in a run here or can't be read.
-    public func fullToolCall(_ callId: String) async -> (arguments: JSONValue?, result: JSONValue?)? {
-        guard let index = transcript.runIndex(holdingCall: callId) else { return nil }
-        let runs = transcript.runs
-        let before = index + 1 < runs.count ? runs[index + 1].id : nil
-        guard let block = try? await client.toolCall(agentId, id: callId, before: before) else { return nil }
-        return (block["arguments"], block["result"])
+    /// Build the detail off the main thread. A full presentation restores
+    /// command output and file hunks as well as a tool's raw fields. Never
+    /// show an answer that raced a replacement or removal of the message.
+    public func fullToolCall(_ tool: ChatItem.Tool) async -> ToolDetail? {
+        guard let location = transcript.location(holdingCall: tool.callId) else { return nil }
+        let revision = transcript.revision(ofMessage: location.messageId)
+        var whole = tool
+        let raw: (arguments: JSONValue?, result: JSONValue?)
+        if let expected = tool.summaryRevision {
+            guard revision == expected,
+                  let data = try? await client.toolData(agentId, messageId: location.messageId, id: tool.callId),
+                  data.name == tool.name, data.status == tool.status else { return nil }
+            whole.presentation = data.presentation ?? tool.presentation
+            raw = (data.arguments, data.result)
+        } else {
+            // A server without summaries supplies raw data with the run.
+            let next = location.run + 1
+            let before = transcript.runs.indices.contains(next) ? transcript.runs[next].id : nil
+            guard let block = try? await client.toolCall(agentId, id: tool.callId, before: before) else { return nil }
+            raw = (block["arguments"], block["result"])
+        }
+        guard !Task.isCancelled, revision == transcript.revision(ofMessage: location.messageId),
+              transcript.location(holdingCall: tool.callId)?.messageId == location.messageId else { return nil }
+        return ToolDetail(whole, full: raw)
     }
 
     /// The window around `messageId`: the runs holding it, whole, and about
@@ -3524,6 +3538,11 @@ public actor Conversation {
                 appendMedia(Media(file: file))
             case .toolCall(let id, let name, let status, let presentation, let arguments, let output, let result, let review):
                 var call = kept ?? MadeBlock(revision: revision, streaming: false, context: itemContext, agentRole: agentRole, callId: id, pieces: [])
+                let summaryRevision = message.summarizedCalls?.contains(id) == true ? made.revision : nil
+                if case .tool(let prior) = call.row?.item.role, prior.summaryRevision != summaryRevision {
+                    call.row = nil
+                    call.decided = false
+                }
                 if kept == nil {
                     var added: [String: Media] = [:]
                     if let shows = presentation.flatMap({ Self.shows($0, toolCallId: id, name: name, arguments: arguments, shown: &added) }) {
@@ -3532,7 +3551,9 @@ public actor Conversation {
                     }
                 }
                 func tool() -> ChatItem.Tool {
-                    ChatItem.Tool(name: name, status: status, presentation: presentation, callId: id, arguments: arguments, result: result, review: review, startedAt: callStarts[id] ?? message.createdAt, tookMs: callTimes[id])
+                    var tool = ChatItem.Tool(name: name, status: status, presentation: presentation, callId: id, arguments: arguments, result: result, review: review, startedAt: callStarts[id] ?? message.createdAt, tookMs: callTimes[id])
+                    tool.summaryRevision = summaryRevision
+                    return tool
                 }
                 if let added = call.shows {
                     shown.merge(added) { _, new in new }
