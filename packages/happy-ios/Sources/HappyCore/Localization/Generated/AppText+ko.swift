@@ -3416,6 +3416,9 @@ extension KoreanText {
     public var native_happyCalls_saving: String { "녹음 저장 중…" }
     public var native_happyCalls_preparing: String { "녹음 준비 중…" }
     public var native_happyCalls_recordingUnavailable: String { "녹음을 사용할 수 없습니다" }
+    public var native_happyCalls_callUnavailable: String { "통화를 사용할 수 없습니다" }
+    public var native_happyCalls_deleteCall: String { "통화를 삭제할까요?" }
+    public var native_happyCalls_deleteCallBody: String { "통화와 녹음이 모든 사람에게서 삭제됩니다. 진행 중인 통화는 종료됩니다." }
     public var native_happyCalls_play: String { "녹음 재생" }
     public var native_happyCalls_pause: String { "녹음 일시 정지" }
     public var native_happyCalls_position: String { "녹음 위치" }

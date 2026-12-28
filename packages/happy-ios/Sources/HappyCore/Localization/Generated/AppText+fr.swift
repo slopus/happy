@@ -3416,6 +3416,9 @@ extension FrenchText {
     public var native_happyCalls_saving: String { "Sauvegarde de l’enregistrement…" }
     public var native_happyCalls_preparing: String { "Préparation de l’enregistrement…" }
     public var native_happyCalls_recordingUnavailable: String { "Enregistrement indisponible" }
+    public var native_happyCalls_callUnavailable: String { "Appel indisponible" }
+    public var native_happyCalls_deleteCall: String { "Supprimer l’appel ?" }
+    public var native_happyCalls_deleteCallBody: String { "L’appel et son enregistrement sont supprimés pour tout le monde. S’il est encore en cours, il prend fin." }
     public var native_happyCalls_play: String { "Lire l’enregistrement" }
     public var native_happyCalls_pause: String { "Mettre l’enregistrement en pause" }
     public var native_happyCalls_position: String { "Position dans l’enregistrement" }

@@ -12,7 +12,7 @@ import UIKit
 @MainActor
 final class HappyCallRecordingViewController: UIViewController {
     private let store: HappyCallsStore
-    private let callId: String
+    let callId: String
     private let startedAt: Double
     private let playButton = UIButton(type: .system)
     private let slider = UISlider()

@@ -3416,6 +3416,9 @@ extension GermanText {
     public var native_happyCalls_saving: String { "Aufzeichnung wird gespeichert…" }
     public var native_happyCalls_preparing: String { "Aufzeichnung wird vorbereitet…" }
     public var native_happyCalls_recordingUnavailable: String { "Aufzeichnung nicht verfügbar" }
+    public var native_happyCalls_callUnavailable: String { "Anruf nicht verfügbar" }
+    public var native_happyCalls_deleteCall: String { "Anruf löschen?" }
+    public var native_happyCalls_deleteCallBody: String { "Der Anruf und seine Aufzeichnung werden für alle gelöscht. Läuft er noch, wird er beendet." }
     public var native_happyCalls_play: String { "Aufzeichnung abspielen" }
     public var native_happyCalls_pause: String { "Aufzeichnung pausieren" }
     public var native_happyCalls_position: String { "Position in der Aufzeichnung" }

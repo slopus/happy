@@ -5,8 +5,8 @@ import UIKit
 
 /// Happy Calls on a channel's page: the call button in its header, the
 /// strip under the header for the call going on there (the phone's own, one
-/// ringing for the person, or one to join), and the channel's calls as
-/// transcript cards. Shown only while the server offers calls; a call going
+/// ringing for the person, or one to join), and the calls its call messages
+/// refer to, as their cards. Shown only while the server offers calls; a call going
 /// on here still finishes when it stops. A port of the desktop's call
 /// button, join banner, incoming card and call bar, as a phone has room
 /// for them.
@@ -19,7 +19,7 @@ final class HappyCallChannel {
     let strip = HappyCallStripView()
     /// The header changed (the button came, went or turned into hang-up).
     var onHeader: (() -> Void)?
-    /// The transcript's calls changed.
+    /// The calls the transcript's call messages show changed.
     var onEntries: (() -> Void)?
     /// The strip came, went or changed size.
     var onStrip: (() -> Void)?
@@ -28,8 +28,10 @@ final class HappyCallChannel {
     weak var host: UIViewController?
     private var following: Task<Void, Never>?
     private var clock: Timer?
-    private(set) var entries: [HappyCallEntry] = []
+    private(set) var entries = ChannelChat.Calls()
     private var shownFailure: String?
+    /// The recording playing, for its call.
+    private weak var player: HappyCallRecordingViewController?
 
     init(store: HappyCallsStore, channelId: String, me: @escaping () -> String?) {
         self.store = store
@@ -47,7 +49,8 @@ final class HappyCallChannel {
                 self.take(state)
             }
         }
-        Task { await store.historyOpen(channelId) }
+        let channelId = channelId
+        Task { await store.channelOpen(channelId) }
     }
 
     func stop() {
@@ -56,7 +59,21 @@ final class HappyCallChannel {
         clock?.invalidate()
         clock = nil
         let (store, channelId) = (store, channelId)
-        Task { await store.historyClose(channelId) }
+        Task { await store.channelClose(channelId) }
+    }
+
+    /// The calls the transcript's call messages refer to: those not held are read.
+    func want(_ callIds: [String]) {
+        guard !callIds.isEmpty else { return }
+        let store = store
+        Task { await store.want(callIds) }
+    }
+
+    /// A call message was deleted: its call went with it.
+    func messageDeleted(callId: String) {
+        guard !entries.gone.contains(callId) else { return }
+        let store = store
+        Task { await store.messageDeleted(callId: callId) }
     }
 
     // MARK: State
@@ -71,17 +88,19 @@ final class HappyCallChannel {
         state = next
         if before.available != next.available || (before.active?.channelId == channelId) != (next.active?.channelId == channelId)
             || (before.live(in: channelId) == nil) != (next.live(in: channelId) == nil) { onHeader?() }
-        let history = next.histories[channelId]
         let joinedId = activeHere?.callId
-        let made = (history?.calls ?? []).reversed().map { call in
-            var entry = HappyCallEntry(call, recording: history?.recordings[call.id])
+        var made = ChannelChat.Calls(gone: next.gone)
+        for call in next.held.values where call.channelId == channelId {
+            var entry = HappyCallEntry(call, recording: next.recordings[call.id])
             entry.joined = call.id == joinedId
-            return entry
+            made.held[call.id] = entry
         }
         if made != entries {
             entries = made
             onEntries?()
         }
+        // A call deleted takes its recording with it.
+        if let player, next.gone.contains(player.callId) { player.dismiss(animated: true) }
         stripUpdate()
         if let failure = next.failure, failure != shownFailure {
             shownFailure = failure
@@ -151,7 +170,7 @@ final class HappyCallChannel {
 
     /// A call's card was tapped: join it while it goes on, play its recording once ready.
     func open(_ callId: String) {
-        guard let entry = entries.first(where: { $0.id == callId }) else { return }
+        guard let entry = entries.held[callId] else { return }
         if entry.status != .ended {
             if entry.joined { return }
             if entry.status == .ringing, ringingHere?.id == callId {
@@ -163,6 +182,7 @@ final class HappyCallChannel {
         }
         guard case .ready = entry.recording, let host else { return }
         let player = HappyCallRecordingViewController(store: store, callId: callId, title: title(), startedAt: entry.startedAt)
+        self.player = player
         host.present(UINavigationController(rootViewController: player), animated: true)
     }
 
