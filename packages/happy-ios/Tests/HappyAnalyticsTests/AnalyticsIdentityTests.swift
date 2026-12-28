@@ -315,8 +315,8 @@ final class AnalyticsIdentityTests: XCTestCase {
         // The sign-in after the intro is no second exposure.
         analytics.onboardingStepViewed(.signIn, welcomeVariant: .accountFirstThenComputer)
         let events = try await sent(analytics, http)
-        XCTAssertEqual(events.map { $0["properties"]?["welcome_variant"]?.stringValue }, ["toggle", "computer-first", "account-first-then-computer", nil, nil])
-        XCTAssertEqual(events.map { $0["properties"]?["step"]?.stringValue }, ["welcome", "welcome", "welcome", "welcome", "sign_in"])
+        XCTAssertEqual(events.map { $0["properties"]?["welcome_variant"]?.stringValue }, ["toggle", "computer-first", "account-first-then-computer", "login-first", nil, nil])
+        XCTAssertEqual(events.map { $0["properties"]?["step"]?.stringValue }, ["welcome", "welcome", "welcome", "welcome", "welcome", "sign_in"])
     }
 
     func testWelcomeAssignmentOnlyTagsAnAssignedArrivalAndHonorsOptOut() async throws {

@@ -106,14 +106,14 @@ final class CloudLayoutTests: XCTestCase {
                                      slides: slides(), dots: dots, toggle: 36)
         // `login-first`: the "or" in, all of it still fits an iPhone SE.
         let se = CGSize(width: 375, height: 667), seSafe = LayoutInsets(top: 20, left: 0, bottom: 0, right: 0)
-        let first = CloudWelcomeLayout(size: se, safeArea: seSafe, button: button, google: button, secondary: button, tertiary: button,
+        let login = CloudWelcomeLayout(size: se, safeArea: seSafe, button: button, google: button, secondary: button, tertiary: button,
                                        slides: slides(), dots: CGSize(width: 150, height: 26), skip: button, separator: CGSize(width: 16, height: 21))
-        XCTAssertEqual(first.start.contentHeight, 647)
-        XCTAssertEqual(first.skip.maxY, 667 - 24)
-        XCTAssertEqual(first.skip.minY - first.separator.maxY, 12)
-        XCTAssertEqual(first.separator.minY - first.tertiary.maxY, 12)
-        XCTAssertGreaterThanOrEqual(first.start.gallery.minY, 20)
-        XCTAssertLessThanOrEqual(first.start.gallery.maxY, first.button.minY)
+        XCTAssertEqual(login.start.contentHeight, 647)
+        XCTAssertEqual(login.skip.maxY, 667 - 24)
+        XCTAssertEqual(login.skip.minY - login.separator.maxY, 12)
+        XCTAssertEqual(login.separator.minY - login.tertiary.maxY, 12)
+        XCTAssertGreaterThanOrEqual(login.start.gallery.minY, 20)
+        XCTAssertLessThanOrEqual(login.start.gallery.maxY, login.button.minY)
         let squeezed = CloudWelcomeLayout(size: small, safeArea: smallSafe, button: button, google: button, secondary: button, tertiary: button,
                                           slides: slides(), dots: dots, startGallery: smallFirst.gallery.minY)
         XCTAssertLessThan(squeezed.start.gallery.minY, smallFirst.gallery.minY, "too tall to line up: they rise")
