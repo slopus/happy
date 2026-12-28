@@ -95,8 +95,13 @@ internal class ToolCallModel(
         signals.filter { signal ->
             when (signal) {
                 ConversationSignal.Resync -> true
-                is ConversationSignal.Event -> signal.type.startsWith("message.") &&
-                    (signal.payload["messageId"].str ?: signal.payload["message"].obj?.get("id").str) == messageId
+                // A delta grows only text or reasoning. Whole copies can change a tool even
+                // when their projected fields look identical (for example, new output).
+                is ConversationSignal.Event -> when (signal.type) {
+                    "message.created", "message.updated", "message.partial", "message.deleted" ->
+                        (signal.payload["messageId"].str ?: signal.payload["message"].obj?.get("id").str) == messageId
+                    else -> false
+                }
             }
         }.onStart { emit(ConversationSignal.Resync) }.collectLatest { signal ->
             if (signal is ConversationSignal.Event && signal.type == "message.deleted") {
@@ -110,6 +115,9 @@ internal class ToolCallModel(
                 startedAt = shown?.startedAt, tookMs = shown?.tookMs,
             )
             mutable.value = loading
+            // Invalidate at once but coalesce streaming copies. A final update, delete
+            // or reconnect cancels this wait and is handled immediately.
+            if (signal is ConversationSignal.Event && signal.type == "message.partial") kotlinx.coroutines.delay(200)
             mutable.value = try {
                 val detail = withContext(Dispatchers.IO) { reader.read(callId, detailMessageId = messageId) }
                 loading.copy(call = detail, reading = false, readingWhole = false)
