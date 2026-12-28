@@ -100,24 +100,13 @@ class ComputerFlowTest {
     private val asKim = FakeAgent(AgentClient.json.parseToJsonElement(tenant.bootstrap.toString().replace("\"sam\"", "\"kim\"")) as JsonObject, "Acme")
     private var kimRefused = false
     private val orchardOrigin = AgentOrigin.parse("https://orchard.happy-clusters.com")
-    private val releases = CopyOnWriteArrayList<Pair<String, String>>()
-    private val acme = object : Transport by tenant {
-        override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
-            if (path == "/v0/onboarding/desktop/cancel") {
-                releases += credential to body!!.decodeToString()
-                handoff("none", true)
-                tenant.resources[path] = JsonObject(emptyMap())
-            }
-            return tenant.request(method, path, credential, body, headers, category)
-        }
-    }
     private val graph = AppGraph(
         ApplicationProvider.getApplicationContext(), "android/test", "http://127.0.0.1:9", SoftwareKeys(), databaseName = null,
         cloudHttp = servers.http, agentTransport = { when {
             it.oauth == null -> offlineTransport
             it.publicUrl == orchardOrigin.value -> orchard
             it.oauth?.userId == "kim" && !kimRefused -> asKim
-            else -> acme
+            else -> tenant
         } },
     )
     private val connections get() = graph.agentConnections

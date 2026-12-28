@@ -257,7 +257,7 @@ class OnboardingChatCardsTest {
         screen(OnboardingChatState(items = computer, status = ChatStatus.Waiting, input = ChatInput.Step("computer"), awaiting = "a1", steady = true, avatar = ChatAvatar.Founder), Steps(asked), picked)
         rule.onNodeWithText("Scan QR code").assertDoesNotExist()
         rule.onNodeWithText("Continue here").performClick()
-        assertTrue(asked.isEmpty())
+        assertEquals(emptyList<SetupStepAction>(), asked)
         assertEquals(listOf(SKIP_STEP), picked.map { it.id })
     }
 
