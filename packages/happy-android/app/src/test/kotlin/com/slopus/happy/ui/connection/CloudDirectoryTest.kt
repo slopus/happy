@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
@@ -14,6 +15,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -197,6 +200,42 @@ class CloudDirectoryTest {
     }
 
     @Test fun emptyLargeText() { show(listOf(long, sam), dark = true, fontScale = 2f) { emptyList() }; assertReachable(); shot("empty-large-text") }
+
+    private val alike = listOf(
+        CloudServer("a1", "northwind-product-design-berlin", "https://a1.example.org", displayName = "Northwind Product Design Berlin"),
+        CloudServer("a2", "northwind-product-design-boston", "https://a2.example.org", displayName = "Northwind Product Design Boston"),
+        // Alike past both lines of the name: the handle, which no two servers share, tells them apart.
+        CloudServer("a3", "northwind-archive-emea", "https://a3.example.org", displayName = "Northwind International Product Design and Engineering Archive for Europe"),
+        CloudServer("a4", "northwind-archive-apac", "https://a4.example.org", displayName = "Northwind International Product Design and Engineering Archive for Asia"),
+    )
+
+    /** What a row's words show, an ellipsis standing for what it leaves out. */
+    private fun visible(text: String): String {
+        val results = mutableListOf<TextLayoutResult>()
+        rule.onNodeWithText(text, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        val laid = results.single()
+        return (0 until laid.lineCount).joinToString("") { text.substring(laid.getLineStart(it), laid.getLineEnd(it, visibleEnd = true)) }
+    }
+
+    private fun assertToldApart() {
+        val shown = alike.map { visible(it.displayName!!) to visible("@${it.name}") }
+        assertEquals("$shown", alike.size, shown.toSet().size)
+        assertEquals(alike.map { "@${it.name}" }, shown.map { it.second })
+        val first = rule.node("cloud.row.sam.a1").bounds
+        val second = rule.node("cloud.row.sam.a2").bounds
+        assertDp("row to row", CloudServersSpec.rowGap, second.top - first.bottom)
+    }
+
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi")
+    fun serversWithTheSamePrefixAreToldApart() { show(listOf(sam)) { alike }; assertToldApart(); shot("long-names-small") }
+
+    @Test fun serversWithTheSamePrefixAreToldApartAtLargeText() {
+        show(listOf(sam), fontScale = 2f) { alike }
+        assertToldApart()
+        shot("long-names-large-text")
+    }
+
+    @Test fun longNamesOnAPhone() { show(listOf(sam)) { alike }; assertToldApart(); shot("long-names") }
 
     @Test @Config(qualifiers = "ru-rRU-w360dp-h640dp-xhdpi")
     fun emptyRussian() {
