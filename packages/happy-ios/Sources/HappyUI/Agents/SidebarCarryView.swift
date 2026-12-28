@@ -108,7 +108,7 @@ final class SidebarCarryView: UIView {
     private func placeTitle() {
         title.frame.origin = CGPoint(x: mark.center.x - GroupedSidebarMetrics.endCenter, y: mark.center.y - title.frame.height / 2)
         let end = card.bounds.width - title.frame.minX - Self.titleEnd
-        let fades = end < title.bounds.width - Self.titleEnd
+        let fades = end < title.bounds.width - Self.titleEnd - 1
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         titleFade.frame = CGRect(x: 0, y: 0, width: fades ? max(1, end) : title.bounds.width, height: title.bounds.height)
