@@ -12,7 +12,7 @@ See the [brand book](brand-book/README.md) for how to use the logo.
 
 | Folder | What it is | Source |
 | --- | --- | --- |
-| `mark/` | The H mark, black and white. Prefer the SVGs. | `slopus.github.io`: `notes/brand/mark.svg` |
+| `mark/` | The H mark, black and white. Prefer the SVGs. The `16px` files are the solid H for 16 px icons only. | `slopus.github.io`: `notes/brand/mark.svg` |
 | `logotype/` | The pixel "HAPPY" logotype, near-black (`#18171c`) and white, 5895 px wide | `packages/happy-ios/Sources/HappyUI/Resources/Images/` |
 | `icons/` | The app icon in three styles: `light`, `dark` and `stars` | Rendered from `mark/mark-black.svg`; star field from the iOS app icon |
 | `mascot/` | The otter | `.github/mascot.png` |
@@ -34,10 +34,13 @@ Every style has the same files, with the mark at the same size and position:
 | `apple-touch-icon.png` | iOS home screen icon for websites, 180 px |
 | `favicon.svg` | Browser favicon |
 | `favicon.ico` | Browser favicon, 16, 32 and 48 px |
+| `favicon-16x16.png` | Browser favicon, 16 px, solid H |
+| `favicon-32x32.png` | Browser favicon, 32 px |
 | `favicon-96x96.png` | Browser favicon, 96 px |
 
-The mark always has one stem of padding. At 32 px and below, its seams are
-slightly wider so they stay visible.
+The mark always has one stem of padding. At 32 px its seams are
+slightly wider so they stay visible, and at 16 px the H is solid. See
+[Small sizes](brand-book/README.md#small-sizes).
 
 ## Colors
 

@@ -84,6 +84,29 @@ The 25.7% and 51% limits assume the default ⅓-stem mark.
 Change the radius only. The mark's proportions, seams and one-stem padding stay the
 same.
 
+## Small sizes
+
+**At 16 px, the mark is a solid H with no seams.** The seams would be thinner than a
+pixel there and blur into gray. The padding is still one stem.
+
+![The 16 px icon is a solid H; the 32 px icon has seams](small-sizes.svg)
+
+| Icon size | Mark | Stem | Crossbar | Seams | Padding |
+| --- | --- | --- | --- | --- | --- |
+| 16 px | Solid | 3 px | 2 px | None | 3 px |
+| 32 px | Seven blocks | 6 px | 6 px | 1 px | 6 px |
+| Larger | Seven blocks | Normal proportions | Normal proportions | Normal proportions | One stem |
+
+- **Use the solid H at 16 px only.** From 32 px up, always use the mark with seams.
+- **Don't scale it.** It is drawn to line up with a 16 px grid.
+- **The crossbar is thinner than the stems on purpose.** Two pixels sit exactly in
+  the middle and keep the openings clear.
+
+Ready-made files: `favicon-16x16.png`, `favicon-32x32.png` and `favicon.ico` in each
+[`icons`](../icons) folder. For the solid H without a tile, use
+[`mark-16px-black.svg`](../mark/mark-16px-black.svg) or
+[`mark-16px-white.svg`](../mark/mark-16px-white.svg) at 10 × 10 px.
+
 ## Icon styles
 
 | | Light | Dark | Stars |
