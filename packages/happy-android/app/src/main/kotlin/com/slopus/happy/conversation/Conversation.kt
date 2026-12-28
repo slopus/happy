@@ -253,6 +253,7 @@ class Conversation(
     private val record: (AnalyticsEvent) -> Unit = Analytics::record,
     private val errorShown: (ErrorArea, ErrorCode) -> Unit = Analytics::errorShown,
     private val initialRead: suspend () -> Pair<Bootstrap, MessagesPage>? = { null },
+    private val combinedHistory: () -> Boolean = { false },
     /** Group tool calls ([ToolSections]), as the phone's Appearance says; null keeps every call a row of its own. */
     private val grouped: StateFlow<Boolean>? = null,
     /** Show thinking, as the phone's Appearance says: off, the agent's thinking makes no rows; null shows it. */
@@ -853,6 +854,10 @@ class Conversation(
                     prepared.first to HistoryRead(prepared.second.runs, prepared.second.hasMore, null)
                 } else coroutineScope {
                     generation = deliveryGeneration().takeIf { deliveryPhase?.value == SyncPhase.Verified }
+                    // An incremental refresh needs its saved anchor. Only a newest-page read can be bundled.
+                    if (combinedHistory() && anchor() == null) api.bootstrapWithHistory(agentId)?.let { (bootstrap, page) ->
+                        return@coroutineScope bootstrap to HistoryRead(page.runs, page.hasMore, null)
+                    }
                     val bootstrap = async { api.bootstrap(agentId) }
                     val messages = async { readHistory() }
                     bootstrap.await() to messages.await()
