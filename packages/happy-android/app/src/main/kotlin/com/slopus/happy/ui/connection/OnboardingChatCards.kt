@@ -102,7 +102,6 @@ internal object SetupStepCardSpec {
     /** The foot: the buttons, or what the step came to, in the same box. */
     val foot = 44.dp
     /** Between the two actions of a card that stacks them ([SetupStepWords.stacked]). */
-    val stackGap = 2.dp
     /** The agent's Markdown in the body's own type, a paragraph's room between its blocks. */
     val prose = MarkdownProse(body, listGap = 4.dp, gap = 8.dp)
     /** The quiet word beside the action. */
@@ -445,7 +444,7 @@ internal fun SetupStepCardView(card: SetupStepCard, ink: Color, onAction: (Setup
         // What the foot holds: the actions, or the result's box.
         val acting = card.phase == SetupStepCard.Phase.Pending || card.phase == SetupStepCard.Phase.Working
         val faces = rememberFootFaces(card, acting)
-        if (card.stacked) StackedFoot(card, acting, faces, ink, dark, onAction)
+        if (card.stacked) ComputerFoot(acting, faces, ink, dark, onAction)
         else Crossfade(acting, animationSpec = tween(220), label = "foot", modifier = Modifier.fillMaxWidth().height(spec.foot).testTag(SetupStepCardTags.FOOT)) { actions ->
             // The face going out keeps what it showed: the pill spinning beside Cancel, never the finished step's words.
             @Suppress("NAME_SHADOWING") val card = if (actions) faces.acting else faces.over
@@ -533,63 +532,23 @@ private fun webLinksOnly(block: MarkdownBlock): MarkdownBlock {
     }
 }
 
-/**
- * The foot of a card that stacks its actions ([SetupStepCard.stacked]): the filled pill, and under it the quiet one as
- * wide. Each label keeps the lines it needs. Room for the two as they stand while the step is the person's is kept in
- * every phase: the spinner and Cancel take the same two places, and what the step came to, one box over both.
- */
+/** An older chat may ask for a computer. Its one local answer and its result occupy the same row. */
 @Composable
-private fun StackedFoot(card: SetupStepCard, acting: Boolean, faces: FootFaces, ink: Color, dark: Boolean, onAction: (SetupStepAction) -> Unit) {
-    val spec = SetupStepCardSpec
-    val open = setupStepWords(card.copy(phase = SetupStepCard.Phase.Pending, acts = true, trouble = false))
-    @Composable
-    fun actions(modifier: Modifier, primary: @Composable (Modifier) -> Unit, secondary: @Composable (Modifier) -> Unit) {
-        Column(modifier, verticalArrangement = Arrangement.spacedBy(spec.stackGap)) {
-            Box(Modifier.fillMaxWidth()) {
-                RoundButton(open.primary, {}, Modifier.keptRoom(), size = RoundButtonSize.Normal, enabled = false, wraps = true)
-                primary(Modifier.matchParentSize())
-            }
-            Box(Modifier.fillMaxWidth()) {
-                RoundButton(open.secondary.orEmpty(), {}, Modifier.keptRoom(), size = RoundButtonSize.Normal, display = RoundButtonDisplay.Inverted, enabled = false)
-                secondary(Modifier.matchParentSize())
-            }
-        }
-    }
+private fun ComputerFoot(acting: Boolean, faces: FootFaces, ink: Color, dark: Boolean, onAction: (SetupStepAction) -> Unit) {
+    val title = stringResource(R.string.cloud_chat_continue_here)
     Box(Modifier.fillMaxWidth().testTag(SetupStepCardTags.FOOT)) {
-        actions(Modifier, {}, {})
+        RoundButton(title, {}, Modifier.fillMaxWidth().keptRoom(), size = RoundButtonSize.Normal, enabled = false, wraps = true)
         Crossfade(acting, Modifier.matchParentSize(), tween(220), label = "foot") { actions ->
-            // The face going out keeps what it showed.
-            @Suppress("NAME_SHADOWING") val card = if (actions) faces.acting else faces.over
-            val words = setupStepWords(card)
             if (actions) {
-                actions(
-                    Modifier.fillMaxSize(),
-                    primary = {
-                        RoundButton(
-                            title = words.primary,
-                            onClick = { onAction(SetupStepAction.Primary) },
-                            modifier = it.testTag(SetupStepCardTags.PRIMARY),
-                            size = RoundButtonSize.Normal,
-                            enabled = card.acts || card.trouble,
-                            loading = card.phase == SetupStepCard.Phase.Working || !card.acts && !card.trouble,
-                            loadingTitle = words.busy,
-                            wraps = true,
-                        )
-                    },
-                    secondary = {
-                        RoundButton(
-                            title = words.secondary.orEmpty(),
-                            onClick = { onAction(words.secondaryAction) },
-                            modifier = it.testTag(SetupStepCardTags.SECONDARY),
-                            size = RoundButtonSize.Normal,
-                            display = RoundButtonDisplay.Inverted,
-                            enabled = card.acts || words.secondaryAction == SetupStepAction.Skip,
-                            contentColor = ink.copy(alpha = StartSpec.SECONDARY_ALPHA),
-                        )
-                    },
+                RoundButton(
+                    title, { onAction(SetupStepAction.Skip) },
+                    Modifier.fillMaxSize().testTag(SetupStepCardTags.PRIMARY),
+                    size = RoundButtonSize.Normal, enabled = faces.acting.phase == SetupStepCard.Phase.Pending,
+                    loading = faces.acting.phase == SetupStepCard.Phase.Working, wraps = true,
                 )
             } else {
-                StepResult(card.phase, words.result, ink, dark, stacked = true)
+                val over = faces.over
+                StepResult(over.phase, setupStepWords(over).result, ink, dark, stacked = true)
             }
         }
     }

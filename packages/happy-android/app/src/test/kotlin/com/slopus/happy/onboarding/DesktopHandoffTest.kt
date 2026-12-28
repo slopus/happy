@@ -198,12 +198,11 @@ class DesktopHandoffTest {
         assertEquals("plugins", driver.flow.value.pinned)
         snapshot = required.copy(gates = gates.dropLast(1) + mobile.copy(status = Status.Skipped))
         driver.skip("plugins") { snapshot }
-        assertEquals(CONTINUE_ON_COMPUTER, driver.flow.value.pinned)
-        assertFalse(driver.flow.value.plan!!.skippable)
-        driver.send(Event.Leave(CONTINUE_ON_COMPUTER))
-        assertEquals(CONTINUE_ON_COMPUTER, driver.flow.value.pinned)
+        // Required provider setup remains required. There is no synthetic transfer step on this phone.
+        assertEquals("inference", driver.flow.value.pinned)
+        assertNull(driver.answered.value!!.gate(CONTINUE_ON_COMPUTER))
         snapshot = required.copy(desktopHandoff = DesktopHandoff(State.Pending, true, 1234))
-        driver.pending(0L, snapshot.desktopHandoff!!)
+        driver.check()
         runCurrent()
         assertEquals(Screen.Away, driver.flow.value.screen)
         // Even a finished onboarding and a provider, before completion, leave the phone waiting.
@@ -253,7 +252,7 @@ class DesktopHandoffTest {
         assertEquals("inference", driver.flow.value.pinned)
     }
 
-    @Test fun lastGateCanFinishBeforeOptionalPairingAndThePhoneStillCompletesExactlyOnce() = runTest {
+    @Test fun lastGateCompletesOnThePhoneWithoutAnExtraPairingStep() = runTest {
         var snapshot = optional
         var count = 0
         val driver = OnboardingDriver({ snapshot }, { count++; snapshot = completed; OnboardingCompletion("chief") }, MutableSharedFlow(), MutableStateFlow(true), backgroundScope)
@@ -262,9 +261,7 @@ class DesktopHandoffTest {
         snapshot = optional.copy(finished = true, gates = listOf(mobile.copy(status = Status.Done)))
         driver.check()
         driver.send(Event.Leave("plugins"))
-        assertTrue(driver.flow.value.plan!!.skippable)
-        driver.send(Event.Leave(CONTINUE_ON_COMPUTER))
-        driver.send(Event.Leave(CONTINUE_ON_COMPUTER))
+        assertNull(driver.answered.value!!.gate(CONTINUE_ON_COMPUTER))
         runCurrent()
         assertEquals(Screen.Landing("chief"), driver.flow.value.screen)
         driver.send(Event.Landed)

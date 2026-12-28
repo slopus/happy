@@ -123,9 +123,9 @@ class ComputerCardTest {
         return heights.values.first()
     }
 
-    // 16, the 40 tile, 10, three 21 lines, 12, the two 44 actions 2 apart, 16.
-    @Test fun theCardIsOneHeightInEveryPhase() = assertDp("height", 16 + 40 + 10 + 63 + 12 + 90 + 16, oneHeight(null))
-    @Test fun itIsWithAShortBody() = assertDp("height", 16 + 40 + 10 + 21 + 12 + 90 + 16, oneHeight(StepCopy(body = "Short.")))
+    // 16, the 40 tile, 10, one 21 line, 12, one 44 action, 16.
+    @Test fun theCardIsOneHeightInEveryPhase() = assertDp("height", 16 + 40 + 10 + 21 + 12 + 44 + 16, oneHeight(null))
+    @Test fun itIsWithAShortBody() = assertDp("height", 16 + 40 + 10 + 21 + 12 + 44 + 16, oneHeight(StepCopy(body = "Short.")))
     @Test fun itIsWithMarkdown() {
         oneHeight(StepCopy(
             title = "Bring Happy to the computer you work on", body = "Two steps: install, scan.",
@@ -143,7 +143,7 @@ class ComputerCardTest {
         rule.onNodeWithText("Old action").assertDoesNotExist()
         rule.onNodeWithText("Continue here").performClick()
         rule.node(SetupStepCardTags.SECONDARY).assertDoesNotExist()
-        assertEquals(listOf(SetupStepAction.Primary), asked)
+        assertEquals(listOf(SetupStepAction.Skip), asked)
     }
 
     @Test fun theResultIsNoBiggerThanAnyOtherSteps() = everyPhase(listOf(computer(subject = "Alex's MacBook").copy(phase = SetupStepCard.Phase.Done("")), computer().copy(phase = SetupStepCard.Phase.Skipped)), width = 335) {
