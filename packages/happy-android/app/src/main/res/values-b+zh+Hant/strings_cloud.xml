@@ -140,4 +140,5 @@
     <string name="cloud_account_sign_out">登出</string>
     <string name="cloud_account_sign_out_warning">這會從此裝置移除此帳號的伺服器，不影響其他帳號。</string>
     <string name="cloud_no_servers_yet">尚無伺服器</string>
+    <string name="cloud_scan_desktop">開啟 Happy Desktop，掃描畫面上的 QR 碼。</string>
 </resources>

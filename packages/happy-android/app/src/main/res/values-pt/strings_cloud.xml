@@ -140,4 +140,5 @@
     <string name="cloud_account_sign_out">Sair</string>
     <string name="cloud_account_sign_out_warning">Os servidores desta conta serão removidos deste dispositivo. As outras contas não serão alteradas.</string>
     <string name="cloud_no_servers_yet">Ainda não há servidores</string>
+    <string name="cloud_scan_desktop">Abra o Happy Desktop e escaneie o código QR exibido.</string>
 </resources>

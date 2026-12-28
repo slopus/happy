@@ -140,4 +140,5 @@
     <string name="cloud_account_sign_out">Tanca la sessió</string>
     <string name="cloud_account_sign_out_warning">Això traurà els servidors d’aquest compte del dispositiu. Els altres comptes no canviaran.</string>
     <string name="cloud_no_servers_yet">Encara no hi ha servidors</string>
+    <string name="cloud_scan_desktop">Obre Happy Desktop i escaneja el codi QR que apareix.</string>
 </resources>

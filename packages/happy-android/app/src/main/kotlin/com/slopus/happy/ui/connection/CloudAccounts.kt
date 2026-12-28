@@ -2,13 +2,17 @@ package com.slopus.happy.ui.connection
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -32,12 +36,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
 import com.slopus.happy.connection.CloudProfile
@@ -46,6 +53,7 @@ import com.slopus.happy.ui.components.HappyMenuItem
 import com.slopus.happy.ui.components.HappyMenuSection
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
+import com.slopus.happy.ui.start.StartSpec
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
 import kotlinx.coroutines.CancellationException
@@ -72,8 +80,33 @@ private sealed interface Section {
     data class Failed(val reason: CloudException.Reason) : Section
 }
 
-/** Cloud’s scroll column. A 64 dp header, 48 dp actions and 76 dp server rows. Only a pending invite or
- * server sign-in asks to choose an account without showing servers. */
+/**
+ * The directory's measures. An account and its rows are one section: its heading [headingGap] over
+ * them, [CloudServersSpec.rowGap] between rows and [sectionGap] before the next account. The heading's
+ * words start on the rows' pictures' edge and its ⋮ is centred over their chevrons.
+ */
+internal object CloudAccountsSpec {
+    val sectionGap = 24.dp
+    val headingGap = 4.dp
+    val control = 48.dp
+    val controlIcon = 20.dp
+    val addIcon = 22.dp
+    /** Moves the ⋮'s glyph from the middle of its target to the rows' chevrons. */
+    val menuShift = control / 2 - (CloudServersSpec.rowPadding + CloudServersSpec.rowTrailing / 2)
+    val title = happyTextStyle(fontSize = 16, lineHeight = 22, weight = FontWeight.SemiBold)
+    val detail = happyTextStyle(fontSize = 14, lineHeight = 20)
+}
+
+/**
+ * Every saved account and its servers, iOS's (CloudGroupsViewController): the title and its line under
+ * the bar whatever the state, the sections scrolling alone under them and Scan QR code held at the
+ * bottom. Add account and Set up a server are in the bar, and only once there is a server to open. An
+ * account's own actions are on its heading, and what its read is doing (loading, failed, signed out) is
+ * one row in its servers' place. With every account confirmed empty that is said once, under the title,
+ * and the line over Scan QR code says where the code is.
+ *
+ * Only a pending invite or server sign-in ([directory] null) asks to choose an account, without servers.
+ */
 @Composable
 internal fun CloudAccounts(
     profiles: List<CloudProfile>,
@@ -90,7 +123,6 @@ internal fun CloudAccounts(
     var error by remember(failed) { mutableStateOf(failed) }
     var confirm by remember { mutableStateOf<CloudProfile?>(null) }
     val enabled = !busy && !saving
-    val colors = HappyTheme.colors
     fun label(profile: CloudProfile): String = with(profile.me) {
         val label = username?.let { "@$it" } ?: email ?: name
         val suffix = id.takeLast(8)
@@ -125,90 +157,64 @@ internal fun CloudAccounts(
     val scanOnly = directory != null && profiles.any { it.signedIn } && sections.values.none {
         (it.state as? Section.Loaded)?.home?.servers?.isNotEmpty() == true
     }
-    val scan = directory?.let { CloudAction(stringResource(R.string.onboarding_scan_button), it.scan, enabled = enabled) }
+    // An expired account is never read, so its section stays Loading: it neither counts as empty nor holds the guidance back.
+    fun empty(profile: CloudProfile) = profile.signedIn && (sections.getValue(profile).state as? Section.Loaded)?.home?.servers?.isEmpty() == true
+    val allEmpty = scanOnly && profiles.all(::empty)
+    val reading = profiles.any { it.signedIn && sections.getValue(it).state == Section.Loading }
+    val guide = scanOnly && !reading && profiles.any(::empty)
+    val add = stringResource(R.string.account_unlock_failed_add)
     CloudFrame(
         title = stringResource(if (directory == null) R.string.cloud_accounts else R.string.cloud_servers_title),
+        body = if (directory == null) null else stringResource(if (allEmpty) R.string.cloud_no_servers_yet else R.string.cloud_servers_detail),
+        bodyMinLines = 1,
         onBack = onBack,
-        primary = if (scanOnly) scan else CloudAction(stringResource(R.string.account_unlock_failed_add), onAdd, enabled = enabled),
-        secondary = scan.takeUnless { scanOnly },
-        tertiary = directory?.takeUnless { scanOnly }?.let { CloudAction(stringResource(R.string.onboarding_set_up_server), it.setup, enabled = enabled) },
-        pinActions = directory != null,
+        lead = if (guide) stringResource(R.string.cloud_scan_desktop) else null,
+        primary = if (directory == null) CloudAction(add, onAdd, enabled = enabled, loading = !enabled)
+            else CloudAction(stringResource(R.string.onboarding_scan_button), directory.scan, enabled = enabled, loading = !enabled),
+        barEnd = directory?.takeUnless { scanOnly }?.let {
+            { ink ->
+                val setup = CloudAction(stringResource(R.string.onboarding_set_up_server), { if (enabled) it.setup() }, icon = Ionicon.ServerOutline)
+                BarControl(Ionicon.PersonAddOutline, add, ink, onClick = onAdd, enabled = enabled, modifier = Modifier.testTag(CloudTags.ADD_ACCOUNT))
+                GetHelpMenu(ink, beforeHelp = listOf(setup))
+            }
+        },
+        pinActions = true,
+        raised = true,
         notice = if (error) CloudNotice(stringResource(R.string.errors_try_again), { error = false }) else null,
     ) {
-        profiles.forEach { profile -> key(profile.deployment, profile.me.id, profile.revision) {
-            val description = stringResource(R.string.start_more)
-            val title = label(profile)
-            val chooses = directory == null || !profile.signedIn
-            val section = sections.getValue(profile)
-            val loaded = (section.state as? Section.Loaded)?.home
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(
-                    Modifier.weight(1f).heightIn(min = 64.dp)
-                        .then(if (chooses) Modifier.clip(RoundedCornerShape(18.dp)).background(colors.surface.copy(alpha = 0.78f))
-                            .clickable(enabled = enabled, role = Role.Button) { error = false; onChoose(profile) }
-                            else Modifier.semantics { heading() })
-                        .testTag("cloud.account.${profile.me.id}").padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
-                ) {
-                    Text(title, color = colors.text, style = happyTextStyle(fontSize = 16, lineHeight = 22, weight = FontWeight.SemiBold))
-                    val detail = if (!profile.signedIn) stringResource(R.string.team_server_sign_in_again) else profile.me.email?.takeUnless { it == title }
-                    if (detail != null) Text(detail, color = colors.text.copy(alpha = 0.7f), style = happyTextStyle(fontSize = 14, lineHeight = 20))
-                }
-                if (directory != null && loaded != null && loaded.servers.isNotEmpty()) {
-                    val create = stringResource(R.string.cloud_create_server)
-                    Box(
-                        Modifier.size(48.dp).clickable(enabled = enabled, role = Role.Button) { directory.open(profile, loaded, null) }
-                            .semantics { contentDescription = "$create, $title" }.testTag("cloud.create.${profile.me.id}"),
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(Ionicon.Add, 22.dp, colors.text) }
-                }
-                Box {
-                    var open by remember { mutableStateOf(false) }
-                    Box(
-                        Modifier.size(48.dp).clickable(enabled = enabled, role = Role.Button) { open = true }
-                            .semantics { contentDescription = "$description, $title" }.testTag("cloud.account.menu.${profile.me.id}"),
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(Ionicon.EllipsisVertical, 20.dp, colors.text) }
-                    HappyDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                        HappyMenuSection(title)
-                        HappyMenuItem(
-                            label = stringResource(R.string.cloud_account_sign_out),
-                            onClick = { open = false; confirm = profile },
-                        )
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (directory == null) CloudServersSpec.rowGap else CloudAccountsSpec.sectionGap)) {
+            profiles.forEach { profile -> key(profile.deployment, profile.me.id, profile.revision) {
+                val title = label(profile)
+                val section = sections.getValue(profile)
+                val home = (section.state as? Section.Loaded)?.home
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(CloudAccountsSpec.headingGap)) {
+                    AccountHeading(
+                        profile, title, enabled,
+                        onChoose = if (directory == null) ({ error = false; onChoose(profile) }) else null,
+                        onCreate = if (directory != null && home != null && home.servers.isNotEmpty()) ({ directory.open(profile, home, null) }) else null,
+                        onSignOut = { confirm = profile },
+                    )
+                    if (directory != null) when (val state = section.state.takeIf { profile.signedIn }) {
+                        null -> SectionRow(
+                            stringResource(R.string.team_server_sign_in_again), enabled = enabled, chevron = true,
+                            modifier = Modifier.testTag("cloud.signIn.${profile.me.id}"),
+                        ) { error = false; onChoose(profile) }
+                        Section.Loading -> Box(Modifier.fillMaxWidth().heightIn(min = CloudServersSpec.rowHeight), contentAlignment = Alignment.Center) { Spinner() }
+                        is Section.Failed -> SectionRow(
+                            stringResource(R.string.common_retry), message = cloudFailureMessage(state.reason), enabled = enabled,
+                            modifier = Modifier.testTag("cloud.retry.${profile.me.id}"),
+                        ) { section.state = Section.Loading; section.retry++ }
+                        is Section.Loaded -> if (state.home.servers.isEmpty()) {
+                            // Said once under the title when it is true of every account.
+                            if (!allEmpty) Text(
+                                stringResource(R.string.cloud_no_servers_yet), color = cloudInk().copy(alpha = StartSpec.SECONDARY_ALPHA), style = CloudServersSpec.handle,
+                                modifier = Modifier.fillMaxWidth().testTag("cloud.empty.${profile.me.id}").padding(horizontal = CloudServersSpec.rowPadding),
+                            )
+                        } else ServerRows(profile, title, state.home, directory, enabled)
                     }
                 }
-            }
-            if (directory != null && profile.signedIn) when (val result = section.state) {
-                Section.Loading -> Spinner()
-                is Section.Failed -> {
-                    Text(cloudFailureMessage(result.reason), color = colors.text, style = happyTextStyle(fontSize = 14, lineHeight = 20))
-                    TextButton(onClick = { section.state = Section.Loading; section.retry++ }, enabled = enabled, modifier = Modifier.testTag("cloud.retry.${profile.me.id}")) {
-                        Text(stringResource(R.string.common_retry))
-                    }
-                }
-                is Section.Loaded -> {
-                    val home = result.home
-                    if (home.servers.isEmpty()) {
-                        Text(
-                            stringResource(R.string.cloud_no_servers_yet), color = colors.text.copy(alpha = 0.7f),
-                            style = happyTextStyle(fontSize = 15, lineHeight = 22),
-                            modifier = Modifier.fillMaxWidth().testTag("cloud.empty.${profile.me.id}").padding(horizontal = 12.dp, vertical = 4.dp),
-                        )
-                    }
-                    val rows = remember(home, directory.here) {
-                        home.servers.sortedWith(compareBy({ !it.onboardingChatOpen }, { !it.isPrivate }, { profile.membership(it.id) !in directory.here }))
-                    }
-                    rows.forEach { server -> key(profile.membership(server.id)) {
-                        Box(Modifier.padding(bottom = CloudServersSpec.rowGap).testTag("cloud.row.${profile.me.id}.${server.id}")) {
-                            ServerRow(server, opening = false, enabled, image = { directory.image(profile, it) }, ink = colors.text) {
-                                directory.open(profile, home, server)
-                            }
-                        }
-                    } }
-                }
-            }
-        } }
-        if (!enabled) Spinner()
+            } }
+        }
     }
     confirm?.takeIf { it in profiles }?.let { profile ->
         AccountConfirmation(
@@ -232,6 +238,95 @@ internal fun CloudAccounts(
                 }
             },
         )
+    }
+}
+
+/** The gradient's ink, the frame's title's. */
+@Composable
+private fun cloudInk() = if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText
+
+/** An account over its servers, or with [onChoose] a card that picks it. Its + and ⋮ are quieter than the rows under them. */
+@Composable
+private fun AccountHeading(profile: CloudProfile, title: String, enabled: Boolean, onChoose: (() -> Unit)?, onCreate: (() -> Unit)?, onSignOut: () -> Unit) {
+    val ink = cloudInk()
+    val quiet = ink.copy(alpha = StartSpec.SECONDARY_ALPHA)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            Modifier.weight(1f).heightIn(min = if (onChoose != null) 64.dp else CloudAccountsSpec.control)
+                .then(
+                    if (onChoose != null) Modifier.clip(RoundedCornerShape(CloudServersSpec.rowRadius))
+                        .background(HappyTheme.colors.surface.copy(alpha = CloudServersSpec.ROW_ALPHA))
+                        .clickable(enabled = enabled, role = Role.Button, onClick = onChoose)
+                    else Modifier.semantics(mergeDescendants = true) { heading() },
+                )
+                .testTag("cloud.account.${profile.me.id}")
+                .padding(horizontal = CloudServersSpec.rowPadding, vertical = if (onChoose != null) 10.dp else 0.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(title, color = ink, style = CloudAccountsSpec.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val detail = if (onChoose != null && !profile.signedIn) stringResource(R.string.team_server_sign_in_again) else profile.me.email?.takeUnless { it == title }
+            if (detail != null) Text(detail, color = quiet, style = CloudAccountsSpec.detail, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+        }
+        if (onCreate != null) {
+            HeadingControl(Ionicon.Add, CloudAccountsSpec.addIcon, "${stringResource(R.string.cloud_create_server)}, $title", quiet, enabled, Modifier.testTag("cloud.create.${profile.me.id}"), onCreate)
+        }
+        Box(Modifier.offset(x = CloudAccountsSpec.menuShift)) {
+            var open by remember { mutableStateOf(false) }
+            HeadingControl(Ionicon.EllipsisVertical, CloudAccountsSpec.controlIcon, "${stringResource(R.string.start_more)}, $title", quiet, enabled, Modifier.testTag("cloud.account.menu.${profile.me.id}")) { open = true }
+            HappyDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                HappyMenuSection(title)
+                HappyMenuItem(label = stringResource(R.string.cloud_account_sign_out), onClick = { open = false; onSignOut() })
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeadingControl(icon: Ionicon, size: Dp, description: String, tint: Color, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.size(CloudAccountsSpec.control).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, size, tint) }
+}
+
+/** What stands in an account's servers' place: a server row's card, the whole of it one tap that does [action]. */
+@Composable
+private fun SectionRow(action: String, enabled: Boolean, modifier: Modifier, message: String? = null, chevron: Boolean = false, onClick: () -> Unit) {
+    val ink = cloudInk()
+    Row(
+        modifier.fillMaxWidth().heightIn(min = if (message == null) 56.dp else CloudServersSpec.rowHeight)
+            .clip(RoundedCornerShape(CloudServersSpec.rowRadius))
+            .background(HappyTheme.colors.surface.copy(alpha = CloudServersSpec.ROW_ALPHA))
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = action, onClick = onClick)
+            .padding(CloudServersSpec.rowPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(CloudServersSpec.rowTextGap),
+    ) {
+        Column(Modifier.weight(1f)) {
+            if (message != null) Text(message, color = ink.copy(alpha = StartSpec.SECONDARY_ALPHA), style = CloudServersSpec.handle)
+            Text(action, color = ink, style = CloudServersSpec.name)
+        }
+        if (chevron) Box(Modifier.width(CloudServersSpec.rowTrailing), contentAlignment = Alignment.Center) {
+            Icon(Ionicon.ChevronForward, CloudServersSpec.rowChevron, ink.copy(alpha = CloudServersSpec.CHEVRON_ALPHA))
+        }
+    }
+}
+
+/** An account's servers, each opened as that account and read by TalkBack with it. */
+@Composable
+private fun ServerRows(profile: CloudProfile, owner: String, home: CloudHome, directory: ServerDirectory, enabled: Boolean) {
+    val rows = remember(home, directory.here) {
+        home.servers.sortedWith(compareBy({ !it.onboardingChatOpen }, { !it.isPrivate }, { profile.membership(it.id) !in directory.here }))
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(CloudServersSpec.rowGap)) {
+        rows.forEach { server -> key(profile.membership(server.id)) {
+            Box(Modifier.testTag("cloud.row.${profile.me.id}.${server.id}")) {
+                ServerRow(server, opening = false, enabled, image = { directory.image(profile, it) }, ink = cloudInk(), owner = owner) {
+                    directory.open(profile, home, server)
+                }
+            }
+        } }
     }
 }
 
