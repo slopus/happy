@@ -305,40 +305,41 @@ private fun SpaceMenu(layout: HomeLayout, expanded: Boolean, onDismiss: () -> Un
 /** An empty widget's card: one quiet line saying how to fill it, and a ✕ that takes the widget away. */
 @Composable
 internal fun LayoutEmptyCard(item: AgentHomeItem.LayoutEmpty, layout: HomeLayout, modifier: Modifier = Modifier) {
-    val colors = HappyTheme.colors
-    // An empty avatars widget is drawn nowhere ([homeLayoutItems]).
-    val (glyph, hint, removeLabel) = if (item.kind == SidebarWidgetKind.Icons) Triple(Ionicon.AppsOutline, R.string.sidebar_layout_empty_icons, R.string.sidebar_layout_remove_icons)
-    else Triple(Ionicon.PinOutline, R.string.sidebar_layout_empty_list, R.string.sidebar_layout_remove_list)
-    Box(
+    LayoutEmptyFace(
+        item.kind,
         modifier
             .contentMaxWidth(LocalWindowLayout.current)
             .height(HomeLayoutSpec.emptyHeight)
             .padding(horizontal = HomeCardSpec.inset)
             .testTag(HomeLayoutTags.empty(item.widgetId)),
+    ) { layout.store.removeWidget(item.widgetId) }
+}
+
+/** What an empty widget's card draws, there and in the hand; an empty avatars widget is drawn nowhere ([homeLayoutItems]). */
+@Composable
+internal fun LayoutEmptyFace(kind: SidebarWidgetKind, modifier: Modifier = Modifier, onRemove: () -> Unit = {}) {
+    val colors = HappyTheme.colors
+    val (glyph, hint, removeLabel) = if (kind == SidebarWidgetKind.Icons) Triple(Ionicon.AppsOutline, R.string.sidebar_layout_empty_icons, R.string.sidebar_layout_remove_icons)
+    else Triple(Ionicon.PinOutline, R.string.sidebar_layout_empty_list, R.string.sidebar_layout_remove_list)
+    Row(
+        modifier
+            .fillMaxSize()
+            .clip(RoundedCornerShape(HomeCardSpec.radius))
+            .background(colors.surfaceHigh.copy(alpha = 0.6f))
+            .padding(start = AgentHomeSpec.markInset, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            Modifier
-                .fillMaxSize()
-                .clip(RoundedCornerShape(HomeCardSpec.radius))
-                .background(colors.surfaceHigh.copy(alpha = 0.6f))
-                .padding(start = AgentHomeSpec.markInset, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(glyph, 20.dp, colors.textSecondary)
-            Text(
-                stringResource(hint),
-                style = HomeLayoutSpec.empty,
-                color = colors.textSecondary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = AgentHomeSpec.markGap).weight(1f),
-            )
-            IconButton(onClick = { layout.store.removeWidget(item.widgetId) }, modifier = Modifier.size(40.dp)) {
-                Icon(
-                    Ionicon.Close, 18.dp, colors.textSecondary,
-                    contentDescription = stringResource(removeLabel),
-                )
-            }
+        Icon(glyph, 20.dp, colors.textSecondary)
+        Text(
+            stringResource(hint),
+            style = HomeLayoutSpec.empty,
+            color = colors.textSecondary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = AgentHomeSpec.markGap).weight(1f),
+        )
+        IconButton(onClick = onRemove, modifier = Modifier.size(40.dp)) {
+            Icon(Ionicon.Close, 18.dp, colors.textSecondary, contentDescription = stringResource(removeLabel))
         }
     }
 }

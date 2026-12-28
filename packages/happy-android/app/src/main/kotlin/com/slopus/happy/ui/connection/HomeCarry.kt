@@ -255,7 +255,7 @@ private fun Lifted(carry: HomeLayout.Carry, selected: String?, render: @Composab
             is AgentHomeItem.Row -> render(item, false)
             is AgentHomeItem.Card -> com.slopus.happy.ui.widgets.WidgetCard(item.row.widget, Modifier, place = com.slopus.happy.widgets.Widget.Place.Sidebar)
             is AgentHomeItem.Tiles -> TilesPicture(item)
-            is AgentHomeItem.LayoutEmpty -> EmptyPicture(item)
+            is AgentHomeItem.LayoutEmpty -> Box(Modifier.height(HomeLayoutSpec.emptyHeight)) { LayoutEmptyFace(item.kind) }
             is AgentHomeItem.LayoutGap -> Box(Modifier.height(gapHeight(item.first, item.tight)))
             is AgentHomeItem.Gap -> HomeSectionTitle(item.section, null)
         }
