@@ -65,7 +65,11 @@ final class SidebarCarryPoseTests: XCTestCase {
             steps.append(last.size.width - motion.shown.size.width)
             last = motion.shown
         }
-        for (one, next) in zip(steps, steps.dropFirst()) { XCTAssertLessThanOrEqual(next, one + 0.1) }
+        // It starts softly, speeds up once and slows down once.
+        XCTAssertLessThan(steps[0], 0.12 * 358)
+        let fastest = steps.firstIndex(of: steps.max() ?? 0) ?? 0
+        XCTAssertLessThanOrEqual(fastest, 3)
+        for (one, next) in zip(steps[fastest...], steps[fastest...].dropFirst()) { XCTAssertLessThanOrEqual(next, one + 0.1) }
         XCTAssertGreaterThanOrEqual(steps.min() ?? -1, 0, "never back")
         XCTAssertFalse(motion.gliding)
         XCTAssertEqual(motion.shown, held(.chip, 195, 238))

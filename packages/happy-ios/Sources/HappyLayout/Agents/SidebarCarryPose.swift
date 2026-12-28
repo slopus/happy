@@ -79,7 +79,7 @@ public struct SidebarCarryPose: Equatable, Sendable {
     /// A short row's height and widest, and the room the picture keeps to
     /// the view's sides and to the forms offered beside it.
     public static let chipHeight = Metrics.rowHeight
-    public static let chipWidest: CGFloat = 220
+    public static let chipWidest: CGFloat = 240
     public static let margin: CGFloat = 8
     /// A large avatar's card in the hand.
     public static let avatarSide = SidebarTilesLayout.Grid.avatars.tileHeight

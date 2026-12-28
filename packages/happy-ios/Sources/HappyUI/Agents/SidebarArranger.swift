@@ -234,7 +234,8 @@ final class SidebarArranger: NSObject, UIGestureRecognizerDelegate {
     /// What is held lifts once the finger has moved far enough.
     private func lift(at point: CGPoint) {
         guard carry == nil, let held, hypot(point.x - held.start.x, point.y - held.start.y) >= SidebarCarryLayout.liftDistance else { return }
-        self.held = nil
+        // The list may still be taking rows: then the next move lifts it.
+        defer { if carry != nil { self.held = nil } }
         switch held.what {
         case .row(let view):
             guard view.window != nil, carries(view.row) else { return }
