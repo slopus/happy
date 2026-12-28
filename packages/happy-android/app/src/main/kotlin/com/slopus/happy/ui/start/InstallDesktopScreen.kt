@@ -169,7 +169,7 @@ fun InstallDesktopScreen(
                 )
                 if (onPhone != null) {
                     Spacer(Modifier.height(StartSpec.textActionGap))
-                    TextAction(stringResource(R.string.start_no_computer), text, onPhone, Modifier.testTag(InstallDesktopTags.ON_PHONE), enabled = !scanning)
+                    TextAction(stringResource(R.string.start_no_computer), text, onPhone, Modifier.withoutWidth().testTag(InstallDesktopTags.ON_PHONE), enabled = !scanning)
                 }
             },
             // Takes no room: everything above is where it was.

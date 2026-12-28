@@ -90,12 +90,14 @@ class ScannerPathsTest {
 
     @Before fun setUp() {
         server = FakeHappyServer().start()
-        graph = AppGraph(
-            ApplicationProvider.getApplicationContext(), "android/test", server.url, SoftwareKeys(), databaseName = null,
-            cloudHttp = phoneCloud(cloudAsked), agentTransport = { offlineTransport },
-            welcome = WelcomeAssignment.fixed(WelcomeVariant.ComputerFirst),
-        )
+        graph = graph(WelcomeVariant.ComputerFirst)
     }
+
+    private fun graph(welcome: WelcomeVariant) = AppGraph(
+        ApplicationProvider.getApplicationContext(), "android/test", server.url, SoftwareKeys(), databaseName = null,
+        cloudHttp = phoneCloud(cloudAsked), agentTransport = { offlineTransport },
+        welcome = WelcomeAssignment.fixed(welcome),
+    )
 
     @After fun tearDown() {
         DeepLinks.pending.value?.let(DeepLinks::consume)
@@ -284,8 +286,17 @@ class ScannerPathsTest {
         rule.onNodeWithTag(StartTags.SCAN).assertExists()
     }
 
-    @Test fun aScannedTerminalWaitsForConsentAndRejectIsFinal() {
+    @Test fun aScannedTerminalWaitsForConsentAndRejectIsFinal() = scannedTerminal()
+
+    /** Its Scan QR code is the intro's: no setup chosen, no switch, and no account asked for. */
+    @Test fun aTerminalScannedOverTheLoginWaitsForConsentToo() {
+        graph = graph(WelcomeVariant.LoginFirst)
+        scannedTerminal()
+    }
+
+    private fun scannedTerminal() {
         launch()
+        rule.waitUntilAtLeastOneExists(hasTestTag(StartTags.SCAN), 5_000)
         val terminal = Sodium.boxKeypair()
         val url = TERMINAL_URL_PREFIX + encodeBase64(terminal.publicKey, Base64Variant.Url)
         server.addTerminalRequest(terminal.publicKey, supportsV2 = false)

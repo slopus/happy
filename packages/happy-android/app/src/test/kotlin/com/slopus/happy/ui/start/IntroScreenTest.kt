@@ -6,6 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -20,6 +22,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.connection.CloudAccountState
+import com.slopus.happy.connection.CloudLastSignIn
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.PHONE_WIDTH
 import com.slopus.happy.ui.assertActionsLabelled
@@ -28,6 +31,7 @@ import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
 import com.slopus.happy.ui.connection.CloudTags
 import com.slopus.happy.ui.connection.CloudWelcome
+import com.slopus.happy.ui.connection.LoginScreen
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
 import org.junit.Assert.assertEquals
@@ -38,7 +42,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The first screen of the computer-first and account-first welcomes, and the sign-in after it. */
+/** The first screens with no toggle, the intro and login-first's, and the account step's sign-in. */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = PHONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -50,19 +54,20 @@ class IntroScreenTest {
     @Test fun continueThenScanAndTheMenuAreAllThereIs() {
         rule.setHappyContent { IntroScreen(false, { taps += "continue" }, { taps += "scan" }, { taps += "setup" }) }
         rule.node(StartGalleryTags.GALLERY).assertIsDisplayed()
-        for (tag in listOf(StartTags.CONNECT, StartTags.TOGGLE, StartTags.OR, StartTags.CLOSE)) rule.node(tag).assertDoesNotExist()
+        for (tag in listOf(StartTags.CONNECT, StartTags.TOGGLE, StartTags.CLOSE)) rule.node(tag).assertDoesNotExist()
         rule.assertActionsLabelled()
         val go = rule.node(StartTags.CONTINUE).bounds
         val scan = rule.node(StartTags.SCAN).bounds
         assertDp("pill width", 280, go.width)
         assertDp("pill height", 50, go.height)
         assertDp("centred", (PHONE_WIDTH / 2f).dp, (go.left + go.right) / 2)
-        assertDp("scan 12 under continue", go.bottom + 12.dp, scan.top)
+        rule.onNodeWithText("or").assertIsDisplayed()
+        val or = rule.node(StartTags.OR).bounds
+        assertDp("or under continue", go.bottom, or.top)
+        assertDp("scan under or", or.bottom, scan.top)
         assertEquals("scan as wide", go.left to go.right, scan.left to scan.right)
         assertDp("scan as tall", go.height, scan.height)
         assertDp("24 above the bottom", rule.node(StartTags.CONTENT).bounds.bottom - 24.dp, scan.bottom)
-        val gallery = rule.node(StartGalleryTags.GALLERY).bounds
-        assertDp("gallery centred above the buttons", gallery.top - 52.dp, go.top - gallery.bottom)
         rule.onNodeWithText("Continue").performClick()
         rule.onNodeWithText("Scan QR code").performClick()
         rule.node(StartTags.MORE).performClick()
@@ -70,6 +75,95 @@ class IntroScreenTest {
         for (tag in listOf(StartTags.RESTORE, StartTags.SERVER, StartTags.ENTER_LINK)) rule.node(tag).assertDoesNotExist()
         rule.onNodeWithText("Set up a server").performClick()
         assertEquals(listOf("continue", "scan", "setup"), taps)
+    }
+
+    @Test fun noButtonMovesBetweenTheScreens() = noButtonMoves()
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun noButtonMovesOnASmallPhone() = noButtonMoves()
+    // Longer words than English's, which widen the buttons or could.
+    @Test @Config(qualifiers = "de-w411dp-h891dp-xxhdpi") fun noButtonMovesInGerman() = noButtonMoves()
+    @Test @Config(qualifiers = "ru-w411dp-h891dp-xxhdpi") fun noButtonMovesInRussian() = noButtonMoves()
+    @Test @Config(qualifiers = "fr-w360dp-h640dp-xhdpi") fun noButtonMovesInFrenchOnASmallPhone() = noButtonMoves()
+
+    /** The filled button of the toggle welcome, the intro and the computer screen, one frame; and Scan QR code, one on every first screen. */
+    private fun noButtonMoves() {
+        var screen by mutableStateOf("toggle")
+        rule.setHappyContent {
+            when (screen) {
+                "toggle" -> StartScreen(false, {}, {})
+                "intro" -> IntroScreen(false, {}, {}, {})
+                "login" -> Login()
+                else -> InstallDesktopScreen(false, null, {}, {}, {}, {}, {}, {}, onPhone = {})
+            }
+        }
+        val primary = rule.node(StartTags.CONNECT).bounds
+        val scan = rule.node(StartTags.SCAN).bounds
+        val or = rule.node(StartTags.OR).bounds
+        val gallery = rule.node(StartGalleryTags.GALLERY).bounds
+        screen = "intro"
+        assertEquals("Continue", primary, rule.node(StartTags.CONTINUE).bounds)
+        assertEquals("the intro's scan", scan, rule.node(StartTags.SCAN).bounds)
+        assertEquals("the intro's or", or, rule.node(StartTags.OR).bounds)
+        assertEquals("the intro's slides", gallery, rule.node(StartGalleryTags.GALLERY).bounds)
+        screen = "login"
+        assertEquals("login's scan", scan, rule.node(StartTags.SCAN).bounds)
+        assertEquals("login's or", or, rule.node(StartTags.OR).bounds)
+        screen = "computer"
+        assertEquals("the computer screen's scan", primary, rule.node(InstallDesktopTags.SCAN).bounds)
+    }
+
+    private val providers = listOf(CloudTags.GOOGLE, CloudTags.PRIMARY, CloudTags.SECONDARY, CloudTags.EMAIL_SIGN_IN)
+
+    @Composable private fun Login(state: CloudAccountState = CloudAccountState.SignedOut(), entering: CloudLastSignIn.Method? = null) = LoginScreen(
+        state, false, { taps += it.id }, { taps += "google" }, { taps += "email" }, { taps += "scan" }, { taps += "setup" }, entering = entering,
+    )
+
+    /** Everything in view, in order and clear of one another: ⋮'s row or the slides beside it, the words, the dots, the pills, "or", Scan QR code. */
+    private fun loginFits(height: Int) {
+        rule.setHappyContent { Login() }
+        rule.node(CloudTags.SKIP_ACCOUNT).assertDoesNotExist()
+        rule.node(StartTags.CONTINUE).assertDoesNotExist()
+        for (page in 0..3) {
+            if (page > 0) rule.node(StartGalleryTags.PAGER).performTouchInput { swipeLeft() }
+            rule.node(StartGalleryTags.art(page)).assertIsDisplayed()
+            assertTrue("no word beside the menu", rule.node(StartGalleryTags.title(page)).bounds.top >= rule.node(StartTags.MORE).bounds.bottom)
+            assertTrue("the dots under the words", rule.node(StartGalleryTags.body(page)).bounds.bottom <= rule.node(StartGalleryTags.DOTS).bounds.top)
+        }
+        assertTrue("the art in the window", rule.node(StartGalleryTags.GALLERY).bounds.top >= 0.dp)
+        val down = (listOf(StartGalleryTags.DOTS) + providers + StartTags.OR + StartTags.SCAN)
+            .map { rule.node(it).assertIsDisplayed().bounds }
+        for ((above, below) in down.zipWithNext()) assertTrue("$above over $below", above.bottom <= below.top)
+        assertDp("24 above the bottom", height.dp - 24.dp, down.last().bottom)
+        for (tag in providers + StartTags.SCAN) rule.node(tag).performClick()
+        assertEquals(listOf("google", "apple", "github", "email", "scan"), taps)
+    }
+
+    @Test fun theLoginFits() = loginFits(891)
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun theLoginFitsASmallPhone() = loginFits(640)
+    /** 360 by 640 with its status and navigation bars. */
+    @Test @Config(qualifiers = "w360dp-h568dp-xhdpi") fun theLoginFitsASmallPhoneWithBars() = loginFits(568)
+
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun everyWayOfTheLoginIsReachedAtLargeText() {
+        atTextScale(2f) { Login() }
+        for (tag in providers + StartTags.SCAN) rule.node(tag).performScrollTo().assertIsDisplayed().performClick()
+        assertEquals(listOf("google", "apple", "github", "email", "scan"), taps)
+    }
+
+    /** Signed in and going on, or an attempt out: nothing here opens anything else. A failed one says so, and can be tried again. */
+    @Test fun theLoginWaitsForItsAttempt() {
+        var state by mutableStateOf<CloudAccountState>(CloudAccountState.SignedIn)
+        var entering by mutableStateOf<CloudLastSignIn.Method?>(CloudLastSignIn.Method.Email)
+        rule.setHappyContent { Login(state, entering) }
+        for (tag in providers + StartTags.SCAN) rule.node(tag).assertIsNotEnabled()
+        entering = null
+        state = CloudAccountState.Finishing
+        for (tag in providers + StartTags.SCAN) rule.node(tag).assertIsNotEnabled()
+        val scan = rule.node(StartTags.SCAN).bounds
+        state = CloudAccountState.SignedOut(expired = true)
+        rule.onNodeWithText("Happy Cloud", substring = true).assertDoesNotExist()
+        rule.node(CloudTags.GOOGLE).assertIsEnabled().performClick()
+        assertEquals(scan, rule.node(StartTags.SCAN).bounds)
+        assertEquals(listOf("google"), taps)
     }
 
     @Test @Config(qualifiers = "w360dp-h640dp-xhdpi")

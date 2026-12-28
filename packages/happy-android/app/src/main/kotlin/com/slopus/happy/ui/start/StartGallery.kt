@@ -124,6 +124,17 @@ object StartGallerySpec {
     val dotsGapCompact = 12.dp
     /** Kept clear above and below the slides. */
     val margin = 16.dp
+    /**
+     * Under this, the login buttons on a first screen
+     * ([com.slopus.happy.ui.connection.LoginScreen]) leave the slides little:
+     * they are a short window's, and in a short window smaller still. The
+     * tightest art and its gap clear the ⋮'s row, so slides that rise beside
+     * the ⋮ put no word under it.
+     */
+    val tightHeight = 736.dp
+    val artTight = 40.dp
+    val artGapTight = 8.dp
+    val marginTight = 4.dp
     val sidePadding = 24.dp
     val columnMaxWidth = 440.dp
     val compactHeight = 600.dp
@@ -182,6 +193,8 @@ fun StartGallery(
     /** Every press on a slide's art, with its time, watched and never consumed (Happy Cloud's welcome counts them). */
     /** How long a slide holds before the next: Happy Cloud's longer lines hold 12 s, as iOS's. */
     advanceMillis: Long = StartGallerySpec.ADVANCE_MILLIS,
+    /** A short window with the login buttons in it ([StartFrame]): the gaps close up, the dots' own row clear of the words. */
+    tightest: Boolean = false,
     onArtPress: ((Long) -> Unit)? = null,
 ) {
     val pager = rememberPagerState { slides.size }
@@ -228,8 +241,8 @@ fun StartGallery(
         }
     }
 
-    val artGap = if (compact) StartGallerySpec.artGapCompact else StartGallerySpec.artGap
-    val dotsGap = if (compact) StartGallerySpec.dotsGapCompact else StartGallerySpec.dotsGap
+    val artGap = if (tightest) StartGallerySpec.artGapTight else if (compact) StartGallerySpec.artGapCompact else StartGallerySpec.artGap
+    val dotsGap = if (tightest) 0.dp else if (compact) StartGallerySpec.dotsGapCompact else StartGallerySpec.dotsGap
     Column(modifier.fillMaxWidth().testTag(StartGalleryTags.GALLERY), horizontalAlignment = Alignment.CenterHorizontally) {
         HorizontalPager(
             state = pager,

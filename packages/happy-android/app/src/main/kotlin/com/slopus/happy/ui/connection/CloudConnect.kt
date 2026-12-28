@@ -26,6 +26,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -1150,13 +1151,7 @@ internal fun WelcomeSignIn(graph: AppGraph, account: CloudAccount, nav: NavHostC
     val actions = providerActions(graph, account, nav)
     val signedIn = state == CloudAccountState.SignedIn
     CloudStepShown(graph, account, OnboardingStep.SignIn.takeUnless { signedIn })
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(lifecycle, signedIn) {
-        if (signedIn) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            val next: Any = if (account.hasNoServers()) InstallDesktopNeutralRoute else CloudRoute
-            nav.navigate(next) { popUpTo<WelcomeSignInRoute> { inclusive = true } }
-        }
-    }
+    OnceSignedIn(account, signedIn) { next -> nav.navigate(next) { popUpTo<WelcomeSignInRoute> { inclusive = true } } }
     CloudWelcome(
         state, actions.browser, actions.google, actions.email, account::signInWithPassword,
         onBack = { nav.popBackStack() }, remembered = remembered,
@@ -1166,6 +1161,61 @@ internal fun WelcomeSignIn(graph: AppGraph, account: CloudAccount, nav: NavHostC
             nav.navigate(InstallDesktopNeutralRoute) { launchSingleTop = true }
         },
     )
+}
+
+/**
+ * The first screen of [com.slopus.happy.analytics.WelcomeVariant.LoginFirst],
+ * signed out ([LoginScreen]): the sign-in of [WelcomeSignIn], going on to the
+ * same places, with this screen kept under them. [onAsked] as a way in is
+ * pressed, [onLeft] once what it led to covers this screen: the intro takes
+ * its place there, so Back never asks a signed-in person to sign in, nor
+ * sends them on again.
+ */
+@Composable
+internal fun WelcomeLogin(
+    graph: AppGraph,
+    account: CloudAccount,
+    nav: NavHostController,
+    scanning: Boolean,
+    onAsked: () -> Unit,
+    onLeft: () -> Unit,
+    onScan: () -> Unit,
+    onSetUpServer: () -> Unit,
+    onClose: (() -> Unit)?,
+) {
+    val state by account.state.collectAsStateWithLifecycle()
+    val remembered by graph.cloudLastSignIn.label.collectAsStateWithLifecycle()
+    val actions = providerActions(graph, account, nav)
+    val signedIn = state == CloudAccountState.SignedIn
+    var gone by rememberSaveable { mutableStateOf(false) }
+    OnceSignedIn(account, signedIn && !gone) { next ->
+        nav.navigate(next) { launchSingleTop = true }
+        gone = true
+    }
+    // Started only: still in view under the page coming in. Covered, or back on top before it was, this screen is over.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val shown by lifecycle.currentStateAsState()
+    LaunchedEffect(gone, shown) { if (gone && lifecycle.currentState != Lifecycle.State.STARTED) onLeft() }
+    LoginScreen(
+        state, scanning,
+        onSignIn = { onAsked(); actions.browser(it) },
+        onSignInWithGoogle = { onAsked(); actions.google() },
+        onEmail = { onAsked(); actions.email() },
+        onScan = onScan, onSetUpServer = onSetUpServer, remembered = remembered,
+        entering = if (signedIn) account.signInMethod ?: CloudLastSignIn.Method.Email else null,
+        onClose = onClose,
+    )
+}
+
+/** Signed in, on the page still on top: [go] to the computer screen with no servers, else to Your servers. */
+@Composable
+private fun OnceSignedIn(account: CloudAccount, signedIn: Boolean, go: (next: Any) -> Unit) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle, signedIn) {
+        if (signedIn) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            go(if (account.hasNoServers()) InstallDesktopNeutralRoute else CloudRoute)
+        }
+    }
 }
 
 /** The open sign-in's account as it is saved here. */

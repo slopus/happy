@@ -227,6 +227,98 @@ class AuthWelcomeTest {
         intro()
     }
 
+    /** login-first: the four ways under the slides, and no Continue. */
+    private fun login() {
+        waitFor(CloudTags.EMAIL_SIGN_IN)
+        for (tag in listOf(CloudTags.GOOGLE, CloudTags.PRIMARY, CloudTags.SECONDARY, CloudTags.EMAIL_SIGN_IN, StartTags.OR, StartTags.SCAN)) rule.node(tag).assertIsDisplayed()
+        rule.node(StartGalleryTags.dot(3)).assertIsDisplayed()
+        for (tag in listOf(StartTags.CONTINUE, StartTags.TOGGLE, CloudTags.SKIP_ACCOUNT, CloudTags.SLIDES)) rule.node(tag).assertDoesNotExist()
+        rule.onNodeWithText("Happy Cloud", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun aNewAccountOnLoginFirstGoesToTheComputerAndBackToContinue() {
+        emptyChat = true
+        launch(WelcomeVariant.LoginFirst)
+        login()
+        email()
+        computer()
+        back()
+        // Never asked to sign in again, nor sent on again.
+        intro()
+        rule.waitForIdle()
+        intro()
+        next(InstallDesktopTags.SCAN)
+        computer()
+        rule.node(InstallDesktopTags.ON_PHONE).assertIsDisplayed()
+        assertEquals(1, asked.count { it == "/v1/session" })
+    }
+
+    @Test fun anAccountWithServersOnLoginFirstGoesToThemAndBackToContinue() {
+        launch(WelcomeVariant.LoginFirst)
+        login()
+        email()
+        servers()
+        assertTrue(creates.isEmpty())
+        back()
+        intro()
+        rule.waitForIdle()
+        intro()
+    }
+
+    @Test fun unreadableServersOnLoginFirstOpenTheListWithItsRetry() {
+        failFirst = true
+        launch(WelcomeVariant.LoginFirst)
+        login()
+        email()
+        waitFor("cloud.retry.user")
+        failFirst = false
+        rule.node("cloud.retry.user").performClick()
+        servers()
+    }
+
+    @Test fun leavingTheEmailReturnsToTheLogin() {
+        launch(WelcomeVariant.LoginFirst)
+        login()
+        rule.node(CloudTags.EMAIL_SIGN_IN).performClick()
+        waitFor(CloudTags.EMAIL)
+        back()
+        login()
+        assertFalse(account.signedIn())
+        assertTrue(asked.isEmpty())
+    }
+
+    @Test fun aSavedAccountOnLoginFirstOpensItsServers() {
+        launch(WelcomeVariant.LoginFirst, existing = true)
+        servers()
+        assertEquals(1, asked.count { it == "/v1/session" })
+    }
+
+    /** A code opened at once stands over the first screen: with an account here already, that one has Continue. */
+    @Test fun aSavedAccountUnderALinkIsNotAskedToSignIn() {
+        DeepLinks.offer(checkNotNull(parseDeepLink(terminal)))
+        launch(WelcomeVariant.LoginFirst, existing = true)
+        waitFor(TerminalScreenTags.REJECT)
+        rule.node(CloudTags.EMAIL_SIGN_IN).assertDoesNotExist()
+    }
+
+    @Test fun addOnLoginFirstClosesAndLeavesTheAccount() {
+        launch(WelcomeVariant.LoginFirst, adding = true)
+        val before = graph.auth.state.value
+        login()
+        rule.onNodeWithTag(StartTags.CLOSE).performClick()
+        waitFor(AccountMenuTags.BUTTON)
+        assertEquals(before, graph.auth.state.value)
+        assertFalse(account.signedIn())
+    }
+
+    /** With no way in pressed on it, an account that arrives another way makes its servers the root, as at launch: never a sign-in again. */
+    @Test fun anAccountSignedInElsewhereReplacesTheLoginWithItsServers() {
+        launch(WelcomeVariant.LoginFirst)
+        login()
+        runBlocking { account.verifyEmail("ada@example.org", "123456") }
+        servers()
+    }
+
     @Test fun unreadableServersOpenTheListWithItsRetry() {
         failFirst = true
         launch(WelcomeVariant.AccountFirstThenComputer)

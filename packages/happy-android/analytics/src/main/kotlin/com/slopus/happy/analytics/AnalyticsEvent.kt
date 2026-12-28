@@ -895,6 +895,7 @@ enum class WelcomeVariant(override val wire: String) : Wire {
     Toggle("toggle"),
     ComputerFirst("computer-first"),
     AccountFirstThenComputer("account-first-then-computer"),
+    LoginFirst("login-first"),
 }
 
 /** What the signup chat asked with. */

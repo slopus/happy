@@ -27,6 +27,7 @@ import com.slopus.happy.connection.CloudAccountState
 import com.slopus.happy.ui.connection.CloudSlides
 import com.slopus.happy.ui.connection.CloudTags
 import com.slopus.happy.ui.connection.CloudWelcome
+import com.slopus.happy.ui.connection.LoginScreen
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
 import org.junit.Assume.assumeTrue
@@ -38,6 +39,8 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 private const val SMALL = "w360dp-h640dp-xhdpi"
+/** [SMALL] less its status and navigation bars. */
+private const val BARS = "w360dp-h568dp-xhdpi"
 private const val LARGE = "w448dp-h998dp-xhdpi"
 
 private fun ComposeContentTestRule.saveWelcome(tag: String, file: File, menu: Boolean = false) {
@@ -63,6 +66,7 @@ class WelcomeShots {
 
     @Test @Config(qualifiers = SMALL) fun smallLight() = shots("small-light", dark = false)
     @Test @Config(qualifiers = SMALL) fun smallDark() = shots("small-dark", dark = true)
+    @Test @Config(qualifiers = BARS) fun barsLight() = shots("bars-light", dark = false)
     @Test @Config(qualifiers = LARGE) fun largeLight() = shots("large-light", dark = false)
     @Test @Config(qualifiers = LARGE) fun largeDark() = shots("large-dark", dark = true)
 
@@ -83,6 +87,7 @@ class WelcomeShots {
                         "toggle" -> StartScreen(false, {}, {}, onClose = close.takeIf { adding }, onEnterLink = {}, onRestore = {}, onServer = {})
                         "setup" -> StartScreen(false, {}, {}, onBack = {}, onEnterLink = {}, onRestore = {}, onServer = {})
                         "intro" -> IntroScreen(false, { page = "computer" }, {}, { page = "setup" }, onClose = close.takeIf { adding })
+                        "login" -> LoginScreen(CloudAccountState.SignedOut(), false, {}, {}, {}, {}, {}, onClose = close.takeIf { adding })
                         "computer" -> InstallDesktopScreen(false, null, {}, {}, {}, {}, {}, {}, onPhone = { page = "phone" })
                         "account" -> SignIn(onSkip = { page = "computer" })
                         else -> SignIn(onSkip = null)
@@ -112,6 +117,14 @@ class WelcomeShots {
         save("intro-add-menu", menu = true)
         rule.node(StartTags.SET_UP_SERVER).performClick()
         save("setup")
+        adding = false
+        page = "login"
+        save("login")
+        for (slide in 1..3) {
+            rule.node(StartGalleryTags.dot(slide)).performClick()
+            rule.mainClock.advanceTimeBy(2_000)
+            save("login-slide-${slide + 1}")
+        }
         page = "account"
         save("account")
         rule.node(CloudTags.SKIP_ACCOUNT).assertIsDisplayed().performClick()

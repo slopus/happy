@@ -31,7 +31,7 @@ class AnalyticsCatalogTest {
     }
 
     @Test fun onlyAnAssignedWelcomeHasAVariant() {
-        assertEquals(setOf("toggle", "computer-first", "account-first-then-computer"), WelcomeVariant.entries.map { it.wire }.toSet())
+        assertEquals(setOf("toggle", "computer-first", "account-first-then-computer", "login-first"), WelcomeVariant.entries.map { it.wire }.toSet())
         for (surface in listOf(OnboardingSurface.FirstLaunch, OnboardingSurface.AddAccount)) {
             val setup = AnalyticsEvent.OnboardingStepViewed(OnboardingStep.Welcome, surface)
             assertTrue("welcome_variant" !in setup.properties)

@@ -276,7 +276,7 @@ win:
   Happy account added while one is open goes to that account's server.
   With an agent connection open, it uses the configured Happy CLI server.
 - **First launch and Add** share the welcome PostHog's `mobile-welcome` flag
-  gives this install (`WelcomeAssignment`), one of three. The last answer is
+  gives this install (`WelcomeAssignment`), one of four. The last answer is
   kept alone in `noBackupFilesDir`, so relaunches need no network. With none
   kept, signed out, `MainActivity` holds the first frame up to 2 s for it.
   A new answer applies from the next launch, never under the person. No
@@ -285,12 +285,28 @@ win:
   pass `WelcomeAssignment.fixed(…)` and default to it. `toggle` is the
   original welcome (`StartScreen`). `computer-first` and
   `account-first-then-computer` open on the same **intro** (`IntroScreen`):
-  the same four slides in the same `StartFrame`, over a filled Continue and,
-  12 under it, Scan QR code, the secondary pill, 24 above the bottom inset.
-  Its ⋮ holds Set up a server and Get help. With any Happy account saved,
-  the root is Your servers instead of a welcome, unless Continue was pressed
-  there: then the intro stays under what it opened, so Back returns to it.
-- **After the intro** nothing repeats the slides. On `computer-first`
+  the same four slides in the same `StartFrame`, over a filled Continue, the
+  "or" and Scan QR code. Its ⋮ holds Set up a server and Get help. With any
+  Happy account saved, the root is Your servers instead of a welcome, unless
+  Continue or a way to sign in was pressed there: then the welcome stays
+  under what it opened, so Back returns to it.
+- **No button moves between those screens.** The filled button (Pair my
+  computer, Continue, the computer screen's Scan QR code) has one frame, and
+  the first screens' Scan QR code another. They share the code, not the
+  numbers: `StartGroup` gives every one of them, and every `HeroStep`, one
+  width in every language, `HeroActionsTop` keeps the toggle's room where
+  there is none, and `SecondaryWay` is the "or" and Scan QR code. A quiet
+  action that could be longer takes no part in the width (`withoutWidth`).
+- **`login-first`** (`LoginScreen`, `WelcomeLogin`) is the intro with the
+  account step's four providers where the toggle and Continue are, and no
+  way to continue without an account but Scan QR code and the ⋮. Under
+  `tightHeight` the art and gaps shrink first, then the slides rise beside
+  the ⋮ (`StartFrame`'s `tall`), so no button leaves a small phone. Signing
+  in goes on as the account step does (`OnceSignedIn`). Once what it opened
+  covers it, this screen is the intro with Continue, as it is for anyone
+  already signed in: Back never offers a sign-in again. It tells the
+  `welcome` step, never `sign_in`, so its controls are `step_welcome`'s.
+- **After the first screen** nothing repeats the slides. On `computer-first`
   Continue opens the computer screen (`InstallDesktopNeutralRoute`). On
   `account-first-then-computer` it opens the sign-in first
   (`WelcomeSignInRoute`, `WelcomeSignIn`): one still page (`SignUpSlide`,
@@ -307,7 +323,7 @@ win:
   a server, the chat or the name form. It is the only way an account with no
   servers makes one here. Your servers only offers that account Scan QR code.
   An account that has servers goes to them.
-- **No setup is chosen** on the intro or on the computer screen after it
+- **No setup is chosen** on the intro, on `login-first`'s screen or on the computer screen after them
   (`ConnectFlow.scanAny`): no code asks "Switch setup?" (`ScanSwitch`), the
   scanner offers Enter link manually and Get help, and without a camera it
   asks for the link. A scanned or pasted terminal opens `TerminalRoute` with

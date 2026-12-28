@@ -10,7 +10,9 @@ import com.slopus.happy.analytics.OnboardingSurface
 import com.slopus.happy.analytics.OnboardingWay
 import com.slopus.happy.analytics.StartSurface
 import com.slopus.happy.analytics.WelcomeVariant
+import com.slopus.happy.connection.CloudAccountState
 import com.slopus.happy.ui.connection.LocalCloudConnect
+import com.slopus.happy.ui.connection.WelcomeLogin
 import androidx.activity.compose.ReportDrawn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -45,7 +47,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object InstallDesktopRoute
 
 /**
- * [InstallDesktopScreen] with no setup chosen: after the intro, a sign-in
+ * [InstallDesktopScreen] with no setup chosen: after a first screen, a sign-in
  * or Continue without an account. Its scanner is the welcome's ([scanAny]).
  * A route of its own, not an argument, so back stacks an earlier build
  * saved still restore.
@@ -63,8 +65,10 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
     val variant = assigned ?: WelcomeVariant.Toggle
     val account = graph.cloudAccount
     val pending by DeepLinks.pending.collectAsStateWithLifecycle()
-    // The intro stays under what its Continue opened, whatever account signed in there: Back is never a surprise.
+    // This screen stays under what it opened, whatever account signed in there: Back is never a surprise.
     var continued by rememberSaveable { mutableStateOf(false) }
+    // login-first: a way to sign in was pressed here, and what it leads to hasn't covered this screen yet.
+    var signingIn by rememberSaveable { mutableStateOf(false) }
     if (account != null) {
         val ready by account.ready.collectAsStateWithLifecycle()
         val profiles by account.profiles.collectAsStateWithLifecycle()
@@ -79,6 +83,26 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
         ToggleWelcome(graph, nav, add, onClose = onClose)
         return
     }
+    val scan = { signingIn = false; graph.welcomeScan(Control.WelcomeScanCode) { add.scanAny(nav) } }
+    val setUpServer = {
+        signingIn = false
+        Analytics.control(Control.Open)
+        nav.navigate(ServerSetupRoute)
+    }
+    if (variant == WelcomeVariant.LoginFirst && account != null) {
+        val state by account.state.collectAsStateWithLifecycle()
+        val profiles by account.profiles.collectAsStateWithLifecycle()
+        val signedIn = state == CloudAccountState.SignedIn && account.hasValidSession() || profiles.any { it.signedIn }
+        if (signingIn || !signedIn) {
+            WelcomeLogin(
+                graph, account, nav, scanning = add.isLoading,
+                onAsked = { continued = true; signingIn = true },
+                onLeft = { signingIn = false },
+                onScan = scan, onSetUpServer = setUpServer, onClose = onClose,
+            )
+            return
+        }
+    }
     IntroScreen(
         scanning = add.isLoading,
         onContinue = {
@@ -87,11 +111,8 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
             val signsIn = variant == WelcomeVariant.AccountFirstThenComputer && account != null && !account.signedIn()
             nav.navigate(if (signsIn) WelcomeSignInRoute else InstallDesktopNeutralRoute) { launchSingleTop = true }
         },
-        onScan = { graph.welcomeScan(Control.WelcomeScanCode) { add.scanAny(nav) } },
-        onSetUpServer = {
-            Analytics.control(Control.Open)
-            nav.navigate(ServerSetupRoute)
-        },
+        onScan = scan,
+        onSetUpServer = setUpServer,
         onClose = onClose,
     )
 }

@@ -171,7 +171,11 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Density
 import com.slopus.happy.ui.start.SlideWordsRoom
 import androidx.compose.ui.unit.Constraints
+import com.slopus.happy.ui.start.IntroControls
+import com.slopus.happy.ui.start.SecondaryWay
 import com.slopus.happy.ui.start.StartActions
+import com.slopus.happy.ui.start.StartFrame
+import com.slopus.happy.ui.start.StartGroup
 import com.slopus.happy.ui.start.StartWay
 import com.slopus.happy.ui.start.ConnectToggleSpec
 import com.slopus.happy.ui.components.SceneAnimation
@@ -1400,36 +1404,10 @@ internal fun CloudWelcome(
 ) {
     var unlocked by remember { mutableStateOf(false) }
     val presses = remember { ArrayDeque<Long>() }
-    // Which one was pressed, so the spinner is on it; kept while the browser is up, through a fold or unfold.
-    var pressed by rememberSaveable { mutableStateOf<CloudProvider?>(null) }
-    // An attempt is out, from the press (the browser opening, Google's sheet) until it lands or ends.
-    val out = state == CloudAccountState.InBrowser || state == CloudAccountState.Finishing || entering != null
-    fun action(provider: CloudProvider, title: String, onPress: () -> Unit) = CloudAction(
-        title,
-        { pressed = provider; onPress() },
-        enabled = !out,
-        loading = if (entering != null) entering == CloudLastSignIn.Method.of(provider) else out && pressed == provider,
-        control = when (provider) {
-            CloudProvider.Apple -> com.slopus.happy.analytics.Control.SignInApple
-            CloudProvider.Google -> com.slopus.happy.analytics.Control.SignInGoogle
-            CloudProvider.GitHub -> com.slopus.happy.analytics.Control.SignInGithub
-        },
-    )
-    val apple = action(CloudProvider.Apple, stringResource(R.string.cloud_sign_in_apple)) { onSignIn(CloudProvider.Apple) }
-    val github = action(CloudProvider.GitHub, stringResource(R.string.cloud_sign_in_github)) { onSignIn(CloudProvider.GitHub) }
-    val google = action(CloudProvider.Google, stringResource(R.string.cloud_sign_in_google), onSignInWithGoogle)
-    // Its own screens, straight away: no spinner until it comes back signed in, but not while another attempt is out.
-    val email = CloudAction(stringResource(R.string.cloud_sign_in_email), onEmail, enabled = !out, loading = entering == CloudLastSignIn.Method.Email, control = com.slopus.happy.analytics.Control.SignInEmail)
+    val buttons = cloudProviderButtons(state, onSignIn, onSignInWithGoogle, onEmail, remembered, entering)
     if (!unlocked) {
         val colors = HappyTheme.colors
-        val note = if (onSkip != null) when (state) {
-            is CloudAccountState.SignedOut -> if (state.expired) stringResource(R.string.provider_accounts_sign_in_again) to null else null
-            is CloudAccountState.Failed -> when (state.reason) {
-                ServerAuthException.Reason.Unreachable, ServerAuthException.Reason.TimedOut -> networkProblem(R.string.network_unknown, state.failure)
-                else -> stringResource(R.string.provider_accounts_sign_in_again)
-            } to colors.textDestructive
-            else -> null
-        } else when (state) {
+        val note = if (onSkip != null) accountNote(state) else when (state) {
             is CloudAccountState.SignedOut -> if (state.expired) stringResource(R.string.cloud_session_expired) to null else null
             // Out of reach is the network's, said of Happy Cloud and not a server address.
             is CloudAccountState.Failed -> (if (state.reason == ServerAuthException.Reason.Unreachable) networkProblem(R.string.cloud_unreachable, state.failure, cloud = true) else stringResource(failureText(state.reason))) to colors.textDestructive
@@ -1438,14 +1416,9 @@ internal fun CloudWelcome(
         CloudDeck(
             note = note,
             onSkip = onSkip,
-            out = out,
+            out = state.signingIn || entering != null,
             still = still,
-            buttons = listOf(
-                CloudProviderButton(CloudMark.Google, google, CloudTags.GOOGLE, remembered?.method == CloudLastSignIn.Method.Google),
-                CloudProviderButton(CloudMark.Apple, apple, CloudTags.PRIMARY, remembered?.method == CloudLastSignIn.Method.Apple),
-                CloudProviderButton(CloudMark.GitHub, github, CloudTags.SECONDARY, remembered?.method == CloudLastSignIn.Method.GitHub),
-                CloudProviderButton(CloudMark.Email, email, CloudTags.EMAIL_SIGN_IN, remembered?.method == CloudLastSignIn.Method.Email),
-            ),
+            buttons = buttons,
             onArtPress = remember {
                 { at: Long ->
                     presses.addLast(at)
@@ -1485,7 +1458,7 @@ internal fun CloudWelcome(
             loading = busy,
             control = com.slopus.happy.analytics.Control.SignInTestAccount,
         ),
-        secondary = github,
+        secondary = buttons.first { it.mark == CloudMark.GitHub }.action,
         onBack = onBack ?: { unlocked = false },
     ) {
         CloudField(login, { login = it; outcome = null }, stringResource(R.string.cloud_test_login), CloudTags.LOGIN, !busy, KeyboardType.Ascii, ImeAction.Next)
@@ -1500,6 +1473,102 @@ internal fun CloudWelcome(
             }
         }
     }
+}
+
+/** An attempt is out, from the press (the browser opening, Google's sheet) until it lands or ends. */
+private val CloudAccountState.signingIn get() = this == CloudAccountState.InBrowser || this == CloudAccountState.Finishing
+
+/** A Happy account's sign-in, never Happy Cloud's: the session ended, or why the last one failed. */
+@Composable
+private fun accountNote(state: CloudAccountState): Pair<String, Color?>? = when (state) {
+    is CloudAccountState.SignedOut -> if (state.expired) stringResource(R.string.provider_accounts_sign_in_again) to null else null
+    is CloudAccountState.Failed -> when (state.reason) {
+        ServerAuthException.Reason.Unreachable, ServerAuthException.Reason.TimedOut -> networkProblem(R.string.network_unknown, state.failure)
+        else -> stringResource(R.string.provider_accounts_sign_in_again)
+    } to HappyTheme.colors.textDestructive
+    else -> null
+}
+
+/** Every sign-in's four ways, in one order. While an attempt is out, or while [entering], its way spins and none can be pressed. */
+@Composable
+private fun cloudProviderButtons(
+    state: CloudAccountState,
+    onSignIn: (CloudProvider) -> Unit,
+    onSignInWithGoogle: () -> Unit,
+    onEmail: () -> Unit,
+    remembered: CloudLastSignIn.Label?,
+    entering: CloudLastSignIn.Method?,
+    enabled: Boolean = true,
+): List<CloudProviderButton> {
+    // Which one was pressed, so the spinner is on it; kept while the browser is up, through a fold or unfold.
+    var pressed by rememberSaveable { mutableStateOf<CloudProvider?>(null) }
+    val out = state.signingIn || entering != null
+    fun action(provider: CloudProvider, title: String, onPress: () -> Unit) = CloudAction(
+        title,
+        { pressed = provider; onPress() },
+        enabled = enabled && !out,
+        loading = if (entering != null) entering == CloudLastSignIn.Method.of(provider) else out && pressed == provider,
+        control = when (provider) {
+            CloudProvider.Apple -> com.slopus.happy.analytics.Control.SignInApple
+            CloudProvider.Google -> com.slopus.happy.analytics.Control.SignInGoogle
+            CloudProvider.GitHub -> com.slopus.happy.analytics.Control.SignInGithub
+        },
+    )
+    val apple = action(CloudProvider.Apple, stringResource(R.string.cloud_sign_in_apple)) { onSignIn(CloudProvider.Apple) }
+    val github = action(CloudProvider.GitHub, stringResource(R.string.cloud_sign_in_github)) { onSignIn(CloudProvider.GitHub) }
+    val google = action(CloudProvider.Google, stringResource(R.string.cloud_sign_in_google), onSignInWithGoogle)
+    // Its own screens, straight away: no spinner until it comes back signed in, but not while another attempt is out.
+    val email = CloudAction(stringResource(R.string.cloud_sign_in_email), onEmail, enabled = enabled && !out, loading = entering == CloudLastSignIn.Method.Email, control = com.slopus.happy.analytics.Control.SignInEmail)
+    return listOf(
+        CloudProviderButton(CloudMark.Google, google, CloudTags.GOOGLE, remembered?.method == CloudLastSignIn.Method.Google),
+        CloudProviderButton(CloudMark.Apple, apple, CloudTags.PRIMARY, remembered?.method == CloudLastSignIn.Method.Apple),
+        CloudProviderButton(CloudMark.GitHub, github, CloudTags.SECONDARY, remembered?.method == CloudLastSignIn.Method.GitHub),
+        CloudProviderButton(CloudMark.Email, email, CloudTags.EMAIL_SIGN_IN, remembered?.method == CloudLastSignIn.Method.Email),
+    )
+}
+
+/**
+ * The first screen of [com.slopus.happy.analytics.WelcomeVariant.LoginFirst]:
+ * the intro ([com.slopus.happy.ui.start.IntroScreen]) with a Happy account's
+ * four ways to sign in where its Continue is. The "or" and Scan QR code under
+ * them stand where every first screen has them.
+ */
+@Composable
+internal fun LoginScreen(
+    state: CloudAccountState,
+    scanning: Boolean,
+    onSignIn: (CloudProvider) -> Unit,
+    onSignInWithGoogle: () -> Unit,
+    onEmail: () -> Unit,
+    onScan: () -> Unit,
+    onSetUpServer: () -> Unit,
+    remembered: CloudLastSignIn.Label? = null,
+    /** Signed in this way and going on: it spins, and nothing else can be pressed. */
+    entering: CloudLastSignIn.Method? = null,
+    onClose: (() -> Unit)? = null,
+) {
+    val buttons = cloudProviderButtons(state, onSignIn, onSignInWithGoogle, onEmail, remembered, entering, enabled = !scanning)
+    val note = accountNote(state)
+    val out = state.signingIn || entering != null
+    StartFrame(
+        tall = true,
+        controls = { tint -> IntroControls(tint, enabled = !scanning && !out, onSetUpServer, onClose) },
+        actions = { tint, tight ->
+            Column(Modifier.padding(bottom = StartSpec.cloudBottomPadding), horizontalAlignment = Alignment.CenterHorizontally) {
+                CloudNote(note)
+                CloudProviderButtons(buttons, if (tight) CloudProviderSpec.gapTight else CloudProviderSpec.gap)
+                StartGroup { SecondaryWay(tint, onScan, enabled = !out, loading = scanning) }
+            }
+        },
+    )
+}
+
+/** Over the sign-in's first button, [CloudSpec.noteGap] clear of it. */
+@Composable
+private fun CloudNote(note: Pair<String, Color?>?) {
+    if (note == null) return
+    Box(Modifier.padding(horizontal = CloudSpec.sidePadding).widthIn(max = CloudSpec.columnMaxWidth)) { NotePill(note.first, note.second) }
+    Spacer(Modifier.height(CloudSpec.noteGap))
 }
 
 private const val UNLOCK_TAPS = 10
@@ -1577,7 +1646,7 @@ private fun CloudDeck(
             val viewport = constraints.maxHeight
             // The way out stays in view even on short phones. The ordinary Cloud flow
             // retains its existing measurements, and larger type can still scroll.
-            val short = onSkip != null && maxHeight < 736.dp
+            val short = onSkip != null && maxHeight < StartGallerySpec.tightHeight
             val art = if (short) StartGallerySpec.artCompact else StartGallerySpec.artFor(maxWidth, maxHeight)
             val compact = short || maxHeight < StartGallerySpec.compactHeight
             Layout(
@@ -1600,11 +1669,8 @@ private fun CloudDeck(
                     {
                         // Across the window, so a note over the buttons never moves them.
                         Column(Modifier.fillMaxWidth().padding(bottom = StartSpec.cloudBottomPadding), horizontalAlignment = Alignment.CenterHorizontally) {
-                            if (note != null) {
-                                Box(Modifier.padding(horizontal = CloudSpec.sidePadding).widthIn(max = CloudSpec.columnMaxWidth)) { NotePill(note.first, note.second) }
-                                Spacer(Modifier.height(CloudSpec.noteGap))
-                            }
-                            CloudProviderButtons(buttons, if (short) 8.dp else CloudProviderSpec.gap)
+                            CloudNote(note)
+                            CloudProviderButtons(buttons, if (short) CloudProviderSpec.gapTight else CloudProviderSpec.gap)
                             if (onSkip != null) {
                                 Spacer(Modifier.height(StartSpec.textActionGap))
                                 TextAction(
@@ -1664,6 +1730,8 @@ private enum class CloudMark(@DrawableRes val drawable: Int, val inked: Boolean,
 object CloudProviderSpec {
     val height = RoundButtonSize.Large.height
     val gap = StartSpec.buttonGap
+    /** In a window short of room for the four ([StartGallerySpec.tightHeight]). */
+    val gapTight = 8.dp
     val minWidth = StartSpec.connectMinWidth
     val mark = 20.dp
     val markGap = 12.dp
