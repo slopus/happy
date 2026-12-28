@@ -27,6 +27,5 @@
     <string name="computer_sign_in_error_forbidden">You can\'t sign computers in to this server.</string>
     <string name="computer_sign_in_error_ineligible">This phone was signed in from another device, so it can\'t sign in other devices.</string>
     <string name="computer_sign_in_error_no_server">Sign in to a Happy Cloud server on this phone first, then scan the code again.</string>
-    <!-- Happy Cloud is a product name. The desktop button is localized in computerStep.desktopButton. -->
     <string name="computer_step_not_code">This isn\'t a sign-in code. Scan the QR code Happy shows on your computer.</string>
 </resources>
