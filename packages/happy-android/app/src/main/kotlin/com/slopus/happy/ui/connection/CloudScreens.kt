@@ -1257,10 +1257,10 @@ internal fun CloudStepBar(ink: Color, onBack: (() -> Unit)?, leadingClose: Cloud
 
 /** A step's ⋮ holding Get help alone, its alert with it. */
 @Composable
-internal fun GetHelpMenu(ink: Color) {
+internal fun GetHelpMenu(ink: Color, beforeHelp: List<CloudAction> = emptyList()) {
     var help by remember { mutableStateOf(false) }
     if (help) GetHelpAlert(onDismiss = { help = false })
-    CloudBarMenu(listOf(CloudAction(stringResource(R.string.onboarding_get_help), { help = true }, icon = Ionicon.HelpCircleOutline, control = com.slopus.happy.analytics.Control.Help)), ink)
+    CloudBarMenu(beforeHelp + CloudAction(stringResource(R.string.onboarding_get_help), { help = true }, icon = Ionicon.HelpCircleOutline, control = com.slopus.happy.analytics.Control.Help), ink)
 }
 
 /**
