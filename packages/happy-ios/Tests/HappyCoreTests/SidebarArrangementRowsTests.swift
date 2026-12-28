@@ -266,7 +266,8 @@ final class SidebarArrangementRowsTests: XCTestCase {
         XCTAssertEqual(SidebarArrangementRows.move(filled, item: "task:landing")?.widgetId, "later")
         XCTAssertEqual(SidebarArrangementRows.move(filled, item: "task:landing")?.after, .first)
         let emptied = SidebarArrangementRows.moved(filled, item: "task:landing", to: .init(widgetId: nil, index: 0))
-        XCTAssertTrue(emptied.contains { $0.id == "arrangement:empty:later" }, "an emptied widget keeps its place")
+        XCTAssertFalse(emptied.contains { $0.arranged?.widgetId == "later" || $0.id == "arrangement:gap:later" }, "an emptied widget goes, as the store takes it away")
+        XCTAssertEqual(SidebarArrangementRows.moved(filled, item: "task:landing", to: .init(widgetId: "later", index: 0)), filled, "alone in it, there is nowhere else to stand")
     }
 
     func testIntoTheTilesAndOutAsARow() {
@@ -281,14 +282,12 @@ final class SidebarArrangementRowsTests: XCTestCase {
         XCTAssertEqual(listed.first { $0.kind == .tiles }?.tiles.map(\.id), ["bot:happy"])
         XCTAssertEqual(SidebarArrangementRows.move(listed, item: "channel:general")?.after, .first)
         let emptied = SidebarArrangementRows.moved(listed, item: "bot:happy", to: .init(widgetId: nil, index: 0))
-        XCTAssertEqual(emptied.first { $0.id == "arrangement:empty:tiles" }?.targetId, "icons")
-        let refilled = SidebarArrangementRows.moved(emptied, item: "bot:happy", to: .init(widgetId: "tiles", index: 0))
-        XCTAssertEqual(refilled.first { $0.kind == .tiles }?.tiles.map(\.id), ["bot:happy"], "an emptied icons widget takes tiles again")
+        XCTAssertFalse(emptied.contains { $0.arranged?.widgetId == "tiles" }, "an emptied icons widget goes")
     }
 
-    /// An avatars widget draws its bots as large tiles; only a bot is set
-    /// down in it, and only while it has room.
-    func testAnAvatarsWidgetDrawsLargeTilesAndTakesOnlyBotsWithRoom() {
+    /// An avatars widget draws its items as large tiles, and takes one only
+    /// while it has room.
+    func testAnAvatarsWidgetDrawsLargeTilesAndTakesOneWithRoom() {
         var large = space
         large.widgets.insert(.init(id: "large", kind: .avatars, items: ["bot:happy"]), at: 0)
         large.widgets[2].items = ["channel:general"]
@@ -301,8 +300,9 @@ final class SidebarArrangementRowsTests: XCTestCase {
         XCTAssertEqual(SidebarArrangementRows.places(rows).first?.widgetId, "large")
 
         XCTAssertTrue(SidebarArrangementRows.admits(avatars, item: "bot:research"))
-        XCTAssertFalse(SidebarArrangementRows.admits(avatars, item: "task:crash"), "not a bot")
-        XCTAssertEqual(SidebarArrangementRows.moved(rows, item: "task:crash", to: .init(widgetId: "large", index: 0)), rows, "refused: nothing moves")
+        XCTAssertTrue(SidebarArrangementRows.admits(avatars, item: "task:crash"), "a small icon goes large")
+        XCTAssertFalse(SidebarArrangementRows.admits(avatars, item: "folder:f"))
+        XCTAssertEqual(SidebarArrangementRows.moved(rows, item: "folder:f", to: .init(widgetId: "large", index: 0)), rows, "refused: nothing moves")
         let two = SidebarArrangementRows.moved(rows, item: "bot:research", to: .init(widgetId: "large", index: 0))
         XCTAssertEqual(two.first { $0.id == SidebarArrangementRows.tilesId("large") }?.tiles.map(\.id), ["bot:research", "bot:happy"])
         XCTAssertEqual(SidebarArrangementRows.move(two, item: "bot:research")?.after, .first)
@@ -361,6 +361,95 @@ final class SidebarArrangementRowsTests: XCTestCase {
         XCTAssertEqual(carried.first { $0.id == "widget:w1" }?.kind, .card, "still its card among the recents")
         let tiled = SidebarArrangementRows.moved(rows, item: "widget:w1", to: .init(widgetId: "tiles", index: 0))
         XCTAssertEqual(tiled.first { $0.kind == .tiles }?.tiles.first?.kind, .space, "a named tile among icons")
+    }
+
+    /// Let go in a widget of its own: a card of one tile after the one
+    /// named, before the recents where that one isn't drawn, first for none.
+    func testLetGoInAWidgetOfItsOwn() {
+        let rows = SidebarArrangementRows.make(home, space: space)
+        func ids(_ kind: SidebarArrangement.WidgetKind, after: String?, item: String = "bot:research") -> [String] {
+            SidebarArrangementRows.landed(rows, item: item, on: .apart(kind: kind, after: after, widgetId: "local-w")).rows.map(\.id)
+        }
+        XCTAssertEqual(ids(.icons, after: "tiles"), [
+            "direct:feed", "task:crash", "session:crash-sub", "arrangement:gap:tiles", "arrangement:tiles:tiles",
+            "arrangement:gap:local-w", "arrangement:tiles:local-w", "arrangement:gap:later", "arrangement:empty:later",
+            "arrangement:gap:recents", "task:fresh", "task:landing",
+        ])
+        XCTAssertEqual(Array(ids(.icons, after: nil).prefix(3)), ["arrangement:tiles:local-w", "arrangement:gap:pins", "direct:feed"])
+        XCTAssertEqual(Array(ids(.list, after: "gone", item: "task:crash").suffix(6)),
+                       ["task:crash", "session:crash-sub", "arrangement:gap:recents", "task:fresh", "task:landing", "bot:research"])
+        let landed = SidebarArrangementRows.landed(rows, item: "bot:research", on: .apart(kind: .avatars, after: "pins", widgetId: "local-w"))
+        XCTAssertEqual(landed.change, .apart("bot:research", kind: .avatars, after: "pins", widgetId: "local-w"))
+        let tiles = landed.rows.first { $0.id == "arrangement:tiles:local-w" }
+        XCTAssertEqual(tiles?.avatars, true)
+        XCTAssertEqual(tiles?.tiles.map(\.arranged), [Row.Arranged(item: "bot:research", widgetId: "local-w", placed: true)])
+        XCTAssertNil(SidebarArrangementRows.landed(rows, item: "folder:f", on: .apart(kind: .icons, after: nil, widgetId: "w")).change, "a folder is a whole row")
+    }
+
+    /// What is drawn as it is let go is what the store draws after it: no
+    /// row is another one, so nothing moves once it lands.
+    func testWhatIsDrawnWhenLetGoIsWhatTheStoreDraws() {
+        let start = SidebarArrangement(spaces: [space], revision: 1, folders: [.init(id: "f", name: "F", items: ["task:landing"])])
+        var layout = start
+        layout.spaces[0].recents = ["folder:f", "bot:research"]
+        layout.spaces[0].hidden.append("task:fresh")
+        layout.spaces[0].widgets.removeLast()
+        func made(_ layout: SidebarArrangement) -> [Row] { SidebarArrangementRows.make(home, space: layout.spaces[0], folders: layout.folders) }
+        let rows = made(layout)
+        let landings: [(String, SidebarArrangementRows.Landing)] = [
+            ("task:crash", .place(.init(widgetId: nil, index: 0))), ("task:crash", .place(.init(widgetId: "tiles", index: 2))),
+            ("bot:happy", .place(.init(widgetId: "pins", index: 1))), ("bot:research", .place(.init(widgetId: "pins", index: 2))),
+            ("bot:research", .apart(kind: .icons, after: "pins", widgetId: "w")), ("nav:activity", .apart(kind: .avatars, after: "tiles", widgetId: "w")),
+            ("task:crash", .into(folderId: "f")), ("folder:f", .place(.init(widgetId: "pins", index: 0))), ("task:landing", .place(.init(widgetId: "tiles", index: 0))),
+        ]
+        for (item, landing) in landings {
+            let landed = SidebarArrangementRows.landed(rows, item: item, on: landing)
+            let after: SidebarArrangement
+            switch landed.change {
+            case .item(_, let widgetId, let place)?:
+                if let folder = widgetId.flatMap(SidebarArrangement.folderId) {
+                    after = layout.applying(.folderItemMove(spaceId: "home", folderId: folder, item: item, after: place))
+                } else {
+                    after = layout.applying(.itemMove(spaceId: "home", item: item, widgetId: widgetId, after: place))
+                }
+            case .apart(_, let kind, let place, let widgetId)?:
+                after = layout.applying(.widgetCreate(spaceId: "home", widgetId: widgetId, kind: kind, afterWidgetId: place))
+                    .applying(.itemMove(spaceId: "home", item: item, widgetId: widgetId, after: .first))
+            default: return XCTFail("\(item) didn't land")
+            }
+            // A widget's own block goes back to its row's as the bot it was among tiles.
+            let drawn = made(after)
+            XCTAssertEqual(landed.rows.map(\.id).filter { !$0.hasPrefix("session:") }, drawn.map(\.id).filter { !$0.hasPrefix("session:") }, "\(item) on \(landing)")
+            XCTAssertEqual(landed.rows.map(\.arranged).compactMap { $0 }, drawn.map(\.arranged).compactMap { $0 }, "\(item) on \(landing)")
+        }
+    }
+
+    /// Let go on a folder's row: last in it, out of sight in a folded one.
+    func testLetGoOnAFolder() {
+        let open = SidebarArrangementRows.landed(folderRows(), item: "task:landing", on: .into(folderId: "f"))
+        XCTAssertEqual(open.change, .item("task:landing", widgetId: "folder:f", after: .stays))
+        XCTAssertEqual(open.rows.map(\.id), ["arrangement:tiles:tiles", "arrangement:gap:recents", "folder:f", "task:crash", "session:crash-sub", "bot:research", "task:landing"],
+                       "the widget it was alone in goes")
+        let folded = SidebarArrangementRows.landed(Rows.visible(folderRows(collapsed: ["f"])), item: "task:landing", on: .into(folderId: "f"))
+        XCTAssertEqual(folded.rows.map(\.id), ["arrangement:tiles:tiles", "arrangement:gap:recents", "folder:f"])
+        XCTAssertEqual(folded.change, open.change)
+    }
+
+    /// A whole widget is carried to another place among the widgets.
+    func testAWidgetIsCarriedWhole() {
+        let rows = SidebarArrangementRows.make(home, space: space, heading: "Home")
+        let last = SidebarArrangementRows.landed(rows, widget: "pins", after: "later")
+        XCTAssertEqual(last.change, .widget("pins", after: "later"))
+        XCTAssertEqual(last.rows.prefix(8).map(\.id), [
+            SidebarArrangementRows.headingId, "arrangement:tiles:tiles", "arrangement:gap:later", "arrangement:empty:later",
+            "arrangement:gap:pins", "direct:feed", "task:crash", "session:crash-sub",
+        ])
+        let first = SidebarArrangementRows.landed(last.rows, widget: "pins", after: nil)
+        XCTAssertEqual(first.rows.map(\.id), rows.map(\.id))
+        XCTAssertEqual(first.change, .widget("pins", after: nil))
+        XCTAssertNil(SidebarArrangementRows.landed(rows, widget: "pins", after: nil).change, "where it stands")
+        XCTAssertNil(SidebarArrangementRows.landed(rows, widget: "tiles", after: "pins").change)
+        XCTAssertNil(SidebarArrangementRows.landed(rows, widget: "tiles", after: "tiles").change)
     }
 
     func testAMoveToWhereItIsChangesNothingDrawn() {

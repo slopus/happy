@@ -74,6 +74,16 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
             for view in [drawingView, tile, seedling, picture, scene, signal, titleBand, divider].compactMap({ $0 }) + halves { view.alpha = isCarried ? 0 : 1 }
         }
     }
+    /// Its whole widget is in a finger's hand: its part of the card goes too.
+    var isLifted = false {
+        didSet {
+            guard isLifted != oldValue else { return }
+            fill.alpha = isLifted ? 0 : 1
+            handle?.alpha = isLifted ? 0 : 1
+        }
+    }
+    /// Over the first row of a widget, what carries it whole.
+    private var handle: SidebarHandleView?
     /// A voice touch on the row (`VoiceTouch`): lit in its fill's shape,
     /// under its words, and pressed as a finger presses it.
     var voiceTouch: VoiceTouch.Mark {
@@ -183,8 +193,10 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         signal.apply(working: row.status == .working)
         signal.accessibilityIdentifier = "corner:\(row.label)"
         applyHalves(row)
-        applyFill()
+        applyFill(gliding: previous.id == row.id && window != nil && !transition.isImmediate ? transition.duration : 0)
         applyAccessibility()
+        SidebarHandleView.place(&handle, at: next.entry.handle, in: self)
+        handle?.alpha = isLifted ? 0 : 1
         if row.isNew, !previous.isNew || previous.id != row.id, window != nil { pulse() }
         setNeedsLayout()
     }
@@ -246,7 +258,9 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
 
     /// The fill: the card's own until a finger or the open screen lights
     /// it; a heading stands on the ground.
-    private func applyFill() {
+    /// `gliding`: how long its corners take to follow its place in the
+    /// card, while the list moves it there.
+    private func applyFill(gliding: Double = 0) {
         let row = row
         let carryable = row.kind != .section && row.kind != .separator
         let tinted = row.isNew
@@ -258,14 +272,42 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         let radius = GroupedSidebarMetrics.cornerRadius(height: box.height, roundsTop: frames.cell?.roundsTop == true, roundsBottom: frames.cell?.roundsBottom == true)
         // Swiped, the card rounds what slides inside it; the fill sliding
         // with the row has no corners of its own.
-        fill.layer.cornerRadius = reveal > 0 ? 0 : radius
-        fill.layer.maskedCorners = corners
+        round(radius: reveal > 0 ? 0 : radius, corners: corners, gliding: gliding)
         clip.layer.cornerRadius = radius
         clip.layer.maskedCorners = corners
         // A lit half keeps the card's corners on its own side.
         let sides: [CACornerMask] = [[.layerMinXMinYCorner, .layerMinXMaxYCorner], [.layerMaxXMinYCorner, .layerMaxXMaxYCorner]]
-        for (half, side) in zip(halves, sides) { half.round(fill.layer.cornerRadius, corners.intersection(side)) }
+        for (half, side) in zip(halves, sides) { half.round(reveal > 0 ? 0 : radius, corners.intersection(side)) }
     }
+
+    /// The fill's corners. A row that starts or stops ending its card as the
+    /// list moves it turns them as it goes: cut at once, they would jump.
+    private func round(radius: CGFloat, corners: CACornerMask, gliding: Double) {
+        let was = fill.layer.cornerRadius > 0 ? fill.layer.maskedCorners : []
+        fillTurn += 1
+        guard gliding > 0, was != corners, was.isEmpty || corners.isEmpty else {
+            fill.layer.cornerRadius = radius
+            fill.layer.maskedCorners = corners
+            return
+        }
+        let turn = fillTurn
+        if was.isEmpty {
+            UIView.performWithoutAnimation {
+                fill.layer.cornerRadius = 0
+                fill.layer.maskedCorners = corners
+            }
+        }
+        let animator = UIViewPropertyAnimator(duration: gliding, controlPoint1: CGPoint(x: 0.42, y: 0), controlPoint2: CGPoint(x: 0.58, y: 1)) {
+            self.fill.layer.cornerRadius = corners.isEmpty ? 0 : radius
+        }
+        animator.addCompletion { [weak self] _ in
+            guard let self, fillTurn == turn else { return }
+            fill.layer.cornerRadius = radius
+            fill.layer.maskedCorners = corners
+        }
+        animator.startAnimation()
+    }
+    private var fillTurn = 0
 
     /// A glyph's tile, by what the row opens (`RowView.tint`), with a key to tell them apart.
     private static func tint(_ row: Row) -> (key: String, ink: ColorToken, fill: ColorToken)? {

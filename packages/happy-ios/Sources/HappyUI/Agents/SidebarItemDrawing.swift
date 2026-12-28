@@ -139,6 +139,11 @@ struct SidebarItemDrawing: Drawing, Equatable {
         Self.title(row, ink: ink, weight: selected ? .semiBold : .medium, size: Metrics.labelSize)
     }
 
+    /// A row's title as it rests, for the short row a finger carries.
+    static func shortTitle(_ row: Row) -> NSAttributedString {
+        title(row, ink: UIColor(row.unread || row.isNew ? Palette.rowTextActive : Palette.rowText), weight: .medium, size: Metrics.labelSize)
+    }
+
     private static func title(_ row: Row, ink: UIColor, weight: Fonts.Weight, size: CGFloat) -> NSAttributedString {
         let font = Fonts.ui(row.unread || row.isNew ? .bold : weight, size: size)
         // A placeholder ("New Tab") is italic and muted, in the same box.

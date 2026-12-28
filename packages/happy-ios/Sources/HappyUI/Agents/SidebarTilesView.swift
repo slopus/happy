@@ -29,13 +29,17 @@ final class SidebarTilesItem: ListRow {
     }
 
     func makeView() -> ListRowView { SidebarTilesView(item: self) }
-    func apply(to view: ListRowView, transition: ListTransition) { (view as? SidebarTilesView)?.apply(self) }
+    func apply(to view: ListRowView, transition: ListTransition) { (view as? SidebarTilesView)?.apply(self, transition: transition) }
 }
 
 @MainActor
 final class SidebarTilesView: ListRowView {
     private(set) var item: SidebarTilesItem
+    /// The tiles, one for each of `rows`, each its item's own view: moved
+    /// in its grid, it glides there.
     private var tiles: [SidebarTileView] = []
+    private var keys: [String] = []
+    private var handle: SidebarHandleView?
     /// The tile under a finger, lit.
     private var pressedIndex: Int?
     /// The finger held still long enough to hold, and where, in the list.
@@ -49,6 +53,14 @@ final class SidebarTilesView: ListRowView {
     /// The item whose tile a finger carries: its place stays empty.
     var carried: String? {
         didSet { if carried != oldValue { applyCarried() } }
+    }
+    /// The whole widget is in a finger's hand: its place stays empty.
+    var isLifted = false {
+        didSet {
+            guard isLifted != oldValue else { return }
+            for view in subviews { view.alpha = isLifted ? 0 : 1 }
+            if !isLifted { applyCarried() }
+        }
     }
 
     init(item: SidebarTilesItem) {
@@ -69,29 +81,70 @@ final class SidebarTilesView: ListRowView {
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-    func apply(_ next: SidebarTilesItem) {
+    private static func key(_ row: Row) -> String { row.arranged?.item ?? row.id }
+
+    func apply(_ next: SidebarTilesItem, transition: ListTransition = .none) {
+        let glides = !transition.isImmediate && window != nil && item.identity == next.identity && !tiles.isEmpty
         item = next
-        let rows = rows
-        while tiles.count < rows.count {
+        let rows = rows, frames = frames
+        var left = Dictionary(zip(keys, tiles), uniquingKeysWith: { first, _ in first })
+        keys = rows.map(Self.key)
+        var made = Set<Int>()
+        tiles = keys.enumerated().map { index, key in
+            if let kept = left.removeValue(forKey: key) { return kept }
+            made.insert(index)
             let tile = SidebarTileView()
+            tile.onScreen = window != nil
             addSubview(tile)
-            tiles.append(tile)
+            return tile
         }
-        while tiles.count > rows.count { tiles.removeLast().removeFromSuperview() }
         for (tile, row) in zip(tiles, rows) {
             tile.apply(row, look: next.entry.row.avatars ? .avatar : .icon, selected: row.id == item.owner?.selectedRowId, images: item.owner?.images)
             tile.accessibilityCustomActions = item.owner?.actions(forTile: row)
         }
-        applyCarried()
+        SidebarHandleView.place(&handle, at: next.entry.handle, in: self)
         setNeedsLayout()
+        guard glides else {
+            for tile in left.values { tile.removeFromSuperview() }
+            applyCarried()
+            return
+        }
+        // In step with the rows below, on the list's own curve.
+        for index in made where frames.indices.contains(index) {
+            UIView.performWithoutAnimation {
+                tiles[index].frame = frames[index]
+                tiles[index].layoutIfNeeded()
+                tiles[index].alpha = 0
+            }
+        }
+        for tile in left.values { leaving.insert(tile) }
+        let going = Array(left.values)
+        let animator = UIViewPropertyAnimator(duration: transition.duration, controlPoint1: CGPoint(x: 0.42, y: 0), controlPoint2: CGPoint(x: 0.58, y: 1)) {
+            for (tile, frame) in zip(self.tiles, frames) {
+                tile.frame = frame
+                tile.layoutIfNeeded()
+            }
+            self.applyCarried()
+            for tile in going { tile.alpha = 0 }
+        }
+        animator.addCompletion { _ in
+            for tile in going {
+                self.leaving.remove(tile)
+                if !self.tiles.contains(where: { $0 === tile }) { tile.removeFromSuperview() }
+            }
+        }
+        animator.startAnimation()
     }
+
+    /// Tiles fading out where they stood.
+    private var leaving = Set<SidebarTileView>()
 
     func reselect() {
         for (tile, row) in zip(tiles, rows) { tile.selected = row.id == item.owner?.selectedRowId }
     }
 
     private func applyCarried() {
-        for (tile, row) in zip(tiles, rows) { tile.alpha = row.arranged?.item == carried && carried != nil ? 0 : 1 }
+        for (tile, row) in zip(tiles, rows) { tile.alpha = isLifted || row.arranged?.item == carried && carried != nil ? 0 : 1 }
     }
 
     override func update(width: Double, transition: ListTransition) -> Double { item.entry.size.height }
@@ -156,7 +209,7 @@ final class SidebarTilesView: ListRowView {
             heldAt = point
             owner.openTileHold(self, index: index, at: point)
         case .ended, .cancelled, .failed:
-            // The list follows the finger from here (`SidebarList.arrangeHeld`).
+            // The list follows the finger from here (`SidebarArranger`).
             heldAt = nil
         default:
             break
@@ -189,6 +242,8 @@ final class SidebarTilesView: ListRowView {
 final class SidebarTileView: UIView {
     enum Look: Equatable {
         case icon, avatar
+        /// The mark alone, as a row wears it: on no tile, saying nothing.
+        case mark
         /// Half of a split's row, on the card's own ground until it is lit.
         case half(leading: Bool)
     }
@@ -209,6 +264,7 @@ final class SidebarTileView: UIView {
     private var look = Look.icon
     private var large: Bool { look == .avatar }
     private var isHalf: Bool { if case .half = look { true } else { false } }
+    private var isBare: Bool { look == .mark }
 
     var selected = false { didSet { if selected != oldValue { applyFill() } } }
     var pressed = false { didSet { if pressed != oldValue { applyFill() } } }
@@ -257,14 +313,14 @@ final class SidebarTileView: UIView {
         // Labeled shortcuts use the card itself as the backdrop. Keep the glyph's size and ink.
         glyphTile.backgroundColor = large ? nil : tint.map { UIColor($0.fill) }
         if picture.contentMode == .center { picture.tintColor = tint.map { UIColor($0.ink) } ?? UIColor(Palette.rowText) }
-        signal.apply(working: row.status == .working)
-        switch row.status {
+        signal.apply(working: row.status == .working && !isBare)
+        switch isBare ? .none : row.status {
         case .awaitingInput: corner.image = Glyphs.image("question", size: Metrics.questionGlyph)
         case .waiting: corner.image = Glyphs.image("clock", size: Metrics.clockGlyph)
         default: corner.image = nil
         }
         corner.tintColor = UIColor(Palette.rowText)
-        dot.isHidden = row.status == .working || corner.image != nil || !(isHalf ? Self.hasBadge(row) : row.unread || row.isNew || row.badge != .none)
+        dot.isHidden = isBare || row.status == .working || corner.image != nil || !(isHalf ? Self.hasBadge(row) : row.unread || row.isNew || row.badge != .none)
         dot.backgroundColor = UIColor(row.badge == .none ? Palette.rowNewDot : Palette.badgeMentionFill)
         accessibilityLabel = row.label
         accessibilityIdentifier = isHalf ? "half:\(row.label)" : "tile:\(row.label)"
@@ -278,7 +334,7 @@ final class SidebarTileView: UIView {
     }
 
     private func applyFill() {
-        fill.backgroundColor = selected || pressed ? UIColor(Palette.groupedCellHighlight) : isHalf ? .clear : UIColor(Palette.groupedCard)
+        fill.backgroundColor = selected || pressed ? UIColor(Palette.groupedCellHighlight) : isHalf || isBare ? .clear : UIColor(Palette.groupedCard)
     }
 
     /// A half's lit fill keeps the corners of the card it is in.
@@ -297,7 +353,7 @@ final class SidebarTileView: UIView {
         let side = switch look {
         case .icon: SidebarTilesLayout.mark
         case .avatar: SidebarTilesLayout.Avatar.picture
-        case .half: Metrics.mark
+        case .half, .mark: Metrics.mark
         }
         let radius = large ? SidebarTilesLayout.Avatar.pictureRadius : GroupedSidebarMetrics.tileRadius
         picture.layer.cornerRadius = radius
@@ -331,7 +387,8 @@ final class SidebarTileView: UIView {
             picture.layer.cornerRadius = 0
             markPicture.loadIcon(path, face: face, points: side, scale: traitCollection.displayScale, images: images, into: picture)
         case .image(let path, let thumbhash):
-            markPicture.load(path, thumbhash: thumbhash, pixels: Int(side * 3), images: images, into: picture)
+            // A mark alone is drawn as large as an avatar's while it is carried.
+            markPicture.load(path, thumbhash: thumbhash, pixels: Int((isBare ? SidebarTilesLayout.Avatar.picture : side) * 3), images: images, into: picture)
         }
     }
 
@@ -342,6 +399,7 @@ final class SidebarTileView: UIView {
         case .icon: SidebarTilesLayout.mark(in: bounds)
         case .avatar: SidebarTilesLayout.avatar(in: bounds)
         case .half(let leading): SidebarSplitLayout.mark(in: bounds, leading: leading)
+        case .mark: bounds
         }
         picture.frame = shownMark?.isIcon == true ? EntityIconMark.icon(in: mark) : mark
         scene?.frame = mark
@@ -349,7 +407,7 @@ final class SidebarTileView: UIView {
         name.frame = large ? SidebarTilesLayout.name(in: bounds) : .zero
         // What the row says stands in the tile's top right, or at a half's end.
         let badge = switch look {
-        case .icon, .avatar: SidebarTilesLayout.badge(in: bounds)
+        case .icon, .avatar, .mark: SidebarTilesLayout.badge(in: bounds)
         case .half(let leading): SidebarSplitLayout.badge(in: bounds, leading: leading)
         }
         corner.frame = badge

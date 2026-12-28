@@ -521,8 +521,14 @@ private actor GroupedHomeTransport: AgentTransport {
         case ("POST", "spaces", 3) where rest[2] == "widgets":
             sidebarNames += 1
             let id = "widget-\(sidebarNames)"
-            ops = [.widgetCreate(spaceId: rest[1], widgetId: id, kind: SidebarArrangement.WidgetKind(rawValue: sent["kind"] as? String ?? "") ?? .list)]
+            // Left out, it goes last; null, first.
+            let last = layout.spaces.first { $0.id == rest[1] }?.widgets.last?.id
+            ops = [.widgetCreate(spaceId: rest[1], widgetId: id, kind: SidebarArrangement.WidgetKind(rawValue: sent["kind"] as? String ?? "") ?? .list,
+                                 afterWidgetId: sent.keys.contains("afterWidgetId") ? sent["afterWidgetId"] as? String : last)]
             extra["widgetId"] = id
+        case ("PATCH", "widgets", 2):
+            guard let space = layout.spaces.first(where: { $0.widgets.contains { $0.id == rest[1] } }) else { return try refuse(404, "not_found") }
+            ops = [.widgetMove(spaceId: space.id, widgetId: rest[1], afterWidgetId: sent["afterWidgetId"] as? String)]
         case ("DELETE", "widgets", 2):
             guard let space = layout.spaces.first(where: { $0.widgets.contains { $0.id == rest[1] } }) else { return try answer() }
             ops = [.widgetRemove(spaceId: space.id, widgetId: rest[1])]
@@ -544,10 +550,10 @@ private actor GroupedHomeTransport: AgentTransport {
             switch rest[1] {
             case "move":
                 let after: SidebarArrangement.Op.Place = !sent.keys.contains("afterItem") ? .stays : (sent["afterItem"] as? String).map { .after($0) } ?? .first
-                // An avatars widget takes bots only, three at most (migration 0415).
+                // An avatars widget takes three at most; neither it nor icons a split or a folder.
                 if let widgetId = sent["widgetId"] as? String,
                    let widget = layout.spaces.first(where: { $0.id == spaceId })?.widgets.first(where: { $0.id == widgetId }), !widget.admits(item) {
-                    return try refuse(400, item.hasPrefix("bot:") ? "too_many_avatars" : "not_a_bot")
+                    return try refuse(400, SidebarArrangement.isSplit(item) || SidebarArrangement.isFolder(item) ? "not_a_list" : "too_many_avatars")
                 }
                 ops = [.itemMove(spaceId: spaceId, item: item, widgetId: sent["widgetId"] as? String, after: after)]
             case "remove": ops = [.itemRemove(spaceId: spaceId, item: item)]

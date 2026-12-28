@@ -32,9 +32,13 @@ final class SidebarWidgetCardItem: ListRow {
 final class SidebarWidgetCardView: ListRowView, UIGestureRecognizerDelegate {
     private(set) var item: SidebarWidgetCardItem
     private let block = GenUIBlockView()
+    private var handle: SidebarHandleView?
     /// Carried: its place stays, empty, where it will land.
     var isCarried = false {
-        didSet { block.alpha = isCarried ? 0 : 1 }
+        didSet {
+            block.alpha = isCarried ? 0 : 1
+            handle?.alpha = isCarried ? 0 : 1
+        }
     }
 
     init(item: SidebarWidgetCardItem) {
@@ -61,6 +65,7 @@ final class SidebarWidgetCardView: ListRowView, UIGestureRecognizerDelegate {
         let row = next.entry.row
         accessibilityLabel = row.label
         accessibilityIdentifier = "sidebar-widget:\(row.targetId ?? "")"
+        SidebarHandleView.place(&handle, at: next.entry.handle, in: self)
         guard let widget = row.widget else { return }
         let box = next.entry.box
         let traits = GenUITraits(text: nil, displayScale: traitCollection.displayScale > 0 ? traitCollection.displayScale : 3)
