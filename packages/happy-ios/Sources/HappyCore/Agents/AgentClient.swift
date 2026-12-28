@@ -543,17 +543,26 @@ public final class AgentClient: Sendable {
                 }
                 do {
                     let page = try await decode(Combined.self, "GET", "/v0/agents/\(Self.escape(agentId))/bootstrap?history=true")
+                    guard page.bootstrap.agent.id == agentId else { throw AgentClientError.invalidResponse }
                     if let history = page.history {
+                        guard let cursor = page.bootstrap.cursor, !cursor.isEmpty, history.cursor == cursor else {
+                            throw AgentClientError.invalidResponse
+                        }
                         carriedLinkPreviews.carried(history.linkPreviews)
                         return Chat(bootstrap: page.bootstrap, history: history)
                     }
                     return try await Chat(bootstrap: page.bootstrap, history: messages(agentId))
-                } catch AgentClientError.status(400, _, _), AgentClientError.status(422, _, _) {}
+                } catch AgentClientError.status(400, _, _), AgentClientError.status(422, _, _), AgentClientError.invalidResponse {
+                    // An unsupported or inconsistent combined read can't replace
+                    // the saved conversation. Read the two original routes.
+                }
             }
         }
         async let start = bootstrap(agentId)
         async let page = messages(agentId, after: after)
-        return try await Chat(bootstrap: start, history: page)
+        let chat = try await Chat(bootstrap: start, history: page)
+        guard chat.bootstrap.agent.id == agentId else { throw AgentClientError.invalidResponse }
+        return chat
     }
 
     public func bootstrap(_ agentId: String) async throws -> AgentWire.Bootstrap {

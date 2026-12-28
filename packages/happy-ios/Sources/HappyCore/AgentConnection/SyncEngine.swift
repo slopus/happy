@@ -1451,7 +1451,7 @@ public actor SyncEngine {
         try await database.commitData(data, cursor: desktop.cursor, named: "desktop", settings: desktop.userSettings ?? [], expectedSettingsRevision: settingRevision)
         guard current(generation), read > adopted else { return }
         adopted = read
-        if let chat = bootstrap.chat, chat.bootstrap.agent.id == agent,
+        if let chat = bootstrap.chat, chat.bootstrap.agent.id == agent, !desktop.cursor.isEmpty,
            chat.bootstrap.cursor == desktop.cursor, chat.history.cursor == desktop.cursor {
             opening?.yield(chat)
         }
