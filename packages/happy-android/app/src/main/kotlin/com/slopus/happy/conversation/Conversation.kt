@@ -2784,11 +2784,15 @@ class Conversation(
 
     /** The tool call [callId] as this conversation holds it now, and where it is in history; null where it holds none. */
     suspend fun toolCall(callId: String): LocatedCall? = withContext(lane) {
-        fun inMessage(id: String) = (messages[id]?.content?.firstOrNull { it is Block.ToolCall && it.id == callId } as? Block.ToolCall)
-        runs.forEachIndexed { index, (runId, ids) ->
-            for (id in ids) inMessage(id)?.let { return@withContext LocatedCall(it, runId, runs.getOrNull(index + 1)?.first, startedAt(it, id), callTimes[callId]) }
+        fun locate(id: String, run: String? = null, next: String? = null): LocatedCall? {
+            val message = messages[id] ?: return null
+            val call = message.content.firstOrNull { it is Block.ToolCall && it.id == callId } as? Block.ToolCall ?: return null
+            return LocatedCall(call, run, next, startedAt(call, id), callTimes[callId], message.serverId?.takeIf { call.detailsOmitted })
         }
-        pending.firstNotNullOfOrNull(::inMessage)?.let { LocatedCall(it, null, null) }
+        runs.forEachIndexed { index, (runId, ids) ->
+            for (id in ids) locate(id, runId, runs.getOrNull(index + 1)?.first)?.let { return@withContext it }
+        }
+        pending.firstNotNullOfOrNull { locate(it) }
     }
 
     /** When [call], in message [messageId], began: null once it is over. */
