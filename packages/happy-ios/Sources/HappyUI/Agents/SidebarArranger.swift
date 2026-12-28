@@ -96,6 +96,17 @@ final class SidebarArranger: NSObject, UIGestureRecognizerDelegate {
     }
 
     private var held: (what: Held, start: CGPoint)?
+    /// The picture of what is held, made while the finger holds still, so
+    /// that lifting it costs no frame of the finger's way.
+    private var ready: Ready?
+    private var readying: Task<Void, Never>?
+
+    private struct Ready {
+        let row: Row
+        let picture: SidebarCarryView
+        /// How wide its title is as a short row.
+        let title: CGFloat
+    }
     private var carry: Carry?
     private var kept: Kept?
     private var keeping: Task<Void, Never>?
@@ -170,9 +181,33 @@ final class SidebarArranger: NSObject, UIGestureRecognizerDelegate {
         list.addSubview(marks)
     }
 
-    func hold(_ view: SidebarItemView, at point: CGPoint) { held = (.row(view), point) }
-    func hold(_ view: SidebarTilesView, tile index: Int, at point: CGPoint) { held = (.tile(view, index), point) }
-    func hold(_ view: UIView, row: Row, at point: CGPoint) { held = (.card(view, row), point) }
+    func hold(_ view: SidebarItemView, at point: CGPoint) { hold(.row(view), at: point) }
+    func hold(_ view: SidebarTilesView, tile index: Int, at point: CGPoint) { hold(.tile(view, index), at: point) }
+    func hold(_ view: UIView, row: Row, at point: CGPoint) { hold(.card(view, row), at: point) }
+
+    private func hold(_ what: Held, at point: CGPoint) {
+        release()
+        held = (what, point)
+        // Once the hold itself has shown.
+        readying = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(50))
+            guard let self, !Task.isCancelled, carry == nil, held != nil else { return }
+            ready = make(what)
+            guard let ready else { return }
+            // Drawn, unseen, so that it is there when it lifts.
+            ready.picture.alpha = 0.01
+            list.addSubview(ready.picture)
+        }
+    }
+
+    /// Nothing is held any more.
+    private func release() {
+        held = nil
+        readying?.cancel()
+        readying = nil
+        if let ready, ready.picture !== carry?.picture { ready.picture.removeFromSuperview() }
+        ready = nil
+    }
 
     func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         list.onArrange != nil && list.hold == nil && carry == nil && widget(at: touch.location(in: list)) != nil
@@ -189,11 +224,11 @@ final class SidebarArranger: NSObject, UIGestureRecognizerDelegate {
         guard list.onArrange != nil else { return }
         switch state {
         case .changed:
-            if carry == nil { ZTiming.time("LIFT") { lift(at: point) } }
+            if carry == nil { lift(at: point) }
             if carry?.kind != .widget { move(to: point) }
         case .ended, .cancelled, .failed:
-            held = nil
-            if carry?.kind != .widget { ZTiming.time("LETGO") { letGo(cancelled: state != .ended) } }
+            release()
+            if carry?.kind != .widget { letGo(cancelled: state != .ended) }
         default:
             break
         }
@@ -208,7 +243,7 @@ final class SidebarArranger: NSObject, UIGestureRecognizerDelegate {
         guard list.onArrange != nil else { return }
         switch state {
         case .began:
-            if let id = widget(at: point) { ZTiming.time("LIFTW") { lift(widget: id, at: point) } }
+            if let id = widget(at: point) { lift(widget: id, at: point) }
         case .changed:
             if carry?.kind == .widget { move(to: point) }
         case .ended, .cancelled, .failed:
@@ -241,44 +276,81 @@ final class SidebarArranger: NSObject, UIGestureRecognizerDelegate {
     private func lift(at point: CGPoint) {
         guard carry == nil, let held, hypot(point.x - held.start.x, point.y - held.start.y) >= SidebarCarryLayout.liftDistance else { return }
         // The list may still be taking rows: then the next move lifts it.
-        defer { if carry != nil { self.held = nil } }
+        defer { if carry != nil { release() } }
         switch held.what {
         case .row(let view):
             guard view.window != nil, carries(view.row) else { return }
             view.pressed = false
-            view.restFill()
-            let row = view.row, card = view.box
-            let image = ZTiming.time("lift.draw") { UIGraphicsImageRenderer(size: card.size).image { _ in
-                view.drawHierarchy(in: CGRect(origin: CGPoint(x: -card.minX, y: -card.minY), size: view.bounds.size), afterScreenUpdates: true)
-            } }
-            let mark = Self.mark(row, view.frames, in: card)
-            begin(.row, row: row, image: image, box: view.convert(card, to: list), radius: GroupedSidebarMetrics.cornerRadius(height: card.height), mark: mark, start: held.start)
+            let card = view.box
+            begin(.row, held.what, row: view.row, box: view.convert(card, to: list), radius: GroupedSidebarMetrics.cornerRadius(height: card.height), mark: Self.mark(view.row, view.frames, in: card), start: held.start)
         case .tile(let view, let index):
             guard view.window != nil, view.rows.indices.contains(index), carries(view.rows[index]), let tile = view.tile(at: index, in: list) else { return }
             tile.view.pressed = false
-            let mark = view.grid == .avatars ? SidebarTilesLayout.avatar(in: tile.view.bounds) : SidebarTilesLayout.mark(in: tile.view.bounds)
-            begin(.tile, row: view.rows[index], image: tile.view.picture(scale: list.traitCollection.displayScale), box: tile.frame, radius: view.grid.radius,
-                  mark: CGPoint(x: mark.midX, y: mark.midY), start: held.start)
+            begin(.tile, held.what, row: view.rows[index], box: tile.frame, radius: view.grid.radius, mark: Self.mark(tile.view, view.grid), start: held.start)
         case .card(let view, let row):
             guard view.window != nil, carries(row) else { return }
             // The top of a card, however tall, moves as easily as a row.
             let card = view.convert(view.bounds, to: list)
             let height = min(card.height, SidebarCarryLayout.cardPreview)
-            let image = UIGraphicsImageRenderer(size: CGSize(width: view.bounds.width, height: height)).image { _ in
-                view.drawHierarchy(in: view.bounds, afterScreenUpdates: false)
-            }
             let top = min(max(held.start.y - height / 2, card.minY), card.maxY - height)
-            begin(.card, row: row, image: image, box: CGRect(x: card.minX, y: top, width: card.width, height: height), radius: GroupedSidebarMetrics.cornerRadius(height: height),
-                  mark: CGPoint(x: GroupedSidebarMetrics.endCenter, y: min(height, SidebarCarryPose.chipHeight) / 2), start: held.start)
+            begin(.card, held.what, row: row, box: CGRect(x: card.minX, y: top, width: card.width, height: height), radius: GroupedSidebarMetrics.cornerRadius(height: height),
+                  mark: Self.mark(card: height), start: held.start)
         }
     }
 
-    private func begin(_ kind: Kind, row: Row, image: UIImage, box: CGRect, radius: CGFloat, mark: CGPoint, start: CGPoint) {
-        guard let item = row.arranged?.item, let prepared = list.prepared, list.showsPrepared else { return }
-        let picture = ZTiming.time("lift.view") { SidebarCarryView(image: image, mark: mark, row: row, images: list.images) }
-        let title = ZTiming.time("lift.title") { title(row) }
+    private static func mark(_ tile: SidebarTileView, _ grid: SidebarTilesLayout.Grid) -> CGPoint {
+        let mark = grid == .avatars ? SidebarTilesLayout.avatar(in: tile.bounds) : SidebarTilesLayout.mark(in: tile.bounds)
+        return CGPoint(x: mark.midX, y: mark.midY)
+    }
+
+    private static func mark(card height: CGFloat) -> CGPoint { CGPoint(x: GroupedSidebarMetrics.endCenter, y: min(height, SidebarCarryPose.chipHeight) / 2) }
+
+    /// The picture of what is held, as it rests.
+    private func make(_ what: Held) -> Ready? {
+        let row: Row, image: UIImage, mark: CGPoint
+        switch what {
+        case .row(let view):
+            guard view.window != nil, carries(view.row) else { return nil }
+            let card = view.box
+            row = view.row
+            mark = Self.mark(row, view.frames, in: card)
+            view.layoutIfNeeded()
+            image = UIGraphicsImageRenderer(size: card.size).image { context in
+                context.cgContext.translateBy(x: -card.minX, y: -card.minY)
+                view.layer.render(in: context.cgContext)
+            }
+        case .tile(let view, let index):
+            guard view.window != nil, view.rows.indices.contains(index), carries(view.rows[index]), let tile = view.tile(at: index, in: list) else { return nil }
+            row = view.rows[index]
+            mark = Self.mark(tile.view, view.grid)
+            image = tile.view.picture(scale: list.traitCollection.displayScale)
+        case .card(let view, let held):
+            guard view.window != nil, carries(held) else { return nil }
+            let height = min(view.bounds.height, SidebarCarryLayout.cardPreview)
+            row = held
+            mark = Self.mark(card: height)
+            image = UIGraphicsImageRenderer(size: CGSize(width: view.bounds.width, height: height)).image { _ in
+                view.drawHierarchy(in: view.bounds, afterScreenUpdates: false)
+            }
+        }
+        let picture = SidebarCarryView(image: image, mark: mark, row: row, images: list.images)
+        let title = title(row)
         picture.setTitle(title)
-        let grip = SidebarCarryPose.Lifted(box: box, grab: CGPoint(x: start.x - box.minX, y: start.y - box.minY), radius: radius, mark: mark, chip: title.size.width, cut: row.kind == .split)
+        picture.show(SidebarCarryPose(center: CGPoint(x: list.bounds.midX, y: list.bounds.midY), size: image.size, radius: 0, mark: mark, whole: 1))
+        return Ready(row: row, picture: picture, title: title.size.width)
+    }
+
+    private func begin(_ kind: Kind, _ what: Held, row: Row, box: CGRect, radius: CGFloat, mark: CGPoint, start: CGPoint) {
+        guard let item = row.arranged?.item, let prepared = list.prepared, list.showsPrepared else { return }
+        // Changed since it was made: made again.
+        if ready?.row != row {
+            ready?.picture.removeFromSuperview()
+            ready = make(what)
+        }
+        guard let ready else { return }
+        let picture = ready.picture
+        picture.alpha = 1
+        let grip = SidebarCarryPose.Lifted(box: box, grab: CGPoint(x: start.x - box.minX, y: start.y - box.minY), radius: radius, mark: mark, chip: ready.title, cut: row.kind == .split)
         // What nests under it goes with it.
         var hidden: Set<String> = [row.id]
         if kind != .tile, let at = list.rows.firstIndex(where: { $0.id == row.id }) {
@@ -287,7 +359,7 @@ final class SidebarArranger: NSObject, UIGestureRecognizerDelegate {
         let carry = Carry(kind: kind, item: item, widgetId: nil, row: row, lifted: list.rows, hidden: hidden, picture: picture, grip: grip, width: prepared.input.width)
         let whole = SidebarArrangement.isSplit(item) || SidebarArrangement.isFolder(item)
         carry.aim = .init(rest: .init(item: item, shown: shown(prepared, item: item), width: prepared.input.width, canAdd: list.admitsWidget, row: whole, scale: prepared.input.displayScale))
-        ZTiming.time("lift.start") { self.start(carry) }
+        self.start(carry)
     }
 
     /// A whole widget lifts, as a picture of its top.
@@ -323,7 +395,7 @@ final class SidebarArranger: NSObject, UIGestureRecognizerDelegate {
 
     private func start(_ carry: Carry) {
         forget()
-        ZTiming.time("leaveHold") { list.leaveHold() }
+        list.leaveHold()
         self.carry = carry
         list.holdStill()
         marks.frame = list.bounds
@@ -439,13 +511,13 @@ final class SidebarArranger: NSObject, UIGestureRecognizerDelegate {
         }
         carry.landing = Landing(rows: landed.rows, change: landed.change)
         marks.show(nil, row: nil, images: nil)
-        ZTiming.time("haptic") { Haptics.play(.drop) }
-        if let change = landed.change { ZTiming.time("onArrange") { list.onArrange?(change) } }
+        Haptics.play(.drop)
+        if let change = landed.change { list.onArrange?(change) }
         UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
             carry.picture.transform = .identity
             carry.picture.layer.shadowOpacity = 0
         }
-        ZTiming.time("put") { list.put(landed.rows) }
+        list.put(landed.rows)
         shown()
     }
 
@@ -489,7 +561,7 @@ final class SidebarArranger: NSObject, UIGestureRecognizerDelegate {
         }
         if let target = target(carry, prepared) { carry.motion.go(target.pose, gliding: false) }
         carry.picture.show(carry.motion.shown)
-        if !landing.drawn, !landing.fades { carry.landing?.drawn = ZTiming.time("landed.draw") { draw(carry, prepared) } }
+        if !landing.drawn, !landing.fades { carry.landing?.drawn = draw(carry, prepared) }
         // The rows glide for as long as the list's curve does.
         guard !carry.motion.gliding, now - shown > 0.28, carry.landing?.drawn == true || landing.fades || now - shown > 0.6 else { return }
         finish(carry)
@@ -528,7 +600,7 @@ final class SidebarArranger: NSObject, UIGestureRecognizerDelegate {
 
     /// Everything goes at once: the list left the screen, or draws other rows.
     func leave() {
-        held = nil
+        release()
         forget()
         guard let carry else { return }
         carry.link?.invalidate()

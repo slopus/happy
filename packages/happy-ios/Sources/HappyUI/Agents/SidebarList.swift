@@ -876,10 +876,10 @@ final class SidebarList: UIView {
     private func presentHold(_ row: Row, source: CGRect, snapshot: () -> UIView?) {
         guard let window else { return }
         let items = menuGroups(row)
-        let preview = ZTiming.time("hold.preview") { self.preview?(row) }
+        let preview = preview?(row)
         guard !items.isEmpty || preview != nil else { return }
         let snapshot = preview == nil ? snapshot() : nil
-        let overlay = ZTiming.time("hold.overlay") { HoldOverlay(window: window, items: items, preview: preview, source: source, snapshot: snapshot) }
+        let overlay = HoldOverlay(window: window, items: items, preview: preview, source: source, snapshot: snapshot)
         overlay.onOpen = { [weak self] in self?.onOpenPreview?(row) }
         overlay.onLeave = { [weak self, weak overlay] in
             if self?.hold === overlay { self?.hold = nil }
@@ -891,7 +891,7 @@ final class SidebarList: UIView {
             pan.isEnabled = true
         }
         list.haltScrolling()
-        ZTiming.time("hold.present") { overlay.present() }
+        overlay.present()
     }
 
     /// What VoiceOver offers on a tile's `row`: its hold's menu.

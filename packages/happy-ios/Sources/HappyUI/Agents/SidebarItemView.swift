@@ -261,9 +261,6 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         fill.fadeFill(from: lit)
     }
 
-    /// It is about to be drawn as it rests.
-    func restFill() { fill.layer.removeAnimation(forKey: UIView.fillFade) }
-
     // MARK: Look
 
     private func ink(_ row: Row) -> ColorToken {
