@@ -113,6 +113,26 @@ final class CloudFlowDriver {
         }
     }
 
+    /// The grouped picker already has a validated, read-only snapshot. Enter
+    /// the existing list state only after a tap. Loading a normal flow with
+    /// an empty home would otherwise automatically start the first chat.
+    private weak var groups: CloudGroupsViewController?
+
+    func begin(from groups: CloudGroupsViewController, entry: CloudDirectory.Entry, home: Model.Home, server: CloudFlowServer?) {
+        guard let navigation = groups.navigationController, navigation.topViewController === groups,
+              navigation.transitionCoordinator == nil, let owner = entry.session,
+              context.account.cloudDirectory?.contains(entry) == true, home.account?.id == entry.me.id,
+              server.map({ home.servers.contains($0) }) ?? true else { return }
+        offScreen()
+        CloudScreens.account = owner
+        self.groups = groups
+        attached = navigation
+        placed = [groups]
+        shown = [groups]
+        flow.screen = .list(home, reload: nil)
+        send(server.map(Model.Event.serverTapped) ?? .createTapped)
+    }
+
     func begin() -> UIViewController {
         offScreen()
         send(.opened(account: CloudScreens.account != nil))
@@ -139,6 +159,7 @@ final class CloudFlowDriver {
     }
 
     func offScreen() {
+        groups = nil
         entered = [:]
         invited = nil
         if screen != .closed { send(.dismissed) }
@@ -199,6 +220,11 @@ final class CloudFlowDriver {
         placed.lazy.compactMap(\.navigationController).first ?? shown.lazy.compactMap(\.navigationController).first ?? attached
     }
 
+    private var isEntered: Bool {
+        if case .entered = screen { return true }
+        return false
+    }
+
     private func stepped(_ event: Model.Event, why: (any Error)?) {
         if case .signedOut = screen {
             switch event {
@@ -212,7 +238,12 @@ final class CloudFlowDriver {
             default: break
             }
         }
-        shown = plan()
+        // The outer picker replaces the single-account list beneath a
+        // deliberate action, including a first create, waitlist or chat.
+        if let groups, screen != .closed, !isEntered {
+            let steps = plan().filter { !($0 is CloudServersViewController) && !($0 is CloudWelcomeViewController) }
+            shown = [groups] + steps
+        } else { shown = plan() }
         var answered = false, expired = event == .sessionEnded
         if case .answer(_, let result) = event { (answered, expired) = (true, result == .expired) }
         for controller in shown { draw(controller, why: why, answered: answered, expired: expired) }
@@ -240,7 +271,7 @@ final class CloudFlowDriver {
     private func plan() -> [UIViewController] {
         let top = shown.last
         func over(_ home: Model.Home?, _ screen: UIViewController) -> [UIViewController] {
-            home?.servers.isEmpty == false ? [listScreen(), screen] : [screen]
+            groups == nil && home?.servers.isEmpty == false ? [listScreen(), screen] : [screen]
         }
         switch screen {
         case .closed, .entered:
@@ -257,7 +288,7 @@ final class CloudFlowDriver {
         case .chatting(let home, let server):
             // Nothing but chats under it: Back signs out, so no list to show.
             let chat = chatScreen(server)
-            return home.onlyChats ? [chat] : [listScreen(), chat]
+            return groups != nil || home.onlyChats ? [chat] : [listScreen(), chat]
         case .naming(let home, _), .creating(let home, _, _):
             if home.waitlist { return over(home, (top as? CloudWaitlistViewController).flatMap { $0.reserved == nil ? $0 : nil } ?? made(CloudWaitlistViewController(context: context, email: home.account?.email))) }
             return over(home, top as? CloudCreateViewController ?? made(CloudCreateViewController(context: context, first: home.servers.isEmpty)))
@@ -366,7 +397,7 @@ final class CloudFlowDriver {
         case (let chat as CloudOnboardingChatViewController, .creatingChat):
             chat.show(server: nil, offersBack: false)
         case (let chat as CloudOnboardingChatViewController, .chatting(let home, let server)):
-            chat.show(server: server.server, offersBack: !home.onlyChats)
+            chat.show(server: server.server, offersBack: groups != nil || !home.onlyChats)
         case (let chat as CloudOnboardingChatViewController, _):
             chat.connecting()
         case (let form as CloudCreateViewController, .naming(let home, let problem)):

@@ -5,9 +5,20 @@ import Foundation
 import UIKit
 import XCTest
 
-/// Tokens here are fixtures. No request ever leaves the simulator.
+/// All credentials, server names and account identities here are fixtures.
+/// Nothing in these tests connects to a live service.
 private actor DirectoryAPI: HTTPTransport {
-    var renewed = Set<String>()
+    enum Reply { case normal, offline, differentMember, empty, waitlisted, paused, expired }
+    private var replies: [String: Reply] = [:]
+    private var paused: CheckedContinuation<Void, Never>?
+    private(set) var renewed = Set<String>()
+    private(set) var reads: [String] = []
+    private(set) var taps: [String] = []
+    private(set) var unexpected: [String] = []
+
+    func answer(_ id: String, _ reply: Reply) { replies[id] = reply }
+    func resume() { paused?.resume(); paused = nil }
+
     private func bearer(_ id: String) -> String {
         let json = Data(#"{"aud":"\#(HappyCloud.api)/","sub":"\#(id)"}"#.utf8)
         let payload = json.base64EncodedString().replacingOccurrences(of: "=", with: "").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "+", with: "-")
@@ -15,20 +26,35 @@ private actor DirectoryAPI: HTTPTransport {
     }
 
     func send(_ request: HTTPRequest) async throws -> HTTPResponse {
-        let id = request.headers["Authorization"] == "Bearer one" || request.headers["Authorization"] == "Bearer " + bearer("one") ? "one" : "two"
+        let auth = request.headers["Authorization"]
+        let id = ["maya", "river"].first { auth == "Bearer " + $0 || auth == "Bearer " + bearer($0) } ?? "unknown"
         let json: String
         switch request.url.path {
         case "/v1/me":
             json = #"{"account":{"id":"\#(id)","username":"\#(id)","name":"Same"}}"#
         case "/v1/servers":
-            json = #"{"account":{"id":"\#(id)","username":"\#(id)"},"servers":[{"id":"same","name":"acme","url":""}]}"#
+            reads.append(id)
+            let mode = replies[id] ?? .normal
+            if mode == .paused { await withCheckedContinuation { paused = $0 } }
+            if mode == .offline { return HTTPResponse(status: 503, body: Data()) }
+            if mode == .expired { return HTTPResponse(status: 401, body: Data()) }
+            let owner = mode == .differentMember ? "someone-else" : id
+            let servers = mode == .empty || mode == .waitlisted ? "[]" :
+                #"[{"id":"shared","name":"studio","displayName":"Studio","url":""},{"id":"personal","name":"\#(id)-home","private":true,"url":""}]"#
+            json = #"{"account":{"id":"\#(owner)","username":"\#(owner)"},"servers":\#(servers),"server_waitlist":\#(mode == .waitlisted),"onboarding_chat":\#(mode == .empty)}"#
+        case "/v1/servers/shared/token":
+            taps.append(id)
+            // Stop before contacting any server. This identifies the exact
+            // owner used by the production grant exchange on a row tap.
+            return HTTPResponse(status: 503, body: Data())
         case "/token":
             let body = String(decoding: request.body ?? Data(), as: UTF8.self)
-            let owner = body.contains("refresh_token=r-one") ? "one" : "two"
+            let owner = body.contains("refresh_token=r-maya") ? "maya" : "river"
+            if replies[owner] == .expired { return HTTPResponse(status: 400, body: Data(#"{"error":"invalid_grant"}"#.utf8)) }
             renewed.insert(owner)
             json = #"{"access_token":"\#(bearer(owner))","token_type":"Bearer","refresh_token":"r-\#(owner)-next","expires_in":3600}"#
         case "/revoke": json = "{}"
-        default: throw URLError(.unsupportedURL)
+        default: unexpected.append(request.url.path); throw URLError(.unsupportedURL)
         }
         return HTTPResponse(status: 200, body: Data(json.utf8))
     }
@@ -36,70 +62,160 @@ private actor DirectoryAPI: HTTPTransport {
 
 @MainActor
 final class HostedCloudDirectoryTests: XCTestCase {
-    func testSavedAccountsRestoreAndSwitchFromNativeMenus() async throws {
-        let api = DirectoryAPI()
+    private func session(_ id: String, _ api: DirectoryAPI) -> CloudAccount {
+        var grant = CloudAccount.session
+        grant.refreshToken = "r-" + id
+        return CloudAccount(access: OAuthAccess(token: id, expiresAt: .distantFuture), grant: grant, http: api, now: Date.init)
+    }
+
+    private func launch(_ api: DirectoryAPI, saved: [String] = ["maya", "river"], variant: WelcomeVariant = .authRequired) async throws -> (AppContext, UINavigationController, UIWindow) {
+        CloudScreens.account = nil
         let keychain = NamespacedKeychainBackend(base: SecurityKeychainBackend(), namespace: UUID().uuidString)
         let original = CloudDirectory(backend: keychain, http: api)
         original.setForeground(false)
-        for id in ["one", "two"] {
-            var grant = CloudAccount.session
-            grant.refreshToken = "r-" + id
-            let session = CloudAccount(access: OAuthAccess(token: id, expiresAt: .distantFuture), grant: grant, http: api, now: Date.init)
-            try await original.keep(session)
-        }
-
+        for id in saved { try await original.keep(session(id, api)) }
         let directory = CloudDirectory(backend: keychain, http: api)
         let account = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
                                         credentialStore: InMemoryCredentialStore(), storeDirectory: nil, cloudDirectory: directory,
                                         rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }, transport: api)
         await account.restore()
-        addTeardownBlock { @MainActor in
-            CloudScreens.account = nil
-            for entry in directory.entries { try? await account.signOutCloud(entry) }
-        }
         let context = AppContext(account: account, variant: .production, version: "test")
-        let home = UIViewController()
-        let navigation = UINavigationController(rootViewController: home)
+        context.welcomeVariant = variant
+        let navigation = UINavigationController(rootViewController: WelcomeEntry.first(context: context))
+        AppCoordinator.applyAppearance(to: navigation.navigationBar)
         let scene = try await hostedActiveScene()
         let previous = scene.keyWindow
         let window = hostedKeyWindow(in: scene, root: navigation)
+        window.layoutIfNeeded()
         addTeardownBlock { @MainActor in
+            CloudScreens.driver(for: context).offScreen()
+            CloudScreens.account = nil
             window.isHidden = true
             previous?.makeKey()
+            await api.resume()
+            for entry in directory.entries { try? await account.signOutCloud(entry) }
+        }
+        return (context, navigation, window)
+    }
+
+    private func wait(_ condition: () async -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(6)
+        while ContinuousClock.now < deadline {
+            if await condition() { return }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        throw URLError(.timedOut)
+    }
+
+    func testRestoredSplashAndAddShowBothMembersAndExchangeTheirOwnGrants() async throws {
+        let api = DirectoryAPI()
+        let (context, navigation, window) = try await launch(api)
+        let groups = try XCTUnwrap(navigation.topViewController as? CloudGroupsViewController)
+        let directory = try XCTUnwrap(context.account.cloudDirectory)
+        try await wait { groups.sections.count == 2 && groups.sections.allSatisfy { $0.rows.count == 2 } }
+        XCTAssertEqual(groups.sections.map(\.entry.label), ["@maya", "@river"])
+        let renewed = await api.renewed
+        XCTAssertEqual(renewed, ["maya", "river"])
+        XCTAssertNil(CloudScreens.account, "reading the sections must not select a session")
+        XCTAssertTrue(CloudScreens.first(context: context) is CloudGroupsViewController)
+        XCTAssertTrue(groups.sections[0].rows["shared"] !== groups.sections[1].rows["shared"])
+        XCTAssertNotNil(groups.sections[1].rows["personal"])
+        for variant in WelcomeVariant.allCases {
+            context.welcomeVariant = variant
+            XCTAssertTrue(WelcomeEntry.first(context: context) is CloudGroupsViewController)
         }
         window.layoutIfNeeded()
-        let switcher = AccountSwitcher(context: context, controller: home)
-        let actions = try XCTUnwrap(switcher.menuElements().last as? UIMenu)
-        let accounts = try XCTUnwrap(actions.children.first as? UIMenu)
-        XCTAssertEqual(accounts.title, Strings.CloudDirectory.accounts)
-        XCTAssertEqual(accounts.children.compactMap { ($0 as? UIMenu)?.title }, ["@one", "@two"])
-        XCTAssertEqual((accounts.children.last as? UIAction)?.accessibilityIdentifier, "cloud-account-add")
-        func select(_ item: UIMenuElement) async throws -> CloudServersViewController {
-            let menu = try XCTUnwrap(item as? UIMenu)
-            let choose = try XCTUnwrap(menu.children.first as? UIAction)
-            choose.performWithSender(home, target: nil)
-            let deadline = ContinuousClock.now + .seconds(5)
-            while ContinuousClock.now < deadline {
-                if let list = navigation.topViewController as? CloudServersViewController,
-                   list.signedInAs == Strings.CloudConnect.signedInAs(menu.title), navigation.transitionCoordinator == nil { return list }
-                try await Task.sleep(for: .milliseconds(20))
-            }
-            XCTFail("Could not show the selected account")
-            throw URLError(.timedOut)
+        try await Task.sleep(for: .milliseconds(350))
+        let attachment = XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        })
+        attachment.name = "Grouped servers"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        for index in [1, 0] {
+            let row = try XCTUnwrap(groups.sections[index].rows["shared"])
+            row.tapped()
+            try await wait { navigation.topViewController is CloudConnectingViewController && navigation.transitionCoordinator == nil }
+            XCTAssertTrue(CloudScreens.account === directory.entries[index].session)
+            navigation.popViewController(animated: false)
+            try await wait { navigation.topViewController === groups && navigation.transitionCoordinator == nil }
         }
-        let one = try await select(accounts.children[0])
-        XCTAssertTrue(CloudScreens.account === directory.entries[0].session)
-        let saved = try XCTUnwrap(one.moreItems().first as? UIMenu)
-        let two = try await select(saved.children[1])
-        XCTAssertTrue(CloudScreens.account === directory.entries[1].session)
-        XCTAssertTrue(two !== one)
-        let renewed = await api.renewed
-        XCTAssertEqual(renewed, ["one", "two"])
-        try await account.signOutCloud(directory.entries[0])
-        let reloaded = CloudDirectory(backend: keychain, http: api)
-        reloaded.setForeground(false)
-        try await reloaded.restore()
-        XCTAssertEqual(reloaded.entries.map(\.label), ["@two"])
+        let taps = await api.taps
+        XCTAssertEqual(taps, ["river", "maya"])
+        AccountAdding.connect(context: context, from: groups)
+        try await wait { groups.presentedViewController?.transitionCoordinator == nil && groups.presentedViewController != nil }
+        let sheet = try XCTUnwrap(groups.presentedViewController as? UINavigationController)
+        let added = try XCTUnwrap(sheet.topViewController as? CloudGroupsViewController)
+        try await wait { added.sections.count == 2 && added.sections.allSatisfy { $0.rows.count == 2 } }
+        let close = try XCTUnwrap(added.navigationItem.leftBarButtonItem?.primaryAction)
+        close.performWithSender(added, target: nil)
+        try await wait { groups.presentedViewController == nil }
+        try await context.account.signOutCloud(directory.entries[0])
+        XCTAssertEqual(groups.sections.map(\.entry.label), ["@river"])
+        XCTAssertEqual(groups.sections.first?.rows.count, 2)
+    }
+
+    func testOneSlowOrInvalidAccountCannotBlockTheOtherOrReappearAfterSignOut() async throws {
+        let api = DirectoryAPI()
+        await api.answer("maya", .paused)
+        let (context, navigation, _) = try await launch(api)
+        let groups = try XCTUnwrap(navigation.topViewController as? CloudGroupsViewController)
+        try await wait { groups.sections.last?.rows.count == 2 }
+        XCTAssertEqual(groups.sections.first?.status.accessibilityIdentifier, "cloud-group-loading")
+        let directory = try XCTUnwrap(context.account.cloudDirectory)
+        try await context.account.signOutCloud(directory.entries[0])
+        await api.resume()
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(groups.sections.map(\.entry.label), ["@river"])
+        XCTAssertEqual(groups.sections.first?.rows.count, 2)
+        await api.answer("maya", .differentMember)
+        try await directory.keep(session("maya", api))
+        try await wait { groups.sections.last?.status.accessibilityIdentifier == "cloud-group-retry" }
+        XCTAssertTrue(groups.sections.last?.rows.isEmpty == true)
+        await api.answer("maya", .offline)
+        groups.sections.last?.status.sendActions(for: .touchUpInside)
+        try await wait { groups.sections.last?.status.accessibilityIdentifier == "cloud-group-retry" }
+        await api.answer("maya", .expired)
+        groups.sections.last?.status.sendActions(for: .touchUpInside)
+        try await wait { groups.sections.last?.status.accessibilityIdentifier == "cloud-group-sign-in" }
+        XCTAssertEqual(groups.sections.first?.rows.count, 2)
+        groups.sections.last?.status.sendActions(for: .touchUpInside)
+        try await wait { navigation.topViewController is CloudWelcomeViewController }
+    }
+
+    func testSignInFromEveryProviderWelcomeAndAddAccountReturnsToTheGroups() async throws {
+        for variant in [WelcomeVariant.authFirst, .authMenu, .authRequired] {
+            let api = DirectoryAPI()
+            let (_, navigation, _) = try await launch(api, saved: [], variant: variant)
+            let welcome = try XCTUnwrap(navigation.topViewController as? CloudWelcomeViewController)
+            XCTAssertEqual(welcome.entry, variant)
+            await welcome.signIn(with: .github) { self.session("maya", api) }
+            try await wait { navigation.topViewController is CloudGroupsViewController && navigation.transitionCoordinator == nil }
+            let group = try XCTUnwrap(navigation.topViewController as? CloudGroupsViewController)
+            try await wait { group.sections.first?.rows.count == 2 }
+            XCTAssertEqual(navigation.viewControllers.count, 1)
+            group.signIn()
+            try await wait { navigation.topViewController is CloudWelcomeViewController && navigation.transitionCoordinator == nil }
+            let add = try XCTUnwrap(navigation.topViewController as? CloudWelcomeViewController)
+            await add.signIn(with: .github) { self.session("river", api) }
+            try await wait { navigation.topViewController === group && group.sections.count == 2 && navigation.transitionCoordinator == nil }
+        }
+    }
+
+    func testAnEmptyAccountDoesNotCreateAnOnboardingChatAndWaitlistCreationUsesOnlyItsOwner() async throws {
+        let api = DirectoryAPI()
+        await api.answer("maya", .empty)
+        await api.answer("river", .waitlisted)
+        let (context, navigation, _) = try await launch(api)
+        let groups = try XCTUnwrap(navigation.topViewController as? CloudGroupsViewController)
+        try await wait { groups.sections.allSatisfy { $0.status.accessibilityIdentifier == "cloud-group-empty" } }
+        let unexpected = await api.unexpected
+        XCTAssertTrue(unexpected.isEmpty)
+        groups.sections[1].status.sendActions(for: .touchUpInside)
+        try await wait { navigation.topViewController is CloudWaitlistViewController && navigation.transitionCoordinator == nil }
+        XCTAssertTrue(CloudScreens.account === context.account.cloudDirectory?.entries[1].session)
+        navigation.popViewController(animated: false)
+        try await wait { navigation.topViewController === groups }
     }
 }
 #endif
