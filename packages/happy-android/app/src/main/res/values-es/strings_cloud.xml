@@ -140,4 +140,5 @@
     <string name="cloud_account_sign_out">Cerrar sesión</string>
     <string name="cloud_account_sign_out_warning">Se quitarán de este dispositivo los servidores de esta cuenta. Las demás cuentas no cambiarán.</string>
     <string name="cloud_no_servers_yet">Aún no hay servidores</string>
+    <string name="cloud_scan_desktop">Abre Happy Desktop y escanea el código QR que aparece.</string>
 </resources>

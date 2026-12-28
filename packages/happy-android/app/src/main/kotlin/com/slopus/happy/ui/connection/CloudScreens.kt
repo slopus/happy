@@ -227,6 +227,8 @@ object CloudTags {
     const val SLIDES = "cloud.slides"
     /** Your servers' + at the bar's end: Create server. */
     const val CREATE = "cloud.create"
+    /** Your servers' Add account, in the bar. */
+    const val ADD_ACCOUNT = "cloud.addAccount"
     /** The welcome's "Last used" on the way the last sign-in was made. */
     const val LAST_USED = "cloud.lastUsed"
     const val TITLE = "cloud.title"
@@ -385,6 +387,8 @@ internal fun CloudFrame(
     notice: CloudNotice? = null,
     /** The bar's ⋮: what is done rarely, out of the way of the one action. */
     menu: List<CloudAction> = emptyList(),
+    /** The bar's end whole, in [menu]'s place: controls of its own beside the ⋮. */
+    barEnd: (@Composable RowScope.(Color) -> Unit)? = null,
     /** A round ✕ in place of Back, for a step whose only navigation is to close it. */
     leadingClose: CloudAction? = null,
     /** Over the title in [art]'s place: a picture to choose, or one to show (the Chief of Staff's intro). */
@@ -444,6 +448,8 @@ internal fun CloudFrame(
      * [StartGallerySpec.margin] over the actions.
      */
     scrollsHeader: Boolean = false,
+    /** With [raised], the header scrolls with [content] wherever that has less than [CloudSpec.raisedListRoom], not only over the keyboard. */
+    yieldsHeader: Boolean = false,
     /** The most frames a second the gradient moves at ([GrainGradient]'s maxRate): a step whose list is composited over it on each one. */
     skyRate: Int? = null,
     content: @Composable ColumnScope.() -> Unit = {},
@@ -667,7 +673,7 @@ internal fun CloudFrame(
                 val headerScrolls = scrollsHeader || with(LocalDensity.current) { headerHeight.toDp() } > room * CloudSpec.RAISED_HEADER_SHARE ||
                     // A small phone's keyboard leaves the list no room under a still header: it scrolls with the list, and a
                     // field in it comes into sight over the actions once, as the keyboard settles ([clearOfFades]).
-                    ime && listRoom < CloudSpec.raisedListRoom
+                    (ime || yieldsHeader) && listRoom < CloudSpec.raisedListRoom
                 val raisedHeader: @Composable (Modifier) -> Unit = { modifier ->
                     Column(
                         column.then(modifier).onSizeChanged { headerHeight = it.height },
@@ -762,7 +768,7 @@ internal fun CloudFrame(
             ink = text,
             onBack = onBack,
             leadingClose = leadingClose,
-            end = if (menu.isEmpty()) null else {
+            end = barEnd ?: if (menu.isEmpty()) null else {
                 { ink -> CloudBarMenu(menu, ink) }
             },
         )
@@ -1337,7 +1343,7 @@ internal fun BarTextControl(action: CloudAction, tint: Color) {
 
 /** A 44 round target in the bar with a 22 glyph, greyed as Material's are when not [enabled]. */
 @Composable
-private fun BarControl(icon: Ionicon, description: String, tint: Color, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+internal fun BarControl(icon: Ionicon, description: String, tint: Color, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     Box(
         modifier = modifier
             .size(CloudServersSpec.barControl)
@@ -1822,9 +1828,23 @@ internal fun ServerRow(
     ink: Color,
     /** What a tap does, as TalkBack says it; null where the screen's own words say it (choosing one). */
     clickLabel: String? = stringResource(if (server.onboardingChatOpen) R.string.cloud_server_continue_label else R.string.cloud_server_open_label, rowTitle(server)),
+    /** Whose server it is, read by TalkBack before it where a list holds several accounts'. */
+    owner: String? = null,
+    /**
+     * A row of its account's card, which is its ground and its shape. The name then takes two lines at most and the
+     * handle all it needs, so servers whose names start alike are told apart; else a card of its own, a line each.
+     */
+    grouped: Boolean = false,
     onOpen: () -> Unit,
 ) {
     val quiet = ink.copy(alpha = StartSpec.SECONDARY_ALPHA)
+    val title = rowTitle(server)
+    // As iOS's: a private server's generated handle means nothing to its person.
+    val subtitle = when {
+        server.onboardingChatOpen -> stringResource(R.string.cloud_server_onboarding_subtitle)
+        server.isPrivate -> stringResource(R.string.cloud_server_private_subtitle)
+        else -> "@${server.name}"
+    }
     val spinning by produceState(false, opening) {
         value = false
         if (opening) {
@@ -1839,23 +1859,16 @@ internal fun ServerRow(
             .testTag(CloudTags.server(server.name))
             .alpha(if (enabled || opening) 1f else CloudServersSpec.DISABLED_ROW_ALPHA)
             .heightIn(min = CloudServersSpec.rowHeight)
-            .clip(RoundedCornerShape(CloudServersSpec.rowRadius))
-            .background(HappyTheme.colors.surface.copy(alpha = CloudServersSpec.ROW_ALPHA))
+            .then(if (grouped) Modifier else Modifier.serverCard())
             .clickable(enabled = enabled, role = Role.Button, onClickLabel = clickLabel, onClick = onOpen)
-            .padding(CloudServersSpec.rowPadding),
+            .then(if (owner == null) Modifier else Modifier.semantics { contentDescription = "$owner, $title, $subtitle" })
+            .padding(horizontal = if (grouped) ServerDirectorySpec.inset else CloudServersSpec.rowPadding, vertical = CloudServersSpec.rowPadding),
     ) {
         ServerAvatar(server, image, CloudServersSpec.rowPicture)
         Spacer(Modifier.width(CloudServersSpec.rowTextGap))
         Column(Modifier.weight(1f)) {
-            val title = rowTitle(server)
-            // As iOS's: a private server's generated handle means nothing to its person.
-            val subtitle = when {
-                server.onboardingChatOpen -> stringResource(R.string.cloud_server_onboarding_subtitle)
-                server.isPrivate -> stringResource(R.string.cloud_server_private_subtitle)
-                else -> "@${server.name}"
-            }
-            Text(title, style = CloudServersSpec.name, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, style = CloudServersSpec.handle, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = CloudServersSpec.name, color = ink, maxLines = if (grouped) 2 else 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = CloudServersSpec.handle, color = quiet, maxLines = if (grouped) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(CloudServersSpec.rowTextGap))
         // As iOS's: picking a server whose onboarding is open continues it, and its button says so.
@@ -1873,6 +1886,11 @@ internal fun ServerRow(
         }
     }
 }
+
+/** The see-through card servers are on, over the gradient. */
+@Composable
+internal fun Modifier.serverCard(): Modifier =
+    clip(RoundedCornerShape(CloudServersSpec.rowRadius)).background(HappyTheme.colors.surface.copy(alpha = CloudServersSpec.ROW_ALPHA))
 
 /** A server's name in [ServerRow], as iOS's: an open onboarding chat has no real name yet, a private server without one is Personal. */
 @Composable

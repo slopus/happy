@@ -985,6 +985,9 @@ internal fun CloudFlowPage(
             onBack = onBack,
             body = if (locked) stringResource(R.string.account_unlock_failed_body) else null,
             primary = if (locked) CloudAction(stringResource(R.string.common_retry), { scope.launch { account.restore() } }) else null,
+            // Where the directory's title is, which comes next.
+            pinActions = !locked,
+            raised = !locked,
         ) { if (!ready) Spinner() }
         return
     }
