@@ -228,9 +228,9 @@ final class FeatureFlagAskTests: XCTestCase {
     /// one none.
     func testAVariantIsRead() async {
         let flag = FeatureFlag(key: FeatureFlag.mobileWelcomeKey)
-        await ask(answering(#"{"flags":{"mobile-welcome":{"key":"mobile-welcome","enabled":true,"variant":"auth_first"}}}"#), flag: flag)
-        XCTAssertEqual(flag.answer, FlagAnswer(isOn: true, variant: "auth_first"))
-        await ask(answering(#"{"flags":{"mobile-welcome":{"key":"mobile-welcome","enabled":false,"variant":"auth_first"}}}"#), flag: flag)
+        await ask(answering(#"{"flags":{"mobile-welcome":{"key":"mobile-welcome","enabled":true,"variant":"account-first-then-computer"}}}"#), flag: flag)
+        XCTAssertEqual(flag.answer, FlagAnswer(isOn: true, variant: "account-first-then-computer"))
+        await ask(answering(#"{"flags":{"mobile-welcome":{"key":"mobile-welcome","enabled":false,"variant":"account-first-then-computer"}}}"#), flag: flag)
         XCTAssertEqual(flag.answer, false)
     }
 
@@ -239,7 +239,7 @@ final class FeatureFlagAskTests: XCTestCase {
     func testWaitingForTheFirstAnswer() async {
         let clock = ContinuousClock()
         let flag = FeatureFlag(key: FeatureFlag.mobileWelcomeKey)
-        let gated = GatedHTTP(status: 200, body: #"{"flags":{"mobile-welcome":{"enabled":true,"variant":"qr_first"}}}"#)
+        let gated = GatedHTTP(status: 200, body: #"{"flags":{"mobile-welcome":{"enabled":true,"variant":"computer-first"}}}"#)
         let analytics = started(gated, flag: flag)
         await gated.started(1)
         let capped = await clock.measure { await analytics.flagsAnswered(within: .milliseconds(100)) }
@@ -247,7 +247,7 @@ final class FeatureFlagAskTests: XCTestCase {
         XCTAssertNil(flag.answer)
         gated.release()
         await analytics.flagsAnswered(within: .seconds(30))
-        XCTAssertEqual(flag.answer?.variant, "qr_first")
+        XCTAssertEqual(flag.answer?.variant, "computer-first")
 
         let failing = FakeHTTP()
         failing.on(route) { _ in throw URLError(.notConnectedToInternet) }

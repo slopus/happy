@@ -132,6 +132,25 @@ enum CloudScreens {
         return driver.begin()
     }
 
+    /// Can’t access a computer?: the onboarding that sets up a server on
+    /// this phone, signing in first where needed. The only way to it for an
+    /// account with no server, whose list offers the computer alone.
+    static func setUpHere(context: AppContext) -> UIViewController {
+        if account?.isLive() != true {
+            let live = context.account.cloudDirectory?.entries.compactMap(\.session) ?? []
+            if live.count > 1 { return CloudGroupsViewController(context: context) }
+            account = live.first
+        }
+        pendingJoin = nil
+        if account == nil { Analytics.shared.cloudSignInOffered(again: false) }
+        return driver(for: context).begin(setsUpHere: true)
+    }
+
+    /// Whether the sign-in on `controller` is `setUpHere`'s.
+    private static func setsUpHere(_ controller: UIViewController) -> Bool {
+        controller.navigationController?.viewControllers.contains { ($0 as? CloudWelcomeViewController)?.setsUpHere == true } == true
+    }
+
     /// Whether `controller` is still part of what is on screen: in a
     /// navigation stack that hasn't been closed, dismissed or given to
     /// another flow. A step popped by Back, or left behind in a sheet
@@ -184,15 +203,19 @@ enum CloudScreens {
             return replace(from: controller, with: CloudInviteViewController(context: context, link: .invite(join.invite), joining: join.offer))
         }
         let welcome = WelcomeEntry.signIn(for: controller)
-        if let saved = directory?.entry(for: account), welcome?.deferredCode == nil {
+        if let saved = directory?.entry(for: account), !setsUpHere(controller) {
             CloudLastSignIn.remember(email: saved.me.email, method: method)
             Analytics.shared.cloudSignedIn(listed: nil, provider: method)
+            // No servers: on to the computer. A list that can't be read has its own retry.
+            if let welcome, let home = try? await inTime(HappyCloud.name, { try await account.home() }), home.servers.isEmpty {
+                return welcome.openComputer(after: controller)
+            }
             return CloudGroupsViewController.afterSignIn(context: context, from: controller)
         }
         if let welcome {
             Analytics.shared.cloudSignedIn(listed: nil, provider: method)
             Task { CloudLastSignIn.remember(email: try? await account.me().email, method: method) }
-            return welcome.showQR(after: controller)
+            return welcome.openComputer(after: controller)
         }
         await driver.signedIn(method: method, on: controller)
     }
@@ -212,7 +235,7 @@ enum CloudScreens {
             let old = navigation.viewControllers
             var stack: [UIViewController]
             if let index = old.lastIndex(where: { current?.shows($0) == true }) { stack = Array(old[...index]) }
-            else { stack = Array(old.prefix { !($0 is CloudFlowScreen) || ($0 as? CloudWelcomeViewController)?.entry != nil }) }
+            else { stack = Array(old.prefix { !($0 is CloudFlowScreen) || ($0 as? CloudWelcomeViewController)?.beforeComputer == true }) }
             if stack.isEmpty, let close = (old.first as? CloudWaitlistViewController)?.close ?? old.first?.navigationItem.leftBarButtonItem { screen.navigationItem.leftBarButtonItem = close }
             stack.append(screen)
             navigation.setViewControllers(stack, animated: true)
@@ -625,14 +648,11 @@ class CloudFullscreenViewController: UIViewController {
 /// the account's sign-in has ended, or why one failed. Ten taps on the cloud mark within four seconds open a
 /// test account's sign-in.
 final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlowScreen, ASWebAuthenticationPresentationContextProviding {
-    /// Present only at the installation's own sign-in landing page.
-    let entry: WelcomeVariant?
-    var bypassedByLink = false
-    var closeEntry: (() -> Void)?
-    /// No disk persistence: only the latest URL, only for this sign-in.
-    var deferredCode: String?
+    /// The sign-in between the intro and the computer, never Happy Cloud's.
+    let beforeComputer: Bool
+    /// Opened by Can’t access a computer? (`CloudScreens.setUpHere`).
+    let setsUpHere: Bool
     private(set) var skip: RoundButton?
-    override var saysOwnStep: Bool { entry != nil }
     /// Desktop's Cloud slides: the Happy Cloud mark in liquid metal, then 🤖, 🔒, ✨, 👐.
     static let slides = StartGalleryView.cloudSlides
 
@@ -664,7 +684,7 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
     private(set) var signingIn: CloudSignInProvider? {
         didSet {
             skip?.isEnabled = signingIn == nil
-            if entry != nil { navigationItem.rightBarButtonItem?.isEnabled = signingIn == nil }
+            if beforeComputer { navigationItem.rightBarButtonItem?.isEnabled = signingIn == nil }
             for button in [appleButton, google, github, email] {
                 button.isBusy = button.provider == signingIn
                 button.isEnabled = signingIn == nil
@@ -680,12 +700,14 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
 
     override var onboardingStep: AnalyticsEvent.OnboardingStep? { .signIn }
 
-    init(context: AppContext, expired: Bool = false, entry: WelcomeVariant? = nil) {
-        self.entry = entry
-        if entry != nil {
-            gallery = StartGalleryView(slides: StartGalleryView.startSlides)
+    init(context: AppContext, expired: Bool = false, beforeComputer: Bool = false, setsUpHere: Bool = false) {
+        self.beforeComputer = beforeComputer
+        self.setsUpHere = setsUpHere
+        // The slides show once. A sign-in after them holds one still picture.
+        gallery = if beforeComputer {
+            StartGalleryView(slides: [.init(art: .logo, title: Strings.Start.signUpTitle, body: Strings.Start.signUpBody)])
         } else {
-            gallery = StartGalleryView(slides: Self.slides, interval: StartGalleryView.cloudInterval)
+            StartGalleryView(slides: setsUpHere ? Array(Self.slides.prefix(1)) : Self.slides, interval: StartGalleryView.cloudInterval)
         }
         self.context = context
         self.expired = expired
@@ -697,15 +719,8 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.accessibilityIdentifier = entry == nil ? "cloud-welcome" : "happy-welcome"
+        view.accessibilityIdentifier = !beforeComputer ? "cloud-welcome" : "happy-welcome"
         navigationItem.rightBarButtonItem = StartMenu.helpButton(from: self, identifier: "cloud-welcome-more")
-        if entry?.signIn == .menu {
-            let action = UIAction(title: L.onboarding_continueWithoutAccount, image: UIImage(systemName: "arrow.forward")) { [weak self] _ in
-                self?.continueWithoutAccount()
-            }
-            action.accessibilityIdentifier = "auth-skip"
-            navigationItem.rightBarButtonItem?.menu = UIMenu(children: [action, StartMenu.help(from: self)])
-        }
         scroll.contentInsetAdjustmentBehavior = .never
         scroll.showsVerticalScrollIndicator = false
         scroll.alwaysBounceVertical = false
@@ -729,15 +744,14 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
             // Only an email sign-in's own address: Apple's or Google's may be
             // a relay (Hide My Email) nobody typed or would sign in with.
             let email = last?.method == .email ? last?.email : nil
-            CloudScreens.pushTyping(CloudEmailViewController(context: context, http: http, email: email, happyAccount: entry != nil), on: navigationController)
+            CloudScreens.pushTyping(CloudEmailViewController(context: context, http: http, email: email, happyAccount: beforeComputer), on: navigationController)
         }
-        if entry == nil { gallery.onArtTap = { [weak self] in self?.logoTapped(at: Date()) } }
+        if !beforeComputer { gallery.onArtTap = { [weak self] in self?.logoTapped(at: Date()) } }
         lastUsed.accessibilityIdentifier = "cloud-last-used"
         for subview in [gallery, appleButton, google, github, email, lastUsed] as [UIView] { scroll.addSubview(subview) }
-        if entry?.signIn == .button {
-            let action = RoundButton(title: L.onboarding_continueWithoutAccount)
-            action.glass = .regular
-            action.label.color = Palette.startText
+        if beforeComputer {
+            let action = RoundButton(title: L.onboarding_continueWithoutAccount, display: .inverted)
+            action.label.color = Palette.startTextSecondary
             action.accessibilityIdentifier = "auth-skip"
             action.onTap = { [weak self] in self?.continueWithoutAccount() }
             scroll.addSubview(action)
@@ -835,12 +849,7 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
     }
 
     override func viewDidAppear(_ animated: Bool) {
-        if let entry {
-            if closeEntry != nil { Analytics.shared.screenViewed(.accountAdd) }
-            Analytics.shared.cloudSignInOffered(again: false)
-            Analytics.shared.onboardingStepViewed(.signIn, on: self, welcomeVariant: bypassedByLink ? nil : entry)
-            bypassedByLink = false
-        }
+        if beforeComputer { Analytics.shared.cloudSignInOffered(again: false) }
         super.viewDidAppear(animated)
         gallery.isRunning = true
         if expired {
@@ -945,7 +954,7 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
             }
         } catch {
             Analytics.shared.cloudSignInFailed(error, provider: provider.method)
-            if entry == nil { warn(await Strings.HappyCloud.diagnosedFailure(error)) }
+            if !beforeComputer { warn(await Strings.HappyCloud.diagnosedFailure(error)) }
             else { warn(L.native_providerAccounts_signInFailed) }
         }
         signingIn = nil
@@ -2773,14 +2782,14 @@ public enum CloudScreensPreview {
             invite.http = http
             navigation.setViewControllers([invite], animated: false)
         case "start", "connect":
-            let connect = StartViewController(context: context, role: .connect)
+            let connect = StartViewController(context: context, role: .intro)
             if screen == "connect" { connect.onClose = {} }
             navigation.setViewControllers([connect], animated: false)
         case "startComputer", "startWelcome", "startInstall":
             let setup = StartViewController(context: context, role: .setup(screen == "startWelcome" ? .cloud : .computer))
-            var stack: [UIViewController] = [StartViewController(context: context, role: .connect), setup]
+            var stack: [UIViewController] = [StartViewController(context: context, role: .intro), setup]
             if screen == "startWelcome" { stack.append(welcome) }
-            if screen == "startInstall" { stack.append(InstallDesktopViewController(context: context)) }
+            if screen == "startInstall" { stack.append(InstallDesktopViewController(context: context, picked: true)) }
             navigation.setViewControllers(stack, animated: false)
         // An account with no server: the waitlist, to reserve a handle.
         // Typed: a handle typed and free; Keyboard: the same, being typed;

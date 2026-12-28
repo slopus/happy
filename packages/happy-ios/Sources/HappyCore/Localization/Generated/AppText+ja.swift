@@ -5268,8 +5268,9 @@ extension JapaneseText {
     public var native_start_cloudAction: String { "続ける" }
     public var native_start_computerAction: String { "コンピューターをペアリング" }
     public var native_start_or: String { "または" }
-    public var native_start_noComputer: String { "コンピューターが手元にありませんか？" }
-    public var native_start_onThisPhone: String { "この iPhone で続ける" }
+    public var native_start_noComputer: String { "コンピュータを使えませんか？" }
+    public var native_start_signUpTitle: String { "アカウントを作成" }
+    public var native_start_signUpBody: String { "サインインまたは新規登録してください。次にコンピュータを接続します。" }
     public var native_start_stepDownloadPrefix: String { "コンピューターで Happy をダウンロード: " }
     public var native_start_stepFollow: String { "QR コードが表示されるまでセットアップを進めてください。" }
     public var native_start_text: String { "どんなモデルも。チームで。ひとつのアプリで。" }

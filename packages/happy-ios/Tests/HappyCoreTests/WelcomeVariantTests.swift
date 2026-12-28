@@ -22,7 +22,7 @@ final class WelcomeVariantTests: XCTestCase {
     }
 
     func testEveryVariantIsKeptForTheNextLaunch() async throws {
-        XCTAssertEqual(WelcomeVariant.allCases.count, 5)
+        XCTAssertEqual(WelcomeVariant.allCases.count, 3)
         for variant in WelcomeVariant.allCases {
             try withDefaults { defaults in
                 XCTAssertNil(WelcomeAssignment(defaults: defaults).kept)
@@ -34,13 +34,13 @@ final class WelcomeVariantTests: XCTestCase {
 
     func testOffOrUnknownKeepsNothingAndNoAnswerKeepsTheLast() async throws {
         try withDefaults { defaults in
-            let menu = FlagAnswer(isOn: true, variant: "auth_menu")
-            for answer: FlagAnswer in [false, true, FlagAnswer(isOn: true, variant: "a_later_builds")] {
-                XCTAssertEqual(answered(menu, in: defaults).kept, .authMenu)
+            let intro = FlagAnswer(isOn: true, variant: "account-first-then-computer")
+            for answer: FlagAnswer in [false, true, FlagAnswer(isOn: true, variant: "auth_required")] {
+                XCTAssertEqual(answered(intro, in: defaults).kept, .accountFirstThenComputer)
                 XCTAssertNil(answered(answer, in: defaults).kept)
             }
-            XCTAssertEqual(answered(menu, in: defaults).kept, .authMenu)
-            XCTAssertEqual(answered(nil, in: defaults).kept, .authMenu)
+            XCTAssertEqual(answered(intro, in: defaults).kept, .accountFirstThenComputer)
+            XCTAssertEqual(answered(nil, in: defaults).kept, .accountFirstThenComputer)
         }
     }
 
@@ -49,8 +49,8 @@ final class WelcomeVariantTests: XCTestCase {
             let flag = FeatureFlag(key: FeatureFlag.mobileWelcomeKey)
             let welcome = WelcomeAssignment(flag: flag, defaults: defaults)
             flag.isAnswering = true
-            flag.store(FlagAnswer(isOn: true, variant: "qr_first"))
-            XCTAssertEqual(welcome.kept, .qrFirst)
+            flag.store(FlagAnswer(isOn: true, variant: "computer-first"))
+            XCTAssertEqual(welcome.kept, .computerFirst)
             flag.isAnswering = false
             XCTAssertNil(welcome.kept)
         }

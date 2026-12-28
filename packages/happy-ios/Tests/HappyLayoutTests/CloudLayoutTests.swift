@@ -13,7 +13,7 @@ final class CloudLayoutTests: XCTestCase {
         let action = CGSize(width: 280, height: 50)
         let safe = LayoutInsets(top: 20, left: 0, bottom: 0, right: 0)
         let welcome = CloudWelcomeLayout(size: size, safeArea: safe, button: action, google: action, secondary: action,
-                                        tertiary: action, slides: slides(), dots: CGSize(width: 150, height: 26), skip: action)
+                                        tertiary: action, slides: slides(), dots: CGSize(width: 150, height: 26), skip: CGSize(width: 220, height: 40))
         XCTAssertEqual(welcome.skip.maxY, size.height - 24)
         XCTAssertEqual(welcome.skip.minY, welcome.tertiary.maxY + 12)
         XCTAssertLessThan(welcome.start.gallery.maxY, welcome.button.minY)

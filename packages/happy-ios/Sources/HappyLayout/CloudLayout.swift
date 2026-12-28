@@ -32,7 +32,7 @@ public struct CloudWelcomeLayout: Equatable, Sendable {
     public var secondary: CGRect
     /// Continue with email, under GitHub's; zero without it.
     public var tertiary: CGRect = .zero
-    /// Visible only where the assigned welcome offers a separate way past sign-in.
+    /// The way past the sign-in between the intro and the computer, last.
     public var skip: CGRect = .zero
 
     /// The "Last used" badge on `button`: astride its top edge, its end

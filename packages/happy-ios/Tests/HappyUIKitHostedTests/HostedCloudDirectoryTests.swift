@@ -69,7 +69,7 @@ final class HostedCloudDirectoryTests: XCTestCase {
         return CloudAccount(access: OAuthAccess(token: id, expiresAt: .distantFuture), grant: grant, http: api, now: Date.init)
     }
 
-    private func launch(_ api: DirectoryAPI, saved: [String] = ["maya", "river"], variant: WelcomeVariant = .authRequired) async throws -> (AppContext, UINavigationController, UIWindow) {
+    private func launch(_ api: DirectoryAPI, saved: [String] = ["maya", "river"], variant: WelcomeVariant = .accountFirstThenComputer) async throws -> (AppContext, UINavigationController, UIWindow) {
         CloudScreens.account = nil
         let keychain = NamespacedKeychainBackend(base: SecurityKeychainBackend(), namespace: UUID().uuidString)
         let original = CloudDirectory(backend: keychain, http: api)
@@ -186,22 +186,67 @@ final class HostedCloudDirectoryTests: XCTestCase {
         try await wait { navigation.topViewController is CloudWelcomeViewController }
     }
 
-    func testSignInFromEveryProviderWelcomeAndAddAccountReturnsToTheGroups() async throws {
-        for variant in [WelcomeVariant.authFirst, .authMenu, .authRequired] {
+    private func signInAfterTheIntro(_ navigation: UINavigationController) async throws -> CloudWelcomeViewController {
+        try XCTUnwrap(navigation.topViewController as? StartViewController).goOn()
+        try await wait { navigation.topViewController is CloudWelcomeViewController && navigation.transitionCoordinator == nil }
+        return try XCTUnwrap(navigation.topViewController as? CloudWelcomeViewController)
+    }
+
+    func testSignInAfterTheIntroOpensTheServersThereAreAndAddAccountReturnsToThem() async throws {
+        let api = DirectoryAPI()
+        let (_, navigation, _) = try await launch(api, saved: [])
+        let welcome = try await signInAfterTheIntro(navigation)
+        await welcome.signIn(with: .github) { self.session("maya", api) }
+        try await wait { navigation.topViewController is CloudGroupsViewController && navigation.transitionCoordinator == nil }
+        let group = try XCTUnwrap(navigation.topViewController as? CloudGroupsViewController)
+        try await wait { group.sections.first?.rows.count == 2 }
+        group.signIn()
+        try await wait { navigation.topViewController is CloudWelcomeViewController && navigation.transitionCoordinator == nil }
+        let add = try XCTUnwrap(navigation.topViewController as? CloudWelcomeViewController)
+        XCTAssertFalse(add.beforeComputer)
+        await add.signIn(with: .github) { self.session("river", api) }
+        try await wait { navigation.topViewController === group && group.sections.count == 2 && navigation.transitionCoordinator == nil }
+    }
+
+    /// A new account goes on to its computer. A list that can't be read
+    /// opens with its own retry instead.
+    func testSignInAfterTheIntroWithoutServersOpensTheComputer() async throws {
+        for reply in [DirectoryAPI.Reply.empty, .waitlisted, .offline] {
             let api = DirectoryAPI()
-            let (_, navigation, _) = try await launch(api, saved: [], variant: variant)
-            let welcome = try XCTUnwrap(navigation.topViewController as? CloudWelcomeViewController)
-            XCTAssertEqual(welcome.entry, variant)
+            await api.answer("maya", reply)
+            let (context, navigation, _) = try await launch(api, saved: [])
+            let welcome = try await signInAfterTheIntro(navigation)
             await welcome.signIn(with: .github) { self.session("maya", api) }
-            try await wait { navigation.topViewController is CloudGroupsViewController && navigation.transitionCoordinator == nil }
-            let group = try XCTUnwrap(navigation.topViewController as? CloudGroupsViewController)
-            try await wait { group.sections.first?.rows.count == 2 }
-            XCTAssertEqual(navigation.viewControllers.count, 1)
-            group.signIn()
-            try await wait { navigation.topViewController is CloudWelcomeViewController && navigation.transitionCoordinator == nil }
-            let add = try XCTUnwrap(navigation.topViewController as? CloudWelcomeViewController)
-            await add.signIn(with: .github) { self.session("river", api) }
-            try await wait { navigation.topViewController === group && group.sections.count == 2 && navigation.transitionCoordinator == nil }
+            if reply == .offline {
+                try await wait { navigation.topViewController is CloudGroupsViewController && navigation.transitionCoordinator == nil }
+                continue
+            }
+            try await wait { navigation.topViewController is InstallDesktopViewController && navigation.transitionCoordinator == nil }
+            XCTAssertEqual(navigation.viewControllers.count, 2)
+            XCTAssertTrue(navigation.viewControllers.first is StartViewController)
+            XCTAssertEqual(context.account.cloudDirectory?.entries.count, 1)
+            let unexpected = await api.unexpected
+            XCTAssertTrue(unexpected.isEmpty, "signing in made something: \(unexpected)")
+        }
+    }
+
+    /// Can't access a computer? sets up here even for an account without
+    /// servers, signed in or not: past the list, which offers the computer alone.
+    func testCantAccessAComputerSetsUpOnThePhone() async throws {
+        for saved in [true, false] {
+            let api = DirectoryAPI()
+            await api.answer("maya", .empty)
+            let (context, navigation, _) = try await launch(api, saved: saved ? ["maya"] : [])
+            let first = CloudScreens.setUpHere(context: context)
+            navigation.pushViewController(first, animated: false)
+            if !saved {
+                let signIn = try XCTUnwrap(first as? CloudWelcomeViewController)
+                XCTAssertTrue(signIn.setsUpHere)
+                XCTAssertEqual(signIn.gallery.slides.count, 1, "a second set of slides")
+                try await wait { signIn.viewIfLoaded?.window != nil && navigation.transitionCoordinator == nil }
+                await signIn.signIn(with: .github) { self.session("maya", api) }
+            }
+            try await wait { navigation.topViewController is CloudOnboardingChatViewController && navigation.transitionCoordinator == nil }
         }
     }
 

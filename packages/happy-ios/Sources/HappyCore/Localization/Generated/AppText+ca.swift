@@ -5268,8 +5268,9 @@ extension CatalanText {
     public var native_start_cloudAction: String { "Continua" }
     public var native_start_computerAction: String { "Vincula el meu ordinador" }
     public var native_start_or: String { "o" }
-    public var native_start_noComputer: String { "No tens cap ordinador a mà?" }
-    public var native_start_onThisPhone: String { "Continua en aquest telèfon" }
+    public var native_start_noComputer: String { "No tens accés a un ordinador?" }
+    public var native_start_signUpTitle: String { "Crea el teu compte" }
+    public var native_start_signUpBody: String { "Inicia la sessió o registra’t. Després vincularàs l’ordinador." }
     public var native_start_stepDownloadPrefix: String { "Descarrega Happy a l’ordinador des de " }
     public var native_start_stepFollow: String { "Segueix la configuració fins que vegis un codi QR." }
     public var native_start_text: String { "Qualsevol model. El teu equip. Una aplicació." }

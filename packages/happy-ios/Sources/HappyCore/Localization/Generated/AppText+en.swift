@@ -5268,8 +5268,9 @@ extension EnglishText {
     public var native_start_cloudAction: String { "Continue" }
     public var native_start_computerAction: String { "Pair my computer" }
     public var native_start_or: String { "or" }
-    public var native_start_noComputer: String { "No computer handy?" }
-    public var native_start_onThisPhone: String { "Continue on this phone" }
+    public var native_start_noComputer: String { "Can’t access a computer?" }
+    public var native_start_signUpTitle: String { "Create your account" }
+    public var native_start_signUpBody: String { "Sign in or sign up. Next, you’ll link your computer." }
     public var native_start_stepDownloadPrefix: String { "Download Happy on your computer from " }
     public var native_start_stepFollow: String { "Follow setup until you see a QR code." }
     public var native_start_text: String { "Any model. Your team. One app." }

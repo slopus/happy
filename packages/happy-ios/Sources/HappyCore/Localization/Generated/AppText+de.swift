@@ -5268,8 +5268,9 @@ extension GermanText {
     public var native_start_cloudAction: String { "Weiter" }
     public var native_start_computerAction: String { "Meinen Computer koppeln" }
     public var native_start_or: String { "oder" }
-    public var native_start_noComputer: String { "Kein Computer zur Hand?" }
-    public var native_start_onThisPhone: String { "Auf diesem iPhone fortfahren" }
+    public var native_start_noComputer: String { "Kein Zugriff auf einen Computer?" }
+    public var native_start_signUpTitle: String { "Erstelle deinen Account" }
+    public var native_start_signUpBody: String { "Melde dich an oder registriere dich. Danach verbindest du deinen Computer." }
     public var native_start_stepDownloadPrefix: String { "Lade Happy auf deinem Computer herunter: " }
     public var native_start_stepFollow: String { "Folge der Einrichtung, bis du einen QR-Code siehst." }
     public var native_start_text: String { "Jedes Modell. Dein Team. Eine App." }

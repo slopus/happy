@@ -4,8 +4,8 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// The assigned welcome on first launch and Add. QR first has a hint and
-/// one filled Scan QR code button. Its ⋯ pushes the same setup as Classic.
+/// The assigned welcome on first launch and Add. The intro has the slides
+/// over a filled Continue and Scan QR code. Its ⋯ pushes the same setup as the toggle's.
 final class StartViewController: UIViewController {
     enum Colors {
         static let grain = GrainPalette(
@@ -29,7 +29,7 @@ final class StartViewController: UIViewController {
     }
 
     enum Role: Equatable {
-        case connect
+        case intro
         case setup(Way)
     }
 
@@ -51,8 +51,9 @@ final class StartViewController: UIViewController {
     private lazy var start = RoundButton(title: Strings.Start.computerAction)
     /// Between Start and Scan QR code, faint.
     private lazy var or = StyledLabel(style: TextStyles.startSeparator, color: Palette.startTextFaint, lines: 1, alignment: .center)
-    private lazy var hint = StyledLabel(style: TextStyles.startSeparator, color: Palette.startTextSecondary, alignment: .center)
-    /// The filled primary on Connect, secondary glass under Start in setup.
+    /// The intro's primary.
+    let onward = RoundButton(title: Strings.Common.continueAction)
+    /// Secondary glass under Start or Continue.
     let scan = RoundButton(title: Strings.Onboarding.scanButton)
     private lazy var more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: [
         UIDeferredMenuElement.uncached { [weak self] done in
@@ -60,7 +61,7 @@ final class StartViewController: UIViewController {
             done(StartMenu.items(context: context, from: self, busy: busy) { [weak self] in self?.busy = $0 })
         }
     ]))
-    /// Connect's Close: shown at the top left when set.
+    /// Add's Close: shown at the top left when set.
     var onClose: (() -> Void)? {
         didSet { if isViewLoaded { updateClose() } }
     }
@@ -68,6 +69,7 @@ final class StartViewController: UIViewController {
         didSet {
             scan.isLoading = busy
             if case .setup = role { start.isEnabled = !busy }
+            onward.isEnabled = !busy
             more.isEnabled = !busy
         }
     }
@@ -75,7 +77,7 @@ final class StartViewController: UIViewController {
     init(context: AppContext, role: Role? = nil) {
         self.context = context
         assigned = role == nil ? context.welcomeVariant : nil
-        self.role = role ?? (assigned == .qrFirst ? .connect : .setup(.computer))
+        self.role = role ?? (assigned == .computerFirst || assigned == .accountFirstThenComputer ? .intro : .setup(.computer))
         super.init(nibName: nil, bundle: nil)
         followsTextSize()
     }
@@ -103,22 +105,17 @@ final class StartViewController: UIViewController {
             or.string = Strings.Start.or
             or.accessibilityIdentifier = "start-or"
             scroll.addSubview(or)
-            scan.glass = .regular
-            scan.label.color = Palette.startText
-            scan.spinner.color = Colors.text
             toggle.choose(way.rawValue, animated: false)
             start.title = title(for: way)
         } else {
-            hint.string = L.onboarding_scanHint
-            hint.decoration = { text in
-                let domain = (text.string as NSString).range(of: L.onboarding_installBodyLink)
-                guard domain.location != NSNotFound, let font = text.attribute(.font, at: domain.location, effectiveRange: nil) as? UIFont else { return }
-                text.addAttribute(.font, value: LegacyFonts.font(.semiBold, size: font.pointSize), range: domain)
-            }
-            hint.accessibilityIdentifier = "connect-hint"
-            scroll.addSubview(hint)
+            onward.accessibilityIdentifier = "intro-continue"
+            onward.onTap = { [weak self] in self?.goOn() }
+            scroll.addSubview(onward)
         }
-        scan.accessibilityIdentifier = role == .connect ? "connect-scan" : "start-scan"
+        scan.glass = .regular
+        scan.label.color = Palette.startText
+        scan.spinner.color = Colors.text
+        scan.accessibilityIdentifier = role == .intro ? "intro-scan" : "start-scan"
         scan.onTap = { [weak self] in self?.startScan() }
         scroll.addSubview(scan)
         let bar = UINavigationBarAppearance()
@@ -128,7 +125,7 @@ final class StartViewController: UIViewController {
         navigationItem.compactAppearance = bar
         minimalBackButton()
         more.accessibilityLabel = Strings.Start.more
-        more.accessibilityIdentifier = role == .connect ? "connect-more" : "start-more"
+        more.accessibilityIdentifier = role == .intro ? "intro-more" : "start-more"
         navigationItem.rightBarButtonItem = more
         updateClose()
     }
@@ -182,12 +179,13 @@ final class StartViewController: UIViewController {
         if let bar = navigationController?.navigationBar, !bar.isHidden { insets.top = max(0, insets.top - bar.frame.height) }
         let layout: StartLayout
         switch role {
-        case .connect:
+        case .intro:
             layout = StartLayout(size: bounds.size, safeArea: LayoutInsets(insets),
-                                 button: scan.layout(width: StartLayout.Metrics.buttonMinWidth).size,
-                                 slides: gallery.slides, dots: gallery.dotsSize, hint: hint.measurable)
-            hint.setLayoutFrame(layout.hint)
-            scan.setLayoutFrame(layout.button)
+                                 button: onward.layout(width: StartLayout.Metrics.buttonMinWidth).size,
+                                 cloud: scan.layout(width: StartLayout.Metrics.buttonMinWidth).size,
+                                 slides: gallery.slides, dots: gallery.dotsSize)
+            onward.setLayoutFrame(layout.button)
+            scan.setLayoutFrame(layout.cloud)
         case .setup:
             layout = Self.layout(size: bounds.size, safeArea: LayoutInsets(insets), start: start, scan: scan, or: or, toggle: toggle,
                                  slides: gallery.slides, dots: gallery.dotsSize)
@@ -263,7 +261,7 @@ final class StartViewController: UIViewController {
     }
 
     /// The chosen way's next step: Happy Cloud's sign-in, or Open Happy on
-    /// your computer (its code, or Continue on this phone). Never a
+    /// your computer (its code, or Can’t access a computer?). Never a
     /// waitlisted server's page, even with one on this phone: the sign-in
     /// leads to every server the account may join, and the waitlist opens
     /// only from its own server.
@@ -271,17 +269,24 @@ final class StartViewController: UIViewController {
         guard case .setup(let way) = role else { return }
         Analytics.shared.controlUsed(way == .cloud ? .welcomeHappyCloud : .welcomeMyComputer, on: .welcome)
         Analytics.shared.onboardingWayChosen(way == .cloud ? .happyCloud : .myComputer)
-        let next: UIViewController = way == .cloud ? CloudScreens.first(context: context) : InstallDesktopViewController(context: context)
+        let next: UIViewController = way == .cloud ? CloudScreens.first(context: context) : InstallDesktopViewController(context: context, picked: true)
         navigationController?.pushViewController(next, animated: true)
     }
 
+    /// The intro's Continue.
+    func goOn() {
+        guard role == .intro, !busy else { return }
+        Analytics.shared.controlUsed(.continue, on: .welcome)
+        navigationController?.pushViewController(WelcomeEntry.afterIntro(context: context), animated: true)
+    }
+
     func setUpServer() {
-        guard role == .connect else { return }
+        guard role == .intro else { return }
         Analytics.shared.controlUsed(.open, on: .welcome)
         navigationController?.pushViewController(StartViewController(context: context, role: .setup(.computer)), animated: true)
     }
 
-    /// The scanner, on either side of the toggle; whatever it reads,
+    /// The scanner, from the intro or either side of the toggle; whatever it reads,
     /// `HappyScan` routes.
     private func startScan() {
         guard !busy else { return }
@@ -299,7 +304,7 @@ enum StartMenu {
         let enabled: UIMenuElement.Attributes = busy ? .disabled : []
         let step = step(controller)
         if let step { Analytics.shared.controlUsed(.more, on: step) }
-        if let start = controller as? StartViewController, start.role == .connect {
+        if let start = controller as? StartViewController, start.role == .intro {
             let setup = UIAction(title: L.onboarding_setUpServer, image: UIImage(systemName: "server.rack"), attributes: enabled) { [weak start] _ in
                 start?.setUpServer()
             }

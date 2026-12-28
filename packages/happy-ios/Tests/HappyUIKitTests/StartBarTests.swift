@@ -13,7 +13,7 @@ import XCTest
 /// no bar (no account switcher, no Settings) until a relaunch.
 @MainActor
 final class StartBarTests: XCTestCase {
-    private func start(variant: WelcomeVariant = .qrFirst, close: (() -> Void)? = nil) -> (UIWindow, UINavigationController) {
+    private func start(variant: WelcomeVariant = .computerFirst, close: (() -> Void)? = nil) -> (UIWindow, UINavigationController) {
         let account = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
                                         credentialStore: InMemoryCredentialStore(), storeDirectory: nil)
         let context = AppContext(account: account, variant: .development, version: "test")
@@ -35,7 +35,7 @@ final class StartBarTests: XCTestCase {
         defer { window.isHidden = true }
         let item = try XCTUnwrap(navigation.topViewController?.navigationItem)
         XCTAssertFalse(navigation.isNavigationBarHidden)
-        XCTAssertEqual(item.rightBarButtonItem?.accessibilityIdentifier, "connect-more")
+        XCTAssertEqual(item.rightBarButtonItem?.accessibilityIdentifier, "intro-more")
         XCTAssertNotNil(item.rightBarButtonItem?.menu)
         XCTAssertNil(item.leftBarButtonItem)
 
@@ -48,48 +48,43 @@ final class StartBarTests: XCTestCase {
         XCTAssertEqual(closed, 1)
     }
 
-    func testClassicIsSetupAtTheRootIncludingAdd() throws {
-        let (window, navigation) = start(variant: .classic) {}
+    func testToggleIsSetupAtTheRootIncludingAdd() throws {
+        let (window, navigation) = start(variant: .toggle) {}
         defer { window.isHidden = true }
-        let classic = try XCTUnwrap(navigation.topViewController as? StartViewController)
-        XCTAssertEqual(classic.role, .setup(.computer))
-        XCTAssertEqual(classic.welcomeVariant, .classic)
-        XCTAssertEqual(classic.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "start-close")
-        XCTAssertEqual(classic.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "start-more")
-        XCTAssertEqual(classic.scan.accessibilityIdentifier, "start-scan")
-        XCTAssertEqual(OnboardingScan.source(classic, context: classic.context), .local)
-        XCTAssertEqual(StartViewController(context: classic.context).role, .setup(.computer))
-        classic.bypassedByLink = true
-        XCTAssertNil(classic.welcomeVariant)
+        let toggle = try XCTUnwrap(navigation.topViewController as? StartViewController)
+        XCTAssertEqual(toggle.role, .setup(.computer))
+        XCTAssertEqual(toggle.welcomeVariant, .toggle)
+        XCTAssertEqual(toggle.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "start-close")
+        XCTAssertEqual(toggle.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "start-more")
+        XCTAssertEqual(toggle.scan.accessibilityIdentifier, "start-scan")
+        XCTAssertEqual(OnboardingScan.source(toggle, context: toggle.context), .local)
+        XCTAssertEqual(StartViewController(context: toggle.context).role, .setup(.computer))
+        toggle.bypassedByLink = true
+        XCTAssertNil(toggle.welcomeVariant)
     }
 
-    func testConnectHasOneFilledActionAndNoChosenSetup() async throws {
+    func testTheIntroHasAFilledContinueOverScanAndNoChosenSetup() async throws {
         let (window, navigation) = start()
         defer { window.isHidden = true }
-        let connect = try XCTUnwrap(navigation.topViewController as? StartViewController)
-        let scroll = try XCTUnwrap(connect.view.subviews.first { $0 is UIScrollView })
-        XCTAssertEqual(connect.role, .connect)
-        XCTAssertEqual(connect.welcomeVariant, .qrFirst)
-        XCTAssertEqual(connect.scan.title, Strings.Onboarding.scanButton)
-        XCTAssertNil(connect.scan.glass)
-        XCTAssertTrue(connect.scan.display == .filled)
-        XCTAssertNil(OnboardingScan.source(connect, context: connect.context))
-        XCTAssertEqual(scroll.subviews.compactMap { $0 as? RoundButton }, [connect.scan])
+        let intro = try XCTUnwrap(navigation.topViewController as? StartViewController)
+        let scroll = try XCTUnwrap(intro.view.subviews.first { $0 is UIScrollView })
+        XCTAssertEqual(intro.role, .intro)
+        XCTAssertEqual(intro.welcomeVariant, .computerFirst)
+        XCTAssertEqual(intro.onward.title, Strings.Common.continueAction)
+        XCTAssertNil(intro.onward.glass)
+        XCTAssertTrue(intro.onward.display == .filled)
+        XCTAssertNil(OnboardingScan.source(intro, context: intro.context))
+        XCTAssertEqual(scroll.subviews.compactMap { $0 as? RoundButton }, [intro.onward, intro.scan])
+        XCTAssertEqual(intro.scan.title, Strings.Onboarding.scanButton)
+        XCTAssertEqual(intro.scan.glass, .regular)
+        XCTAssertLessThan(intro.onward.frame.maxY, intro.scan.frame.minY)
+        XCTAssertEqual(AccountAdding.otherWays(context: intro.context, from: intro).map(\.title), [Strings.Start.enterLink])
         XCTAssertFalse(scroll.subviews.contains { $0 is ConnectToggle })
         let gallery = try XCTUnwrap(scroll.subviews.compactMap { $0 as? StartGalleryView }.first)
         XCTAssertEqual(gallery.slides.count, 4)
-        let hint = try XCTUnwrap(scroll.subviews.first { $0.accessibilityIdentifier == "connect-hint" } as? UILabel)
-        XCTAssertEqual(hint.numberOfLines, 0)
-        let words = try XCTUnwrap(hint.attributedText)
-        let domain = try XCTUnwrap(words.string.range(of: L.onboarding_installBodyLink))
-        let font = try XCTUnwrap(words.attribute(.font, at: NSRange(domain, in: words.string).location, effectiveRange: nil) as? UIFont)
-        XCTAssertEqual(font, LegacyFonts.font(.semiBold, size: font.pointSize))
-        XCTAssertFalse(hint.isUserInteractionEnabled)
-        XCTAssertLessThanOrEqual(gallery.frame.maxY, hint.frame.minY)
-        XCTAssertLessThan(hint.frame.maxY, connect.scan.frame.minY)
-        XCTAssertEqual(connect.scan.frame.width, 280, accuracy: 0.5)
-        XCTAssertEqual(AccountAdding.otherWays(context: connect.context, from: connect).map(\.title), [Strings.Start.enterLink])
-        UIView.performWithoutAnimation { connect.setUpServer() }
+        XCTAssertLessThanOrEqual(gallery.frame.maxY, intro.onward.frame.minY)
+        XCTAssertEqual(intro.onward.frame.width, 280, accuracy: 0.5)
+        UIView.performWithoutAnimation { intro.setUpServer() }
         for _ in 0..<100 where navigation.transitionCoordinator != nil { try await Task.sleep(for: .milliseconds(10)) }
         let setup = try XCTUnwrap(navigation.topViewController as? StartViewController)
         setup.loadViewIfNeeded()
@@ -98,11 +93,34 @@ final class StartBarTests: XCTestCase {
         XCTAssertNil(setup.navigationItem.leftBarButtonItem)
         XCTAssertFalse(setup.navigationItem.hidesBackButton)
         XCTAssertEqual(setup.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "start-more")
-        XCTAssertEqual(OnboardingScan.source(setup, context: connect.context), .local)
-        XCTAssertEqual(AccountAdding.otherWays(context: connect.context, from: setup).map(\.title),
+        XCTAssertEqual(OnboardingScan.source(setup, context: intro.context), .local)
+        XCTAssertEqual(AccountAdding.otherWays(context: intro.context, from: setup).map(\.title),
                        [Strings.Start.enterLink, Strings.AccountKind.restoreCLIAccount, Strings.AccountKind.cliServer])
         navigation.popViewController(animated: false)
-        XCTAssertTrue(navigation.topViewController === connect)
+        XCTAssertTrue(navigation.topViewController === intro)
+    }
+
+    /// The slides show once: the intro leads to the computer, or to a
+    /// sign-in holding one still picture.
+    func testAfterTheIntroNoScreenRepeatsTheSlides() throws {
+        CloudScreens.account = nil
+        for variant in [WelcomeVariant.computerFirst, .accountFirstThenComputer] {
+            let (window, navigation) = start(variant: variant)
+            defer { window.isHidden = true }
+            let intro = try XCTUnwrap(navigation.topViewController as? StartViewController)
+            XCTAssertEqual(intro.role, .intro)
+            let next = WelcomeEntry.afterIntro(context: intro.context)
+            if variant == .computerFirst {
+                let computer = try XCTUnwrap(next as? InstallDesktopViewController)
+                XCTAssertFalse(computer.picked)
+                XCTAssertNil(OnboardingScan.source(computer, context: intro.context), "a code there switches nothing")
+            } else {
+                let signIn = try XCTUnwrap(next as? CloudWelcomeViewController)
+                signIn.loadViewIfNeeded()
+                XCTAssertEqual(signIn.gallery.slides.count, 1)
+                XCTAssertEqual(signIn.skip?.display, .inverted)
+            }
+        }
     }
 
     /// The stack's root swapped with nothing pushed over Start, as an

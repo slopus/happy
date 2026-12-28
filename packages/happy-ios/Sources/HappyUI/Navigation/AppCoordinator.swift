@@ -355,7 +355,7 @@ public final class AppCoordinator {
         if let navigation = shell.presentedViewController as? UINavigationController,
            !navigation.isBeingDismissed, let host = navigation.topViewController,
            !(host is PhonePairingViewController), !(host is ComputerSignInViewController),
-           host is StartViewController || host is CloudGroupsViewController || WelcomeEntry.signIn(for: host) != nil || OnboardingScan.source(host, context: context) != nil {
+           host is StartViewController || host is CloudGroupsViewController || WelcomeEntry.isNeutral(host) || OnboardingScan.source(host, context: context) != nil {
             if navigation.presentedViewController != nil {
                 navigation.dismiss(animated: true, completion: retry)
                 return nil
@@ -520,12 +520,7 @@ public final class AppCoordinator {
     }
 
     private func openPendingLink() {
-        guard accountRestored, let code = pendingLink, shell.topViewController != nil else { return }
-        if let host = onboardingHost,
-           WelcomeEntry.holdIfRequired(code, route: HappyScan.route(code, intent: .connect, context: context), on: host, context: context) {
-            pendingLink = nil
-            return
-        }
+        guard accountRestored, pendingLink != nil, shell.topViewController != nil else { return }
         guard let top = hostForCode(then: { [weak self] in self?.openPendingLink() }), let text = pendingLink else { return }
         pendingLink = nil
         Task { @MainActor in
@@ -682,9 +677,7 @@ public final class AppCoordinator {
             root = LegacyHomeViewController(context: context, session: session)
         } else {
             // A queued link immediately opens over the signed-out root.
-            // A link held for required sign-in does show that root.
-            let bypass = pendingLink.map { !WelcomeEntry.needsSignIn(HappyScan.route($0, intent: .connect, context: context), context: context) } ?? false
-            root = WelcomeEntry.first(context: context, bypassedByLink: pendingCloudLink != nil || pendingInstanceLink != nil || bypass)
+            root = WelcomeEntry.first(context: context, bypassedByLink: pendingCloudLink != nil || pendingInstanceLink != nil || pendingLink != nil)
         }
         // V2' settings stays on top while the profile it chose
         // takes over underneath. Anything presented goes with the old root,

@@ -578,7 +578,7 @@ extension AnalyticsEvent {
     // MARK: Onboarding
 
     private static func welcomeProperties(_ step: OnboardingStep, variant: WelcomeVariant?) -> [String: JSONValue] {
-        guard let variant, step == (variant.signIn == nil ? .welcome : .signIn) else { return [:] }
+        guard let variant, step == .welcome else { return [:] }
         return ["welcome_variant": .string(variant.rawValue)]
     }
 

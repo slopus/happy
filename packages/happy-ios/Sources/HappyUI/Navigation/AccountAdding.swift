@@ -11,8 +11,8 @@ import UIKit
 /// failing leaves the active account as it was.
 @MainActor
 enum AccountAdding {
-    /// Connect offers just link entry in the scanner. Server setup also
-    /// offers CLI recovery and server configuration. `busy` brackets
+    /// The intro offers just link entry in the scanner. The others also
+    /// offer CLI recovery and server configuration. `busy` brackets
     /// the network work after a code is read. The migration screen scans
     /// with `.migrate`.
     static func begin(context: AppContext, from controller: UIViewController, intent: ScanIntent = .addAccount, busy: @escaping (Bool) -> Void = { _ in }) {
@@ -36,7 +36,7 @@ enum AccountAdding {
             guard let controller else { return }
             enterLink(context: context, from: controller, intent: intent, busy: busy)
         }
-        if (controller as? StartViewController)?.role == .connect { return [link] }
+        if (controller as? StartViewController)?.role == .intro { return [link] }
         return [
             link,
             // Restoring and the relay server are Happy CLI's alone; beside
@@ -98,7 +98,6 @@ enum AccountAdding {
         if let connect = first as? StartViewController {
             connect.onClose = close
         } else {
-            if let welcome = first as? CloudWelcomeViewController, welcome.entry != nil { welcome.closeEntry = close }
             // The flow moves the button to whatever screen is its first
             // (`CloudFlowDriver`): it leaves the step on screen as it is
             // pressed, else the one it opened on. The onboarding chat is
