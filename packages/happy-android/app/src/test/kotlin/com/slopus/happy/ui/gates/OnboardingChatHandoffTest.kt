@@ -104,7 +104,7 @@ class OnboardingChatHandoffTest {
             "/token" -> """{"id_token":"${jwt("happy", tag = "id1")}","expires_in":300}"""
             "/v1/session" -> """{"access_token":"${jwt(HappyCloud.api!!.value, tag = "a1")}","refresh_token":"r1","expires_in":3600}"""
             "/v1/me" -> """{"account":{"id":"sam","name":"Sam","email":"sam@example.com"}}"""
-            "/v1/servers" -> """{"servers":[${server()}],"onboarding_chat":true}"""
+            "/v1/servers" -> """{"account":{"id":"sam"},"servers":[${server()}],"onboarding_chat":true}"""
             "/v1/servers/s1/onboarding-chat" -> chat().also { if (over || request.url.queryParameter("wait") != "0") Thread.sleep(20) }
             "/v1/servers/s1/onboarding-chat/complete" -> if (down) "{}" else {
                 over = true
@@ -153,6 +153,10 @@ class OnboardingChatHandoffTest {
         rule.setContent { HappyApp(graph, onNavigationReady = { nav = it }) }
         rule.waitForIdle()
         rule.runOnUiThread { nav!!.navigate(CloudRoute) }
+        val row = com.slopus.happy.ui.connection.CloudTags.server("tmp-1")
+        frames("the server with an open chat") { top?.destination?.hasRoute<CloudRoute>() == true && exists(row) }
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.onNode(hasTestTag(row), useUnmergedTree = true).performClick()
         frames("the chat's Complete") { exists(OnboardingChatTags.COMPLETE) }
         frames("signed in to its server behind the chat") { "GET /v0/onboarding" in calls }
     }
@@ -198,11 +202,11 @@ class OnboardingChatHandoffTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(31))
         frames("Complete's failure") { exists(OnboardingChatTags.PROBLEM) }
         back()
-        frames("the chat left") { top?.destination?.hasRoute<CloudRoute>() == false && !exists(OnboardingChatTags.COMPLETE) }
+        frames("the chat left") { exists("cloud.row.sam.s1") && !exists(OnboardingChatTags.COMPLETE) }
         assertEquals(CloudAccountState.SignedIn, graph.cloudAccount!!.state.value)
 
         down = false
-        rule.runOnUiThread { nav!!.navigate(CloudRoute) }
+        rule.onNode(hasTestTag(com.slopus.happy.ui.connection.CloudTags.server("tmp-1")), useUnmergedTree = true).performClick()
         frames("the same chat again") { exists(OnboardingChatTags.COMPLETE) }
         assertFalse(exists(OnboardingChatTags.PROBLEM))
         rule.mainClock.advanceTimeBy(3_000)

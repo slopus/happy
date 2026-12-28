@@ -14,6 +14,15 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.semantics.heading
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.slopus.happy.connection.CloudException
+import com.slopus.happy.connection.CloudMembership
+import com.slopus.happy.connection.CloudServer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -42,7 +51,24 @@ import com.slopus.happy.ui.theme.happyTextStyle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-/** Cloud's scrolling column, one 64 dp minimum row per login and a separate 48 dp menu target. */
+/** The directory owns the reads. Only a tap starts the single-account connect flow. */
+internal class ServerDirectory(
+    val load: suspend (CloudProfile) -> CloudHome,
+    val image: suspend (CloudProfile, String) -> ByteArray?,
+    val here: Set<CloudMembership>,
+    val open: (CloudProfile, CloudHome, CloudServer?) -> Unit,
+    val scan: () -> Unit,
+    val setup: () -> Unit,
+)
+
+private sealed interface Section {
+    data object Loading : Section
+    data class Loaded(val home: CloudHome) : Section
+    data class Failed(val reason: CloudException.Reason) : Section
+}
+
+/** Cloud’s scroll column. A 64 dp header, 48 dp actions and 76 dp server rows. Only a pending invite or
+ * server sign-in asks to choose an account without showing servers. */
 @Composable
 internal fun CloudAccounts(
     profiles: List<CloudProfile>,
@@ -51,7 +77,8 @@ internal fun CloudAccounts(
     onChoose: (CloudProfile) -> Unit,
     onAdd: () -> Unit,
     onRemove: suspend (id: String) -> Unit,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
+    directory: ServerDirectory? = null,
 ) {
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
@@ -69,28 +96,57 @@ internal fun CloudAccounts(
         }
     }
     CloudFrame(
-        title = stringResource(R.string.cloud_accounts),
+        title = stringResource(if (directory == null) R.string.cloud_accounts else R.string.cloud_servers_title),
         onBack = onBack,
         primary = CloudAction(stringResource(R.string.account_unlock_failed_add), onAdd, enabled = enabled),
+        secondary = directory?.let { CloudAction(stringResource(R.string.onboarding_scan_button), it.scan, enabled = enabled) },
+        tertiary = directory?.let { CloudAction(stringResource(R.string.onboarding_set_up_server), it.setup, enabled = enabled) },
+        pinActions = directory != null,
         notice = if (error) CloudNotice(stringResource(R.string.errors_try_again), { error = false }) else null,
     ) {
-        profiles.forEach { profile -> key(profile.me.id) {
+        profiles.forEach { profile -> key(profile.deployment, profile.me.id, profile.revision) {
             val description = stringResource(R.string.start_more)
             val title = label(profile)
-            val detail = when {
-                !profile.signedIn -> stringResource(R.string.team_server_sign_in_again)
-                else -> profile.me.email?.takeUnless { it == title } ?: profile.me.id.takeLast(8)
+            val chooses = directory == null || !profile.signedIn
+            val lifecycle = LocalLifecycleOwner.current.lifecycle
+            var retry by remember { mutableIntStateOf(0) }
+            var section by remember { mutableStateOf<Section>(Section.Loading) }
+            if (directory != null && profile.signedIn) {
+                LaunchedEffect(lifecycle, retry) {
+                    lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                        section = try {
+                            Section.Loaded(directory.load(profile))
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: CloudException) {
+                            Section.Failed(e.reason)
+                        } catch (_: Exception) {
+                            Section.Failed(CloudException.Reason.Failed)
+                        }
+                    }
+                }
             }
-            Row(
-                Modifier.padding(vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(colors.surface.copy(alpha = 0.78f)),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            val loaded = (section as? Section.Loaded)?.home
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(
-                    Modifier.weight(1f).heightIn(min = 64.dp).clickable(enabled = enabled, role = Role.Button) { error = false; onChoose(profile) }
-                        .testTag("cloud.account.${profile.me.id}").padding(horizontal = 16.dp, vertical = 10.dp),
+                    Modifier.weight(1f).heightIn(min = 64.dp)
+                        .then(if (chooses) Modifier.clip(RoundedCornerShape(18.dp)).background(colors.surface.copy(alpha = 0.78f))
+                            .clickable(enabled = enabled, role = Role.Button) { error = false; onChoose(profile) }
+                            else Modifier.semantics { heading() })
+                        .testTag("cloud.account.${profile.me.id}").padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
                 ) {
                     Text(title, color = colors.text, style = happyTextStyle(fontSize = 16, lineHeight = 22, weight = FontWeight.SemiBold))
-                    Text(detail, color = colors.text.copy(alpha = 0.7f), style = happyTextStyle(fontSize = 14, lineHeight = 20))
+                    val detail = if (!profile.signedIn) stringResource(R.string.team_server_sign_in_again) else profile.me.email?.takeUnless { it == title }
+                    if (detail != null) Text(detail, color = colors.text.copy(alpha = 0.7f), style = happyTextStyle(fontSize = 14, lineHeight = 20))
+                }
+                if (directory != null && loaded != null && loaded.servers.isNotEmpty()) {
+                    val create = stringResource(R.string.cloud_create_server)
+                    Box(
+                        Modifier.size(48.dp).clickable(enabled = enabled, role = Role.Button) { directory.open(profile, loaded, null) }
+                            .semantics { contentDescription = "$create, $title" }.testTag("cloud.create.${profile.me.id}"),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Ionicon.Add, 22.dp, colors.text) }
                 }
                 Box {
                     var open by remember { mutableStateOf(false) }
@@ -108,10 +164,37 @@ internal fun CloudAccounts(
                     }
                 }
             }
+            if (directory != null && profile.signedIn) when (val result = section) {
+                Section.Loading -> Spinner()
+                is Section.Failed -> {
+                    Text(cloudFailureMessage(result.reason), color = colors.text, style = happyTextStyle(fontSize = 14, lineHeight = 20))
+                    TextButton(onClick = { section = Section.Loading; retry++ }, enabled = enabled, modifier = Modifier.testTag("cloud.retry.${profile.me.id}")) {
+                        Text(stringResource(R.string.common_retry))
+                    }
+                }
+                is Section.Loaded -> {
+                    val home = result.home
+                    if (home.servers.isEmpty()) {
+                        TextButton(onClick = { directory.open(profile, home, null) }, enabled = enabled, modifier = Modifier.testTag("cloud.create.${profile.me.id}")) {
+                            Text(stringResource(R.string.cloud_create))
+                        }
+                    }
+                    val rows = remember(home, directory.here) {
+                        home.servers.sortedWith(compareBy({ !it.onboardingChatOpen }, { !it.isPrivate }, { profile.membership(it.id) !in directory.here }))
+                    }
+                    rows.forEach { server -> key(profile.membership(server.id)) {
+                        Box(Modifier.padding(bottom = CloudServersSpec.rowGap).testTag("cloud.row.${profile.me.id}.${server.id}")) {
+                            ServerRow(server, opening = false, enabled, image = { directory.image(profile, it) }, ink = colors.text) {
+                                directory.open(profile, home, server)
+                            }
+                        }
+                    } }
+                }
+            }
         } }
         if (!enabled) Spinner()
     }
-    confirm?.let { profile ->
+    confirm?.takeIf { it in profiles }?.let { profile ->
         AccountConfirmation(
             title = label(profile),
             message = stringResource(R.string.cloud_account_sign_out_warning),

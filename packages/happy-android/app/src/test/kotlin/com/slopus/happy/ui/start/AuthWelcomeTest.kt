@@ -5,6 +5,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -74,16 +78,26 @@ class AuthWelcomeTest {
         server.close()
     }
 
-    private fun launch(variant: WelcomeVariant, existing: Boolean = false, adding: Boolean = false) {
+    private val tokenOwners = CopyOnWriteArrayList<String>()
+    @Volatile private var failSecond = false
+    @Volatile private var member = "user"
+
+    private fun launch(variant: WelcomeVariant, existing: Boolean = false, adding: Boolean = false, two: Boolean = false) {
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             val path = request.url.encodedPath
             asked += path
+            val owner = if (request.header("Authorization") == "Bearer ${jwt("${HappyCloud.api!!.value}/", tag = "second")}") "second" else "user"
             val (code, body) = when (path) {
                 "/v2/auth/email/start" -> 202 to "{}"
                 "/v2/auth/email/verify" -> 200 to """{"id_token":"${jwt("happy", tag = "id")}","expires_in":300}"""
-                "/v1/session" -> 200 to """{"access_token":"${jwt("${HappyCloud.api!!.value}/", tag = "user")}","refresh_token":"test","expires_in":3600}"""
-                "/v1/me" -> 200 to """{"account":{"id":"user","email":"ada@example.org"}}"""
+                "/v1/session" -> 200 to """{"access_token":"${jwt("${HappyCloud.api!!.value}/", tag = member)}","refresh_token":"test","expires_in":3600}"""
+                "/v1/me" -> 200 to if (owner == "second") """{"account":{"id":"second","email":"sam@example.org","username":"sam"}}"""
+                    else """{"account":{"id":"user","email":"ada@example.org","username":"ada"}}"""
+                "/v1/servers" -> if (owner == "second" && failSecond) 503 to "{}" else 200 to """{"account":{"id":"$owner"},"servers":[
+                    {"id":"shared","name":"studio","displayName":"Studio","url":"https://studio.happy-clusters.com"},
+                    {"id":"private-$owner","name":"private-$owner","private":true,"url":"https://private-$owner.happy-clusters.com"}]}"""
+                "/v1/servers/shared/token" -> { tokenOwners += owner; 503 to "{}" }
                 "/v1/invites/preview" -> 200 to """{"server":{"name":"acme","displayName":"Acme","image":null},"inviter":null,"roleName":"Member","expiresAt":"2030-12-05T10:00:00Z"}"""
                 else -> 404 to "{}"
             }
@@ -92,6 +106,12 @@ class AuthWelcomeTest {
         graph = AppGraph(ApplicationProvider.getApplicationContext(), "android/test", server.url, SoftwareKeys(), databaseName = null,
             cloudHttp = http, agentTransport = { offlineTransport }, welcome = WelcomeAssignment.fixed(variant))
         if (existing) runBlocking { account.verifyEmail("ada@example.org", "123456") }
+        if (two) runBlocking {
+            account.leavePicker()
+            member = "second"
+            account.verifyEmail("sam@example.org", "123456")
+            account.leavePicker()
+        }
         if (adding) runBlocking { graph.auth.createAccount() }
         rule.setContent { HappyApp(graph) }
         if (adding) {
@@ -218,22 +238,67 @@ class AuthWelcomeTest {
         }
     }
 
-    @Test fun emailVerificationKeepsSessionAndStopsOnQr() {
+    private fun servers() {
+        waitFor("cloud.row.user.shared")
+        rule.node("cloud.row.user.private-user").assertIsDisplayed()
+        rule.onNodeWithText("Your servers").assertIsDisplayed()
+        rule.onNodeWithText("Scan QR code").assertIsDisplayed()
+        rule.onNodeWithText("Set up a server").assertIsDisplayed()
+        rule.node(CloudTags.EMAIL_SIGN_IN).assertDoesNotExist()
+        assertTrue(tokenOwners.isEmpty())
+    }
+
+    @Test fun emailVerificationShowsAvailableServersImmediately() {
         launch(WelcomeVariant.AuthFirst)
         signIn()
-        qr()
+        servers()
         assertTrue(account.signedIn())
         assertEquals(1, asked.count { it == "/v1/session" })
-        System.getenv("HAPPY_SHOTS_DIR")?.let { directory ->
-            rule.saveWelcome(StartTags.BACKGROUND, File(File(directory).apply { mkdirs() }, "after-email.png"))
-        }
     }
 
     @Test fun aValidSessionNeedsNoSecondSignIn() {
         launch(WelcomeVariant.AuthRequired, existing = true)
-        qr()
+        servers()
         assertTrue(account.signedIn())
         assertEquals(1, asked.count { it == "/v1/session" })
+    }
+
+    @Test fun splashHasBothMembershipsAndTapsUseTheRowOwner() {
+        launch(WelcomeVariant.QrFirst, existing = true, two = true)
+        servers()
+        waitFor("cloud.row.second.shared")
+        rule.node("cloud.row.second.private-second").assertIsDisplayed()
+        assertNull(account.selected)
+        System.getenv("HAPPY_SHOTS_DIR")?.let { directory ->
+            val file = File(File(directory).apply { mkdirs() }, "android-grouped.png")
+            val image = rule.onRoot().captureToImage().asAndroidBitmap()
+            file.outputStream().use { image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        rule.onNode(hasTestTag(CloudTags.server("studio")) and hasAnyAncestor(hasTestTag("cloud.row.second.shared")), useUnmergedTree = true).performClick()
+        rule.waitUntil(10_000) { tokenOwners.isNotEmpty() }
+        assertEquals(listOf("second"), tokenOwners.toList())
+        assertEquals("second", account.selected?.id)
+    }
+
+    @Test fun addKeepsTheGoodAccountUsableAndRetriesOnlyTheFailedOne() {
+        failSecond = true
+        launch(WelcomeVariant.Classic, existing = true, two = true, adding = true)
+        servers()
+        waitFor("cloud.retry.second")
+        val before = asked.count { it == "/v1/servers" }
+        failSecond = false
+        rule.node("cloud.retry.second").performClick()
+        waitFor("cloud.row.second.shared")
+        assertEquals(before + 1, asked.count { it == "/v1/servers" })
+        assertNull(account.selected)
+    }
+
+    @Test fun addingAnotherAccountKeepsTheNormalProviders() {
+        launch(WelcomeVariant.AuthMenu, existing = true)
+        servers()
+        rule.onNodeWithText("Add account").performClick()
+        waitFor(CloudTags.EMAIL_SIGN_IN)
+        rule.node(CloudTags.GOOGLE).assertIsDisplayed()
     }
 
     @Test fun requiredDefersColdTerminalUntilEmailSignInThenWaitsForApproval() {
@@ -247,7 +312,7 @@ class AuthWelcomeTest {
         assertNull(DeepLinks.pending.value)
         assertTrue(server.requestsTo("/v1/auth").isEmpty())
         rule.node(TerminalScreenTags.REJECT).performClick()
-        qr()
+        servers()
     }
 
     @Test fun requiredDefersWarmAgentLinkUntilSignIn() {
