@@ -466,9 +466,9 @@ Definitions:
   members, team invites, teams, computers, model providers, plugins and
   vault. There is no handbook screen on iOS.
 - Getting in: **Scan QR code** on the first screen or Add records
-  `onboarding_way_chosen` with `scan_code`. In the pitch variants,
-  **⋯ → Set up a server** opens the classic choices without committing
-  to a way. In the classic flow, Pair my
+  `onboarding_way_chosen` with `scan_code`. In `computer-first` and `account-first-then-computer`,
+  **⋯ → Set up a server** opens the toggle without committing
+  to a way. There, Pair my
   computer records `my_computer`, Happy Cloud records `happy_cloud`, and
   Scan QR code or Enter link records `scan_code`. Can’t access a
   computer? on Open Happy on your computer records `happy_cloud`. That screen's
@@ -742,8 +742,8 @@ can stay or go:
   are no pages, so they tell as they show. Arrivals are kept only while
   analytics is on, and forgotten as it goes off. Android has no Handbook.
 - Onboarding and accounts: **Scan QR code** on the first screen or Add
-  records `onboarding_way_chosen` with `scan_code`. In the pitch variants,
-  **⋮ → Set up a server** opens the classic choices. Choosing Happy Cloud records `happy_cloud`,
+  records `onboarding_way_chosen` with `scan_code`. In `computer-first` and `account-first-then-computer`,
+  **⋮ → Set up a server** opens the toggle. Choosing Happy Cloud records `happy_cloud`,
   Pair my computer records `my_computer`, and Scan QR code or Enter link
   manually records `scan_code`. The app reads the surface as the person
   chooses, including `add_account` when adding another account.
@@ -1168,37 +1168,38 @@ so later launches and Add use it at once, even offline. Each launch asks again,
 and a changed answer applies from the next launch. To stop a version, move its
 share to another variant or turn the flag off.
 
-The classic screen appears without `welcome_variant` when no variant applies.
+The toggle screen appears without `welcome_variant` when no variant applies.
 This happens when the flag is off or missing, the variant is unknown to the build,
 the answer is late or fails on a first launch, analytics is off, or the build
 never asks. Those installs are outside the experiment. An install whose answer
 came late joins it at the next launch if it is still signed out, so its first
 measured entry isn't its first ever. Opting out deletes the kept answer.
 
-Split the flag evenly: `classic` 34%, `pitch` 33% and `pitch_account` 33%. Changing
-the split moves some installs to another version, so start a new comparison after a
+Split the flag evenly: `toggle` 34%, `computer-first` 33% and
+`account-first-then-computer` 33%. Changing the split moves some installs to another version, so start a new comparison after a
 change.
 
 Catalog version 16 adds `welcome_variant` to `onboarding_step_viewed` when the
 assigned entry screen appears. The [versions](desktop-pairing.md) use the
 following combinations.
 
-| Version | `welcome_variant` | First screen | After **Continue** |
-| --- | --- | --- | --- |
-| Classic | `classic` | Pitch and the setup choices | The way chosen |
-| Pitch | `pitch` | Pitch, **Continue** and **Scan QR code** | Open Happy on your computer |
-| Pitch, then account | `pitch_account` | The same | Sign-in, then the computer |
+| `welcome_variant` | First screen | After **Continue** |
+| --- | --- | --- |
+| `toggle` | Slides with the Self Hosted / Cloud toggle | The way chosen |
+| `computer-first` | Slides, **Continue** and **Scan QR code** | Open Happy on your computer |
+| `account-first-then-computer` | The same | Sign-in, then the computer |
 
-`classic` against `pitch` measures replacing the setup choices with a push to the
-computer. `pitch` against `pitch_account` measures adding an account step before it.
-An install outside the experiment also sees Classic, without a `welcome_variant`.
+`toggle` against `computer-first` measures replacing the setup choices with a push to
+the computer. `computer-first` against `account-first-then-computer` measures adding
+an account step before it. An install outside the experiment also sees the toggle,
+without a `welcome_variant`.
 
 All three tag the `welcome` step. Later screens carry no second assignment: the
 sign-in, the computer screen, the setup opened from it, a direct link that bypasses
 the entry screen or a saved account that opens its servers. Ignore arrivals without a
 variant when assigning groups. Keep each install in its first measured group
 throughout. In `control_used`, `continue` and `welcome.scan_code` on `step_welcome`
-are the pitch's two buttons, `skip` on `step_sign_in` continues without an account
+are the two buttons under the slides, `skip` on `step_sign_in` continues without an account
 and `install_desktop.continue_on_phone` is **Can’t access a computer?**.
 
 Compare the share of installs that connect within 24 hours of first seeing their
@@ -1220,7 +1221,7 @@ WITH exposed AS (
            min(timestamp) AS shown_at
     FROM events
     WHERE event = 'onboarding_step_viewed'
-      AND properties.step = 'welcome' AND properties.welcome_variant IN ('classic', 'pitch', 'pitch_account')
+      AND properties.step = 'welcome' AND properties.welcome_variant IN ('toggle', 'computer-first', 'account-first-then-computer')
       AND properties.surface = 'first_launch'
       AND properties.os IN ('ios', 'android') AND properties.flavor = 'standard'
     GROUP BY distinct_id, properties.os
