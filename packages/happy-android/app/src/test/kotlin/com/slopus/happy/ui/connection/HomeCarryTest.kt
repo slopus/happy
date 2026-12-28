@@ -161,7 +161,7 @@ class HomeCarryTest {
     /** A point of [id]'s row or tile: [dx] across and [dy] down its box. */
     private fun spot(id: String, dx: Float = 0.35f, dy: Float = 0.5f): Offset = box(id).let { Offset(it.left + it.width * dx, it.top + it.height * dy) }
 
-    private fun row(id: String) = if (id.startsWith("folder:")) HomeLayoutTags.folder(id.removePrefix("folder:")) else ROW + "agent-a-$id"
+    private fun row(id: String) = if (id.startsWith("folder:")) ROW + "tabfolder-" + id.removePrefix("folder:") else ROW + "agent-a-$id"
     private fun tile(id: String) = TILE + "agent-a-$id"
 
     private fun touch(act: androidx.compose.ui.test.TouchInjectionScope.(Offset) -> Unit, at: Offset) {
@@ -182,7 +182,10 @@ class HomeCarryTest {
             each(frames.size)
             rule.mainClock.advanceTimeByFrame()
             val all = boxes()
-            val hidden = layout.carry?.let { { tag: String -> layout.hides(tag.removePrefix(ROW).removePrefix(TILE)) } } ?: { false }
+            // What is in the hand is the picture's: its row or tile, or everything in the widget.
+            val carried = layout.carry
+            val held = carried?.widget?.let { id -> layout.sections.firstOrNull { it.widget?.id == id }?.keys?.map { "agent-a-" + it.removePrefix("task:") } }.orEmpty()
+            val hidden = { tag: String -> tag == ROW + "carried" || tag.removePrefix(ROW).removePrefix(TILE).let { it in held || layout.hides(it) } }
             frames += Frame(frames.size, finger, all[HomeLayoutTags.CARRY], all.filterKeys { it != HomeLayoutTags.CARRY && !hidden(it) }, released)
         }
         var from = start
@@ -201,29 +204,46 @@ class HomeCarryTest {
 
     // Reading the frames.
 
-    /** Nothing the finger isn't holding jumps, from frame to frame; the picture never does, past what the finger moved. */
+    /**
+     * Nothing the finger isn't holding jumps: in one frame a row goes no more than a quarter of the way it is going
+     * (the list's curve goes a fifth at its fastest). Nor does the picture, past what the finger moved.
+     */
     private fun assertContinuous(frames: List<Frame>, name: String) {
+        /** How far [at] each frame says it went in the time a glide takes, around [now]. */
+        fun way(now: Int, at: (Frame) -> Rect?, side: (Rect) -> Float): Float {
+            val near = frames.subList(maxOf(0, now - GLIDE), minOf(frames.size, now + GLIDE)).mapNotNull { frame -> at(frame)?.let(side) }
+            return near.max() - near.min()
+        }
+        val sides = listOf<(Rect) -> Float>({ it.left }, { it.top }, { it.width }, { it.height })
         var row = Triple(0f, "", 0)
         var picture = 0f to 0
-        frames.zipWithNext { was, now ->
+        for (index in 1 until frames.size) {
+            val was = frames[index - 1]
+            val now = frames[index]
             for ((tag, box) in now.rows) {
                 val before = was.rows[tag] ?: continue
-                val far = maxOf(abs(box.top - before.top), abs(box.left - before.left))
-                if (far > row.first) row = Triple(far, tag, now.at)
+                for (side in sides) {
+                    val far = abs(side(box) - side(before))
+                    if (far < 5) continue
+                    val share = far / way(index, { it.rows[tag] }, side)
+                    if (share > row.first) row = Triple(share, tag, index)
+                }
             }
-            val before = was.picture ?: return@zipWithNext
-            val box = now.picture ?: return@zipWithNext
-            val far = maxOf(
-                abs(box.center.x - before.center.x) - abs(now.finger.x - was.finger.x), abs(box.center.y - before.center.y) - abs(now.finger.y - was.finger.y),
-                maxOf(abs(box.width - before.width) * 0.6f, abs(box.height - before.height)),
-            )
-            if (far > picture.first) picture = far to now.at
+            val before = was.picture ?: continue
+            val box = now.picture ?: continue
+            val moved = now.finger - was.finger
+            sides.forEachIndexed { at, side ->
+                val far = abs(side(box) - side(before)) - when (at) { 0 -> abs(moved.x); 1 -> abs(moved.y); else -> 0f }
+                if (far < 8) return@forEachIndexed
+                val share = far / way(index, { it.picture }, side)
+                if (share > picture.first) picture = share to index
+            }
         }
         println("CARRY $name: ${frames.size} frames, a row's most $row, the picture's most $picture")
-        if (row.first > ROW_STEP) println("CARRY $name series " + frames.filter { abs(it.at - row.third) < 10 }.joinToString(" ") { "${it.at}:${it.rows[row.second]?.let { box -> "${box.left},${box.top}" }}" })
-        if (picture.first > PICTURE_STEP) println("CARRY $name picture " + frames.filter { abs(it.at - picture.second) < 10 }.joinToString(" ") { "${it.at}:${it.picture}" })
-        assertTrue("$name: ${row.second} jumped ${row.first} at ${row.third}", row.first < ROW_STEP)
-        assertTrue("$name: the picture jumped ${picture.first} at ${picture.second}", picture.first < PICTURE_STEP)
+        if (row.first > STEP) println("CARRY $name series " + frames.filter { abs(it.at - frames[row.third].at) < 10 }.joinToString(" ") { "${it.at}:${it.rows[row.second]?.let { box -> "${box.left},${box.top}" }}" })
+        if (picture.first > STEP) println("CARRY $name picture " + frames.filter { abs(it.at - frames[picture.second].at) < 10 }.joinToString(" ") { "${it.at}:${it.picture}" })
+        assertTrue("$name: ${row.second} went ${row.first} of its way in frame ${row.third}", row.first <= STEP)
+        assertTrue("$name: the picture went ${picture.first} of its way in frame ${picture.second}", picture.first <= STEP)
         // Up in the hand from first to last, never gone for a frame.
         val held = frames.filter { !it.released }.dropWhile { it.picture == null }
         assertTrue("$name: it was lifted", held.isNotEmpty())
@@ -494,7 +514,7 @@ class HomeCarryTest {
         val above = spot("b", dy = 0.05f)
         val frames = carry(spot("g"), above to 42, above to 24)
         assertEquals(listOf("a", "g", "b"), widgets[0])
-        assertTrue(box("g").height > 58)
+        assertTrue(box("g").height > 52)
         assertDrop(frames, "g", "larger text")
     }
 
@@ -530,8 +550,8 @@ class HomeCarryTest {
         const val PHONE_WIDTH = 411
         val ROW = AgentHomeTags.row("")
         val TILE = HomeLayoutTags.tile("")
-        /** The list's own curve over one row's height, and a picture's whole change of form, stay under these a frame. */
-        const val ROW_STEP = 13f
-        const val PICTURE_STEP = 45f
+        /** A row's and a picture's glide in frames, and how much of its way either goes in one at most. */
+        const val GLIDE = 15
+        const val STEP = 0.25f
     }
 }

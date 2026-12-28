@@ -52,6 +52,7 @@ import com.slopus.happy.sidebar.SidebarOp
 import com.slopus.happy.sidebar.SidebarSplit
 import com.slopus.happy.sidebar.SidebarWidget
 import com.slopus.happy.sidebar.SidebarWidgetKind
+import com.slopus.happy.ui.components.HomeCardSpec
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.rememberReduceMotion
 import com.slopus.happy.ui.layout.WindowLayout
@@ -439,8 +440,30 @@ class HomeLayout internal constructor(
         }
         to = to.coerceIn(0f, maxOf(0f, now.tops.last() - 1f))
         val index = now.tops.indexOfLast { it <= to }.coerceIn(0, maxOf(0, now.items.lastIndex))
-        list.requestScrollToItem(header + index, (to - now.tops[index]).roundToInt())
-        origin = topInset - to
+        val offset = (to - now.tops[index]).roundToInt()
+        // Left alone, the list holds its first row where it is, and every other glides. Told of another place, it cuts to it.
+        val held = was.items.getOrNull(first - header)?.key?.let { key -> now.items.indexOfFirst { it.key == key } }?.takeIf { it >= 0 } ?: (first - header).coerceAtMost(now.items.lastIndex)
+        val stays = list.firstVisibleItemScrollOffset
+        val scrolls = to - (now.tops[held] + stays)
+        when {
+            abs(scrolls) < 1 -> origin = topInset - to
+            lands.isEmpty() || reduced || (header + index == first && offset == stays) -> {
+                list.requestScrollToItem(header + index, offset)
+                origin = topInset - to
+            }
+            else -> {
+                origin = topInset - (to - scrolls)
+                scope.launch {
+                    list.scroll {
+                        var done = 0f
+                        animate(0f, scrolls, animationSpec = tween(HomeCardSpec.MOVE_MS)) { at, _ ->
+                            scrollBy(at - done)
+                            done = at
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /** The widget whose handle is under [point] of the box. */
@@ -958,9 +981,11 @@ fun Modifier.homeLayoutGestures(layout: HomeLayout, rtl: Boolean): Modifier = th
                     val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
                     if (!change.pressed) {
                         if (carrying) {
+                            // Taken away by the system (a call, the phone's own gesture), it comes consumed: nothing was let go.
+                            val taken = change.isConsumed
                             change.consume()
                             carrying = false
-                            layout.drop(cancelled = false)
+                            layout.drop(cancelled = taken)
                         }
                         break
                     }
