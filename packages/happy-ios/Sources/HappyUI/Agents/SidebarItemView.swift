@@ -72,6 +72,8 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         didSet {
             guard isCarried != oldValue else { return }
             for view in [drawingView, tile, seedling, picture, scene, signal, titleBand, divider].compactMap({ $0 }) + halves { view.alpha = isCarried ? 0 : 1 }
+            // The rows that move around it pass over its empty place, never under.
+            layer.zPosition = isCarried ? -1 : 0
         }
     }
     /// Whether its empty place in the card is drawn.
@@ -80,9 +82,14 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
     var isLifted = false {
         didSet {
             guard isLifted != oldValue else { return }
-            fill.alpha = isLifted ? 0 : 1
+            fill.alpha = isLifted || isLanding ? 0 : 1
             handle?.alpha = isLifted ? 0 : 1
         }
+    }
+    /// Let go somewhere else, it comes down there in its picture: its empty
+    /// place doesn't cross the list with it.
+    var isLanding = false {
+        didSet { if isLanding != oldValue { fill.alpha = isLifted || isLanding ? 0 : 1 } }
     }
     /// Over the first row of a widget, what carries it whole.
     private var handle: SidebarHandleView?

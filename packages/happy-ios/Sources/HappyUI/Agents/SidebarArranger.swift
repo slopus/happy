@@ -46,6 +46,8 @@ final class SidebarArranger: NSObject, UIGestureRecognizerDelegate {
         var drawn = false
         /// It went out of sight, into a folded folder.
         var fades = false
+        /// It lands elsewhere than the rows had it last.
+        var crosses = false
     }
 
     private final class Carry {
@@ -510,6 +512,8 @@ final class SidebarArranger: NSObject, UIGestureRecognizerDelegate {
             landed = (carry.lifted, nil)
         }
         carry.landing = Landing(rows: landed.rows, change: landed.change)
+        carry.landing?.crosses = landed.rows != list.rows
+        hide()
         marks.show(nil, row: nil, images: nil)
         Haptics.play(.drop)
         if let change = landed.change { list.onArrange?(change) }
@@ -707,6 +711,7 @@ final class SidebarArranger: NSObject, UIGestureRecognizerDelegate {
             let away = hidden.contains(view.row.id)
             view.isCarried = away
             view.isLifted = away && widget
+            view.isLanding = away && carry?.landing?.crosses == true
         }
         for view in list.tilesViews {
             view.carried = carry?.item
