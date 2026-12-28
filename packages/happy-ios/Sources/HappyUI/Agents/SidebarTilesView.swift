@@ -476,9 +476,9 @@ final class SidebarTileView: UIView {
     func picture(scale: CGFloat) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
-        return UIGraphicsImageRenderer(size: bounds.size, format: format).image { _ in
-            drawHierarchy(in: bounds, afterScreenUpdates: true)
-        }
+        layoutIfNeeded()
+        // As it rests, whatever fades meanwhile.
+        return UIGraphicsImageRenderer(size: bounds.size, format: format).image { layer.render(in: $0.cgContext) }
     }
 }
 #endif

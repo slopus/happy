@@ -783,6 +783,7 @@ final class GroupedHomeHarness {
         Task {
             await open(window: window, churns: churns, shareLinks: shareLinks, linkChips: linkChips)
             if churns { await churn(window: window, jumps: !arguments.contains("-noJumps"), flips: !arguments.contains("-noFlips")) }
+            if arguments.contains("-dragTour") { await finger?.tour() }
             if arguments.contains("-moveAndArchive") { await moveAndArchive() }
             if arguments.contains("-composeTour") { await composeTour() }
             // With `-bottom`, the list's end, where the projects are.
