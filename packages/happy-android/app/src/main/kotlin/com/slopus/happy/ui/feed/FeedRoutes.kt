@@ -71,6 +71,12 @@ private fun AgentFeed(graph: AppGraph, nav: NavHostController, route: AgentFeedR
         onDispose { library.leave() }
     }
     LaunchedEffect(state.items) { lookups.want(state.items) }
+    LaunchedEffect(session, state.items, catalog.sidebarOnly) {
+        if (catalog.sidebarOnly) {
+            val tasks = state.items.filter { it.subject.type == "task" }.map { it.subject.id }.distinct()
+            for (id in tasks) session.meetTask(id)
+        }
+    }
     val rows by produceState(emptyList<FeedRow>(), state, catalog, found, photo, users) {
         value = withContext(Dispatchers.Default) { FeedRows.make(state.items, state::isUnread, catalog, found, route.connectionId, photo, users) }
     }
