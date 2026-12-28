@@ -1476,7 +1476,7 @@ public actor Conversation {
         let raw: (arguments: JSONValue?, result: JSONValue?)
         if let expected = tool.summaryRevision {
             guard revision == expected,
-                  let data = try? await client.toolData(agentId, messageId: location.messageId, id: tool.callId),
+                  let data = await expandedCall(tool.callId, in: location.messageId, revision: expected),
                   data.name == tool.name, data.status == tool.status else { return nil }
             whole.presentation = data.presentation ?? tool.presentation
             raw = (data.arguments, data.result)
@@ -1490,6 +1490,22 @@ public actor Conversation {
         guard !Task.isCancelled, revision == transcript.revision(ofMessage: location.messageId),
               transcript.location(holdingCall: tool.callId)?.messageId == location.messageId else { return nil }
         return ToolDetail(whole, full: raw)
+    }
+
+    /// One retry for a dropped request or temporarily unavailable server.
+    /// A removed call, permission error or malformed response is final.
+    private func expandedCall(_ id: String, in message: String, revision: UInt64) async -> AgentClient.ToolData? {
+        do {
+            return try await client.toolData(agentId, messageId: message, id: id)
+        } catch AgentClientError.status(let status, _, _) {
+            guard [500, 502, 503, 504].contains(status) else { return nil }
+        } catch let error as URLError {
+            guard [.timedOut, .networkConnectionLost, .cannotConnectToHost].contains(error.code) else { return nil }
+        } catch { return nil }
+        try? await Task.sleep(for: .milliseconds(400))
+        guard !Task.isCancelled, transcript.revision(ofMessage: message) == revision,
+              transcript.location(holdingCall: id)?.messageId == message else { return nil }
+        return try? await client.toolData(agentId, messageId: message, id: id)
     }
 
     /// The window around `messageId`: the runs holding it, whole, and about

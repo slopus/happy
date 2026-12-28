@@ -3964,8 +3964,14 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func updateToolScreens() {
         guard toolScreens.count > 0 else { return }
         for screen in toolScreens.allObjects {
-            for item in chat.items {
-                if case .tool(let tool) = item.role, tool.callId == screen.callId { screen.update(tool) }
+            if let item = chat.items.last(where: {
+                if case .tool(let tool) = $0.role { return tool.callId == screen.callId }
+                return false
+            }), case .tool(let tool) = item.role {
+                screen.update(tool)
+            } else if chat.loaded {
+                toolScreens.remove(screen)
+                screen.callRemoved()
             }
         }
     }
