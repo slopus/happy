@@ -97,6 +97,7 @@ public final class AppCoordinator {
         // opens; with none, a paired computer rather than Welcome.
         let v2 = Preference(variant: context.variant)
         context.account.fallsBackToAgentConnection = true
+        context.account.agentConnections.openingAgent = { [weak self] id in self?.openingAgent(on: id) }
         Analytics.shared.follow(context.account)
         Task { @MainActor [weak self] in
             guard let account = self?.context.account else { return }
@@ -246,6 +247,23 @@ public final class AppCoordinator {
     public func openAgent(fromNotification push: CloudPushNotification) {
         notificationPush = push
         openNotificationAgent()
+    }
+
+    /// An optional hint for the first Cloud read. Navigation still uses
+    /// the routes below, including all of their usual checks.
+    private func openingAgent(on id: String) -> String? {
+        let connections = context.account.agentConnections
+        guard !connections.isWaitlisted(id) else { return nil }
+        if let push = notificationPush,
+           push.connection(in: connections.accounts, member: { connections.pushMember(for: $0) }, open: connections.activeID) == id {
+            return push.agentId
+        }
+        if let target = instanceTarget, target.connection == id,
+           case .reference(let reference) = target.link.target, reference.kind == .agent { return reference.id }
+        if let text = pendingInstanceLink,
+           case .open(let target, let link) = InstanceLinkRoute.route(text, connections: connections.accounts, active: connections.activeID),
+           target == id, case .reference(let reference) = link.target, reference.kind == .agent { return reference.id }
+        return nil
     }
 
     private func openNotificationAgent() {

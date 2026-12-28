@@ -1276,10 +1276,11 @@ public actor Conversation {
                 let opening = holdsHome ? openings : nil
                 client.chatReads.began()
                 do {
-                    async let bootstrap = client.bootstrap(agentId)
-                    async let page = client.messages(agentId, after: after?.message)
+                    async let page = client.chat(agentId, after: after?.message, store: store)
                     letHomeAsk()
-                    var (start, history) = try await (bootstrap, page)
+                    let chat = try await page
+                    let start = chat.bootstrap
+                    var history = chat.history
                     var since = after?.run
                     if since != nil, history.hasMore { history = try await client.messages(agentId); since = nil }
                     client.chatReads.ended()

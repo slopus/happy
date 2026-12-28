@@ -5,6 +5,9 @@ import HappyWire
 /// SyncEngine are never created for a direct device.
 @MainActor
 public final class AgentConnections {
+    /// The conversation a pending push or link opens on this connection.
+    public var openingAgent: ((String) -> String?)?
+
     public private(set) var accounts: [AgentConnection] = []
     public private(set) var activeID: String?
     /// The person left every connection (onboarding's Exit from a server
@@ -402,7 +405,7 @@ public final class AgentConnections {
         if signedOut(id) { return nil }
         if let engine = engines[id] { return engine }
         guard let client = agentClient(for: id, startup: activeID == id ? startup : nil) else { return nil }
-        let engine = SyncEngine(client: client, directory: OfflineFile.directory(for: id), cloud: HappyCloud.isCloud(server(for: id)), connectionID: id, streamHold: streamHold,
+        let engine = SyncEngine(client: client, directory: OfflineFile.directory(for: id), cloud: HappyCloud.isCloud(server(for: id)), connectionID: id, openingAgent: openingAgent?(id), streamHold: streamHold,
                                 heard: { [weak self] news in await self?.heard(news, from: id) })
         engines[id] = engine
         sayDevice(to: engine)
