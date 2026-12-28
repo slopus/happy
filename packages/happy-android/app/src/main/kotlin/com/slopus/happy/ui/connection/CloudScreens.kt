@@ -1830,8 +1830,11 @@ internal fun ServerRow(
     clickLabel: String? = stringResource(if (server.onboardingChatOpen) R.string.cloud_server_continue_label else R.string.cloud_server_open_label, rowTitle(server)),
     /** Whose server it is, read by TalkBack before it where a list holds several accounts'. */
     owner: String? = null,
-    /** The name in two lines at most and the handle whole, so servers whose names start alike are told apart; else a line each. */
-    wraps: Boolean = false,
+    /**
+     * A row of its account's card, which is its ground and its shape. The name then takes two lines at most and the
+     * handle all it needs, so servers whose names start alike are told apart; else a card of its own, a line each.
+     */
+    grouped: Boolean = false,
     onOpen: () -> Unit,
 ) {
     val quiet = ink.copy(alpha = StartSpec.SECONDARY_ALPHA)
@@ -1856,17 +1859,16 @@ internal fun ServerRow(
             .testTag(CloudTags.server(server.name))
             .alpha(if (enabled || opening) 1f else CloudServersSpec.DISABLED_ROW_ALPHA)
             .heightIn(min = CloudServersSpec.rowHeight)
-            .clip(RoundedCornerShape(CloudServersSpec.rowRadius))
-            .background(HappyTheme.colors.surface.copy(alpha = CloudServersSpec.ROW_ALPHA))
+            .then(if (grouped) Modifier else Modifier.serverCard())
             .clickable(enabled = enabled, role = Role.Button, onClickLabel = clickLabel, onClick = onOpen)
             .then(if (owner == null) Modifier else Modifier.semantics { contentDescription = "$owner, $title, $subtitle" })
-            .padding(CloudServersSpec.rowPadding),
+            .padding(horizontal = if (grouped) ServerDirectorySpec.inset else CloudServersSpec.rowPadding, vertical = CloudServersSpec.rowPadding),
     ) {
         ServerAvatar(server, image, CloudServersSpec.rowPicture)
         Spacer(Modifier.width(CloudServersSpec.rowTextGap))
         Column(Modifier.weight(1f)) {
-            Text(title, style = CloudServersSpec.name, color = ink, maxLines = if (wraps) 2 else 1, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, style = CloudServersSpec.handle, color = quiet, maxLines = if (wraps) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = CloudServersSpec.name, color = ink, maxLines = if (grouped) 2 else 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = CloudServersSpec.handle, color = quiet, maxLines = if (grouped) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(CloudServersSpec.rowTextGap))
         // As iOS's: picking a server whose onboarding is open continues it, and its button says so.
@@ -1884,6 +1886,11 @@ internal fun ServerRow(
         }
     }
 }
+
+/** The see-through card servers are on, over the gradient. */
+@Composable
+internal fun Modifier.serverCard(): Modifier =
+    clip(RoundedCornerShape(CloudServersSpec.rowRadius)).background(HappyTheme.colors.surface.copy(alpha = CloudServersSpec.ROW_ALPHA))
 
 /** A server's name in [ServerRow], as iOS's: an open onboarding chat has no real name yet, a private server without one is Personal. */
 @Composable
