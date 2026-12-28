@@ -23,6 +23,7 @@ struct DesktopBootstrap: Decodable, Sendable {
     let chat: AgentClient.Chat?
     let sidebar: JSONValue?
     let channels: [MessagingWire.JoinedChannel]?
+    let config: JSONValue?
 
     private enum CodingKeys: CodingKey { case health, config, profile, teammates, conversationMentions, conversationMentionsComplete, chatBootstrap, chat, sidebar, messagingChannels }
 
@@ -30,7 +31,8 @@ struct DesktopBootstrap: Decodable, Sendable {
         snapshot = try DesktopSnapshot(from: decoder)
         let fields = try decoder.container(keyedBy: CodingKeys.self)
         health = try fields.decodeIfPresent(JSONValue.self, forKey: .health)
-        node = try fields.decodeIfPresent(JSONValue.self, forKey: .config)?["node"]
+        config = try fields.decodeIfPresent(JSONValue.self, forKey: .config)
+        node = config?["node"]
         // Explicit null is a standalone computer. Absence doesn't bind an owner.
         owner = try fields.decodeIfPresent(JSONValue.self, forKey: .profile)?["userId"]
         teammates = (try? fields.decode([Lossy<TeamUser>].self, forKey: .teammates))?.compactMap(\.value) ?? []
