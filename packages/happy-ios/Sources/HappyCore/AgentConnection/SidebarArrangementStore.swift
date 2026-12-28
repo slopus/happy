@@ -128,6 +128,8 @@ public actor SidebarArrangementStore {
     private var state = State()
     private var listeners: [UUID: AsyncStream<State>.Continuation] = [:]
     private var running = false
+    private var awaitingHome: Bool
+    private var initial: SidebarArrangement?
     private var keptRead = false
     private var online = false
     /// The newest revision the server announced; reads go on until they hold it.
@@ -142,12 +144,13 @@ public actor SidebarArrangementStore {
     /// The real wait, stored once (`AsyncDefaultArgumentTests`).
     public static let taskSleep: Sleep = { try await Task.sleep(for: $0) }
 
-    public init(routes: any SidebarArrangementRoutes, keep: (any MessagingKeep)?, pictures: (any PictureKeep)? = nil, vaults: Bool = false, makeID: @escaping @Sendable () -> String = ClientID.make,
+    public init(routes: any SidebarArrangementRoutes, keep: (any MessagingKeep)?, pictures: (any PictureKeep)? = nil, vaults: Bool = false, awaitingHome: Bool = false, makeID: @escaping @Sendable () -> String = ClientID.make,
                 sleep: @escaping Sleep = SidebarArrangementStore.taskSleep) {
         self.routes = routes
         self.keep = keep
         self.pictures = pictures
         self.vaults = vaults
+        self.awaitingHome = awaitingHome
         self.makeID = makeID
         self.sleep = sleep
     }
@@ -186,10 +189,24 @@ public actor SidebarArrangementStore {
             collapsed.formUnion(kept.collapsed ?? [])
         }
         keptRead = true
+        if let initial { adopt(initial) }
         publish()
-        load()
+        if !awaitingHome, initial == nil || behind { load() }
+        initial = nil
         write()
         sendWaitingVisits()
+    }
+
+    /// The server can supply the layout before its capability has even
+    /// started the store. Keep it only through that first start.
+    func initialLayout(_ value: JSONValue?) {
+        guard awaitingHome else { return }
+        awaitingHome = false
+        initial = value.flatMap(decoded)
+        guard running, keptRead else { return }
+        if let initial { adopt(initial); publish() }
+        if initial == nil || behind { load() }
+        initial = nil
     }
 
     /// Stops reading and sending; what is held and queued stays for the next start.
@@ -217,9 +234,9 @@ public actor SidebarArrangementStore {
 
     /// Connected again: the layout is read again, as anything could have
     /// changed meanwhile.
-    public func resync() {
+    public func resync(layoutCovered: Bool = false) {
         guard running else { return }
-        load()
+        if !awaitingHome, !layoutCovered { load() }
         write()
     }
 
