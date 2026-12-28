@@ -6504,16 +6504,22 @@ extension PolishText {
     public var native_sidebarArrangementStore_notABot: String { "Jako duże awatary można przypinać tylko boty." }
     public var native_messaging_yourAgent: String { "Twój agent" }
     public var native_messaging_notifyChannel: String { "Powiadom wszystkich na tym kanale" }
-    public var native_messaging_openMyHappy: String { "Otwórz moją rozmowę z Happy" }
-    public var native_messaging_noHappyYet: String { "Nie ma jeszcze rozmowy z Happy" }
-    public var native_messaging_noHappyYetBody: String { "Wspomnij tu @happy, aby zapytać swojego Happy. Jego rozmowa otworzy się stąd, gdy się rozpocznie." }
+    public func native_messaging_openMyHappy(agent: String) -> String {
+        "Otwórz moją rozmowę z \(agent)"
+    }
+    public func native_messaging_noHappyYet(agent: String) -> String {
+        "Nie ma jeszcze rozmowy z \(agent)"
+    }
+    public func native_messaging_noHappyYetBody(agent: String) -> String {
+        "Wspomnij tu @happy, aby zapytać swojego \(agent). Jego rozmowa otworzy się stąd, gdy się rozpocznie."
+    }
     public var native_messaging_forYou: String { "Ciebie" }
     public var native_messaging_space: String { "Space" }
     public func native_messaging_happyFor(name: String) -> String {
         "dla: \(name)"
     }
-    public func native_messaging_thinking(names: String) -> String {
-        "Happy (dla: \(names)) myśli…"
+    public func native_messaging_thinking(agent: String, names: String) -> String {
+        "\(agent) (dla: \(names)) myśli…"
     }
     public var native_sidebarArrangement_pinAsAvatar: String { "Przypnij jako duży awatar" }
     public var native_sidebarArrangement_separate: String { "Rozdziel karty" }

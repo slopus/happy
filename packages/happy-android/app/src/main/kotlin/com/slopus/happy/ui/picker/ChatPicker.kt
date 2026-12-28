@@ -90,7 +90,7 @@ data class ChatPickerContent(
 }
 
 /** The words a chat's rows need, in the person's language. */
-internal class ChatPickerWords(private val resources: Resources, private val me: String?, private val people: Map<String, TeamUser>, private val references: ChannelReferences? = null) {
+internal class ChatPickerWords(private val resources: Resources, private val me: String?, private val people: Map<String, TeamUser>, private val references: ChannelReferences? = null, private val agentName: String = HappyAgent.NAME) {
     val someone: String = resources.getString(R.string.messaging_someone)
     val you: String = resources.getString(R.string.messaging_you)
     val untitled: String = resources.getString(R.string.session_new_chat)
@@ -115,7 +115,7 @@ internal class ChatPickerWords(private val resources: Resources, private val me:
         val said = if (message.isCall) resources.getString(R.string.calls_voice_call)
         else quoteWords(replyQuote(message.id, message, ::name, references), resources) ?: return null
         val author = when {
-            message.isAgent -> HappyAgent.NAME
+            message.isAgent -> agentName
             message.authorUserId == me -> you
             // The first name alone; one with no spaces is whole.
             else -> name(message.authorUserId).trim().substringBefore(' ')

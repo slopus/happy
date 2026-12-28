@@ -509,10 +509,12 @@ const val MAX_MENTIONS = 50
 
 /**
  * A member's @happy agent (docs/channel-agents.md): what its messages are
- * signed (a name, never translated) and the token that summons it, matched
- * as the server matches it, case aside, on its own.
+ * signed where the server hasn't named its Chief of Staff (never translated)
+ * and the token that summons it whatever it is called, matched as the server
+ * matches it, case aside, on its own.
  */
 object HappyAgent {
+    /** Until the server's own name for it is known ([com.slopus.happy.ui.messaging.ChannelAgent]). */
     const val NAME = "Happy"
     const val TOKEN = "@happy"
     /** What picks Happy's name colour, the same for every member's agent. */

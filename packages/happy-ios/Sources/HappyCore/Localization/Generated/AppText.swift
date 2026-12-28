@@ -11727,15 +11727,15 @@ public protocol AppText: Sendable {
     /// native.messaging.notifyChannel: Notify everyone in this channel
     /// - Note: Under @channel in the @ mention picker in a channel: picking it mentions every member. Keep @channel untranslated elsewhere.
     var native_messaging_notifyChannel: String { get }
-    /// native.messaging.openMyHappy: Open my Happy conversation
-    /// - Note: Menu item and settings row in a channel: open the person's own conversation with their Happy agent. Happy is the product/agent name; keep it.
-    var native_messaging_openMyHappy: String { get }
-    /// native.messaging.noHappyYet: No Happy conversation yet
-    /// - Note: Happy is the agent's name; keep it.
-    var native_messaging_noHappyYet: String { get }
-    /// native.messaging.noHappyYetBody: Mention @happy here to ask your Happy. Its conversation opens from here once it has started.
-    /// - Note: Keep @happy exactly as written (what the person types). Happy is the agent's name.
-    var native_messaging_noHappyYetBody: String { get }
+    /// native.messaging.openMyHappy: Open my ${agent} conversation
+    /// - Note: Menu item and settings row in a channel: open the person's own conversation with their Happy agent. agent is its name on this server, such as Happy.
+    func native_messaging_openMyHappy(agent: String) -> String
+    /// native.messaging.noHappyYet: No ${agent} conversation yet
+    /// - Note: agent is the agent's name on this server, such as Happy.
+    func native_messaging_noHappyYet(agent: String) -> String
+    /// native.messaging.noHappyYetBody: Mention @happy here to ask your ${agent}. Its conversation opens from here once it has started.
+    /// - Note: Keep @happy exactly as written (what the person types). agent is the agent's name on this server, such as Happy.
+    func native_messaging_noHappyYetBody(agent: String) -> String
     /// native.messaging.forYou: you
     /// - Note: Lower case. Stands in for the reader's own name in “for ${name}” and in “Happy (for ${names}) is thinking…”: whom a Happy agent works for.
     var native_messaging_forYou: String { get }
@@ -11745,9 +11745,9 @@ public protocol AppText: Sendable {
     /// native.messaging.happyFor: for ${name}
     /// - Note: Beside the agent name Happy on its message in a channel: the member it acts for. name is a person's name, or the word for “you”. Names can't be inflected; choos
     func native_messaging_happyFor(name: String) -> String
-    /// native.messaging.thinking: Happy (for ${names}) is thinking…
+    /// native.messaging.thinking: ${agent} (for ${names}) is thinking…
     /// - Note: Channel header while members' Happy agents work. names is a list of people's names already joined (“Olga and Sam”), or “you”. Names can't be inflected; choose a
-    func native_messaging_thinking(names: String) -> String
+    func native_messaging_thinking(agent: String, names: String) -> String
     /// native.sidebarArrangement.pinAsAvatar: Pin as large avatar
     /// - Note: Menu item: pin a bot to the sidebar's row of large bot avatars.
     var native_sidebarArrangement_pinAsAvatar: String { get }
@@ -18387,13 +18387,13 @@ extension TranslationCatalog {
         index["native.sidebarArrangementStore.notABot"] = { text, _ in text.native_sidebarArrangementStore_notABot }
         index["native.messaging.yourAgent"] = { text, _ in text.native_messaging_yourAgent }
         index["native.messaging.notifyChannel"] = { text, _ in text.native_messaging_notifyChannel }
-        index["native.messaging.openMyHappy"] = { text, _ in text.native_messaging_openMyHappy }
-        index["native.messaging.noHappyYet"] = { text, _ in text.native_messaging_noHappyYet }
-        index["native.messaging.noHappyYetBody"] = { text, _ in text.native_messaging_noHappyYetBody }
+        index["native.messaging.openMyHappy"] = { text, values in text.native_messaging_openMyHappy(agent: values.text("agent")) }
+        index["native.messaging.noHappyYet"] = { text, values in text.native_messaging_noHappyYet(agent: values.text("agent")) }
+        index["native.messaging.noHappyYetBody"] = { text, values in text.native_messaging_noHappyYetBody(agent: values.text("agent")) }
         index["native.messaging.forYou"] = { text, _ in text.native_messaging_forYou }
         index["native.messaging.space"] = { text, _ in text.native_messaging_space }
         index["native.messaging.happyFor"] = { text, values in text.native_messaging_happyFor(name: values.text("name")) }
-        index["native.messaging.thinking"] = { text, values in text.native_messaging_thinking(names: values.text("names")) }
+        index["native.messaging.thinking"] = { text, values in text.native_messaging_thinking(agent: values.text("agent"), names: values.text("names")) }
         index["native.sidebarArrangement.pinAsAvatar"] = { text, _ in text.native_sidebarArrangement_pinAsAvatar }
         index["native.sidebarArrangement.separate"] = { text, _ in text.native_sidebarArrangement_separate }
         index["native.sidebarArrangement.addAvatars"] = { text, _ in text.native_sidebarArrangement_addAvatars }

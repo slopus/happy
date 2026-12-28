@@ -413,8 +413,8 @@ fun ChannelSettingsScreen(
             if (agentId != null && openAgent != null) {
                 ItemGroup {
                     Item(
-                        title = stringResource(R.string.messaging_open_my_agent),
-                        icon = { com.slopus.happy.ui.connection.ChiefOfStaffMark(32.dp, 16.dp) },
+                        title = stringResource(R.string.messaging_open_my_agent, LocalChannelAgent.current.name),
+                        icon = { ChannelAgentFace(32.dp) },
                         onClick = { openAgent(agentId) },
                         modifier = Modifier.testTag(ChannelPagesTags.OPEN_AGENT),
                     )

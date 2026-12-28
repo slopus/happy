@@ -80,6 +80,10 @@ data class AgentCatalog(
         chiefOfStaff?.name?.takeIf { it.isNotBlank() }
             ?: bots.values.firstOrNull { it.string("systemKey") == "chief_of_staff" && !it.isArchived() }?.string("name")?.takeIf { it.isNotBlank() }
 
+    /** The Chief of Staff's own picture or icon; null where it has none, or its bot isn't known. */
+    fun chiefOfStaffIcon(): EntityIcon? =
+        bots.values.firstOrNull { it.string("systemKey") == "chief_of_staff" && !it.isArchived() }?.let { EntityIcon.bot(it) }
+
     /** The Chief of Staff's bot, where [agentId] is its conversation. */
     fun chiefOfStaff(agentId: String): JsonObject? =
         bots.values.firstOrNull { it.string("systemKey") == "chief_of_staff" && !it.isArchived() && (it["agent"] as? JsonObject)?.string("id") == agentId }

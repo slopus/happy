@@ -6504,16 +6504,22 @@ extension GermanText {
     public var native_sidebarArrangementStore_notABot: String { "Nur Bots können als große Avatare angeheftet werden." }
     public var native_messaging_yourAgent: String { "Dein Agent" }
     public var native_messaging_notifyChannel: String { "Alle in diesem Kanal benachrichtigen" }
-    public var native_messaging_openMyHappy: String { "Meine Happy-Unterhaltung öffnen" }
-    public var native_messaging_noHappyYet: String { "Noch keine Happy-Unterhaltung" }
-    public var native_messaging_noHappyYetBody: String { "Erwähne @happy hier, um dein Happy zu fragen. Die Unterhaltung lässt sich von hier öffnen, sobald sie begonnen hat." }
+    public func native_messaging_openMyHappy(agent: String) -> String {
+        "Meine \(agent)-Unterhaltung öffnen"
+    }
+    public func native_messaging_noHappyYet(agent: String) -> String {
+        "Noch keine \(agent)-Unterhaltung"
+    }
+    public func native_messaging_noHappyYetBody(agent: String) -> String {
+        "Erwähne @happy hier, um dein \(agent) zu fragen. Die Unterhaltung lässt sich von hier öffnen, sobald sie begonnen hat."
+    }
     public var native_messaging_forYou: String { "dich" }
     public var native_messaging_space: String { "Space" }
     public func native_messaging_happyFor(name: String) -> String {
         "für \(name)"
     }
-    public func native_messaging_thinking(names: String) -> String {
-        "Happy (für \(names)) denkt nach…"
+    public func native_messaging_thinking(agent: String, names: String) -> String {
+        "\(agent) (für \(names)) denkt nach…"
     }
     public var native_sidebarArrangement_pinAsAvatar: String { "Als großen Avatar anheften" }
     public var native_sidebarArrangement_separate: String { "Tabs trennen" }

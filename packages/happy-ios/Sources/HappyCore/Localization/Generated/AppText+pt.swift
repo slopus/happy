@@ -6504,16 +6504,22 @@ extension PortugueseText {
     public var native_sidebarArrangementStore_notABot: String { "Só bots podem ser fixados como avatares grandes." }
     public var native_messaging_yourAgent: String { "Seu agente" }
     public var native_messaging_notifyChannel: String { "Notificar todos neste canal" }
-    public var native_messaging_openMyHappy: String { "Abrir minha conversa com o Happy" }
-    public var native_messaging_noHappyYet: String { "Ainda não há conversa com o Happy" }
-    public var native_messaging_noHappyYetBody: String { "Mencione @happy aqui para perguntar ao seu Happy. A conversa dele abre daqui assim que começar." }
+    public func native_messaging_openMyHappy(agent: String) -> String {
+        "Abrir minha conversa com o \(agent)"
+    }
+    public func native_messaging_noHappyYet(agent: String) -> String {
+        "Ainda não há conversa com o \(agent)"
+    }
+    public func native_messaging_noHappyYetBody(agent: String) -> String {
+        "Mencione @happy aqui para perguntar ao seu \(agent). A conversa dele abre daqui assim que começar."
+    }
     public var native_messaging_forYou: String { "você" }
     public var native_messaging_space: String { "Space" }
     public func native_messaging_happyFor(name: String) -> String {
         "para \(name)"
     }
-    public func native_messaging_thinking(names: String) -> String {
-        "Happy (para \(names)) está pensando…"
+    public func native_messaging_thinking(agent: String, names: String) -> String {
+        "\(agent) (para \(names)) está pensando…"
     }
     public var native_sidebarArrangement_pinAsAvatar: String { "Fixar como avatar grande" }
     public var native_sidebarArrangement_separate: String { "Separar abas" }

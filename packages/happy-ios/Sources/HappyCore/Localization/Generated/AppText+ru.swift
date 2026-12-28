@@ -6504,16 +6504,22 @@ extension RussianText {
     public var native_sidebarArrangementStore_notABot: String { "Закрепить крупным аватаром можно только бота." }
     public var native_messaging_yourAgent: String { "Ваш агент" }
     public var native_messaging_notifyChannel: String { "Уведомить всех в этом канале" }
-    public var native_messaging_openMyHappy: String { "Открыть мой разговор с Happy" }
-    public var native_messaging_noHappyYet: String { "Разговора с Happy пока нет" }
-    public var native_messaging_noHappyYetBody: String { "Упомяните @happy здесь, чтобы спросить своего Happy. Его разговор откроется отсюда, когда он начнётся." }
+    public func native_messaging_openMyHappy(agent: String) -> String {
+        "Открыть мой разговор с \(agent)"
+    }
+    public func native_messaging_noHappyYet(agent: String) -> String {
+        "Разговора с \(agent) пока нет"
+    }
+    public func native_messaging_noHappyYetBody(agent: String) -> String {
+        "Упомяните @happy здесь, чтобы спросить своего \(agent). Его разговор откроется отсюда, когда он начнётся."
+    }
     public var native_messaging_forYou: String { "вы" }
     public var native_messaging_space: String { "Space" }
     public func native_messaging_happyFor(name: String) -> String {
         "участник: \(name)"
     }
-    public func native_messaging_thinking(names: String) -> String {
-        "Happy (\(names)) думает…"
+    public func native_messaging_thinking(agent: String, names: String) -> String {
+        "\(agent) (\(names)) думает…"
     }
     public var native_sidebarArrangement_pinAsAvatar: String { "Закрепить как большой аватар" }
     public var native_sidebarArrangement_separate: String { "Разделить вкладки" }

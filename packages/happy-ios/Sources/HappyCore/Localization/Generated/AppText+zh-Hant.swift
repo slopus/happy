@@ -6504,16 +6504,22 @@ extension TraditionalChineseText {
     public var native_sidebarArrangementStore_notABot: String { "只有機器人可以釘選為大頭像。" }
     public var native_messaging_yourAgent: String { "你的代理" }
     public var native_messaging_notifyChannel: String { "通知此頻道中的所有人" }
-    public var native_messaging_openMyHappy: String { "開啟我的 Happy 對話" }
-    public var native_messaging_noHappyYet: String { "還沒有 Happy 對話" }
-    public var native_messaging_noHappyYetBody: String { "在這裡提及 @happy 即可詢問你的 Happy。它開始後，可從這裡開啟其對話。" }
+    public func native_messaging_openMyHappy(agent: String) -> String {
+        "開啟我的 \(agent) 對話"
+    }
+    public func native_messaging_noHappyYet(agent: String) -> String {
+        "還沒有 \(agent) 對話"
+    }
+    public func native_messaging_noHappyYetBody(agent: String) -> String {
+        "在這裡提及 @happy 即可詢問你的 \(agent)。它開始後，可從這裡開啟其對話。"
+    }
     public var native_messaging_forYou: String { "你" }
     public var native_messaging_space: String { "Space" }
     public func native_messaging_happyFor(name: String) -> String {
         "為 \(name) 工作"
     }
-    public func native_messaging_thinking(names: String) -> String {
-        "Happy（為 \(names) 工作）正在思考…"
+    public func native_messaging_thinking(agent: String, names: String) -> String {
+        "\(agent)（為 \(names) 工作）正在思考…"
     }
     public var native_sidebarArrangement_pinAsAvatar: String { "釘選為大頭像" }
     public var native_sidebarArrangement_separate: String { "分開分頁" }

@@ -20,6 +20,8 @@ struct ChatPeople: Equatable, Sendable {
     var messaging = false
     /// The names of channels messages forwarded here are from, by ID.
     var channels: [String: String] = [:]
+    /// What members' own agents are called and wear here.
+    var agent = ChannelAgent()
 
     func name(_ userId: String?) -> String {
         guard let userId else { return "" }

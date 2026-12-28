@@ -259,7 +259,7 @@ fun NavGraphBuilder.messagingRoutes(graph: AppGraph, nav: NavHostController) {
 internal fun MessagingPage(graph: AppGraph, connectionId: String, content: @Composable (AgentSession, MessagingSource) -> Unit) {
     val session = remember(connectionId) { graph.agentSessions.session(connectionId) } ?: return
     val source = session.messaging ?: return
-    CompositionLocalProvider(LocalAgentPictures provides session.pictures) { content(session, source) }
+    CompositionLocalProvider(LocalAgentPictures provides session.pictures, LocalChannelAgent provides rememberChannelAgent(session)) { content(session, source) }
 }
 
 /** One write at a time from a page, and what the last refusal said. */

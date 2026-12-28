@@ -162,6 +162,9 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate, Gen
     private var known = References()
     private var rows: [Row] = []
     private var referencesWatch: Watch?
+    private var agentWatch: Watch?
+    /// What members' own agents are called and wear here, as last drawn.
+    private var channelAgent = ChannelAgent()
     /// The messages' words already looked through for references to read, by ID.
     private var scannedTexts: [String: String] = [:]
     /// The web link each message shows a card for, by message ID, and when
@@ -279,7 +282,9 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate, Gen
         joinBar.configuration?.baseForegroundColor = UIColor(Palette.background)
         joinBar.addAction(UIAction { [weak self] _ in self?.join() }, for: .primaryActionTriggered)
         view.addSubview(joinBar)
+        channelAgent = session.channelAgent
         mentions.offersHappy = true
+        mentions.agent = channelAgent
         Task { [weak self, library] in
             let served = await library.channelMentionsOffered()
             guard let self, served else { return }
@@ -338,6 +343,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate, Gen
             showHeader(animated: false)
         }
         referencesWatch = session.watch { [weak self] snapshot in self?.follow(snapshot) }
+        agentWatch = session.watchHome { [weak self] _ in self?.followAgent() }
         headerWatch = session.watchHeader { [weak self] state in
             guard let self else { return }
             linkState = state
@@ -451,10 +457,23 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate, Gen
     /// The store's references and rows, as an agent conversation follows them.
     private func follow(_ snapshot: Snapshot) {
         rows = snapshot.allRows
+        followAgent()
         guard snapshot.references != known else { return }
         if snapshot.references.linkPreviews != known.linkPreviews { transcript.keepNewest() }
         known = snapshot.references
         referencesChanged()
+    }
+
+    /// The Chief of Staff was renamed or given another picture: members'
+    /// agents are called and drawn so at once, everywhere here.
+    private func followAgent() {
+        let agent = session.channelAgent
+        guard agent != channelAgent else { return }
+        channelAgent = agent
+        mentions.agent = agent
+        updateHeaderStatus()
+        updateReplyBar()
+        replan()
     }
 
     /// The references messages read with: the store's, on this server,
@@ -603,7 +622,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate, Gen
         header.statusSpins = spins
     }
 
-    /// "Happy (for Olga) is thinking…" while members' agents work on a
+    /// "Happy (for Olga) is thinking…", by the agent's name here, while members' agents work on a
     /// summons here, as the channel's snapshot and its live events say.
     private var thinking: String? {
         let owners = joined?.channel.working.map(\.ownerUserId) ?? []
@@ -611,7 +630,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate, Gen
         let me = session.home.userId
         let names = people.mapValues(\.name)
         var seen: Set<String> = []
-        return Strings.Messaging.thinking(owners.filter { seen.insert($0).inserted }.map { $0 == me ? Strings.Messaging.forYou : MessagingRules.name(of: $0, in: names) })
+        return Strings.Messaging.thinking(owners.filter { seen.insert($0).inserted }.map { $0 == me ? Strings.Messaging.forYou : MessagingRules.name(of: $0, in: names) }, agent: channelAgent.name)
     }
 
     /// The bar's compose: a new task in this screen's place, so Back still
@@ -642,7 +661,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate, Gen
 
     private var planKey: ChatPlanner.Key {
         var key = ChatPlanner.Key(width: transcriptWidth, maxContentWidth: ContentWidth.maxWidth, environment: traitCollection.textEnvironment)
-        key.people = ChannelChat.people(people, me: session.home.userId, showsAuthors: joined.map { MessagingRules.showsAuthors($0.channel) } ?? true)
+        key.people = ChannelChat.people(people, me: session.home.userId, showsAuthors: joined.map { MessagingRules.showsAuthors($0.channel) } ?? true, agent: channelAgent)
         key.references = references
         key.server = HappyCloud.serverName(session.server)
         return key
@@ -1226,9 +1245,9 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate, Gen
         readForwardFiles()
         for file in message.attachments where channelMedia.files[file.digest] == nil { channelMedia.files[file.digest] = file }
         if let forward {
-            replyBar.show(forwarding: forward, references: references) { [people] in people[$0]?.name }
+            replyBar.show(forwarding: forward, references: references, agent: channelAgent.name) { [people] in people[$0]?.name }
         } else {
-            replyBar.show(answering: message, references: references) { [people] in people[$0]?.name }
+            replyBar.show(answering: message, references: references, agent: channelAgent.name) { [people] in people[$0]?.name }
         }
     }
 
@@ -1432,7 +1451,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate, Gen
             ? receipts?.infoItem(message.id, host: self) { [weak self] userId in self?.openProfile(userId) } : nil
         // The reader's own agent's message: its conversation, which only they may open.
         let happy = message.isAgent && message.agent?.ownerUserId == session.home.userId
-            ? MenuItem(title: Strings.Messaging.openMyHappy, icon: "chatbubbles-outline") { [weak self] in self?.openMyHappy(message.agent?.agentId) } : nil
+            ? MenuItem(title: Strings.Messaging.openMyHappy(channelAgent.name), icon: "chatbubbles-outline") { [weak self] in self?.openMyHappy(message.agent?.agentId) } : nil
         // Answered where the reader may post; forwarded from a preview too.
         let reply = replyAction(message)
         let forward = forwardItem(id)
@@ -1476,8 +1495,8 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate, Gen
                 }
             }
             guard let self else { return }
-            guard let found else { return Alerts.show(Strings.Messaging.noHappyYet, Strings.Messaging.noHappyYetBody, on: self) }
-            navigationController?.pushViewController(ChatViewController(session: session, agentId: found, title: Strings.Messaging.happy, spaceId: nil, intro: nil), animated: true)
+            guard let found else { return Alerts.show(Strings.Messaging.noHappyYet(channelAgent.name), Strings.Messaging.noHappyYetBody(channelAgent.name), on: self) }
+            navigationController?.pushViewController(ChatViewController(session: session, agentId: found, title: channelAgent.name, spaceId: nil, intro: nil), animated: true)
         }
     }
 

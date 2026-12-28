@@ -142,9 +142,21 @@ final class ChannelAgentsTests: XCTestCase {
         XCTAssertEqual(Mentions.suggestions("@hap", in: [ada, hap], me: nil, happy: true).map(\.key), ["happy", "user-hap"])
         XCTAssertEqual(Mentions.suggestions("@ada", in: [ada, hap], me: nil, happy: true).map(\.key), ["user-ada"])
         XCTAssertEqual(Mentions.suggestions("@", in: [ada], me: nil).map(\.key), ["user-ada"], "an agent's composer has no Happy")
-        let picked = Mentions.apply(Mentions.happy, to: "ask @ha", selection: NSRange(location: 7, length: 0))
+        let picked = Mentions.apply(Mentions.happy(ChannelAgent()), to: "ask @ha", selection: NSRange(location: 7, length: 0))
         XCTAssertEqual(picked.text, "ask @happy ")
         XCTAssertEqual(MessagingRules.mentions(in: picked.text, picked: [:]), [], "Happy is never a mention")
+    }
+
+    func testTheComposersAtOffersTheAgentAsTheServerCallsIt() {
+        let jarvis = ChannelAgent(name: "Jarvis", mark: .image(path: "/v0/bots/b/avatar", thumbhash: nil))
+        let offered = Mentions.suggestions("@", in: [], me: nil, happy: true, agent: jarvis)
+        XCTAssertEqual(offered.map(\.kind), [.happy(jarvis)])
+        XCTAssertEqual(offered.map(\.text), ["@happy"], "the one word the server reads")
+        for typed in ["@jar", "@Jarvis", "@hap"] {
+            XCTAssertEqual(Mentions.suggestions(typed, in: [], me: nil, happy: true, agent: jarvis).map(\.key), ["happy"], typed)
+        }
+        XCTAssertEqual(Mentions.suggestions("@jarl", in: [], me: nil, happy: true, agent: jarvis), [])
+        XCTAssertEqual(ChannelAgent(name: " "), ChannelAgent(), "a blank name is none")
     }
 
     func testTheOwnersLinkReadsItsAgent() async throws {

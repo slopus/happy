@@ -6504,16 +6504,22 @@ extension JapaneseText {
     public var native_sidebarArrangementStore_notABot: String { "大きなアバターとしてピン留めできるのはボットだけです。" }
     public var native_messaging_yourAgent: String { "あなたのエージェント" }
     public var native_messaging_notifyChannel: String { "このチャンネルの全員に通知" }
-    public var native_messaging_openMyHappy: String { "自分の Happy との会話を開く" }
-    public var native_messaging_noHappyYet: String { "Happy との会話はまだありません" }
-    public var native_messaging_noHappyYetBody: String { "ここで @happy にメンションすると、あなたの Happy に頼めます。会話が始まると、ここから開けます。" }
+    public func native_messaging_openMyHappy(agent: String) -> String {
+        "自分の \(agent) との会話を開く"
+    }
+    public func native_messaging_noHappyYet(agent: String) -> String {
+        "\(agent) との会話はまだありません"
+    }
+    public func native_messaging_noHappyYetBody(agent: String) -> String {
+        "ここで @happy にメンションすると、あなたの \(agent) に頼めます。会話が始まると、ここから開けます。"
+    }
     public var native_messaging_forYou: String { "あなた" }
     public var native_messaging_space: String { "Space" }
     public func native_messaging_happyFor(name: String) -> String {
         "\(name) 用"
     }
-    public func native_messaging_thinking(names: String) -> String {
-        "Happy（\(names) 用）が考え中…"
+    public func native_messaging_thinking(agent: String, names: String) -> String {
+        "\(agent)（\(names) 用）が考え中…"
     }
     public var native_sidebarArrangement_pinAsAvatar: String { "大きいアバターとしてピン留め" }
     public var native_sidebarArrangement_separate: String { "タブの分割を解除" }

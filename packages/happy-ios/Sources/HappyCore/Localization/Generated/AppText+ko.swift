@@ -6504,16 +6504,22 @@ extension KoreanText {
     public var native_sidebarArrangementStore_notABot: String { "봇만 큰 아바타로 고정할 수 있습니다." }
     public var native_messaging_yourAgent: String { "내 에이전트" }
     public var native_messaging_notifyChannel: String { "이 채널의 모든 사람에게 알림" }
-    public var native_messaging_openMyHappy: String { "내 Happy 대화 열기" }
-    public var native_messaging_noHappyYet: String { "아직 Happy 대화가 없어요" }
-    public var native_messaging_noHappyYetBody: String { "여기에서 @happy를 멘션해 내 Happy에게 요청해 보세요. 대화가 시작되면 여기서 열 수 있어요." }
+    public func native_messaging_openMyHappy(agent: String) -> String {
+        "내 \(agent) 대화 열기"
+    }
+    public func native_messaging_noHappyYet(agent: String) -> String {
+        "아직 \(agent) 대화가 없어요"
+    }
+    public func native_messaging_noHappyYetBody(agent: String) -> String {
+        "여기에서 @happy를 멘션해 내 \(agent)에게 요청해 보세요. 대화가 시작되면 여기서 열 수 있어요."
+    }
     public var native_messaging_forYou: String { "본인" }
     public var native_messaging_space: String { "스페이스" }
     public func native_messaging_happyFor(name: String) -> String {
         "\(name)용"
     }
-    public func native_messaging_thinking(names: String) -> String {
-        "Happy(\(names)용) 생각 중…"
+    public func native_messaging_thinking(agent: String, names: String) -> String {
+        "\(agent)(\(names)용) 생각 중…"
     }
     public var native_sidebarArrangement_pinAsAvatar: String { "큰 아바타로 고정" }
     public var native_sidebarArrangement_separate: String { "탭 분리" }

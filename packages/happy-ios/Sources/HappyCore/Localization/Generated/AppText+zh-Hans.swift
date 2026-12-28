@@ -6504,16 +6504,22 @@ extension SimplifiedChineseText {
     public var native_sidebarArrangementStore_notABot: String { "只有机器人可以固定为大头像。" }
     public var native_messaging_yourAgent: String { "你的智能体" }
     public var native_messaging_notifyChannel: String { "通知此频道中的所有人" }
-    public var native_messaging_openMyHappy: String { "打开我的 Happy 对话" }
-    public var native_messaging_noHappyYet: String { "还没有 Happy 对话" }
-    public var native_messaging_noHappyYetBody: String { "在这里提及 @happy 即可询问你的 Happy。对话开始后，可从这里打开。" }
+    public func native_messaging_openMyHappy(agent: String) -> String {
+        "打开我的 \(agent) 对话"
+    }
+    public func native_messaging_noHappyYet(agent: String) -> String {
+        "还没有 \(agent) 对话"
+    }
+    public func native_messaging_noHappyYetBody(agent: String) -> String {
+        "在这里提及 @happy 即可询问你的 \(agent)。对话开始后，可从这里打开。"
+    }
     public var native_messaging_forYou: String { "你" }
     public var native_messaging_space: String { "Space" }
     public func native_messaging_happyFor(name: String) -> String {
         "为 \(name) 工作"
     }
-    public func native_messaging_thinking(names: String) -> String {
-        "Happy（为 \(names) 工作）正在思考…"
+    public func native_messaging_thinking(agent: String, names: String) -> String {
+        "\(agent)（为 \(names) 工作）正在思考…"
     }
     public var native_sidebarArrangement_pinAsAvatar: String { "固定为大头像" }
     public var native_sidebarArrangement_separate: String { "分开标签页" }

@@ -2168,7 +2168,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             marks[id] = ChannelChat.mark(id, photo: user?.photo?.thumbhash, has: user?.photo != nil)
         }
         for id in quoted { if let name = people.user(id)?.name { names[id] = name } }
-        return ChatPeople(me: me, names: names, marks: marks, showsAuthors: !others.isEmpty, channels: channelNames)
+        return ChatPeople(me: me, names: names, marks: marks, showsAuthors: !others.isEmpty, channels: channelNames, agent: session.channelAgent)
     }
 
     /// The names of the public channels messages were forwarded here from,
@@ -3235,7 +3235,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let automation = home.automata[speaker] ?? home.automataListed?.first { $0.agentId == speaker }
         let name = automation?.audience == nil ? automation?.name : nil
         guard let message = MessageForward(item, in: chat.items, agentId: agent, ownerUserId: row?.forwardOwnerUserId ?? home.userId,
-                                           agentName: name, name: { session.viewerPeople.user($0)?.name }) else { return nil }
+                                           agentName: name, channelAgent: session.channelAgent.name, name: { session.viewerPeople.user($0)?.name }) else { return nil }
         return MenuItem(title: Strings.Messaging.forward, icon: "arrow-redo-outline") { [weak self] in
             guard let self else { return }
             let link = CopyLinkItem.link(.message(.init(conversation: .agent(agent), messageId: messageId)), in: session)
@@ -3607,10 +3607,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func nameQuote() {
         let people = session.viewerPeople
         if let forward {
-            quoteBar.show(forwarding: forward, references: references) { people.user($0)?.name }
+            quoteBar.show(forwarding: forward, references: references, agent: session.channelAgent.name) { people.user($0)?.name }
         } else if let quote = reply?.quote {
             let person = quote.author.flatMap { people.user($0)?.name } ?? Strings.Messaging.someone
-            let name = quote.byAgent ? quote.agentName ?? "Happy" : person
+            let name = quote.byAgent ? quote.agentName ?? session.channelAgent.name : person
             quoteBar.show(.init(title: Strings.Messaging.replyingTo(name), words: quote.text,
                                   media: quote.media.map(ChatMedia.thumbnail), close: Strings.Messaging.cancelReply))
         } else { return }

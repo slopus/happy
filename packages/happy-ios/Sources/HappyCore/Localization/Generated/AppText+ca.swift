@@ -6504,16 +6504,22 @@ extension CatalanText {
     public var native_sidebarArrangementStore_notABot: String { "Només els bots es poden fixar com a avatars grans." }
     public var native_messaging_yourAgent: String { "El teu agent" }
     public var native_messaging_notifyChannel: String { "Notifica tothom en aquest canal" }
-    public var native_messaging_openMyHappy: String { "Obre la meva conversa amb Happy" }
-    public var native_messaging_noHappyYet: String { "Encara no hi ha cap conversa amb Happy" }
-    public var native_messaging_noHappyYetBody: String { "Menciona @happy aquí per preguntar al teu Happy. La seva conversa s’obrirà des d’aquí quan hagi començat." }
+    public func native_messaging_openMyHappy(agent: String) -> String {
+        "Obre la meva conversa amb \(agent)"
+    }
+    public func native_messaging_noHappyYet(agent: String) -> String {
+        "Encara no hi ha cap conversa amb \(agent)"
+    }
+    public func native_messaging_noHappyYetBody(agent: String) -> String {
+        "Menciona @happy aquí per preguntar al teu \(agent). La seva conversa s’obrirà des d’aquí quan hagi començat."
+    }
     public var native_messaging_forYou: String { "tu" }
     public var native_messaging_space: String { "Espai" }
     public func native_messaging_happyFor(name: String) -> String {
         "per a \(name)"
     }
-    public func native_messaging_thinking(names: String) -> String {
-        "Happy (per a \(names)) està pensant…"
+    public func native_messaging_thinking(agent: String, names: String) -> String {
+        "\(agent) (per a \(names)) està pensant…"
     }
     public var native_sidebarArrangement_pinAsAvatar: String { "Fixa com a avatar gran" }
     public var native_sidebarArrangement_separate: String { "Separa les pestanyes" }

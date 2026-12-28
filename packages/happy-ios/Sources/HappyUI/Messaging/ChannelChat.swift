@@ -187,8 +187,8 @@ enum ChannelChat {
 
     /// The reader, and each person's name and face; `showsAuthors` is
     /// whether the transcript names and shows them (`MessagingRules.showsAuthors`).
-    nonisolated static func people(_ people: [String: TeamUser], me: String?, showsAuthors: Bool = true) -> ChatPeople {
-        ChatPeople(me: me, names: people.mapValues(\.name), marks: people.mapValues { mark($0.id, photo: $0.photo?.thumbhash, has: $0.photo != nil) }, showsAuthors: showsAuthors, messaging: true)
+    nonisolated static func people(_ people: [String: TeamUser], me: String?, showsAuthors: Bool = true, agent: ChannelAgent = ChannelAgent()) -> ChatPeople {
+        ChatPeople(me: me, names: people.mapValues(\.name), marks: people.mapValues { mark($0.id, photo: $0.photo?.thumbhash, has: $0.photo != nil) }, showsAuthors: showsAuthors, messaging: true, agent: agent)
     }
 
     /// A person's face: their picture over its ThumbHash, else their placeholder.

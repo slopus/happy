@@ -9382,16 +9382,16 @@
     "note": "Under @channel in the @ mention picker in a channel: picking it mentions every member. Keep @channel untranslated elsewhere."
   },
   "native.messaging.openMyHappy": {
-    "t": "Open my Happy conversation",
-    "note": "Menu item and settings row in a channel: open the person's own conversation with their Happy agent. Happy is the product/agent name; keep it."
+    "t": "Open my ${agent} conversation",
+    "note": "Menu item and settings row in a channel: open the person's own conversation with their Happy agent. agent is its name on this server, such as Happy."
   },
   "native.messaging.noHappyYet": {
-    "t": "No Happy conversation yet",
-    "note": "Happy is the agent's name; keep it."
+    "t": "No ${agent} conversation yet",
+    "note": "agent is the agent's name on this server, such as Happy."
   },
   "native.messaging.noHappyYetBody": {
-    "t": "Mention @happy here to ask your Happy. Its conversation opens from here once it has started.",
-    "note": "Keep @happy exactly as written (what the person types). Happy is the agent's name."
+    "t": "Mention @happy here to ask your ${agent}. Its conversation opens from here once it has started.",
+    "note": "Keep @happy exactly as written (what the person types). agent is the agent's name on this server, such as Happy."
   },
   "native.messaging.forYou": {
     "t": "you",
@@ -9406,8 +9406,8 @@
     "note": "Beside the agent name Happy on its message in a channel: the member it acts for. name is a person's name, or the word for “you”. Names can't be inflected; choose a wording that works with any name in its base form."
   },
   "native.messaging.thinking": {
-    "t": "Happy (for ${names}) is thinking…",
-    "note": "Channel header while members' Happy agents work. names is a list of people's names already joined (“Olga and Sam”), or “you”. Names can't be inflected; choose a wording that works with them in their base form. Keep Happy."
+    "t": "${agent} (for ${names}) is thinking…",
+    "note": "Channel header while members' Happy agents work. names is a list of people's names already joined (“Olga and Sam”), or “you”. Names can't be inflected; choose a wording that works with them in their base form. agent is the agents' name on this server, such as Happy."
   },
   "native.sidebarArrangement.pinAsAvatar": {
     "t": "Pin as large avatar",

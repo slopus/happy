@@ -202,9 +202,10 @@ public struct ComposerSuggestion: Equatable, Sendable {
         case agentCommand(AgentWire.SlashCommand, imagePath: String)
         /// A teammate to mention (`Mentions`).
         case person(TeamUser)
-        /// The writer's own @happy agent in a channel: picked, the draft
-        /// says `@happy`, which summons it; no one is mentioned.
-        case happy
+        /// The writer's own @happy agent in a channel, as the server names
+        /// and pictures it: picked, the draft says `@happy`, which summons
+        /// it; no one is mentioned.
+        case happy(ChannelAgent)
         /// Everyone in the channel: picked, the draft says `@channel`,
         /// which mentions every member but the writer.
         case channel

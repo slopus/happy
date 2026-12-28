@@ -6504,16 +6504,22 @@ extension EnglishText {
     public var native_sidebarArrangementStore_notABot: String { "Only bots can be pinned as large avatars." }
     public var native_messaging_yourAgent: String { "Your agent" }
     public var native_messaging_notifyChannel: String { "Notify everyone in this channel" }
-    public var native_messaging_openMyHappy: String { "Open my Happy conversation" }
-    public var native_messaging_noHappyYet: String { "No Happy conversation yet" }
-    public var native_messaging_noHappyYetBody: String { "Mention @happy here to ask your Happy. Its conversation opens from here once it has started." }
+    public func native_messaging_openMyHappy(agent: String) -> String {
+        "Open my \(agent) conversation"
+    }
+    public func native_messaging_noHappyYet(agent: String) -> String {
+        "No \(agent) conversation yet"
+    }
+    public func native_messaging_noHappyYetBody(agent: String) -> String {
+        "Mention @happy here to ask your \(agent). Its conversation opens from here once it has started."
+    }
     public var native_messaging_forYou: String { "you" }
     public var native_messaging_space: String { "Space" }
     public func native_messaging_happyFor(name: String) -> String {
         "for \(name)"
     }
-    public func native_messaging_thinking(names: String) -> String {
-        "Happy (for \(names)) is thinking…"
+    public func native_messaging_thinking(agent: String, names: String) -> String {
+        "\(agent) (for \(names)) is thinking…"
     }
     public var native_sidebarArrangement_pinAsAvatar: String { "Pin as large avatar" }
     public var native_sidebarArrangement_separate: String { "Separate tabs" }

@@ -227,7 +227,7 @@ internal fun ForwardedOriginal(forwarded: ConversationRow.Forwarded, onOpen: ((C
 /** Whose words [forwarded] holds, as its line and the composer's bar say it: a bot's name, "Happy (for Ann)" or a person's. */
 @Composable
 internal fun forwardedName(forwarded: ConversationRow.Forwarded): String =
-    markedWithAi(forwarded.agentFor?.let { stringResource(R.string.messaging_agent_name, it) } ?: forwarded.author, forwarded.withAi)
+    markedWithAi(forwarded.agentFor?.let { stringResource(R.string.messaging_agent_name, it, forwarded.author) } ?: forwarded.author, forwarded.withAi)
 
 /** [name], and "with AI" after it where their agent sent the message as them. */
 @Composable

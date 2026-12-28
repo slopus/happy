@@ -6504,16 +6504,22 @@ extension FrenchText {
     public var native_sidebarArrangementStore_notABot: String { "Seuls les bots peuvent être épinglés en grand avatar." }
     public var native_messaging_yourAgent: String { "Votre agent" }
     public var native_messaging_notifyChannel: String { "Notifier tout le monde dans ce canal" }
-    public var native_messaging_openMyHappy: String { "Ouvrir ma conversation Happy" }
-    public var native_messaging_noHappyYet: String { "Aucune conversation Happy pour le moment" }
-    public var native_messaging_noHappyYetBody: String { "Mentionnez @happy ici pour demander à votre Happy. La conversation s'ouvrira ici une fois démarrée." }
+    public func native_messaging_openMyHappy(agent: String) -> String {
+        "Ouvrir ma conversation \(agent)"
+    }
+    public func native_messaging_noHappyYet(agent: String) -> String {
+        "Aucune conversation \(agent) pour le moment"
+    }
+    public func native_messaging_noHappyYetBody(agent: String) -> String {
+        "Mentionnez @happy ici pour demander à votre \(agent). La conversation s'ouvrira ici une fois démarrée."
+    }
     public var native_messaging_forYou: String { "vous" }
     public var native_messaging_space: String { "Space" }
     public func native_messaging_happyFor(name: String) -> String {
         "pour \(name)"
     }
-    public func native_messaging_thinking(names: String) -> String {
-        "Happy (pour \(names)) réfléchit…"
+    public func native_messaging_thinking(agent: String, names: String) -> String {
+        "\(agent) (pour \(names)) réfléchit…"
     }
     public var native_sidebarArrangement_pinAsAvatar: String { "Épingler comme grand avatar" }
     public var native_sidebarArrangement_separate: String { "Séparer les onglets" }
