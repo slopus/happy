@@ -334,6 +334,7 @@ public final class AgentConnections {
 
     /// The team user the server `id` was signed in as; nil for a pairing.
     public func userId(for id: String) -> String? { credentials[id]?.signIn?.userId }
+    public func membership(for id: String) -> CloudMembership? { credentials[id]?.signIn?.membership }
 
     /// Who a push for the connection `id` names
     /// (`CloudPushNotification.userId`). A sign-in's is the member it was
@@ -543,11 +544,14 @@ public final class AgentConnections {
         let select = select && !waitlisted
         if !loaded { try await restore() }
         let value = AgentConnectionCredentials.server(origin, signIn: signIn)
-        // A waitlisted server's sign-in may not have learned the member
-        // (every route but its access refused): signed in again, it is that one.
-        let id = credentials.first { $0.value.signIn != nil && $0.value.publicUrl == origin.value && $0.value.signIn?.userId == signIn.userId }?.key
-            ?? credentials.first { $0.value.signIn != nil && $0.value.publicUrl == origin.value && $0.value.signIn?.userId == nil && isWaitlisted($0.key) }?.key
-            ?? "server-\(UUID().uuidString.lowercased())"
+        let matching = credentials.first { id, credential in
+            guard let prior = credential.signIn, prior.membership == signIn.membership else { return false }
+            if signIn.membership != nil { return true }
+            // Earlier server-only connections and QR credentials retain
+            // their original matching rules, never claiming a membership.
+            return credential.publicUrl == origin.value && (prior.userId == signIn.userId || (prior.userId == nil && isWaitlisted(id)))
+        }
+        let id = matching?.key ?? "server-\(UUID().uuidString.lowercased())"
         var account = accounts.first { $0.id == id } ?? AgentConnection(id: id, name: AgentName.friendly(name))
         account.server = origin.value
         if let instanceId { account.instanceId = instanceId }
@@ -687,9 +691,9 @@ public final class AgentConnections {
     /// not just forgotten here, once its farewell is said.
     private func revokeIfCloud(_ removed: AgentConnectionCredentials?, after farewell: Task<Void, Never>? = nil) {
         guard let removed, HappyCloud.isCloud(removed.publicUrl), let grant = removed.signIn?.grant else { return }
-        Task.detached {
+        Task.detached { [http = tokens.http] in
             await farewell?.value
-            await CloudAccount.revoke(grant)
+            await CloudAccount.revoke(grant, http: http)
         }
     }
 

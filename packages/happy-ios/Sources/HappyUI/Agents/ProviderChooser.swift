@@ -219,7 +219,7 @@ final class ProviderChooser {
     }
 
     private func presentChatGPT(_ row: ProviderRow, destination: CloudProvider.Destination, on host: UIViewController) {
-        let server = session.server.flatMap(OnboardingCache.title) ?? HappyCloud.serverName(session.server)
+        let server = OnboardingCache.title(session.accountID) ?? session.server.flatMap(OnboardingCache.title) ?? HappyCloud.serverName(session.server)
             ?? (session.computerName.isEmpty ? Strings.CloudOnboarding.yourServer : session.computerName)
         let sheet = OnboardingProviderSheetViewController(client: session.client, row: row, destinations: [destination], server: server) { [weak self] _ in
             self?.added()
