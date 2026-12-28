@@ -139,4 +139,5 @@
     <string name="cloud_accounts">Cuentas de Happy</string>
     <string name="cloud_account_sign_out">Cerrar sesión</string>
     <string name="cloud_account_sign_out_warning">Se quitarán de este dispositivo los servidores de esta cuenta. Las demás cuentas no cambiarán.</string>
+    <string name="cloud_no_servers_yet">Aún no hay servidores</string>
 </resources>

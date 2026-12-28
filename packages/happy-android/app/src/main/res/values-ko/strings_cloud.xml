@@ -135,4 +135,5 @@
     <string name="cloud_accounts">Happy 계정</string>
     <string name="cloud_account_sign_out">로그아웃</string>
     <string name="cloud_account_sign_out_warning">이 기기에서 이 계정의 서버를 삭제합니다. 다른 계정은 변경되지 않습니다.</string>
+    <string name="cloud_no_servers_yet">아직 서버가 없습니다</string>
 </resources>
