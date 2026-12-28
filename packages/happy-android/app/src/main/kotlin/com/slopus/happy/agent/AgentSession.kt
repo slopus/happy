@@ -2385,6 +2385,16 @@ class AgentSession internal constructor(
     /** For each snapshot read under way, the events applied since it was asked for. Under [catalogLock]. */
     private val snapshotWindows = ArrayList<MutableList<AgentEvent>>()
 
+    // These stores take a full read on subscription and again on each hello. Cloud's
+    // bootstrap enables them just before the first hello is delivered. Subscribe just
+    // after it instead, so the initial read covers it and every reconnect still refreshes.
+    private val firstHelloDelivered = CompletableDeferred<Unit>()
+
+    private fun followOnConnect(follow: suspend () -> Unit) = scope.launch {
+        if (client.cloud) firstHelloDelivered.await()
+        follow()
+    }
+
     // The link starts below, on another thread, before the constructor returns:
     // everything it reads is declared above, or it can find it still null.
     init {
@@ -2401,13 +2411,13 @@ class AgentSession internal constructor(
             scope.launch { shares.state.map { it.entries }.distinctUntilChanged().collect { agentKinds.note(com.slopus.happy.automata.AgentKinds.ofShares(it)) } }
             inbox?.let { store -> scope.launch { store.state.map { it.entries }.distinctUntilChanged().collect { agentKinds.note(com.slopus.happy.automata.AgentKinds.ofInbox(it)) } } }
         }
-        scope.launch { sharesAvailable.collectLatest { if (it) shares.follow() } }
-        inbox?.let { store -> scope.launch { client.conversationFeatures.map { it.inbox }.distinctUntilChanged().collectLatest { if (it) store.follow() } } }
+        followOnConnect { sharesAvailable.collectLatest { if (it) shares.follow() } }
+        inbox?.let { store -> followOnConnect { client.conversationFeatures.map { it.inbox }.distinctUntilChanged().collectLatest { if (it) store.follow() } } }
         scope.launch { sidebarLayoutAvailable.collectLatest { if (it) sidebarLayout.follow(sessionConnects = client.cloud) } }
-        scope.launch { homeCardsAvailability.available.collectLatest { if (it) homeCards.follow() } }
+        followOnConnect { homeCardsAvailability.available.collectLatest { if (it) homeCards.follow() } }
         scope.launch { stickersAvailability.available.collectLatest { if (it) stickers.follow() } }
-        scope.launch { widgetsAvailability.available.collectLatest { if (it) widgets.follow() } }
-        scope.launch { genuiFormsAvailability.available.collectLatest { if (it) genuiForms.follow(events) } }
+        followOnConnect { widgetsAvailability.available.collectLatest { if (it) widgets.follow() } }
+        followOnConnect { genuiFormsAvailability.available.collectLatest { if (it) genuiForms.follow(events) } }
         scope.launch {
             intents.rejections.collectLatest { rejection ->
                 if (rejection.intent.kind == SURFACE_JOIN) {
@@ -3004,6 +3014,7 @@ class AgentSession internal constructor(
                         if (event.type == "profile.updated") profileChanged(event)
                     }
                     eventFlow.emit(event)
+                    if (event.type == AgentEvent.HELLO) firstHelloDelivered.complete(Unit)
                 } finally {
                     unhandled.decrementAndGet()
                 }
