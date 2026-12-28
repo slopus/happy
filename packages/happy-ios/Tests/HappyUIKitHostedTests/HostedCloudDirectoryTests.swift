@@ -19,7 +19,7 @@ private actor DirectoryAPI: HTTPTransport {
 
     /// More than a phone's room, with names no one line holds.
     private static let long = "[" + [
-        ("northwind-research-and-engineering", "Northwind Research and Engineering"), ("studio", "Studio"),
+        ("northwind-research-engineering", "Northwind Research and Engineering"), ("studio", "Studio"),
         ("the-very-long-community-server", "The Very Long Community Server for Everyone"), ("garden", "Garden"), ("workshop", "Workshop"),
     ].map { #"{"id":"\#($0.0)","name":"\#($0.0)","displayName":"\#($0.1)","url":""}"# }.joined(separator: ",") + "]"
 
@@ -97,6 +97,11 @@ final class HostedCloudDirectoryTests: XCTestCase {
         addTeardownBlock { @MainActor in
             CloudScreens.driver(for: context).offScreen()
             CloudScreens.account = nil
+            // Its screens go before its accounts: a list left on the stack
+            // under a sheet answers the last sign-out up to two seconds
+            // late, clearing the account the next test has just chosen.
+            navigation.dismiss(animated: false)
+            navigation.setViewControllers([], animated: false)
             window.isHidden = true
             previous?.makeKey()
             await api.resume()
@@ -223,12 +228,12 @@ final class HostedCloudDirectoryTests: XCTestCase {
             XCTAssertTrue(list.sections.allSatisfy { !$0.status.isEnabled && $0.rows.isEmpty })
             XCTAssertFalse(list.primary.isHidden)
             XCTAssertEqual(list.primary.title, Strings.Onboarding.scanButton)
-            XCTAssertEqual(list.bodyLabel.string, Strings.CloudDirectory.scanDesktop)
-            // Said once, over the accounts, each still there to manage.
+            // Each said once, over the accounts, each still there to manage.
+            XCTAssertEqual(list.bodyLabel.string, Strings.CloudDirectory.noServers)
             XCTAssertTrue(list.sections.allSatisfy { $0.status.isHidden && $0.isHeadingOnly })
-            let missing = try XCTUnwrap(Self.view("cloud-groups-empty", in: list.view) as? StyledLabel)
-            XCTAssertFalse(missing.isHidden)
-            XCTAssertEqual(missing.string, Strings.CloudDirectory.noServers)
+            let hint = try XCTUnwrap(Self.view("cloud-groups-hint", in: list.view) as? StyledLabel)
+            XCTAssertFalse(hint.isHidden)
+            XCTAssertEqual(hint.string, Strings.CloudDirectory.scanDesktop)
             for section in list.sections {
                 XCTAssertEqual(Self.view("cloud-account-heading", in: section)?.accessibilityValue, Strings.CloudDirectory.noServers)
                 XCTAssertEqual(Self.view("cloud-group-actions", in: section)?.isHidden, false)
@@ -269,8 +274,7 @@ final class HostedCloudDirectoryTests: XCTestCase {
     }
 
     /// A long list at a very large text size on whatever phone this is:
-    /// every name whole or on its two lines inside its row, every control a
-    /// finger's size, and the list's end over the pinned scanner.
+    /// every name whole inside its row, every control a finger's size, and the list's end over the pinned scanner.
     func testLongNamesAndLargeTextWrapInsideTheirCardsAndScrollClearOfTheScanner() async throws {
         let api = DirectoryAPI()
         await api.answer("river", .long)
@@ -292,6 +296,7 @@ final class HostedCloudDirectoryTests: XCTestCase {
                     XCTAssertEqual(row.bounds.width, section.bounds.width)
                     for label in [row.title, row.subtitle] {
                         XCTAssertTrue(row.bounds.contains(label.frame), "\(label.string) at \(size.rawValue)")
+                        XCTAssertEqual(label.numberOfLines, 0, "never cut short")
                         XCTAssertLessThanOrEqual(label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)).height, label.bounds.height + 1)
                     }
                     XCTAssertLessThanOrEqual(row.title.frame.maxX, row.chevron.frame.minX)
@@ -322,7 +327,7 @@ final class HostedCloudDirectoryTests: XCTestCase {
             ("empty", .empty, .waitlisted, .light, .large, false), ("empty-dark", .empty, .waitlisted, .dark, .large, false),
             ("long", .normal, .long, .light, .large, false), ("long-end", .normal, .long, .light, .large, true),
             ("mixed", .empty, .offline, .light, .large, false), ("mixed-dark", .offline, .normal, .dark, .large, false),
-            ("loading", .paused, .normal, .light, .large, false),
+            ("loading", .paused, .normal, .light, .large, false), ("expired", .expired, .normal, .light, .large, false),
             ("large-text", .normal, .long, .light, .accessibilityExtraLarge, false),
             ("empty-large-text", .empty, .waitlisted, .light, .accessibilityExtraLarge, false),
         ]

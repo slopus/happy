@@ -315,8 +315,8 @@ split contract (v1, frozen 2026-11-15).
   email with its own create and sign-out controls, then its servers. A
   failed read says why over Try Again. An empty section offers no
   creation. With every account confirmed empty, the screen says No servers
-  once, over a computer, each card is its heading alone, and the only
-  setup action scans a Desktop QR code. Reading the list never
+  once under its title, a computer stands over where the QR code is, each
+  card is its heading alone, and the only setup action scans that code. Reading the list never
   creates a chat or server. A tap passes the chosen session and its home
   snapshot to `CloudFlowDriver` in the shared list state. The usual tap
   event then asks for admission, opens the onboarding chat, or starts
