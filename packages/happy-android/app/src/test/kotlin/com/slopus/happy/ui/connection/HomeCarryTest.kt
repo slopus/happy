@@ -609,6 +609,18 @@ class HomeCarryTest {
             println("CARRY $name hands over: $differ of ${one.width * one.height / 4} pixels differ, by $most at most")
             assertTrue("$name: $differ pixels change by up to $most as it hands over", differ == 0)
         }
+        run {
+            touch({ down(it) }, spot("j"))
+            val seen = ArrayList<String>()
+            fun look(why: String) { shot().let { map -> seen += why + ":" + box("j").let { map[(it.right * 3 - 80 * 3).toInt(), (it.center.y * 3).toInt()].red } } }
+            look("rest")
+            repeat(40) { rule.mainClock.advanceTimeByFrame(); if (it % 8 == 0) look("hold$it") }
+            val from = spot("j")
+            for (step in 1..20) { touch({ moveTo(it, delayMillis = 0) }, from + Offset(0f, 2f * step)); rule.mainClock.advanceTimeByFrame(); if (step % 5 == 0) look("move$step") }
+            touch({ up() }, from + Offset(0f, 40f))
+            repeat(120) { rule.mainClock.advanceTimeByFrame(); if (it % 10 == 0) look("after$it") }
+            println("CARRY differ press $seen")
+        }
         val line = spot("b", dy = 0.05f)
         check("row", spot("h"), line to 24, line to 12)
         check("icon", spot("g"), spot("d", dx = 0.9f) to 24, spot("d", dx = 0.9f) to 12)
