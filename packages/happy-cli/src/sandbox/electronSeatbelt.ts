@@ -46,7 +46,7 @@ const DENY_DEFAULT_LINE = /^\(deny default\b/;
  * `sandbox-exec -p <profile> ...` 형태의 감싼 명령이면 프로필의 `(deny default ...)` 줄 바로 뒤에
  * Electron 규칙(요청하면 ego lite 규칙도)을 끼워 넣는다. 그 형태가 아니거나 이미 들어 있으면 그대로 돌려준다.
  */
-export function allowElectronInSeatbelt(wrappedCommand: string, options: { egoBrowser?: boolean } = {}): string {
+export function allowElectronInSeatbelt(wrappedCommand: string, options: { egoBrowser?: boolean; iosSimulator?: boolean } = {}): string {
     if (!wrappedCommand.includes('sandbox-exec')) return wrappedCommand;
     // env 참조는 원문 그대로 보존한다 — sandbox-runtime 이 모든 인자를 리터럴로 인용했으므로
     // 다시 인용하면 같은 리터럴이 된다.
@@ -71,6 +71,12 @@ export function allowElectronInSeatbelt(wrappedCommand: string, options: { egoBr
         0,
         ...ELECTRON_SEATBELT_RULES,
         ...(options.egoBrowser ? EGO_BROWSER_SEATBELT_RULES : []),
+        ...(options.iosSimulator ? [
+            '(allow mach-lookup (global-name "com.apple.CoreSimulator.CoreSimulatorService"))',
+            '(allow mach-lookup (global-name "com.apple.CoreSimulator.simdiskimaged"))',
+            process.arch === 'arm64' ? '(allow mach-lookup (global-name "com.apple.CoreSimulator.SimLaunchHost-arm64"))'
+                : '(allow mach-lookup (global-name "com.apple.CoreSimulator.SimLaunchHost-x86"))',
+        ] : []),
     );
     return wrappedCommand.slice(0, at)
         + shellquote.quote([lines.join('\n')])

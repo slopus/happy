@@ -8,6 +8,7 @@ import { prepareWorkMachineNewSession } from './workMachineNewSession'
 import { selectTmuxSpawn } from './tmuxSpawnSelection'
 import { buildManagedSessionSpawnEnvironment, buildSpawnRequestEnvironment, isUnsafeRequestKey, overlayManagedCredentialEnvironment, requestEnvironmentReachingSession, stripManagedCredentialConflicts, verifyAiAuthSelection } from './sessionEnv'
 import { buildEnvKeyReport, encodeEnvKeyReport, ENV_KEY_REPORT_ENV } from '@/aplus/envKeyReport'
+import { applySimulatorLaunch, simulatorLaunch } from '@/sandbox/iosSimulator'
 
 // Execute the actual daemon closure with process/network boundaries replaced. This catches
 // early returns and rejected promises without starting a daemon or copying its cleanup logic.
@@ -31,6 +32,7 @@ function fixture() {
     const inject = vi.fn((): Record<string, string> => ({}))
     const spawn = vi.fn(async (): Promise<Result> => ({ type: 'success', sessionId: 'child' }))
     const deps = {
+        applySimulatorLaunch, simulatorLaunch,
         process, os, logger: { debug: vi.fn(), warn: vi.fn() }, fs: { access: vi.fn(async () => undefined) },
         launchReadiness: { isReady: () => true }, standaloneWindows: undefined,
         configuration: { happyHomeDir: '/fixture/home' }, machineId: 'pc',

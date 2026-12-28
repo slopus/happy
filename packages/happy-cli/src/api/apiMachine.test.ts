@@ -1,4 +1,6 @@
 import nacl from 'tweetnacl';
+import { applySimulatorLaunch, simulatorLaunch } from '@/sandbox/iosSimulator';
+import { buildSpawnRequestEnvironment } from '@/daemon/sessionEnv';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AUTOMATION_PROTOCOL_VERSION, RPC_BINDING_CAPABILITY, SEALED_SPAWN_ENV_CAPABILITY, TERMINAL_BINDING_CAPABILITY, VIEWER_CHANNEL_CAPABILITY, WORKSPACE_SYNC_CAPABILITY, WORKTREE_OPS_CAPABILITY, bindRpcRequest, terminalFrameKeyInfo } from '@slopus/happy-wire';
 import { configuration } from '@/configuration';
@@ -1355,6 +1357,41 @@ describe('ApiMachineClient socket reconnection', () => {
                 checkpoint[method],
             );
         }
+    });
+
+    it('admits only the bound simulator request through the machine RPC and daemon environment', async () => {
+        const machine = makeMachine();
+        const client = new ApiMachineClient('fake-token', machine, undefined, undefined, { status: 'running', iosSimulatorAccess: 1 });
+        const received: NodeJS.ProcessEnv[] = [];
+        const dispatched = vi.fn();
+        client.setRPCHandlers({
+            spawnSession: async options => {
+                dispatched();
+                const env = buildSpawnRequestEnvironment({}, options.environmentVariables);
+                applySimulatorLaunch(env, { requested: options[simulatorLaunch] === true,
+                    managed: false, writeScope: false, staged: false, automation: false });
+                received.push(env);
+                return { type: 'success', sessionId: 'session-1' };
+            },
+            stopSession: vi.fn(() => ({ stopped: true as const })), requestShutdown: vi.fn(),
+            portRegistry: {} as any, aiCredentialRuntime: {} as any,
+        });
+        const spawn = (client as any).rpcHandlerManager.registerHandler.mock.calls
+            .find(([method]: [string]) => method === 'spawn-happy-session')[1];
+        const root = { directory: '/work', agent: 'codex', sessionSource: 'user', mcpConfigProjectId: 'p', environmentVariables: {
+            SAYCODE_AGENT_DEPTH: '0', SAYCODE_AGENT_ROOT: '/work', SAYCODE_AGENT_ENV: '1',
+            HAPPY_PROJECT_SANDBOX_CONFIG: '{"enabled":true}', HAPPY_INITIAL_IOS_SIMULATOR: '1',
+        } };
+        const grant = { machineId: machine.id, projectId: 'p' };
+        await spawn(root);
+        await spawn({ ...root, iosSimulatorAccess: grant });
+        expect(received[0]).not.toHaveProperty('HAPPY_INITIAL_IOS_SIMULATOR');
+        expect(received[1]).toHaveProperty('HAPPY_INITIAL_IOS_SIMULATOR', '1');
+        await expect(spawn({ ...root, iosSimulatorAccess: grant, parentSessionId: 'p' })).rejects.toThrow('IOS_SIMULATOR_UNAVAILABLE');
+        await expect(spawn({ ...root, iosSimulatorAccess: grant, environmentVariables: { SAYCODE_AGENT_DEPTH: '0' } }))
+            .rejects.toThrow('IOS_SIMULATOR_UNAVAILABLE');
+        expect(dispatched).toHaveBeenCalledTimes(2);
+        expect(received).toHaveLength(2);
     });
 
     it('validates and forwards additional directories through the spawn RPC result', async () => {

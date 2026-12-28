@@ -1,6 +1,7 @@
 import { listWorkspaceDirectory, readWorkspaceFile, writeWorkspaceFile, createWorkspaceDownloadDirectoryReader, readWorkspaceFileChunk } from './workspaceFileBoundary';
 import { fileDiscovery } from './fileDiscovery';
 import type { SessionSource } from '@/utils/sessionSource';
+import type { simulatorLaunch } from '@/sandbox/iosSimulator';
 import { logger } from '@/ui/logger';
 import { exec, ExecOptions } from 'child_process';
 import { promisify } from 'util';
@@ -331,6 +332,7 @@ interface CopyFileResponse {
 */
 
 export interface SpawnSessionOptions {
+    [simulatorLaunch]?: true;
     /** Saycode Desktop specs/terminal-native-agent: the runner lends its native screen to `scode` (Claude and Codex). */
     terminalAttach?: boolean;
     machineId?: string;

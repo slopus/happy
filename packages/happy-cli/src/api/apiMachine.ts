@@ -39,6 +39,7 @@ import {
     type SpawnSessionOptions,
     type SpawnSessionResult,
 } from '../modules/common/registerCommonHandlers';
+import { simulatorLaunch, simulatorRequested } from '@/sandbox/iosSimulator';
 import { LIST_FILES_PAGE_CAPABILITY } from '../modules/common/listFilesPageCapability';
 import { BASH_PREFIX_MATCHER_CAPABILITY } from '../claude/utils/bashPrefixMatcher';
 import { createManagedProjectWriteScopePolicy, TRUSTED_MACHINE_RUN_PROFILE_REGISTRY } from '../modules/common/machineRunProfile';
@@ -1109,7 +1110,7 @@ export class ApiMachineClient {
     private disconnectedSince: number | null = null;
 
     /** Process identity is not replicated state: a server conflict can contain the previous daemon. */
-    private processState: Readonly<Pick<DaemonState, 'pid' | 'httpPort' | 'startedAt' | 'mcpCallerGrantPublicKey' | 'launchMcpServers' | 'terminalAttachResume'>>;
+    private processState: Readonly<Pick<DaemonState, 'pid' | 'httpPort' | 'startedAt' | 'mcpCallerGrantPublicKey' | 'launchMcpServers' | 'terminalAttachResume' | 'iosSimulatorAccess'>>;
 
     constructor(
         private token: string,
@@ -1129,6 +1130,7 @@ export class ApiMachineClient {
             mcpCallerGrantPublicKey: processState?.mcpCallerGrantPublicKey,
             launchMcpServers: LAUNCH_MCP_SERVERS_CAPABILITY,
             terminalAttachResume: TERMINAL_ATTACH_RESUME_CAPABILITY,
+            iosSimulatorAccess: processState?.iosSimulatorAccess,
         });
         // Initialize RPC handler manager
         this.rpcHandlerManager = new RpcHandlerManager({
@@ -1310,7 +1312,7 @@ export class ApiMachineClient {
     setWindowsStandaloneTrial(): void {
         this.windowsStandaloneTrial = true;
         // Its stop only starts a drain: a conversation the app runs would end without its screen opening.
-        this.processState = Object.freeze({ ...this.processState, terminalAttachResume: undefined });
+        this.processState = Object.freeze({ ...this.processState, terminalAttachResume: undefined, iosSimulatorAccess: undefined });
         // Only audited operations that cannot create unfenced host children are admitted.
         // Session launch/resume use the daemon's native owner; recovery's preflight refuses separately.
         const allowed = new Set(['spawn-happy-session', 'resume-happy-session', 'recover-happy-session',
@@ -1719,7 +1721,12 @@ export class ApiMachineClient {
             // Entries are kept or dropped one by one, never thrown: values can be secrets and must not reach an error.
             const validLaunchMcpServers = parseLaunchMcpServers(launchMcpServers);
 
+            const requestedSimulator = params.iosSimulatorAccess !== undefined;
+            if (requestedSimulator && (this.processState.iosSimulatorAccess !== 1 || !simulatorRequested(params, this.machine.id))) {
+                throw new Error('IOS_SIMULATOR_UNAVAILABLE');
+            }
             const result = await spawnSession({
+                ...(requestedSimulator ? { [simulatorLaunch]: true as const } : {}),
                 directory,
                 sessionId,
                 machineId,

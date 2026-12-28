@@ -33,6 +33,8 @@ import { openWorkMachineCredentials, readWorkMachineExecutionBinding, watchWorkM
 import { prepareWorkMachineNewSession } from './workMachineNewSession';
 import { deliverAutomationConversation } from './automations/automationConversationRunner';
 import { scopeResumeSelection } from './sessionWriteScopeRestart';
+import { applySimulatorLaunch, simulatorLaunch } from '@/sandbox/iosSimulator';
+import { readMachineSandboxPolicyMode } from '@/sandbox/sandboxPolicy';
 import { createSessionWriteScopeRuntime, isSessionWriteScopeLaunch, type SessionWriteScopeRuntime } from './sessionWriteScopeRuntime';
 import { CheckpointRetention } from '@/checkpoint/checkpointRetention';
 import { CheckpointRetentionSchedule } from '@/checkpoint/checkpointRetentionSchedule';
@@ -2815,6 +2817,11 @@ export async function startDaemon(): Promise<void> {
           filterCredentials: filterInheritedCredentials,
         });
 
+        applySimulatorLaunch(extraEnv, {
+          requested: options[simulatorLaunch] === true, managed: managedIdentity.status === 'active',
+          writeScope: !!writeScopeRuntime, staged: !!stagedUserHomeDir, automation: !!trustedMcpContext,
+        });
+
         // Get tmux session name from environment variables (now set by profile system)
         // Empty string means "use current/most recent session" (tmux default behavior)
         let tmuxSessionName: string | undefined = extraEnv.TMUX_SESSION_NAME;
@@ -5075,6 +5082,8 @@ export async function startDaemon(): Promise<void> {
 
     // Prepare initial daemon state
     const initialDaemonState: DaemonState = {
+      iosSimulatorAccess: process.platform === 'darwin' && !writeScopeRuntime && managedIdentity.status !== 'active'
+        && readMachineSandboxPolicyMode() === 'owner-choice' ? 1 : undefined,
       status: 'offline',
       pid: process.pid,
       httpPort: controlPort,

@@ -75,6 +75,7 @@ import { CODEX_INACTIVITY_ABORT_REASON, type CodexInactivityAbortFields } from '
 import { prepareCodexMultiAuthProxy, type PreparedCodexMultiAuthProxy } from './codexMultiAuthProxy';
 import { AGENT_PLAN_PROVIDER_ID } from '@/launcher/agentPlanLaunch';
 import { codexApprovalFitsMessenger } from '@/launcher/codexApproval';
+import { simulatorEnabled, simulatorDeveloperDir } from '@/sandbox/iosSimulator';
 import { initializeSandbox, wrapForMcpTransport } from '@/sandbox/manager';
 import { MandatorySandboxError, resolveSandboxInitFailureAction, type SandboxPolicyMode } from '@/sandbox/sandboxPolicy';
 import { describeSandboxCapabilityFailure, verifySandboxExecutionCapability } from '@/sandbox/executionCapability';
@@ -1429,11 +1430,17 @@ export class CodexAppServerClient {
         this.sandboxInitFailureReason = null;
 
         if (this.sandboxConfig?.enabled && process.platform !== 'win32') {
+            const simulator = !scopeConfirmation && simulatorEnabled(this.sandboxConfig, this.sandboxPolicyMode);
             try {
+                if (simulator) {
+                    const developer = simulatorDeveloperDir(env);
+                    if (developer) env.DEVELOPER_DIR = developer;
+                }
                 this.sandboxCleanup = await initializeSandbox(
                     this.sandboxConfig,
                     process.cwd(),
                     scopeConfirmation ? 'mandatory' : this.sandboxPolicyMode,
+                    ...(simulator ? [true] as const : []),
                 );
                 if (scopeConfirmation || resolveSandboxInitFailureAction(this.sandboxPolicyMode) === 'abort') {
                     const capability = await verifySandboxExecutionCapability();
@@ -1450,6 +1457,7 @@ export class CodexAppServerClient {
                 this.sandboxEnabled = true;
                 logger.info(`[CodexAppServer] Sandbox enabled`);
             } catch (error) {
+                if (simulator) await this.sandboxCleanup?.();
                 this.sandboxCleanup = null;
                 this.sandboxInitFailed = true;
                 this.sandboxInitFailureReason = error instanceof Error ? error.message : String(error);
@@ -1460,6 +1468,7 @@ export class CodexAppServerClient {
                         ? error
                         : new MandatorySandboxError('init-failed', this.sandboxInitFailureReason);
                 }
+                if (simulator) throw error;
                 if (this.beforeTurn) {
                     throw new Error(
                         'checkpoint protection sandbox initialization failed; refusing to start Codex. '
