@@ -7,8 +7,7 @@ import { apiSocket } from "@/sync/apiSocket";
 import { storage } from "@/sync/storage";
 import { sync } from "@/sync/sync";
 import { machineResumeSession } from "@/sync/ops";
-import { isMachineOnline } from "@/utils/machineUtils";
-import { resolveSessionResumeAvailability } from "@/utils/sessionResumeAvailability";
+import { sessionResumeAvailability } from "@/utils/sessionResumeAvailability";
 import { getServerUrl } from "@/sync/serverConfig";
 import { ApiMessageSchema, type ApiSessionSnapshot } from "@/sync/apiTypes";
 import { z } from "zod";
@@ -135,18 +134,9 @@ export function createSessionStewardHost() {
       signal.throwIfAborted();
       const machine =
         storage.getState().machines[latest.metadata?.machineId ?? ""];
-      const availability = resolveSessionResumeAvailability({
-        isConnected:
-          latest.presence === "online" &&
-          latest.metadata?.lifecycleState !== "archived",
-        hasMachineId: Boolean(latest.metadata?.machineId),
-        hasBackendResumeId: Boolean(
-          latest.metadata?.claudeSessionId || latest.metadata?.codexThreadId,
-        ),
-        hasMachine: Boolean(machine),
-        machineOnline: Boolean(machine && isMachineOnline(machine)),
-        rpcAvailable: machine?.metadata?.resumeSupport?.rpcAvailable,
-      });
+      const availability = sessionResumeAvailability(
+        latest, machine, latest.presence === "online" && latest.metadata?.lifecycleState !== "archived",
+      );
       if (availability !== "available")
         throw new Error(`resume-${availability}`);
       const mode = resolveMessageModeMeta(latest, storage.getState().settings);

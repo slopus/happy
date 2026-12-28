@@ -60,6 +60,7 @@ vi.mock('./TaskEditor', () => ({
         return React.createElement('MockTaskEditor', { testID: 'mock-task-editor' });
     },
 }));
+vi.mock('@/sync/storage', () => ({ useMachine: () => null }));
 vi.mock('@/sync/sync', () => ({
     sync: {
         scheduledTasks: {

@@ -64,6 +64,7 @@ export function startDaemonControlServer({
   scheduledTasksMcp?: ReturnType<typeof createScheduledTaskMcpControlHandler>;
   sessionAutoResume?: {
     authorize: (authorization: string | undefined) => boolean;
+    resumeAntigravity?: (sessionId: string, expectedWorkerPid: number) => Promise<SpawnSessionResult>;
     recordFailureHint?: (payload: SessionTurnFailedNotification) => void;
     onTurnFailed: (payload: SessionTurnFailedNotification) => Promise<void> | void;
     onTurnCompleted: (payload: SessionTurnCompletedNotification) => Promise<void> | void;
@@ -112,6 +113,15 @@ export function startDaemonControlServer({
     });
 
     if (sessionAutoResume) {
+      if (sessionAutoResume.resumeAntigravity) {
+        const resume = sessionAutoResume.resumeAntigravity;
+        app.post('/resume-antigravity', { bodyLimit: 1024 }, async (request, reply) => {
+          if (!sessionAutoResume.authorize(request.headers.authorization)) return reply.code(403).send({ error: 'Unauthorized' });
+          const parsed = z.object({ sessionId: z.string().trim().min(1), expectedWorkerPid: z.number().int().positive() }).strict().safeParse(request.body);
+          if (!parsed.success) return reply.code(400).send({ error: 'Invalid resume request' });
+          return resume(parsed.data.sessionId, parsed.data.expectedWorkerPid);
+        });
+      }
       app.post('/session-turn-failed', { bodyLimit: 16 * 1024 }, async (request, reply) => {
         if (!sessionAutoResume.authorize(request.headers.authorization)) {
           return reply.code(403).send({ error: 'Unauthorized auto-resume notification' });

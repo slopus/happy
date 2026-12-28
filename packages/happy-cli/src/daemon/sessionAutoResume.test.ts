@@ -379,7 +379,7 @@ describe('sessionAutoResume', () => {
         await coord.flush();
         expect(deliverContinueMessage).toHaveBeenCalledTimes(1);
 
-        // Exited Antigravity worker (not resumable in-place) skips immediately with worker-resume-unsupported
+        // An old worker without a native binding cannot resume.
         alive = false;
         snapshot = {
             ...snapshot,
@@ -389,6 +389,17 @@ describe('sessionAutoResume', () => {
         await coord.onWorkerExited({ sessionId: 'sess-1', pid: 1001 });
         expect(alerts).toContain('skipped:worker-resume-unsupported');
         expect(resumeSession).not.toHaveBeenCalled();
+
+        // A failed native-bound worker can be recovered after exit. Another
+        // client winning the race must not lead to an extra continue prompt.
+        snapshot = { ...snapshot, metadata: { ...snapshot.metadata, antigravitySessionId: 'dd6bca74-8d14-4888-a050-9297a468d928' },
+            agentState: { turnStatus: { status: 'failed', turnId: 'turn-bound', updatedAt: 1_700_004_000 } } };
+        await coord.onWorkerExited({ sessionId: 'sess-1', pid: 1001 });
+        await vi.advanceTimersByTimeAsync(1_500);
+        await coord.flush();
+        expect(resumeSession).toHaveBeenCalledTimes(1);
+        expect(deliverContinueMessage).toHaveBeenCalledTimes(1);
+        resumeSession.mockClear();
 
         // Superseded Codex resume aborts cleanly without injecting continue prompt
         snapshot = makeSnapshot({

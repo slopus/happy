@@ -50,6 +50,17 @@ describe('acknowledged Codex permission controls', () => {
     });
     afterEach(() => { act(() => renderer.unmount()); });
 
+    it.each(['read-only', 'default'] as const)('keeps the scheduled Antigravity %s ceiling in the selector and outgoing message', async limit => {
+        const target = mocks.sessions[sessionId];
+        target.metadata = { flavor: 'antigravity', acpPermissionMode: 'default', antigravityScheduledPermission: limit };
+        renderCurrent();
+        expect(controller.currentMode).toBe(limit);
+        expect(controller.level).toBe(limit === 'read-only' ? null : 'confirm');
+        expect(resolveMessageModeMeta(target, {} as any).permissionMode).toBe(limit);
+        expect(await controller.onLevelChange('full-access')).toBe(false);
+        expect(mocks.setMode).not.toHaveBeenCalled();
+    });
+
     it('does not offer or apply automatic while retaining a historical safe-yolo value', async () => {
         mocks.sessions[sessionId].permissionMode = 'safe-yolo'; renderCurrent();
         expect(controller.supportsAutomatic).toBe(false);

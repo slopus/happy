@@ -10,6 +10,8 @@ import { Typography } from '@/constants/Typography';
 import { Modal } from '@/modal';
 import type { ConfigureWebhookResult, DecryptedScheduledTask } from '@/sync/scheduledTasks';
 import type { Session } from '@/sync/storageTypes';
+import { canScheduleAntigravitySession } from '@/utils/sessionResumeAvailability';
+import { useMachine } from '@/sync/storage';
 import { sync } from '@/sync/sync';
 import { t } from '@/text';
 import { isCompatibleScheduledSessionFlavor } from './draft';
@@ -81,14 +83,15 @@ export const SessionAutomationsSection = React.memo(function SessionAutomationsS
         }
     }, []);
 
+    const machine = useMachine(session.metadata?.machineId ?? '');
     const canBindCurrentSession = React.useMemo(() => {
         const meta = session.metadata;
         if (!meta) return true;
         if (meta.lifecycleState === 'archived' || meta.lifecycleState === 'archiveRequested') return false;
         if (meta.application) return false;
-        if (meta.flavor?.trim().toLowerCase() === 'antigravity' && !session.active) return false;
+        if (meta.flavor?.trim().toLowerCase() === 'antigravity' && !canScheduleAntigravitySession(session, machine)) return false;
         return isCompatibleScheduledSessionFlavor(meta.flavor);
-    }, [session.metadata, session.active]);
+    }, [session, machine]);
 
     const handleRunNow = React.useCallback(async (task: DecryptedScheduledTask) => {
         if (busyRef.current || task.activeRunId || task.rule.type === 'webhook') return;

@@ -416,6 +416,25 @@ describe('prWatch coordinator', () => {
         h.coordinator.dispose();
     });
 
+    it('does not wake or notify an Antigravity session archived during merge', async () => {
+        const h = createHarness({ workerAlive: false, metadataOverrides: {
+            flavor: 'antigravity', codexThreadId: undefined, antigravitySessionId: '11437e01-a249-44aa-8b99-2c351f042379',
+        }, initialView: makeView({ headSha: '5555eeee5555eeee',
+            checks: { total: 4, passed: 4, failed: 0, pending: 0, cancelled: 0 } }) });
+        try {
+            await h.coordinator.bindPr({ sessionId: 'sess-1', prUrl: 'https://github.com/wangjs-jacky/happy/pull/1200' });
+            vi.mocked(h.driver.mergePr).mockImplementationOnce(async () => {
+                h.trackedMap.get('sess-1')!.happySessionMetadataFromLocalWebhook!.lifecycleState = 'archiveRequested';
+                return { mergeCommitOid: 'deadbeef12345678' };
+            });
+            const merged = await h.coordinator.mergePr({ sessionId: 'sess-1', expectedHeadSha: '5555eeee5555eeee',
+                commitSubject: 'feat(pr): test follow-up', followUpInSession: true });
+            expect(merged.success).toBe(true);
+            expect(h.resumeSession).not.toHaveBeenCalled();
+            expect(h.delivered).toHaveLength(0);
+        } finally { h.coordinator.dispose(); }
+    });
+
     it('falls back cleanly to manual-refresh when gh event subscription is unsupported', async () => {
         const h = createHarness({ subscriptionSupported: false });
         const bound = await h.coordinator.bindPr({

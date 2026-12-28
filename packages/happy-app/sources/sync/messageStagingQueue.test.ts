@@ -19,6 +19,27 @@ function setup(initial?: StagingSnapshot) {
 const tick = () => new Promise<void>(resolve => setTimeout(resolve, 0));
 
 describe('message staging queue', () => {
+    it('waits for a resumable machine, retains a failed wake and retries only on explicit delivery', async () => {
+        const t = setup();
+        t.update({ state: 'completed', connected: false, canWake: false });
+        t.add('answer');
+        await tick();
+        expect(t.send).not.toHaveBeenCalled();
+        t.send.mockRejectedValueOnce(new Error('session/load failed'));
+        t.update({ canWake: true });
+        await tick();
+        expect(t.queue.getSnapshot().messages[0]).toMatchObject({ id: 'answer', text: 'answer', status: 'failed' });
+        t.queue.refresh();
+        await tick();
+        expect(t.send).toHaveBeenCalledTimes(1);
+        expect(canSendStagedMessageNow({ text: 'answer' }, { state: 'completed', connected: false, canWake: true })).toBe(true);
+        expect(canSendStagedMessageNow({ text: 'answer' }, { state: 'running', connected: false, canWake: true, turnId: 't', supportsSteer: true })).toBe(false);
+        await t.queue.steer('answer');
+        expect(t.send).toHaveBeenCalledTimes(2);
+        expect(t.steer).not.toHaveBeenCalled();
+        expect(t.queue.getSnapshot().messages).toEqual([]);
+    });
+
     it.each(['waiting_review', 'waiting_delegation', 'delegation_input'] as const)('sends directly in %s but respects the next busy parent turn', async state => {
         const t = setup();
         t.update({ state, terminal: true });

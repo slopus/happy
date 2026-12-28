@@ -1574,11 +1574,11 @@ export class ApiSessionClient extends EventEmitter {
         await this.portableContextStore.revoke(boundary);
         this.portableContextBoundary = boundary;
         await this.updateMetadataAndAwait(metadata => {
-            const { portableContext, portableContextAttachmentsRetained, continuationContext, claudeSessionId, codexThreadId, crossAgentSourceAgent, ...rest } = metadata;
+            const { portableContext, portableContextAttachmentsRetained, continuationContext, claudeSessionId, codexThreadId, antigravitySessionId, crossAgentSourceAgent, ...rest } = metadata;
             return { ...rest, portableContextBoundary: boundary };
         });
         if (this.metadata?.portableContextBoundary?.id !== boundary.id || this.metadata.portableContextBoundary.afterSeq !== boundary.afterSeq || this.metadata.portableContext !== undefined
-            || this.metadata.claudeSessionId !== undefined || this.metadata.codexThreadId !== undefined) {
+            || this.metadata.claudeSessionId !== undefined || this.metadata.codexThreadId !== undefined || this.metadata.antigravitySessionId !== undefined) {
             throw new Error('Portable history reset was not acknowledged');
         }
         for (const [id, seq] of this.receivedUserSequences) if (seq <= boundary.afterSeq) this.receivedUserSequences.delete(id);

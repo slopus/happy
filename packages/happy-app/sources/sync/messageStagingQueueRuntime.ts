@@ -5,6 +5,7 @@ import { parseComposerDraft, composerReferenceDisplay } from './composerReferenc
 import { v4 as uuid } from 'uuid';
 import { accountRuntimeCurrent, getActiveAccountKey } from '@/auth/accountRuntime';
 import { resolveSessionState } from '@/utils/sessionUtils';
+import { canWakeAntigravity } from '@/utils/sessionResumeAvailability';
 import { isArchivedLifecycleState } from '@/utils/sessionLifecycle';
 import { resolveConversationSessionId } from './conversationSession';
 import { createMessageStagingQueue, StagedAttachmentSaveError } from './messageStagingQueue';
@@ -52,9 +53,10 @@ export const messageStagingQueue = createMessageStagingQueue({
         const session = state.sessions[id];
         if (!session) return undefined;
         const resolved = resolveSessionState(session);
+        const online = accountRuntimeCurrent() && !!sync.getCredentials() && state.socketStatus === 'connected';
         return {
-            connected: accountRuntimeCurrent() && !!sync.getCredentials()
-                && !isArchivedLifecycleState(session.metadata?.lifecycleState) && state.socketStatus === 'connected' && resolved.isConnected,
+            connected: online && !session.metadata?.antigravityEphemeral && !isArchivedLifecycleState(session.metadata?.lifecycleState) && resolved.isConnected,
+            canWake: online && canWakeAntigravity(session, state.machines?.[session.metadata?.machineId ?? '']),
             state: resolved.state,
             turnId: session.agentState?.turnStatus?.turnId,
             terminal: ['completed', 'cancelled', 'failed'].includes(session.agentState?.turnStatus?.status ?? ''),

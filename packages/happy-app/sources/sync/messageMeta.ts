@@ -3,7 +3,7 @@ import type { Session } from './storageTypes';
 import type { Settings } from './settings';
 import { getAgentDefaultOverride, getCodeAgentDefaults } from './agentDefaults';
 import type { PermissionModeKey } from '@/components/PermissionModeSelector';
-import { normalizeTaskPermissionMode, resolveTaskPermissionAgent } from '@/utils/taskPermissionModes';
+import { normalizeTaskPermissionMode, resolveTaskPermissionAgent, scheduledAntigravityLimit } from '@/utils/taskPermissionModes';
 import { supportsCodexFast } from '@/utils/codexFast';
 
 export type MessageModeMeta = {
@@ -29,7 +29,10 @@ export function resolveMessageModeMeta(
     const permissionDefaults = getCodeAgentDefaults(taskPermissionAgent ?? flavor);
     const meta: MessageModeMeta = {};
 
-    if (flavor === 'antigravity' && session.metadata?.acpPermissionMode) {
+    const limit = scheduledAntigravityLimit(session.metadata);
+    if (limit) {
+        meta.permissionMode = limit;
+    } else if (flavor === 'antigravity' && session.metadata?.acpPermissionMode) {
         // A read-only delegated worker deliberately keeps ACP `default`.
         // Ordinary sessions treat that legacy value as the removed full-access
         // fallback so it cannot reintroduce approval prompts on the next turn.

@@ -32,6 +32,7 @@ import { SessionAutomationsSection } from '@/components/scheduledTasks/SessionAu
 import { isCompatibleScheduledSessionFlavor, mapSessionFlavorToScheduledAgent } from '@/components/scheduledTasks/draft';
 import { machineReadGoalStewardConfig, machineWriteGoalStewardConfig } from '@/sync/ops';
 import { getRuntimeAccountSelection, accountRuntimeCurrent } from '@/auth/accountRuntime';
+import { canScheduleAntigravitySession } from '@/utils/sessionResumeAvailability';
 import { storage } from '@/sync/storage';
 import type { Session } from '@/sync/storageTypes';
 import { sync } from '@/sync/sync';
@@ -403,7 +404,7 @@ export function ProjectStewardBotPanel(props: ProjectStewardBotPanelProps) {
         && !readOnly
         && !offline
         && isCompatibleScheduledSessionFlavor(activeFlavor)
-        && (!isAntigravitySteward || (stewardSession.active && machineSupportsAntigravitySchedule)),
+        && (!isAntigravitySteward || (canScheduleAntigravitySession(stewardSession, machineRecord) && machineSupportsAntigravitySchedule)),
     );
     const scheduledAgent: ScheduledTaskAgent = mapSessionFlavorToScheduledAgent(activeFlavor);
 

@@ -4,6 +4,17 @@ export const CodingAgentIdSchema = z.enum(['codex', 'claude', 'opencode', 'antig
 // New-session choices and support management use this current product list.
 export const supportedCodingAgentIds = ['codex', 'claude', 'opencode', 'antigravity'] as const satisfies readonly z.infer<typeof CodingAgentIdSchema>[];
 export type CodingAgentId = z.infer<typeof CodingAgentIdSchema>;
+
+/** A fresh ACP connection may only load the native UUID saved by its own worker. */
+export function canResumeAntigravity(metadata: {
+  flavor?: string | null; antigravitySessionId?: string; delegatedTask?: unknown; delegatedReadOnly?: boolean;
+  application?: unknown; codexThreadId?: string; claudeSessionId?: string;
+} | null | undefined): metadata is NonNullable<typeof metadata> & { flavor: 'antigravity'; antigravitySessionId: string } {
+  return metadata?.flavor === 'antigravity' && !metadata.delegatedTask && !metadata.delegatedReadOnly
+    && !metadata.application && !metadata.codexThreadId && !metadata.claudeSessionId
+    && typeof metadata.antigravitySessionId === 'string'
+    && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(metadata.antigravitySessionId);
+}
 export const CodingAgentObservationSchema = z.object({
   id: CodingAgentIdSchema,
   installed: z.boolean(),

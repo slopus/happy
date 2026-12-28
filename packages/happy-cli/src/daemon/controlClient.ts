@@ -551,6 +551,16 @@ export async function notifyDaemonSessionMailActivity(raw: SessionMailActivityRe
   }
 }
 
+export async function resumeAntigravityViaDaemon(sessionId: string, expectedWorkerPid: number): Promise<void> {
+  const credentials = await readCredentials();
+  if (!credentials) throw new Error('Paws authentication required');
+  const result = await daemonPost('/resume-antigravity', { sessionId, expectedWorkerPid }, 120_000,
+    `PawsAutoResume ${sessionAutoResumeControlProof(credentials.token)}`);
+  if (result?.type !== 'success' || result.sessionId !== sessionId) {
+    throw new Error('The daemon could not restore the original Antigravity session.');
+  }
+}
+
 export async function notifyDaemonSessionTurnFailed(raw: SessionTurnFailedNotification): Promise<void> {
   try {
     const request = SessionTurnFailedNotificationSchema.parse(raw);

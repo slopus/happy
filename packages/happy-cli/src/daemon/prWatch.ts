@@ -5,6 +5,7 @@ import { dirname } from 'node:path';
 import { promisify } from 'node:util';
 import {
     PR_WATCH_COALESCE_MS,
+    canResumeAntigravity,
     PR_WATCH_DEBOUNCE_MS,
     PR_WATCH_DEFAULT_MAX_FIX_ROUNDS,
     PR_WATCH_MAX_CONCURRENT_WATCHES,
@@ -319,6 +320,7 @@ function sanitizeGitRefName(raw: string | undefined): string {
 }
 
 function canResumeDeadWorker(metadata: Metadata): boolean {
+    if (metadata.flavor === 'antigravity') return canResumeAntigravity(metadata);
     if (metadata.flavor === 'codex' || Boolean(metadata.codexThreadId)) return true;
     if ((metadata.flavor === 'claude' || Boolean(metadata.claudeSessionId)) && Boolean(metadata.claudeSessionId)) return true;
     return false;
@@ -1776,8 +1778,11 @@ export function createPrWatchCoordinator(options: PrWatchCoordinatorOptions) {
 
             if (input.followUpInSession) {
                 try {
+                    // The user can archive the conversation while GitHub is merging.
+                    const current = await fetchEligibleSession(input.sessionId);
+                    if (!current) throw new Error('Session no longer eligible for follow-up.');
                     if (!options.isWorkerAlive(input.sessionId)) {
-                        if (canResumeDeadWorker(eligible.snapshot.metadata)) {
+                        if (canResumeDeadWorker(current.snapshot.metadata)) {
                             const resumed = await options.resumeSession(input.sessionId);
                             if (resumed.type !== 'success' || resumed.superseded) {
                                 throw new Error(resumed.type === 'error' ? resumed.errorMessage : 'Unable to resume session');
@@ -1786,6 +1791,7 @@ export function createPrWatchCoordinator(options: PrWatchCoordinatorOptions) {
                             throw new Error('Session worker exited and cannot be resumed automatically.');
                         }
                     }
+                    if (!await fetchEligibleSession(input.sessionId)) throw new Error('Session changed before follow-up.');
                     const oidShort = rec.mergeCommitOid ? rec.mergeCommitOid.slice(0, 12) : undefined;
                     const safeBaseRef = sanitizeGitRefName(rec.baseRef);
                     const displayText = `【PR #${rec.prNumber} 已合并】请跟进后续发布/验证收尾${oidShort ? `（${oidShort}）` : ''}`;

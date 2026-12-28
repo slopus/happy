@@ -29,7 +29,7 @@ vi.mock("@/sync/storage", () => ({ storage: { getState: () => ({ sessions: {}, m
 vi.mock("@/sync/sync", () => ({ sync: { encryption: state.encryption, getCredentials: () => state.credentials, ensureSessionHydrated: async () => true } }));
 vi.mock("@/sync/ops", () => ({ machineResumeSession: vi.fn() }));
 vi.mock("@/utils/machineUtils", () => ({ isMachineOnline: vi.fn() }));
-vi.mock("@/utils/sessionResumeAvailability", () => ({ resolveSessionResumeAvailability: vi.fn() }));
+vi.mock("@/utils/sessionResumeAvailability", () => ({ sessionResumeAvailability: vi.fn() }));
 vi.mock("@/sync/serverConfig", () => ({ getServerUrl: () => "https://test.invalid" }));
 
 beforeEach(() => { vi.stubGlobal("window", new EventTarget()); state.request.mockClear(); });

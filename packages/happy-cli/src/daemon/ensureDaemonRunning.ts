@@ -29,7 +29,7 @@ export async function ensureDaemonRunning(options?: {
   const daemonProcess = spawnHappyCLI(['daemon', 'start-sync'], {
     detached: true,
     stdio: 'ignore',
-    env: process.env,
+    env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('HAPPY_RECONNECT_'))),
   })
   daemonProcess.unref()
 

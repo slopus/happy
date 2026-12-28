@@ -3,6 +3,7 @@ import axios from 'axios';
 import { stat } from 'node:fs/promises';
 import {
     scheduledTaskPrompt,
+    canResumeAntigravity,
     ScheduledRunClaimSchema,
     ScheduledRunSchema,
     ScheduledTaskAgentSchema,
@@ -290,8 +291,8 @@ export function createDaemonScheduledTaskRunner(deps: {
                     effectiveRaw = fresh.raw;
                 };
                 const resumeIfNotAlreadyLive = async () => {
-                    if (resolvedAgent === 'antigravity') {
-                        throw new ScheduledBindingUnavailableError('Antigravity sessions cannot be resumed after exit');
+                    if (resolvedAgent === 'antigravity' && !canResumeAntigravity(metadata)) {
+                        throw new ScheduledBindingUnavailableError('Antigravity conversation has no resumable native session');
                     }
                     const existingLive = deps.find(binding.sessionId);
                     if (existingLive && existingLive.startedBy !== 'persisted' && existingLive.pid > 0

@@ -12,6 +12,7 @@ import {
     type SessionTurnCompletedNotification,
     type SessionTurnFailedNotification,
     classifyAutoResumeError,
+    canResumeAntigravity,
 } from '@slopus/happy-wire';
 import type { AgentState, Metadata } from '@/api/types';
 import type { SpawnSessionResult } from '@/modules/common/registerCommonHandlers';
@@ -134,6 +135,7 @@ function makeTurnKey(turn: { turnId?: string; updatedAt: number }): string {
 }
 
 function canResumeDeadWorker(metadata: Metadata): boolean {
+    if (metadata.flavor === 'antigravity') return canResumeAntigravity(metadata);
     if (metadata.flavor === 'codex' || Boolean(metadata.codexThreadId)) return true;
     if ((metadata.flavor === 'claude' || Boolean(metadata.claudeSessionId)) && Boolean(metadata.claudeSessionId)) return true;
     return false;

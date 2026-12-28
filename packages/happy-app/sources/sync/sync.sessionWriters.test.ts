@@ -166,6 +166,65 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
+describe('Antigravity send on a stopped session', () => {
+    it.each(['archive-text', 'rebind-text', 'rebind-option', 'archive-option', 'legacy-option'])(
+        'keeps the answer uncommitted after %s', async scenario => {
+            const id = 'writer-session';
+            await sync.ensureSessionHydrated(id);
+            const session = storage.getState().sessions[id];
+            Object.assign(session.metadata!, { flavor: 'antigravity', hostPid: 8919, machineId: 'original-machine',
+                antigravitySessionId: scenario === 'legacy-option' ? undefined : '9c7c755b-04df-46ef-9698-aa62d4e848f3' });
+            const originalMachines = storage.getState().machines;
+            storage.setState({ machines: { 'original-machine': { id: 'original-machine', active: true,
+                metadata: { antigravityResume: 1 } } as any } });
+            const resume = vi.spyOn(await import('./ops'), 'machineResumeSession').mockResolvedValue({ type: 'success', sessionId: id });
+            vi.mocked(sync.refreshConversationSession).mockImplementation(async () => {
+                if (resume.mock.calls.length) {
+                    if (scenario.startsWith('archive')) session.metadata!.lifecycleState = 'archiveRequested';
+                    else session.metadata!.antigravitySessionId = '0ac32ea2-cb71-447a-816b-c6c01670aa19';
+                    session.metadataVersion++;
+                }
+                return true;
+            });
+            mocks.apiRequest.mockClear();
+            try {
+                await expect(sync.sendMessage(id, 'answer', scenario.endsWith('option')
+                    ? { source: 'option', optionResponseKey: 'wire-block:3' } : { deferSending: true })).rejects.toThrow('unavailable');
+                expect(resume).toHaveBeenCalledTimes(scenario === 'legacy-option' ? 0 : 1);
+                expect(mocks.apiRequest).not.toHaveBeenCalled();
+                expect(subject.pendingOutbox.has(id)).toBe(false);
+            } finally { storage.setState({ machines: originalMachines }); }
+        });
+
+    it('waits for the original worker before writing to the outbox and refuses a substituted session', async () => {
+        const id = 'writer-session';
+        await sync.ensureSessionHydrated(id);
+        const session = storage.getState().sessions[id];
+        Object.assign(session.metadata!, { flavor: 'antigravity', hostPid: 8919, machineId: 'original-machine',
+            antigravitySessionId: '9c7c755b-04df-46ef-9698-aa62d4e848f3' });
+        const originalMachines = storage.getState().machines;
+        storage.setState({ machines: { 'original-machine': { id: 'original-machine', active: true,
+            metadata: { antigravityResume: 1 } } as any } });
+        const ops = await import('./ops');
+        const worker = deferred<{ type: 'success'; sessionId: string }>();
+        const resume = vi.spyOn(ops, 'machineResumeSession').mockReturnValueOnce(worker.promise)
+            .mockResolvedValueOnce({ type: 'success', sessionId: id });
+        try {
+            const sending = sync.sendMessage(id, 'answer', { deferSending: true });
+            await vi.waitFor(() => expect(resume).toHaveBeenCalledWith(expect.objectContaining({
+                sessionId: id, machineId: 'original-machine', agent: 'antigravity', expectedWorkerPid: 8919,
+            })));
+            expect(subject.pendingOutbox.has(id)).toBe(false);
+            worker.resolve({ type: 'success', sessionId: 'different' });
+            await expect(sending).rejects.toThrow('id-changed');
+            expect(subject.pendingOutbox.has(id)).toBe(false);
+            const receipt = await sync.sendMessage(id, 'answer', { deferSending: true });
+            expect(receipt.sessionId).toBe(id);
+            expect(resume).toHaveBeenCalledTimes(2);
+        } finally { storage.setState({ machines: originalMachines }); }
+    });
+});
+
 describe('independent final conversation authority reads', () => {
     async function linkedSend() {
         await sync.ensureSessionHydrated('writer-session');
@@ -258,6 +317,18 @@ describe('question replies wait for a committed user row', () => {
         await expect(sync.sendMessage(id, 'A', options)).rejects.toThrow('conversation-write-fence-stale');
         await subject.flushOutbox(id);
         expect(mocks.apiRequest).toHaveBeenCalledTimes(2);
+    });
+
+    it('refuses to retry an option after native thread replacement', async () => {
+        const target = storage.getState().sessions[id];
+        Object.assign(target, { active: true, presence: 'online' });
+        Object.assign(target.metadata!, { flavor: 'antigravity', antigravitySessionId: '9c7c755b-04df-46ef-9698-aa62d4e848f3' });
+        mocks.apiRequest.mockImplementationOnce(async () => {
+            target.metadata!.antigravitySessionId = '0ac32ea2-cb71-447a-816b-c6c01670aa19';
+            return stale;
+        });
+        await expect(sync.sendMessage(id, 'A', options)).rejects.toThrow();
+        expect(mocks.apiRequest).toHaveBeenCalledOnce();
     });
 
     it.each(['archived', 'answered', 'switch', 'worker', 'account'])('refuses to retry a changed destination (%s)', async change => {
@@ -526,7 +597,7 @@ describe('real session writer composition', () => {
         const current = storage.getState().sessions['writer-session'];
         storage.getState().applySessions([{ ...current, metadata: { ...current.metadata!, flavor: 'personal', codexThreadId: 'misleading-id' } }]);
         const before = JSON.stringify(storage.getState().sessionMessages['writer-session']);
-        const recovery = vi.spyOn(subject.failedCodexRecovery, 'ensure');
+        const recovery = vi.spyOn(subject.sessionSendRecovery, 'ensure');
         const enqueue = vi.spyOn(subject, 'sendMessageWithContext');
         await expect(sync.sendMessage('writer-session', 'must stay local')).rejects.toThrow('personal-agent-retired');
         expect(recovery).not.toHaveBeenCalled();
@@ -539,7 +610,7 @@ describe('real session writer composition', () => {
         const current = storage.getState().sessions['writer-session'];
         storage.getState().applySessions([{ ...current, metadata: { ...current.metadata!, flavor: 'codex' } }]);
         storage.getState().updateSessionPermissionMode('writer-session', 'safe-yolo');
-        const recovery = vi.spyOn(subject.failedCodexRecovery, 'ensure');
+        const recovery = vi.spyOn(subject.sessionSendRecovery, 'ensure');
         const enqueue = vi.spyOn(subject, 'sendMessageWithContext');
         await expect(sync.sendMessage('writer-session', 'preserve this draft')).rejects.toThrow();
         expect(recovery).not.toHaveBeenCalled(); expect(enqueue).not.toHaveBeenCalled();
@@ -1574,7 +1645,7 @@ describe('real session writer composition', () => {
         await sync.ensureSessionHydrated('writer-session');
         const current = storage.getState().sessions['writer-session'];
         storage.setState({ sessions: { ...storage.getState().sessions,
-            'writer-session': { ...current, metadata: { ...current.metadata!, flavor } },
+            'writer-session': { ...current, active: true, presence: 'online', metadata: { ...current.metadata!, flavor } },
         } });
         vi.spyOn(subject, 'getSendSync').mockReturnValue({ invalidate: () => undefined });
         vi.spyOn(subject, 'uploadAttachmentsForSession').mockResolvedValue({
@@ -1591,7 +1662,7 @@ describe('real session writer composition', () => {
         await sync.ensureSessionHydrated('writer-session');
         const current = storage.getState().sessions['writer-session'];
         storage.setState({ sessions: { ...storage.getState().sessions,
-            'writer-session': { ...current, metadata: { ...current.metadata!, flavor: 'antigravity' } },
+            'writer-session': { ...current, active: true, presence: 'online', metadata: { ...current.metadata!, flavor: 'antigravity' } },
         } });
         await expect(sync.sendMessage('writer-session', 'read this pdf', {
             attachments: [{ id: 'doc', kind: 'file', mimeType: 'application/pdf' }] as any,
@@ -1960,6 +2031,7 @@ describe('confirmed user-send navigation clock', () => {
         storage.getState().updateSessionModelMode('writer-session', 'argon');
         storage.getState().updateSessionEffortLevel('writer-session', 'high');
         const session = storage.getState().sessions['writer-session'];
+        session.active = true;
         session.metadata = { ...session.metadata!, flavor: 'antigravity', currentModelCode: 'argon', currentThoughtLevelCode: 'high',
             thoughtLevels: [{ code: 'high', value: 'High' }] };
         const crypto = subject.encryption.getSessionEncryption('writer-session');
@@ -2644,7 +2716,7 @@ it('does not resurrect staged pre-clear context while target encryption is in fl
 
 it('rejects a cancelled switch id before native worker recovery, encryption, or outbox admission', async () => {
     await sync.ensureSessionHydrated('writer-session');
-    const recovery = vi.spyOn(subject.failedCodexRecovery, 'ensure');
+    const recovery = vi.spyOn(subject.sessionSendRecovery, 'ensure');
     const encrypt = vi.spyOn(subject.encryption.getSessionEncryption('writer-session'), 'encryptRawRecord');
     await expect(sync.sendMessage('writer-session', 'stale first input', { conversationSwitchRequestId: 'cancelled-request' })).rejects.toThrow();
     expect(recovery).not.toHaveBeenCalled();
@@ -2668,7 +2740,7 @@ it('does not resume a cancelled candidate after its Codex grant finishes prepari
     vi.spyOn(TokenStorage, 'getCredentials').mockResolvedValue({ token: 'synthetic-auth', secret: 'synthetic-secret' });
     const accounts = await import('./apiCodexAccounts');
     vi.spyOn(accounts, 'createCodexSessionGrant').mockImplementation(async () => { grantStarted.resolve(); return grantReady.promise; });
-    vi.spyOn(subject.failedCodexRecovery, 'ensure').mockImplementation(async (...args: unknown[]) => {
+    vi.spyOn(subject.sessionSendRecovery, 'ensure').mockImplementation(async (...args: unknown[]) => {
         await (args[2] as () => Promise<unknown>)();
     });
     const send = sync.sendMessage(session.id, 'Old pending request', { conversationSwitchRequestId: 'switch-id' });

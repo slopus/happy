@@ -53,6 +53,17 @@ describe('ensureDaemonRunning', () => {
     expect(mocks.mockSpawnHappyCLI).not.toHaveBeenCalled()
   })
 
+  it('never passes reconnect data into a cold daemon', async () => {
+    vi.stubEnv('HAPPY_RECONNECT_SESSION_ID', 'old-session')
+    vi.stubEnv('HAPPY_RECONNECT_ENCRYPTION_KEY', 'test-only')
+    try {
+      mocks.mockIsDaemonRunningCurrentlyInstalledHappyVersion.mockResolvedValue(false)
+      await ensureDaemonRunning()
+      const env = mocks.mockSpawnHappyCLI.mock.calls[0][1].env
+      expect(Object.keys(env).some(name => name.startsWith('HAPPY_RECONNECT_'))).toBe(false)
+    } finally { vi.unstubAllEnvs() }
+  })
+
   it('starts the daemon and waits for readiness when the installed version is not running', async () => {
     const mockUnref = vi.fn()
     mocks.mockIsDaemonRunningCurrentlyInstalledHappyVersion.mockResolvedValue(false)

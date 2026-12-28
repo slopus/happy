@@ -23,6 +23,7 @@ import {
   type ContentBlock,
 } from '@agentclientprotocol/sdk';
 import { randomUUID } from 'node:crypto';
+import { canResumeAntigravity } from '@slopus/happy-wire';
 import type { ImageAttachment } from '@/utils/MessageQueue2';
 import { AcpImagePromptError } from './imagePromptError';
 import type {
@@ -398,6 +399,8 @@ export interface AcpPermissionHandler {
  * Configuration for AcpBackend
  */
 export interface AcpBackendOptions {
+  /** An explicit native binding. Never substitute session/new on a failed load. */
+  resumeSessionId?: string;
   /** Catalog probes never retry session creation after a failed handshake. */
   startupAttempts?: 1;
   /** Agent name for identification */
@@ -619,17 +622,18 @@ export class AcpBackend implements AgentBackend {
     }
   }
 
-  async startSession(initialPrompt?: string): Promise<StartSessionResult> {
+  async startSession(initialPrompt?: string): Promise<StartSessionResult & { resumableSessionId?: string }> {
     if (this.disposed) {
       throw new Error('Backend has been disposed');
     }
 
-    const sessionId = randomUUID();
+    const { resumeSessionId } = this.options;
+    let loadingHistory = resumeSessionId !== undefined;
     this.emit({ type: 'status', status: 'starting' });
     let startupStatusErrorEmitted = false;
 
     try {
-      logger.debug(`[AcpBackend] Starting session: ${sessionId}`);
+      logger.debug(`[AcpBackend] Starting ${this.options.agentName} session`);
       // Spawn the ACP agent process
       const args = this.options.args || [];
       
@@ -817,10 +821,13 @@ export class AcpBackend implements AgentBackend {
       // Create Client implementation
       const client: Client = {
         sessionUpdate: async (params: SessionNotification) => {
+          // ACP streams the transcript before acknowledging session/load. Paws
+          // already owns these messages, including historic tool calls.
+          if (loadingHistory) return;
           this.handleSessionUpdate(params);
         },
         requestPermission: async (params: RequestPermissionRequest): Promise<RequestPermissionResponse> => {
-          
+          if (loadingHistory) return { outcome: { outcome: 'cancelled' } };
           const normalized = normalizeAcpPermissionRequest(params);
           const extendedParams = normalized.extendedParams;
           const toolCall = extendedParams.toolCall;
@@ -973,7 +980,7 @@ export class AcpBackend implements AgentBackend {
         );
       }
 
-      // Create a new session with retry
+      // A restored agent must connect to this worker's MCP bridge.
       const mcpServers = this.options.mcpServers
         ? Object.entries(this.options.mcpServers).map(([name, config]) => ({
             name,
@@ -985,12 +992,28 @@ export class AcpBackend implements AgentBackend {
           }))
         : [];
 
-      const newSessionRequest: NewSessionRequest = {
+      const sessionRequest: NewSessionRequest = {
         cwd: this.options.cwd,
         mcpServers: mcpServers as unknown as NewSessionRequest['mcpServers'],
       };
 
-      logger.debug(`[AcpBackend] Creating new session...`);
+      const supportsLoad = initializeResponse.agentCapabilities?.loadSession === true;
+      const openSession = async (): Promise<NewSessionResponse> => {
+        if (resumeSessionId === undefined) return this.connection!.newSession(sessionRequest);
+        if (!supportsLoad || !canResumeAntigravity({ flavor: this.options.agentName, antigravitySessionId: resumeSessionId })) {
+          throw new Error('Antigravity session/load is unavailable for this session');
+        }
+        const loaded = await this.connection!.loadSession({ ...sessionRequest, sessionId: resumeSessionId }).catch(error => {
+          // The SDK rejects JSON-RPC failures with a plain object.
+          if (error?.code === -32002) throw new Error('Antigravity session not found on this machine');
+          throw error instanceof Error ? error : new Error('Antigravity session/load failed');
+        });
+        // ACP does not require the ID in the response, but agy echoes it.
+        if ('sessionId' in loaded && loaded.sessionId !== resumeSessionId) {
+          throw new Error('Antigravity loaded a different session');
+        }
+        return { ...loaded, sessionId: resumeSessionId };
+      };
 
       const sessionResponse = await withRetry(
         async () => {
@@ -998,16 +1021,10 @@ export class AcpBackend implements AgentBackend {
           try {
             const result = await Promise.race([
               startupFailurePromise,
-              this.connection!.newSession(newSessionRequest).then((res) => {
-                if (timeoutHandle) {
-                  clearTimeout(timeoutHandle);
-                  timeoutHandle = null;
-                }
-                return res;
-              }),
+              openSession(),
               new Promise<never>((_, reject) => {
                 timeoutHandle = setTimeout(() => {
-                  reject(new Error(`New session timeout after ${initTimeout}ms - ${this.transport.agentName} did not respond`));
+                  reject(new Error(`${loadingHistory ? 'Load' : 'New'} session timeout after ${initTimeout}ms - ${this.transport.agentName} did not respond`));
                 }, initTimeout);
               }),
             ]);
@@ -1019,18 +1036,20 @@ export class AcpBackend implements AgentBackend {
           }
         },
         {
-          operationName: 'NewSession',
-          maxAttempts: this.options.startupAttempts ?? RETRY_CONFIG.maxAttempts,
+          operationName: loadingHistory ? 'LoadSession' : 'NewSession',
+          maxAttempts: loadingHistory ? 1 : this.options.startupAttempts ?? RETRY_CONFIG.maxAttempts,
           baseDelayMs: RETRY_CONFIG.baseDelayMs,
           maxDelayMs: RETRY_CONFIG.maxDelayMs,
           shouldRetry: (error) => !isNonRetryableStartupError(error),
         }
       );
-      this.acpSessionId = sessionResponse.sessionId;
-      logger.debug(`[AcpBackend] Session created: ${this.acpSessionId}`);
+      const { sessionId } = sessionResponse;
+      this.acpSessionId = sessionId;
+      loadingHistory = false;
+      logger.debug(`[AcpBackend] Session ready: ${this.acpSessionId}`);
       if (this.options.verbose) {
         logAcpBackendMuted(
-          `Incoming newSession response from ${this.options.agentName}: ${summarizeSessionMetadataPayload(sessionResponse)}`,
+          `Incoming session response from ${this.options.agentName}: ${summarizeSessionMetadataPayload(sessionResponse)}`,
         );
       }
       this.emitInitialSessionMetadata(sessionResponse);
@@ -1046,7 +1065,9 @@ export class AcpBackend implements AgentBackend {
         });
       }
 
-      return { sessionId };
+      const resumable = supportsLoad && canResumeAntigravity({ flavor: this.options.agentName, antigravitySessionId: sessionId });
+      // Other ACP providers keep their opaque wrapper handle.
+      return resumable ? { sessionId, resumableSessionId: sessionId } : { sessionId: randomUUID() };
 
     } catch (error) {
       // Log to file only, not console

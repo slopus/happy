@@ -23,8 +23,8 @@ const mocks = vi.hoisted(() => ({
     codexCatalogArgs: null as Record<string, unknown> | null,
     claudeCatalogArgs: null as Record<string, unknown> | null,
     antigravityCatalogArgs: null as Record<string, unknown> | null,
-    machines: [{ id: 'machine', active: true, metadata: { scheduledTasks: 1, scheduledTasksGenericWebhook: 1, scheduledTasksAntigravity: 1, codexModelCatalog: 1, antigravityModelCatalog: 1, homeDir: '/work', host: 'Machine' } }] as Array<{ id: string; active: boolean; metadata: { scheduledTasks: number; scheduledTasksGenericWebhook?: number; scheduledTasksAntigravity?: number; codexModelCatalog?: number; antigravityModelCatalog?: number; homeDir: string; host: string } }>,
-    sessions: [] as Array<{ id: string; active?: boolean; updatedAt: number; metadata?: { machineId?: string; path?: string; name?: string; flavor?: string } }>,
+    machines: [{ id: 'machine', active: true, metadata: { scheduledTasks: 1, scheduledTasksGenericWebhook: 1, scheduledTasksAntigravity: 1, codexModelCatalog: 1, antigravityModelCatalog: 1, homeDir: '/work', host: 'Machine' } }] as Array<{ id: string; active: boolean; metadata: { scheduledTasks: number; scheduledTasksGenericWebhook?: number; scheduledTasksAntigravity?: number; antigravityResume?: number; codexModelCatalog?: number; antigravityModelCatalog?: number; homeDir: string; host: string } }>,
+    sessions: [] as Array<{ id: string; active?: boolean; updatedAt: number; metadata?: { machineId?: string; path?: string; name?: string; flavor?: string; antigravitySessionId?: string; hostPid?: number } }>,
 }));
 vi.mock('react-native', () => ({
     View: 'View',
@@ -760,7 +760,21 @@ it('blocks saving an Antigravity scheduled task on machines without scheduledTas
     expect(viewsByTestId(renderer, 'scheduled-task-editor-error')).toHaveLength(1);
 });
 
-it('forwards Antigravity thoughtLevels/currentModelCode, excludes stopped Antigravity sessions from picker, and syncs agent/upgrade gates when binding an active Antigravity session', async () => {
+it('offers a stopped Antigravity session on its upgraded machine only if it has a native handle', async () => {
+    mocks.machines = [{ id: 'machine', active: true, metadata: { scheduledTasks: 1, scheduledTasksAntigravity: 1,
+        antigravityResume: 1, homeDir: '/work', host: 'Mac' } }];
+    const metadata = { machineId: 'machine', path: '/work', hostPid: 8919, flavor: 'antigravity' };
+    mocks.sessions = [
+        { id: 'legacy', active: false, updatedAt: 3000, metadata },
+        { id: 'saved', active: false, updatedAt: 2000, metadata: { ...metadata, antigravitySessionId: '8c922daa-133d-410e-a00f-d7e001af5253' } },
+    ];
+    const renderer = await renderEditor({ onClose: () => {} });
+    await act(async () => { choice(renderer, 'scheduled-task-session-mode').props.onChange('existing'); });
+    const options = choice(renderer, 'scheduled-task-session-picker').props.options as Array<{ key: string }>;
+    expect(options.map(item => item.key)).toEqual(['saved']);
+});
+
+it('forwards Antigravity thoughtLevels/currentModelCode, excludes legacy stopped Antigravity sessions from picker, and syncs agent/upgrade gates when binding an active Antigravity session', async () => {
     mocks.antigravityCatalog.catalog = {
         source: 'antigravity-native',
         observedAt: 40,

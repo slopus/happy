@@ -30,7 +30,7 @@ import { useSessionManagementPreferences } from './useSessionManagementPreferenc
 import { isSessionArchived } from '@/utils/sessionLifecycle';
 import { buildDirectMessageForkOptions, resolveCodexMessageForkRewindPointId, type MessageForkTarget } from '@/utils/messageForkPoint';
 import { describeSpawnSessionError } from '@/utils/spawnSessionError';
-import { resolveSessionResumeAvailability } from '@/utils/sessionResumeAvailability';
+import { sessionResumeAvailability } from '@/utils/sessionResumeAvailability';
 import { getConversationRootSessionId, resolveConversationRootSessionId, resolveConversationSessionId } from '@/sync/conversationSession';
 import { canHandoffSessionToStewardBot } from '@/components/bots/stewardBotUtils';
 import { handoffSessionToStewardBot } from '@/components/bots/stewardBotHandoff';
@@ -74,14 +74,7 @@ function isRegenerateTitleRpcUnavailable(message: string | undefined): boolean {
 
 function getResumeAvailability(session: Session, machine: Machine | null | undefined, isConnected: boolean): ResumeAvailability {
     if (isRetiredSession(session)) return { canResume: false, canShowResume: false, subtitle: '', message: '' };
-    const availability = resolveSessionResumeAvailability({
-        isConnected,
-        hasMachineId: Boolean(session.metadata?.machineId),
-        hasBackendResumeId: Boolean(session.metadata?.claudeSessionId || session.metadata?.codexThreadId),
-        hasMachine: Boolean(machine),
-        machineOnline: Boolean(machine && isMachineOnline(machine)),
-        rpcAvailable: machine?.metadata?.resumeSupport?.rpcAvailable,
-    });
+    const availability = sessionResumeAvailability(session, machine, isConnected);
     if (availability === 'hidden') {
         return {
             canResume: false,
@@ -283,7 +276,7 @@ export function useSessionQuickActions(
         sessionManagement.togglePinned(rootId);
     }, [rootId, sessionManagement]);
 
-    const resumeOriginalSession = React.useCallback(async (actionRootId = rootId) => {
+    const resumeOriginalSession = React.useCallback(async (actionRootId = rootId, restoreMetadataVersion?: number) => {
         // Restore awaits metadata and refresh first. Another device may have
         // reconnected the worker during that time; never restart it using the
         // availability captured when the action was rendered.
@@ -301,6 +294,7 @@ export function useSessionQuickActions(
             machineId: currentMachineId,
             sessionId: currentSession.id,
             agent: currentSession.metadata?.flavor ?? 'claude',
+            ...(restoreMetadataVersion !== undefined ? { restoreMetadataVersion } : {}),
             codexMagpieConnection: currentSession.metadata?.codexMagpieConnection,
             model: modeMeta.model ?? undefined,
             permissionMode: modeMeta.permissionMode,
@@ -309,6 +303,9 @@ export function useSessionQuickActions(
 
         switch (result.type) {
             case 'success': {
+                if (currentSession.metadata?.flavor === 'antigravity' && result.sessionId !== currentSession.id) {
+                    throw new HappyError(t('session.agentSwitchChanged'), false);
+                }
                 // Session reconnects to the same ID, so messages are preserved.
                 // Refresh to pick up the updated session state.
                 await sync.refreshSessions();
@@ -392,8 +389,10 @@ export function useSessionQuickActions(
         const currentMachineId = current.metadata?.machineId ?? '';
         const connected = current.presence === 'online' && !isArchivedLifecycleState(current.metadata?.lifecycleState);
         const availability = getResumeAvailability(current, storage.getState().machines[currentMachineId], connected);
+        const nativeRestore = (resumeAtStart || availability.canResume) && current.metadata?.flavor === 'antigravity'
+            && isArchivedLifecycleState(current.metadata.lifecycleState);
         if (resumeAtStart || availability.canResume) {
-            await resumeOriginalSession(authority.root.id);
+            await resumeOriginalSession(authority.root.id, nativeRestore ? current.metadataVersion : undefined);
         }
         // Resume refreshes the worker metadata. Do not write the object from
         // the archived render back over its new PID, capabilities or cursor.
@@ -404,7 +403,7 @@ export function useSessionQuickActions(
                 try {
                     const latest = storage.getState().sessions[member.id];
                     if (!latest) throw new Error(t('errors.sessionDeleted'));
-                    await sessionRestoreMetadata(latest);
+                    if (!nativeRestore || member.id !== current.id) await sessionRestoreMetadata(latest);
                     completedIds.push(member.id);
                 } catch (error) {
                     const message = error instanceof Error ? error.message : t('errors.unknownError');
@@ -413,7 +412,7 @@ export function useSessionQuickActions(
                     throw new HappyError(message, false);
                 }
             }
-        } else {
+        } else if (!nativeRestore) {
             const currentSession = requireExecutionSession(authority.root.id);
             await sessionRestoreMetadata(currentSession);
         }

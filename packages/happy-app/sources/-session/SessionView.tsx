@@ -189,6 +189,7 @@ import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
 import { ReadingWidthHandles } from '@/components/ReadingWidthHandles';
 import { Redirect, useRouter, useNavigation } from 'expo-router';
+import { canWakeAntigravity } from '@/utils/sessionResumeAvailability';
 import { isHiddenRetiredSession as isRetiredSession, isRetiredAgentFlavor } from '@/sync/retiredSessions';
 import { SessionRequestError } from '@/sync/sessionRequestError';
 import { SessionRouteAbandonedError, SessionRouteCoordinationError, type SessionRouteOwner } from '@/sync/sessionRouteOwnership';
@@ -4929,7 +4930,8 @@ function SessionViewLoaded({
                     submissionSending={agentComposer?.submissionSending}
                     messages={projectConversationStagedMessages(stagedSnapshot.messages, sessionId, conversationSessionIds).filter(message => message.id !== editingRecoveryId)}
                     executionSessionId={sessionId}
-                    session={{ connected: !isDisconnected && socketStatus === 'connected', state: sessionStatus.state,
+                    session={{ connected: !isDisconnected && !session.metadata?.antigravityEphemeral && socketStatus === 'connected', state: sessionStatus.state,
+                        canWake: socketStatus === 'connected' && canWakeAntigravity(session, composerMachine),
                         supportsSteer: session.metadata?.capabilities?.steer === true || session.metadata?.capabilities?.codexSteer === true,
                         steerCapableAgent: session.metadata?.flavor === 'codex' || session.metadata?.flavor === 'antigravity',
                         steerBlockedByPermission: session.metadata?.flavor === 'antigravity' && sessionStatus.state === 'permission_required',

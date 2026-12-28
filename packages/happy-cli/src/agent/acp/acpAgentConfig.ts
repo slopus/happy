@@ -13,6 +13,7 @@ export type ResolvedAcpAgentConfig = {
   agentName: string;
   command: string;
   args: string[];
+  resumeSessionId?: string;
 };
 
 export function resolveAcpAgentConfig(cliArgs: string[]): ResolvedAcpAgentConfig {
@@ -35,6 +36,12 @@ export function resolveAcpAgentConfig(cliArgs: string[]): ResolvedAcpAgentConfig
   const agentName = cliArgs[0];
   const known = KNOWN_ACP_AGENTS[agentName];
   if (known) {
+    // --resume belongs to the Paws wrapper. agy acp takes the ID over
+    // session/load, not via the interactive agy --resume flag.
+    if (agentName === 'antigravity' && cliArgs.includes('--resume')) {
+      if (cliArgs.length !== 3 || cliArgs[1] !== '--resume' || !cliArgs[2]) throw new Error('Expected one Antigravity session ID');
+      return { agentName, ...known, resumeSessionId: cliArgs[2] };
+    }
     const passthroughArgs = cliArgs
       .slice(1)
       // Backward-compatible with old OpenCode docs/flags.

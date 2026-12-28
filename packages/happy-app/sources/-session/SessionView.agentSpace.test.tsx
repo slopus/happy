@@ -1088,13 +1088,18 @@ describe('SessionView Agent-space boundary', () => {
         act(() => renderer.unmount());
     });
 
-    it('keeps the discussion action available without a separate composer row', async () => {
+    it.each(['web', 'android', 'ios'])('keeps discussion web-only without a separate composer row (%s)', async platform => {
+        mocks.platformOS = platform;
         mocks.session.metadata.flavor = 'codex';
         let renderer: any;
         await act(async () => { renderer = TestRenderer.create(<SessionView id="session-1" />); });
         const composer = renderer.root.findByType('MessageComposer');
         expect(composer.props.belowComposer).toBeUndefined();
-        expect(composer.props.discussionMode).toMatchObject({ active: false, disabled: false });
+        if (platform === 'web') {
+            expect(composer.props.discussionMode).toMatchObject({ active: false, disabled: false });
+        } else {
+            expect(composer.props.discussionMode).toBeUndefined();
+        }
         act(() => renderer.unmount());
     });
 

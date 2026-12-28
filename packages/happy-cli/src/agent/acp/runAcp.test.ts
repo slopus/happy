@@ -1,3 +1,5 @@
+import { sessionReconnectEnvironment } from '@/resume/antigravityResume';
+import type { Metadata } from '@/api/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => {
@@ -12,6 +14,8 @@ const mocks = vi.hoisted(() => {
   const archivedListeners = new Set<() => void>();
   const mockSession = {
     sessionId: 'session-1',
+    skipExistingMessages: vi.fn(),
+    updateMetadataAndVerify: vi.fn(async (_handler: (metadata: any) => any) => true),
     getMetadata: vi.fn(() => null as any),
     getCurrentRootTurnId: vi.fn(() => undefined as string | undefined),
     acknowledgeCancelledUserInput: vi.fn(),
@@ -70,6 +74,7 @@ const mocks = vi.hoisted(() => {
     setModelCalls: [] as string[],
     startSessionMessages: [] as any[],
     startSessionCalls: 0,
+    nativeId: undefined as string | undefined,
     holdStartup: null as Promise<void> | null,
     promptError: null as Error | null,
     holdPrompt: null as Promise<void> | null,
@@ -212,6 +217,7 @@ vi.mock('./AcpBackend', async (importOriginal) => ({
           listener(message);
         }
       }
+      if (mocks.backendState.nativeId) return { sessionId: mocks.backendState.nativeId, resumableSessionId: mocks.backendState.nativeId };
       return { sessionId: 'acp-session-1' };
     }
 
@@ -331,6 +337,11 @@ describe('runAcp', () => {
     mocks.backendState.setModelCalls = [];
     mocks.backendState.startSessionMessages = [];
     mocks.backendState.startSessionCalls = 0;
+    mocks.backendState.nativeId = undefined;
+    mocks.mockSession.updateMetadataAndVerify.mockReset().mockImplementation(async update => {
+      mocks.mockSession.getMetadata.mockReturnValue(update(mocks.mockSession.getMetadata()));
+      return true;
+    });
     mocks.backendState.holdStartup = null;
     mocks.backendState.promptError = null;
     mocks.backendState.holdPrompt = null;
@@ -2842,8 +2853,85 @@ describe('runAcp', () => {
     });
   });
 
+  const nativeId = '346a6654-27eb-4776-b388-6c0efc448819';
+  function reconnectAntigravity() {
+    const metadata = { flavor: 'antigravity', machineId: 'machine-1', hostPid: 1234, path: process.cwd(),
+      name: 'Original title', antigravitySessionId: nativeId, antigravityScheduledPermission: 'read-only',
+      lifecycleState: 'running' } as Metadata;
+    const env = sessionReconnectEnvironment('session-1', metadata, {
+      encryptionKey: new Uint8Array(32), encryptionVariant: 'legacy', seq: 51, metadataVersion: 2, agentStateVersion: 3,
+    });
+    for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
+    vi.stubEnv('HAPPY_SCHEDULED_PERMISSION_MODE', undefined);
+    mocks.mockSession.getMetadata.mockReturnValue(metadata);
+    return runAcp({ credentials: { token: 't', encryption: { type: 'legacy', secret: new Uint8Array(32) } },
+      agentName: 'antigravity', command: 'agy', args: ['acp'], resumeSessionId: nativeId, startedBy: 'daemon' });
+  }
+
+  it('loads the saved thread before announcing readiness and delivers only the new reply to that thread', async () => {
+    let release!: () => void;
+    mocks.backendState.holdStartup = new Promise<void>(resolve => { release = resolve; });
+    mocks.backendState.nativeId = nativeId;
+    const run = reconnectAntigravity();
+    try {
+      await vi.waitFor(() => expect(mocks.backendState.startSessionCalls).toBe(1));
+      expect(mocks.mockGetOrCreateSession).not.toHaveBeenCalled();
+      expect(mocks.mockSetupOfflineReconnection).toHaveBeenCalledWith(expect.objectContaining({
+        response: expect.objectContaining({ id: 'session-1', seq: 51, metadataVersion: 2 }),
+      }));
+      expect(mocks.mockSession.skipExistingMessages.mock.invocationCallOrder[0]).toBeLessThan(mocks.mockSession.onUserMessage.mock.invocationCallOrder[0]);
+      expect(mocks.mockSession.keepAlive).not.toHaveBeenCalled();
+      expect(mocks.mockSession.processorReady).not.toHaveBeenCalled();
+      expect(mocks.mockNotifyDaemonSessionStarted).not.toHaveBeenCalled();
+      expect(mocks.backendState.constructorArgs).toMatchObject({ args: ['acp'], resumeSessionId: nativeId });
+      expect(process.env.HAPPY_RECONNECT_ENCRYPTION_KEY).toBeUndefined();
+      expect(process.env.HAPPY_SCHEDULED_PERMISSION_MODE).toBe('read-only');
+      release();
+      await vi.waitFor(() => expect(mocks.mockNotifyDaemonSessionStarted).toHaveBeenCalledOnce());
+      expect(mocks.mockNotifyDaemonSessionStarted).toHaveBeenCalledWith('session-1', expect.objectContaining({
+        name: 'Original title', hostPid: process.pid, antigravitySessionId: nativeId, lifecycleState: 'running',
+        antigravityScheduledPermission: 'read-only', acpPermissionMode: 'default',
+      }), expect.objectContaining({ seq: 51 }), expect.objectContaining({ metadataSynced: true }));
+      expect(mocks.backendState.prompts).toEqual([]);
+      mocks.getUserMessageHandler()!({ role: 'user', localId: 'new-reply', content: { type: 'text', text: 'my answer' } });
+      await vi.waitFor(() => expect(mocks.backendState.prompts).toHaveLength(1));
+      expect(mocks.backendState.prompts[0]).toMatchObject({ sessionId: nativeId, prompt: 'my answer' });
+      expect(mocks.backendState.disposeCalls).toBe(0);
+    } finally {
+      release();
+      await mocks.getKillHandler()?.();
+      await run;
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it.each(['unconfirmed', 'stale-binding'])('never marks ready or archives the old session on %s resume', async reason => {
+    if (reason === 'stale-binding') {
+      mocks.backendState.nativeId = nativeId;
+      mocks.mockSession.updateMetadataAndVerify.mockResolvedValueOnce(false);
+    }
+    try {
+      const requests = { winningWorker: { tool: 'read', createdAt: Date.now() } };
+      mocks.mockSession.updateAgentState(() => ({ requests }));
+      await expect(reconnectAntigravity()).rejects.toThrow(/Antigravity/);
+      expect(mocks.getAgentState().requests).toEqual(requests);
+      expect(mocks.mockGetOrCreateSession).not.toHaveBeenCalled();
+      expect(mocks.mockSession.processorReady).not.toHaveBeenCalled();
+      expect(mocks.mockSession.keepAlive).not.toHaveBeenCalled();
+      expect(mocks.mockSession.sendSessionDeath).not.toHaveBeenCalled();
+      expect(mocks.mockNotifyDaemonSessionStarted).toHaveBeenCalledWith('session-1', expect.anything(), expect.anything(),
+        expect.objectContaining({ startupError: expect.any(String), metadataSynced: false }));
+      expect(mocks.backendState.prompts).toEqual([]);
+      for (const [update] of mocks.mockSession.updateMetadata.mock.calls) {
+        expect(update(mocks.mockSession.getMetadata()).lifecycleState).not.toBe('archived');
+      }
+    } finally { vi.unstubAllEnvs(); }
+  });
+
   it('auto-exits ephemeral new-each-run Antigravity scheduled worker after completion without archiving, defers /session-started until ready+metadata settle, and awaits completion push', async () => {
     vi.stubEnv('HAPPY_SCHEDULED_EPHEMERAL_RUN', '1');
+    vi.stubEnv('HAPPY_SCHEDULED_PERMISSION_MODE', 'read-only');
+    mocks.backendState.nativeId = nativeId;
     const response = { id: 'session-1', encryptionKey: new Uint8Array(32), encryptionVariant: 'legacy', seq: 0, metadataVersion: 1, agentStateVersion: 1 };
     mocks.mockGetOrCreateSession.mockResolvedValueOnce(response);
     const updates: Array<Record<string, any>> = [];
@@ -2876,7 +2964,7 @@ describe('runAcp', () => {
       expect(startupOrder).toEqual(['ready', 'flushOutbox', 'awaitMetadata', 'sessionStarted']);
       expect(mocks.mockNotifyDaemonSessionStarted).toHaveBeenCalledWith(
         'session-1',
-        expect.anything(),
+        expect.objectContaining({ antigravitySessionId: nativeId, antigravityScheduledPermission: 'read-only' }),
         expect.anything(),
         expect.objectContaining({ perTurnPermissions: 1, metadataSynced: true }),
       );

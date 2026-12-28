@@ -187,7 +187,7 @@ type MachineRpcHandlers = {
     cancelConversationLaunch?: (request: ConversationSessionCancelRequest) => Promise<ConversationSessionCancelResult>;
     readConversationToolResult?: (request: { sourceSessionId: string; toolCallId: string; textOffset?: number }) => Promise<({ success: true } & NativeToolResultPage) | { success: false; error: string }>;
     readConversationContext?: (request: { sourceSessionId: string; textOffset?: number; acceptEncoding?: 'gzip-base64' }) => Promise<({ success: true } & PortableContextExportPage) | { success: false; error: string }>;
-    resumeSession?: (sessionId: string, options?: { model?: string; permissionMode?: string; effort?: string | null; codexSessionGrant?: string; expectedFailedTurn?: { turnId?: string; updatedAt: number }; expectedWorkerPid?: number }) => Promise<SpawnSessionResult>;
+    resumeSession?: (sessionId: string, options?: { model?: string; permissionMode?: string; effort?: string | null; codexSessionGrant?: string; expectedFailedTurn?: { turnId?: string; updatedAt: number }; expectedWorkerPid?: number; restoreMetadataVersion?: number }) => Promise<SpawnSessionResult>;
     stopSession: (sessionId: string) => boolean;
     requestShutdown: () => void;
     refreshCodexUsage?: () => Promise<void>;
@@ -251,7 +251,7 @@ export class ApiMachineClient {
         return result.ok ? { content: [{ type: 'text' as const, text: JSON.stringify(result.value) }] }
             : motionContextToolError(new Error(result.error.message));
     }
-    private resumeSessionHandler: ((sessionId: string, options?: { model?: string; permissionMode?: string; effort?: string | null; codexSessionGrant?: string; expectedFailedTurn?: { turnId?: string; updatedAt: number }; expectedWorkerPid?: number }) => Promise<SpawnSessionResult>) | null = null;
+    private resumeSessionHandler: ((sessionId: string, options?: { model?: string; permissionMode?: string; effort?: string | null; codexSessionGrant?: string; expectedFailedTurn?: { turnId?: string; updatedAt: number }; expectedWorkerPid?: number; restoreMetadataVersion?: number }) => Promise<SpawnSessionResult>) | null = null;
     private reconnectInterval: NodeJS.Timeout | null = null;
     readonly prewarmAntigravityModelCatalog: () => Promise<void>;
     constructor(
@@ -1029,7 +1029,7 @@ export class ApiMachineClient {
         if (this.resumeSessionHandler) {
             if (!this.rpcHandlerManager.hasHandler(method)) {
                 this.rpcHandlerManager.registerHandler(method, async (params: any) => {
-                    const { sessionId, model, permissionMode, effort, codexSessionGrant, expectedFailedTurn, expectedWorkerPid } = params || {};
+                    const { sessionId, model, permissionMode, effort, codexSessionGrant, expectedFailedTurn, expectedWorkerPid, restoreMetadataVersion } = params || {};
 
                     if (!sessionId || typeof sessionId !== 'string') {
                         throw new Error('Session ID is required');
@@ -1040,7 +1040,7 @@ export class ApiMachineClient {
                         throw new Error('Resume session handler not available');
                     }
 
-                    const result = await handler(sessionId, { model, permissionMode, effort, ...(codexSessionGrant !== undefined ? { codexSessionGrant } : {}), ...(expectedFailedTurn ? { expectedFailedTurn } : {}), ...(expectedWorkerPid ? { expectedWorkerPid } : {}) });
+                    const result = await handler(sessionId, { model, permissionMode, effort, ...(codexSessionGrant !== undefined ? { codexSessionGrant } : {}), ...(expectedFailedTurn ? { expectedFailedTurn } : {}), ...(expectedWorkerPid ? { expectedWorkerPid } : {}), ...(Number.isSafeInteger(restoreMetadataVersion) ? { restoreMetadataVersion } : {}) });
                     switch (result.type) {
                         case 'success':
                             return { type: 'success', sessionId: result.sessionId };
@@ -1321,6 +1321,8 @@ export class ApiMachineClient {
             // installed capabilities only after their RPC registrations have been emitted.
             const advertiseAntigravity = this.rpcHandlerManager.hasHandler('antigravity-model-catalog')
                 && this.machine.metadata?.antigravityModelCatalog !== 1;
+            const advertiseAntigravityResume = this.rpcHandlerManager.hasHandler('resume-happy-session')
+                && this.machine.metadata?.antigravityResume !== 1;
             const advertiseCodexModelCatalog = this.rpcHandlerManager.hasHandler('codex-model-catalog')
                 && this.machine.metadata?.codexModelCatalog !== 1;
             const advertiseMachineWorkspaceFiles = this.rpcHandlerManager.hasHandler('machineWorkspaceReadFile')
@@ -1328,10 +1330,11 @@ export class ApiMachineClient {
                 && this.rpcHandlerManager.hasHandler('machineWorkspaceWriteFile')
                 && this.rpcHandlerManager.hasHandler('machineRipgrep')
                 && this.machine.metadata?.machineWorkspaceFiles !== 1;
-            if (advertiseAntigravity || advertiseCodexModelCatalog || advertiseMachineWorkspaceFiles) {
+            if (advertiseAntigravity || advertiseAntigravityResume || advertiseCodexModelCatalog || advertiseMachineWorkspaceFiles) {
                 void this.updateMachineMetadata(metadata => ({
                     ...(metadata ?? this.machine.metadata),
                     ...(advertiseAntigravity ? { antigravityModelCatalog: 1 as const } : {}),
+                    ...(advertiseAntigravityResume ? { antigravityResume: 1 as const } : {}),
                     ...(advertiseCodexModelCatalog ? { codexModelCatalog: 1 as const } : {}),
                     ...(advertiseMachineWorkspaceFiles ? { machineWorkspaceFiles: 1 as const } : {}),
                 })).catch(error => logger.debug('[API MACHINE] Failed to advertise machine capabilities:', error));

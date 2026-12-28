@@ -167,6 +167,7 @@ export const MachineMetadataSchema = z.object({
     magpieModelCatalog: z.literal(1).optional(),
     codexModelCatalog: z.literal(1).optional(),
     antigravityModelCatalog: z.literal(1).optional(),
+    antigravityResume: z.literal(1).optional(),
   tailscaleDirect: z.literal(1).optional(),
   machineWorkspaceFiles: z.literal(1).optional(),
   cliAvailability: z.object({
@@ -455,6 +456,9 @@ export type Metadata = {
   operatingModes?: Array<{ code: string; value: string; description?: string | null }>,
   currentOperatingModeCode?: string,
   acpPermissionMode?: 'default' | 'bypassPermissions',
+  antigravitySessionId?: string,
+  antigravityEphemeral?: boolean,
+  antigravityScheduledPermission?: 'read-only' | 'default' | 'yolo',
   /** Observed scheduled policy, never authority for a later interactive message. */
   acpScheduledPermissionMode?: 'read-only' | 'default' | 'bypassPermissions',
   thoughtLevels?: Array<{ code: string; value: string; description?: string | null }>,

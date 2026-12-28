@@ -50,6 +50,11 @@ export function getAgentPermissionModeForTaskLevel(
     return agent ? TASK_PERMISSION_MAPPINGS[agent][level] ?? null : null;
 }
 
+export function scheduledAntigravityLimit(metadata?: { flavor?: string | null; antigravityScheduledPermission?: string } | null) {
+    const mode = metadata?.antigravityScheduledPermission;
+    return metadata?.flavor === 'antigravity' && (mode === 'read-only' || mode === 'default') ? mode : undefined;
+}
+
 /**
  * New coding sessions run with full access by default. Older app versions
  * persisted the native `default` sentinel, which would otherwise put Claude

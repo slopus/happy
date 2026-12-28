@@ -27,6 +27,7 @@ import { getSessionName } from '@/utils/sessionUtils';
 import { useCodexAccounts } from '@/hooks/useCodexAccounts';
 import { useCodexModelCatalog } from '@/hooks/useCodexModelCatalog';
 import { useClaudeModelCatalog } from '@/hooks/useClaudeModelCatalog';
+import { canScheduleAntigravitySession } from '@/utils/sessionResumeAvailability';
 import { useAntigravityModelCatalog } from '@/hooks/useAntigravityModelCatalog';
 import { getLatestSessionModelMetadata } from '@/utils/newSessionModelMetadata';
 import { getSuggestedModelModes, getEffortLevelsForModel } from '@/components/modelModeOptions';
@@ -826,13 +827,13 @@ export const TaskEditor = React.memo(function TaskEditor({
                 if (item.metadata?.lifecycleState === 'archived' || item.metadata?.lifecycleState === 'archiveRequested') return false;
                 if (item.metadata?.application) return false;
                 if (!isCompatibleScheduledSessionFlavor(item.metadata?.flavor)) return false;
-                // Antigravity sessions cannot cold-resume after exit; exclude stopped/ephemeral sessions from the picker.
-                if (item.metadata?.flavor?.trim().toLowerCase() === 'antigravity' && !item.active) return false;
+                if (item.metadata?.flavor?.trim().toLowerCase() === 'antigravity'
+                    && !canScheduleAntigravitySession(item, selectedMachine)) return false;
                 return true;
             })
             .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
             .slice(0, 40);
-    }, [sessions, draft.machineId]);
+    }, [sessions, draft.machineId, selectedMachine]);
 
     const repeatChoiceValue: RepeatChoiceKey = draft.repeat === 'interval' && draft.intervalUnit === 'minutes'
         ? 'interval_minutes'
@@ -927,7 +928,8 @@ export const TaskEditor = React.memo(function TaskEditor({
                 }
                 const archived = targetSession.metadata?.lifecycleState === 'archived' || targetSession.metadata?.lifecycleState === 'archiveRequested';
                 const wrongMachine = targetSession.metadata?.machineId !== draft.machineId;
-                const inactiveAntigravity = targetSession.metadata?.flavor?.trim().toLowerCase() === 'antigravity' && !targetSession.active;
+                const inactiveAntigravity = targetSession.metadata?.flavor?.trim().toLowerCase() === 'antigravity'
+                    && !canScheduleAntigravitySession(targetSession, selectedMachine);
                 if (archived || wrongMachine || inactiveAntigravity || targetSession.metadata?.application || !isCompatibleScheduledSessionFlavor(targetSession.metadata?.flavor)) {
                     throw new Error('binding-unavailable');
                 }

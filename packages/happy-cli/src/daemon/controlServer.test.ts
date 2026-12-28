@@ -15,6 +15,26 @@ describe('startDaemonControlServer', () => {
     }
   });
 
+  it('only forwards authenticated Antigravity resume requests for the selected worker', async () => {
+    const resumeAntigravity = vi.fn().mockResolvedValue({ type: 'success', sessionId: 'original' });
+    const { port, stop } = await startDaemonControlServer({
+      getChildren: () => [], stopSession: () => false, spawnSession: vi.fn(),
+      requestShutdown: () => {}, onHappySessionWebhook: () => {},
+      sessionAutoResume: { authorize: value => value === 'test-proof', resumeAntigravity,
+        onTurnFailed: vi.fn(), onTurnCompleted: vi.fn() },
+    });
+    stopServer = stop;
+    const send = (authorization: string, pid: number) => fetch(`http://127.0.0.1:${port}/resume-antigravity`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', authorization },
+      body: JSON.stringify({ sessionId: 'original', expectedWorkerPid: pid }),
+    });
+    expect((await send('', 42)).status).toBe(403);
+    expect((await send('test-proof', 0)).status).toBe(400);
+    expect(await (await send('test-proof', 42)).json()).toEqual({ type: 'success', sessionId: 'original' });
+    expect(resumeAntigravity).toHaveBeenCalledOnce();
+    expect(resumeAntigravity).toHaveBeenCalledWith('original', 42);
+  });
+
   it('rejects retired Personal spawn requests without dispatching any worker', async () => {
     const spawnSession = vi.fn();
     const { port, stop } = await startDaemonControlServer({

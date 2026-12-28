@@ -87,7 +87,7 @@ import {
   type ScheduledRuntimeIpcPayload,
 } from './scheduledTasks/attestation';
 import { DELEGATION_REPORTER_ENV } from './delegation/journal';
-import { isLiveHappyWorkerProcess, readProcessStartTime } from './scheduledTasks/workerPresence';
+import { isLiveHappyWorkerProcess, readProcessStartTime, scheduledWorkerPresence } from './scheduledTasks/workerPresence';
 import { LAUNCH_ENV_FILE_ENV, writeLaunchEnvFile } from '@/utils/launchEnvFile';
 import { unlinkSync } from 'node:fs';
 import { createDaemonDelegationRuntime } from './delegationRuntime';
@@ -114,6 +114,8 @@ import {
 } from './workflow/workflowService';
 import { artifactAccountScope } from '@/modules/artifacts/runtime';
 import { buildResumeLaunch } from '@/resume/handleResumeCommand';
+import { once as onceEvent } from 'node:events';
+import { assertAntigravityBinding, isAntigravityArchive, sessionReconnectEnvironment } from '@/resume/antigravityResume';
 import { retiredAgentMessage } from '@/utils/retiredAgent';
 import { isUnusedCodexSession } from './emptyCodexSession';
 import { stopDetachedCodexWorker } from './stopDetachedCodexWorker';
@@ -1022,6 +1024,7 @@ export async function startDaemon(): Promise<void> {
               const workerEnv = startupIntegration.buildWorkerEnvironment(
                 'regular', process.env, extraEnv, trace?.traceId,
               );
+              for (const key of Object.keys(workerEnv)) if (key.startsWith('HAPPY_RECONNECT_')) delete workerEnv[key];
               delete workerEnv[STEWARD_BOT_SCOPE_ENV];
               delete workerEnv[STEWARD_BOT_BINDING_ENV];
               delete workerEnv[BOT_SKILL_ISOLATION_ENV];
@@ -1290,7 +1293,7 @@ export async function startDaemon(): Promise<void> {
       }
     };
 
-    const resumeSessionUnlocked = async (happySessionId: string, options?: { model?: string; permissionMode?: string; effort?: string | null; codexSessionGrant?: string; scheduledPermissionMode?: string; preventLiveRestart?: boolean; expectedFailedTurn?: { turnId?: string; updatedAt: number }; expectedWorkerPid?: number }): Promise<DaemonResumeResult> => {
+    const resumeSessionUnlocked = async (happySessionId: string, options?: { model?: string; permissionMode?: string; effort?: string | null; codexSessionGrant?: string; scheduledPermissionMode?: string; preventLiveRestart?: boolean; expectedFailedTurn?: { turnId?: string; updatedAt: number }; expectedWorkerPid?: number; restoreMetadataVersion?: number }): Promise<DaemonResumeResult> => {
       try {
         const tracked = findTrackedSessionById(happySessionId);
         if (!tracked) {
@@ -1339,9 +1342,40 @@ export async function startDaemon(): Promise<void> {
           happySessionId,
           tracked.encryption.encryptionKey,
           tracked.encryption.encryptionVariant,
+          metadata.flavor === 'antigravity',
         );
         const serverRetired = retiredAgentMessage(serverSnapshot?.metadata.flavor);
         if (serverRetired) return { type: 'error', errorMessage: serverRetired };
+        if (metadata.flavor === 'antigravity' || serverSnapshot?.metadata.flavor === 'antigravity') {
+          if (!serverSnapshot) throw new Error('Could not verify Antigravity session metadata.');
+          const restoring = options?.restoreMetadataVersion !== undefined;
+          if (options?.restoreMetadataVersion !== undefined && (options.restoreMetadataVersion !== serverSnapshot.metadataVersion
+            || !isAntigravityArchive(serverSnapshot.metadata) || options.expectedWorkerPid || options.preventLiveRestart)) {
+            throw new Error('Antigravity archive changed before restore.');
+          }
+          assertAntigravityBinding(metadata, serverSnapshot.metadata, machineId, restoring);
+          const current = serverSnapshot.metadata;
+          // session-end can precede the OS exit by a few milliseconds. Wait
+          // for the exact one-shot child, never deliver into its closing queue.
+          if (current.antigravityEphemeral && tracked.pid === current.hostPid
+            && tracked.childProcess && pidToTrackedSession.get(tracked.pid) === tracked) {
+            const child = tracked.childProcess;
+            if (child.exitCode === null && child.signalCode === null) {
+              await onceEvent(child, 'exit', { signal: AbortSignal.timeout(10_000) });
+            }
+          }
+          const presence = scheduledWorkerPresence(current.hostPid);
+          // A second device may already have woken this session. Never replace
+          // its live worker, even when the caller still sees an offline row.
+          if (!current.antigravityEphemeral && presence === 'running' && pidToTrackedSession.get(tracked.pid) === tracked
+            && tracked.pid === current.hostPid && serverSnapshot.active) {
+            return { type: 'success', sessionId: happySessionId, superseded: true };
+          }
+          if (presence !== 'stopped' || (options?.expectedWorkerPid && (serverSnapshot.agentState?.turnStatus?.status === 'running'
+            || current.hostPid !== options.expectedWorkerPid))) {
+            throw new Error('Cannot verify the stopped Antigravity worker.');
+          }
+        }
         if (options?.expectedWorkerPid && serverSnapshot
             && (serverSnapshot.metadata.hostPid !== options.expectedWorkerPid
               || serverSnapshot.agentState?.turnStatus?.status === 'running'
@@ -1366,6 +1400,9 @@ export async function startDaemon(): Promise<void> {
           tracked.happySessionMetadataFromLocalWebhook = serverSnapshot.metadata;
           tracked.encryption.seq = serverSnapshot.seq;
           tracked.encryption.metadataVersion = serverSnapshot.metadataVersion;
+          if (metadata.flavor === 'antigravity' && serverSnapshot.agentStateVersion !== undefined) {
+            tracked.encryption.agentStateVersion = serverSnapshot.agentStateVersion;
+          }
         }
 
         const applicationPolicy = await nativePolicyStore.forSession(happySessionId, metadata);
@@ -1407,19 +1444,21 @@ export async function startDaemon(): Promise<void> {
           { startedBy: 'daemon', claudeStartingMode: 'remote', restartUnusedCodexThread },
         );
 
-        if (options?.model) {
+        const agent = metadata.flavor === 'antigravity' ? 'antigravity'
+          : metadata.flavor === 'codex' || metadata.codexThreadId ? 'codex' : 'claude';
+        // agy acp receives model and effort via ACP configuration, never CLI flags.
+        if (agent !== 'antigravity' && options?.model) {
           launch.args.push('--model', options.model);
         }
-        if (options?.permissionMode) {
+        if (agent !== 'antigravity' && options?.permissionMode) {
           launch.args.push('--permission-mode', options.permissionMode);
         }
-        if (options?.effort) {
+        if (agent !== 'antigravity' && options?.effort) {
           launch.args.push('--effort', options.effort);
         }
 
         await fs.access(launch.cwd);
 
-        const agent = metadata?.flavor === 'codex' || metadata?.codexThreadId ? 'codex' : 'claude';
         const isMagpie = agent === 'codex' && !metadata.codexAccountProfileId && metadata.codexMagpieConnection === true;
         if (isMagpie) {
           const catalog = await readMagpieModelCatalog(launch.cwd).catch(() => null);
@@ -1431,14 +1470,15 @@ export async function startDaemon(): Promise<void> {
         let recoverySuperseded = false;
         const resumed = await withCodexAccountLaunch({ agent, codexSessionGrant: isMagpie ? undefined : options?.codexSessionGrant }, api, machineId, async (codexLaunch) => {
         if (options?.expectedFailedTurn || options?.expectedWorkerPid) {
-          const latest = await fetchServerSessionSnapshot(happySessionId, tracked.encryption!.encryptionKey, tracked.encryption!.encryptionVariant);
+          const latest = await fetchServerSessionSnapshot(happySessionId, tracked.encryption!.encryptionKey, tracked.encryption!.encryptionVariant, agent === 'antigravity');
           if (!latest) return { type: 'error', errorMessage: 'Cannot verify the failed turn before stopping its worker.' };
+          if (agent === 'antigravity') assertAntigravityBinding(metadata, latest.metadata, machineId);
           const turn = latest.agentState?.turnStatus;
           if (options?.expectedFailedTurn
             ? turn?.status === 'running' || (latest.active && (turn?.status !== 'failed' || failedTurnKey(turn) !== failedTurnKey(options.expectedFailedTurn)))
             : latest.metadata.hostPid !== options.expectedWorkerPid || turn?.status === 'running'
               || (latest.active && latest.metadata.capabilities?.codexCredentialRecovery === true)) {
-            recoverySuperseded = true;
+            recoverySuperseded = agent !== 'antigravity';
             // 返回错误使未使用的新凭证目录被清理，不把它关联到正在工作的原会话。
             return { type: 'error', errorMessage: 'Recovery was superseded by a newer turn.' };
           }
@@ -1519,7 +1559,7 @@ export async function startDaemon(): Promise<void> {
         // old and replacement wrappers to own one Happy session concurrently.
         const liveEntry = Array.from(pidToTrackedSession.entries())
           .find(([, candidate]) => candidate === tracked);
-        if (options?.scheduledPermissionMode || options?.preventLiveRestart) {
+        if (agent === 'antigravity' || options?.scheduledPermissionMode || options?.preventLiveRestart) {
           if (liveEntry) return { type: 'error', errorMessage: 'A scheduled task cannot restart an existing worker.' };
           const previousPid = metadata.hostPid;
           if (previousPid) {
@@ -1550,14 +1590,14 @@ export async function startDaemon(): Promise<void> {
             ...(options?.scheduledPermissionMode ? { HAPPY_SCHEDULED_PERMISSION_MODE: options.scheduledPermissionMode } : {}),
             ...(applicationPolicy ? { [NATIVE_POLICY_ENV]: JSON.stringify(applicationPolicy) } : {}),
             ...(isMagpie ? { [EXPECT_MAGPIE_CONNECTION_ENV]: '1' } : {}),
-            HAPPY_RECONNECT_SESSION_ID: happySessionId,
-            HAPPY_RECONNECT_ENCRYPTION_KEY: encodeBase64(tracked.encryption!.encryptionKey),
-            HAPPY_RECONNECT_ENCRYPTION_VARIANT: tracked.encryption!.encryptionVariant,
-            HAPPY_RECONNECT_SEQ: String(tracked.encryption!.seq),
-            HAPPY_RECONNECT_METADATA_VERSION: String(tracked.encryption!.metadataVersion),
-            HAPPY_RECONNECT_AGENT_STATE_VERSION: String(tracked.encryption!.agentStateVersion),
-            HAPPY_RECONNECT_METADATA_JSON: JSON.stringify(metadata),
+            ...sessionReconnectEnvironment(happySessionId, metadata, tracked.encryption!),
         };
+        if (agent === 'antigravity' && options?.restoreMetadataVersion !== undefined) {
+          env.HAPPY_RECONNECT_RESTORE_VERSION = String(options.restoreMetadataVersion);
+        }
+        if (agent === 'antigravity' && options?.permissionMode === 'default') {
+          env.HAPPY_RECONNECT_REQUIRE_DEFAULT = '1';
+        }
         delete env.HAPPY_LINKED_CHILD_SESSION;
         if (isLinkedChild) {
           env.HAPPY_LINKED_CHILD_SESSION = '1';
@@ -1633,7 +1673,7 @@ export async function startDaemon(): Promise<void> {
       }
     };
 
-    const resumeSessionInternal = (happySessionId: string, options?: { model?: string; permissionMode?: string; effort?: string | null; codexSessionGrant?: string; scheduledPermissionMode?: string; preventLiveRestart?: boolean; expectedFailedTurn?: { turnId?: string; updatedAt: number }; expectedWorkerPid?: number }): Promise<DaemonResumeResult> => {
+    const resumeSessionInternal = (happySessionId: string, options?: { model?: string; permissionMode?: string; effort?: string | null; codexSessionGrant?: string; scheduledPermissionMode?: string; preventLiveRestart?: boolean; expectedFailedTurn?: { turnId?: string; updatedAt: number }; expectedWorkerPid?: number; restoreMetadataVersion?: number }): Promise<DaemonResumeResult> => {
       const existing = resumeSessionInFlight.get(happySessionId);
       if (existing) return existing;
       const pending = resumeSessionUnlocked(happySessionId, options);
@@ -1651,7 +1691,7 @@ export async function startDaemon(): Promise<void> {
       return pending;
     };
 
-    const resumeSession = async (happySessionId: string, options?: { model?: string; permissionMode?: string; effort?: string | null; codexSessionGrant?: string; scheduledPermissionMode?: string; preventLiveRestart?: boolean; expectedFailedTurn?: { turnId?: string; updatedAt: number }; expectedWorkerPid?: number }): Promise<SpawnSessionResult> => {
+    const resumeSession = async (happySessionId: string, options?: { model?: string; permissionMode?: string; effort?: string | null; codexSessionGrant?: string; scheduledPermissionMode?: string; preventLiveRestart?: boolean; expectedFailedTurn?: { turnId?: string; updatedAt: number }; expectedWorkerPid?: number; restoreMetadataVersion?: number }): Promise<SpawnSessionResult> => {
       const result = await resumeSessionInternal(happySessionId, options);
       return result.type === 'success'
         ? { type: 'success', sessionId: result.sessionId }
@@ -1787,6 +1827,13 @@ export async function startDaemon(): Promise<void> {
         : { status: 200, result: scheduledTaskToolError('Scheduled task runner is still starting') },
       sessionAutoResume: {
         authorize: authorization => verifySessionAutoResumeControlProof(credentials.token, authorization),
+        resumeAntigravity: async (sessionId, expectedWorkerPid) => {
+          const saved = findTrackedSessionById(sessionId)?.happySessionMetadataFromLocalWebhook;
+          if (saved?.flavor !== 'antigravity' || saved.hostPid !== expectedWorkerPid) {
+            return { type: 'error', errorMessage: 'Antigravity binding changed' };
+          }
+          return resumeSession(sessionId, { expectedWorkerPid });
+        },
         recordFailureHint: payload => {
           if (pidToTrackedSession.get(payload.workerPid)?.suppressAutoResume) return;
           sessionAutoResumeRuntime?.recordFailureHint(payload);

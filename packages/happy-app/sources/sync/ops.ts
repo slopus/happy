@@ -350,6 +350,7 @@ export interface ResumeSessionOptions {
     codexMagpieConnection?: boolean;
     expectedFailedTurn?: { turnId?: string; updatedAt: number };
     expectedWorkerPid?: number;
+    restoreMetadataVersion?: number;
 }
 
 // Exported session operation functions
@@ -1264,7 +1265,7 @@ export async function machineResumeSession(
         return { type: 'error', errorMessage: 'personal-agent-retired' };
     }
     const { machineId, sessionId, agent, model, permissionMode, effort, expectedFailedTurn, expectedWorkerPid } = options;
-    return machineStartSession(machineId, 'resume-happy-session', agent === 'codex' && !options.codexMagpieConnection, { sessionId, model, permissionMode, effort, ...(expectedFailedTurn ? { expectedFailedTurn } : {}), ...(expectedWorkerPid ? { expectedWorkerPid } : {}) }, undefined, options.isCurrent);
+    return machineStartSession(machineId, 'resume-happy-session', agent === 'codex' && !options.codexMagpieConnection, { sessionId, model, permissionMode, effort, ...(expectedFailedTurn ? { expectedFailedTurn } : {}), ...(expectedWorkerPid ? { expectedWorkerPid } : {}), ...(options.restoreMetadataVersion !== undefined ? { restoreMetadataVersion: options.restoreMetadataVersion } : {}) }, undefined, options.isCurrent);
 }
 
 /**

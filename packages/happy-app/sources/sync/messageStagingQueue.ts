@@ -46,6 +46,7 @@ export type StagedMessage = {
 
 export type StagingSession = {
     connected: boolean;
+    canWake?: boolean;
     state: SessionState;
     turnId?: string;
     terminal?: boolean;
@@ -56,9 +57,9 @@ export type StagingSession = {
 
 /** Keep unavailable actions out of both the view and the dispatcher. */
 export function canSendStagedMessageNow(message: Pick<StagedMessage, 'text' | 'attachmentsExpired' | 'transportEnvelope' | 'manualRecovery'>, session?: StagingSession): boolean {
-    if (!session?.connected || message.attachmentsExpired || message.transportEnvelope || message.manualRecovery) return false;
+    if ((!session?.connected && !session?.canWake) || message.attachmentsExpired || message.transportEnvelope || message.manualRecovery) return false;
     const busy = session.state === 'running' || session.state === 'permission_required';
-    return !busy || (session.supportsSteer === true && !session.steerBlockedByPermission && !!session.turnId && !message.text.trimStart().startsWith('/') && !message.text.startsWith(DISCUSSION_INSTRUCTIONS));
+    return !busy || (session.connected && session.supportsSteer === true && !session.steerBlockedByPermission && !!session.turnId && !message.text.trimStart().startsWith('/') && !message.text.startsWith(DISCUSSION_INSTRUCTIONS));
 }
 
 type TurnBarrier = { turnId?: string; sawRunning: boolean; messageId?: string; motionProjectPath?: string };
@@ -155,7 +156,8 @@ export function createMessageStagingQueue(deps: {
     async function dispatch(message: StagedMessage, guide: boolean) {
         if (message.manualRecovery) return;
         const sid = message.sessionId;
-        if (locks.has(sid) || !deps.session(sid)?.connected) return;
+        const target = deps.session(sid);
+        if (locks.has(sid) || (!target?.connected && !target?.canWake)) return;
         if (guide && !canSendStagedMessageNow(message, deps.session(sid))) return;
         locks.add(sid);
         const owner = generation;
@@ -180,7 +182,7 @@ export function createMessageStagingQueue(deps: {
             }
             const delivery = message.preparedText === undefined ? message : { ...message, text: message.preparedText };
             const active = deps.session(sid);
-            if (guide && (message.text.startsWith(DISCUSSION_INSTRUCTIONS) || !active?.supportsSteer || active.steerBlockedByPermission || !active.turnId)) throw new Error('Native steering unavailable');
+            if (guide && (!active?.connected || message.text.startsWith(DISCUSSION_INSTRUCTIONS) || !active.supportsSteer || active.steerBlockedByPermission || !active.turnId)) throw new Error('Native steering unavailable');
             // Native steering joins the existing turn. Its completion releases
             // the barrier; it does not produce another turn/started event.
             await commit(state => ({ ...state, barriers: { ...state.barriers, [sid]: { turnId: active?.turnId, sawRunning: guide, messageId: message.id, ...(message.fileReference?.motion?.projectPath ? { motionProjectPath: message.fileReference.motion.projectPath } : {}) } } }));
@@ -239,7 +241,7 @@ export function createMessageStagingQueue(deps: {
         }
         for (const sid of new Set([...snapshot.messages.filter(m => !m.manualRecovery).map(m => m.sessionId), ...Object.keys(snapshot.barriers)])) {
             const session = deps.session(sid);
-            if (!session?.connected) continue;
+            if (!session?.connected && !session?.canWake) continue;
             const barrier = snapshot.barriers[sid];
             if (barrier) {
                 if (session.state === 'running' || session.state === 'permission_required') {

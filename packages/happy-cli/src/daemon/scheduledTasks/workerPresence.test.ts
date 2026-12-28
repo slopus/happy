@@ -7,7 +7,7 @@ import { expect, it, vi } from 'vitest';
 import type { ChildProcess } from 'node:child_process';
 import type { ScheduledRunClaim, ScheduledRunReport } from '@slopus/happy-wire';
 import type { Machine, Metadata } from '@/api/types';
-import { encodeBase64, encrypt } from '@/api/encryption';
+import { decodeBase64, decrypt, encodeBase64, encrypt } from '@/api/encryption';
 import type { TrackedSession } from '@/daemon/types';
 import { startDaemonControlServer } from '@/daemon/controlServer';
 import { readProcessStartTime, scheduledWorkerPresence } from './workerPresence';
@@ -711,7 +711,7 @@ it('fails cleanly with binding-unavailable (never uncertain) across reconnect me
     }
 });
 
-it('spawns Antigravity new-each-run with ephemeral auto-exit env and fails closed instead of cold-resuming stopped Antigravity bindings', async () => {
+it.each([false, true])('auto-exits new-chat Antigravity and only resumes stopped bindings with a native ID (has ID: %s)', async resumable => {
     const workDir = mkdtempSync(join(tmpdir(), 'happy-agy-work-'));
     const token = `tok-${randomUUID()}`;
     const accountIdentity = randomBytes(32);
@@ -773,7 +773,9 @@ it('spawns Antigravity new-each-run with ephemeral auto-exit env and fails close
         hostPid: process.pid,
         flavor: 'antigravity',
     };
-    const stoppedMeta = { ...spawnedMeta, hostPid: 999999 };
+    const stoppedMeta = { ...spawnedMeta, hostPid: 999999, machineId,
+        ...(resumable ? { antigravitySessionId: randomUUID() } : {}) };
+    const deliveries: any[] = [];
     const reports: Array<{ runId: string; report: any }> = [];
     const spawnCalls: any[] = [];
     const resumeSpy = vi.fn();
@@ -783,12 +785,13 @@ it('spawns Antigravity new-each-run with ephemeral auto-exit env and fails close
         if (String(url).includes(spawnedSessionId)) {
             return { data: { session: { id: spawnedSessionId, active: true, seq: 1, metadataVersion: 1, agentStateVersion: 1, metadata: encodeBase64(encrypt(key, 'legacy', spawnedMeta)), agentState: null } } } as any;
         }
-        return { data: { session: { id: stoppedSessionId, active: false, seq: 2, metadataVersion: 1, agentStateVersion: 1, metadata: encodeBase64(encrypt(key, 'legacy', stoppedMeta)), agentState: null } } } as any;
+        return { data: { session: { id: stoppedSessionId, active: stoppedMeta.hostPid === process.pid, seq: 2, metadataVersion: 1, agentStateVersion: 1, metadata: encodeBase64(encrypt(key, 'legacy', stoppedMeta)), agentState: null } } } as any;
     });
     const postSpy = vi.spyOn(axios, 'post').mockImplementation(async (url, body: any) => {
         if (String(url).endsWith('/claim')) {
             return { data: { runs: claimQueue.shift() ?? [] } } as any;
         }
+        if (String(url).endsWith('/deliver')) deliveries.push(decrypt(key, 'legacy', decodeBase64(body.content)));
         if (String(url).includes('/report')) {
             const match = /\/runs\/([^/]+)\/report$/.exec(String(url));
             reports.push({ runId: match![1]!, report: body });
@@ -807,6 +810,13 @@ it('spawns Antigravity new-each-run with ephemeral auto-exit env and fails close
                 encryption: { encryptionKey: key, encryptionVariant: 'legacy', seq: 2, metadataVersion: 1, agentStateVersion: 1 },
             }],
         ]);
+        resumeSpy.mockImplementation(async (id: string) => {
+            stoppedMeta.hostPid = process.pid;
+            trackedById.set(id, { ...trackedById.get(id), pid: process.pid,
+                childProcess: { pid: process.pid, exitCode: null, signalCode: null },
+                scheduledRuntime: { perTurnPermissions: 1, instanceId: 'resumed', sandboxEnabled: false } });
+            return { type: 'success', sessionId: id };
+        });
         const runner = createDaemonScheduledTaskRunner({
             token,
             machine: { id: machineId, encryptionKey: key, encryptionVariant: 'legacy', metadata: null, metadataVersion: 0, daemonState: null, daemonStateVersion: 0 } as any,
@@ -841,8 +851,19 @@ it('spawns Antigravity new-each-run with ephemeral auto-exit env and fails close
                 HAPPY_SCHEDULED_EPHEMERAL_RUN: '1',
             },
         });
-        expect(resumeSpy).not.toHaveBeenCalled();
-        expect(reports.some(r => r.runId === runStoppedBound.id && r.report.status === 'failed' && r.report.reason === 'binding-unavailable')).toBe(true);
+        if (resumable) {
+            expect(resumeSpy).toHaveBeenCalledOnce();
+            expect(resumeSpy).toHaveBeenCalledWith(stoppedSessionId, expect.objectContaining({
+                preventLiveRestart: true, permissionMode: 'default',
+            }));
+            expect(deliveries).toHaveLength(2);
+            expect(deliveries[1].meta).toMatchObject({ permissionMode: 'read-only',
+                scheduledRun: { workerInstanceId: 'resumed', runId: runStoppedBound.id } });
+        } else {
+            expect(resumeSpy).not.toHaveBeenCalled();
+            expect(deliveries).toHaveLength(1);
+            expect(reports.some(r => r.runId === runStoppedBound.id && r.report.status === 'failed' && r.report.reason === 'binding-unavailable')).toBe(true);
+        }
     } finally {
         getSpy.mockRestore();
         postSpy.mockRestore();
