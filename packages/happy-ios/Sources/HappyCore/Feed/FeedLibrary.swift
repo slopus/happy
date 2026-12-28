@@ -191,9 +191,13 @@ public actor FeedLibrary {
     /// a person without a feed), as of its event `cursor`, and what its
     /// `health` says of the Feed. That count is every entry's, never the
     /// highlights', so it only says there is a feed.
-    public func bootstrap(unread: Int?, cursor: String?, capabilities: FeedCapabilities) async {
-        counted = unread != nil
-        if let unread { setUnread(FeedUnread(unread: unread), cursor: cursor) }
+    public func bootstrap(unread: Int?, highlights: Int? = nil, cursor: String?, capabilities: FeedCapabilities) async {
+        counted = unread != nil || highlights != nil
+        if counted == true {
+            // The sidebar supplies just the badge. Leave the all-entries
+            // count to the Feed's own first page in that case.
+            setUnread(FeedUnread(unread: unread ?? serverUnread, highlights: highlights), cursor: cursor)
+        }
         capable = capabilities.feed
         covers = capabilities.covers
         keepsHighlights = capabilities.highlights

@@ -70,10 +70,17 @@ public actor SyncStorage {
     }
 
     public func checkpoint(_ name: String) throws -> Checkpoint? {
+        guard let saved = try checkpointWithCursor(name) else { return nil }
+        return Checkpoint(value: try JSONDecoder().decode(JSONValue.self, from: saved.data), cursor: saved.cursor)
+    }
+
+    /// Keep the independent cursor from the same read, even for snapshots
+    /// written by a client that didn't include it in the body.
+    func checkpointWithCursor(_ name: String) throws -> (data: Data, cursor: String?)? {
         try checkOpen()
         return try database.read { db in
             guard let row = try GRDB.Row.fetchOne(db, sql: "SELECT value, cursor FROM checkpoint WHERE name = ?", arguments: [name]) else { return nil }
-            return Checkpoint(value: try JSONDecoder().decode(JSONValue.self, from: row["value"] as Data), cursor: row["cursor"])
+            return (row["value"], row["cursor"])
         }
     }
 

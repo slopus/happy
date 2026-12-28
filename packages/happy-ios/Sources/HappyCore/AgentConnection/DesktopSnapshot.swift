@@ -18,8 +18,9 @@ struct DesktopBootstrap: Decodable, Sendable {
     let node: JSONValue?
     let owner: JSONValue?
     let teammates: [TeamUser]
+    let mentionsComplete: Bool
 
-    private enum CodingKeys: CodingKey { case health, config, profile, teammates }
+    private enum CodingKeys: CodingKey { case health, config, profile, teammates, conversationMentions, conversationMentionsComplete }
 
     init(from decoder: Decoder) throws {
         snapshot = try DesktopSnapshot(from: decoder)
@@ -29,6 +30,49 @@ struct DesktopBootstrap: Decodable, Sendable {
         // Explicit null is a standalone computer. Absence doesn't bind an owner.
         owner = try fields.decodeIfPresent(JSONValue.self, forKey: .profile)?["userId"]
         teammates = (try? fields.decode([Lossy<TeamUser>].self, forKey: .teammates))?.compactMap(\.value) ?? []
+        if snapshot.sidebarOnly {
+            snapshot.conversationReads = try fields.decode([Lossy<ConversationRead>].self, forKey: .conversationMentions).compactMap(\.value)
+            mentionsComplete = try fields.decode(Bool.self, forKey: .conversationMentionsComplete)
+        } else {
+            mentionsComplete = true
+        }
+    }
+}
+
+extension AgentClient {
+    /// A Cloud server that ignores the view still answers with a usable
+    /// catalog. Only the explicit scope selects the sparse read contract.
+    func desktopBootstrap() async throws -> (bootstrap: DesktopBootstrap, checkpoint: Data) {
+        let path = "/v0/bootstrap/desktop"
+        func read(_ path: String) async throws -> (DesktopBootstrap, Data) {
+            let data = try await send("GET", path).body
+            guard let home = try? JSONDecoder().decode(DesktopBootstrap.self, from: data) else { throw AgentClientError.invalidResponse }
+            return (home, data)
+        }
+        guard cluster else { return try await read(path) }
+        var (home, data): (DesktopBootstrap, Data)
+        do { (home, data) = try await read(path + "?view=sidebar") }
+        catch AgentClientError.status(400, _, _), AgentClientError.status(404, _, _), AgentClientError.status(422, _, _), AgentClientError.invalidResponse {
+            return try await read(path)
+        }
+        guard home.snapshot.sidebarOnly else { return (home, data) }
+        if !home.mentionsComplete {
+            struct Page: Decodable { var reads: [ConversationRead]; var complete: Bool }
+            var mentions = home.snapshot.conversationReads ?? []
+            var previous = ""
+            while true {
+                try Task.checkCancellation()
+                guard let after = mentions.last?.agentId, after > previous else { throw AgentClientError.invalidResponse }
+                let page = try await decode(Page.self, "GET", "/v0/conversation-reads?mentionsOnly=true&after=\(Self.escape(after))")
+                mentions.append(contentsOf: page.reads)
+                if page.complete { break }
+                previous = after
+            }
+            home.snapshot.conversationReads = mentions
+        }
+        // Keep all pages at home's original cursor. A selected transcript
+        // belongs only in the conversation store, never in this checkpoint.
+        return (home, try JSONEncoder().encode(home.snapshot))
     }
 }
 
@@ -284,6 +328,8 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
     public var bots: [Owner]?
     public var tasks: [Owner]?
     public var taskMemberships: [Membership]?
+    var taskScope: String?
+    var sidebarOnly: Bool { taskScope == "sidebar" }
     /// Whether the server orders the person's tasks by activity
     /// (`Recent`): a Happy Cloud server, which still carries `taskPins`
     /// (empty since pins went). One without keeps the person's own order.
@@ -299,6 +345,7 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
     /// How many Feed entries the person has not looked at; nil from a
     /// daemon without the Feed, and for a guest.
     public var feedUnread: Int?
+    var feedHighlightsUnread: Int?
     /// How many of the person's inbox entries are unread, up to 99 (§12);
     /// nil from a server without the inbox.
     public var inboxUnread: Int?
@@ -324,6 +371,7 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey {
         // Said by the key alone, whatever it holds.
         case recentTasks = "taskPins"
+        case taskScope, feedHighlightsUnread
         case projects, workspaces, bots, tasks, taskMemberships, conversationReads, health, surfaces, profile, userSettings, feedUnread, inboxUnread, archivedAgents, chiefOfStaff, cursor
     }
 
@@ -335,7 +383,8 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
         bots = try container.decodeIfPresent([Owner].self, forKey: .bots)
         tasks = try container.decodeIfPresent([Owner].self, forKey: .tasks)
         taskMemberships = try container.decodeIfPresent([Membership].self, forKey: .taskMemberships)
-        recentTasks = container.contains(.recentTasks) && (try? container.decodeNil(forKey: .recentTasks)) == false
+        taskScope = try container.decodeIfPresent(String.self, forKey: .taskScope)
+        recentTasks = (try? container.decode(Bool.self, forKey: .recentTasks)) ?? (container.contains(.recentTasks) && (try? container.decodeNil(forKey: .recentTasks)) == false)
         // Reads it can't read are none, never a lost bootstrap.
         conversationReads = (try? container.decodeIfPresent([Lossy<ConversationRead>].self, forKey: .conversationReads))?.compactMap(\.value)
         health = (try? container.decodeIfPresent(ServerHealth.self, forKey: .health)) ?? nil
@@ -343,6 +392,7 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
         profile = try container.decodeIfPresent(Profile.self, forKey: .profile)
         userSettings = try container.decodeIfPresent([UserSetting].self, forKey: .userSettings)
         feedUnread = try container.decodeIfPresent(Int.self, forKey: .feedUnread)
+        feedHighlightsUnread = try container.decodeIfPresent(Int.self, forKey: .feedHighlightsUnread)
         inboxUnread = (try? container.decodeIfPresent(Int.self, forKey: .inboxUnread)) ?? nil
         archivedAgents = (try? container.decodeIfPresent([Lossy<AgentWire.Agent>].self, forKey: .archivedAgents))?.compactMap(\.value)
         // One it can't read is none, never a lost bootstrap.
