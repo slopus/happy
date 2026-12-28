@@ -81,6 +81,7 @@ class AuthWelcomeTest {
     private val tokenOwners = CopyOnWriteArrayList<String>()
     @Volatile private var failSecond = false
     @Volatile private var emptyChat = false
+    @Volatile private var emptySecond = false
     private val creates = CopyOnWriteArrayList<String>()
     @Volatile private var member = "user"
 
@@ -99,7 +100,7 @@ class AuthWelcomeTest {
                 "/v1/servers" -> if (request.method == "POST") {
                     creates += owner
                     422 to "{}"
-                } else if (emptyChat) 200 to """{"account":{"id":"$owner"},"servers":[],"onboarding_chat":true}"""
+                } else if (emptyChat || emptySecond && owner == "second") 200 to """{"account":{"id":"$owner"},"servers":[],"onboarding_chat":true}"""
                 else if (owner == "second" && failSecond) 503 to "{}" else 200 to """{"account":{"id":"$owner"},"servers":[
                     {"id":"shared","name":"studio","displayName":"Studio","url":"https://studio.happy-clusters.com"},
                     {"id":"private-$owner","name":"private-$owner","private":true,"url":"https://private-$owner.happy-clusters.com"}]}"""
@@ -300,21 +301,39 @@ class AuthWelcomeTest {
         assertNull(account.selected)
     }
 
-    @Test fun anEmptyAccountWaitsForCreateAndBackReturnsToTheDirectory() {
+    private fun emptyDirectory(adding: Boolean) {
         emptyChat = true
-        launch(WelcomeVariant.AuthFirst, existing = true, two = true)
-        waitFor("cloud.create.user")
-        waitFor("cloud.create.second")
+        launch(if (adding) WelcomeVariant.Classic else WelcomeVariant.AuthFirst, existing = true, two = true, adding = adding)
+        waitFor("cloud.empty.user")
+        waitFor("cloud.empty.second")
+        rule.onNodeWithText("Scan QR code").assertIsDisplayed() // Exactly one, shared by all empty groups.
+        rule.onNodeWithText("Add account").assertDoesNotExist()
+        rule.onNodeWithText("Set up a server").assertDoesNotExist()
+        rule.node("cloud.create.user").assertDoesNotExist()
+        rule.node("cloud.create.second").assertDoesNotExist()
+        rule.node(CloudTags.NAME).assertDoesNotExist()
         assertEquals(emptyList<String>(), creates.toList())
         assertNull(account.selected)
-        rule.node("cloud.create.user").performClick()
-        // The chat request is refused. The ordinary name form is the shared flow’s fallback.
-        waitFor(CloudTags.NAME)
-        assertEquals(listOf("user"), creates.toList())
-        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        waitFor("cloud.create.second")
-        assertEquals(2, account.profiles.value.count { it.signedIn })
-        assertEquals(listOf("user"), creates.toList())
+        if (!adding) System.getenv("HAPPY_SHOTS_DIR")?.let { directory ->
+            val file = File(File(directory).apply { mkdirs() }, "android-empty.png")
+            val image = rule.onRoot().captureToImage().asAndroidBitmap()
+            file.outputStream().use { image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        rule.node("cloud.account.menu.second").performClick()
+        rule.onNodeWithText("Sign out").assertIsDisplayed()
+    }
+
+    @Test fun emptySplashOnlyOffersScanningDesktop() = emptyDirectory(adding = false)
+    @Test fun emptyAddOnlyOffersScanningDesktop() = emptyDirectory(adding = true)
+
+    @Test fun emptyGroupsCannotCreateAlongsideAWorkingAccount() {
+        emptySecond = true
+        launch(WelcomeVariant.AuthMenu, existing = true, two = true)
+        servers()
+        waitFor("cloud.empty.second")
+        rule.node("cloud.create.second").assertDoesNotExist()
+        rule.node("cloud.create.user").assertIsDisplayed()
+        assertTrue(creates.isEmpty())
     }
 
     @Test fun addingAnotherAccountKeepsTheNormalProviders() {

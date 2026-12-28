@@ -2347,6 +2347,8 @@
     "t": "[Command completed with no output]",
     "note": "CommandView.tsx (not in en.ts)"
   },
+  "native.cloudConnect.noServers": "No servers",
+  "native.cloudConnect.scanDesktop": "Open Happy Desktop and scan the QR code it shows.",
   "native.cloudConnect.accounts": "Happy accounts",
   "native.cloudConnect.addAccount": "Add account",
   "native.cloudConnect.signOut": "Sign out",
@@ -3578,7 +3580,7 @@
   },
   "native.computerSignIn.text": {
     "t": "Download Happy from happy.engineering on your computer and open it.",
-    "note": "labels them (its welcome's Happy Cloud toggle and rainbow Continue mobile onboarding) and this step's own rainbow Scan QR code; each of `stepControls` is drawn bold where it appears."
+    "note": "Open Happy on the computer before scanning its code."
   },
   "native.computerSignIn.text_3": {
     "t": "Tap the rainbow ${scan} button below and scan the code your computer shows.",
@@ -9801,28 +9803,10 @@
     "t": "Browse your team’s vaults",
     "note": "Under the Files card on the New Tab page."
   },
-  "native.computerHandoff.cardTitle": "Get Happy on your computer",
-  "native.computerHandoff.cardBody": "Your projects live on your computer. Connect it, and your agents can open them, run code and do real work.",
-  "native.computerHandoff.continue": "Continue on desktop",
-  "native.computerHandoff.mobile": {
-    "t": "Continue here",
-    "note": "Second button on the chat's computer card, and on the screen it opens: set up on this phone instead. Under \"Continue on desktop\"; it may wrap."
-  },
-  "native.computerHandoff.mobileResult": {
-    "t": "Continuing here",
-    "note": "The computer card after \"Continue here\": the setup goes on here, on the phone."
-  },
-  "native.computerHandoff.done": {
-    "t": "Continued on your computer",
-    "note": "The computer card once the computer is connected and its name isn't known: the setup went on there."
-  },
-  "native.computerHandoff.doneNamed": {
-    "t": "Continued on ${computer}",
-    "note": "The computer card once the computer is connected; ${computer} is its name, such as Sam's MacBook Pro."
-  },
-  "native.computerHandoff.screenTitle": "Continue on your computer",
-  "native.computerHandoff.waitingTitle": "Continuing on your computer",
-  "native.computerHandoff.waitingBody": "Finish setup on your computer. This screen moves on by itself once it's done.",
+  "native.setupSteps.phoneTitle": "Set up Happy",
+  "native.setupSteps.phoneBody": "Finish setup on this phone.",
+  "native.setupSteps.stayHere": "Continue here",
+  "native.setupSteps.stayingHere": "Continuing here",
   "native.messaging.reply": {
     "t": "Reply",
     "note": "Message menu action, a verb: answer this message, quoting it."

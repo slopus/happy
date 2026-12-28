@@ -183,10 +183,6 @@ extension RussianText {
     public var components_emptyMainScreen_runIt: String { "Запустите его" }
     public var components_emptyMainScreen_scanQrCode: String { "Отсканируйте QR-код" }
     public var components_emptyMainScreen_terminalAlternative: String { "Предпочитаете терминал? Установите Happy CLI" }
-    public var computerStep_desktopButton: String { "Продолжить настройку на телефоне" }
-    public func computerStep_switch(cloud: String, desktopButton: String) -> String {
-        "Вверху переключитесь на \(cloud), затем нажмите радужную кнопку «\(desktopButton)»."
-    }
     public var connect_enterSecretKey: String { "Пожалуйста, введите секретный ключ" }
     public var connect_enterUrlManually: String { "Ввести URL вручную" }
     public var connect_invalidSecretKey: String { "Неверный секретный ключ. Проверьте и попробуйте снова." }
@@ -2618,6 +2614,8 @@ extension RussianText {
     public var native_chat_label_processes: String { "процессов" }
     public var native_chat_label_tasks: String { "задач" }
     public var native_tools_commandNoOutput: String { "[Команда выполнена без вывода]" }
+    public var native_cloudConnect_noServers: String { "Нет серверов" }
+    public var native_cloudConnect_scanDesktop: String { "Откройте Happy Desktop и отсканируйте QR-код на экране." }
     public var native_cloudConnect_accounts: String { "Аккаунты Happy" }
     public var native_cloudConnect_addAccount: String { "Добавить аккаунт" }
     public var native_cloudConnect_signOut: String { "Выйти" }
@@ -6644,18 +6642,10 @@ extension RussianText {
     public var native_newTab_handbookDetail: String { "Узнайте, как здесь работают" }
     public var native_newTab_memoryDetail: String { "Посмотрите, что помнит команда" }
     public var native_newTab_filesDetail: String { "Просматривайте хранилища команды" }
-    public var native_computerHandoff_cardTitle: String { "Happy на вашем компьютере" }
-    public var native_computerHandoff_cardBody: String { "Ваши проекты — на компьютере. Подключите его, и агенты смогут открывать их, запускать код и делать настоящую работу." }
-    public var native_computerHandoff_continue: String { "Продолжить на компьютере" }
-    public var native_computerHandoff_mobile: String { "Продолжить здесь" }
-    public var native_computerHandoff_mobileResult: String { "Продолжаем здесь" }
-    public var native_computerHandoff_done: String { "Продолжено на компьютере" }
-    public func native_computerHandoff_doneNamed(computer: String) -> String {
-        "Продолжено на \(computer)"
-    }
-    public var native_computerHandoff_screenTitle: String { "Продолжите на компьютере" }
-    public var native_computerHandoff_waitingTitle: String { "Продолжение на компьютере" }
-    public var native_computerHandoff_waitingBody: String { "Завершите настройку на компьютере. Этот экран сам перейдёт дальше, когда всё будет готово." }
+    public var native_setupSteps_phoneTitle: String { "Настройка Happy" }
+    public var native_setupSteps_phoneBody: String { "Завершите настройку на этом телефоне." }
+    public var native_setupSteps_stayHere: String { "Продолжить здесь" }
+    public var native_setupSteps_stayingHere: String { "Продолжаем здесь" }
     public var native_messaging_reply: String { "Ответить" }
     public var native_messaging_forward: String { "Переслать" }
     public func native_messaging_replyingTo(name: String) -> String {

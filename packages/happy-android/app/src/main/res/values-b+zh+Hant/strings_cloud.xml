@@ -139,4 +139,5 @@
     <string name="cloud_accounts">Happy 帳號</string>
     <string name="cloud_account_sign_out">登出</string>
     <string name="cloud_account_sign_out_warning">這會從此裝置移除此帳號的伺服器，不影響其他帳號。</string>
+    <string name="cloud_no_servers_yet">尚無伺服器</string>
 </resources>

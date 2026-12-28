@@ -121,7 +121,7 @@ final class CloudFlowDriver {
     func begin(from groups: CloudGroupsViewController, entry: CloudDirectory.Entry, home: Model.Home, server: CloudFlowServer?) {
         guard let navigation = groups.navigationController, navigation.topViewController === groups,
               navigation.transitionCoordinator == nil, let owner = entry.session,
-              context.account.cloudDirectory?.contains(entry) == true, home.account?.id == entry.me.id,
+              context.account.cloudDirectory?.contains(entry) == true, home.account?.id == entry.me.id, !home.servers.isEmpty,
               server.map({ home.servers.contains($0) }) ?? true else { return }
         offScreen()
         CloudScreens.account = owner

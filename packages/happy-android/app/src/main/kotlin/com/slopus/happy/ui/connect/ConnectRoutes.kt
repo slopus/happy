@@ -189,8 +189,7 @@ fun DeepLinkEffect(
         // Signed in or not: with no Happy Cloud server here to sign the computer in to, its screen says so.
         if (link is DeepLink.ComputerSignIn) {
             if (cloudInvites) {
-                val step = scanSwitch?.computerStep()
-                nav.openComputerSignIn(link.code, step, onboarding = step != null)
+                nav.openComputerSignIn(link.code)
             }
             return@LaunchedEffect
         }
