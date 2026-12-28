@@ -41,6 +41,8 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.genui.Element
 import com.slopus.happy.genui.PlotKind
@@ -98,9 +100,13 @@ private fun Plot(e: Element.Plot, modifier: Modifier) {
             val layer = obtainGraphicsLayer()
             layer.record {
                 if (n == 0) return@record
-                val tickLabels = axis.ticks.map { measurer.measure(it.label, style) }
-                val xLabels = e.x.map { measurer.measure(it, style) }
+                // One line each, cut short where it has no room: the agent writes them at any length.
+                fun label(text: String, room: Float) = measurer.measure(
+                    text, style, overflow = TextOverflow.Ellipsis, softWrap = false, constraints = Constraints(maxWidth = room.toInt().coerceAtLeast(0)),
+                )
+                val tickLabels = axis.ticks.map { label(it.label, size.width / 2 - 8.dp.toPx()) }
                 val gutter = (tickLabels.maxOfOrNull { it.size.width } ?: 0) + 8.dp.toPx()
+                val xLabels = e.x.map { label(it, size.width - gutter) }
                 val labelHeight = (xLabels.maxOfOrNull { it.size.height } ?: 0) + 6.dp.toPx()
                 val top = (tickLabels.firstOrNull()?.size?.height ?: 0) / 2f
                 val plot = Rect(gutter, top, size.width, size.height - labelHeight)
@@ -119,7 +125,7 @@ private fun Plot(e: Element.Plot, modifier: Modifier) {
                 fun x(i: Int) = if (bar) plot.left + slot * (i + 0.5f) else plot.left + inset + if (n == 1) 0f else (plot.width - inset * 2) * i / (n - 1)
                 xLabels.forEachIndexed { i, label ->
                     if (i >= n) return@forEachIndexed
-                    val lx = (x(i) - label.size.width / 2f).coerceIn(plot.left, size.width - label.size.width)
+                    val lx = (x(i) - label.size.width / 2f).coerceIn(plot.left, maxOf(plot.left, size.width - label.size.width))
                     drawText(label, topLeft = Offset(lx, plot.bottom + 6.dp.toPx()))
                 }
 
