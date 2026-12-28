@@ -31,7 +31,7 @@ import { resolveSessionSandboxConfig } from '@/sandbox/resolveSessionSandboxConf
 import { resolveSessionSandboxPolicyMode } from '@/sandbox/sandboxPolicy';
 import { EnhancedMode, PermissionMode } from './loop';
 import { MessageQueue2, type PendingAttachment, type QueueLatencyTrace } from '@/utils/MessageQueue2';
-import { consumeDelegatedAttendance, delegatedAttendanceFor, describeInputSender, initialPromptAttendance, inputAttendanceFromMeta, TurnAttendanceState } from '@/api/turnAttendance';
+import { consumeDelegatedAttendance, delegatedAttendanceFor, describeInputSender, initialPromptAttendance, inputAttendanceFromMeta, liftsToolRefusal, TurnAttendanceState } from '@/api/turnAttendance';
 import { hashObject } from '@/utils/deterministicJson';
 import { specialCommandResponse } from '@/claude/specialCommandResponse';
 import { getEnvironmentInfo } from '@/ui/doctor';
@@ -2033,8 +2033,6 @@ export async function runClaude(principal: RunnerPrincipal, options: StartOption
         });
     });
     session.onUserMessage((message) => {
-        // R13: the person's next message lifts "you just declined this" memory.
-        toolPolicy?.grants.onUserMessage();
         // A managed run answers exactly the prompt its envelope was admitted
         // for. A message posted to this session by the account owner arrives
         // here as an ordinary user turn: it would change the model, the
@@ -2050,6 +2048,7 @@ export async function runClaude(principal: RunnerPrincipal, options: StartOption
             logger.debug('[managed] Refusing a user turn that did not come from an admitted run');
             return;
         }
+        if (liftsToolRefusal(message.meta)) toolPolicy?.grants.onUserMessage();
         // A person writing lifts the running turn's unattended waits; automatic input does not (R10).
         turnAttendance.inputArrived(inputAttendanceFromMeta(message.meta, session.getMetadata()?.source));
         currentSession?.cancelLessonReview();

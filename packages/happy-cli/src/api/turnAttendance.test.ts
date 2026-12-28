@@ -258,3 +258,16 @@ describe('delegation (spec R12)', () => {
         expect(initialPromptAttendance('attended', 'schedule')).toBe('automatic');
     });
 });
+
+describe('R19 denial memory', () => {
+    it('only lifts a refusal for an explicit personal input', async () => {
+        const { liftsToolRefusal } = await import('./turnAttendance');
+        for (const meta of [undefined, {}, { turnTrigger: 'unknown' }, { turnTrigger: 'agent' },
+            { turnTrigger: 'user', hubPrompt: {} }, { turnTrigger: 'user', delegatedAttendance: 'attended' },
+            { turnTrigger: 'user', sentFrom: 'automation' }, Object.create({ turnTrigger: 'user' })]) {
+            expect(liftsToolRefusal(meta)).toBe(false);
+        }
+        expect(liftsToolRefusal({ turnTrigger: 'user' })).toBe(true);
+        expect(inputAttendanceFromMeta({ hubPrompt: {}, turnTrigger: 'user' })).toBe('automatic');
+    });
+});
