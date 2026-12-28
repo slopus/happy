@@ -91,6 +91,11 @@ final class HostedCloudDirectoryTests: XCTestCase {
         addTeardownBlock { @MainActor in
             CloudScreens.driver(for: context).offScreen()
             CloudScreens.account = nil
+            // Its screens go before its accounts: a list left on the stack
+            // under a sheet answers the last sign-out up to two seconds
+            // late, clearing the account the next test has just chosen.
+            navigation.dismiss(animated: false)
+            navigation.setViewControllers([], animated: false)
             window.isHidden = true
             previous?.makeKey()
             await api.resume()
