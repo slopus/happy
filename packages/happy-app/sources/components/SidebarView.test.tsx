@@ -36,13 +36,12 @@ const mocks = vi.hoisted(() => ({
     commandPaletteAvailable: false,
     settingsModalIsDesktop: false,
     pluginSurfaceViews: [{
-        componentId: 'relationship-advisor-history',
-        contribution: { title: { default: 'Relationship Advisor', translations: { 'zh-Hans': '狗头军师' } } },
-        icon: 'chatbubbles-outline',
-        path: '/relationship-advisor',
-        pluginId: 'relationship-advisor',
+        contribution: { title: { default: 'Example Plugin' } },
+        icon: 'apps-outline',
+        path: '/example-plugin',
+        pluginId: 'example-plugin',
         surface: 'left-sidebar',
-        viewId: 'relationship-advisor.history',
+        viewId: 'example-plugin.nav',
     }],
     desktopSidebarListMode: 'timeline',
     desktopSidebarMode: 'projects',
@@ -552,7 +551,7 @@ describe('SidebarView Agent space exit', () => {
         expect(renderer.root.findAllByType('ScrollView')).toHaveLength(1);
         expect(renderer.root.findByType('SidebarAccountMenu').props.mobileRail).toBe(true);
         expect(renderer.root.findAllByType('PluginLeftSidebarSlot')).toHaveLength(0);
-        for (const entry of ['new-session', 'command-palette', 'plugins', 'session-list', 'archive', 'plugin-relationship-advisor']) {
+        for (const entry of ['new-session', 'command-palette', 'plugins', 'session-list', 'archive', 'plugin-example-plugin']) {
             const button = renderer.root.findAllByType('Pressable').find((node: any) => node.props.testID === `sidebar-${entry}-button`);
             expect(button.findAllByType('Text')).toHaveLength(0);
             expect(button.props.style({ pressed: false })).toContainEqual(expect.objectContaining({ height: 44, width: 44 }));
@@ -615,30 +614,6 @@ describe('SidebarView Agent space exit', () => {
         act(() => renderer.unmount());
     });
 
-    it('returns from advisor history without navigating away or unmounting session views', () => {
-        mocks.spaceAgent = null;
-        mocks.pathname = '/relationship-advisor';
-        let renderer: any;
-        act(() => { renderer = TestRenderer.create(<SidebarView closeDrawerOnNavigate />); });
-        const sessions = renderer.root.findByType('DesktopSidebarSessionsNavigation');
-        expect(sessions.parent.props.accessibilityElementsHidden).toBe(true);
-        expect(renderer.root.findAllByType('PluginLeftSidebarSlot')).toHaveLength(1);
-        act(() => renderer.root.findByProps({ testID: 'mobile-sidebar-back-to-sessions' }).props.onPress());
-        expect(renderer.root.findByType('DesktopSidebarSessionsNavigation')).toBe(sessions);
-        expect(sessions.parent.props.accessibilityElementsHidden).toBe(false);
-        expect(renderer.root.findAllByType('PluginLeftSidebarSlot')).toHaveLength(0);
-        const plugin = renderer.root.findAllByType('Pressable').find((node: any) => node.props.testID === 'sidebar-plugin-relationship-advisor-button');
-        expect(plugin.props.accessibilityState.selected).toBe(false);
-        expect(mocks.navigate).not.toHaveBeenCalled();
-        expect(mocks.dispatch).not.toHaveBeenCalled();
-        act(() => renderer.root.findByProps({ testID: 'sidebar-session-list-button' }).props.onPress());
-        expect(mocks.setDesktopSidebarMode).toHaveBeenCalledWith('timeline');
-        expect(mocks.navigate).not.toHaveBeenCalled();
-        act(() => renderer.root.findByProps({ testID: 'mobile-sidebar-close' }).props.onPress());
-        expect(mocks.dispatch).toHaveBeenCalledWith({ type: 'CLOSE_DRAWER' });
-        act(() => renderer.unmount());
-    });
-
     it('retains the mobile archive entry and switches its sidebar without navigation', () => {
         mocks.spaceAgent = null; mocks.pathname = '/session/current';
         let renderer: any;
@@ -678,19 +653,13 @@ describe('SidebarView Agent space exit', () => {
         act(() => renderer.unmount());
     });
 
-    it('opens advisor history from the rail without closing the drawer or changing the current chat', () => {
+    it('navigates directly when tapping an active left-sidebar plugin item on mobile', () => {
         mocks.spaceAgent = null;
         mocks.pathname = '/session/current';
         let renderer: any;
         act(() => { renderer = TestRenderer.create(<SidebarView />); });
-        act(() => renderer.root.findByProps({ testID: 'sidebar-plugin-relationship-advisor-button' }).props.onPress());
-        expect(renderer.root.findAllByType('PluginLeftSidebarSlot')).toHaveLength(1);
-        const plugin = renderer.root.findAllByType('Pressable').find((node: any) => node.props.testID === 'sidebar-plugin-relationship-advisor-button');
-        expect(plugin.props.accessibilityState.selected).toBe(true);
-        expect(mocks.navigate).not.toHaveBeenCalled();
-        expect(mocks.dispatch).not.toHaveBeenCalled();
-        act(() => renderer.root.findByType('PluginLeftSidebarSlot').props.onNavigate('/relationship-advisor'));
-        expect(mocks.navigate).toHaveBeenCalledWith('/relationship-advisor');
+        act(() => renderer.root.findByProps({ testID: 'sidebar-plugin-example-plugin-button' }).props.onPress());
+        expect(mocks.navigate).toHaveBeenCalledWith('/example-plugin');
         act(() => renderer.unmount());
     });
 
@@ -822,32 +791,6 @@ describe('SidebarView Agent space exit', () => {
         act(() => renderer.unmount());
     });
 
-    it('shows only advisor history on its desktop route and restores sessions when leaving', () => {
-        mocks.spaceAgent = null;
-        mocks.pathname = '/relationship-advisor';
-        let renderer: any;
-        const renderSidebar = () => <SidebarView closeDrawerOnNavigate={false} desktopDensity desktopPrimaryNavigation />;
-        act(() => { renderer = TestRenderer.create(renderSidebar()); });
-
-        const secondary = renderer.root.findByProps({ testID: 'desktop-secondary-navigation-column' });
-        expect(secondary.findAllByType('DesktopSidebarSessionsNavigation')).toHaveLength(0);
-        expect(secondary.findByType('PluginLeftSidebarSlot').props.fillAvailableSpace).toBe(true);
-        const header = secondary.findByType('DesktopSidebarHeader');
-        act(() => header.props.onModeChange('lists'));
-        expect(mocks.setDesktopSidebarMode).toHaveBeenCalledWith('lists');
-        act(() => header.props.onSearch());
-        expect(mocks.navigate).toHaveBeenCalledWith('/session/search');
-        act(() => renderer.root.findByProps({ testID: 'sidebar-session-list-button' }).props.onPress());
-        expect(mocks.setDesktopSidebarMode).toHaveBeenLastCalledWith('timeline');
-        expect(mocks.navigate).toHaveBeenCalledWith('/');
-
-        mocks.pathname = '/session/ordinary-session';
-        act(() => renderer.update(<SidebarView closeDrawerOnNavigate={false} desktopDensity desktopPrimaryNavigation key="ordinary" />));
-        expect(renderer.root.findAllByType('DesktopSidebarSessionsNavigation')).toHaveLength(1);
-        expect(renderer.root.findAllByType('PluginLeftSidebarSlot')).toHaveLength(0);
-        act(() => renderer.unmount());
-    });
-
     it('keeps desktop rail destinations without duplicating new session or search', () => {
         mocks.spaceAgent = null;
         let renderer: any;
@@ -863,7 +806,7 @@ describe('SidebarView Agent space exit', () => {
         expect(primaryColumnStyle).toEqual(expect.objectContaining({ width: 60, zIndex: 100 }));
         expect(primaryColumn.findAllByType('Pressable').map((node: any) => node.props.testID)).toEqual(expect.arrayContaining([
             'sidebar-plugins-button',
-            'sidebar-plugin-relationship-advisor-button',
+            'sidebar-plugin-example-plugin-button',
             'sidebar-session-list-button',
         ]));
         expect(primaryColumn.findAllByProps({ testID: 'sidebar-my-agents-button' })).toHaveLength(0);
@@ -886,9 +829,9 @@ describe('SidebarView Agent space exit', () => {
         expect(primaryColumn.findAllByProps({ testID: 'sidebar-archive-button' })).toHaveLength(0);
 
         act(() => primaryColumn.findByProps({
-            testID: 'sidebar-plugin-relationship-advisor-button',
+            testID: 'sidebar-plugin-example-plugin-button',
         }).props.onPress());
-        expect(mocks.navigate).toHaveBeenCalledWith('/relationship-advisor');
+        expect(mocks.navigate).toHaveBeenCalledWith('/example-plugin');
 
         act(() => renderer.unmount());
     });
@@ -920,7 +863,7 @@ describe('SidebarView Agent space exit', () => {
         mocks.spaceAgent = null;
         mocks.desktopSidebarListMode = mode;
 
-        for (const pathname of ['/projects', '/relationship-advisor', '/session/example', '/']) {
+        for (const pathname of ['/projects', '/session/example', '/']) {
             for (const pinned of [false, true]) {
                 vi.clearAllMocks();
                 mocks.pathname = pathname;
@@ -932,7 +875,7 @@ describe('SidebarView Agent space exit', () => {
                 expect(mocks.setDesktopSidebarMode).toHaveBeenCalledExactlyOnceWith(mode);
                 expect(mocks.setDesktopSidebarListMode).not.toHaveBeenCalled();
                 expect(mocks.desktopSidebarListMode).toBe(mode);
-                if (pathname === '/projects' || pathname === '/relationship-advisor') {
+                if (pathname === '/projects') {
                     expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith('/');
                 } else {
                     expect(mocks.navigate).not.toHaveBeenCalled();

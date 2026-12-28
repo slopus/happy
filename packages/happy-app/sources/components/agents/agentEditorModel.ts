@@ -1,4 +1,3 @@
-import { isHealthCheckinSession } from '@/utils/healthLog';
 import { hasDuplicateAgentPath } from '@/utils/agentSpaceIdentity';
 import type { AgentLauncher } from './launchAgent';
 
@@ -24,6 +23,6 @@ export function buildAgentForSave(args: {
 }): AgentLauncher {
     return {
         ...args.agent,
-        spaceType: args.existing?.spaceType ?? (isHealthCheckinSession(args.agent.path) ? 'health' : 'default'),
+        spaceType: 'default',
     };
 }

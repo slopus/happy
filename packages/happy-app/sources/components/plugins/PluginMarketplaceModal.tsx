@@ -17,6 +17,7 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 
 import { Typography } from '@/constants/Typography';
 import { usePlugins } from '@/hooks/usePlugins';
+import { isRetiredPluginId } from '@/sync/retiredPlugins';
 import { t } from '@/text';
 import { DynamicPluginConfiguration } from './DynamicPluginConfiguration';
 import { PluginModalSlot } from './PluginModalSlot';
@@ -82,7 +83,11 @@ export const PluginMarketplaceModal = React.memo(function PluginMarketplaceModal
     const isDesktop = Platform.OS === 'web' && windowDimensions.width >= 900;
     const [activePluginId, setActivePluginId] = React.useState<string | null>(initialPluginId);
     const [query, setQuery] = React.useState('');
-    const { plugins, refresh } = usePlugins(visible);
+    const { plugins: catalogPlugins, refresh } = usePlugins(visible);
+    const plugins = React.useMemo(
+        () => catalogPlugins.filter((plugin) => !isRetiredPluginId(plugin.manifest.id)),
+        [catalogPlugins],
+    );
 
     React.useEffect(() => {
         if (!visible) return;

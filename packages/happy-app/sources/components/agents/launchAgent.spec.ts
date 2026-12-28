@@ -80,7 +80,7 @@ describe('launchAgent', () => {
         expect(draft.setEffortLevel).toHaveBeenCalledWith(null);
     });
 
-    it('opens the cloud relationship advisor without touching machine session draft', () => {
+    it('redirects retired relationship-advisor launchers back to Home without touching machine session draft', () => {
         const draft = {
             setMachineId: vi.fn(),
             setPath: vi.fn(),
@@ -94,6 +94,6 @@ describe('launchAgent', () => {
 
         expect(draft.setMachineId).not.toHaveBeenCalled();
         expect(draft.setPath).not.toHaveBeenCalled();
-        expect(navigate).toHaveBeenCalledWith('/relationship-advisor');
+        expect(navigate).toHaveBeenCalledWith('/');
     });
 });

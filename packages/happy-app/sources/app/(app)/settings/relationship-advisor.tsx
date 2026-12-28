@@ -1,13 +1,12 @@
 import * as React from 'react';
+import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 
-import { RelationshipAdvisorPluginConfiguration } from '@/components/plugins/RelationshipAdvisorPluginConfiguration';
-
-export default React.memo(function RelationshipAdvisorPluginSettingsScreen() {
+/** Retired route: gracefully redirects legacy plugin settings links back to Home. */
+export default React.memo(function RetiredRelationshipAdvisorSettingsScreen() {
     const router = useRouter();
-    const openAdvisor = React.useCallback(() => {
-        router.replace('/relationship-advisor' as any);
+    React.useEffect(() => {
+        router.replace('/');
     }, [router]);
-
-    return <RelationshipAdvisorPluginConfiguration onInstalled={openAdvisor} />;
+    return <View testID="relationship-advisor-settings-retired-redirect" />;
 });

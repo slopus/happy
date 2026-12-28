@@ -26,7 +26,7 @@ import type { UsagePanelTab } from './usage/UsagePanel';
 import type { AgentUsageProviderId } from './usage/agentUsageModel';
 import { useCommandPaletteLauncher } from './CommandPalette/CommandPaletteProvider';
 import { useDesktopSettingsModal } from './DesktopSettingsModal';
-import { DesktopSidebarHeader, DesktopSidebarSessionsNavigation } from './DesktopSidebarSessionsNavigation';
+import { DesktopSidebarSessionsNavigation } from './DesktopSidebarSessionsNavigation';
 import { PluginMarketplaceModal } from './plugins/PluginMarketplaceModal';
 import { PluginLeftSidebarSlot } from './plugins/PluginLeftSidebarSlot';
 import { usePluginSurfaceViews } from './plugins/usePluginSurfaceViews';
@@ -424,7 +424,7 @@ function DesktopPluginRailItems({ onNavigate, showLabels = false, selectedPath }
             showLabel={showLabels}
             icon={view.icon as React.ComponentProps<typeof Ionicons>['name']}
             key={`${view.pluginId}:${view.viewId}`}
-            label={showLabels && view.pluginId === 'relationship-advisor' ? t('relationshipAdvisor.title') : resolvePluginText(view.contribution.title)}
+            label={resolvePluginText(view.contribution.title)}
             onPress={() => onNavigate(view.path!)}
             selected={(selectedPath === undefined ? pathname : selectedPath) === view.path}
             testID={`sidebar-plugin-${view.pluginId}-button`}
@@ -457,15 +457,10 @@ export const SidebarView = React.memo(({
     const compactLandscape = mobileNavigation && Platform.OS !== 'web' && isLandscape;
     const { leftVisible, leftPinned, toggleLeftSidebar } = useDesktopWorkspaceLayout();
     const railNavigation = desktopPrimaryNavigation || mobileNavigation;
-    const [mobilePanel, setMobilePanel] = React.useState<'sessions' | 'advisor'>(pathname === '/relationship-advisor' ? 'advisor' : 'sessions');
-    React.useEffect(() => {
-        setMobilePanel(pathname === '/relationship-advisor' ? 'advisor' : 'sessions');
-    }, [pathname]);
     const botsActive = pathname === '/bots' || pathname.startsWith('/bots/');
     const scheduledTasksActive = pathname === '/scheduled-tasks';
     const galleryActive = pathname === '/gallery';
     const hasOwnSidebar = pathname === '/projects' || botsActive || scheduledTasksActive || galleryActive;
-    const advisorSidebarActive = railNavigation && (mobileNavigation ? mobilePanel === 'advisor' : pathname === '/relationship-advisor');
     const navigation = useNavigation();
     const realtimeStatus = useRealtimeStatus();
     const profile = useProfile();
@@ -571,14 +566,12 @@ export const SidebarView = React.memo(({
             return;
         }
         if (desktopPrimaryNavigation && !leftPinned) toggleLeftSidebar();
-        if (mobileNavigation) setMobilePanel('sessions');
-        else if (pathname === '/projects' || advisorSidebarActive) go('/');
+        if (!mobileNavigation && pathname === '/projects') go('/');
     };
 
 
     const openMobileArchive = () => {
         setDesktopSidebarMode('archive');
-        setMobilePanel('sessions');
     };
 
     const openSettingsFromSidebar = React.useCallback(() => {
@@ -788,7 +781,7 @@ export const SidebarView = React.memo(({
                 icon="home-outline"
                 label={t('common.home')}
                 onPress={openDesktopSessionLists}
-                selected={!hasOwnSidebar && !advisorSidebarActive && desktopSidebarMode !== 'archive'}
+                selected={!hasOwnSidebar && desktopSidebarMode !== 'archive'}
                 testID="sidebar-session-list-button"
             />}
             <DesktopRailItem
@@ -852,25 +845,19 @@ export const SidebarView = React.memo(({
                     )}
                 />
             )}
-            <DesktopPluginRailItems selectedPath={mobileNavigation ? (advisorSidebarActive ? '/relationship-advisor' : null) : undefined} onNavigate={(path) => {
-                if (mobileNavigation && path === '/relationship-advisor') {
-                    setMobilePanel('advisor');
-                    return;
-                }
-                go(path);
-            }} />
+            <DesktopPluginRailItems onNavigate={go} />
             {!desktopPrimaryNavigation && <DesktopRailItem
                 icon="albums-outline"
                 label={t('sidebar.listsTab')}
                 onPress={openDesktopSessionLists}
-                selected={(pathname !== '/projects' || leftVisible) && !advisorSidebarActive && desktopSidebarMode !== 'archive'}
+                selected={(pathname !== '/projects' || leftVisible) && desktopSidebarMode !== 'archive'}
                 testID="sidebar-session-list-button"
             />}
             {mobileNavigation && <DesktopRailItem
                 icon="file-tray-stacked-outline"
                 label={t('sessionHistory.archiveTitle')}
                 onPress={openMobileArchive}
-                selected={!advisorSidebarActive && desktopSidebarMode === 'archive'}
+                selected={desktopSidebarMode === 'archive'}
                 testID="sidebar-archive-button"
             />}
         </View>
@@ -1062,34 +1049,20 @@ export const SidebarView = React.memo(({
                         {mobileNavigation ? (
                             <>
                                 <View style={[styles.mobileHeader, compactLandscape && styles.mobileLandscapeHeader]} testID="mobile-sidebar-header">
-                                    {advisorSidebarActive ? (
-                                        <Pressable accessibilityRole="button" accessibilityLabel={t('common.back')} onPress={() => setMobilePanel('sessions')} style={styles.mobileHeaderButton} testID="mobile-sidebar-back-to-sessions">
-                                            <Ionicons name="chevron-back" size={20} color={styles.mobileHeaderTitle.color} />
-                                        </Pressable>
-                                    ) : null}
                                     <Text style={styles.mobileHeaderTitle} numberOfLines={1}>
-                                        {advisorSidebarActive
-                                            ? t('relationshipAdvisor.title')
-                                            : desktopSidebarMode === 'archive'
-                                                ? t('sessionHistory.archiveTitle')
-                                                : t('tabs.sessions')}
+                                        {desktopSidebarMode === 'archive'
+                                            ? t('sessionHistory.archiveTitle')
+                                            : t('tabs.sessions')}
                                     </Text>
-                                    {compactLandscape && !advisorSidebarActive && mobileNewSession}
+                                    {compactLandscape && mobileNewSession}
                                     <Pressable accessibilityRole="button" accessibilityLabel={t('sidebarLists.close')} onPress={closeDrawer} style={styles.mobileHeaderButton} testID="mobile-sidebar-close">
                                         <Ionicons name="close" size={20} color={styles.mobileHeaderTitle.color} />
                                     </Pressable>
                                 </View>
-                                {!advisorSidebarActive && !compactLandscape && mobileNewSession}
-                                <View style={[styles.mobileContent, advisorSidebarActive && styles.hiddenContent]} accessibilityElementsHidden={advisorSidebarActive} importantForAccessibility={advisorSidebarActive ? 'no-hide-descendants' : 'auto'}>
-
+                                {!compactLandscape && mobileNewSession}
+                                <View style={styles.mobileContent}>
                                     <DesktopSidebarSessionsNavigation />
                                 </View>
-                                {advisorSidebarActive ? <PluginLeftSidebarSlot desktopDensity fillAvailableSpace onNavigate={go} /> : null}
-                            </>
-                        ) : advisorSidebarActive ? (
-                            <>
-                                {desktopPrimaryNavigation && <DesktopSidebarHeader mode="archive" onModeChange={value => { setDesktopSidebarListMode(value); setDesktopSidebarMode(value); }} onNewSession={() => go('/new')} onSearch={openSessionSearch} onSelectView={() => go('/')} />}
-                                <PluginLeftSidebarSlot desktopDensity={desktopDensity} fillAvailableSpace onNavigate={go} />
                             </>
                         ) : (
                             <DesktopSidebarSessionsNavigation transparentSidebar={dreamskin} desktopHeader={desktopPrimaryNavigation} onNewSession={() => go('/new')} onSearch={openSessionSearch} />

@@ -20,31 +20,13 @@ function makeAgent(overrides: Partial<AgentLauncher> = {}): AgentLauncher {
 }
 
 describe('buildAgentForSave', () => {
-    it('preserves an existing space type even when the edited path looks like health', () => {
-        const existing = makeAgent({ spaceType: 'default', path: '~/work' });
-        const agent = buildAgentForSave({
-            existing,
-            agent: { ...existing, path: '~/健康打卡' },
-        });
-
-        expect(agent.spaceType).toBe('default');
-    });
-
-    it('preserves an existing health space type when the edited path looks like work', () => {
-        const existing = makeAgent({ spaceType: 'health', path: '~/健康打卡' });
-        const agent = buildAgentForSave({
-            existing,
-            agent: { ...existing, path: '~/work' },
-        });
-
-        expect(agent.spaceType).toBe('health');
-    });
-
-    it('infers the space type once when creating a new Agent', () => {
-        const healthAgent = makeAgent({ path: '~/健康打卡' });
+    it('always saves spaces with default spaceType after retiring health check-in', () => {
+        const existingHealth = makeAgent({ spaceType: 'health', path: '~/健康打卡' });
+        const newHealthPath = makeAgent({ path: '~/健康打卡' });
         const workAgent = makeAgent({ id: 'agent-2', path: '~/work' });
 
-        expect(buildAgentForSave({ existing: null, agent: healthAgent }).spaceType).toBe('health');
+        expect(buildAgentForSave({ existing: existingHealth, agent: existingHealth }).spaceType).toBe('default');
+        expect(buildAgentForSave({ existing: null, agent: newHealthPath }).spaceType).toBe('default');
         expect(buildAgentForSave({ existing: null, agent: workAgent }).spaceType).toBe('default');
     });
 });

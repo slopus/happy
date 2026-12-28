@@ -15,11 +15,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/hooks/usePlugins', () => ({
     usePlugins: () => ({ plugins: mocks.plugins }),
 }));
-vi.mock('../relationship-advisor/RelationshipAdvisorSidebarHistory', () => ({
-    RelationshipAdvisorSidebarHistory: 'RelationshipAdvisorSidebarHistory',
-}));
 
-function advisor(installed: boolean): PluginCatalogItem {
+function retiredAdvisor(): PluginCatalogItem {
     return {
         manifest: {
             schemaVersion: 2,
@@ -41,15 +38,13 @@ function advisor(installed: boolean): PluginCatalogItem {
             },
             configuration: { fields: [] },
         },
-        status: installed
-            ? {
-                installed: true,
-                version: '1.0.0',
-                grantedPermissions: ['paws.ai.provider.invoke', 'paws.secrets.use'],
-                configuration: {},
-                secretHints: {},
-            }
-            : { installed: false },
+        status: {
+            installed: true,
+            version: '1.0.0',
+            grantedPermissions: ['paws.ai.provider.invoke', 'paws.secrets.use'],
+            configuration: {},
+            secretHints: {},
+        },
     };
 }
 
@@ -68,21 +63,15 @@ describe('PluginLeftSidebarSlot', () => {
 
     afterEach(() => consoleErrorSpy.mockRestore());
 
-    it('mounts and retracts the advisor history through installation state', () => {
-        mocks.plugins = [advisor(true)];
+    it('renders nothing for the retired relationship-advisor plugin', () => {
+        mocks.plugins = [retiredAdvisor()];
         let renderer: any;
         act(() => {
             renderer = TestRenderer.create(
                 <PluginLeftSidebarSlot desktopDensity onNavigate={vi.fn()} />,
             );
         });
-        expect(renderer.root.findAllByType('RelationshipAdvisorSidebarHistory')).toHaveLength(1);
-
-        mocks.plugins = [advisor(false)];
-        act(() => {
-            renderer.update(<PluginLeftSidebarSlot desktopDensity onNavigate={vi.fn()} />);
-        });
-        expect(renderer.root.findAllByType('RelationshipAdvisorSidebarHistory')).toHaveLength(0);
+        expect(renderer.toJSON()).toBeNull();
         act(() => renderer.unmount());
     });
 });

@@ -1,17 +1,10 @@
 import * as z from 'zod';
 import { MIN_READING_WIDTH } from '@/utils/desktopReadingLayout';
-import { isHealthCheckinSession } from '@/utils/healthLog';
 import { AgentLauncherListSchema } from './settings';
 import {
     DESKTOP_LEFT_PANEL_DEFAULT_WIDTH,
     DESKTOP_RIGHT_PANEL_DEFAULT_WIDTH,
 } from '@/utils/desktopNavigationLayout';
-import {
-    buildRelationshipAdvisorConversationTitle,
-    limitRelationshipAdvisorConversations,
-    MAX_RELATIONSHIP_ADVISOR_CONVERSATIONS,
-    MAX_RELATIONSHIP_ADVISOR_MESSAGES,
-} from '@/components/relationship-advisor/relationshipAdvisorHistoryModel';
 import {
     emptySidebarOrganization,
     SidebarOrganizationSchema,
@@ -22,23 +15,6 @@ import { DESKTOP_SKIN_IDS } from '@/desktopSkin';
 //
 // Schema
 //
-
-const RelationshipAdvisorMessageSchema = z.object({
-    id: z.string().min(1).max(100),
-    role: z.enum(['user', 'assistant']),
-    text: z.string().max(12_000),
-    createdAt: z.number().finite(),
-    imageCount: z.number().int().min(0).max(4),
-    imageKeys: z.array(z.string().regex(/^[A-Za-z0-9_-]{1,100}\.(?:jpg|png|webp)$/)).max(4).optional(),
-});
-
-const RelationshipAdvisorConversationSchema = z.object({
-    id: z.string().min(1).max(100),
-    title: z.string().max(120),
-    createdAt: z.number().finite(),
-    updatedAt: z.number().finite(),
-    messages: z.array(RelationshipAdvisorMessageSchema).max(MAX_RELATIONSHIP_ADVISOR_MESSAGES),
-});
 
 const ThemePackSchema = z.enum(THEME_PACK_IDS as [ThemePackId, ...ThemePackId[]]);
 
@@ -159,15 +135,6 @@ export const LocalSettingsSchema = z.object({
     // 乐观锁 + POST 整包覆盖、后写赢」，App 各种 churn 写入会把 agents 一起带上，某次本地为空即把
     // 服务器覆盖空，导致新建 Agent 退出重进就丢。放本地后任何同步/WS 回包都碰不到它，彻底解决。
     agents: AgentLauncherListSchema.describe('设备本地「我的 Agent」启动预设（不随账号同步）'),
-    relationshipAdvisorConversations: z.array(RelationshipAdvisorConversationSchema)
-        .max(MAX_RELATIONSHIP_ADVISOR_CONVERSATIONS)
-        .describe('设备本地狗头军师会话历史'),
-    relationshipAdvisorMessages: z.array(RelationshipAdvisorMessageSchema)
-        .max(MAX_RELATIONSHIP_ADVISOR_MESSAGES)
-        .describe('旧版设备本地狗头军师单对话，仅用于迁移'),
-    healthSleepStructureView: z.enum(['bar', 'donut']).describe('健康打卡睡眠结构可视化：堆叠条/甜甜圈'),
-    healthSleepTrendMetric: z.enum(['duration', 'score']).describe('健康打卡本周趋势指标：时长/评分'),
-    healthActiveDomain: z.enum(['sleep', 'exercise', 'diet']).describe('健康打卡面板当前域：睡眠/运动/饮食'),
     usagePercentageDisplay: z.enum(['used', 'remaining']).catch('used').describe('Agent quota display mode: used vs remaining percentage'),
     usageRosterMode: z.enum(['detailed', 'compact']).catch('compact').describe('Agent usage roster layout: detailed vs compact'),
 });
@@ -222,11 +189,6 @@ export const localSettingsDefaults: LocalSettings = {
     webSound: webSoundSettingsDefaults,
     acknowledgedCliVersions: {},
     agents: [],
-    relationshipAdvisorConversations: [],
-    relationshipAdvisorMessages: [],
-    healthSleepStructureView: 'bar',
-    healthSleepTrendMetric: 'duration',
-    healthActiveDomain: 'sleep',
     usagePercentageDisplay: 'used',
     usageRosterMode: 'compact',
 };
@@ -245,6 +207,11 @@ function removeDeprecatedLocalSettings(settings: unknown): unknown {
         askApi: _askApi,
         commandPaletteEnabled: _commandPaletteEnabled,
         commandPaletteShortcutMigrated: _commandPaletteShortcutMigrated,
+        relationshipAdvisorConversations: _relationshipAdvisorConversations,
+        relationshipAdvisorMessages: _relationshipAdvisorMessages,
+        healthSleepStructureView: _healthSleepStructureView,
+        healthSleepTrendMetric: _healthSleepTrendMetric,
+        healthActiveDomain: _healthActiveDomain,
         ...remainingSettings
     } = settings as Record<string, unknown>;
 
@@ -263,54 +230,22 @@ function migrateLegacyAgentSpaceTypes(settings: unknown): unknown {
 
     let changed = false;
     const migratedAgents = agents.map((agent) => {
-        if (!agent || typeof agent !== 'object' || Array.isArray(agent) || Object.prototype.hasOwnProperty.call(agent, 'spaceType')) {
+        if (!agent || typeof agent !== 'object' || Array.isArray(agent)) {
+            return agent;
+        }
+        const currentType = (agent as { spaceType?: unknown }).spaceType;
+        if (currentType === 'default') {
             return agent;
         }
 
         changed = true;
-        const path = typeof (agent as { path?: unknown }).path === 'string'
-            ? (agent as { path: string }).path
-            : undefined;
         return {
             ...agent,
-            spaceType: isHealthCheckinSession(path) ? 'health' : 'default',
+            spaceType: 'default',
         };
     });
 
     return changed ? { ...settings, agents: migratedAgents } : settings;
-}
-
-function migrateLegacyRelationshipAdvisorMessages(settings: unknown): unknown {
-    if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return settings;
-
-    const value = settings as {
-        relationshipAdvisorConversations?: unknown;
-        relationshipAdvisorMessages?: unknown;
-    };
-    if (Array.isArray(value.relationshipAdvisorConversations)
-        || !Array.isArray(value.relationshipAdvisorMessages)
-        || value.relationshipAdvisorMessages.length === 0) {
-        return settings;
-    }
-
-    const parsedMessages = z.array(RelationshipAdvisorMessageSchema)
-        .max(MAX_RELATIONSHIP_ADVISOR_MESSAGES)
-        .safeParse(value.relationshipAdvisorMessages);
-    if (!parsedMessages.success || parsedMessages.data.length === 0) return settings;
-
-    const createdAt = parsedMessages.data[0]?.createdAt ?? Date.now();
-    const updatedAt = parsedMessages.data.at(-1)?.createdAt ?? createdAt;
-    return {
-        ...settings,
-        relationshipAdvisorConversations: [{
-            id: 'legacy-relationship-advisor',
-            title: buildRelationshipAdvisorConversationTitle(parsedMessages.data),
-            createdAt,
-            updatedAt,
-            messages: parsedMessages.data,
-        }],
-        relationshipAdvisorMessages: [],
-    };
 }
 
 function migrateLegacyDesktopSidebarMode(settings: unknown): unknown {
@@ -326,7 +261,7 @@ export function localSettingsParse(settings: unknown): LocalSettings {
     const parsed = LocalSettingsSchemaPartial.safeParse(
         removeDeprecatedLocalSettings(
             migrateLegacyDesktopSidebarMode(
-                migrateLegacyRelationshipAdvisorMessages(migrateLegacyAgentSpaceTypes(settings)),
+                migrateLegacyAgentSpaceTypes(settings),
             ),
         ),
     );
@@ -352,9 +287,6 @@ export function localSettingsParse(settings: unknown): LocalSettings {
             ?? (parsed.data.sidebarUnassignedExpanded
                 ? { 'lists:unassigned': true }
                 : localSettingsDefaults.sidebarGroupExpansion),
-        relationshipAdvisorConversations: limitRelationshipAdvisorConversations(
-            parsed.data.relationshipAdvisorConversations ?? localSettingsDefaults.relationshipAdvisorConversations,
-        ),
     };
 }
 

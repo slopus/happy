@@ -147,4 +147,11 @@ describe('PluginCatalogStore', () => {
             plugins: [expect.objectContaining({ manifest: expect.objectContaining({ id: 'active-account-plugin' }) })],
         });
     });
+
+    it('filters retired relationship-advisor out of resolved catalogs', () => {
+        const store = new PluginCatalogStore();
+        store.resolve([plugin('relationship-advisor', true), plugin('generated-images-gallery', true)]);
+
+        expect(store.getSnapshot().plugins.map((item) => item.manifest.id)).toEqual(['generated-images-gallery']);
+    });
 });

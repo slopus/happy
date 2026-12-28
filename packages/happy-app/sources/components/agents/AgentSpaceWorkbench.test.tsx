@@ -56,10 +56,6 @@ vi.mock('./launchAgent', async () => {
     const actual = await vi.importActual<typeof import('./launchAgent')>('./launchAgent');
     return { ...actual, launchAgent: mocks.launchAgent };
 });
-vi.mock('@/utils/healthLog', () => ({
-    isHealthCheckinSession: (path: string) => path.includes('健康打卡'),
-}));
-vi.mock('./AgentSpaceHealthPanel', () => ({ AgentSpaceHealthPanel: 'AgentSpaceHealthPanel' }));
 
 const agent: AgentLauncher = {
     id: 'agent-1',
@@ -224,37 +220,20 @@ describe('AgentSpaceWorkbench', () => {
         act(() => renderer.unmount());
     });
 
-    it('shows the health report for a renamed health space', () => {
-        const healthAgent: AgentLauncher = {
+    it('always renders the standard workbench without health tabs even for legacy health spaces', () => {
+        const legacyHealthAgent: AgentLauncher = {
             ...agent,
-            path: '~/renamed-space',
+            path: '~/健康打卡',
             spaceType: 'health',
         };
         const renderer = renderWorkbench({
-            agent: healthAgent,
+            agent: legacyHealthAgent,
             onNavigate: vi.fn(),
             onCloseDrawer: vi.fn(),
         });
 
-        expect(renderer.root.findAllByType('AgentSpaceHealthPanel')).toHaveLength(1);
-        expect(findPressableByText(renderer.root, 'agentSpace.tabHealth')).toBeDefined();
-        act(() => renderer.unmount());
-    });
-
-    it('does not show the health report for a default space with a health-like path', () => {
-        const defaultAgent: AgentLauncher = {
-            ...agent,
-            path: '~/健康打卡',
-            spaceType: 'default',
-        };
-        const renderer = renderWorkbench({
-            agent: defaultAgent,
-            onNavigate: vi.fn(),
-            onCloseDrawer: vi.fn(),
-        });
-
-        expect(renderer.root.findAllByType('AgentSpaceHealthPanel')).toHaveLength(0);
         expect(findPressableByText(renderer.root, 'agentSpace.tabHealth')).toBeUndefined();
+        expect(findPressableByText(renderer.root, 'agentSpace.newSession')).toBeDefined();
         act(() => renderer.unmount());
     });
 });

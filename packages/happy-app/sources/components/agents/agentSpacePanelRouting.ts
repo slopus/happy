@@ -13,7 +13,7 @@ export function resolveSessionRightPanel({
 }: {
     spaceAgent: AgentLauncher | null;
 }): SessionRightPanelSelection {
-    if (!spaceAgent) return { type: 'capability-hub' };
+    if (!spaceAgent || spaceAgent.presets.length === 0) return { type: 'capability-hub' };
     return {
         type: 'companion',
         agent: spaceAgent,

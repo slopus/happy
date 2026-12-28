@@ -1,5 +1,7 @@
 import type { PluginCatalogItem, PluginInstallationStatus } from '@slopus/happy-wire';
 
+import { isRetiredPluginId } from './retiredPlugins';
+
 export type PluginCatalogStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 export interface PluginCatalogSnapshot {
@@ -122,15 +124,17 @@ export class PluginCatalogStore {
         },
     ): void {
         if (refresh.accountGeneration !== this.accountGeneration) return;
-        const resolved = plugins.map((plugin) => {
-            const override = this.installationStatusOverrides.get(plugin.manifest.id);
-            if (!override) return plugin;
-            if (override.revision <= refresh.mutationRevision) {
-                this.installationStatusOverrides.delete(plugin.manifest.id);
-                return plugin;
-            }
-            return { ...plugin, status: override.status };
-        });
+        const resolved = plugins
+            .filter((plugin) => !isRetiredPluginId(plugin.manifest.id))
+            .map((plugin) => {
+                const override = this.installationStatusOverrides.get(plugin.manifest.id);
+                if (!override) return plugin;
+                if (override.revision <= refresh.mutationRevision) {
+                    this.installationStatusOverrides.delete(plugin.manifest.id);
+                    return plugin;
+                }
+                return { ...plugin, status: override.status };
+            });
         this.publish('ready', resolved);
     }
 
@@ -147,7 +151,7 @@ export class PluginCatalogStore {
         status: PluginInstallationStatus,
         scope = this.accountGeneration,
     ): void {
-        if (scope !== this.accountGeneration) return;
+        if (scope !== this.accountGeneration || isRetiredPluginId(pluginId)) return;
         const item = this.snapshot.plugins.find((plugin) => plugin.manifest.id === pluginId);
         if (!item) return;
         this.mutationRevision += 1;

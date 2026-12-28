@@ -10,8 +10,8 @@ function makeAgent(overrides: Partial<AgentLauncher> = {}): AgentLauncher {
         glyph: 'A',
         color: '#5e5791',
         machineId: 'm1',
-        path: '~/health',
-        presets: [],
+        path: '~/work',
+        presets: [{ label: 'Quick review', prompt: 'Review latest changes.' }],
         kind: 'standard',
         spaceType: 'default',
         imageStyleIds: [],
@@ -25,18 +25,24 @@ describe('resolveSessionRightPanel', () => {
         expect(resolveSessionRightPanel({ spaceAgent: null })).toEqual({ type: 'capability-hub' });
     });
 
-    it.each(['health', 'default'] as const)('uses the companion panel for a %s Agent space', (spaceType) => {
-        const agent = makeAgent({ spaceType });
+    it('falls back to the capability hub when an Agent space (such as a retired health space) has no presets', () => {
+        const legacyHealth = makeAgent({ spaceType: 'health', path: '~/健康打卡', presets: [] });
+
+        expect(resolveSessionRightPanel({ spaceAgent: legacyHealth })).toEqual({ type: 'capability-hub' });
+    });
+
+    it('uses the companion panel when an Agent space defines custom presets', () => {
+        const agent = makeAgent({ spaceType: 'default' });
 
         expect(resolveSessionRightPanel({ spaceAgent: agent })).toEqual({ type: 'companion', agent });
     });
 
-    it('routes a tilde Agent after canonical matching finds its absolute session cwd', () => {
+    it('routes a tilde Agent with presets after canonical matching finds its absolute session cwd', () => {
         const spaceAgent = matchAgentForSession({
             agents: [makeAgent()],
             agentSpaceId: null,
             machineId: 'm1',
-            sessionPath: '/Users/jacky/health',
+            sessionPath: '/Users/jacky/work',
             homeDir: '/Users/jacky',
         });
 

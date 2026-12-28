@@ -59,7 +59,7 @@ export function launchAgent(
         return;
     }
     if (agent.runtime === 'relationship-advisor') {
-        navigate('/relationship-advisor');
+        navigate('/');
         return;
     }
     draft.setMachineId(agent.machineId);

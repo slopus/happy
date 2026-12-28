@@ -5,10 +5,10 @@ import type {
     PluginViewSurface,
 } from '@slopus/happy-wire';
 
+import { isRetiredPluginId } from '@/sync/retiredPlugins';
 import { isCurrentPluginInstallation } from './pluginInstallation';
 
 export type PluginClientComponentId =
-    | 'relationship-advisor-history'
     | 'plugin-configuration'
     | 'generated-images-session-images';
 
@@ -44,24 +44,6 @@ export interface ResolvedPluginClientView {
  * routes, or component names of its own.
  */
 const bundledPluginAdapters: readonly PluginClientAdapterRegistration[] = [{
-    pluginId: 'relationship-advisor',
-    views: {
-        'relationship-advisor.chat': {
-            surface: 'page',
-            path: '/relationship-advisor',
-            requiredPermissions: ['paws.ai.provider.invoke', 'paws.secrets.use'],
-        },
-        'relationship-advisor.history': {
-            surface: 'left-sidebar',
-            path: '/relationship-advisor',
-            componentId: 'relationship-advisor-history',
-        },
-        'relationship-advisor.configuration': {
-            surface: 'modal',
-            componentId: 'plugin-configuration',
-        },
-    },
-}, {
     pluginId: 'generated-images-gallery',
     views: {
         'generated-images-gallery.browser': {
@@ -111,6 +93,7 @@ export function createPluginClientHost(initialAdapters: readonly PluginClientAda
         viewId: string,
         surface: PluginViewSurface,
     ): ResolvedPluginClientView | null {
+        if (isRetiredPluginId(plugin.manifest.id)) return null;
         const contribution = plugin.manifest.contributes.views.find((view) => (
             view.id === viewId && view.surface === surface
         ));

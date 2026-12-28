@@ -8,7 +8,6 @@ import { useNewSessionDraft } from '@/hooks/useNewSessionDraft';
 import { Typography } from '@/constants/Typography';
 import { t } from '@/text';
 import { getAgentSubtitle, launchAgent, type AgentLauncher } from './launchAgent';
-import { AgentSpaceHealthPanel } from './AgentSpaceHealthPanel';
 import { hapticsLight } from '@/components/haptics';
 import { SessionActionsPopover, type SessionActionsAnchor } from '@/components/SessionActionsPopover';
 
@@ -19,8 +18,6 @@ import { SessionActionsPopover, type SessionActionsAnchor } from '@/components/S
 function withAlpha(hex: string, alpha: string): string | null {
     return /^#[0-9a-fA-F]{6}$/.test(hex) ? `${hex}${alpha}` : null;
 }
-
-type SpaceTab = 'workbench' | 'health';
 
 interface Props {
     agent: AgentLauncher;
@@ -33,8 +30,7 @@ interface Props {
 
 /**
  * 「Agent 空间模式」左侧工作台。进入某个「我的 Agent」后取代侧栏常规内容：
- * 顶部固定空间头（退出 + 身份 + 专属空间徽章）；健康打卡类 Agent 额外出现「工作台 / 健康报告」
- * 分段——工作台 = 预设快捷指令 + 仅本空间会话 + 新建；健康报告 = 睡眠/运动/饮食面板（机器级读日报）。
+ * 顶部固定空间头（退出 + 身份 + 专属空间徽章），主体为预设快捷指令 + 仅本空间会话 + 新建。
  * 视觉沿用统一设计系统主题 token，只把该 Agent 的 color 作为局部 accent，不改全局主题。
  */
 export const AgentSpaceWorkbench = React.memo(({ agent, onExit, onNavigate, onCloseDrawer }: Props) => {
@@ -48,10 +44,6 @@ export const AgentSpaceWorkbench = React.memo(({ agent, onExit, onNavigate, onCl
         anchor: SessionActionsAnchor;
         sessionId: string;
     } | null>(null);
-
-    // spaceType 是迁移/新建时一次性确定的稳定 provider 标识；运行时不再从可改名路径推断。
-    const isHealth = agent.spaceType === 'health';
-    const [tab, setTab] = React.useState<SpaceTab>(isHealth ? 'health' : 'workbench');
 
     const machine = React.useMemo(() => machines.find((m) => m.id === agent.machineId), [machines, agent.machineId]);
     const subtitle = getAgentSubtitle(agent, machine, t('agents.machineMissing'));
@@ -119,30 +111,9 @@ export const AgentSpaceWorkbench = React.memo(({ agent, onExit, onNavigate, onCl
                         </View>
                     </View>
                 </View>
-
-                {isHealth && (
-                    <View style={styles.seg}>
-                        <Pressable
-                            onPress={() => setTab('workbench')}
-                            style={[styles.segBtn, tab === 'workbench' && styles.segBtnOn]}
-                        >
-                            <Text style={[styles.segText, tab === 'workbench' && { color: accent }]}>{t('agentSpace.tabWorkbench')}</Text>
-                        </Pressable>
-                        <Pressable
-                            onPress={() => setTab('health')}
-                            style={[styles.segBtn, tab === 'health' && styles.segBtnOn]}
-                        >
-                            <Text style={[styles.segText, tab === 'health' && { color: accent }]}>{t('agentSpace.tabHealth')}</Text>
-                        </Pressable>
-                    </View>
-                )}
             </View>
 
-            {/* 主体：健康报告 or 工作台 */}
-            {isHealth && tab === 'health' ? (
-                <AgentSpaceHealthPanel agent={agent} onStartSession={startSession} />
-            ) : (
-                <ScrollView style={styles.body} contentContainerStyle={styles.workbenchContent}>
+            <ScrollView style={styles.body} contentContainerStyle={styles.workbenchContent}>
                     {/* 预设快捷指令 */}
                     {agent.presets.length > 0 && (
                         <>
@@ -218,7 +189,6 @@ export const AgentSpaceWorkbench = React.memo(({ agent, onExit, onNavigate, onCl
                         </Text>
                     </Pressable>
                 </ScrollView>
-            )}
         </View>
     );
 });

@@ -147,6 +147,18 @@ describe('PluginMarketplaceModal', () => {
 
     afterEach(() => consoleErrorSpy.mockRestore());
 
+    it('hides retired relationship-advisor even when returned by a legacy server catalog', () => {
+        let renderer: any;
+        act(() => {
+            renderer = TestRenderer.create(<PluginMarketplaceModal visible onClose={vi.fn()} />);
+        });
+
+        expect(renderer.root.findByProps({ testID: 'plugin-marketplace-featured-section' })).toBeTruthy();
+        expect(renderer.root.findAllByProps({ testID: 'plugin-marketplace-plugin-relationship-advisor' })).toHaveLength(0);
+        expect(renderer.root.findByProps({ testID: 'plugin-marketplace-plugin-generated-images-gallery' })).toBeTruthy();
+        act(() => renderer.unmount());
+    });
+
     it('opens an installable plugin from the featured catalog', () => {
         let renderer: any;
         act(() => {
@@ -154,49 +166,50 @@ describe('PluginMarketplaceModal', () => {
         });
 
         expect(renderer.root.findByProps({ testID: 'plugin-marketplace-featured-section' })).toBeTruthy();
-        act(() => renderer.root.findByProps({ testID: 'plugin-marketplace-plugin-relationship-advisor' }).props.onPress());
+        act(() => renderer.root.findByProps({ testID: 'plugin-marketplace-plugin-generated-images-gallery' }).props.onPress());
 
         expect(renderer.root.findAllByType('DynamicPluginConfiguration')).toHaveLength(1);
         expect(renderer.root.findByType('DynamicPluginConfiguration').props.plugin.manifest.id)
-            .toBe('relationship-advisor');
+            .toBe('generated-images-gallery');
         expect(renderer.root.findByProps({ testID: 'plugin-marketplace-back' })).toBeTruthy();
         act(() => renderer.unmount());
     });
 
     it('keeps an existing catalog row navigable while a background refresh is pending', () => {
         mocks.loading = true;
-        setPlugins(true, false);
+        setPlugins(false, true);
         let renderer: any;
         act(() => {
             renderer = TestRenderer.create(<PluginMarketplaceModal visible onClose={vi.fn()} />);
         });
 
         const row = renderer.root.findByProps({
-            testID: 'plugin-marketplace-plugin-relationship-advisor',
+            testID: 'plugin-marketplace-plugin-generated-images-gallery',
         });
         expect(Boolean(row.props.disabled)).toBe(false);
         act(() => row.props.onPress());
-        expect(renderer.root.findAllByType('PluginModalSlot')).toHaveLength(1);
+        expect(renderer.root.findAllByType('DynamicPluginConfiguration')).toHaveLength(1);
         act(() => renderer.unmount());
     });
 
-    it('shows installed plugins separately and activates their declared modal contribution', () => {
-        setPlugins(true, false);
+    it('shows installed active plugins separately without exposing retired plugins', () => {
+        setPlugins(true, true);
         let renderer: any;
         act(() => {
             renderer = TestRenderer.create(
                 <PluginMarketplaceModal
-                    initialPluginId="relationship-advisor"
+                    initialPluginId="generated-images-gallery"
                     visible
                     onClose={vi.fn()}
                 />,
             );
         });
 
-        expect(renderer.root.findAllByType('PluginModalSlot')).toHaveLength(1);
-        expect(renderer.root.findAllByType('DynamicPluginConfiguration')).toHaveLength(0);
+        expect(renderer.root.findAllByType('DynamicPluginConfiguration')).toHaveLength(1);
         act(() => renderer.root.findByProps({ testID: 'plugin-marketplace-back' }).props.onPress());
         expect(renderer.root.findByProps({ testID: 'plugin-marketplace-installed-section' })).toBeTruthy();
+        expect(renderer.root.findAllByProps({ testID: 'plugin-marketplace-installed-relationship-advisor' })).toHaveLength(0);
+        expect(renderer.root.findByProps({ testID: 'plugin-marketplace-installed-generated-images-gallery' })).toBeTruthy();
         act(() => renderer.unmount());
     });
 

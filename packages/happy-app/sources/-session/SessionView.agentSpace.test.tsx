@@ -3272,7 +3272,10 @@ describe('SessionView Agent-space boundary', () => {
     });
 
     it('resolves a matched Agent to companion content and an ordinary session to the capability hub', () => {
-        const agent = makeAgent();
+        const agent = makeAgent({
+            spaceType: 'default',
+            presets: [{ label: 'Quick review', prompt: 'Review the latest changes.' }],
+        });
         const composerHandleRef = { current: { setMessage: vi.fn() } };
         let matched: any;
         let ordinary: any;
@@ -3296,7 +3299,7 @@ describe('SessionView Agent-space boundary', () => {
 
         expect(matched.root.findAllByType('ScrollView')).toHaveLength(1);
         expect(matched.root.findAllByProps({
-            accessibilityLabel: 'Use quick action: agentSpace.companion.actionSleepTitle',
+            accessibilityLabel: 'Use quick action: Quick review',
         })).toHaveLength(1);
         expect(matched.root.findAllByType('SessionCapabilityHub')).toHaveLength(0);
         expect(ordinary.root.findAllByType('SessionCapabilityHub')).toHaveLength(1);
@@ -3316,12 +3319,15 @@ describe('SessionView Agent-space boundary', () => {
                 <SessionRightPanelContent
                     composerHandleRef={{ current: composer }}
                     sessionId="session-1"
-                    spaceAgent={makeAgent()}
+                    spaceAgent={makeAgent({
+                        spaceType: 'default',
+                        presets: [{ label: 'Quick review', prompt: 'Review the latest changes.' }],
+                    })}
                 />,
             );
         });
         const action = renderer.root.findByProps({
-            accessibilityLabel: 'Use quick action: agentSpace.companion.actionSleepTitle',
+            accessibilityLabel: 'Use quick action: Quick review',
         });
 
         act(() => action.props.onPress());
@@ -3330,7 +3336,7 @@ describe('SessionView Agent-space boundary', () => {
         expect(composer.setMessage).not.toHaveBeenCalled();
 
         act(() => mocks.pendingCloseCallback?.());
-        expect(composer.setMessage).toHaveBeenCalledWith('agentSpace.companion.actionSleepPrompt');
+        expect(composer.setMessage).toHaveBeenCalledWith('Review the latest changes.');
 
         act(() => renderer.unmount());
     });

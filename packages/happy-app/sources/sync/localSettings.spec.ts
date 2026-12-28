@@ -18,32 +18,25 @@ function makeAgent(overrides: Record<string, unknown> = {}) {
 }
 
 describe('localSettingsParse agents migration', () => {
-    it('migrates only legacy local health agents to the health space type', () => {
+    it('normalizes legacy and retired health spaces to default without losing agents', () => {
         const result = localSettingsParse({
             agents: [
-                makeAgent({ id: 'health', path: '~/人生辅助系统/健康打卡' }),
-                makeAgent({ id: 'work', path: '~/work' }),
+                makeAgent({ id: 'health-path', path: '~/人生辅助系统/健康打卡' }),
+                makeAgent({ id: 'health-typed', path: '~/health', spaceType: 'health' }),
+                makeAgent({ id: 'work', path: '~/work', spaceType: 'default' }),
             ],
         });
 
-        expect(result.agents.map((agent) => agent.spaceType)).toEqual(['health', 'default']);
+        expect(result.agents.map((agent) => agent.spaceType)).toEqual(['default', 'default', 'default']);
     });
 
-    it('preserves an explicit space type instead of re-inferring it', () => {
-        const result = localSettingsParse({
-            agents: [makeAgent({ path: '~/健康打卡', spaceType: 'default' })],
-        });
-
-        expect(result.agents[0]?.spaceType).toBe('default');
-    });
-
-    it('does not mutate the caller input while migrating legacy agents', () => {
+    it('does not mutate the caller input while normalizing legacy agents', () => {
         const legacyAgent = makeAgent({ path: '~/健康打卡' });
         const input = { agents: [legacyAgent] };
 
         const result = localSettingsParse(input);
 
-        expect(result.agents[0]?.spaceType).toBe('health');
+        expect(result.agents[0]?.spaceType).toBe('default');
         expect(input.agents[0]).toBe(legacyAgent);
         expect(input.agents[0]).not.toHaveProperty('spaceType');
     });

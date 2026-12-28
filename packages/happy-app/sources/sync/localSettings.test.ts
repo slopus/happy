@@ -60,14 +60,25 @@ describe('local web sound preferences', () => {
     });
 });
 
-it('preserves local advisor image keys across persistence and accepts legacy image counts', () => {
-    const messages = [
-        { id: 'new', role: 'user', text: '', imageCount: 1, imageKeys: ['image-1.jpg'], createdAt: 1 },
-        { id: 'old', role: 'user', text: '', imageCount: 1, createdAt: 2 },
-    ];
-    expect(localSettingsParse({ relationshipAdvisorConversations: [{
-        id: 'test', title: 'test', createdAt: 1, updatedAt: 2, messages,
-    }] }).relationshipAdvisorConversations[0].messages).toEqual(messages);
+it('drops retired advisor and health check-in keys safely without resetting other local settings', () => {
+    const parsed = localSettingsParse({
+        themePreference: 'dark',
+        relationshipAdvisorConversations: [{
+            id: 'test', title: 'test', createdAt: 1, updatedAt: 2, messages: [],
+        }],
+        relationshipAdvisorMessages: [{
+            id: 'message-1', role: 'user', text: 'old', createdAt: 1, imageCount: 0,
+        }],
+        healthSleepStructureView: 'donut',
+        healthSleepTrendMetric: 'score',
+        healthActiveDomain: 'diet',
+    });
+    expect(parsed.themePreference).toBe('dark');
+    expect(parsed).not.toHaveProperty('relationshipAdvisorConversations');
+    expect(parsed).not.toHaveProperty('relationshipAdvisorMessages');
+    expect(parsed).not.toHaveProperty('healthSleepStructureView');
+    expect(parsed).not.toHaveProperty('healthSleepTrendMetric');
+    expect(parsed).not.toHaveProperty('healthActiveDomain');
 });
 
 describe('localSettings public share theme memory', () => {
@@ -298,69 +309,6 @@ describe('localSettings desktop Lists and Tags', () => {
 
         expect(parsed.themePreference).toBe('dark');
         expect(parsed.sidebarOrganization).toEqual({ lists: [], tags: [], sessions: {} });
-    });
-});
-
-
-describe('localSettings relationship advisor history', () => {
-    it('migrates the old single transcript into one named conversation', () => {
-        expect(localSettingsParse({}).relationshipAdvisorConversations).toEqual([]);
-        const messages = [{
-            id: 'message-1',
-            role: 'user' as const,
-            text: '右侧蓝色气泡是我',
-            createdAt: 1_786_400_000_000,
-            imageCount: 1,
-        }];
-
-        const parsed = localSettingsParse({ relationshipAdvisorMessages: messages });
-        expect(parsed.relationshipAdvisorMessages).toEqual([]);
-        expect(parsed.relationshipAdvisorConversations).toEqual([{
-            id: 'legacy-relationship-advisor',
-            title: '右侧蓝色气泡是我',
-            createdAt: 1_786_400_000_000,
-            updatedAt: 1_786_400_000_000,
-            messages,
-        }]);
-    });
-
-    it('preserves an existing multi-conversation history without reimporting legacy messages', () => {
-        const conversations = [{
-            id: 'conversation-1',
-            title: '她只回了哈哈',
-            createdAt: 10,
-            updatedAt: 20,
-            messages: [],
-        }];
-
-        expect(localSettingsParse({
-            relationshipAdvisorConversations: conversations,
-            relationshipAdvisorMessages: [{
-                id: 'legacy-message',
-                role: 'user',
-                text: '旧记录',
-                createdAt: 1,
-                imageCount: 0,
-            }],
-        }).relationshipAdvisorConversations).toEqual(conversations);
-    });
-
-    it('keeps an untranslated empty title for legacy transcripts without a user message', () => {
-        const messages = [{
-            id: 'message-1',
-            role: 'assistant' as const,
-            text: '先说说情况',
-            createdAt: 1_786_400_000_000,
-            imageCount: 0,
-        }];
-
-        expect(localSettingsParse({ relationshipAdvisorMessages: messages }).relationshipAdvisorConversations).toEqual([{
-            id: 'legacy-relationship-advisor',
-            title: '',
-            createdAt: 1_786_400_000_000,
-            updatedAt: 1_786_400_000_000,
-            messages,
-        }]);
     });
 });
 

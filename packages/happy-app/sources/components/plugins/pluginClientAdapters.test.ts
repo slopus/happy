@@ -60,35 +60,25 @@ function view(id: string, surface: PluginViewSurface) {
 }
 
 describe('Paws plugin host client adapters', () => {
-    it('resolves installed page entrypoints through bundled trusted adapters', () => {
-        expect(resolveInstalledPluginEntrypoint(catalogItem('relationship-advisor'))).toMatchObject({
-            path: '/relationship-advisor',
-            viewId: 'relationship-advisor.chat',
-        });
+    it('resolves active installed page entrypoints and rejects retired relationship-advisor', () => {
+        expect(resolveInstalledPluginEntrypoint(catalogItem('relationship-advisor'))).toBeNull();
         expect(resolveInstalledPluginEntrypoint(catalogItem('generated-images-gallery'))).toMatchObject({
             path: '/generated-images',
             viewId: 'generated-images-gallery.browser',
         });
     });
 
-    it('exposes installed contributions on left, right, and modal surfaces', () => {
+    it('exposes active contributions while suppressing retired plugin surfaces', () => {
         const plugins = [catalogItem('relationship-advisor'), catalogItem('generated-images-gallery')];
 
-        expect(resolveInstalledPluginSurfaceViews(plugins, 'left-sidebar')).toEqual([
-            expect.objectContaining({
-                icon: 'chatbubbles-outline',
-                path: '/relationship-advisor',
-                viewId: 'relationship-advisor.history',
-            }),
-        ]);
-        expect(resolveInstalledPluginSurfaceViews(plugins, 'right-panel').map((view) => view.viewId))
+        expect(resolveInstalledPluginSurfaceViews(plugins, 'left-sidebar')).toEqual([]);
+        expect(resolveInstalledPluginSurfaceViews(plugins, 'right-panel').map((v) => v.viewId))
             .toEqual(['generated-images-gallery.session-images']);
-        expect(resolveInstalledPluginSurfaceViews(plugins, 'modal').map((view) => view.viewId))
-            .toEqual(['relationship-advisor.configuration']);
+        expect(resolveInstalledPluginSurfaceViews(plugins, 'modal')).toEqual([]);
     });
 
     it('retracts every contribution immediately when a plugin is uninstalled or stale', () => {
-        const uninstalled = catalogItem('relationship-advisor', false);
+        const uninstalled = catalogItem('generated-images-gallery', false);
         const stale = catalogItem('generated-images-gallery');
         if (stale.status.installed) stale.status.version = '0.9.0';
 
@@ -98,21 +88,10 @@ describe('Paws plugin host client adapters', () => {
     });
 
     it('rejects unknown, mismatched, and undeclared view adapters', () => {
-        const advisor = catalogItem('relationship-advisor');
+        const gallery = catalogItem('generated-images-gallery');
 
-        expect(resolveInstalledPluginView(advisor, 'generated-images-gallery.browser', 'page')).toBeNull();
-        expect(resolveInstalledPluginView(advisor, 'relationship-advisor.history', 'page')).toBeNull();
-        expect(resolveInstalledPluginView(advisor, 'relationship-advisor.unknown', 'modal')).toBeNull();
-    });
-
-    it('does not activate a declared modal before installation', () => {
-        const advisor = catalogItem('relationship-advisor', false);
-
-        expect(resolveInstalledPluginView(
-            advisor,
-            'relationship-advisor.configuration',
-            'modal',
-        )).toBeNull();
+        expect(resolveInstalledPluginView(gallery, 'generated-images-gallery.browser', 'right-panel')).toBeNull();
+        expect(resolveInstalledPluginView(gallery, 'generated-images-gallery.unknown', 'modal')).toBeNull();
     });
 
     it('fails closed when a trusted adapter requires an undeclared capability', () => {
