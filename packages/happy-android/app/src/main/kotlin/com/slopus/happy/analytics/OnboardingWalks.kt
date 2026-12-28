@@ -167,9 +167,9 @@ class OnboardingWalks(
     }
 }
 
-/** A gate as analytics names it: the phone's own Continue on your computer is the computer step. */
+/** A gate as analytics names it. */
 private fun gateId(gate: OnboardingGate): OnboardingGateId =
-    if (gate.kind is OnboardingGate.Kind.ContinueOnComputer) OnboardingGateId.Computer else OnboardingGateId.of(gate.id)
+    OnboardingGateId.of(gate.id)
 
 internal fun ChatAvatar.metric() = when (this) {
     ChatAvatar.Founder -> InterviewAvatar.Founder

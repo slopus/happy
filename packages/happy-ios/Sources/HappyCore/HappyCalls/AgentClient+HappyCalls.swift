@@ -15,7 +15,9 @@ public protocol HappyCallRoutes: Sendable {
     func callLeave(_ callId: String) async throws -> HappyCallWire.Call?
     func callDecline(_ callId: String) async throws -> HappyCallWire.Call?
     func call(_ callId: String) async throws -> HappyCallWire.Call
-    func channelCalls(_ channelId: String, before: String?, limit: Int) async throws -> (calls: [HappyCallWire.Call], next: String?)
+    /// A channel's newest calls, newest first: only ever read for the one
+    /// going on there, never for its history.
+    func channelCalls(_ channelId: String, limit: Int) async throws -> [HappyCallWire.Call]
     func callRecording(_ callId: String) async throws -> HappyCallWire.Recording
     func callRecordingTrack(_ callId: String, participantId: String, track: String) async throws -> Data
 }
@@ -65,11 +67,9 @@ extension AgentClient: HappyCallRoutes {
         return call
     }
 
-    public func channelCalls(_ channelId: String, before: String?, limit: Int) async throws -> (calls: [HappyCallWire.Call], next: String?) {
-        var path = Self.messaging("/channels/\(Self.escape(channelId))/calls?limit=\(limit)")
-        if let before { path += "&before=" + Self.escape(before) }
-        let body = try await decode(JSONValue.self, "GET", path)
-        return ((body["calls"]?.arrayValue ?? []).compactMap(HappyCallWire.call), body["next"]?.stringValue)
+    public func channelCalls(_ channelId: String, limit: Int) async throws -> [HappyCallWire.Call] {
+        let body = try await decode(JSONValue.self, "GET", Self.messaging("/channels/\(Self.escape(channelId))/calls?limit=\(limit)"))
+        return (body["calls"]?.arrayValue ?? []).compactMap(HappyCallWire.call)
     }
 
     public func callRecording(_ callId: String) async throws -> HappyCallWire.Recording {

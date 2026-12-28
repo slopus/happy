@@ -41,8 +41,6 @@ use the local equivalent of “bonus” if “credit” would suggest borrowing 
 - **Payments and voice.** When a purchase has already been received, Happy
   retries confirmation. The `native.agentVoice.back` label sits beside the
   date and time when more calling minutes become available.
-- **Setup and recovery.** Keep commands and flags verbatim. Quote the actual
-  desktop control in the computer step. `computerStep.desktopButton` must
-  match Desktop’s `onboarding.cloudConnect.mobileOnboarding` in each language.
+- **Setup and recovery.** Keep commands and flags verbatim.
   The phone’s `onboarding.scanButton` is the caption Desktop quotes in
   `onboarding.desktopMobile.scanQrCode`. Check both directions when changing either.

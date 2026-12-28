@@ -488,7 +488,6 @@ class Conversation(
     private var deliveryWatch: Job? = null
     private var deferredDelivery: Job? = null
     private val refresh = cloudMetrics?.chat()
-    private var failedReads = 0
     private var reconciledOn: Long? = null
     private var deliveryFailures = 0
     private var readRetry: Job? = null
@@ -832,14 +831,13 @@ class Conversation(
      * for what came after the newest finished run ([anchor]), not the whole
      * history again.
      */
-    private fun reload(retrying: Boolean = false) {
+    private fun reload(previousDelay: Long = 0) {
         if (!observing || closed) return
         // A window is never caught up from: the newest page is read whole in its place.
         if (detached) {
             detached = false
             rereadWhole = true
         }
-        if (!retrying) failedReads = 0
         readRetry?.cancel()
         reading?.cancel()
         if (held == null) held = ArrayList()
@@ -861,7 +859,6 @@ class Conversation(
                 }
                 adopt(start, read)
                 refresh?.fresh()
-                failedReads = 0
                 reconciledOn = generation
             } catch (e: CancellationException) {
                 throw e
@@ -870,18 +867,18 @@ class Conversation(
                 held = null
                 events.forEach(::receive)
                 if (_state.value.rows.isNotEmpty()) failed?.invoke()
-                if (_state.value.rows.isEmpty() && !retrying) errorShown(ErrorArea.ConversationLoad, AnalyticsReasons.error(e))
+                if (_state.value.rows.isEmpty() && previousDelay == 0L) errorShown(ErrorArea.ConversationLoad, AnalyticsReasons.error(e))
                 publish { it.copy(loaded = true, syncing = false, synced = false, error = describe(e)) }
                 // A refused read still gives the original, idempotent send a way forward.
                 reconciledOn = generation
-                // The stream can stay healthy while this query fails. Retry this chat alone,
-                // with a bounded budget. Retry and a new hello both start a fresh budget.
-                if (cloudFiles && retryable(e) && failedReads < 3) {
-                    val wait = 1_000L shl failedReads++
+                // A healthy stream may never reconnect. Back off outside the read that sends and jumps await.
+                if (cloudFiles && retryable(e)) {
+                    val wait = (previousDelay * 2).coerceIn(1_000L, 30_000L)
                     readRetry = scope.launch(lane) {
                         delay(wait)
+                        deliveryPhase?.first { it == SyncPhase.Verified }
                         readRetry = null
-                        reload(retrying = true)
+                        if (!detached) reload(wait)
                     }
                 }
             }

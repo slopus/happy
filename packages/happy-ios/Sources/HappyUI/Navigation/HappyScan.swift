@@ -176,14 +176,17 @@ enum HappyScan {
             presenter.present(PhonePairingViewController.flow(link, context: context), animated: true)
             return .signingIn
         case .approveSignIn(let link):
-            if let step = controller as? OnboardingComputerViewController {
-                step.approve(link)
-                return .signingComputerIn
+            // Explicit legacy links still belong to the login being set up.
+            // Outside that wait the approval finds whose it is, or asks.
+            let approval: CloudNavigationController
+            if let session = (controller as? OnboardingNoticeViewController)?.computerSession {
+                approval = ComputerSignInViewController.flow(link, connection: session.accountID, context: context, onboarding: session.onboarding)
+            } else {
+                approval = ComputerSignInViewController.flow(link, context: context)
             }
-            // The step finds whose it is, or asks; with no server, it says so.
             var presenter = controller
             while let next = presenter.presentedViewController, !next.isBeingDismissed { presenter = next }
-            presenter.present(ComputerSignInViewController.flow(link, context: context), animated: true)
+            presenter.present(approval, animated: true)
             return .signingComputerIn
         case .connectAgent:
             PairingFlow.openIfAgentPairing(text, context: context, on: controller, start: start)
@@ -205,11 +208,7 @@ enum HappyScan {
             return await signIn(to: link, context: context, start: start, on: controller)
         case .problem(let problem):
             Analytics.shared.scanFailed(problem, start: start)
-            if let step = controller as? OnboardingComputerViewController, problem == .notHappy || problem == .invalidSignInRequest {
-                step.say(problem == .notHappy ? Strings.ComputerSignIn.notASignInCode : Strings.Scan.invalidSignInRequest)
-            } else {
-                report(problem, on: controller)
-            }
+            report(problem, on: controller)
             return .ended
         }
     }

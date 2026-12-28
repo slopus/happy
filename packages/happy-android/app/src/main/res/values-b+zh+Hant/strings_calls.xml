@@ -34,6 +34,9 @@
     <string name="calls_card_declined">通話已拒絕</string>
     <string name="calls_card_not_connected">通話未接通</string>
     <string name="calls_voice_call">語音通話</string>
+    <string name="calls_unavailable_card">通話無法使用</string>
+    <string name="calls_delete_title">刪除此通話？</string>
+    <string name="calls_delete_body">此通話及其錄音將為對話中的所有人刪除。仍在進行的通話會結束。</string>
     <string name="calls_started_at">開始於 %1$s</string>
     <string name="calls_recording_saving">正在儲存錄音…</string>
     <string name="calls_recording_preparing">正在準備錄音…</string>

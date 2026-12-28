@@ -29,6 +29,7 @@ import com.slopus.happy.ui.connect.ConnectFlow
 import com.slopus.happy.ui.connect.DeepLinks
 import com.slopus.happy.ui.connect.requiresWelcomeSignIn
 import com.slopus.happy.ui.connection.AuthSkip
+import com.slopus.happy.ui.connection.CloudFlowPage
 import com.slopus.happy.ui.connection.WelcomeProviders
 import com.slopus.happy.connection.CloudAccountState
 import com.slopus.happy.analytics.AnalyticsAccount
@@ -43,11 +44,12 @@ import kotlinx.serialization.Serializable
 /** Self Hosted's Pair my computer ([InstallDesktopScreen]). */
 @Serializable data object InstallDesktopRoute
 
-/** Both roots use the same install assignment, available before the first frame. */
+/** Both roots show the install's welcome, decided before the first frame ([com.slopus.happy.WelcomeAssignment]). */
 @Composable
 fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: (() -> Unit)? = null) {
     ReportDrawn()
-    val variant = graph.welcomeVariant
+    val assigned = graph.welcomeVariant
+    val variant = assigned ?: WelcomeVariant.Classic
     val skip = when (variant) {
         WelcomeVariant.Classic, WelcomeVariant.QrFirst -> null
         WelcomeVariant.AuthFirst -> AuthSkip.Button
@@ -58,6 +60,15 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
     var skippedVariant by rememberSaveable { mutableStateOf<WelcomeVariant?>(null) }
     val skipped = canSkipWelcome(variant, skippedVariant)
     val pending by DeepLinks.pending.collectAsStateWithLifecycle()
+    if (account != null && pending == null) {
+        val ready by account.ready.collectAsStateWithLifecycle()
+        val profiles by account.profiles.collectAsStateWithLifecycle()
+        val locked by account.locked.collectAsStateWithLifecycle()
+        if (!ready || locked || profiles.isNotEmpty()) {
+            CloudFlowPage(graph, account, nav, onBack = onClose)
+            return
+        }
+    }
     if (skip != null && account != null) {
         val state by account.state.collectAsStateWithLifecycle()
         val signedIn = state == CloudAccountState.SignedIn && account.hasValidSession()
@@ -82,7 +93,7 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
         BackHandler(enabled = skipped && !signedIn) { skippedVariant = null }
     }
     // The follow-up QR is a state of the same page, never a second experiment exposure.
-    if (pending == null) OnboardingStepShown(OnboardingStep.Welcome, surface = { graph.signInSurface() }, welcomeVariant = variant.welcomeExposure())
+    if (pending == null) OnboardingStepShown(OnboardingStep.Welcome, surface = { graph.signInSurface() }, welcomeVariant = assigned?.welcomeExposure())
     if (variant == WelcomeVariant.Classic) {
         ClassicWelcome(graph, nav, add, onClose = onClose)
         return
@@ -112,7 +123,7 @@ internal fun WelcomeVariant.welcomeExposure(): WelcomeVariant? = takeIf { it.ent
 private fun AppGraph.startSurface() =
     if (signInSurface() == OnboardingSurface.FirstLaunch) StartSurface.FirstLaunch else StartSurface.AddAccount
 
-private fun AppGraph.welcomeScan(control: Control, open: () -> Unit) {
+internal fun AppGraph.welcomeScan(control: Control, open: () -> Unit) {
     Analytics.control(control)
     Analytics.record(AnalyticsEvent.OnboardingWayChosen(OnboardingWay.ScanCode, startSurface()))
     OnboardingSteps.pairOpened(signInSurface())

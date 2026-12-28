@@ -183,10 +183,6 @@ extension EnglishText {
     public var components_emptyMainScreen_runIt: String { "Run it" }
     public var components_emptyMainScreen_scanQrCode: String { "Scan the QR code" }
     public var components_emptyMainScreen_terminalAlternative: String { "Prefer the terminal? Set up Happy CLI" }
-    public var computerStep_desktopButton: String { "Continue mobile onboarding" }
-    public func computerStep_switch(cloud: String, desktopButton: String) -> String {
-        "Switch to \(cloud) at the top, then click the rainbow \(desktopButton) button."
-    }
     public var connect_enterSecretKey: String { "Please enter a secret key" }
     public var connect_enterUrlManually: String { "Enter URL manually" }
     public var connect_invalidSecretKey: String { "Invalid secret key. Please check and try again." }
@@ -2618,6 +2614,12 @@ extension EnglishText {
     public var native_chat_label_processes: String { "processes" }
     public var native_chat_label_tasks: String { "tasks" }
     public var native_tools_commandNoOutput: String { "[Command completed with no output]" }
+    public var native_cloudConnect_noServers: String { "No servers" }
+    public var native_cloudConnect_scanDesktop: String { "Open Happy Desktop and scan the QR code it shows." }
+    public var native_cloudConnect_accounts: String { "Happy accounts" }
+    public var native_cloudConnect_addAccount: String { "Add account" }
+    public var native_cloudConnect_signOut: String { "Sign out" }
+    public var native_cloudConnect_signOutWarning: String { "This removes this account’s servers from this device. Other accounts won’t change." }
     public var native_cloudConnect_appleFailed: String { "Couldn’t sign in with Apple. Try again or choose another sign-in method." }
     public var native_cloudConnect_text: String { "A hardened, high-performance control plane for your agents, hosted by Happy." }
     public var native_cloudConnect_text_2: String { "Built for teams" }
@@ -3416,6 +3418,9 @@ extension EnglishText {
     public var native_happyCalls_saving: String { "Saving recording…" }
     public var native_happyCalls_preparing: String { "Preparing recording…" }
     public var native_happyCalls_recordingUnavailable: String { "Recording unavailable" }
+    public var native_happyCalls_callUnavailable: String { "Call unavailable" }
+    public var native_happyCalls_deleteCall: String { "Delete call?" }
+    public var native_happyCalls_deleteCallBody: String { "The call and its recording are deleted for everyone. If it’s still going on, it ends." }
     public var native_happyCalls_play: String { "Play recording" }
     public var native_happyCalls_pause: String { "Pause recording" }
     public var native_happyCalls_position: String { "Recording position" }
@@ -6700,18 +6705,10 @@ extension EnglishText {
     public var native_newTab_handbookDetail: String { "Read how work is done here" }
     public var native_newTab_memoryDetail: String { "See what your team remembers" }
     public var native_newTab_filesDetail: String { "Browse your team’s vaults" }
-    public var native_computerHandoff_cardTitle: String { "Get Happy on your computer" }
-    public var native_computerHandoff_cardBody: String { "Your projects live on your computer. Connect it, and your agents can open them, run code and do real work." }
-    public var native_computerHandoff_continue: String { "Continue on desktop" }
-    public var native_computerHandoff_mobile: String { "Continue here" }
-    public var native_computerHandoff_mobileResult: String { "Continuing here" }
-    public var native_computerHandoff_done: String { "Continued on your computer" }
-    public func native_computerHandoff_doneNamed(computer: String) -> String {
-        "Continued on \(computer)"
-    }
-    public var native_computerHandoff_screenTitle: String { "Continue on your computer" }
-    public var native_computerHandoff_waitingTitle: String { "Continuing on your computer" }
-    public var native_computerHandoff_waitingBody: String { "Finish setup on your computer. This screen moves on by itself once it's done." }
+    public var native_setupSteps_phoneTitle: String { "Set up Happy" }
+    public var native_setupSteps_phoneBody: String { "Finish setup on this phone." }
+    public var native_setupSteps_stayHere: String { "Continue here" }
+    public var native_setupSteps_stayingHere: String { "Continuing here" }
     public var native_messaging_reply: String { "Reply" }
     public var native_messaging_forward: String { "Forward" }
     public func native_messaging_replyingTo(name: String) -> String {

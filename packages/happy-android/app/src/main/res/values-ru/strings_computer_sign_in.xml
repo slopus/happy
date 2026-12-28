@@ -22,11 +22,5 @@
     <string name="computer_sign_in_error_forbidden">Вы не можете подключать компьютеры к этому серверу.</string>
     <string name="computer_sign_in_error_ineligible">Вход на этом телефоне выполнен с другого устройства, поэтому он не может подключать другие устройства.</string>
     <string name="computer_sign_in_error_no_server">Сначала войдите на сервер Happy Cloud на этом телефоне, затем снова отсканируйте код.</string>
-    <string name="computer_step_title">Продолжите на компьютере</string>
-    <string name="computer_step_title_optional">Настройте компьютер</string>
-    <string name="computer_step_body">Войдите в %1$s на компьютере с помощью этого телефона.</string>
-    <string name="computer_step_body_ai">Войдите в %1$s на компьютере с помощью этого телефона. ИИ вы настроите на компьютере.</string>
-    <string name="computer_step_download">Скачайте Happy с %1$s на компьютер и откройте его.</string>
-    <string name="computer_step_scan">Нажмите радужную кнопку %1$s ниже и отсканируйте код, который показывает компьютер.</string>
     <string name="computer_step_not_code">Это не код входа. Отсканируйте QR-код, который показывает Happy на компьютере.</string>
 </resources>

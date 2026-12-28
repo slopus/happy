@@ -18,6 +18,7 @@ import androidx.navigation.toRoute
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.AppGraph
+import com.slopus.happy.WelcomeAssignment
 import com.slopus.happy.analytics.WelcomeVariant
 import com.slopus.happy.auth.AuthState
 import com.slopus.happy.auth.TERMINAL_URL_PREFIX
@@ -91,7 +92,7 @@ class ScannerPathsTest {
         graph = AppGraph(
             ApplicationProvider.getApplicationContext(), "android/test", server.url, SoftwareKeys(), databaseName = null,
             cloudHttp = phoneCloud(cloudAsked), agentTransport = { offlineTransport },
-            welcomeVariant = WelcomeVariant.QrFirst,
+            welcome = WelcomeAssignment.fixed(WelcomeVariant.QrFirst),
         )
     }
 

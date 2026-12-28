@@ -67,9 +67,12 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         /// centered, italic, faded line, its words the message's
         /// (`MessagingRules.serviceText`), with no bubble, name or face.
         case service(MessagingWire.Message)
-        /// A Happy Call in a channel, among its messages by when it started:
-        /// how it went, and joining it or playing its recording.
+        /// A Happy Call in a channel, where its call message is: how it
+        /// went, and joining it or playing its recording.
         case call(HappyCallEntry)
+        /// A call message whose call is gone or was never found: one
+        /// compact line saying so.
+        case callUnavailable
     }
 
     /// The message that failed and why, for its bug report.

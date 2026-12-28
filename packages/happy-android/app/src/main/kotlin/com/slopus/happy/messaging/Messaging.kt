@@ -389,15 +389,18 @@ data class ChannelMessage(
     val linkPreviews: Map<String, com.slopus.happy.shares.HappyPreview> = emptyMap(),
     /** Its author's agent wrote it and sent it as them; null for their own. Always marked where it shows. */
     val viaAgent: ViaAgent? = null,
+    /** A voice call's place among the messages (`kind: "call"`), posted as [authorUserId] started it; null on every other kind. */
+    val call: MessageCall? = null,
 ) {
     val isService: Boolean get() = service != null
     val isAgent: Boolean get() = agent != null
+    val isCall: Boolean get() = call != null
 
     /** Written by [userId] themselves: neither the server's line nor their agent's. */
     fun writtenBy(userId: String?): Boolean = userId != null && agent == null && service == null && authorUserId == userId
 
     /** Whether it can be answered and forwarded: a person's or an agent's message that is still there. */
-    val isQuotable: Boolean get() = !deleted && !isService
+    val isQuotable: Boolean get() = !deleted && !isService && !isCall
 
     /** Mentions [userId]: by name, or through `@channel`, which leaves out only its author. */
     fun mentioning(userId: String?): Boolean = userId != null && (userId in mentions || mentionsChannel && !writtenBy(userId))
@@ -432,8 +435,21 @@ data class ChannelMessage(
                 forwardedFrom = ForwardedFrom.parse(o["forwardedFrom"]),
                 linkPreviews = com.slopus.happy.shares.HappyPreview.parseAll(o["linkPreviews"]),
                 viaAgent = ViaAgent.parse(o["viaAgent"]),
+                call = if (kind == "call") MessageCall.parse(o["call"]) else null,
             )
         }
+    }
+}
+
+/**
+ * What a `call` message holds: only the call it stands for. The call itself
+ * (its state, who joined, its recording) is read by its ID and kept live by
+ * the `calls.*` events, never from the message, which nobody edits.
+ */
+@Immutable
+data class MessageCall(val callId: String) {
+    companion object {
+        fun parse(value: JsonElement?): MessageCall? = value.obj?.get("callId").str?.takeIf(String::isNotEmpty)?.let(::MessageCall)
     }
 }
 

@@ -33,5 +33,8 @@ class FeatureFlags {
          * download and in-app code. The phone reads both always; nothing gates reading them.
          */
         const val DESKTOP_LOCAL_ONE_QR = "desktop-local-one-qr"
+
+        /** Which welcome a first launch and Add show: its variants are `WelcomeVariant`'s names (`WelcomeAssignment`). */
+        const val MOBILE_WELCOME = "mobile-welcome"
     }
 }

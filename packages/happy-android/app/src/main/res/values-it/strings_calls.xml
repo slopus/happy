@@ -34,6 +34,9 @@
     <string name="calls_card_declined">Chiamata rifiutata</string>
     <string name="calls_card_not_connected">Chiamata non connessa</string>
     <string name="calls_voice_call">Chiamata vocale</string>
+    <string name="calls_unavailable_card">Chiamata non disponibile</string>
+    <string name="calls_delete_title">Eliminare questa chiamata?</string>
+    <string name="calls_delete_body">La chiamata e la sua registrazione vengono eliminate per tutti nella conversazione. Una chiamata ancora in corso termina.</string>
     <string name="calls_started_at">Iniziata alle %1$s</string>
     <string name="calls_recording_saving">Salvataggio registrazione…</string>
     <string name="calls_recording_preparing">Preparazione registrazione…</string>

@@ -22,7 +22,7 @@ class HappyApplication : Application() {
                 context = this,
                 clientId = "android/${BuildConfig.VERSION_NAME}",
                 defaultServerUrl = BuildConfig.DEFAULT_SERVER_URL,
-                welcomeVariant = welcomeAssignment(noBackupFilesDir),
+                welcome = WelcomeAssignment.kept(noBackupFilesDir),
                 startup = startupLink,
             ).also { PushServices.unregisterOnLogout(this, it) }
         }
@@ -45,6 +45,8 @@ class HappyApplication : Application() {
                 com.slopus.happy.ui.components.glassBlurEnabled(this)
                 // New work's robot and magic wand, there in its first frame.
                 traced("StateCompositions") { StateCompositions.preload(this, listOf(StateArt.Action, StateArt.Ready, StateArt.Private)) }
+                // A document's and a todo list's mark in home's rows, animated from their first frame.
+                traced("ContentMarks") { for (raw in listOf(R.raw.state_checkmark, R.raw.state_memo)) StateCompositions.get(this, raw) }
             } catch (e: Throwable) {
                 built.completeExceptionally(e)
             }

@@ -140,4 +140,8 @@
     <string name="cloud_server_onboarding_title">New server</string>
     <string name="cloud_server_onboarding_subtitle">Needs onboarding</string>
     <string name="cloud_server_continue_label">Continue setting up %1$s</string>
+    <string name="cloud_accounts">Happy accounts</string>
+    <string name="cloud_account_sign_out">Sign out</string>
+    <string name="cloud_account_sign_out_warning">This removes this account’s servers from this device. Other accounts won’t change.</string>
+    <string name="cloud_no_servers_yet">No servers yet</string>
 </resources>

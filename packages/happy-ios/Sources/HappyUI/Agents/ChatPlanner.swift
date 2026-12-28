@@ -346,6 +346,7 @@ actor ChatPlanner {
         case .configuration(let change): return Self.configuration(change, id: item.id, key: key)
         case .service(let message): return Self.service(message, id: item.id, key: key)
         case .call(let entry): return Self.call(entry, id: item.id, key: key)
+        case .callUnavailable: return Self.callUnavailable(id: item.id, key: key)
         default: break
         }
         guard !item.pieces.isEmpty else { return ChatRowPlan(id: item.id, size: CGSize(width: width, height: 0), items: []) }
@@ -612,7 +613,7 @@ actor ChatPlanner {
             }
             return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: layout.reactions == nil ? label : BubbleReactions.spoken(label, item.reactions), toggles: layout.foldControl == nil ? nil : toggles, flight: flight, mine: true, fromAnotherPerson: other, selection: selection,
                                holdsReactions: layout.reactions != nil)
-        case .collaborator, .own, .failure, .unreadable, .tool, .turnEnd, .trace, .question, .section, .actionResult, .formAnswer, .formRecord, .thinking, .divider, .configuration, .service, .call:
+        case .collaborator, .own, .failure, .unreadable, .tool, .turnEnd, .trace, .question, .section, .actionResult, .formAnswer, .formRecord, .thinking, .divider, .configuration, .service, .call, .callUnavailable:
             // Planned above.
             return ChatRowPlan(id: item.id, size: CGSize(width: width, height: 0), items: [])
         }
@@ -671,6 +672,17 @@ actor ChatPlanner {
             }
         } ?? []
         return ChatRowPlan(id: id, size: layout.size, items: [.text(placed, layout.label)], hits: hits, accessibilityLabel: line)
+    }
+
+    /// A call message whose call is gone: one line, centred and faded as
+    /// a service message's.
+    static func callUnavailable(id: String, key: Key) -> ChatRowPlan {
+        let line = Strings.HappyCalls.callUnavailable
+        let style = ChatTextStyle(.figtreeOblique(.regular), size: MessagingMetrics.serviceTextSize, lineHeight: 18)
+        let words = MeasuredText(style.string(line, color: Palette.textSecondary, alignment: .center, in: key.environment))
+        let measured = words.layout(width: ServiceLineLayout.textWidth(width: key.width, maxWidth: key.maxContentWidth))
+        let layout = ServiceLineLayout(width: key.width, maxWidth: key.maxContentWidth, label: measured.size)
+        return ChatRowPlan(id: id, size: layout.size, items: [.text(words.layout(width: layout.label.width), layout.label)], accessibilityLabel: line)
     }
 
     /// A Happy Call: desktop's call card, on the side of whoever started

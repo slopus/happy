@@ -55,10 +55,12 @@ public enum StateScene: String, CaseIterable, Sendable {
     /// Nobody outside can listen to this: over new work made private, in
     /// the magic wand's place (a 🙉, desktop's; Steve, 2026-12-18).
     case monkeyHearNoEvil = "monkey-hear-no-evil"
-    /// Something new, just begun: compose's Document (a 🐣, desktop's).
-    case hatchingChick = "hatching-chick"
-    /// Things ticked off: compose's Todo list (a 🎊, desktop's).
-    case confettiBall = "confetti-ball"
+    /// A document: compose's Document, and a document's own face where it
+    /// has no picture (a 📝 sticker; Steve, 2026-12-28).
+    case memo
+    /// A todo list: compose's Todo list, and a list's own face where it has
+    /// no picture (a ✅ sticker; Steve, 2026-12-28).
+    case checkmark
 
     /// Whether it rests on its first frame rather than its last: the magic
     /// wand, a loop whose ends are the same still wand, so a tap plays its

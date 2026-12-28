@@ -268,6 +268,7 @@ public final class AppCoordinator {
 
     /// Foreground/background, for the server's push suppression.
     public func appStateChanged(active: Bool) {
+        context.account.cloudDirectory?.setForeground(active)
         Task { await context.account.agentConnections.setForeground(active) }
         if active, accountRestored { HomeAnnouncements.recheck(context: context) }
         // Back from the background: what the store and RevenueCat say now (launch asks on its own).
@@ -354,7 +355,7 @@ public final class AppCoordinator {
         if let navigation = shell.presentedViewController as? UINavigationController,
            !navigation.isBeingDismissed, let host = navigation.topViewController,
            !(host is PhonePairingViewController), !(host is ComputerSignInViewController),
-           host is StartViewController || WelcomeEntry.signIn(for: host) != nil || OnboardingScan.source(host, context: context) != nil {
+           host is StartViewController || host is CloudGroupsViewController || WelcomeEntry.signIn(for: host) != nil || OnboardingScan.source(host, context: context) != nil {
             if navigation.presentedViewController != nil {
                 navigation.dismiss(animated: true, completion: retry)
                 return nil
@@ -614,9 +615,15 @@ public final class AppCoordinator {
         // Read here, on main; the account's settings are read off it.
         let deviceLanguages = Locale.preferredLanguages
         let deviceChoice = AppLanguage.deviceChoice()
+        // A first launch's welcome is PostHog's to choose: the launch
+        // screen's plain colour stays while it answers, briefly.
+        let choosesWelcome = session == nil && pending == nil && context.account.agentConnections.active == nil && context.welcome.kept == nil
         language.request(
             for: session,
-            resolve: { await Self.resolvedLanguage(for: session, deviceChoice: deviceChoice, deviceLanguages: deviceLanguages) },
+            resolve: {
+                if choosesWelcome { await Analytics.shared.flagsAnswered(within: WelcomeAssignment.wait) }
+                return await Self.resolvedLanguage(for: session, deviceChoice: deviceChoice, deviceLanguages: deviceLanguages)
+            },
             install: { [weak self] in self?.install(session: session, pending: pending, animated: animated) }
         )
     }

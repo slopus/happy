@@ -1,16 +1,27 @@
 package com.slopus.happy.ui.content
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import com.slopus.happy.R
 import com.slopus.happy.content.ContentKind
 import com.slopus.happy.ui.components.Ionicon
+import com.slopus.happy.ui.components.SceneAnimation
+import com.slopus.happy.ui.components.StateCompositions
+import com.slopus.happy.ui.components.rememberReduceMotion
 import com.slopus.happy.ui.connection.AgentHomeSpec
-import com.slopus.happy.ui.connection.RowTile
-import com.slopus.happy.ui.connection.TileMark
 import com.slopus.happy.ui.conversation.NewTabAnimation
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * How a kind of content looks and what shows it: its words, its mark, its row
@@ -25,7 +36,8 @@ internal class ContentLook(
     /** What one without a name is called meanwhile; never sent as its name. */
     val untitled: Int,
     val glyph: Ionicon,
-    val tile: RowTile,
+    /** Its [animation]'s last frame: the mark until that has been read, and with animations off. */
+    val still: Int,
     /** Its line on the New Tab's list, and its picture there. */
     val description: Int,
     val animation: NewTabAnimation,
@@ -45,7 +57,7 @@ private val document = ContentLook(
     word = R.string.content_kind_document,
     untitled = R.string.content_untitled_document,
     glyph = Ionicon.DocumentTextOutline,
-    tile = RowTile.Blue,
+    still = R.drawable.content_memo_still,
     description = R.string.new_tab_document_description,
     animation = NewTabAnimation.Document,
     writerAsks = ContentAsks(R.string.content_chat_document, R.string.content_ask_document_summary, R.string.content_ask_document_improve, R.string.content_ask_document_continue),
@@ -59,7 +71,7 @@ private val todoList = ContentLook(
     word = R.string.content_kind_todo_list,
     untitled = R.string.content_untitled_todo_list,
     glyph = Ionicon.CheckboxOutline,
-    tile = RowTile.Green,
+    still = R.drawable.content_checkmark_still,
     description = R.string.new_tab_todo_list_description,
     animation = NewTabAnimation.TodoList,
     writerAsks = ContentAsks(R.string.content_chat_todo_list, R.string.content_ask_todo_next, R.string.content_ask_todo_tidy, R.string.content_ask_todo_split),
@@ -79,9 +91,33 @@ internal val ContentKind.look: ContentLook
 @Composable
 internal fun ContentKind.title(title: String?): String = title?.ifBlank { null } ?: stringResource(look.untitled)
 
-/** A kind's glyph on its tile: the mark of a task with content that has no picture of its own. */
+/**
+ * The mark of a task with content that has no picture of its own: its kind's
+ * New Tab picture (memo, checkmark), bare in a [size] box, played once as it
+ * appears and then holding its last frame (Steve, 2026-12-28). Until the
+ * animation has been read, and with animations off, it is that last frame as
+ * a still ([ContentLook.still]). It plays only while the screen is resumed
+ * ([SceneAnimation]); a row scrolled away and back holds its last frame.
+ * [radius] is a tile's, which this has none of, and is kept for callers that
+ * size a picture in its place.
+ */
 @Composable
-internal fun ContentMark(kind: ContentKind, size: Dp, radius: Dp = AgentHomeSpec.tileRadius * (size / AgentHomeSpec.mark)) = TileMark(kind.look.glyph, kind.look.tile, size, radius)
+@Suppress("UNUSED_PARAMETER")
+internal fun ContentMark(kind: ContentKind, size: Dp, radius: Dp = AgentHomeSpec.tileRadius * (size / AgentHomeSpec.mark)) {
+    val look = kind.look
+    val raw = look.animation.raw
+    val reduceMotion = rememberReduceMotion()
+    val context = LocalContext.current
+    // Read off the main thread: the memo is half a megabyte of JSON.
+    val ready by produceState(StateCompositions.peek(raw) != null, raw) {
+        if (!value) value = withContext(Dispatchers.IO) { StateCompositions.get(context.applicationContext, raw) } != null
+    }
+    if (reduceMotion || !ready) {
+        Image(painterResource(look.still), contentDescription = null, modifier = Modifier.size(size), contentScale = ContentScale.Fit)
+    } else {
+        SceneAnimation(raw, requested = 1, onReplay = null, size = size)
+    }
+}
 
 object ContentTags {
     const val SCREEN = "content.screen"

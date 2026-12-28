@@ -109,6 +109,18 @@ class AccountsOptedOutTest {
         assertEquals(false, seen.last())
     }
 
+    /** A first launch: nothing to read, so its welcome's flag is asked for at once. */
+    @Test
+    fun withNoAccountTheAnswerComesAtOnce() = runTest {
+        val seen = mutableListOf<Boolean>()
+        backgroundScope.launch {
+            accountsOptedOut(MutableStateFlow(emptyList()), MutableStateFlow(false), open.changes, ::read, StandardTestDispatcher(testScheduler))
+                .collect { seen += it }
+        }
+        runCurrent()
+        assertEquals(listOf(false), seen)
+    }
+
     @Test
     fun anAccountNotOpenCountsAndOneThatCantBeReadIsOptedOut() = runTest {
         stored(open, false)

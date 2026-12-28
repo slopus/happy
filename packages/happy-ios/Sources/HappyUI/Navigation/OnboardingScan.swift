@@ -14,7 +14,8 @@ enum OnboardingScan: Equatable {
             guard case .setup(let way) = start.role else { return nil }
             return way == .cloud ? .cloud : .local
         case is InstallDesktopViewController, is AgentPairingViewController: return .local
-        case is OnboardingComputerViewController, is ComputerSignInViewController: return .computer
+        case let wait as OnboardingNoticeViewController where wait.computerSession != nil: return .computer
+        case is ComputerSignInViewController: return .computer
         case is PhonePairingViewController: return .phone
         case is ServerSignInViewController: return .team
         case is CloudFlowScreen:
