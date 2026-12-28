@@ -233,6 +233,8 @@ class ConversationRowActions(
     val onOpenPerson: ((String) -> Unit)? = null,
     /** What a held service message offers under Copy (an admin's Delete). */
     val serviceMenu: @Composable (ConversationRow.Service) -> List<com.slopus.happy.ui.chat.CopyMenuAction> = { emptyList() },
+    /** What a held call card offers (its message's Delete, which deletes the call too). */
+    val callMenu: @Composable (ConversationRow.Call) -> List<com.slopus.happy.ui.chat.CopyMenuAction> = { emptyList() },
     val fileDetail: @Composable (MediaRef) -> String? = { null },
     /** The page has a wallpaper under its messages (a channel, a DM): bubbles between people stand on it with depth and no outline. */
     val wallpaper: Boolean = false,
@@ -482,7 +484,7 @@ private fun RowContent(row: ConversationRow, bubble: BubblePalette, actions: Con
         )
         is ConversationRow.Change -> ChangeRow(row.change, content)
         is ConversationRow.Service -> ServiceRow(row, actions, content)
-        is ConversationRow.Call -> com.slopus.happy.ui.messaging.ChannelCallCard(row, content)
+        is ConversationRow.Call -> CardHold(actions.callMenu(row)) { com.slopus.happy.ui.messaging.ChannelCallCard(row, content) }
         is ConversationRow.ReactionBar -> ReactionBarRow(row, actions.reactions, actions.onOpenPerson, content)
     }
 }

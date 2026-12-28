@@ -118,9 +118,19 @@ class CallsStore(
                 when (event.type) {
                     AgentEvent.HELLO -> reconcile()
                     CallEvents.CALL_UPDATED -> CallEvents.callId(event.type, event.data)?.let(::callRead)
+                    CallEvents.CALL_DELETED -> CallEvents.callId(event.type, event.data)?.let(::callDrop)
                 }
             }
         }
+    }
+
+    /** Forgets a call deleted with its message: it rings no more, and the phone is out of it if it was in. */
+    private fun callDrop(callId: String) {
+        val current = synchronized(lock) {
+            calls.remove(callId)
+            attempt?.takeIf { it.callId == callId }
+        }
+        if (current != null) attemptEnd(current) else incomingUpdate()
     }
 
     // --- Reading ---------------------------------------------------------

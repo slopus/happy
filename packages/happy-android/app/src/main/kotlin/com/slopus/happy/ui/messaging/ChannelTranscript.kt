@@ -79,15 +79,20 @@ internal data class ChannelRows(val rows: List<ConversationRow>, val files: Map<
  * [view]'s messages as the shared transcript's rows. A service message is
  * a line of its own ([ConversationRow.Service]) and ends the run before it;
  * a joining or leaving is said with the person's name now where [knownName]
- * has one, else in the message's own words. A deleted one is gone.
+ * has one, else in the message's own words. A deleted one is gone. A `call`
+ * message is its call's card ([ConversationRow.Call]) at its own place,
+ * keyed by the message so the card changes in place as the call does, and
+ * ends the run before it too; deleted, it is gone with its call.
  */
 internal fun channelRows(
     view: ChannelView, me: String?, nameOf: (String) -> String, mediaPrefix: String = view.channel?.id.orEmpty(),
     zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
     knownName: (String) -> String? = { null },
     references: ChannelReferences? = null,
-    /** The channel's calls ([com.slopus.happy.calls.CallHistory]), each a card at its start among the messages. */
-    calls: List<com.slopus.happy.calls.Call> = emptyList(),
+    /** The calls its `call` messages stand for, read so far ([com.slopus.happy.calls.CallHistory]), by ID. */
+    calls: Map<String, com.slopus.happy.calls.Call> = emptyMap(),
+    /** Calls the server has no more. */
+    goneCalls: Set<String> = emptySet(),
     recordings: Map<String, com.slopus.happy.calls.RecordingState> = emptyMap(),
     /** The call the phone is in. */
     joinedCallId: String? = null,
@@ -121,19 +126,24 @@ internal fun channelRows(
         // Its files are the channel's, read as every other's are.
         refs(original.id, original.attachments).firstOrNull { it.item.isVisual }
     }
-    // Oldest first; with older messages still to read, only calls since the oldest one held.
-    val since = if (view.hasOlder) view.messages.firstOrNull()?.createdAt ?: Long.MAX_VALUE else Long.MIN_VALUE
-    val waiting = ArrayDeque(calls.filter { it.startedAt >= since }.sortedBy { it.startedAt })
-    fun callsBefore(at: Long) {
-        while (waiting.isNotEmpty() && waiting.first().startedAt <= at) {
-            val call = waiting.removeFirst()
-            dayOf(call.startedAt, false)
-            rows += ConversationRow.Call("call:${call.id}", call, own = call.startedBy == me, recording = recordings[call.id], joined = call.id == joinedCallId)
-            previous = null
-        }
-    }
     for (message in view.messages) {
-        callsBefore(message.createdAt)
+        val placed = message.call
+        if (placed != null) {
+            if (message.deleted) continue
+            val own = message.authorUserId == me
+            val divider = !divided && view.dividerSeq?.let { message.seq >= it } == true && !own
+            dayOf(message.createdAt, divider)
+            if (divider) {
+                rows += ConversationRow.UnreadDivider
+                divided = true
+            }
+            val id = placed.callId
+            rows += ConversationRow.Call(
+                "message:${message.id}", message.id, id, calls[id], own = own, recording = recordings[id], joined = id == joinedCallId, gone = id in goneCalls,
+            )
+            previous = null
+            continue
+        }
         val service = message.service
         if (service != null) {
             if (message.deleted) continue
@@ -191,7 +201,6 @@ internal fun channelRows(
         )
         previous = message
     }
-    callsBefore(Long.MAX_VALUE)
     val received = view.messages.mapTo(HashSet()) { it.id }
     // What the reader is sending goes on under their own last, in its run.
     var mine = previous?.writtenBy(me) == true
@@ -219,7 +228,7 @@ internal fun channelRows(
         val ends = (rows.getOrNull(index + 1) as? ConversationRow.User)?.person?.startsGroup != false
         if (ends != person.endsGroup) rows[index] = row.copy(person = person.copy(endsGroup = ends))
     }
-    val reacted = view.messages.filter { it.reactions?.isEmpty == false && !it.deleted && !it.isService }.associate { it.id to it.reactions }
+    val reacted = view.messages.filter { it.reactions?.isEmpty == false && !it.deleted && !it.isService && !it.isCall }.associate { it.id to it.reactions }
     return ChannelRows(withReactions(rows, reacted::get).asReversed(), files)
 }
 
@@ -388,10 +397,10 @@ internal fun ChannelTranscript(
     pins: List<com.slopus.happy.conversation.MessagePin> = emptyList(),
     receiptBoard: com.slopus.happy.conversation.ReceiptBoard? = null,
 ) {
-    val projected = remember(view, me, people, media, references, calls?.calls, calls?.recordings, joinedCallId, channelNames) {
+    val projected = remember(view, me, people, media, references, calls?.calls, calls?.gone, calls?.recordings, joinedCallId, channelNames) {
         channelRows(
             view, me, nameOf, media?.namespace ?: view.channel?.id.orEmpty(), knownName = { id -> people[id]?.name?.takeIf { it.isNotBlank() } }, references = references,
-            calls = calls?.calls.orEmpty(), recordings = calls?.recordings.orEmpty(), joinedCallId = joinedCallId, channelName = channelNames::get,
+            calls = calls?.calls.orEmpty(), goneCalls = calls?.gone.orEmpty(), recordings = calls?.recordings.orEmpty(), joinedCallId = joinedCallId, channelName = channelNames::get,
         )
     }
     val folded = remember(listState) { FoldHold(listState) }
@@ -517,6 +526,13 @@ internal fun ChannelTranscript(
                 CopyMenuAction(resources.getString(R.string.messaging_delete), Ionicon.TrashOutline, ChannelTags.MENU_DELETE) { deleting = message },
             )
         },
+        // A call's message is deleted as any is, by its author or whoever may delete others'; the call goes with it.
+        callMenu = { row ->
+            val message = messages[row.messageId]
+            if (message == null || message.deleted || !(row.own || admin)) emptyList() else listOf(
+                CopyMenuAction(resources.getString(R.string.messaging_delete), Ionicon.TrashOutline, ChannelTags.MENU_DELETE) { deleting = message },
+            )
+        },
         personMenu = { row ->
             val message = messages[row.messageId]
             if (message == null) emptyList() else buildList {
@@ -554,9 +570,14 @@ internal fun ChannelTranscript(
     val board = receiptBoard
     readsOf?.let { messageId -> if (board != null) com.slopus.happy.ui.conversation.ReadBySheet(board, messageId, nameOf) { readsOf = null } }
     deleting?.let { message ->
-        HappyAlert(Alert(stringResource(R.string.messaging_delete_title), stringResource(R.string.messaging_delete_body), buttons = listOf(
-            AlertButton(stringResource(R.string.common_cancel)),
-            AlertButton(stringResource(R.string.common_delete), destructive = true) { actions.onDelete(message) },
-        ))) { deleting = null }
+        val call = message.isCall
+        HappyAlert(Alert(
+            stringResource(if (call) R.string.calls_delete_title else R.string.messaging_delete_title),
+            stringResource(if (call) R.string.calls_delete_body else R.string.messaging_delete_body),
+            buttons = listOf(
+                AlertButton(stringResource(R.string.common_cancel)),
+                AlertButton(stringResource(R.string.common_delete), destructive = true) { actions.onDelete(message) },
+            ),
+        )) { deleting = null }
     }
 }

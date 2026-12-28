@@ -455,7 +455,8 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
     }
     val (call, callActions) = rememberChannelCall(session, route.channelId)
     val callStore = session.calls
-    val historyHolder = if (callStore != null && call != null) {
+    // Its call messages' calls are read wherever the session has calls, offered now or not.
+    val historyHolder = if (callStore != null) {
         viewModel(key = "channelCalls:${route.channelId}") { CallHistoryHolder(callStore, route.channelId, context.cacheDir) }
     } else null
     val callHistory = historyHolder?.history?.snapshot?.collectAsStateWithLifecycle()?.value
@@ -470,6 +471,7 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
             onPlay = { historyHolder?.history?.play(it) },
             onPause = { historyHolder?.history?.pause() },
             onJoin = callActions.onJoin,
+            onWant = { historyHolder?.history?.want(it) },
         )
     }
     val stickers = com.slopus.happy.ui.stickers.rememberStickersUi(session, nav) { sticker ->
@@ -526,7 +528,7 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
     } } }
 }
 
-/** A channel's calls for its transcript's cards, read while its page is open; null without calls here. */
+/** The calls a channel's call messages stand for, for its transcript's cards, read while its page is open; null without calls here. */
 private class CallHistoryHolder(store: com.slopus.happy.calls.CallsStore, channelId: String, cacheDir: java.io.File) : ViewModel() {
     val player = com.slopus.happy.calls.MediaCallRecordingPlayer(store::recordingTrack, java.io.File(cacheDir, "call-recordings"))
     val history = store.history(channelId, viewModelScope, player)
