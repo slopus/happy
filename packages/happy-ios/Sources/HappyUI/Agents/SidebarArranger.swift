@@ -71,7 +71,7 @@ final class SidebarArranger: NSObject, UIGestureRecognizerDelegate {
         var ticked: CFTimeInterval = 0
         let width: CGFloat
 
-        init(kind: Kind, item: String?, widgetId: String?, row: Row?, lifted: [Row], hidden: Set<String>, picture: SidebarCarryView, grip: SidebarCarryPose.Lifted, width: CGFloat) {
+        @MainActor init(kind: Kind, item: String?, widgetId: String?, row: Row?, lifted: [Row], hidden: Set<String>, picture: SidebarCarryView, grip: SidebarCarryPose.Lifted, width: CGFloat) {
             self.kind = kind
             self.item = item
             self.widgetId = widgetId
@@ -262,7 +262,7 @@ final class SidebarArranger: NSObject, UIGestureRecognizerDelegate {
         let carry = Carry(kind: kind, item: item, widgetId: nil, row: row, lifted: list.rows, hidden: hidden, picture: picture, grip: grip, width: prepared.input.width)
         let whole = SidebarArrangement.isSplit(item) || SidebarArrangement.isFolder(item)
         carry.aim = .init(rest: .init(item: item, shown: shown(prepared, item: item), width: prepared.input.width, canAdd: list.admitsWidget, row: whole, scale: prepared.input.displayScale))
-        start(carry)
+        self.start(carry)
     }
 
     /// A whole widget lifts, as a picture of its top.
@@ -293,7 +293,7 @@ final class SidebarArranger: NSObject, UIGestureRecognizerDelegate {
         }
         carry.widgets = .init(carried: id, boxes: boxes, below: widgets.below, width: prepared.input.width)
         carry.after = carry.widgets?.at(y: widget.box.minY + height / 2).after
-        start(carry)
+        self.start(carry)
     }
 
     private func start(_ carry: Carry) {
