@@ -101,6 +101,9 @@ final class SidebarArranger: NSObject, UIGestureRecognizerDelegate {
     var isCarrying: Bool { carry != nil }
     var isBusy: Bool { carry != nil }
 
+    /// A finger has been down long enough to hold something.
+    var isHeld: Bool { [arrangeHold, handleHold].contains { $0.state == .began || $0.state == .changed } }
+
     /// Whether `rows` from home wait: something is carried, or was let go
     /// and they don't have it there yet.
     func holds(_ rows: [Row]) -> Bool {

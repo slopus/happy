@@ -148,7 +148,11 @@ final class SidebarTilesView: ListRowView {
                 tiles[index].alpha = 0
             }
         }
-        for tile in left.values { leaving.insert(tile) }
+        for tile in left.values {
+            tile.isAccessibilityElement = false
+            tile.accessibilityIdentifier = nil
+            leaving.insert(tile)
+        }
         let going = Array(left.values)
         let animator = UIViewPropertyAnimator(duration: transition.duration, controlPoint1: CGPoint(x: 0.42, y: 0), controlPoint2: CGPoint(x: 0.58, y: 1)) {
             for (tile, frame) in zip(self.tiles, frames) {
@@ -354,7 +358,7 @@ final class SidebarTileView: UIView {
         dot.isHidden = isBare || row.status == .working || corner.image != nil || !(isHalf ? Self.hasBadge(row) : row.unread || row.isNew || row.badge != .none)
         dot.backgroundColor = UIColor(row.badge == .none ? Palette.rowNewDot : Palette.badgeMentionFill)
         accessibilityLabel = row.label
-        accessibilityIdentifier = isHalf ? "half:\(row.label)" : "tile:\(row.label)"
+        accessibilityIdentifier = isBare ? nil : isHalf ? "half:\(row.label)" : "tile:\(row.label)"
         var value: [String] = []
         if row.status == .working { value.append(Strings.workingRow) }
         if row.unread || row.isNew { value.append(Strings.newRow) }

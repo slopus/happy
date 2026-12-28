@@ -161,6 +161,18 @@ final class SidebarList: UIView {
     private weak var hiddenView: SidebarItemView?
     /// When the last carry ended: the lift that ends it is not a tap.
     var carriedAt: CFTimeInterval = 0
+    /// A finger holds something here, or has it in the air: it moves that
+    /// and nothing else, whichever way it goes.
+    var isHeld: Bool { hold != nil || isCarrying || arranger.isHeld }
+    /// The list `view` is in, if any.
+    static func holding(_ view: UIView) -> SidebarList? {
+        var at: UIView? = view
+        while let next = at {
+            if let list = next as? SidebarList { return list }
+            at = next.superview
+        }
+        return nil
+    }
     /// A finger has a row, a tile or a whole widget in the air.
     private var isCarrying: Bool { carry != nil || arranger.isCarrying }
     /// Each widget card's charts opened past their `maxHeight`, by widget.
