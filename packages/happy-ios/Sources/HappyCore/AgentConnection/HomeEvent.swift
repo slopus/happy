@@ -22,6 +22,10 @@ enum HomeEvent {
     /// What of a task `task.updated` may change for it to be applied here.
     static let ownFields: Set<String> = ["name", "shortName", "status", "archivedAt", "archivingAt", "updatedAt", "version", "draft", "private", "selfDestructAt", "avatar", "about"]
 
+    /// These edits cannot bring an unlisted task into the layout. A new
+    /// membership, archive transition or permission change still can.
+    static let presentationFields: Set<String> = ["name", "shortName", "updatedAt", "version", "avatar", "about"]
+
     static func apply(_ event: JSONValue, to desktop: inout DesktopSnapshot) -> Outcome {
         guard let type = event["type"]?.stringValue else { return .reread }
         let payload = event["payload"] ?? .null
@@ -48,8 +52,10 @@ enum HomeEvent {
             if let index { tasks[index] = task } else { tasks.append(task) }
         case "task.updated":
             guard let id = payload["taskId"]?.stringValue, let changes = payload["changes"]?.objectValue,
-                  changes.keys.allSatisfy(ownFields.contains),
-                  let index = tasks.firstIndex(where: { $0.id == id }) else { return .reread }
+                  changes.keys.allSatisfy(ownFields.contains) else { return .reread }
+            guard let index = tasks.firstIndex(where: { $0.id == id }) else {
+                return desktop.sidebarOnly && changes.keys.allSatisfy(presentationFields.contains) ? .unchanged : .reread
+            }
             if let name = changes["name"] {
                 guard let name = name.stringValue else { return .reread }
                 tasks[index].name = name
