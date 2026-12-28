@@ -316,19 +316,33 @@ val AgentFeedRow.teamPage: Boolean
 enum class ConversationKind { Bot, Task, Project, Subtask }
 
 /**
- * What swiping a home row away asks the computer: a task (`task`, its task
- * ID) is left ([AgentSession.leave]), as iOS's home swipe leaves it, so a
- * team's task is never archived for everyone by a swipe; one conversation
- * (`agent`, its agent ID: a project's chat or a subtask) or a worktree's
- * workspace (`workspace`, its workspace ID, with its chats) is archived
- * ([AgentSession.archive]). A subtask offers nothing, as on iOS: it is
- * part of its task, so archiving it would archive it for everyone in the
- * task. Nor does a bot.
+ * What swiping a home row away asks the computer. A task (`task`, its task
+ * ID) on Happy Cloud is left ([AgentSession.leave]), so a team's task is
+ * never archived for everyone by a swipe. On a person's own Happy Agent,
+ * which never cleans up a task everyone has left, it is archived
+ * ([AgentSession.archive]) where they may, else left ([task]). One
+ * conversation (`agent`, its agent ID: a project's chat) or a worktree's
+ * workspace (`workspace`, its workspace ID, with its chats) is archived. A
+ * subtask offers nothing, as on iOS: it is part of its task, so archiving
+ * it would archive it for everyone in the task. Nor does a bot.
  */
 @Immutable
-data class ArchiveTarget(val kind: String, val id: String) {
-    /** A task's is left: out of the person's list, the task itself untouched. */
-    val leaves: Boolean get() = kind == "task"
+data class ArchiveTarget(
+    val kind: String,
+    val id: String,
+    /** Left rather than archived: out of the person's list, the task itself untouched. */
+    val leaves: Boolean = false,
+) {
+    companion object {
+        /**
+         * [task]'s, on Happy Cloud ([cloud]) or a computer. One that doesn't say who may archive it
+         * (`canArchive`) is the person's to archive only where they are the computer's one person.
+         */
+        fun task(id: String, task: JsonObject, cloud: Boolean, onePerson: Boolean): ArchiveTarget {
+            val canArchive = (task["canArchive"] as? JsonPrimitive)?.booleanOrNull ?: onePerson
+            return ArchiveTarget("task", id, leaves = cloud || !canArchive)
+        }
+    }
 }
 
 /** What a project's folder wears (API.md "Projects", `avatar`). */
@@ -477,6 +491,8 @@ data class AgentFeed(
             files: Boolean = false,
             /** Recent by last activity, as Happy Cloud orders it; the person's list order where false. */
             recent: Boolean = false,
+            /** A Happy Cloud server, where a task's swipe leaves it; a computer's archives it ([ArchiveTarget]). */
+            cloud: Boolean = false,
             /** Happy Messaging's channels and DMs, where the server has it: their sections after everything else. */
             messaging: com.slopus.happy.messaging.MessagingList? = null,
             spaces: Boolean = false,
@@ -635,8 +651,8 @@ data class AgentFeed(
                     draft = draft,
                     mentions = id?.let(taskMentions::get) ?: 0,
                     content = if (contents) catalog.contentOf(agentId, task) else null,
-                    // Anyone in a task may leave it; a draft is thrown away from its menu instead.
-                    archive = id?.takeIf { !draft }?.let { ArchiveTarget("task", it) },
+                    // A draft is thrown away from its menu instead.
+                    archive = id?.takeIf { !draft }?.let { ArchiveTarget.task(it, task, cloud, onePerson = catalog.userId == null) },
                 )
             }
             fun channelRow(joined: com.slopus.happy.messaging.JoinedChannel): AgentFeedRow = channelRow(joined, catalog.userId, users)

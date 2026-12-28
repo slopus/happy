@@ -4818,6 +4818,10 @@ above. With it, home and the phone's drawer draw the server's layout.
   starts with Pin / Pin as icon, or Unpin, then Pin as large avatar for a
   bot where the space's avatars have room (or it has none), then Remove
   from sidebar.
+  A swipe left on an entry is the same Remove (`SwipeToArchive`). Without
+  this layout a task's swipe leaves it on Happy Cloud, and archives it on a
+  person's own Happy Agent where they may (`canArchive`), else leaves it:
+  that agent never cleans up a task everyone has left (`ArchiveTarget`).
   Removing only hides the item (`entries/remove`), never leaves the task,
   and shows "Removed from sidebar · Undo" for 5 s. Opening a hidden or
   unplaced item sends `entries/open`.

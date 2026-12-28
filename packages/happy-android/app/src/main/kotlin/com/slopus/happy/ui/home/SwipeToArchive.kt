@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -41,6 +42,9 @@ import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -86,6 +90,8 @@ internal fun SwipeToArchive(
     val actionWidth = with(density) { (if (card) CardSwipeSpec.action else FlatRowSpec.swipeAction).toPx() }
     val offset = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
+    // The gesture outlives a recomposition: it acts as the row is when let go, not as it was when first shown.
+    val act by rememberUpdatedState(onArchive)
     var rowWidth by remember { mutableFloatStateOf(0f) }
     Box(modifier = modifier.fillMaxWidth().clipToBounds().onSizeChanged { rowWidth = it.width.toFloat() }) {
         // Drawn only once the row moves: at rest its red would fringe a card's rounded corners. A card's
@@ -165,15 +171,20 @@ internal fun SwipeToArchive(
                             }
                         } ?: return@awaitEachGesture
                         val tracker = VelocityTracker().apply { addPointerInputChange(start) }
-                        horizontalDrag(start.id) { change ->
+                        val completed = horizontalDrag(start.id) { change ->
                             tracker.addPointerInputChange(change)
                             move(change.positionChange().x)
                             change.consume()
                         }
+                        if (!completed) {
+                            // Taken away (the system's gesture, a call), not let go: the row closes and nothing is done.
+                            scope.launch { offset.animateTo(0f) }
+                            return@awaitEachGesture
+                        }
                         val velocity = tracker.calculateVelocity().x
                         if (card && -offset.value >= cardFullThreshold(rowWidth, actionWidth)) {
                             // Let go filled: it archives, and the row closes behind it.
-                            onArchive()
+                            act()
                             scope.launch { offset.animateTo(0f) }
                             return@awaitEachGesture
                         }
@@ -189,6 +200,11 @@ internal fun SwipeToArchive(
             content = content,
         )
     }
+}
+
+/** What a row's swipe does, for TalkBack, which can't swipe it: an action of the row's own, called [label]. */
+internal fun Modifier.swipeAction(label: String, act: () -> Unit): Modifier = semantics(mergeDescendants = true) {
+    customActions = listOf(CustomAccessibilityAction(label) { act(); true })
 }
 
 /** A home card row's swipe (iOS SidebarSwipeLayout). */
