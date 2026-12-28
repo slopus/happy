@@ -348,6 +348,7 @@ internal fun AgentSession.makeConversation(
         ),
         signals = events.signalsFor(agentId, history::needsResync),
         initialRead = history::take,
+        combinedHistory = { client.cloud && catalog.value.chatBootstrap },
         // No screen's or call's: a send or draft save in flight finishes after they go.
         scope = if (cloudOutbox != null) conversationScope else CoroutineScope(SupervisorJob() + Dispatchers.Default),
         outbox = cloudOutbox,
