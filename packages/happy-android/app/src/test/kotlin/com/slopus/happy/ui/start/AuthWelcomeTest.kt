@@ -83,7 +83,7 @@ class AuthWelcomeTest {
                 "/v2/auth/email/start" -> 202 to "{}"
                 "/v2/auth/email/verify" -> 200 to """{"id_token":"${jwt("happy", tag = "id")}","expires_in":300}"""
                 "/v1/session" -> 200 to """{"access_token":"${jwt("${HappyCloud.api!!.value}/", tag = "user")}","refresh_token":"test","expires_in":3600}"""
-                "/v1/me" -> 200 to """{"email":"ada@example.org"}"""
+                "/v1/me" -> 200 to """{"account":{"id":"user","email":"ada@example.org"}}"""
                 "/v1/invites/preview" -> 200 to """{"server":{"name":"acme","displayName":"Acme","image":null},"inviter":null,"roleName":"Member","expiresAt":"2030-12-05T10:00:00Z"}"""
                 else -> 404 to "{}"
             }
