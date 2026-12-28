@@ -1158,7 +1158,7 @@ ORDER BY platform, version, event, outcome, duration, surface
 
 ## Mobile welcome experiment
 
-PostHog's multivariate flag `mobile-welcome` gives each installation one of four
+PostHog's multivariate flag `mobile-welcome` gives each installation one of three
 versions. Its variant keys are the `welcome_variant` values below. PostHog sets
 who gets the flag and how the variants are split. The apps contain no split.
 
@@ -1175,31 +1175,31 @@ never asks. Those installs are outside the experiment. An install whose answer
 came late joins it at the next launch if it is still signed out, so its first
 measured entry isn't its first ever. Opting out deletes the kept answer.
 
-Set the variants to 25% each for an equal split. Changing the split moves some
-installs to another version, so start a new comparison after a change.
+Split the flag evenly: `classic` 34%, `pitch` 33% and `pitch_account` 33%. Changing
+the split moves some installs to another version, so start a new comparison after a
+change.
 
 Catalog version 16 adds `welcome_variant` to `onboarding_step_viewed` when the
-assigned entry screen appears. The [four versions](desktop-pairing.md) use the
+assigned entry screen appears. The [versions](desktop-pairing.md) use the
 following combinations.
 
-| Version | `welcome_variant` | `step` | First screen | Next |
-| --- | --- | --- | --- | --- |
-| A | `classic` | `welcome` | Pitch and setup choices | The way chosen |
-| B | `pitch` | `welcome` | Pitch and **Continue** | Open Happy on your computer |
-| C | `pitch_account` | `welcome` | Pitch and **Continue** | Sign-in, then the computer |
-| D | `account_or_scan` | `sign_in` | Pitch, sign-in and **Scan QR code** | The computer, or the code's own route |
+| Version | `welcome_variant` | First screen | After **Continue** |
+| --- | --- | --- | --- |
+| Classic | `classic` | Pitch and the setup choices | The way chosen |
+| Pitch | `pitch` | Pitch, **Continue** and **Scan QR code** | Open Happy on your computer |
+| Pitch, then account | `pitch_account` | The same | Sign-in, then the computer |
 
-B against D measures account buttons on the first screen. B against C measures
-adding an account step before the computer.
+`classic` against `pitch` measures replacing the setup choices with a push to the
+computer. `pitch` against `pitch_account` measures adding an account step before it.
+An install outside the experiment also sees Classic, without a `welcome_variant`.
 
-Later screens carry no second assignment: the sign-in in C, the computer screen,
-the setup opened from it, a direct link that bypasses the entry screen or a saved
-account that opens its servers. Ignore arrivals without a variant when assigning
-groups. Keep each install in its first measured group throughout. In
-`control_used`, `continue` on `step_welcome` is the pitch's button, `skip` on
-`step_sign_in` continues without an account, `welcome.scan_code` on
-`step_sign_in` is D's scanner and `install_desktop.continue_on_phone` is **Can’t
-access a computer?**.
+All three tag the `welcome` step. Later screens carry no second assignment: the
+sign-in, the computer screen, the setup opened from it, a direct link that bypasses
+the entry screen or a saved account that opens its servers. Ignore arrivals without a
+variant when assigning groups. Keep each install in its first measured group
+throughout. In `control_used`, `continue` and `welcome.scan_code` on `step_welcome`
+are the pitch's two buttons, `skip` on `step_sign_in` continues without an account
+and `install_desktop.continue_on_phone` is **Can’t access a computer?**.
 
 Compare the share of installs that connect within 24 hours of first seeing their
 entry screen. Count a pairing, Cloud server join or successful creation, Cloud
@@ -1220,8 +1220,7 @@ WITH exposed AS (
            min(timestamp) AS shown_at
     FROM events
     WHERE event = 'onboarding_step_viewed'
-      AND ((properties.step = 'welcome' AND properties.welcome_variant IN ('classic', 'pitch', 'pitch_account'))
-        OR (properties.step = 'sign_in' AND properties.welcome_variant = 'account_or_scan'))
+      AND properties.step = 'welcome' AND properties.welcome_variant IN ('classic', 'pitch', 'pitch_account')
       AND properties.surface = 'first_launch'
       AND properties.os IN ('ios', 'android') AND properties.flavor = 'standard'
     GROUP BY distinct_id, properties.os
