@@ -97,6 +97,17 @@ function clientTurnPromptBlockMatches(prompt: string | undefined): Array<{ block
     .filter(({ block }) => stripClientTurnPromptBlocks(block) === undefined);
 }
 
+/** Legacy Desktop wraps Saycode instructions that session profiles send as plain text.
+ * Preserve every body and separator, including the order of repeated blocks. */
+export function legacyProfileText(prompt: string): string {
+  let text = prompt;
+  for (const { block, at } of clientTurnPromptBlockMatches(prompt).reverse()) {
+    const body = block.slice(block.indexOf('\n') + 1, block.lastIndexOf('\n'));
+    text = text.slice(0, at) + body + text.slice(at + block.length);
+  }
+  return text;
+}
+
 // Slash commands need the first position. An absolute path is ordinary user input.
 export function isPromptCommand(text: string): boolean {
   return /^\/[^\s./\\]+(?:\s|$)/.test(text.trimStart());

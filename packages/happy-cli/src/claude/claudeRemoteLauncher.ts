@@ -92,7 +92,7 @@ import {
 } from './claudeTransientRetry';
 import { SETUP_TOKEN_BINDING_ENV, SETUP_TOKEN_RESUME_REBOUND_ENV, SETUP_TOKEN_SHARED_ACCOUNT_ENV, sharedMachineSetupTokenAuthority } from '@/daemon/sessionEnv';
 import { orgEndpointLocalModeRefusal } from './utils/orgEndpointLocalMode';
-import { isPromptCommand, clientTurnPromptChange, describeClientPromptChange, launchPromptBlocks, splitTurnOnlyPromptBlocks } from '@/prompt/promptProvenance';
+import { isPromptCommand, clientTurnPromptChange, describeClientPromptChange, launchPromptBlocks, legacyProfileText, splitTurnOnlyPromptBlocks } from '@/prompt/promptProvenance';
 import { AppWarmTurnError } from './appWarm';
 
 /** Sent when the member retries a turn the organization account refused to authenticate (Saycode specs/org-auth-failure-account-switch). */
@@ -1673,14 +1673,17 @@ export async function claudeRemoteLauncher(session: Session): Promise<'switch' |
                                 const shellRunning = backgroundTasks?.available && backgroundTasks.tasks?.some(task => task.kind === 'shell');
                                 const needsRestart = profileChanged(launched, msg.mode) && shellRunning;
                                 const isolatedCommand = shellRunning && msg.isolate && isCommandText(msg.message);
-                                const refusal = msg.mode.promptError ?? (org?.kind === 'refuse' ? org.message : inputControlRefusal(msg.inputText ?? msg.message))
-                                    ?? (isolatedCommand ? 'This command needs a separate process. A background command is still running. Retry after it finishes.' : null)
-                                    ?? (needsRestart ? 'Conversation instructions changed. A background command is still running. Retry after it finishes or stop it first.' : null);
+                                const otherRefusal = msg.mode.promptError ?? (org?.kind === 'refuse' ? org.message : inputControlRefusal(msg.inputText ?? msg.message))
+                                    ?? (isolatedCommand ? 'This command needs a separate process. A background command is still running. Retry after it finishes.' : null);
+                                const refusal = otherRefusal ?? (needsRestart ? 'Conversation instructions changed. A background command is still running. Retry after it finishes or stop it first.' : null);
                                 if (refusal !== null) {
                                     if (providerTurnRunning && msg.items?.length) return deferUntilResult(msg);
                                     // Still the person's own input: it replaces a waiting retry and an account wait, as below.
                                     if (!msg.continuation) session.client.inputEvidence?.cancelContinuation('replaced');
                                     transientRetry.userTurnStarted(); setupTokenSwitching?.userTurnStarted();
+                                    if (otherRefusal === null && needsRestart && launched) {
+                                        logger.debug(`[remote]: background shell refused input: ${describeProfileChange(launched, msg.mode)}`);
+                                    }
                                     refuseTurn(msg, refusal);
                                     drain?.releaseClaim();
                                     // A run-once session's one turn was this refusal: it ended, nothing else will come.
@@ -2417,9 +2420,33 @@ function detectClaudeImageMime(bytes: Uint8Array): 'image/jpeg' | 'image/png' | 
 }
 
 // The hash covers the Desktop text. CLI-owned settings travel beside that text.
+function describeProfileChange(before: EnhancedMode, after: EnhancedMode): string {
+    const format = (mode: EnhancedMode) => mode.sessionPromptHash === undefined ? 'legacy' : 'session';
+    const previous = launchPromptBlocks(before.saycodePromptBlocks);
+    const current = launchPromptBlocks(after.saycodePromptBlocks);
+    const keys = ['agentOrchestration', 'coAuthoredCredit', 'workerDelegation', 'axBase', 'nextSteps', 'archiveRequest'] as const;
+    const changed = keys.filter(key => previous?.[key] !== current?.[key]);
+    return [
+        `${format(before)}->${format(after)}`,
+        `hashChanged=${before.sessionPromptHash !== after.sessionPromptHash}`,
+        `customChanged=${before.customSystemPrompt !== after.customSystemPrompt}`,
+        `masterChanged=${before.saycodeSystemPromptEnabled !== after.saycodeSystemPromptEnabled}`,
+        `blocks=${changed.join(',') || 'none'}`,
+        describeClientPromptChange(providerPromptOf(before), providerPromptOf(after)),
+    ].join(' ');
+}
+
 function profileChanged(launched: EnhancedMode | null, next: EnhancedMode): boolean {
     if (!launched) return false;
-    if (launched.sessionPromptHash !== next.sessionPromptHash) return true;
+    if (launched.sessionPromptHash !== next.sessionPromptHash) {
+        // Only a late capability announcement can upgrade legacy input in place.
+        // Losing a profile or replacing one session profile with another still needs a restart.
+        if (launched.sessionPromptHash !== undefined || !next.sessionPromptHash) return true;
+        if (launched.customSystemPrompt !== next.customSystemPrompt) return true;
+        const legacy = providerPromptOf(launched) ?? '';
+        const profile = providerPromptOf(next) ?? '';
+        if (legacy !== profile && legacyProfileText(legacy) !== profile) return true;
+    }
     return !!next.sessionPromptHash && (launched.saycodeSystemPromptEnabled !== next.saycodeSystemPromptEnabled
         || !isDeepStrictEqual(launchPromptBlocks(launched.saycodePromptBlocks), launchPromptBlocks(next.saycodePromptBlocks)));
 }
