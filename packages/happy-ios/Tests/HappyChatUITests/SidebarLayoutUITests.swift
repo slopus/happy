@@ -188,7 +188,7 @@ final class SidebarLayoutUITests: XCTestCase {
     /// of its own, a large avatar made small, one dragged down and out, and
     /// a whole section moved by its handle.
     func testPinsAreAimedAtALineAndSectionsMoveByTheirHandles() throws {
-        let app = launch(["-avatars"])
+        let app = launch(["-avatars", "-showFinger"])
         let crash = any(app, "row:space:Fix login crash"), landing = any(app, "row:space:Landing page copy")
         XCTAssertTrue(landing.waitForExistence(timeout: 30))
         Thread.sleep(forTimeInterval: 1.5)

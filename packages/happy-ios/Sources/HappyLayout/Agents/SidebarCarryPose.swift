@@ -33,6 +33,17 @@ public struct SidebarCarryPose: Equatable, Sendable {
 
     public var frame: CGRect { CGRect(x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height) }
 
+    /// How much each is drawn with. The mark is there whole as soon as the
+    /// lifted picture starts to go, and so are the words both have, so
+    /// nothing pales between them; a title and a name are never both there.
+    public var markShown: CGFloat { whole > 0.999 ? 0 : 1 }
+    public var titleShown: CGFloat {
+        func held(_ value: CGFloat) -> CGFloat { min(1, max(0, value)) }
+        let under = held(whole * 10)
+        return (held(title * 6) * under + held(title * 2 - 1) * (1 - under)) * held(1 - name * 2)
+    }
+    public var nameShown: CGFloat { min(1, max(0, name * 2 - 1)) }
+
     /// The name's line, in the card: under the mark, as an avatars tile's.
     public var nameFrame: CGRect {
         typealias A = SidebarTilesLayout.Avatar

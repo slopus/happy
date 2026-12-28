@@ -865,7 +865,7 @@ final class SidebarList: UIView {
             return
         }
         // The row as it rests, not pressed.
-        view.pressed = false
+        view.unpress()
         if onArrange != nil, let point { arranger.hold(view, at: point) }
         presentHold(row, source: view.convert(view.box, to: window), snapshot: { view.resizableSnapshotView(from: view.box, afterScreenUpdates: true, withCapInsets: .zero) })
     }

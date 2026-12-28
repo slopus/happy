@@ -22,10 +22,12 @@ final class SidebarCarryView: UIView {
     /// the picture of the row it lands as.
     private let wholeMark: CGPoint
     private var landedMark = CGPoint.zero
+    private let carriesItem: Bool
 
     /// `row`: what it stands for, nil for a whole widget, which has no mark.
     init(image: UIImage, mark wholeMark: CGPoint, row: Row?, images: Images?) {
         self.wholeMark = wholeMark
+        carriesItem = row != nil
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         accessibilityIdentifier = "home-carry"
@@ -78,10 +80,8 @@ final class SidebarCarryView: UIView {
         landed.frame.size = image.size
         landedMark = mark
         landed.frame.origin = CGPoint(x: self.mark.center.x - mark.x, y: self.mark.center.y - mark.y)
-        UIView.animate(withDuration: 0.12) {
-            self.landed.alpha = 1
-            self.title.alpha = 0
-        }
+        // Over the words already there, which go once it covers them.
+        UIView.animate(withDuration: 0.12, animations: { self.landed.alpha = 1 }) { _ in self.title.alpha = 0 }
     }
 
     func show(_ pose: SidebarCarryPose) {
@@ -96,9 +96,12 @@ final class SidebarCarryView: UIView {
         landed.frame.origin = CGPoint(x: pose.mark.x - landedMark.x, y: pose.mark.y - landedMark.y)
         name.frame = pose.nameFrame
         whole.alpha = pose.whole
-        mark.alpha = 1 - pose.whole
-        name.alpha = pose.name
-        if landed.image == nil { title.alpha = pose.title }
+        mark.alpha = pose.markShown
+        name.alpha = pose.nameShown
+        title.alpha = landed.image == nil ? pose.titleShown : min(title.alpha, pose.titleShown)
+        // Its own outline, so its shadow costs nothing to draw as it moves; a
+        // whole widget's follows what its picture shows.
+        if carriesItem { layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: card.layer.cornerRadius).cgPath }
         placeTitle()
     }
 
@@ -182,6 +185,7 @@ final class SidebarLandingView: UIView {
         place(target, at: aimed?.target)
         if let box = aimed?.target { target.layer.cornerRadius = min(GroupedSidebarMetrics.radius, box.height / 2) }
         if let offered = aimed?.offered, let row { build(offered.forms, row: row, images: images) }
+        if let box = aimed?.offered?.frame { bar.layer.shadowPath = UIBezierPath(roundedRect: CGRect(origin: .zero, size: box.size), cornerRadius: bar.layer.cornerRadius).cgPath }
         place(bar, at: aimed?.offered?.frame)
         guard let offered = aimed?.offered else { return }
         for (index, form) in forms.enumerated() {

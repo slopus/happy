@@ -394,8 +394,35 @@ public enum SidebarLandingLayout {
 
     // MARK: Aim
 
+    /// Whether the finger has slowed down enough to mean the place it is
+    /// over: it stayed within `reach` for `dwell` seconds.
+    public struct Rests: Equatable, Sendable {
+        public static let reach: CGFloat = 10
+        public static let dwell: Double = 0.14
+        private var at: CGPoint?
+        private var since: Double = 0
+
+        public init() {}
+
+        /// The finger is at `point`, at `time` in seconds.
+        public mutating func move(to point: CGPoint, at time: Double) {
+            if let at, hypot(point.x - at.x, point.y - at.y) <= Self.reach { return }
+            at = point
+            since = time
+        }
+
+        /// What is under it moved instead: it starts over.
+        public mutating func start(at time: Double) { since = time }
+
+        public func rests(at time: Double) -> Bool { at != nil && time - since >= Self.dwell }
+    }
+
     /// Where the finger has the item now, and what it was on, which holds it
     /// a little past its edge.
+    ///
+    /// Where it lands is said at once. What is in the hand is calmer: off
+    /// its own place it shrinks once, and only a finger that rests turns it
+    /// into what the place under it draws, or brings the forms out.
     public struct Aim: Equatable, Sendable {
         enum Zone: Equatable, Sendable { case own, grid, rows, below }
 
@@ -408,6 +435,9 @@ public enum SidebarLandingLayout {
         /// Where the parted recents or its own grid have it.
         private var parted: SidebarDropLayout.Drop?
         private var ownIndex: Int
+        private var shape: Shape = .whole
+        /// The forms are out: the finger rested among the widgets' rows.
+        private var offers = false
 
         public init(rest: Rest) {
             self.rest = rest
@@ -415,9 +445,24 @@ public enum SidebarLandingLayout {
             zone = rest.own == nil ? nil : .own
         }
 
+        /// What it is in the hand on its way anywhere: small, and still itself.
+        private var small: Shape { rest.own.map { $0.shape } ?? .chip }
+
         /// Reads the finger, at `x`, with the carried picture's middle at
-        /// `y`, both in the list's content.
-        public mutating func at(x: CGFloat, y: CGFloat) -> Aimed {
+        /// `y`, both in the list's content; `rests`: it has slowed down there.
+        public mutating func at(x: CGFloat, y: CGFloat, rests: Bool = true) -> Aimed {
+            let picked = over != nil
+            var aimed = read(x: x, y: y, rests: rests)
+            if rests || over != nil {
+                shape = aimed.shape
+            } else if picked || shape == .whole && aimed.shape != .whole {
+                shape = small
+            }
+            aimed.shape = shape
+            return aimed
+        }
+
+        private mutating func read(x: CGFloat, y: CGFloat, rests: Bool) -> Aimed {
             typealias M = Metrics
             if let own = rest.own {
                 // It holds it a little past its edge, and as long as nothing else is nearer.
@@ -434,11 +479,11 @@ public enum SidebarLandingLayout {
             }
             let among = zone == .grid || zone == .rows
             if y > rest.foot + (among ? M.footHold : 0) { return below(y: y) }
-            return pinned(x: x, y: y, among: among)
+            return pinned(x: x, y: y, among: among, rests: rests)
         }
 
         private mutating func enter(_ next: Zone) {
-            if next == .own || next == .below { (came, over, slot) = (nil, nil, nil) }
+            if next == .own || next == .below { (came, over, slot, offers) = (nil, nil, nil, false) }
             if next != .below { parted = nil }
             zone = next
         }
@@ -534,7 +579,7 @@ public enum SidebarLandingLayout {
 
         /// Among the widgets: over a grid, beside its tiles; else at the
         /// nearest place between rows, or on a form offered there.
-        private mutating func pinned(x: CGFloat, y: CGFloat, among: Bool) -> Aimed {
+        private mutating func pinned(x: CGFloat, y: CGFloat, among: Bool, rests: Bool) -> Aimed {
             typealias M = Metrics
             // Drifting sideways on the way here picks nothing.
             if !among { came = x } else if let from = came, abs(x - from) >= M.sideways { came = nil }
@@ -544,18 +589,19 @@ public enum SidebarLandingLayout {
             let row = Self.nearest(rest.slots) { abs($0.y - y) }
             if let at = Self.nearest(rest.grids, { max(0, $0.box.minY - hold - y, y - $0.box.maxY - hold) }), row.map({ at.far < $0.far }) ?? true {
                 zone = .grid
-                (over, slot) = (nil, nil)
+                (over, slot, offers) = (nil, nil, false)
                 let grid = rest.grids[at.index]
                 let index = SidebarTilesLayout.place(center: CGPoint(x: x, y: min(max(y, grid.box.minY), grid.box.maxY)), frames: grid.tiles)
                 return Aimed(landing: .place(grid.widget, index: index), shape: grid.shape, line: SidebarLandingLayout.line(grid.tiles, at: index))
             }
             zone = .rows
+            if rests { offers = true }
             guard let row else { return Aimed(landing: .home, shape: .whole) }
             pick(x: x)
             // On a form, up and down still says where, but takes a longer reach.
             if over == nil || slot.map({ abs(rest.slots[$0].y - y) > M.formReach }) ?? true { slot = row.index }
             let at = rest.slots[slot ?? row.index]
-            let offered = rest.offered(at: at.line?.midY ?? at.y, over: over)
+            let offered = offers ? rest.offered(at: at.line?.midY ?? at.y, over: over) : nil
             // The line ends where the forms begin.
             func beside(_ line: CGRect?) -> CGRect? {
                 guard var line, let offered, line.width > line.height else { return line }
@@ -576,7 +622,7 @@ public enum SidebarLandingLayout {
         /// Which form the finger is on, if it means one.
         private mutating func pick(x: CGFloat) {
             typealias M = Metrics
-            guard came == nil, let offered = rest.offered(at: 0, over: nil), x >= offered.frame.minX - (over == nil ? 0 : M.formHold) else { return over = nil }
+            guard offers, came == nil, let offered = rest.offered(at: 0, over: nil), x >= offered.frame.minX - (over == nil ? 0 : M.formHold) else { return over = nil }
             if let over, x >= offered.forms[over].frame.minX - M.formHold, x <= offered.forms[over].frame.maxX + M.formHold { return }
             over = Self.nearest(offered.forms) { max(0, $0.frame.minX - x, x - $0.frame.maxX) }?.index
         }

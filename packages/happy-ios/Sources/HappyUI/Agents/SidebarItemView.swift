@@ -253,6 +253,17 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         for (half, row) in zip(halves, row.tiles) { half.pressed = row.id == pressedHalf?.id }
     }
 
+    /// Held long enough: its light goes softly, not in one frame.
+    func unpress() {
+        guard pressed else { return }
+        let lit = fill.backgroundColor
+        pressed = false
+        fill.fadeFill(from: lit)
+    }
+
+    /// It is about to be drawn as it rests.
+    func restFill() { fill.layer.removeAnimation(forKey: UIView.fillFade) }
+
     // MARK: Look
 
     private func ink(_ row: Row) -> ColorToken {

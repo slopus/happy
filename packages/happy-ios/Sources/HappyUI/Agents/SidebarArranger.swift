@@ -63,6 +63,9 @@ final class SidebarArranger: NSObject, UIGestureRecognizerDelegate {
         var finger: CGPoint
         var aim: SidebarLandingLayout.Aim?
         var aimed: SidebarLandingLayout.Aimed?
+        /// Whether the finger has slowed down where it is.
+        var rest = SidebarLandingLayout.Rests()
+        var rested = false
         var parted: SidebarArrangementRows.Target?
         var widgets: SidebarLandingLayout.Widgets?
         var after: String?
@@ -218,6 +221,9 @@ final class SidebarArranger: NSObject, UIGestureRecognizerDelegate {
     private func move(to point: CGPoint) {
         guard let carry, carry.landing == nil else { return }
         carry.finger = point
+        let now = CACurrentMediaTime()
+        carry.rest.move(to: point, at: now)
+        carry.rested = carry.rest.rests(at: now)
         follow()
     }
 
@@ -240,6 +246,7 @@ final class SidebarArranger: NSObject, UIGestureRecognizerDelegate {
         case .row(let view):
             guard view.window != nil, carries(view.row) else { return }
             view.pressed = false
+            view.restFill()
             let row = view.row, card = view.box
             let image = UIGraphicsImageRenderer(size: card.size).image { _ in
                 view.drawHierarchy(in: CGRect(origin: CGPoint(x: -card.minX, y: -card.minY), size: view.bounds.size), afterScreenUpdates: true)
@@ -362,7 +369,7 @@ final class SidebarArranger: NSObject, UIGestureRecognizerDelegate {
             return
         }
         guard var aim = carry.aim, let item = carry.item else { return }
-        let aimed = aim.at(x: finger.x - origin.x, y: SidebarCarryPose.middle(carry.grip, finger: finger.y) - origin.y)
+        let aimed = aim.at(x: finger.x - origin.x, y: SidebarCarryPose.middle(carry.grip, finger: finger.y) - origin.y, rests: carry.rested)
         carry.aim = aim
         let was = carry.aimed
         carry.aimed = aimed
@@ -398,7 +405,15 @@ final class SidebarArranger: NSObject, UIGestureRecognizerDelegate {
         }
         // Turned or resized: the list it was measured on is gone.
         if let prepared = list.prepared, abs(prepared.input.width - carry.width) > 0.5 { return letGo(cancelled: true) }
-        if list.scrollUnder(box: carry.grip.box, grab: carry.grip.grab.y, finger: carry.finger.y, elapsed: elapsed) { follow() }
+        if list.scrollUnder(box: carry.grip.box, grab: carry.grip.grab.y, finger: carry.finger.y, elapsed: elapsed) {
+            // The list goes by under it: it rests on nothing yet.
+            carry.rest.start(at: CACurrentMediaTime())
+            carry.rested = false
+            follow()
+        } else if !carry.rested, carry.rest.rests(at: CACurrentMediaTime()) {
+            carry.rested = true
+            follow()
+        }
         marks.ride(origin)
         guard carry.motion.gliding else { return }
         carry.motion.step(elapsed)

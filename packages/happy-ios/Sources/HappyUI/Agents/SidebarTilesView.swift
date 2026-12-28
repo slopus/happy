@@ -46,6 +46,19 @@ extension UIViewPropertyAnimator {
 }
 
 extension UIView {
+    static let fillFade = "fill-fade"
+
+    /// Its colour comes from `lit` to what it is now.
+    func fadeFill(from lit: UIColor?) {
+        let fade = CABasicAnimation(keyPath: "backgroundColor")
+        fade.fromValue = lit?.resolvedColor(with: traitCollection).cgColor
+        fade.duration = 0.25
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        layer.add(fade, forKey: Self.fillFade)
+    }
+}
+
+extension UIView {
     /// A row that becomes the first of its card, or stops being it, has the
     /// room above the card in its own slot or not: what it draws moves in the
     /// slot at once, while the list glides the slot. This glides it the other
@@ -239,6 +252,7 @@ final class SidebarTilesView: ListRowView {
         switch gesture.state {
         case .began:
             guard !stoppedGlide, let index = index(at: gesture.location(in: self)), rows.indices.contains(index) else { return }
+            tiles[index].unpress()
             setPressed(nil)
             let point = gesture.location(in: owner)
             heldAt = point
@@ -303,6 +317,14 @@ final class SidebarTileView: UIView {
 
     var selected = false { didSet { if selected != oldValue { applyFill() } } }
     var pressed = false { didSet { if pressed != oldValue { applyFill() } } }
+
+    /// Held long enough: its light goes softly, not in one frame.
+    func unpress() {
+        guard pressed else { return }
+        let lit = fill.backgroundColor
+        pressed = false
+        fill.fadeFill(from: lit)
+    }
     var onScreen = true { didSet { signal.onScreen = onScreen } }
 
     override init(frame: CGRect) {

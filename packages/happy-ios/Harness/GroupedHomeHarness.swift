@@ -749,6 +749,7 @@ final class GroupedHomeHarness {
     private var longTitles = false
     private var statusMarks = false
     private var account: AccountController?
+    private var finger: HarnessFinger?
     private var home: AgentHomeViewController?
 
     init(window: UIWindow, arguments: [String]) {
@@ -767,6 +768,7 @@ final class GroupedHomeHarness {
         statusMarks = arguments.contains("-statusMarks")
         if arguments.contains("-dark") { window.overrideUserInterfaceStyle = .dark }
         if arguments.contains("-light") { window.overrideUserInterfaceStyle = .light }
+        if arguments.contains("-showFinger"), let window = window as? HarnessWindow { finger = HarnessFinger(window: window) }
         let bottom = arguments.contains("-bottom")
         let churns = arguments.contains("-churn")
         let shareLinks = arguments.contains("-shareLinks")

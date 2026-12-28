@@ -288,6 +288,59 @@ final class SidebarLandingLayoutTests: XCTestCase {
         }
     }
 
+    // MARK: Calm
+
+    func testOnItsWayItKeepsOneShapeAndTheFormsWaitForTheFingerToRest() {
+        var aim = aim("h")
+        XCTAssertEqual(aim.at(x: 60, y: 330, rests: false).shape, .whole, "among its own it is as it was")
+        // Up past the grids and through the list, never slowing down.
+        var shapes: [L.Shape] = []
+        for y in stride(from: 330, through: 20, by: -4) {
+            let aimed = aim.at(x: 60, y: CGFloat(y), rests: false)
+            XCTAssertNil(aimed.offered, "the forms came out at \(y)")
+            if aimed.shape != shapes.last { shapes.append(aimed.shape) }
+        }
+        XCTAssertEqual(shapes, [.whole, .chip])
+        // It still says where it lands, all the way across.
+        let passing = aim.at(x: 60, y: 50, rests: false)
+        XCTAssertEqual(passing.landing, .place("list", index: 1))
+        let across = passing.line?.width ?? 0
+        // Resting there: the forms, and the line ends where they begin.
+        let rested = aim.at(x: 60, y: 50)
+        XCTAssertNotNil(rested.offered)
+        XCTAssertLessThan(rested.line?.width ?? 0, across)
+        // They stay as it moves on among the rows, and go with a grid.
+        XCTAssertNotNil(aim.at(x: 60, y: 90, rests: false).offered)
+        let grid = aim.at(x: 60, y: 186, rests: false)
+        XCTAssertNil(grid.offered)
+        XCTAssertEqual(grid.shape, .chip)
+        XCTAssertEqual(aim.at(x: 60, y: 186).shape, .icon, "resting on the icons, it is one")
+        XCTAssertEqual(aim.at(x: 60, y: 90, rests: false).shape, .icon, "and stays one until it rests again")
+    }
+
+    func testAFormIsPickedOnlyOnceTheyAreOut() {
+        var aim = aim("h")
+        _ = aim.at(x: 100, y: 50, rests: false)
+        XCTAssertEqual(aim.at(x: 200, y: 50, rests: false).landing, .place("list", index: 1))
+        XCTAssertEqual(aim.at(x: 200, y: 50).offered?.over, 0, "out under the finger")
+        XCTAssertEqual(aim.at(x: 270, y: 50, rests: false).shape, .avatar, "on the forms it changes at once")
+        XCTAssertEqual(aim.at(x: 100, y: 50, rests: false).shape, .chip, "and back")
+    }
+
+    func testAFingerRestsOnceItHasStayedAMoment() {
+        var rests = L.Rests()
+        XCTAssertFalse(rests.rests(at: 1))
+        rests.move(to: CGPoint(x: 100, y: 100), at: 1)
+        XCTAssertFalse(rests.rests(at: 1.1))
+        rests.move(to: CGPoint(x: 104, y: 103), at: 1.1)
+        XCTAssertTrue(rests.rests(at: 1.15), "a finger is never quite still")
+        rests.move(to: CGPoint(x: 104, y: 120), at: 1.2)
+        XCTAssertFalse(rests.rests(at: 1.3))
+        XCTAssertTrue(rests.rests(at: 1.35))
+        rests.start(at: 1.4)
+        XCTAssertFalse(rests.rests(at: 1.5))
+    }
+
     // MARK: Whole widgets
 
     func testAWholeWidgetLandsBetweenTheOthers() {

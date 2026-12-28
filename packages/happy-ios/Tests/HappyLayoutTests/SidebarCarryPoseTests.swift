@@ -49,6 +49,20 @@ final class SidebarCarryPoseTests: XCTestCase {
         XCTAssertEqual(SidebarCarryPose.tile(center: .zero, size: tile.size, avatar: true).nameFrame, SidebarTilesLayout.name(in: tile))
     }
 
+    func testNothingPalesBetweenTwoFormsAndTwoNamesNeverMeet() {
+        let whole = held(.whole, 195, 312), chip = held(.chip, 195, 312), avatar = held(.avatar, 195, 312)
+        func between(_ one: SidebarCarryPose, _ two: SidebarCarryPose, _ part: CGFloat) -> SidebarCarryPose { one + (two - one) * part }
+        for step in 1..<20 {
+            let part = CGFloat(step) / 20
+            let shrinking = between(whole, chip, part)
+            XCTAssertEqual(shrinking.markShown, 1)
+            XCTAssertGreaterThan(1 - (1 - shrinking.whole) * (1 - shrinking.titleShown), 0.95, "the words pale at \(part)")
+            let turning = between(avatar, chip, part)
+            XCTAssertEqual(min(turning.nameShown, turning.titleShown), 0, "both names at \(part)")
+        }
+        XCTAssertEqual([whole.markShown, whole.titleShown, chip.titleShown, avatar.nameShown, avatar.titleShown], [0, 0, 1, 1, 0])
+    }
+
     /// From one form to the next with the finger still moving: no step of
     /// it is longer than the last, and it ends exactly under the finger.
     func testItGlidesBetweenFormsAndNeverJumps() {
