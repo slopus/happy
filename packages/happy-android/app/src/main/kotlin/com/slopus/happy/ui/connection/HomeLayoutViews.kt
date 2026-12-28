@@ -499,7 +499,7 @@ private fun BoxScope.AvatarTileFace(row: AgentFeedRow, name: String) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(HomeLayoutSpec.avatar)) {
-            if (row is AgentFeedRow.Conversation) ConversationMark(row, HomeLayoutSpec.avatar, HomeLayoutSpec.avatarRadius)
+            if (row is AgentFeedRow.Conversation) ConversationMark(row, HomeLayoutSpec.avatar, HomeLayoutSpec.avatarRadius, iconBackground = false)
             else PlaceMark(row)
         }
         ShimmerText(

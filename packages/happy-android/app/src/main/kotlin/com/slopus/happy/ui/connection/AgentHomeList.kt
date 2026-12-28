@@ -389,17 +389,17 @@ val LocalSubtasksHighlighted = compositionLocalOf { false }
  * the one it has a small one at its corner ([ContentBadge]).
  */
 @Composable
-internal fun ConversationMark(row: AgentFeedRow.Conversation, size: Dp, radius: Dp = AgentHomeSpec.tileRadius) {
+internal fun ConversationMark(row: AgentFeedRow.Conversation, size: Dp, radius: Dp = AgentHomeSpec.tileRadius, iconBackground: Boolean = true) {
     val picture = row.picture
     val icon = row.icon
     val content = row.content
     when {
         content != null && icon == null -> Box(Modifier.testTag(com.slopus.happy.ui.content.ContentTags.mark(content))) { com.slopus.happy.ui.content.ContentMark(content, size, radius) }
         content != null && icon != null -> Box(Modifier.size(size)) {
-            EntityIconMark(icon, size, radius)
+            EntityIconMark(icon, size, radius, iconBackground)
             ContentBadge(content, size, Modifier.align(Alignment.BottomEnd))
         }
-        icon != null -> EntityIconMark(icon, size, radius)
+        icon != null -> EntityIconMark(icon, size, radius, iconBackground)
         picture != null -> AgentPicture(picture, row.thumbhash, size, radius)
         row.happy -> ChiefOfStaffMark(size, radius)
         else -> PlaceholderAvatar(row.seed ?: row.agentId, size, shape = RoundedCornerShape(radius))
@@ -425,26 +425,25 @@ private const val CONTENT_BADGE = 0.5f
  * icon's colour at 14% (22% dark), under the server's PNG drawn full-tile, its margin a sixth a
  * side baked in. The tile is its placeholder; no ThumbHash. Art is the server's, drawn as it is on a
  * neutral tile, and an emoji the phone's own font on that tile ([EmojiGlyph]). A picture fills its tile over its
- * ThumbHash, with no tile, as any picture the agent serves.
+ * ThumbHash, with no tile, as any picture the agent serves. A large pinned shortcut provides its
+ * own card, so it omits the icon's tile with [iconBackground] off.
  */
 @Composable
-internal fun EntityIconMark(icon: EntityIcon, size: Dp, radius: Dp = AgentHomeSpec.tileRadius * (size / AgentHomeSpec.mark)) {
+internal fun EntityIconMark(icon: EntityIcon, size: Dp, radius: Dp = AgentHomeSpec.tileRadius * (size / AgentHomeSpec.mark), iconBackground: Boolean = true) {
     // Asked at the pixels it is drawn at (`?size=`); its ThumbHash still keys what is kept, so a new colour is read again.
     val dark = HappyTheme.colors.dark
-    // An emoji is the phone's own, as text on the neutral tile: nothing is read for it.
-    (icon.look as? EntityIconLook.Emoji)?.let { emoji ->
-        return Box(Modifier.size(size).clip(RoundedCornerShape(radius)).background(RowTile.Gray.fill(dark)), contentAlignment = Alignment.Center) {
-            EmojiGlyph(emoji.emoji, size)
+    val look = icon.look
+    val tile = if (iconBackground && look != null) entityTile(look, icon.darkColor, dark) else Color.Transparent
+    if (look is EntityIconLook.Emoji) {
+        return Box(Modifier.size(size).clip(RoundedCornerShape(radius)).background(tile), contentAlignment = Alignment.Center) {
+            EmojiGlyph(look.emoji, size)
         }
     }
     val path = EntityIcon.sized(icon.path, with(LocalDensity.current) { size.roundToPx() })
-    val look = icon.look ?: return AgentPicture(path, icon.thumbhash, size, radius)
-    // A tinted icon in dark mode: its lighter tone (`theme=dark`) on a tile of it, read again when the mode changes.
-    // Art and an emoji are drawn as they are, on a neutral tile as the # chip's.
-    val tile = entityTile(look, icon.darkColor, dark)
+    if (look == null) return AgentPicture(path, icon.thumbhash, size, radius)
     AgentPicture(
         EntityIcon.themed(path, dark && look is EntityIconLook.Tinted), icon.thumbhash, Modifier.size(size), RoundedCornerShape(radius),
-        background = tile, blurs = false, keepsBackground = true,
+        background = tile, blurs = false, keepsBackground = iconBackground,
     )
 }
 
