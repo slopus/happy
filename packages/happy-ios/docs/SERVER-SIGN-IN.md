@@ -110,7 +110,8 @@ split contract (v1, frozen 2026-11-15).
     the intro.
 
   Pair my computer, Continue and the computer screen's Scan QR code share
-  one place, as do the "or" and Scan QR code of the first screens.
+  one place, as do the "or" and Scan QR code of the first screens. Can’t
+  access a computer? is in that second row.
 
   ⋯ on all but the toggle offers Set up a server and Get help. Set up a server pushes
   `.setup` with Back to the intro, whose own ⋯ has link entry, Happy CLI

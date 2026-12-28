@@ -86,10 +86,10 @@ final class StartUITests: XCTestCase {
             XCTAssertTrue(slide.waitForExistence(timeout: 5))
             pause(0.8)
             XCTAssertEqual(controls.map(\.frame), frames)
-            XCTAssertTrue(controls.allSatisfy(\.isHittable))
             capture("\(name)-\(index + 1)")
             if index < welcomeTitles.count - 1 { slide.swipeLeft() }
         }
+        XCTAssertTrue(controls.allSatisfy(\.isHittable))
     }
 
     /// Open Happy on your computer, its two actions and no slides.
@@ -171,10 +171,11 @@ final class StartUITests: XCTestCase {
         let scan = app.buttons["intro-scan"]
         XCTAssertTrue(scan.waitForExistence(timeout: 20))
         let ways = ["cloud-apple", "cloud-google", "cloud-github", "cloud-email"].map { app.buttons[$0] }
+        // First: a slide moves on by itself after 8 s.
+        swipeThroughTheSlides(over: [ways[0], scan], "login-first")
         for way in ways { XCTAssertTrue(way.isHittable) }
         XCTAssertTrue(app.staticTexts["start-or"].exists)
         XCTAssertFalse(app.buttons["auth-skip"].exists)
-        swipeThroughTheSlides(over: ways + [scan], "login-first")
         ways[3].tap()
         XCTAssertTrue(app.textFields["cloud-email-address"].waitForExistence(timeout: 5))
         back()

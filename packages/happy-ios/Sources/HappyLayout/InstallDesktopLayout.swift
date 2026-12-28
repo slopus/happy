@@ -89,7 +89,8 @@ public struct InstallDesktopLayout: Equatable, Sendable {
     public var link: CGRect
     public var linkLabel: CGRect
     public var button: CGRect
-    /// The text button under it; zero without one.
+    /// The text button under it, in the row of the first screen's second
+    /// action (Scan QR code there); zero without one.
     public var tertiary: CGRect
     /// The fillers; nil where there is no room for one.
     public var upper: Filler?
@@ -126,7 +127,9 @@ public struct InstallDesktopLayout: Equatable, Sendable {
         }
         button = centred(CGSize(width: buttonWidth, height: buttonSize.height), buttonY)
         tertiary = tertiarySize.height > 0
-            ? centred(CGSize(width: buttonWidth, height: tertiarySize.height), button.maxY + StartLayout.Metrics.buttonGap)
+            ? start.cloud.height > 0
+                ? start.cloud.offsetBy(dx: 0, dy: button.minY - start.button.minY)
+                : centred(CGSize(width: buttonWidth, height: tertiarySize.height), button.maxY + StartLayout.Metrics.buttonGap)
             : .zero
         art = centred(CGSize(width: side, height: side), artY)
         var y = art.maxY + start.artGap
@@ -139,7 +142,7 @@ public struct InstallDesktopLayout: Equatable, Sendable {
         let targetHeight = max(M.linkMinHeight, site.height)
         link = CGRect(x: site.minX - M.linkPadding, y: site.midY - targetHeight / 2, width: site.width + M.linkPadding * 2, height: targetHeight)
         linkLabel = CGRect(x: M.linkPadding, y: (targetHeight - site.height) / 2, width: site.width, height: site.height)
-        let under = tertiary == .zero ? 0 : StartLayout.Metrics.buttonGap + tertiary.height + StartLayout.Metrics.cloudBottomPadding
+        let under = tertiary == .zero ? 0 : tertiary.maxY - button.maxY + StartLayout.Metrics.cloudBottomPadding
         contentHeight = max(size.height, button.maxY + max(start.bottomPadding, under) + safeArea.bottom)
 
         let wordsBottom = rows.map { max($0.number.maxY, $0.text.maxY) }.max() ?? self.title.maxY

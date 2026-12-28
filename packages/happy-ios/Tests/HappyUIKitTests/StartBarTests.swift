@@ -126,6 +126,7 @@ final class StartBarTests: XCTestCase {
             navigation.setViewControllers([InstallDesktopViewController(context: context)], animated: false)
             window.layoutIfNeeded()
             same(try frame("install-desktop-scan", in: window), primary, "the computer's Scan QR code")
+            same(try frame("install-desktop-phone", in: window), scan, "Can’t access a computer?")
             window.isHidden = true
         }
         let (login, _) = start(variant: .loginFirst)

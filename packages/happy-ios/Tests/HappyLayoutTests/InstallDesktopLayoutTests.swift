@@ -76,11 +76,11 @@ final class InstallDesktopLayoutTests: XCTestCase {
         }
         let short = layout(second: 24)
         XCTAssertEqual(short.button, start.button)
-        XCTAssertEqual(short.tertiary, CGRect(x: 56.5, y: short.button.maxY + 12, width: 280, height: 42))
+        XCTAssertEqual(short.tertiary, start.cloud, "in the row of the first screen's Scan QR code")
         XCTAssertLessThanOrEqual(short.tertiary.maxY, 852 - 34 - 24)
         // It scrolls into reach with words too tall for the window.
         let tall = layout(second: 500)
-        XCTAssertEqual(tall.tertiary.minY, tall.button.maxY + 12)
+        XCTAssertEqual(tall.tertiary.minY - tall.button.maxY, start.cloud.minY - start.button.maxY)
         XCTAssertGreaterThanOrEqual(tall.contentHeight, tall.tertiary.maxY + 24 + 34)
         XCTAssertEqual(self.layout().0.tertiary, .zero)
     }
