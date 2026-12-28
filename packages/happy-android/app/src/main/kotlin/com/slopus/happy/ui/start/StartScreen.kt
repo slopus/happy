@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -41,14 +39,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
 import com.slopus.happy.ui.components.HappyDropdownMenu
@@ -139,8 +135,8 @@ object StartSpec {
  * Set up a server with Back instead of the original controls.
  *
  *   ⋮ (top right)  [StartMore], a 48 target 4 in
- *   slides         [StartGallery], centred between the ⋮'s row (no logotype,
- *                  Steve) and the toggle:
+ *   slides         [StartGallery], where every onboarding screen has its
+ *                  art and title ([HeroLead]):
  *                  what Happy is ([StartSlides]), whichever way is chosen
  *   toggle         [ConnectToggle], Self Hosted (chosen first) or Happy
  *                  Cloud with its Beta pill, as wide as Start, 16 over it
@@ -155,8 +151,7 @@ object StartSpec {
  *                  isn't important)
  *
  * A tap on the toggle only chooses; Start moves on. If it all outgrows the
- * window (large text, a phone on its side) it scrolls, 16 kept above and
- * below the slides.
+ * window (large text, a phone on its side) it scrolls.
  */
 @Composable
 fun StartScreen(
@@ -253,21 +248,15 @@ internal fun IntroControls(tint: Color, enabled: Boolean, onSetUpServer: () -> U
 
 /**
  * The gradient, the [controls] over the top row and the [actions] at the
- * bottom, the gallery centred in the room between, 16 kept from each. Too
- * tall for the window (large text, a phone on its side), it scrolls.
- *
- * [tall]: the actions are the login buttons too. In a window
- * short of room for them the art and the gaps shrink first, then the slides
- * rise beside the ⋮, before a button leaves the window. The actions are told
- * the window is tight.
+ * bottom, the gallery where every onboarding screen has its art
+ * ([HeroColumn]). The actions are told the window's [HeroFrame].
  */
 @Composable
 internal fun StartFrame(
     modifier: Modifier = Modifier,
-    tall: Boolean = false,
     slides: List<StartSlide> = StartSlides,
     controls: @Composable (Color) -> Unit,
-    actions: @Composable (tint: Color, tight: Boolean) -> Unit,
+    actions: @Composable (tint: Color, frame: HeroFrame) -> Unit,
 ) {
     val dark = HappyTheme.colors.dark
     val tint = if (dark) StartSpec.darkText else StartSpec.lightText
@@ -283,51 +272,21 @@ internal fun StartFrame(
                 .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
                 .testTag(StartTags.CONTENT),
         ) {
-            val viewport = constraints.maxHeight
-            val tight = tall && maxHeight < StartGallerySpec.tightHeight
-            val compact = tight || maxHeight < StartGallerySpec.compactHeight
-            val tightest = tight && maxHeight < StartGallerySpec.compactHeight
-            val art = when {
-                tightest -> StartGallerySpec.artTight
-                tight -> StartGallerySpec.artCompact
-                else -> StartGallerySpec.artFor(maxWidth, maxHeight)
-            }
-            val space = if (tight) StartGallerySpec.marginTight else StartGallerySpec.margin
-            Layout(
-                contents = listOf(
-                    {
-                        StartGallery(
-                            textColor = tint,
-                            secondaryColor = tint.copy(alpha = StartSpec.SECONDARY_ALPHA),
-                            dotColor = if (dark) StartSpec.darkDot else StartSpec.lightDot,
-                            art = art,
-                            compact = compact,
-                            slides = slides,
-                            tightest = tightest,
-                        )
-                    },
-                    { Box { actions(tint, tight) } },
-                ),
-                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-            ) { (gallery, group), constraints ->
-                val loose = Constraints(maxWidth = constraints.maxWidth)
-                val words = gallery.single().measure(loose)
-                val buttons = group.single().measure(loose)
-                val margin = space.roundToPx()
-                // Under the ⋮'s row, kept clear (no logotype, Steve).
-                val top = (StartSpec.controlsPadding + StartSpec.control).roundToPx() + margin
-                val lowest = viewport - buttons.height - margin - words.height
-                val y = when {
-                    lowest >= top -> top + (lowest - top) / 2
-                    tall -> maxOf(lowest, margin)
-                    else -> top
-                }
-                val height = maxOf(viewport, y + words.height + margin + buttons.height)
-                layout(constraints.maxWidth, height) {
-                    words.place(Alignment.CenterHorizontally.align(words.width, constraints.maxWidth, layoutDirection), y)
-                    buttons.place(Alignment.CenterHorizontally.align(buttons.width, constraints.maxWidth, layoutDirection), height - buttons.height)
-                }
-            }
+            val frame = HeroFrame.of(maxWidth, maxHeight)
+            HeroColumn(
+                frame,
+                constraints.maxHeight,
+                hero = {
+                    StartGallery(
+                        textColor = tint,
+                        secondaryColor = tint.copy(alpha = StartSpec.SECONDARY_ALPHA),
+                        dotColor = if (dark) StartSpec.darkDot else StartSpec.lightDot,
+                        frame = frame,
+                        slides = slides,
+                    )
+                },
+                actions = { Box { actions(tint, frame) } },
+            )
             controls(tint)
         }
     }
@@ -365,9 +324,7 @@ private fun toggleLabels() = listOf(stringResource(R.string.start_toggle_self_ho
 /**
  * The first screen's group of buttons, at the bottom: the toggle, 16, Start,
  * then the "or" and Scan QR code ([SecondaryWay]), 24 above the bottom inset;
- * [StartGroup] wide. Happy Cloud's sign-in measures
- * it, unseen ([tagged] false), to put its slides where these put the
- * first screen's.
+ * [StartGroup] wide.
  */
 @Composable
 internal fun StartActions(
@@ -377,30 +334,28 @@ internal fun StartActions(
     onStart: () -> Unit,
     onScan: () -> Unit,
     tint: Color,
-    tagged: Boolean = true,
     waitlist: Boolean = false,
 ) {
-    fun Modifier.tag(tag: String) = if (tagged) testTag(tag) else this
     StartGroup(Modifier.padding(bottom = StartSpec.cloudBottomPadding)) {
         ConnectToggle(
             labels = toggleLabels(),
-            tags = if (tagged) listOf(StartTags.TOGGLE_SELF_HOSTED, StartTags.TOGGLE_CLOUD) else listOf("", ""),
+            tags = listOf(StartTags.TOGGLE_SELF_HOSTED, StartTags.TOGGLE_CLOUD),
             badges = listOf(null, stringResource(if (waitlist) R.string.start_toggle_beta_waitlist else R.string.start_toggle_beta)),
             selected = way.ordinal,
             onSelect = {
                 com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.WelcomeToggle)
                 onWay(StartWay.entries[it])
             },
-            modifier = Modifier.tag(StartTags.TOGGLE),
+            modifier = Modifier.testTag(StartTags.TOGGLE),
         )
         Spacer(Modifier.height(ConnectToggleSpec.gap))
         RoundButton(
             title = stringResource(if (way == StartWay.Cloud) R.string.common_continue else R.string.start_computer_action),
             onClick = onStart,
             loading = connecting,
-            modifier = Modifier.tag(StartTags.CONNECT),
+            modifier = Modifier.testTag(StartTags.CONNECT),
         )
-        SecondaryWay(tint, onScan, enabled = !connecting, tagged = tagged)
+        SecondaryWay(tint, onScan, enabled = !connecting)
     }
 }
 
