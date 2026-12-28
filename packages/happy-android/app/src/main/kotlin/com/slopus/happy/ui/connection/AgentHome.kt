@@ -127,6 +127,7 @@ import com.slopus.happy.agent.homePage
 import com.slopus.happy.ui.tablet.DrawerButton
 import com.slopus.happy.ui.tablet.LocalMainPanel
 import com.slopus.happy.agent.AgentLinkStatus
+import com.slopus.happy.agent.TaskDirectory
 import com.slopus.happy.agent.TeamUser
 import com.slopus.happy.connection.LinkState
 import com.slopus.happy.ui.chat.rememberShownLinkState
@@ -339,6 +340,8 @@ fun AgentHomeScreen(
     people: Map<String, TeamUser> = emptyMap(),
     /** The new sidebar's layout (docs/sidebar-layout.md) where the server keeps one: home is drawn and arranged from it. */
     layout: HomeLayout? = null,
+    taskDirectory: JsonObject? = null,
+    searchGeneration: Long = 0,
 ) {
     val colors = HappyTheme.colors
     val reduceMotion = rememberReduceMotion()
@@ -407,15 +410,18 @@ fun AgentHomeScreen(
     val spacesTitle = stringResource(R.string.spaces_title)
     val words = rememberAgentSearchWords()
     // What the phone hasn't kept, read once as search opens; then the sources, again as home changes under it.
-    val read by produceState(emptyMap<String, JsonObject>(), searching) {
+    val read by produceState(emptyMap<String, JsonObject>(), searching, searchGeneration) {
         value = if (searching) searchReads() else emptyMap()
     }
-    val sources by produceState(AgentSearchSources.None, searching, feed, read) {
-        if (searching) value = searchSources(read)
+    val sources by produceState(AgentSearchSources.None, searching, feed, read, taskDirectory) {
+        if (searching) {
+            val directory = taskDirectory?.let { mapOf(TaskDirectory.RESOURCE to it) }.orEmpty()
+            value = searchSources(read + directory)
+        } else value = AgentSearchSources.None
     }
     // The daemon's half, asked a moment after the typing stops; a new query or scope cancels the one in flight. It is
     // kept with the scope it was asked for: until the next one comes, this is still the last one's.
-    val remote by produceState<Pair<SearchScope, SearchAnswer>?>(null, searching, query, scope, search) {
+    val remote by produceState<Pair<SearchScope, SearchAnswer>?>(null, searching, query, scope, search, searchGeneration) {
         val asked = query.trim()
         if (!searching || asked.isEmpty() || search == null) {
             value = null
@@ -1590,19 +1596,23 @@ private fun SignedInAgentHome(
             searchSources = remember(session) {
                 { read ->
                     val extras = searchExtras
-                    withContext(Dispatchers.IO) { AgentSearchSources.read(session.catalog.value) { key -> read[key] ?: session.cachedResource(key) } }
+                    withContext(Dispatchers.IO) {
+                        AgentSearchSources.read(session.catalog.value) { key ->
+                            read[key] ?: if (key == TaskDirectory.RESOURCE) null else session.cachedResource(key)
+                        }
+                    }
                         .copy(spaces = extras.first, automata = extras.second, channels = searchChannels(session.messaging?.list?.value, session.catalog.value.userId, session.people.value))
                 }
             },
+            taskDirectory = session.taskDirectory.rows.collectAsStateWithLifecycle().value,
+            searchGeneration = session.taskDirectory.generation.collectAsStateWithLifecycle().value,
             searchReads = remember(session) {
                 {
                     withContext(Dispatchers.IO) {
-                        val scoped = session.client.cloud && session.catalog.first { it.loaded }.sidebarOnly
-                        AgentSearchSources.reads(session::cachedResource, scoped) { path ->
-                            session.client.decode<JsonObject>("GET", path)
-                        }.also { read ->
-                            read[AgentSearchSources.DIRECTORY]?.let { session.keepResource(AgentSearchSources.DIRECTORY, it) }
+                        launch {
+                            if (session.client.cloud && session.catalog.first { it.loaded }.sidebarOnly) session.taskDirectory.open()
                         }
+                        AgentSearchSources.reads(session::cachedResource) { path -> session.client.decode<JsonObject>("GET", path) }
                     }
                 }
             },
