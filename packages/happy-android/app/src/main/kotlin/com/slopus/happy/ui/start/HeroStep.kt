@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -49,7 +47,7 @@ object HeroStepTags {
  * stand in the same place: on the first screen's Grain Gradient, the still
  * TV in the slides' square at the slides' place, the [words] in the slides'
  * column where the slides' words and dots were, and the [actions] where
- * Start is, as wide as the widest of them (at least Start's). The slides'
+ * Start is, in its group ([StartGroup]). The slides'
  * words and that screen's own words and actions keep their room, unseen
  * ([SlideWordsRoom], [InstallWordsRoom], [InstallActionsRoom]), so the TV
  * stands where it stood there on every step; words that need more move it
@@ -118,9 +116,11 @@ internal fun HeroStep(
                 Spacer(Modifier.weight(1f))
                 Spacer(Modifier.height(StartGallerySpec.margin))
                 // Its actions' room as well: a step's first action falls where Scan QR code is, and the TV stays put.
-                Box(Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max), contentAlignment = Alignment.TopCenter) {
-                    InstallActionsRoom()
-                    Column(Modifier.fillMaxWidth(), content = actions)
+                StartGroup {
+                    Box(contentAlignment = Alignment.TopCenter) {
+                        InstallActionsRoom()
+                        Column(Modifier.fillMaxWidth(), content = actions)
+                    }
                 }
                 after(compact)
             }
@@ -151,7 +151,7 @@ internal fun heroText(secondary: Boolean = false): Color {
     return if (secondary) text.copy(alpha = StartSpec.SECONDARY_ALPHA) else text
 }
 
-/** The room of the first screen's toggle, kept over a hero step's first action so it falls where Start is. */
+/** The room of the first screen's toggle, kept over the first button of the intro ([IntroScreen]) and of a hero step, so it falls where Start is. */
 @Composable
 internal fun HeroActionsTop() = Spacer(Modifier.height(ConnectToggleSpec.height + ConnectToggleSpec.gap))
 

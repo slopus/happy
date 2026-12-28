@@ -26,6 +26,7 @@ import com.slopus.happy.ui.connection.CloudEmailCodeRoute
 import com.slopus.happy.ui.connection.CloudEmailRoute
 import com.slopus.happy.ui.connection.CloudInviteRoute
 import com.slopus.happy.ui.connection.CloudRoute
+import com.slopus.happy.ui.connection.CloudSetupRoute
 import com.slopus.happy.ui.connection.CloudWaitlistRoute
 import com.slopus.happy.ui.connection.ComputerSignInRoute
 import com.slopus.happy.ui.connection.PairingRoute
@@ -71,7 +72,11 @@ internal fun DeepLink.destination(): ScanDestination? = when (this) {
     else -> null
 }
 
-/** The first screen and Add offer a universal scanner before either setup has started. */
+/**
+ * The first screen, Add and the computer screen after them
+ * ([com.slopus.happy.ui.start.InstallDesktopNeutralRoute]) offer a
+ * universal scanner before either setup has been chosen: nothing to switch.
+ */
 internal class ScanSwitch(private val graph: AppGraph, private val nav: NavHostController) {
     private class Question(val destination: ScanDestination) {
         val answer = CompletableDeferred<Boolean>()
@@ -83,7 +88,7 @@ internal class ScanSwitch(private val graph: AppGraph, private val nav: NavHostC
             hasRoute<InstallDesktopRoute>() || hasRoute<PairingRoute>() -> ScanContext.Local
             hasRoute<ComputerSignInRoute>() -> ScanContext.Computer
             hasRoute<PhoneSignInRoute>() -> ScanContext.Phone
-            hasRoute<CloudOnboardingRoute>() || hasRoute<CloudRoute>() || hasRoute<CloudCreateRoute>() ||
+            hasRoute<CloudOnboardingRoute>() || hasRoute<CloudRoute>() || hasRoute<CloudSetupRoute>() || hasRoute<CloudCreateRoute>() ||
                 hasRoute<CloudEmailRoute>() || hasRoute<CloudEmailCodeRoute>() || hasRoute<CloudInviteRoute>() ||
                 hasRoute<CloudWaitlistRoute>() -> ScanContext.Cloud
             hasRoute<ServerSignInRoute>() -> if (HappyCloud.isServer(graph.serverSignIn.value?.state?.value?.server)) ScanContext.Cloud else ScanContext.Local

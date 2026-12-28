@@ -175,11 +175,11 @@ class AppGraph(
     /** Tests' way to every agent and server, in place of the network. */
     agentTransport: ((com.slopus.happy.connection.AgentConnectionCredentials) -> com.slopus.happy.connection.Transport)? = null,
     /** HappyApplication supplies what this install was last given. Fixtures default to the original flow. */
-    val welcome: WelcomeAssignment = WelcomeAssignment.fixed(WelcomeVariant.Classic),
+    val welcome: WelcomeAssignment = WelcomeAssignment.fixed(WelcomeVariant.Toggle),
 ) {
     private val appContext: Context = context.applicationContext ?: context
 
-    /** The welcome of first launch and Add; null draws the classic one, outside the experiment. */
+    /** The welcome of first launch and Add; null draws the toggle one, outside the experiment. */
     val welcomeVariant: WelcomeVariant? get() = welcome.variant
 
     /** A string resource in the app's current language, for services that outlive a screen. */

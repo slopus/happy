@@ -318,7 +318,7 @@ sealed interface AnalyticsEvent {
         override fun after(previous: Place) = copy(previous = previous)
         override val properties: Map<String, Any?> get() = buildMap {
             put("step", step.wire)
-            welcomeVariant?.takeIf { step == it.entryStep }?.let { put("welcome_variant", it.wire) }
+            welcomeVariant?.takeIf { step == OnboardingStep.Welcome }?.let { put("welcome_variant", it.wire) }
             avatar?.let { put("interview_avatar", it.wire) }
             put("surface", surface.wire)
             previous?.let { put("previous_screen", it.wire) }
@@ -891,12 +891,11 @@ enum class GateBlock(override val wire: String) : Wire { WaitingOnOwner("waiting
 enum class InterviewAvatar(override val wire: String) : Wire { Founder("founder"), Happy("happy") }
 
 /** Only the assigned welcome at the root of first launch or Add. */
-enum class WelcomeVariant(override val wire: String, val entryStep: OnboardingStep) : Wire {
-    Classic("classic", OnboardingStep.Welcome),
-    QrFirst("qr_first", OnboardingStep.Welcome),
-    AuthFirst("auth_first", OnboardingStep.SignIn),
-    AuthMenu("auth_menu", OnboardingStep.SignIn),
-    AuthRequired("auth_required", OnboardingStep.SignIn),
+enum class WelcomeVariant(override val wire: String) : Wire {
+    Toggle("toggle"),
+    ComputerFirst("computer-first"),
+    AccountFirstThenComputer("account-first-then-computer"),
+    LoginFirst("login-first"),
 }
 
 /** What the signup chat asked with. */

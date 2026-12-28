@@ -83,7 +83,7 @@ class ConnectFlow internal constructor(
 
     /** The open Add prompt keeps the scanner's terminal approval policy until paste or cancellation. */
     internal var linkPrompt by mutableStateOf<((String) -> Unit)?>(null)
-    fun enterLink() { linkPrompt = { connectWithUrl(it) } }
+    fun enterLink(confirmNewTerminal: ((TerminalRoute) -> Unit)? = null) { linkPrompt = { connectWithUrl(it, confirmNewTerminal) } }
 
     internal var process: suspend (String) -> Boolean = { false }
     internal var scanSwitch: ScanSwitch? = null
@@ -99,14 +99,13 @@ class ConnectFlow internal constructor(
     fun scan(request: ScanRequest = this.request, confirmNewTerminal: ((TerminalRoute) -> Unit)? = null) {
         if (scanning) return
         scanning = true
-        fun paste() { linkPrompt = { connectWithUrl(it, confirmNewTerminal) } }
         scope.launch {
             try {
                 when (val result = scanner.scan(request)) {
                     // Back on the screen it opened over, nothing read.
                     ScanResult.Cancelled -> OnboardingSteps.pairClosed()
-                    is ScanResult.Chose -> if (result.way == ScannerWay.EnterLink) paste() else onWay(result.way)
-                    is ScanResult.Failed -> if (kind == ConnectKind.Add) paste() else onUnavailable?.invoke() ?: run { alert = errorAlert(messages.failure(result.reason)) }
+                    is ScanResult.Chose -> if (result.way == ScannerWay.EnterLink) enterLink(confirmNewTerminal) else onWay(result.way)
+                    is ScanResult.Failed -> if (kind == ConnectKind.Add) enterLink(confirmNewTerminal) else onUnavailable?.invoke() ?: run { alert = errorAlert(messages.failure(result.reason)) }
                     is ScanResult.Scanned -> open(ScanRoute.of(result.value, kind), PairingStart.Scan, confirmNewTerminal)
                 }
             } finally {
