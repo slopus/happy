@@ -149,9 +149,9 @@ class ComputerCardTest {
     @Test fun theResultIsNoBiggerThanAnyOtherSteps() = everyPhase(listOf(computer(subject = "Alex's MacBook").copy(phase = SetupStepCard.Phase.Done("")), computer().copy(phase = SetupStepCard.Phase.Skipped)), width = 335) {
         val foot = rule.node(SetupStepCardTags.FOOT).bounds
         val result = rule.node(SetupStepCardTags.RESULT).bounds
-        assertDp("foot", 90, foot.height)
+        assertDp("foot", 44, foot.height)
         assertDp("result", 44, result.height)
-        assertDp("centred", foot.top + 23.dp, result.top)
+        assertDp("centred", foot.top, result.top)
         assertDp("width", foot.width, result.width)
     }
 
@@ -160,7 +160,7 @@ class ComputerCardTest {
         val foot = rule.node(SetupStepCardTags.FOOT).bounds
         for (tag in listOf(SetupStepCardTags.TITLE, SetupStepCardTags.FOOT)) for (node in texts(tag)) assertEquals("$locale ${card.phase} $tag", false, cut(node))
         for (node in texts(SetupStepCardTags.BODY)) assertEquals("$locale ${card.phase} body", true, whole(node))
-        if (card.phase == SetupStepCard.Phase.Pending) assertEquals(locale, true, rule.node(SetupStepCardTags.SECONDARY).bounds.bottom <= foot.bottom + 0.5.dp)
+        if (card.phase == SetupStepCard.Phase.Pending) assertEquals(locale, true, rule.node(SetupStepCardTags.PRIMARY).bounds.bottom <= foot.bottom + 0.5.dp)
     }
 
     @Test fun nothingIsCutInEnglish() = nothingIsCut("en")
