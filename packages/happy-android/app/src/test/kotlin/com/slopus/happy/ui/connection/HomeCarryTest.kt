@@ -604,6 +604,8 @@ class HomeCarryTest {
                 if (far > 0.02f) differ++
                 most = maxOf(most, far)
             }
+            val at = (0 until one.height step 2).flatMap { y -> (0 until one.width step 2).filter { x -> one[x, y] != other[x, y] }.map { it to y } }
+            if (at.isNotEmpty()) println("CARRY $name differs in x ${at.minOf { it.first }}..${at.maxOf { it.first }}, y ${at.minOf { it.second }}..${at.maxOf { it.second }}; at its middle ${at[at.size / 2].let { (x, y) -> "${one[x, y]} then ${other[x, y]}" }}, row ${box("h")}")
             println("CARRY $name hands over: $differ of ${one.width * one.height / 4} pixels differ, by $most at most")
             assertTrue("$name: $differ pixels change by up to $most as it hands over", differ == 0)
         }
