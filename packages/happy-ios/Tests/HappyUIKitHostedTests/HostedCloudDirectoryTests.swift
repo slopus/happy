@@ -9,13 +9,19 @@ import XCTest
 /// All credentials, server names and account identities here are fixtures.
 /// Nothing in these tests connects to a live service.
 private actor DirectoryAPI: HTTPTransport {
-    enum Reply { case normal, offline, differentMember, empty, waitlisted, paused, expired }
+    enum Reply { case normal, offline, differentMember, empty, waitlisted, paused, expired, long }
     private var replies: [String: Reply] = [:]
     private var paused: CheckedContinuation<Void, Never>?
     private(set) var renewed = Set<String>()
     private(set) var reads: [String] = []
     private(set) var taps: [String] = []
     private(set) var unexpected: [String] = []
+
+    /// More than a phone's room, with names no one line holds.
+    private static let long = "[" + [
+        ("northwind-research-engineering", "Northwind Research and Engineering"), ("studio", "Studio"),
+        ("the-very-long-community-server", "The Very Long Community Server for Everyone"), ("garden", "Garden"), ("workshop", "Workshop"),
+    ].map { #"{"id":"\#($0.0)","name":"\#($0.0)","displayName":"\#($0.1)","url":""}"# }.joined(separator: ",") + "]"
 
     func answer(_ id: String, _ reply: Reply) { replies[id] = reply }
     func resume() { paused?.resume(); paused = nil }
@@ -32,7 +38,7 @@ private actor DirectoryAPI: HTTPTransport {
         let json: String
         switch request.url.path {
         case "/v1/me":
-            json = #"{"account":{"id":"\#(id)","username":"\#(id)","name":"Same"}}"#
+            json = #"{"account":{"id":"\#(id)","username":"\#(id)","name":"Same","email":"\#(id)@example.org"}}"#
         case "/v1/servers":
             reads.append(id)
             let mode = replies[id] ?? .normal
@@ -40,7 +46,7 @@ private actor DirectoryAPI: HTTPTransport {
             if mode == .offline { return HTTPResponse(status: 503, body: Data()) }
             if mode == .expired { return HTTPResponse(status: 401, body: Data()) }
             let owner = mode == .differentMember ? "someone-else" : id
-            let servers = mode == .empty || mode == .waitlisted ? "[]" :
+            let servers = mode == .empty || mode == .waitlisted ? "[]" : mode == .long ? Self.long :
                 #"[{"id":"shared","name":"studio","displayName":"Studio","url":""},{"id":"personal","name":"\#(id)-home","private":true,"url":""}]"#
             json = #"{"account":{"id":"\#(owner)","username":"\#(owner)"},"servers":\#(servers),"server_waitlist":\#(mode == .waitlisted),"onboarding_chat":\#(mode == .empty)}"#
         case "/v1/servers/shared/token":
@@ -91,6 +97,11 @@ final class HostedCloudDirectoryTests: XCTestCase {
         addTeardownBlock { @MainActor in
             CloudScreens.driver(for: context).offScreen()
             CloudScreens.account = nil
+            // Its screens go before its accounts: a list left on the stack
+            // under a sheet answers the last sign-out up to two seconds
+            // late, clearing the account the next test has just chosen.
+            navigation.dismiss(animated: false)
+            navigation.setViewControllers([], animated: false)
             window.isHidden = true
             previous?.makeKey()
             await api.resume()
@@ -279,7 +290,16 @@ final class HostedCloudDirectoryTests: XCTestCase {
             XCTAssertTrue(list.sections.allSatisfy { !$0.status.isEnabled && $0.rows.isEmpty })
             XCTAssertFalse(list.primary.isHidden)
             XCTAssertEqual(list.primary.title, Strings.Onboarding.scanButton)
-            XCTAssertEqual(list.bodyLabel.string, Strings.CloudDirectory.scanDesktop)
+            // Each said once, over the accounts, each still there to manage.
+            XCTAssertEqual(list.bodyLabel.string, Strings.CloudDirectory.noServers)
+            XCTAssertTrue(list.sections.allSatisfy { $0.status.isHidden && $0.isHeadingOnly })
+            let hint = try XCTUnwrap(Self.view("cloud-groups-hint", in: list.view) as? StyledLabel)
+            XCTAssertFalse(hint.isHidden)
+            XCTAssertEqual(hint.string, Strings.CloudDirectory.scanDesktop)
+            for section in list.sections {
+                XCTAssertEqual(Self.view("cloud-account-heading", in: section)?.accessibilityValue, Strings.CloudDirectory.noServers)
+                XCTAssertEqual(Self.view("cloud-group-actions", in: section)?.isHidden, false)
+            }
         }
         try await check(groups)
         window.layoutIfNeeded()
@@ -291,7 +311,7 @@ final class HostedCloudDirectoryTests: XCTestCase {
         attachment.lifetime = .keepAlways
         add(attachment)
         let unexpected = await api.unexpected
-        XCTAssertTrue(unexpected.isEmpty)
+        XCTAssertEqual(unexpected, [], "an empty directory asks only for its accounts and servers")
         XCTAssertNil(CloudScreens.account)
         AccountAdding.connect(context: context, from: groups)
         try await wait { groups.presentedViewController != nil && groups.presentedViewController?.transitionCoordinator == nil }
@@ -308,6 +328,92 @@ final class HostedCloudDirectoryTests: XCTestCase {
         let result = await HappyScan.open(code, intent: .connect, context: context, on: added, start: .scan)
         XCTAssertEqual(result, .signingIn)
         try await wait { (added.presentedViewController as? UINavigationController)?.topViewController is PhonePairingViewController }
+    }
+
+    private static func view(_ identifier: String, in root: UIView) -> UIView? {
+        if root.accessibilityIdentifier == identifier { return root }
+        return root.subviews.lazy.compactMap { view(identifier, in: $0) }.first
+    }
+
+    /// A long list at a very large text size on whatever phone this is:
+    /// every name whole inside its row, every control a finger's size, and the list's end over the pinned scanner.
+    func testLongNamesAndLargeTextWrapInsideTheirCardsAndScrollClearOfTheScanner() async throws {
+        let api = DirectoryAPI()
+        await api.answer("river", .long)
+        let (_, navigation, window) = try await launch(api)
+        let groups = try XCTUnwrap(navigation.topViewController as? CloudGroupsViewController)
+        try await wait { groups.sections.first?.rows.count == 2 && groups.sections.last?.rows.count == 5 }
+        for size in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+            window.traitOverrides.preferredContentSizeCategory = size
+            try await Task.sleep(for: .milliseconds(200))
+            window.layoutIfNeeded()
+            for section in groups.sections {
+                for id in ["cloud-group-create", "cloud-group-actions"] {
+                    let control = try XCTUnwrap(Self.view(id, in: section))
+                    XCTAssertGreaterThanOrEqual(min(control.bounds.width, control.bounds.height), 44, "\(id) at \(size.rawValue)")
+                    XCTAssertTrue(section.bounds.contains(control.frame))
+                }
+                for row in section.rows.values {
+                    XCTAssertGreaterThanOrEqual(row.bounds.height, 76)
+                    XCTAssertEqual(row.bounds.width, section.bounds.width)
+                    for label in [row.title, row.subtitle] {
+                        XCTAssertTrue(row.bounds.contains(label.frame), "\(label.string) at \(size.rawValue)")
+                        XCTAssertEqual(label.numberOfLines, 0, "never cut short")
+                        XCTAssertLessThanOrEqual(label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)).height, label.bounds.height + 1)
+                    }
+                    XCTAssertLessThanOrEqual(row.title.frame.maxX, row.chevron.frame.minX)
+                }
+            }
+            XCTAssertEqual(groups.sections[1].frame.minY - groups.sections[0].frame.maxY, 20, accuracy: 0.5)
+            let end = groups.scroll.contentSize.height - groups.scroll.bounds.height
+            XCTAssertGreaterThan(end, 0, "taller than the phone's room")
+            groups.scroll.contentOffset.y = end
+            window.layoutIfNeeded()
+            let last = try XCTUnwrap(groups.sections.last)
+            XCTAssertLessThanOrEqual(last.convert(last.bounds, to: window).maxY, groups.primary.convert(groups.primary.bounds, to: window).minY)
+            groups.scroll.contentOffset.y = 0
+        }
+    }
+
+    /// For review, only where `HAPPY_SHOTS_DIR` is set: the simulator's own
+    /// picture, which draws glass truly. The test leaves `<path>.ready` and
+    /// waits for whoever watches for it to take the picture
+    /// (`xcrun simctl io <udid> screenshot <path>`) and remove it.
+    func testShots() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let dir = environment["HAPPY_SHOTS_DIR"] else { throw XCTSkip("renders only for review") }
+        let device = environment["HAPPY_SHOTS_NAME"] ?? "ios"
+        typealias Shot = (name: String, maya: DirectoryAPI.Reply, river: DirectoryAPI.Reply, style: UIUserInterfaceStyle, size: UIContentSizeCategory, end: Bool)
+        let shots: [Shot] = [
+            ("grouped", .normal, .normal, .light, .large, false), ("grouped-dark", .normal, .normal, .dark, .large, false),
+            ("empty", .empty, .waitlisted, .light, .large, false), ("empty-dark", .empty, .waitlisted, .dark, .large, false),
+            ("long", .normal, .long, .light, .large, false), ("long-end", .normal, .long, .light, .large, true),
+            ("mixed", .empty, .offline, .light, .large, false), ("mixed-dark", .offline, .normal, .dark, .large, false),
+            ("loading", .paused, .normal, .light, .large, false), ("expired", .expired, .normal, .light, .large, false),
+            ("large-text", .normal, .long, .light, .accessibilityExtraLarge, false),
+            ("empty-large-text", .empty, .waitlisted, .light, .accessibilityExtraLarge, false),
+        ]
+        for shot in shots {
+            let api = DirectoryAPI()
+            await api.answer("maya", shot.maya)
+            await api.answer("river", shot.river)
+            let (_, navigation, window) = try await launch(api)
+            window.overrideUserInterfaceStyle = shot.style
+            window.traitOverrides.preferredContentSizeCategory = shot.size
+            let groups = try XCTUnwrap(navigation.topViewController as? CloudGroupsViewController)
+            try await wait { groups.sections.count == 2 && (shot.maya == .paused || groups.sections.allSatisfy { $0.status.accessibilityIdentifier != "cloud-group-loading" }) }
+            try await Task.sleep(for: .seconds(1.5))
+            window.layoutIfNeeded()
+            if shot.end { groups.scroll.contentOffset.y = max(0, groups.scroll.contentSize.height - groups.scroll.bounds.height) }
+            try await Task.sleep(for: .milliseconds(500))
+            let ready = "\(dir)/\(shot.name)-\(device).png.ready"
+            XCTAssertTrue(FileManager.default.createFile(atPath: ready, contents: nil))
+            let deadline = ContinuousClock.now + .seconds(30)
+            while FileManager.default.fileExists(atPath: ready), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(100)) }
+            XCTAssertFalse(FileManager.default.fileExists(atPath: ready), "the picture of \(shot.name) was taken")
+            await api.resume()
+            window.isHidden = true
+        }
     }
 
     func testMixedGroupsDoNotOfferSetupForTheEmptyMember() async throws {

@@ -2531,6 +2531,22 @@ final class CloudServerRow: UIView {
         didSet { setNeedsLayout() }
     }
 
+    /// In an account's card (`CloudAccountSection`), which draws the glass:
+    /// the words wrap, never cut short, and grow with the person's text
+    /// size, the height is `height(width:)`, and the row shows a finger on it.
+    var isGrouped = false {
+        didSet {
+            guard isGrouped != oldValue else { return }
+            glass.isHidden = isGrouped
+            let scale = isGrouped ? CloudAccountSection.textMaxScale : CloudStageLayout.Metrics.pillTextMaxScale
+            for label in [title, subtitle] {
+                label.style.maxScale = scale
+                label.numberOfLines = isGrouped ? 0 : label === title ? 1 : subtitleLines
+            }
+            setNeedsLayout()
+        }
+    }
+
     init(action: String = Strings.CloudConnect.join, done: String = Strings.CloudConnect.joined) {
         join = RoundButton(title: action, size: .small)
         join.label.style.maxScale = CloudStageLayout.Metrics.pillTextMaxScale
@@ -2592,6 +2608,45 @@ final class CloudServerRow: UIView {
         CloudServerRowLayout.height(subtitleLines: subtitleLines, titleHeight: title.lineHeight, subtitleHeight: subtitle.lineHeight)
     }
 
+    /// Its height in a card `width` wide, its words wrapped.
+    func height(width: CGFloat) -> CGFloat { groupedLayout(width: width).height }
+
+    /// The row with its words measured at the room beside the picture.
+    private func groupedLayout(width: CGFloat) -> (frames: CloudServerRowLayout, height: CGFloat) {
+        let button = buttonSize
+        let lines = (title: title.lineHeight, subtitle: subtitle.lineHeight)
+        let room = CloudServerRowLayout(width: width, button: button, minButton: minButton).title.width
+        func measured(_ label: StyledLabel, _ line: CGFloat) -> CGFloat {
+            max(line, ceil(label.sizeThatFits(CGSize(width: room, height: .greatestFiniteMagnitude)).height))
+        }
+        let titleHeight = measured(title, lines.title), subtitleHeight = measured(subtitle, lines.subtitle)
+        return (CloudServerRowLayout(width: width, button: button, minButton: minButton, titleHeight: titleHeight, subtitleHeight: subtitleHeight),
+                CloudServerRowLayout.height(titleHeight: titleHeight, subtitleHeight: subtitleHeight))
+    }
+
+    private func press(_ pressed: Bool) {
+        guard isGrouped, onTap != nil else { return }
+        let ground = pressed ? UIColor(Palette.startText).withAlphaComponent(0.1) : .clear
+        if pressed { backgroundColor = ground } else {
+            UIView.animate(withDuration: 0.3, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) { self.backgroundColor = ground }
+        }
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesBegan(touches, with: event)
+        press(true)
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesEnded(touches, with: event)
+        press(false)
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesCancelled(touches, with: event)
+        press(false)
+    }
+
     private func apply() {
         join.isHidden = state != .join
         if let joinLabel { join.accessibilityLabel = joinLabel }
@@ -2600,22 +2655,30 @@ final class CloudServerRow: UIView {
         setNeedsLayout()
     }
 
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        // Compact, the pill as wide as its words.
+    /// The trailing button's room: compact, the pill as wide as its words.
+    private var buttonSize: CGSize {
         let natural = ceil(join.label.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 40)).width) + 2 * RoundButtonMetrics.of(.small).paddingHorizontal
-        let buttonSize = switch state {
+        let size = switch state {
         case .joined: joined.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 32))
         case .opens: CGSize(width: 16, height: 32)
         case .join: join.layout(width: compactButton ? natural : 0).size
         }
-        let button = CGSize(width: buttonSize.width, height: max(32, buttonSize.height))
-        let minButton = compactButton || state == .opens ? 0 : CloudServerRowLayout.Metrics.buttonWidth
+        return CGSize(width: size.width, height: max(32, size.height))
+    }
+
+    private var minButton: CGFloat { compactButton || state == .opens ? 0 : CloudServerRowLayout.Metrics.buttonWidth }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let button = buttonSize
+        let minButton = minButton
         let lines = (title: title.lineHeight, subtitle: subtitle.lineHeight)
         var layout = CloudServerRowLayout(width: bounds.width, button: button, minButton: minButton, subtitleLines: subtitleLines,
                                           titleHeight: lines.title, subtitleHeight: lines.subtitle, picture: pictureSide)
+        if isGrouped {
+            layout = groupedLayout(width: bounds.width).frames
         // No subtitle: the name alone, centred. A shorter subtitle than its room: the name and it stay together, centred.
-        if subtitle.string.isEmpty {
+        } else if subtitle.string.isEmpty {
             layout = CloudServerRowLayout(width: bounds.width, button: button, minButton: minButton, subtitleLines: subtitleLines, usedLines: 0,
                                           titleHeight: lines.title, subtitleHeight: lines.subtitle, picture: pictureSide)
         } else if subtitleLines > 1 {

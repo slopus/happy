@@ -9,6 +9,12 @@ extension CloudDirectory.Entry {
         if let name = me.name, !name.isEmpty { return name }
         return "\(HappyCloud.name) · \(me.id.suffix(8))"
     }
+
+    /// The email behind a handle; nil when the label is already it.
+    var detail: String? {
+        guard let email = me.email, !email.isEmpty, email != label else { return nil }
+        return email
+    }
 }
 
 /// Choosing an account is outside CloudFlow. Its sign-out effect means

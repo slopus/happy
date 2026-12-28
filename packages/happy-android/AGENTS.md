@@ -2204,6 +2204,19 @@ change its wire behaviour on Android alone.
   Enter link manually takes a pasted link. An account with no
   servers never sees the list empty (Steve): the name form comes in its
   place, and its back signs the account out, to the welcome.
+  **Every saved account together** (`CloudAccounts` with a `ServerDirectory`,
+  iOS's `CloudGroupsViewController`; the first screen, Add and after a
+  sign-in, replacing the one-account list and its empty name form above): one card an account, iOS's: its
+  heading, then its rows with hairlines between, accounts 20 apart (`ServerDirectorySpec`),
+  the title and Scan QR code where they are in every state. Add account and
+  Set up a server are the bar's, only once there is a server. With every
+  account confirmed empty that is said once under the title, then the TV and
+  the line to open Happy Desktop, over the accounts' headings: scanning is the only setup.
+  Loading, failed (Retry) and signed out (Sign in again) stand in one
+  account's rows' place and are never called empty. A row's name takes two
+  lines and its handle as many as it needs: names may start alike, a handle
+  is never another server's (`CloudDirectoryTest`,
+  whose pictures `HAPPY_SHOTS_DIR` writes).
   There is no join with a code: an invite is a private link, in exactly four
   forms: a server's own `https://<name>.WEB/join#<token>` (Steve, 2026-12-13:
   the link people are sent from now on), `https://join.happy.engineering/#<token>`, the older

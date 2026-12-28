@@ -140,4 +140,5 @@
     <string name="cloud_account_sign_out">退出登录</string>
     <string name="cloud_account_sign_out_warning">此账户的服务器将从此设备上移除。其他账户不受影响。</string>
     <string name="cloud_no_servers_yet">暂无服务器</string>
+    <string name="cloud_scan_desktop">打开 Happy Desktop，扫描显示的二维码。</string>
 </resources>

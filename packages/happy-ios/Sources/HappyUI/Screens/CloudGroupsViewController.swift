@@ -4,12 +4,22 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// The landing page for all saved accounts. Each section owns a read and
-/// a set of server rows. Only a deliberate tap enters the connect driver.
+/// The landing page for all saved accounts, a card for each
+/// (`CloudAccountSectionLayout`). Each section owns a read and a set of
+/// server rows. Only a deliberate tap enters the connect driver. With every
+/// account confirmed empty, the screen says so once under its title, then
+/// the computer the QR code is on, and the cards are the accounts alone.
 @MainActor
 final class CloudGroupsViewController: CloudStageViewController {
     override var onboardingStep: AnalyticsEvent.OnboardingStep? { .servers }
     private(set) var sections: [CloudAccountSection] = []
+    /// Every account was read and has no server.
+    private var isEmpty = false
+    /// The computer that shows the QR code, over what to do with it: there
+    /// only while the directory is empty.
+    private lazy var emptyArt = StateSceneView(scene: .tv, size: CloudDirectoryLayout.Metrics.art, play: .still, replayLabel: "")
+    private var hasEmptyArt = false
+    private let emptyHint = StyledLabel(style: TextStyles.startSlideBody, color: Palette.startText, alignment: .center)
     private var appeared = false
     private var serverActions: [UIBarButtonItem] = []
     private var busy = false {
@@ -51,6 +61,10 @@ final class CloudGroupsViewController: CloudStageViewController {
             }
         }])
         serverActions = [more, add]
+        emptyHint.string = Strings.CloudDirectory.scanDesktop
+        emptyHint.accessibilityIdentifier = "cloud-groups-hint"
+        emptyHint.isHidden = true
+        content.addSubview(emptyHint)
         NotificationCenter.default.addObserver(self, selector: #selector(directoryChanged(_:)), name: CloudDirectory.didChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: UIApplication.willEnterForegroundNotification, object: nil)
         reconcile()
@@ -91,7 +105,6 @@ final class CloudGroupsViewController: CloudStageViewController {
             section.read()
             return section
         }
-        content.accessibilityElements = sections
         sectionChanged()
         if sections.isEmpty, let navigation = navigationController, navigation.topViewController === self {
             // Explicit sign-out of the last account returns to the assigned
@@ -120,11 +133,27 @@ final class CloudGroupsViewController: CloudStageViewController {
     func sectionChanged() {
         let hasServer = sections.contains { !$0.rows.isEmpty }
         let empty = !sections.isEmpty && sections.allSatisfy { $0.home?.servers.isEmpty == true }
+        show(empty: empty)
         let actions = hasServer ? serverActions : []
         if navigationItem.rightBarButtonItems ?? [] != actions { navigationItem.rightBarButtonItems = actions }
-        let copy = empty ? Strings.CloudDirectory.scanDesktop : Strings.CloudConnect.serversMessage
+        let copy = empty ? Strings.CloudDirectory.noServers : Strings.CloudConnect.serversMessage
         if bodyLabel.string != copy { bodyLabel.string = copy }
         relayout()
+    }
+
+    private func show(empty: Bool) {
+        isEmpty = empty
+        emptyHint.isHidden = !empty
+        if empty, !hasEmptyArt {
+            hasEmptyArt = true
+            emptyArt.isUserInteractionEnabled = false
+            emptyArt.accessibilityElementsHidden = true
+            content.addSubview(emptyArt)
+        }
+        if hasEmptyArt { emptyArt.isHidden = !empty }
+        for section in sections { section.isHeadingOnly = empty }
+        let hint: [UIView] = empty ? [emptyHint] : []
+        content.accessibilityElements = hint + sections.map { $0 as UIView }
     }
 
     func signIn() {
@@ -155,24 +184,50 @@ final class CloudGroupsViewController: CloudStageViewController {
         }
     }
 
-    private func layout(width: CGFloat) -> (frames: [CGRect], height: CGFloat) {
-        CloudColumnLayout.stack(sections.map { .init(height: $0.layout(width: width).height, gap: 18) }, width: width)
+    private func layout(width: CGFloat) -> CloudDirectoryLayout {
+        CloudDirectoryLayout(width: width, hint: isEmpty ? emptyHint.measurable : nil, sections: sections.map { $0.layout(width: width).height })
     }
 
     override func contentHeight(width: CGFloat) -> CGFloat { layout(width: width).height }
     override func steadyContentHeight(width: CGFloat) -> CGFloat { 0 }
     override func layoutContent() {
-        for (section, frame) in zip(sections, layout(width: content.bounds.width).frames) { section.setLayoutFrame(frame) }
+        let frames = layout(width: content.bounds.width)
+        if isEmpty {
+            emptyArt.setLayoutFrame(frames.art)
+            emptyHint.setLayoutFrame(frames.hint)
+        }
+        for (section, frame) in zip(sections, frames.sections) { section.setLayoutFrame(frame) }
     }
 }
 
 /// Scoped by account and revision. Its server and image dictionaries are
 /// local to this section, even when another member has the same server.
+/// One glass card: the owner and its controls, then its servers.
 @MainActor
 final class CloudAccountSection: UIView {
     private weak var host: CloudGroupsViewController?
     let entry: CloudDirectory.Entry
-    private let heading = UILabel()
+    /// Words here have room to wrap, so they grow further than a row's
+    /// beside a pill (`CloudStageLayout.Metrics.pillTextMaxScale`), and no
+    /// further than keeps the screen's title the largest.
+    static let textMaxScale: CGFloat = 1.6
+    static let nameStyle = TextStyle(.semiBold, size: 17, lineHeight: 22, maxScale: textMaxScale)
+    static let detailStyle = TextStyle(.regular, size: 15, lineHeight: 20, maxScale: textMaxScale)
+    private let glass = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
+    private let heading = StyledLabel(style: nameStyle, color: Palette.startText)
+    /// The account's email under its handle: which of two alike this is.
+    private let detail = StyledLabel(style: detailStyle, color: Palette.startTextSecondary)
+    /// Why the account's servers aren't here.
+    private let note = StyledLabel(style: detailStyle, color: Palette.startTextSecondary)
+    private var separators: [UIView] = []
+    /// The directory is empty and the screen says so: the owner and its ⋯.
+    var isHeadingOnly = false {
+        didSet {
+            guard isHeadingOnly != oldValue else { return }
+            showStatus()
+            setNeedsLayout()
+        }
+    }
     private let create = UIButton(type: .system)
     private let more = UIButton(type: .system)
     let status = UIButton(type: .system)
@@ -186,32 +241,55 @@ final class CloudAccountSection: UIView {
         self.host = host
         self.entry = entry
         super.init(frame: .zero)
-        heading.text = entry.label
-        heading.textColor = StartViewController.Colors.text
-        heading.font = .preferredFont(forTextStyle: .headline)
-        heading.adjustsFontForContentSizeCategory = true
+        clipsToBounds = true
+        layer.cornerRadius = CloudAccountSectionLayout.Metrics.radius
+        layer.cornerCurve = .continuous
+        glass.isUserInteractionEnabled = false
+        heading.string = entry.label
         heading.accessibilityTraits = .header
-        heading.lineBreakMode = .byTruncatingMiddle
         heading.accessibilityIdentifier = "cloud-account-heading"
+        detail.string = entry.detail ?? ""
+        detail.accessibilityIdentifier = "cloud-account-detail"
+        note.accessibilityIdentifier = "cloud-group-problem"
         create.tintColor = StartViewController.Colors.text
         create.setImage(UIImage(systemName: "plus"), for: .normal)
         create.accessibilityIdentifier = "cloud-group-create"
         create.accessibilityLabel = "\(Strings.CloudConnect.createServer), \(entry.label)"
         create.addAction(UIAction { [weak self] _ in self?.choose(nil) }, for: .touchUpInside)
-        more.tintColor = StartViewController.Colors.text.withAlphaComponent(0.72)
-        more.setImage(UIImage(systemName: "ellipsis.circle"), for: .normal)
+        more.tintColor = StartViewController.Colors.text
+        more.setImage(UIImage(systemName: "ellipsis"), for: .normal)
         more.accessibilityLabel = "\(Strings.Start.more), \(entry.label)"
         more.accessibilityIdentifier = "cloud-group-actions"
         more.showsMenuAsPrimaryAction = true
         more.menu = UIMenu(title: entry.label, children: [CloudAccountMenu.removal(entry, context: host.context, from: host)])
-        status.tintColor = StartViewController.Colors.text
-        status.titleLabel?.font = .preferredFont(forTextStyle: .body)
+        status.contentHorizontalAlignment = .leading
+        status.configurationUpdateHandler = { button in
+            // Said rather than offered (loading, no servers), it is a line
+            // of the card's words, never a dimmed button.
+            let action = button.isEnabled
+            let scale = button.traitCollection.textEnvironment?.scale
+            let style = action ? CloudAccountSection.nameStyle : CloudAccountSection.detailStyle
+            let drawn = scale.map { style.scaled($0) } ?? style
+            let color = UIColor(action ? Palette.startText : Palette.startTextSecondary)
+            button.configuration?.baseForegroundColor = color
+            button.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer {
+                var attributes = $0
+                attributes.font = drawn.font
+                attributes.foregroundColor = color
+                return attributes
+            }
+            button.alpha = button.isHighlighted ? 0.5 : 1
+        }
         status.addAction(UIAction { [weak self] _ in
             guard let self else { return }
             if self.entry.session == nil { self.host?.signIn() }
             else if home == nil { read() }
         }, for: .touchUpInside)
-        for item in [heading, create, more, status] { addSubview(item) }
+        registerForTraitChanges(UIView.textSizeTraits) { (section: Self, _: UITraitCollection) in
+            section.status.setNeedsUpdateConfiguration()
+            section.host?.relayout()
+        }
+        for item in [glass, heading, detail, note, create, more, status] as [UIView] { addSubview(item) }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -238,7 +316,7 @@ final class CloudAccountSection: UIView {
                 request = nil
                 // An invalid grant changes the directory itself. A read or
                 // identity error can only offer a retry for this section.
-                present(nil, message: Strings.HappyCloud.tryAgain, id: "cloud-group-retry")
+                present(nil, message: Strings.HappyCloud.tryAgain, id: "cloud-group-retry", problem: Strings.HappyCloud.failure(error))
             }
         }
     }
@@ -249,7 +327,7 @@ final class CloudAccountSection: UIView {
         CloudScreens.driver(for: host.context).begin(from: host, entry: entry, home: home, server: server)
     }
 
-    private func present(_ home: CloudFlowDriver.Model.Home?, message: String, id: String, enabled: Bool = true) {
+    private func present(_ home: CloudFlowDriver.Model.Home?, message: String, id: String, enabled: Bool = true, problem: String = "") {
         guard let host else { return }
         self.home = home
         let listed = home?.servers ?? []
@@ -263,6 +341,7 @@ final class CloudAccountSection: UIView {
             let server = item.server
             let joined = CloudScreens.connection(to: server, context: host.context, owner: entry) != nil
             let row = rows[server.id] ?? CloudServerRow()
+            row.isGrouped = true
             if row.superview == nil { addSubview(row) }
             rows[server.id] = row
             if images[server.id] == nil || images[server.id] != .some(server.image) { picture(server, row: row) }
@@ -273,15 +352,36 @@ final class CloudAccountSection: UIView {
         }
         order = buckets.flatMap { $0 }
         create.isHidden = listed.isEmpty
-        status.isHidden = !listed.isEmpty
-        status.setTitle(message, for: .normal)
+        note.string = problem
+        var look = UIButton.Configuration.plain()
+        look.title = message
+        look.titleLineBreakMode = .byTruncatingTail
+        look.image = enabled ? UIImage(systemName: entry.session == nil ? "person.badge.key" : "arrow.clockwise") : nil
+        look.preferredSymbolConfigurationForImage = .init(textStyle: .subheadline)
+        look.showsActivityIndicator = home == nil && !enabled
+        look.imagePadding = 8
+        look.contentInsets = .init(top: 0, leading: CloudAccountSectionLayout.Metrics.padding, bottom: 0, trailing: CloudAccountSectionLayout.Metrics.padding)
+        status.configuration = look
         status.accessibilityLabel = "\(message), \(entry.label)"
         status.accessibilityIdentifier = id
         status.isEnabled = enabled
         status.accessibilityTraits = enabled ? .button : .staticText
-        accessibilityElements = [heading, create, more, status] + order.compactMap { rows[$0] as UIView? }
+        // From one state to another as off as it was, UIKit asks for no
+        // update, and would draw the new words dimmed.
+        status.setNeedsUpdateConfiguration()
+        showStatus()
         setNeedsLayout()
         host.sectionChanged()
+    }
+
+    /// What shows under the owner: its servers, or its state unless the
+    /// screen says it for every account. VoiceOver still hears it here.
+    private func showStatus() {
+        status.isHidden = !order.isEmpty || isHeadingOnly
+        note.isHidden = status.isHidden || note.string.isEmpty
+        detail.isHidden = detail.string.isEmpty
+        heading.accessibilityValue = isHeadingOnly ? Strings.CloudDirectory.noServers : nil
+        accessibilityElements = ([heading, detail, create, more, note, status] as [UIView]).filter { !$0.isHidden } + order.compactMap { rows[$0] as UIView? }
     }
 
     private func picture(_ server: CloudServer, row: CloudServerRow) {
@@ -301,18 +401,34 @@ final class CloudAccountSection: UIView {
     }
 
     func layout(width: CGFloat) -> CloudAccountSectionLayout {
-        CloudAccountSectionLayout(width: width, rowHeights: order.compactMap { rows[$0]?.height },
-                                  showsCreate: !create.isHidden, rightToLeft: effectiveUserInterfaceLayoutDirection == .rightToLeft)
+        CloudAccountSectionLayout(width: width, title: heading.measurable, detail: detail.isHidden ? nil : detail.measurable,
+                                  rowHeights: order.compactMap { rows[$0]?.height(width: width) },
+                                  note: note.isHidden ? nil : note.measurable, status: status.isHidden ? nil : status.intrinsicContentSize.height,
+                                  showsCreate: !create.isHidden, hairline: hairline, rightToLeft: effectiveUserInterfaceLayoutDirection == .rightToLeft)
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         let frames = layout(width: bounds.width)
+        glass.setLayoutFrame(bounds)
         heading.setLayoutFrame(frames.title)
+        detail.setLayoutFrame(frames.detail)
         more.setLayoutFrame(frames.more)
         create.setLayoutFrame(frames.create)
+        note.setLayoutFrame(frames.note)
         status.setLayoutFrame(frames.status)
         for (id, frame) in zip(order, frames.rows) { rows[id]?.setLayoutFrame(frame) }
+        while separators.count > frames.separators.count { separators.removeLast().removeFromSuperview() }
+        while separators.count < frames.separators.count {
+            let line = UIView()
+            line.backgroundColor = StartViewController.Colors.text.withAlphaComponent(0.2)
+            line.isUserInteractionEnabled = false
+            // Over the rows, whose pressed ground runs under it.
+            line.layer.zPosition = 1
+            addSubview(line)
+            separators.append(line)
+        }
+        for (line, frame) in zip(separators, frames.separators) { line.setLayoutFrame(frame) }
     }
 }
 #endif
