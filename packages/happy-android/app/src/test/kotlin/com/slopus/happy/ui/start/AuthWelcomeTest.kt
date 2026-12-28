@@ -9,7 +9,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -64,7 +64,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(qualifiers = PHONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AuthWelcomeTest {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
     private val server = FakeHappyServer().start()
     private val asked = CopyOnWriteArrayList<String>()
     private lateinit var graph: AppGraph
@@ -79,6 +79,8 @@ class AuthWelcomeTest {
 
     private val tokenOwners = CopyOnWriteArrayList<String>()
     @Volatile private var failSecond = false
+    @Volatile private var emptyChat = false
+    private val creates = CopyOnWriteArrayList<String>()
     @Volatile private var member = "user"
 
     private fun launch(variant: WelcomeVariant, existing: Boolean = false, adding: Boolean = false, two: Boolean = false) {
@@ -93,7 +95,11 @@ class AuthWelcomeTest {
                 "/v1/session" -> 200 to """{"access_token":"${jwt("${HappyCloud.api!!.value}/", tag = member)}","refresh_token":"test","expires_in":3600}"""
                 "/v1/me" -> 200 to if (owner == "second") """{"account":{"id":"second","email":"sam@example.org","username":"sam"}}"""
                     else """{"account":{"id":"user","email":"ada@example.org","username":"ada"}}"""
-                "/v1/servers" -> if (owner == "second" && failSecond) 503 to "{}" else 200 to """{"account":{"id":"$owner"},"servers":[
+                "/v1/servers" -> if (request.method == "POST") {
+                    creates += owner
+                    422 to "{}"
+                } else if (emptyChat) 200 to """{"account":{"id":"$owner"},"servers":[],"onboarding_chat":true}"""
+                else if (owner == "second" && failSecond) 503 to "{}" else 200 to """{"account":{"id":"$owner"},"servers":[
                     {"id":"shared","name":"studio","displayName":"Studio","url":"https://studio.happy-clusters.com"},
                     {"id":"private-$owner","name":"private-$owner","private":true,"url":"https://private-$owner.happy-clusters.com"}]}"""
                 "/v1/servers/shared/token" -> { tokenOwners += owner; 503 to "{}" }
@@ -291,6 +297,23 @@ class AuthWelcomeTest {
         waitFor("cloud.row.second.shared")
         assertEquals(before + 1, asked.count { it == "/v1/servers" })
         assertNull(account.selected)
+    }
+
+    @Test fun anEmptyAccountWaitsForCreateAndBackReturnsToTheDirectory() {
+        emptyChat = true
+        launch(WelcomeVariant.AuthFirst, existing = true, two = true)
+        waitFor("cloud.create.user")
+        waitFor("cloud.create.second")
+        assertEquals(emptyList<String>(), creates.toList())
+        assertNull(account.selected)
+        rule.node("cloud.create.user").performClick()
+        // The chat request is refused. The ordinary name form is the shared flow’s fallback.
+        waitFor(CloudTags.NAME)
+        assertEquals(listOf("user"), creates.toList())
+        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        waitFor("cloud.create.second")
+        assertEquals(2, account.profiles.value.count { it.signedIn })
+        assertEquals(listOf("user"), creates.toList())
     }
 
     @Test fun addingAnotherAccountKeepsTheNormalProviders() {
