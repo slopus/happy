@@ -373,7 +373,8 @@ class AuthWelcomeTest {
         assertEquals(1, asked.count { it == "/v1/session" })
     }
 
-    private fun has(tag: String) = rule.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+    // Merged, the pages covered by the one on top are not there.
+    private fun has(tag: String, unmerged: Boolean = false) = rule.onAllNodes(hasTestTag(tag), useUnmergedTree = unmerged).fetchSemanticsNodes().isNotEmpty()
 
     /** Can't access a computer?, up to its sign-in where there is one. */
     private fun phoneAlone() {
@@ -404,7 +405,7 @@ class AuthWelcomeTest {
         rule.waitUntil(10_000) { "/v1/servers" in asked && !has(CloudTags.EMAIL_CODE) && has(CloudTags.EMAIL_SIGN_IN) }
         rule.waitUntilDoesNotExist(hasTestTag(CloudTags.TITLE), 5_000)
         rule.node(CloudTags.SLIDES).assertIsDisplayed()
-        assertTrue(has(CloudTags.BUSY))
+        assertTrue(has(CloudTags.BUSY, unmerged = true))
         assertTrue(creates.isEmpty())
         listing.countDown()
         chat(via = CloudTags.EMAIL_SIGN_IN)
@@ -465,12 +466,12 @@ class AuthWelcomeTest {
         phoneAlone()
         waitFor(CloudTags.EMAIL_SIGN_IN)
         email(introduced = false)
-        rule.waitUntilAtLeastOneExists(hasText("Try again"), 15_000)
+        rule.waitUntilAtLeastOneExists(hasText("Retry"), 15_000)
         rule.node(CloudTags.NAME).assertDoesNotExist()
         assertEquals(1, creates.size)
         chatCreate = open
-        rule.onNodeWithText("Try again").performClick()
-        rule.waitUntilDoesNotExist(hasText("Try again"), 5_000)
+        rule.onNodeWithText("Retry").performClick()
+        rule.waitUntilDoesNotExist(hasText("Retry"), 5_000)
         rule.waitUntilAtLeastOneExists(hasText("What are you building?", substring = true), 15_000)
         rule.node(CloudTags.NAME).assertDoesNotExist()
         assertEquals(2, creates.size)
