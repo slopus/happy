@@ -338,6 +338,10 @@ public actor SyncEngine {
     private let url: URL?
     private var storage: SyncStorage?
     private var desktop: DesktopSnapshot?
+    private var linkedTasks: [String: Task<LinkedTask?, Error>] = [:]
+    private var checkedLinks: Set<String> = []
+    private var catalogListeners: [UUID: AsyncStream<Void>.Continuation] = [:]
+    private var catalogRevision = 0
     /// Task events laid over `desktop` (`HomeEvent`), by event: laid again
     /// over a read that began before them, which has none of them.
     private var appliedNews: [(id: String, event: JSONValue)] = []
@@ -647,6 +651,7 @@ public actor SyncEngine {
     private func halt() -> Halted {
         timings = cloud ? CloudRecoveryTiming() : nil
         generation += 1
+        clearLinks()
         verified = false
         heldVerification = false
         connection = nil
@@ -746,6 +751,8 @@ public actor SyncEngine {
 
     private func stopNow() async {
         stopped = true
+        for listener in catalogListeners.values { listener.finish() }
+        catalogListeners.removeAll()
         vaultsReadSoon?.cancel()
         for follower in vaultFollowers.values { follower.finish() }
         vaultFollowers = [:]
@@ -811,11 +818,11 @@ public actor SyncEngine {
         await intents.setOnline(false)
         do {
             let database = try database()
-            if desktop == nil, let data = try await database.checkpointData("desktop") {
-                desktop = try JSONDecoder().decode(DesktopSnapshot.self, from: data)
+            if desktop == nil, let cached = try await database.checkpointWithCursor("desktop") {
+                desktop = try JSONDecoder().decode(DesktopSnapshot.self, from: cached.data)
                 if cloud { desktop?.surfaces = nil }
                 agentIndex = nil
-                cursor = desktop?.cursor
+                cursor = cached.cursor
             }
             if let kept = try await database.checkpoint("capabilities") {
                 servesSpaces = kept.value["spaces"]?.boolValue == true
@@ -1068,6 +1075,10 @@ public actor SyncEngine {
                     }
                     if cloud, let type = event["type"]?.stringValue, type == ServerProject.event || type == AccountFeatures.updated { readServerProjects() }
                     if cloud, let type = event["type"]?.stringValue {
+                        if ServerDocument.movesAccess(type) || ["task.created", "task.updated", "task.removed", "task.deleted", "task.joined", "task.left"].contains(type) {
+                            clearLinks()
+                            catalogChanged()
+                        }
                         if type == AccountFeatures.updated { readDocumentsOffer() }
                         contentNews(type, event["payload"] ?? .null, generation: generation, cursor: frame.id)
                     }
@@ -1096,7 +1107,11 @@ public actor SyncEngine {
                     // A working agent's `agent.updated` comes with every word:
                     // laid over the held bootstrap, it is read again only when a
                     // version was missed (`AgentUpdate`).
-                    if event["type"] == .string("conversation.read.updated") { readNews(event["payload"] ?? .null) }
+                    if event["type"] == .string("conversation.read.updated"),
+                       (frame.id.flatMap { id in cursor.map { id <= $0 } } ?? false) == false {
+                        if let id = frame.id { appliedNews.append((id, event)) }
+                        readNews(event["payload"] ?? .null)
+                    }
                     // The Chief of Staff renamed: said everywhere at once,
                     // ahead of the bootstrap read again for the rest of it.
                     if event["type"] == .string("bot.updated"), (frame.id.flatMap { id in cursor.map { id <= $0 } } ?? false) == false,
@@ -1236,6 +1251,7 @@ public actor SyncEngine {
     }
 
     private func allowDelivery(_ generation: Int) async {
+        catalogChanged()
         // A send refused or unanswered before (a daemon draining for an
         // update answers every write 503) goes again now, not when the
         // backoff those failures built up, up to 30 seconds, comes round.
@@ -1370,8 +1386,7 @@ public actor SyncEngine {
         let read = reads
         let database = try database()
         let settingRevision = await database.confirmedSettingsRevision()
-        let data = try await client.send("GET", "/v0/bootstrap/desktop").body
-        guard let bootstrap = try? JSONDecoder().decode(DesktopBootstrap.self, from: data) else { throw AgentClientError.invalidResponse }
+        let (bootstrap, data) = try await client.desktopBootstrap()
         var desktop = bootstrap.snapshot
         // On Cloud, vaults are read on their own, rather than as Surfaces.
         if cloud { desktop.surfaces = nil }
@@ -1427,15 +1442,20 @@ public actor SyncEngine {
         try await database.commitData(data, cursor: desktop.cursor, named: "desktop", settings: desktop.userSettings ?? [], expectedSettingsRevision: settingRevision)
         guard current(generation), read > adopted else { return }
         adopted = read
+        clearLinks()
         covered = max(covered, asOf)
         self.desktop = self.desktop.map { AgentUpdate.keepingNewer(desktop, than: $0) } ?? desktop
         appliedNews.removeAll { $0.id <= desktop.cursor }
         for news in appliedNews {
-            if news.event["type"] == .string("bot.updated") { _ = self.desktop!.renameChiefOfStaff(news.event["payload"] ?? .null) } else { _ = HomeEvent.apply(news.event, to: &self.desktop!) }
+            switch news.event["type"] {
+            case .string("bot.updated"): _ = self.desktop!.renameChiefOfStaff(news.event["payload"] ?? .null)
+            case .string("conversation.read.updated"): readNews(news.event["payload"] ?? .null)
+            default: _ = HomeEvent.apply(news.event, to: &self.desktop!)
+            }
         }
         agentIndex = nil
         cursor = desktop.cursor
-        await feed.bootstrap(unread: desktop.feedUnread, cursor: desktop.cursor, capabilities: FeedCapabilities(health: bootstrap.health ?? .object([:])))
+        await feed.bootstrap(unread: desktop.feedUnread, highlights: desktop.feedHighlightsUnread, cursor: desktop.cursor, capabilities: FeedCapabilities(health: bootstrap.health ?? .object([:])))
         if !verified {
             verified = true
             if snapshot.live {
@@ -1875,6 +1895,41 @@ public actor SyncEngine {
 
     /// The team's members as the newest bootstrap named them, by ID.
     public func teammates() -> [String: TeamUser] { users }
+
+    /// One pending invalidation, even when many tasks change during a read.
+    public func taskCatalogUpdates() -> AsyncStream<Void> {
+        let id = UUID()
+        let (stream, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        guard cloud, !stopped else { continuation.finish(); return stream }
+        catalogListeners[id] = continuation
+        continuation.yield()
+        continuation.onTermination = { [weak self] _ in Task { await self?.removeCatalogListener(id) } }
+        return stream
+    }
+
+    private func removeCatalogListener(_ id: UUID) { catalogListeners[id] = nil }
+
+    private func catalogChanged() {
+        catalogRevision += 1
+        for listener in catalogListeners.values { listener.yield() }
+    }
+
+    /// Only Search needs a catalog of tasks the person hasn't joined.
+    /// Keep its rows separate from the visible, event-backed sidebar.
+    public func unjoinedForSearch() async -> [Row]? {
+        struct Catalog: Decodable {
+            let tasks: [DesktopSnapshot.Owner]
+            let memberships: [DesktopSnapshot.Membership]
+        }
+        guard cloud, verified, !stopped, desktop?.sidebarOnly == true else { return nil }
+        let generation = generation
+        let revision = catalogRevision
+        guard let catalog = try? await client.decode(Catalog.self, "GET", "/v0/tasks?scope=all"),
+              current(generation), revision == catalogRevision, var browse = desktop, browse.sidebarOnly else { return nil }
+        browse.tasks = catalog.tasks
+        browse.taskMemberships = catalog.memberships
+        return SidebarRows.unjoinedTasks(browse, documents: documentsOffer?.on == true)
+    }
 
     /// `teammates()`, or the ones kept from the last time where this engine
     /// hasn't run: nothing is asked or started.
@@ -2719,7 +2774,7 @@ public actor SyncEngine {
               let read = try? JSONDecoder().decode(ConversationRead.self, from: data) else { return }
         var reads = desktop?.conversationReads ?? []
         reads.removeAll { $0.agentId == read.agentId }
-        reads.append(read)
+        if read.mentions > 0 || desktop?.sidebarOnly != true { reads.append(read) }
         desktop?.conversationReads = reads
         deriveSoon()
     }
@@ -2746,7 +2801,11 @@ public actor SyncEngine {
     /// What opening `agentId`'s conversation means for its task, as home
     /// holds it now with what this phone is bringing in (`TaskAccess`);
     /// nil for no task's, or before home is read.
-    public func taskAccess(agentId: String) -> TaskAccess? {
+    public func taskAccess(agentId: String) async -> TaskAccess? {
+        if desktop?.sidebarOnly == true, verified, !stopped, !checkedLinks.contains(agentId) {
+            if agentIndex == nil, let desktop { agentIndex = AgentIndex(desktop) }
+            if agentIndex?[agentId].isEmpty == true { await resolveLink(agentId) }
+        }
         guard let desktop, var access = TaskAccess.of(agentId: agentId, in: desktop, bringing: Set(overlay.brought.keys)) else { return nil }
         if overlay.brought[access.taskId] != nil {
             let taskID = access.taskId
@@ -2754,6 +2813,32 @@ public actor SyncEngine {
                 ?? settling.last { $0.intent.target == taskID && ($0.intent.kind == .join || $0.intent.kind == .unarchive) }?.intent.id
         }
         return access
+    }
+
+    private func clearLinks() {
+        for read in linkedTasks.values { read.cancel() }
+        linkedTasks.removeAll()
+        checkedLinks.removeAll()
+    }
+
+    /// A screen follows home changes as it opens. Share the read across
+    /// those updates. A later bootstrap or access change wins the race.
+    private func resolveLink(_ agentId: String) async {
+        let read = linkedTasks[agentId] ?? Task { [client] in try await LinkedTask.read(agentId, client: client) }
+        linkedTasks[agentId] = read
+        let result = await read.result
+        guard linkedTasks[agentId] == read, !stopped else { return }
+        linkedTasks[agentId] = nil
+        guard case .success(let linked) = result else { return }
+        checkedLinks.insert(agentId)
+        guard let linked, desktop?.tasks?.contains(where: { $0.id == linked.task.id }) == false else { return }
+        desktop?.tasks?.append(linked.task)
+        if let member = linked.membership, desktop?.taskMemberships?.contains(where: { $0.taskId == member.taskId }) == false {
+            desktop?.taskMemberships?.append(member)
+        }
+        agentIndex = nil
+        derive()
+        deriveDirectory()
     }
 
     /// Brings the person into a task they opened: joins one they left, and
