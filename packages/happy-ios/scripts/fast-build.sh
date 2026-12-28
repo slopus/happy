@@ -35,7 +35,9 @@ warm=$(real "$warm")
 
 usage() { sed -n '7,11p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
-# Scratch on disk, never /tmp.
+# Scratch on disk, never /tmp. A new TMPDIR per run is also what makes SwiftPM
+# read Package.swift again: its manifest cache keys on the text, the folder and
+# the environment, not on the files a manifest looks for (see xcodebuild_fresh).
 scratch() {
     mkdir -p "$warm/tmp"
     run=$(mktemp -d "$warm/tmp/run.XXXXXXXX")
@@ -129,6 +131,19 @@ cache_settings() {
         "SWIFT_OTHER_PREFIX_MAPPINGS=$maps" "CLANG_OTHER_PREFIX_MAPPINGS=$maps"
 }
 
+# xcodebuild, holding DerivedData's lock, without the package descriptions (PIFs)
+# an earlier build left there. Xcode names a package's PIF by a hash that misses
+# what its manifest found on disk, and happy-ios links the calls core only when
+# its xcframework exists. So after a Debug build without the framework, an
+# archive with it was handed HappyIOS's old PIF, and failed for want of
+# HappyCallsCore. Xcode writes them again in about a second.
+xcodebuild_fresh() {
+    local dd=$1
+    shift
+    /usr/bin/lockf -k "$dd.lock" /bin/bash -c 'rm -rf -- "$1" && shift && exec xcodebuild "$@"' _ \
+        "$dd/Build/Intermediates.noindex/XCBuildData/PIFCache" "$@"
+}
+
 build() {
     local kind=$1 repo ios dd pkgs log product status=0 line
     repo=$(real "$2")
@@ -155,11 +170,11 @@ build() {
     say "$kind: $repo (DerivedData $dd)"
     if [[ $kind == debug ]]; then
         product=$dd/Build/Products/Debug-iphonesimulator/Happy.app
-        (cd "$ios" && /usr/bin/lockf -k "$dd.lock" xcodebuild build "${args[@]}" -configuration Debug \
+        (cd "$ios" && xcodebuild_fresh "$dd" build "${args[@]}" -configuration Debug \
             -destination 'generic/platform=iOS Simulator' ARCHS=arm64) >"$log" 2>&1 || status=$?
     else
         product=$repo/.context/fast-build/Happy.xcarchive
-        (cd "$ios" && HAPPY_RELEASE_WITHOUT_CALL_AGENT=1 /usr/bin/lockf -k "$dd.lock" xcodebuild archive "${args[@]}" \
+        (cd "$ios" && export HAPPY_RELEASE_WITHOUT_CALL_AGENT=1 && xcodebuild_fresh "$dd" archive "${args[@]}" \
             -configuration Release -destination generic/platform=iOS -archivePath "$product" \
             CODE_SIGNING_ALLOWED=NO) >"$log" 2>&1 || status=$?
     fi
