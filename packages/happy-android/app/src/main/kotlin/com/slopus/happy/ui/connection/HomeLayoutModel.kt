@@ -405,7 +405,10 @@ fun homeLayoutAgrees(shown: List<HomeLayoutSection>, home: List<HomeLayoutSectio
     val item = if (change is HomeLayoutChange.Apart) change.item else (change as HomeLayoutChange.Item).item
     val at = now.indexOfFirst { item in it.keys }
     if (at != wanted.indexOfFirst { item in it.keys }) return false
-    if (at < 0 || now[at].keys == wanted[at].keys) return true
+    if (at < 0) return true
+    // Alone in its widget, it may only have changed what that is.
+    if (now[at].widget?.kind != wanted[at].widget?.kind) return false
+    if (now[at].keys == wanted[at].keys) return true
     fun above(keys: List<String>) = keys.getOrNull(keys.indexOf(item) - 1)
     return now[at].widget == null && above(now[at].keys) == above(wanted[at].keys)
 }
