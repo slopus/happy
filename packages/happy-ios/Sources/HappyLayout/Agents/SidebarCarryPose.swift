@@ -168,7 +168,8 @@ public struct SidebarCarryMotion: Equatable, Sendable {
         func far(_ pose: SidebarCarryPose) -> CGFloat {
             max(abs(pose.center.x), abs(pose.center.y), abs(pose.size.width), abs(pose.size.height), abs(pose.whole) * 20, abs(pose.title) * 20, abs(pose.name) * 20)
         }
-        let there = far(left) < 0.2 && far(next) < 10
+        // Under a third of a pixel: nobody sees it end.
+        let there = far(left) < 0.1 && far(next) < 5
         lag = there ? nil : left
         speed = there ? nil : next
     }
