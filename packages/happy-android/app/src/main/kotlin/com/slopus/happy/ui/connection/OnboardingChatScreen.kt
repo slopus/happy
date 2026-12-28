@@ -185,7 +185,6 @@ object OnboardingChatTags {
 internal fun OnboardingChatPage(
     api: OnboardingChatApi,
     server: CloudServer,
-    membership: com.slopus.happy.connection.CloudMembership? = null,
     onCompleted: (CloudServer) -> Unit,
     onBack: () -> Unit,
     canGoBack: Boolean,
@@ -197,6 +196,7 @@ internal fun OnboardingChatPage(
     onRead: @Composable (ChatAvatar?) -> Unit = {},
     /** Where the sign-in this chat is part of began, for analytics. */
     surface: OnboardingSurface = OnboardingSurface.FirstLaunch,
+    membership: com.slopus.happy.connection.CloudMembership? = null,
 ) {
     val context = LocalContext.current.applicationContext
     val model = viewModel(key = "onboarding-chat-${server.id}") {
