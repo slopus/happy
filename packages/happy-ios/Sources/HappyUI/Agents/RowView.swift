@@ -30,6 +30,8 @@ final class RowView: UIView {
     private let rule = UIView()
     private let signal = WorkingSignalView()
     private let markPicture = MarkPicture()
+    /// A document's or todo list's animated emoji (`Row.contentScene`).
+    private var scene: ContentSceneMark?
     private let placeholder = AvatarPlaceholderSlot()
 
     private(set) var row: Row?
@@ -147,6 +149,12 @@ final class RowView: UIView {
             tile.backgroundColor = UIColor(tileTint.fill)
             tile.layer.cornerRadius = grouped ? GroupedSidebarMetrics.tileRadius : Metrics.pictureRadius
             tile.layer.cornerCurve = .continuous
+        }
+        scene = ContentSceneMark.apply(row?.contentScene, current: scene, in: self, above: picture)
+        if scene != nil {
+            // Its emoji stands as drawn, on no tile.
+            tile.isHidden = true
+            return
         }
         switch mark {
         case .none:
@@ -312,6 +320,7 @@ final class RowView: UIView {
         layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: Metrics.cornerRadius).cgPath
         let mark = frames.mark.map(local) ?? .zero
         seedling.frame = mark
+        scene?.frame = mark
         picture.frame = row?.mark.isIcon == true ? EntityIconMark.icon(in: mark) : mark
         tile.frame = mark
         signal.frame = frames.corner.map(local) ?? .zero

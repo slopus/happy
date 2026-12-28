@@ -204,6 +204,8 @@ final class SidebarTileView: UIView {
     private let name = UILabel()
     private var row: Row?
     private var shownMark: Row.Mark?
+    /// A document's or todo list's animated emoji (`Row.contentScene`).
+    private var scene: ContentSceneMark?
     private var look = Look.icon
     private var large: Bool { look == .avatar }
     private var isHalf: Bool { if case .half = look { true } else { false } }
@@ -300,6 +302,12 @@ final class SidebarTileView: UIView {
         picture.layer.cornerRadius = radius
         glyphTile.layer.cornerRadius = radius
         glyphTile.isHidden = true
+        scene = ContentSceneMark.apply(row.contentScene, current: scene, in: self, above: picture)
+        // Its emoji stands as drawn, on no tile.
+        if scene != nil {
+            picture.isHidden = true
+            return
+        }
         switch row.mark {
         case .none, .seedling:
             placeholder.show(seed: row.targetId ?? row.id, side: side) { [weak self] in self?.picture.image = $0 }
@@ -337,6 +345,7 @@ final class SidebarTileView: UIView {
         case .half(let leading): SidebarSplitLayout.mark(in: bounds, leading: leading)
         }
         picture.frame = shownMark?.isIcon == true ? EntityIconMark.icon(in: mark) : mark
+        scene?.frame = mark
         glyphTile.frame = mark
         name.frame = large ? SidebarTilesLayout.name(in: bounds) : .zero
         // What the row says stands in the tile's top right, or at a half's end.

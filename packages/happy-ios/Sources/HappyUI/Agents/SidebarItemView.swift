@@ -41,6 +41,8 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
     private let signal = WorkingSignalView()
     private let placeholder = AvatarPlaceholderSlot()
     private let markPicture = MarkPicture()
+    /// A document's or todo list's animated emoji (`Row.contentScene`).
+    private var scene: ContentSceneMark?
     /// A split's two halves, each its item's mark and badge, lit on its own;
     /// their names are the bitmap's. None for any other row.
     private(set) var halves: [SidebarTileView] = []
@@ -69,7 +71,7 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
     var isCarried = false {
         didSet {
             guard isCarried != oldValue else { return }
-            for view in [drawingView, tile, seedling, picture, signal, titleBand, divider].compactMap({ $0 }) + halves { view.alpha = isCarried ? 0 : 1 }
+            for view in [drawingView, tile, seedling, picture, scene, signal, titleBand, divider].compactMap({ $0 }) + halves { view.alpha = isCarried ? 0 : 1 }
         }
     }
     /// A voice touch on the row (`VoiceTouch`): lit in its fill's shape,
@@ -284,6 +286,13 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         picture.contentMode = .scaleAspectFit
         picture.layer.cornerRadius = 0
         tile.isHidden = tint == nil
+        scene = ContentSceneMark.apply(row.contentScene, current: scene, in: content, above: picture)
+        if let scene {
+            // Its emoji stands as drawn, on no tile.
+            tile.isHidden = true
+            scene.alpha = isCarried ? 0 : 1
+            return
+        }
         let radius = GroupedSidebarMetrics.tileRadius
         switch row.mark {
         case .none:
@@ -342,6 +351,7 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         let frames = frames
         let mark = frames.mark ?? .zero
         seedling.frame = mark
+        scene?.frame = mark
         picture.frame = shownMark?.mark.isIcon == true ? EntityIconMark.icon(in: mark) : mark
         tile.frame = mark
         signal.frame = frames.corner ?? .zero
