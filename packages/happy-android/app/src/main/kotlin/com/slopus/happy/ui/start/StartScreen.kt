@@ -36,17 +36,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.slopus.happy.ui.connection.CloudSpec
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.IntrinsicMeasurable
-import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.LayoutModifier
-import androidx.compose.ui.layout.Measurable
-import androidx.compose.ui.layout.MeasureResult
-import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -127,10 +122,10 @@ object StartSpec {
     /** The "or" between Start and Scan QR code (iOS's): quiet, the text's ink at 50%, centred with 12 either side of its line. */
     const val OR_ALPHA = 0.5f
     val orGap = 12.dp
+    /** The least kept beside the group of buttons, where larger or longer words widen it. */
+    val groupMargin = 16.dp
     /** Between two buttons of the group stacked with no "or" (Happy Cloud's sign-in's four). */
     val buttonGap = 12.dp
-    /** Over a text action under a button (docs/full-screen-steps.md). */
-    val textActionGap = 4.dp
     val or = happyTextStyle(fontSize = 15, lineHeight = 20)
     val controlsPadding = 4.dp
     val control = 48.dp
@@ -270,6 +265,7 @@ internal fun IntroControls(tint: Color, enabled: Boolean, onSetUpServer: () -> U
 internal fun StartFrame(
     modifier: Modifier = Modifier,
     tall: Boolean = false,
+    slides: List<StartSlide> = StartSlides,
     controls: @Composable (Color) -> Unit,
     actions: @Composable (tint: Color, tight: Boolean) -> Unit,
 ) {
@@ -306,7 +302,7 @@ internal fun StartFrame(
                             dotColor = if (dark) StartSpec.darkDot else StartSpec.lightDot,
                             art = art,
                             compact = compact,
-                            slides = StartSlides,
+                            slides = slides,
                             tightest = tightest,
                         )
                     },
@@ -315,20 +311,20 @@ internal fun StartFrame(
                 modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
             ) { (gallery, group), constraints ->
                 val loose = Constraints(maxWidth = constraints.maxWidth)
-                val slides = gallery.single().measure(loose)
+                val words = gallery.single().measure(loose)
                 val buttons = group.single().measure(loose)
                 val margin = space.roundToPx()
                 // Under the ⋮'s row, kept clear (no logotype, Steve).
                 val top = (StartSpec.controlsPadding + StartSpec.control).roundToPx() + margin
-                val lowest = viewport - buttons.height - margin - slides.height
+                val lowest = viewport - buttons.height - margin - words.height
                 val y = when {
                     lowest >= top -> top + (lowest - top) / 2
                     tall -> maxOf(lowest, margin)
                     else -> top
                 }
-                val height = maxOf(viewport, y + slides.height + margin + buttons.height)
+                val height = maxOf(viewport, y + words.height + margin + buttons.height)
                 layout(constraints.maxWidth, height) {
-                    slides.place(Alignment.CenterHorizontally.align(slides.width, constraints.maxWidth, layoutDirection), y)
+                    words.place(Alignment.CenterHorizontally.align(words.width, constraints.maxWidth, layoutDirection), y)
                     buttons.place(Alignment.CenterHorizontally.align(buttons.width, constraints.maxWidth, layoutDirection), height - buttons.height)
                 }
             }
@@ -339,13 +335,15 @@ internal fun StartFrame(
 
 /**
  * The column of buttons every first screen and hero step ([HeroStep]) has at
- * its bottom, one width on all of them: at least 280, and as wide as the
- * toggle and Pair my computer need in this language, whichever of its own
- * it shows. So a button never shifts between two screens.
+ * its bottom, its first and second action in two fixed rows: the first where
+ * Start is, the second where Scan QR code is ([SecondaryWay], [QuietWay]).
+ * One width on all of them, at least 280, and as wide as the longest of all
+ * their words needs in this language, whichever of them a screen shows. So
+ * no button shifts between two screens.
  */
 @Composable
 internal fun StartGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max)) {
+    Column(modifier.padding(horizontal = StartSpec.groupMargin).widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max)) {
         // Measured for its width alone, never placed.
         Column(
             Modifier.clearAndSetSemantics {}.layout { measurable, constraints ->
@@ -354,19 +352,11 @@ internal fun StartGroup(modifier: Modifier = Modifier, content: @Composable Colu
             },
         ) {
             ConnectToggle(toggleLabels(), tags = listOf("", ""), selected = 0, onSelect = {})
-            RoundButton(stringResource(R.string.start_computer_action), onClick = {})
+            for (first in listOf(R.string.start_computer_action, R.string.onboarding_scan_button)) RoundButton(stringResource(first), onClick = {})
+            for (second in listOf(R.string.start_no_computer, R.string.onboarding_continue_without_account)) TextAction(stringResource(second), Color.Unspecified, onClick = {})
         }
         content()
     }
-}
-
-/** As wide as its [StartGroup], never what widens it: longer words wrap. */
-internal fun Modifier.withoutWidth(): Modifier = this then object : LayoutModifier {
-    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
-        val placeable = measurable.measure(constraints)
-        return layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-    }
-    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int) = 0
 }
 
 @Composable
@@ -414,24 +404,32 @@ internal fun StartActions(
     }
 }
 
-/** Under the last button, the faint "or" and Scan QR code, a secondary pill of its size ([SecondaryPill]): every first screen's. */
+/** The second row, with the faint "or" over it: Scan QR code, a secondary pill of the first button's size ([SecondaryPill]). Every first screen's. */
 @Composable
 internal fun SecondaryWay(tint: Color, onClick: () -> Unit, enabled: Boolean = true, tagged: Boolean = true, loading: Boolean = false) {
-    Column {
-        // Quiet, so either way in reads as fine.
-        Text(
-            text = stringResource(R.string.start_or),
-            style = StartSpec.or,
-            color = tint.copy(alpha = StartSpec.OR_ALPHA),
-            textAlign = TextAlign.Center,
-            modifier = Modifier.then(if (tagged) Modifier.testTag(StartTags.OR) else Modifier).fillMaxWidth().padding(vertical = StartSpec.orGap),
-        )
-        SecondaryPill(
-            stringResource(R.string.onboarding_scan_button), tint, onClick, enabled = enabled, loading = loading,
-            modifier = if (tagged) Modifier.testTag(StartTags.SCAN) else Modifier,
-        )
-    }
+    // Quiet, so either way in reads as fine.
+    Or(tint, if (tagged) Modifier.testTag(StartTags.OR) else Modifier)
+    SecondaryPill(
+        stringResource(R.string.onboarding_scan_button), tint, onClick, enabled = enabled, loading = loading,
+        modifier = if (tagged) Modifier.testTag(StartTags.SCAN) else Modifier,
+    )
 }
+
+/** The second row as a way out few want ([TextAction]), in [SecondaryWay]'s frame: the "or" keeps its room, unseen. */
+@Composable
+internal fun QuietWay(title: String, tint: Color, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    Or(tint, Modifier.alpha(0f).clearAndSetSemantics {})
+    TextAction(title, tint, onClick, modifier, enabled)
+}
+
+@Composable
+private fun Or(tint: Color, modifier: Modifier) = Text(
+    text = stringResource(R.string.start_or),
+    style = StartSpec.or,
+    color = tint.copy(alpha = StartSpec.OR_ALPHA),
+    textAlign = TextAlign.Center,
+    modifier = modifier.fillMaxWidth().padding(vertical = StartSpec.orGap),
+)
 
 /** A second way on: Happy Cloud's steps' secondary, the see-through surface ([CloudSpec.SURFACE_ALPHA]) under the ink. */
 @Composable
@@ -451,9 +449,9 @@ internal fun SecondaryPill(title: String, tint: Color, onClick: () -> Unit, modi
     )
 }
 
-/** A third-preference way out, [StartSpec.textActionGap] under the button before it: words alone, no outline and no fill. */
+/** Words alone, no outline and no fill, as tall as the pills. */
 @Composable
-internal fun TextAction(title: String, tint: Color, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+private fun TextAction(title: String, tint: Color, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     RoundButton(
         title = title,
         onClick = onClick,

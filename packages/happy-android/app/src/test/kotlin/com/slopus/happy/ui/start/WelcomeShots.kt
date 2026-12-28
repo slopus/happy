@@ -6,7 +6,6 @@ import android.graphics.Canvas
 import android.view.inspector.WindowInspector
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -24,6 +23,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import com.slopus.happy.R
 import com.slopus.happy.ui.components.StateCompositions
 import com.slopus.happy.connection.CloudAccountState
+import com.slopus.happy.ui.connection.AccountScreen
 import com.slopus.happy.ui.connection.CloudSlides
 import com.slopus.happy.ui.connection.CloudTags
 import com.slopus.happy.ui.connection.CloudWelcome
@@ -89,8 +89,8 @@ class WelcomeShots {
                         "intro" -> IntroScreen(false, { page = "computer" }, {}, { page = "setup" }, onClose = close.takeIf { adding })
                         "login" -> LoginScreen(CloudAccountState.SignedOut(), false, {}, {}, {}, {}, {}, onClose = close.takeIf { adding })
                         "computer" -> InstallDesktopScreen(false, null, {}, {}, {}, {}, {}, {}, onPhone = { page = "phone" })
-                        "account" -> SignIn(onSkip = { page = "computer" })
-                        else -> SignIn(onSkip = null)
+                        "account" -> AccountScreen(CloudAccountState.SignedOut(), {}, {}, {}, onSkip = { page = "computer" }, onBack = {})
+                        else -> CloudWelcome(CloudAccountState.SignedOut(), {}, {}, {}, { _, _ -> error("No credentials in captures") }, onBack = {}, still = true)
                     }
                 }
             }
@@ -133,7 +133,4 @@ class WelcomeShots {
         save("phone-sign-in")
     }
 
-    @Composable private fun SignIn(onSkip: (() -> Unit)?) = CloudWelcome(
-        CloudAccountState.SignedOut(), {}, {}, {}, { _, _ -> error("No credentials in captures") }, onBack = {}, onSkip = onSkip, still = onSkip == null,
-    )
 }

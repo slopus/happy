@@ -292,11 +292,14 @@ win:
   under what it opened, so Back returns to it.
 - **No button moves between those screens.** The filled button (Pair my
   computer, Continue, the computer screen's Scan QR code) has one frame, and
-  the first screens' Scan QR code another. They share the code, not the
-  numbers: `StartGroup` gives every one of them, and every `HeroStep`, one
-  width in every language, `HeroActionsTop` keeps the toggle's room where
-  there is none, and `SecondaryWay` is the "or" and Scan QR code. A quiet
-  action that could be longer takes no part in the width (`withoutWidth`).
+  every second action another: Scan QR code (`SecondaryWay`, under the "or")
+  or words alone (`QuietWay`, the "or"'s room kept): Can't access a computer?
+  and the account step's Continue without an account. They share the code,
+  not the numbers: `HeroActionsTop` keeps the toggle's room where there is
+  none, and `StartGroup` gives every one of them, and every `HeroStep`, one
+  width. It measures all their words, unseen, so a longer language widens
+  them alike. New words for either row go in it. With sign-in buttons
+  (`LoginActions`), the last is in the first row.
 - **`login-first`** (`LoginScreen`, `WelcomeLogin`) is the intro with the
   account step's four providers where the toggle and Continue are, and no
   way to continue without an account but Scan QR code and the ⋮. Under
@@ -309,7 +312,7 @@ win:
 - **After the first screen** nothing repeats the slides. On `computer-first`
   Continue opens the computer screen (`InstallDesktopNeutralRoute`). On
   `account-first-then-computer` it opens the sign-in first
-  (`WelcomeSignInRoute`, `WelcomeSignIn`): one still page (`SignUpSlide`,
+  (`WelcomeSignInRoute`, `WelcomeSignIn`, `AccountScreen`): one still page (`SignUpSlide`,
   no dots), the four providers and, last, the text action Continue without
   an account. It is a Happy account's, never Happy Cloud's, in every word
   and message. A valid saved session skips it. Signed in, the way used spins
@@ -317,8 +320,8 @@ win:
   (or a list that can't be read, which has its own retry) Your servers.
   Nothing there makes, picks or joins a server, and an account is never
   required: a link or a code goes straight to its own page in every version.
-- **Can't access a computer?**, the text action 4 under the computer
-  screen's Scan, opens `CloudSetupRoute` (`CloudSetup`): the sign-in if
+- **Can't access a computer?**, the computer screen's second
+  action, opens `CloudSetupRoute` (`CloudSetup`): the sign-in if
   needed (Happy Cloud's first slide, still), then the onboarding that makes
   a server, the chat or the name form. It is the only way an account with no
   servers makes one here. Your servers only offers that account Scan QR code.
@@ -352,8 +355,8 @@ win:
   themselves, the block centred. "Download Happy on your computer from
   happy.engineering" (the row opens the site; it says which device, and
   breaks after "computer") and "Follow setup until you see a QR code." (for
-  Local and Happy Cloud alike); 4 under Scan QR code, the text action Can't
-  access a computer? (`TextAction`: words alone, no outline and no fill;
+  Local and Happy Cloud alike); where the first screen's Scan QR code is, Can't
+  access a computer? (`QuietWay`: words alone, no outline and no fill;
   none in a build without Happy Cloud). No Paste link here: entering a
   link stays in the ⋮ and the scanner's ⋮. Its TV is still, never played on arrival or on a tap. Two more of
   Happy's scenes stand in the room the words leave, still and smaller than

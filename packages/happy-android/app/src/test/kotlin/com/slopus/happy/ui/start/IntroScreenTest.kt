@@ -29,6 +29,7 @@ import com.slopus.happy.ui.assertActionsLabelled
 import com.slopus.happy.ui.assertBox
 import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
+import com.slopus.happy.ui.connection.AccountScreen
 import com.slopus.happy.ui.connection.CloudTags
 import com.slopus.happy.ui.connection.CloudWelcome
 import com.slopus.happy.ui.connection.LoginScreen
@@ -79,13 +80,19 @@ class IntroScreenTest {
 
     @Test fun noButtonMovesBetweenTheScreens() = noButtonMoves()
     @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun noButtonMovesOnASmallPhone() = noButtonMoves()
-    // Longer words than English's, which widen the buttons or could.
-    @Test @Config(qualifiers = "de-w411dp-h891dp-xxhdpi") fun noButtonMovesInGerman() = noButtonMoves()
-    @Test @Config(qualifiers = "ru-w411dp-h891dp-xxhdpi") fun noButtonMovesInRussian() = noButtonMoves()
+    // Longer words than English's, on the narrowest phones: they widen the buttons alike and wrap nowhere.
+    @Test @Config(qualifiers = "de-w360dp-h800dp-xhdpi") fun noButtonMovesInGerman() = noButtonMoves()
+    @Test @Config(qualifiers = "ru-w360dp-h800dp-xhdpi") fun noButtonMovesInRussian() = noButtonMoves()
+    @Test @Config(qualifiers = "es-w360dp-h800dp-xhdpi") fun noButtonMovesInSpanish() = noButtonMoves()
+    @Test @Config(qualifiers = "pl-w360dp-h800dp-xhdpi") fun noButtonMovesInPolish() = noButtonMoves()
+    @Test @Config(qualifiers = "it-w360dp-h800dp-xhdpi") fun noButtonMovesInItalian() = noButtonMoves()
+    @Test @Config(qualifiers = "ca-w360dp-h800dp-xhdpi") fun noButtonMovesInCatalan() = noButtonMoves()
+    @Test @Config(qualifiers = "pt-w360dp-h800dp-xhdpi") fun noButtonMovesInPortuguese() = noButtonMoves()
+    @Test @Config(qualifiers = "ja-w360dp-h800dp-xhdpi") fun noButtonMovesInJapanese() = noButtonMoves()
     /** French titles take a third line: these three scroll there, all alike, while the login's slides make room for its buttons. */
     @Test @Config(qualifiers = "fr-w360dp-h640dp-xhdpi") fun noButtonMovesInFrenchOnASmallPhone() = noButtonMoves(scrolls = true)
 
-    /** The filled button of the toggle welcome, the intro and the computer screen, one frame; and Scan QR code, one on every first screen. */
+    /** Two frames on every screen: the filled button's, and the second action's, Scan QR code or the words alone. */
     private fun noButtonMoves(scrolls: Boolean = false) {
         var screen by mutableStateOf("toggle")
         rule.setHappyContent {
@@ -93,6 +100,7 @@ class IntroScreenTest {
                 "toggle" -> StartScreen(false, {}, {})
                 "intro" -> IntroScreen(false, {}, {}, {})
                 "login" -> Login()
+                "account" -> SignIn()
                 else -> InstallDesktopScreen(false, null, {}, {}, {}, {}, {}, {}, onPhone = {})
             }
         }
@@ -111,8 +119,17 @@ class IntroScreenTest {
             assertEquals("login's scan", scan, rule.node(StartTags.SCAN).bounds)
             assertEquals("login's or", or, rule.node(StartTags.OR).bounds)
         }
+        // The last way to sign in is in the first row, its own words' width.
+        val email = rule.node(CloudTags.EMAIL_SIGN_IN).bounds
+        if (!scrolls) assertEquals("login's email", primary.top to primary.bottom, email.top to email.bottom)
+        val second = rule.node(StartTags.SCAN).bounds
+        screen = "account"
+        assertEquals("the account step's skip", second, rule.node(CloudTags.SKIP_ACCOUNT).bounds)
+        assertEquals("the account step's email", email, rule.node(CloudTags.EMAIL_SIGN_IN).bounds)
+        rule.node(StartTags.OR).assertDoesNotExist()
         screen = "computer"
         assertEquals("the computer screen's scan", primary, rule.node(InstallDesktopTags.SCAN).bounds)
+        assertEquals("Can't access a computer?", scan, rule.node(InstallDesktopTags.ON_PHONE).bounds)
     }
 
     private val providers = listOf(CloudTags.GOOGLE, CloudTags.PRIMARY, CloudTags.SECONDARY, CloudTags.EMAIL_SIGN_IN)
@@ -216,9 +233,8 @@ class IntroScreenTest {
 
     private val ways = listOf(CloudTags.GOOGLE, CloudTags.PRIMARY, CloudTags.SECONDARY, CloudTags.EMAIL_SIGN_IN, CloudTags.SKIP_ACCOUNT)
 
-    @Composable private fun SignIn() = CloudWelcome(
-        CloudAccountState.SignedOut(), { taps += it.id }, { taps += "google" }, { taps += "email" }, { _, _ -> error("unused") },
-        onBack = {}, onSkip = { taps += "skip" },
+    @Composable private fun SignIn() = AccountScreen(
+        CloudAccountState.SignedOut(), { taps += it.id }, { taps += "google" }, { taps += "email" }, onSkip = { taps += "skip" }, onBack = {},
     )
 
     /** At ordinary text the whole sign-in is in view on a small phone, the way out last and clear of the pills. */
@@ -227,8 +243,7 @@ class IntroScreenTest {
         rule.setHappyContent { SignIn() }
         for (tag in ways) rule.node(tag).assertIsDisplayed()
         val skip = rule.node(CloudTags.SKIP_ACCOUNT).bounds
-        assertDp("skip 4 under the last pill", rule.node(CloudTags.EMAIL_SIGN_IN).bounds.bottom + 4.dp, skip.top)
-        assertTrue("skip in the window", skip.bottom <= 640.dp - 24.dp + 0.34.dp)
+        assertDp("skip 24 above the bottom", 640.dp - 24.dp, skip.bottom)
         rule.node(StartGalleryTags.title(0)).assertIsDisplayed()
         rule.node(StartGalleryTags.body(0)).assertIsDisplayed()
         assertTrue("the words over the pills", rule.node(StartGalleryTags.body(0)).bounds.bottom <= rule.node(CloudTags.GOOGLE).bounds.top)

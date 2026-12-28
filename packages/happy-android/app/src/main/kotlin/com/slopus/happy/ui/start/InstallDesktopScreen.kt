@@ -126,10 +126,10 @@ object InstallDesktopTags {
  *   Scan QR code       as wide as its label (at least 280), where Start is,
  *                      the toggle's room over it kept, unseen; the app's
  *                      Add flow, the scanner as ever
- *   Can't access a     a text action 4 under Scan, no outline and no
- *   computer?          fill ([TextAction]): Happy set up on this phone
- *                      ([onPhone]); without Happy Cloud, nothing. The first
- *                      screen's "or" and Scan keep their room
+ *   Can't access a     where the first screen's Scan QR code is, words
+ *   computer?          alone ([QuietWay]): Happy set up on this phone
+ *                      ([onPhone]); without Happy Cloud, nothing, its room
+ *                      kept
  *
  * The standard bar, clear over the gradient, with back and the
  * self-hosted flow's ⋮ ([StartMenu]): the other ways in, and Get help. If
@@ -167,10 +167,7 @@ fun InstallDesktopScreen(
                     loading = scanning,
                     modifier = Modifier.onPlaced { places.scan = it }.testTag(InstallDesktopTags.SCAN),
                 )
-                if (onPhone != null) {
-                    Spacer(Modifier.height(StartSpec.textActionGap))
-                    TextAction(stringResource(R.string.start_no_computer), text, onPhone, Modifier.withoutWidth().testTag(InstallDesktopTags.ON_PHONE), enabled = !scanning)
-                }
+                if (onPhone != null) QuietWay(stringResource(R.string.start_no_computer), text, onPhone, Modifier.testTag(InstallDesktopTags.ON_PHONE), enabled = !scanning)
             },
             // Takes no room: everything above is where it was.
             after = { compact -> InstallFillers(places, size = if (compact) InstallFillerSpec.sizeCompact else InstallFillerSpec.size) },

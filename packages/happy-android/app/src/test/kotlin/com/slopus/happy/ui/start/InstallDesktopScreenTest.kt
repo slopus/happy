@@ -88,16 +88,16 @@ class InstallDesktopScreenTest {
         }
     }
 
-    /** Can't access a computer?: a text action 4 under Scan QR code, in the room of the first screen's "or" and Scan. */
+    /** Can't access a computer?: words alone, where the first screen's Scan QR code is. */
     @Test
     fun withNoComputerItGoesOnOnThisPhone() {
         show()
         val scan = rule.node(InstallDesktopTags.SCAN).bounds
         val phone = rule.node(InstallDesktopTags.ON_PHONE).bounds
-        assertDp("phone 4 under scan", scan.bottom + 4.dp, phone.top)
-        assertDp("phone centred", (PHONE_WIDTH / 2f).dp, (phone.left + phone.right) / 2)
-        assertTrue("phone at least 48 tall", phone.height >= 48.dp - 0.34.dp)
-        assertTrue("phone inside the bottom room", phone.bottom <= PHONE_HEIGHT.dp - 24.dp + 0.34.dp)
+        assertDp("the or's room under scan", scan.bottom + 44.dp, phone.top)
+        assertEquals("as wide as scan", scan.left to scan.right, phone.left to phone.right)
+        assertDp("as tall", scan.height, phone.height)
+        assertDp("24 above the bottom", PHONE_HEIGHT.dp - 24.dp, phone.bottom)
         rule.onNodeWithText("Can’t access a computer?").performClick()
         assertEquals(listOf("phone"), taps)
         rule.onNodeWithText("Paste link", substring = true).assertDoesNotExist()

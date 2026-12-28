@@ -1152,8 +1152,8 @@ internal fun WelcomeSignIn(graph: AppGraph, account: CloudAccount, nav: NavHostC
     val signedIn = state == CloudAccountState.SignedIn
     CloudStepShown(graph, account, OnboardingStep.SignIn.takeUnless { signedIn })
     OnceSignedIn(account, signedIn) { next -> nav.navigate(next) { popUpTo<WelcomeSignInRoute> { inclusive = true } } }
-    CloudWelcome(
-        state, actions.browser, actions.google, actions.email, account::signInWithPassword,
+    AccountScreen(
+        state, actions.browser, actions.google, actions.email,
         onBack = { nav.popBackStack() }, remembered = remembered,
         entering = if (signedIn) account.signInMethod ?: CloudLastSignIn.Method.Email else null,
         onSkip = {

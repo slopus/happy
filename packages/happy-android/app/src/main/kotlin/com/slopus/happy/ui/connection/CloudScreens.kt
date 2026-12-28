@@ -60,7 +60,6 @@ import com.slopus.happy.ui.components.MaterialSymbols
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import com.slopus.happy.ui.start.StartControl
-import com.slopus.happy.ui.start.TextAction
 import com.slopus.happy.ui.components.HappyMenuItem
 import com.slopus.happy.ui.components.HappyMenuSection
 import com.slopus.happy.ui.components.HappyMenuDivider
@@ -172,6 +171,7 @@ import androidx.compose.ui.unit.Density
 import com.slopus.happy.ui.start.SlideWordsRoom
 import androidx.compose.ui.unit.Constraints
 import com.slopus.happy.ui.start.IntroControls
+import com.slopus.happy.ui.start.QuietWay
 import com.slopus.happy.ui.start.SecondaryWay
 import com.slopus.happy.ui.start.StartActions
 import com.slopus.happy.ui.start.StartFrame
@@ -1395,19 +1395,15 @@ internal fun CloudWelcome(
     signInWithPassword: suspend (login: String, password: String) -> PasswordSignIn,
     onBack: (() -> Unit)?,
     remembered: CloudLastSignIn.Label? = null,
-    /** Signed in this way and going on: it spins, and nothing else can be pressed. */
-    entering: CloudLastSignIn.Method? = null,
-    /** Continue without an account, on the sign-in after the intro ([SignUpSlide]), to a Happy account; null on Happy Cloud's. */
-    onSkip: (() -> Unit)? = null,
     /** Happy Cloud's first slide alone, where its slides or the intro were already seen. */
     still: Boolean = false,
 ) {
     var unlocked by remember { mutableStateOf(false) }
     val presses = remember { ArrayDeque<Long>() }
-    val buttons = cloudProviderButtons(state, onSignIn, onSignInWithGoogle, onEmail, remembered, entering)
+    val buttons = cloudProviderButtons(state, onSignIn, onSignInWithGoogle, onEmail, remembered)
     if (!unlocked) {
         val colors = HappyTheme.colors
-        val note = if (onSkip != null) accountNote(state) else when (state) {
+        val note = when (state) {
             is CloudAccountState.SignedOut -> if (state.expired) stringResource(R.string.cloud_session_expired) to null else null
             // Out of reach is the network's, said of Happy Cloud and not a server address.
             is CloudAccountState.Failed -> (if (state.reason == ServerAuthException.Reason.Unreachable) networkProblem(R.string.cloud_unreachable, state.failure, cloud = true) else stringResource(failureText(state.reason))) to colors.textDestructive
@@ -1415,8 +1411,6 @@ internal fun CloudWelcome(
         }
         CloudDeck(
             note = note,
-            onSkip = onSkip,
-            out = state.signingIn || entering != null,
             still = still,
             buttons = buttons,
             onArtPress = remember {
@@ -1497,7 +1491,7 @@ private fun cloudProviderButtons(
     onSignInWithGoogle: () -> Unit,
     onEmail: () -> Unit,
     remembered: CloudLastSignIn.Label?,
-    entering: CloudLastSignIn.Method?,
+    entering: CloudLastSignIn.Method? = null,
     enabled: Boolean = true,
 ): List<CloudProviderButton> {
     // Which one was pressed, so the spinner is on it; kept while the browser is up, through a fold or unfold.
@@ -1553,14 +1547,49 @@ internal fun LoginScreen(
     StartFrame(
         tall = true,
         controls = { tint -> IntroControls(tint, enabled = !scanning && !out, onSetUpServer, onClose) },
+        actions = { tint, tight -> LoginActions(note, buttons, tight) { SecondaryWay(tint, onScan, enabled = !out, loading = scanning) } },
+    )
+}
+
+/**
+ * The account step after the intro, to a Happy account: [SignUpSlide] still,
+ * the four ways where [LoginScreen] has them, and in the second row
+ * Continue without an account ([onSkip]).
+ */
+@Composable
+internal fun AccountScreen(
+    state: CloudAccountState,
+    onSignIn: (CloudProvider) -> Unit,
+    onSignInWithGoogle: () -> Unit,
+    onEmail: () -> Unit,
+    onSkip: () -> Unit,
+    onBack: () -> Unit,
+    remembered: CloudLastSignIn.Label? = null,
+    entering: CloudLastSignIn.Method? = null,
+) {
+    val buttons = cloudProviderButtons(state, onSignIn, onSignInWithGoogle, onEmail, remembered, entering)
+    val note = accountNote(state)
+    val out = state.signingIn || entering != null
+    StartFrame(
+        tall = true,
+        slides = listOf(SignUpSlide),
+        controls = { tint -> CloudStepBar(ink = tint, onBack = onBack, end = null) },
         actions = { tint, tight ->
-            Column(Modifier.padding(bottom = StartSpec.cloudBottomPadding), horizontalAlignment = Alignment.CenterHorizontally) {
-                CloudNote(note)
-                CloudProviderButtons(buttons, if (tight) CloudProviderSpec.gapTight else CloudProviderSpec.gap)
-                StartGroup { SecondaryWay(tint, onScan, enabled = !out, loading = scanning) }
+            LoginActions(note, buttons, tight) {
+                QuietWay(stringResource(R.string.onboarding_continue_without_account), tint, onSkip, Modifier.testTag(CloudTags.SKIP_ACCOUNT), enabled = !out)
             }
         },
     )
+}
+
+/** The four ways, the last in the first button's row, over the second row ([second]). */
+@Composable
+private fun LoginActions(note: Pair<String, Color?>?, buttons: List<CloudProviderButton>, tight: Boolean, second: @Composable () -> Unit) {
+    Column(Modifier.padding(bottom = StartSpec.cloudBottomPadding), horizontalAlignment = Alignment.CenterHorizontally) {
+        CloudNote(note)
+        CloudProviderButtons(buttons, if (tight) CloudProviderSpec.gapTight else CloudProviderSpec.gap)
+        StartGroup { second() }
+    }
 }
 
 /** Over the sign-in's first button, [CloudSpec.noteGap] clear of it. */
@@ -1634,8 +1663,6 @@ private fun CloudDeck(
     buttons: List<CloudProviderButton>,
     onArtPress: (Long) -> Unit,
     onBack: (() -> Unit)?,
-    onSkip: (() -> Unit)?,
-    out: Boolean,
     still: Boolean,
 ) {
     val dark = HappyTheme.colors.dark
@@ -1644,11 +1671,8 @@ private fun CloudDeck(
         GrainGradient(palette = if (dark) StartSpec.darkPalette else StartSpec.lightPalette, modifier = Modifier.fillMaxSize())
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
             val viewport = constraints.maxHeight
-            // The way out stays in view even on short phones. The ordinary Cloud flow
-            // retains its existing measurements, and larger type can still scroll.
-            val short = onSkip != null && maxHeight < StartGallerySpec.tightHeight
-            val art = if (short) StartGallerySpec.artCompact else StartGallerySpec.artFor(maxWidth, maxHeight)
-            val compact = short || maxHeight < StartGallerySpec.compactHeight
+            val art = StartGallerySpec.artFor(maxWidth, maxHeight)
+            val compact = maxHeight < StartGallerySpec.compactHeight
             Layout(
                 contents = listOf(
                     {
@@ -1658,27 +1682,19 @@ private fun CloudDeck(
                             dotColor = if (dark) StartSpec.darkDot else StartSpec.lightDot,
                             art = art,
                             compact = compact,
-                            slides = if (onSkip != null) listOf(SignUpSlide) else if (still) CloudSlides.take(1) else CloudSlides,
-                            onArtPress = onArtPress.takeIf { onSkip == null },
+                            slides = if (still) CloudSlides.take(1) else CloudSlides,
+                            onArtPress = onArtPress,
                             advanceMillis = CloudSpec.ADVANCE_MILLIS,
-                            modifier = if (onSkip == null) Modifier.testTag(CloudTags.SLIDES) else Modifier,
+                            modifier = Modifier.testTag(CloudTags.SLIDES),
                         )
                     },
                     // Measured, never placed: the first screen's group, for where its slides are.
-                    { Box(Modifier.clearAndSetSemantics {}) { if (onSkip == null) StartActions(StartWay.SelfHosted, {}, false, {}, {}, text, tagged = false) } },
+                    { Box(Modifier.clearAndSetSemantics {}) { StartActions(StartWay.SelfHosted, {}, false, {}, {}, text, tagged = false) } },
                     {
                         // Across the window, so a note over the buttons never moves them.
                         Column(Modifier.fillMaxWidth().padding(bottom = StartSpec.cloudBottomPadding), horizontalAlignment = Alignment.CenterHorizontally) {
                             CloudNote(note)
-                            CloudProviderButtons(buttons, if (short) CloudProviderSpec.gapTight else CloudProviderSpec.gap)
-                            if (onSkip != null) {
-                                Spacer(Modifier.height(StartSpec.textActionGap))
-                                TextAction(
-                                    stringResource(R.string.onboarding_continue_without_account), text, onSkip,
-                                    Modifier.padding(horizontal = CloudSpec.sidePadding).widthIn(max = CloudSpec.columnMaxWidth).testTag(CloudTags.SKIP_ACCOUNT),
-                                    enabled = !out,
-                                )
-                            }
+                            CloudProviderButtons(buttons, CloudProviderSpec.gap)
                         }
                     },
                 ),
@@ -1691,7 +1707,7 @@ private fun CloudDeck(
                 val actions = group.single().measure(loose)
                 val top = (StartSpec.controlsPadding + StartSpec.control + StartGallerySpec.margin).roundToPx()
                 val margin = StartGallerySpec.margin.roundToPx()
-                val first = welcomeSlidesTop(viewport, slides.height, if (onSkip == null) reference.height else actions.height)
+                val first = welcomeSlidesTop(viewport, slides.height, reference.height)
                 val height = maxOf(viewport, top + slides.height + margin + actions.height)
                 val y = first.coerceIn(top, height - actions.height - margin - slides.height)
                 layout(width, height) {
