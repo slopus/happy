@@ -1966,17 +1966,16 @@
         "welcome_variant": {
           "enum": [
             "classic",
-            "qr_first",
-            "auth_first",
-            "auth_menu",
-            "auth_required"
+            "pitch",
+            "pitch_account",
+            "account_or_scan"
           ],
           "optional": true,
           "clients": [
             "ios",
             "android"
           ],
-          "note": "On the assigned first launch or Add entry only. Use welcome for classic or qr_first and sign_in for auth_first, auth_menu or auth_required. Omit on subsequent QR or setup screens and on direct link destinations."
+          "note": "On the assigned first launch or Add entry only. Use welcome for classic, pitch or pitch_account and sign_in for account_or_scan. Omit on subsequent sign-in, computer or setup screens and on direct link destinations."
         },
         "interview_avatar": {
           "enum": [

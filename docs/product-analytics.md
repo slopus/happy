@@ -466,12 +466,12 @@ Definitions:
   members, team invites, teams, computers, model providers, plugins and
   vault. There is no handbook screen on iOS.
 - Getting in: **Scan QR code** on the first screen or Add records
-  `onboarding_way_chosen` with `scan_code`. In the QR-first variant,
+  `onboarding_way_chosen` with `scan_code`. In the pitch variants,
   **⋯ → Set up a server** opens the classic choices without committing
   to a way. In the classic flow, Pair my
   computer records `my_computer`, Happy Cloud records `happy_cloud`, and
-  Scan QR code or Enter link records `scan_code`. Continue on this phone
-  on Open Happy on your computer records `happy_cloud`. That screen's
+  Scan QR code or Enter link records `scan_code`. Can’t access a
+  computer? on Open Happy on your computer records `happy_cloud`. That screen's
   Scan QR code and Enter link choose no way of
   their own: they are the `pair` step of the way already chosen. `onboarding_step_viewed` from each step's `viewDidAppear`,
   once per arrival: the same screen showing the same step again before
@@ -742,7 +742,7 @@ can stay or go:
   are no pages, so they tell as they show. Arrivals are kept only while
   analytics is on, and forgotten as it goes off. Android has no Handbook.
 - Onboarding and accounts: **Scan QR code** on the first screen or Add
-  records `onboarding_way_chosen` with `scan_code`. In the QR-first variant,
+  records `onboarding_way_chosen` with `scan_code`. In the pitch variants,
   **⋮ → Set up a server** opens the classic choices. Choosing Happy Cloud records `happy_cloud`,
   Pair my computer records `my_computer`, and Scan QR code or Enter link
   manually records `scan_code`. The app reads the surface as the person
@@ -1158,7 +1158,7 @@ ORDER BY platform, version, event, outcome, duration, surface
 
 ## Mobile welcome experiment
 
-PostHog's multivariate flag `mobile-welcome` gives each installation one of five
+PostHog's multivariate flag `mobile-welcome` gives each installation one of four
 versions. Its variant keys are the `welcome_variant` values below. PostHog sets
 who gets the flag and how the variants are split. The apps contain no split.
 
@@ -1175,33 +1175,36 @@ never asks. Those installs are outside the experiment. An install whose answer
 came late joins it at the next launch if it is still signed out, so its first
 measured entry isn't its first ever. Opting out deletes the kept answer.
 
-Set the variants to 20% each for an equal split. Changing the split moves some
+Set the variants to 25% each for an equal split. Changing the split moves some
 installs to another version, so start a new comparison after a change.
 
 Catalog version 16 adds `welcome_variant` to `onboarding_step_viewed` when the
-assigned entry screen appears. The [five versions](desktop-pairing.md) use the
+assigned entry screen appears. The [four versions](desktop-pairing.md) use the
 following combinations.
 
-| Version | `welcome_variant` | `step` | Continue without an account |
-| --- | --- | --- | --- |
-| A | `classic` | `welcome` | Existing setup choices |
-| B | `qr_first` | `welcome` | Start at the QR screen |
-| C | `auth_first` | `sign_in` | Visible button |
-| D | `auth_menu` | `sign_in` | Three-dot menu only |
-| E | `auth_required` | `sign_in` | Unavailable |
+| Version | `welcome_variant` | `step` | First screen | Next |
+| --- | --- | --- | --- | --- |
+| A | `classic` | `welcome` | Pitch and setup choices | The way chosen |
+| B | `pitch` | `welcome` | Pitch and **Continue** | Open Happy on your computer |
+| C | `pitch_account` | `welcome` | Pitch and **Continue** | Sign-in, then the computer |
+| D | `account_or_scan` | `sign_in` | Pitch, sign-in and **Scan QR code** | The computer, or the code's own route |
 
-The QR screen after sign-in or skip carries no second assignment. The same goes
-for the full setup reached from that screen, a direct link that bypasses the
-entry screen or a saved session that bypasses the sign-in choices. Ignore
-arrivals without a variant when assigning groups. Keep each install in its first
-measured group throughout. `control_used` distinguishes the menu (`more`),
-continuing without an account (`skip` on `step_sign_in`) and opening full
-setup (`open` on `step_welcome`).
+B against D measures account buttons on the first screen. B against C measures
+adding an account step before the computer.
+
+Later screens carry no second assignment: the sign-in in C, the computer screen,
+the setup opened from it, a direct link that bypasses the entry screen or a saved
+account that opens its servers. Ignore arrivals without a variant when assigning
+groups. Keep each install in its first measured group throughout. In
+`control_used`, `continue` on `step_welcome` is the pitch's button, `skip` on
+`step_sign_in` continues without an account, `welcome.scan_code` on
+`step_sign_in` is D's scanner and `install_desktop.continue_on_phone` is **Can’t
+access a computer?**.
 
 Compare the share of installs that connect within 24 hours of first seeing their
 entry screen. Count a pairing, Cloud server join or successful creation, Cloud
 phone sign-in by QR, team server sign-in, or relay account recovery once per
-install. A provider login by itself leaves the phone at the QR step. The
+install. A provider login by itself leaves the phone at the computer step. The
 `account_sign_ins` column measures Happy account sign-ins separately. The
 existing sign-in method `happy_cloud` identifies the account service. It says
 nothing about the kind of connection chosen later. A phone signed in by Cloud
@@ -1217,8 +1220,8 @@ WITH exposed AS (
            min(timestamp) AS shown_at
     FROM events
     WHERE event = 'onboarding_step_viewed'
-      AND ((properties.step = 'welcome' AND properties.welcome_variant IN ('classic', 'qr_first'))
-        OR (properties.step = 'sign_in' AND properties.welcome_variant IN ('auth_first', 'auth_menu', 'auth_required')))
+      AND ((properties.step = 'welcome' AND properties.welcome_variant IN ('classic', 'pitch', 'pitch_account'))
+        OR (properties.step = 'sign_in' AND properties.welcome_variant = 'account_or_scan'))
       AND properties.surface = 'first_launch'
       AND properties.os IN ('ios', 'android') AND properties.flavor = 'standard'
     GROUP BY distinct_id, properties.os
