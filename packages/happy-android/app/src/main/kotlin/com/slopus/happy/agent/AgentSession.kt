@@ -2945,7 +2945,9 @@ class AgentSession internal constructor(
                         documents.streams.opened(event.data)
                         ownDocuments.streams.opened(event.data)
                         val hello = AgentHello.of(event)
-                        feedLibrary.hello(continues = hello.resumed && !hello.gap)
+                        // On Cloud startSecondary owns the first page, after the verified
+                        // snapshot and chat. A second read here would queue another page.
+                        feedLibrary.hello(continues = hello.resumed && !hello.gap, readOnHello = !client.cloud)
                         val wasVerified = phaseState.value == SyncPhase.Verified
                         val replace = (resumed || wasVerified) && (hello.gap || (client.cloud && !hello.resumed))
                         // An interrupted replacement must fetch a whole snapshot next time. A

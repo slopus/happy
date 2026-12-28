@@ -195,11 +195,13 @@ class FeedLibrary(
      * ([continues] false) forgets the cursor the count was as of, so the snapshot read next is
      * taken even when its cursor sorts lower (after the cluster's cutover, below every earlier one).
      */
-    fun hello(continues: Boolean = true): Job = scope.launch {
+    fun hello(continues: Boolean = true, readOnHello: Boolean = true): Job = scope.launch {
         lock.withLock {
             if (!continues) unreadCursor = null
-            live = true
-            readInitialLocked()
+            if (readOnHello) {
+                live = true
+                readInitialLocked()
+            }
         }
     }
 
@@ -211,7 +213,6 @@ class FeedLibrary(
 
     /** The event stream opened: health says whether there is a feed and whether it keeps Highlights, and the newest page is read. */
     fun connected(): Job {
-        live = true
         connecting?.cancel()
         return scope.launch {
             val capabilities = try {
@@ -225,8 +226,10 @@ class FeedLibrary(
                 if (capabilities != null) adopt(capabilities)
                 settle()
                 commit()
-            }
-            if (stateFlow.value.available == true) refresh()?.join()
+                // Publish the page read with live, before a concurrent bootstrap can start another.
+                live = true
+                refresh()
+            }?.join()
         }.also { connecting = it }
     }
 
