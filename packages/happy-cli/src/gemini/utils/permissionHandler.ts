@@ -78,6 +78,10 @@ export class GeminiPermissionHandler extends BasePermissionHandler {
             'happy__report_task_done',
             'mcp__happy__report_task_done',
             'mcp_happy_report_task_done',
+            'report_bot_milestone',
+            'happy__report_bot_milestone',
+            'mcp__happy__report_bot_milestone',
+            'mcp_happy_report_bot_milestone',
             'send_session_message',
             'happy__send_session_message',
             'mcp__happy__send_session_message',
@@ -96,6 +100,7 @@ export class GeminiPermissionHandler extends BasePermissionHandler {
             'start_session',
             'list_linked_sessions',
             'report_task_done',
+            'report_bot_milestone',
             'send_session_message',
             'save_memory',
         ];

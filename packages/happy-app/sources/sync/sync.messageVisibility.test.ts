@@ -101,6 +101,8 @@ const mocks = vi.hoisted(() => {
         isMutableToolCall: (sessionId: string, callId: string) => (
             state.mutableToolCalls.has(`${sessionId}:${callId}`)
         ),
+        markRealtimeBotMilestoneUnread: vi.fn(),
+        setSessionSuppressNextIdleUnread: vi.fn(),
     };
     const storage = {
         getState: () => realStorage ? realStorage.getState() : state,

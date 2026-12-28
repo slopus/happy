@@ -1937,6 +1937,9 @@ export async function startDaemon(): Promise<void> {
         reportTaskDone: async request => sessionMailboxRuntime
           ? sessionMailboxRuntime.reportTaskDone(request)
           : { success: false, delivered: false, reason: 'delivery_failed', error: 'The session mailbox is still starting' },
+        reportMilestone: async request => sessionMailboxRuntime
+          ? sessionMailboxRuntime.reportMilestone(request)
+          : { success: false, delivered: false, reason: 'delivery_failed', error: 'The session mailbox is still starting' },
         setKeepOpen: async request => sessionMailboxRuntime
           ? sessionMailboxRuntime.setKeepOpen(request)
           : { success: false, sessionId: request.sessionId, error: 'The session mailbox is still starting' },

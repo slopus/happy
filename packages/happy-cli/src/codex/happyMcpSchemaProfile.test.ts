@@ -107,7 +107,7 @@ describe('AGY MCP schema profile through the real SDK', () => {
       },
     });
 
-    for (const name of ['agent_roles', 'delegation_batch', 'project_canvas_change', 'schedule_task', 'html_preview', 'html_render', 'watch_pr', 'workflow_run']) {
+    for (const name of ['agent_roles', 'delegation_batch', 'project_canvas_change', 'schedule_task', 'report_bot_milestone', 'html_preview', 'html_render', 'watch_pr', 'workflow_run']) {
       const orig = ordinaryTools.find(tool => tool.name === name)!;
       const comp = agyTools.find(tool => tool.name === name)!;
       expect(orig.inputSchema.properties).not.toHaveProperty('payload');
@@ -308,6 +308,19 @@ describe('AGY MCP schema profile through the real SDK', () => {
     const sendArgs = { requestId: 'm1', toSessionId: 'parent', kind: 'message', subject: 'Hello', body: 'Ready' };
     expect(await client.callTool({ name: 'send_session_message', arguments: sendArgs })).toMatchObject({ content: [{ text: 'forwarded' }] });
     expect(forwarded).toEqual([{ name: 'send_session_message', arguments: sendArgs }]);
+
+    // report_bot_milestone uses compact payload wrapper under AGY profile and unwraps cleanly.
+    const milestoneTool = tools.find(entry => entry.name === 'report_bot_milestone');
+    expect(milestoneTool).toBeDefined();
+    expect(milestoneTool!.inputSchema).toMatchObject({
+      type: 'object',
+      properties: { payload: { type: 'string' } },
+      required: ['payload'],
+      additionalProperties: false,
+    });
+    const milestoneArgs = { requestId: 'ms-1', stage: '录屏完成', summary: '已完成 1080p 实机录屏，进入配音剪辑。', status: 'running' as const };
+    expect(await client.callTool({ name: 'report_bot_milestone', arguments: { payload: JSON.stringify(milestoneArgs) } })).toMatchObject({ content: [{ text: 'forwarded' }] });
+    expect(forwarded.at(-1)).toEqual({ name: 'report_bot_milestone', arguments: milestoneArgs });
   });
 });
 

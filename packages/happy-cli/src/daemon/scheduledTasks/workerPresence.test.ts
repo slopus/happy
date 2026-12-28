@@ -871,3 +871,131 @@ it.each([false, true])('auto-exits new-chat Antigravity and only resumes stopped
         rmSync(workDir, { recursive: true, force: true });
     }
 });
+
+it('retries a transient 409 conversation-changed metadataVersion bump on an explicitly-bound active Bot session and preserves clean displayText for silentWhenNoop', async () => {
+    const token = `test-token-${randomUUID()}`;
+    const accountIdentity = randomBytes(32);
+    const machineKey = randomBytes(32);
+    const sessionKey = randomBytes(32);
+    const taskId = randomUUID();
+    const sessionId = `sess-bot-active-${randomUUID()}`;
+    const workDir = mkdtempSync(join(tmpdir(), 'paws-sched-409-work-'));
+    const journalDir = scheduleJournalDirectory(token, accountIdentity);
+    const config = {
+        title: '每日巡检',
+        prompt: '检查状态，无事静默。',
+        directory: workDir,
+        agent: 'antigravity' as const,
+        permissionMode: 'read-only' as const,
+        silentWhenNoop: true,
+    };
+    const encryptedConfig = encodeBase64(encrypt(machineKey, 'dataKey', config));
+    const liveMeta: Metadata = {
+        path: workDir,
+        host: 'mac',
+        homeDir: tmpdir(),
+        happyHomeDir: tmpdir(),
+        happyLibDir: tmpdir(),
+        happyToolsDir: tmpdir(),
+        hostPid: process.pid,
+        flavor: 'antigravity',
+        sandbox: null,
+        lifecycleState: 'running',
+    };
+    const encryptedMeta = encodeBase64(encrypt(sessionKey, 'dataKey', liveMeta));
+    const liveChild = { pid: process.pid, exitCode: null, signalCode: null } as unknown as ChildProcess;
+    const tracked: TrackedSession = {
+        startedBy: 'daemon',
+        pid: process.pid,
+        childProcess: liveChild,
+        happySessionId: sessionId,
+        happySessionMetadataFromLocalWebhook: liveMeta,
+        scheduledRuntime: { perTurnPermissions: 1, instanceId: 'inst-active-1', sandboxEnabled: false, processStartTime: readProcessStartTime(process.pid)! },
+        encryption: { encryptionKey: sessionKey, encryptionVariant: 'dataKey', seq: 10, metadataVersion: 5, agentStateVersion: 1 },
+    };
+    let currentMetaVersion = 5;
+    let deliverAttempts = 0;
+    const deliveredPayloads: any[] = [];
+    const claim: ScheduledRunClaim = {
+        id: randomUUID(),
+        taskId,
+        machineId: 'machine-1',
+        scheduledAt: Date.now(),
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        status: 'claimed',
+        encryptedConfig,
+        newChatEachRun: false,
+        bindingVersion: 0,
+        notificationPolicy: 'important',
+        claimId: randomUUID(),
+        sessionId: null,
+        turnId: null,
+        startedAt: null,
+        finishedAt: null,
+        reason: null,
+        missedUntil: null,
+        deadlineAt: Date.now() + 60_000,
+        conversationSessionId: sessionId,
+        explicitConversationBinding: true,
+        reportSequence: 0,
+        deliveryAuthorized: true,
+    };
+    const claims: ScheduledRunClaim[][] = [[claim], []];
+
+    const getSpy = vi.spyOn(axios, 'get').mockImplementation(async () => ({
+        data: {
+            session: {
+                id: sessionId,
+                active: true,
+                seq: 10,
+                metadataVersion: currentMetaVersion,
+                agentStateVersion: 1,
+                metadata: encryptedMeta,
+                agentState: null,
+            },
+        },
+    }) as any);
+    const postSpy = vi.spyOn(axios, 'post').mockImplementation(async (url: string, body: any) => {
+        if (url.includes('/claim')) return { data: { runs: claims.shift() ?? [] } } as any;
+        if (url.includes('/report')) return { data: { run: { ...claim, status: body.status } } } as any;
+        if (url.includes('/deliver')) {
+            deliverAttempts += 1;
+            if (deliverAttempts === 1) {
+                currentMetaVersion = 6;
+                const err: any = new Error('conflict');
+                err.response = { status: 409, data: { error: 'conversation-changed' } };
+                throw err;
+            }
+            expect(body.expectedMetadataVersion).toBe(6);
+            deliveredPayloads.push(decrypt(sessionKey, 'dataKey', decodeBase64(body.content)));
+            return { data: { ok: true } } as any;
+        }
+        throw new Error(`Unexpected POST ${url}`);
+    });
+
+    try {
+        const runner = createDaemonScheduledTaskRunner({
+            token,
+            machine: { id: 'machine-1', encryptionKey: machineKey, encryptionVariant: 'dataKey' } as unknown as Machine,
+            api: {} as any,
+            accountIdentity,
+            spawn: vi.fn(),
+            resume: vi.fn(),
+            find: id => (id === sessionId ? tracked : undefined),
+            restore: () => {},
+        });
+        await runner.wake();
+        expect(deliverAttempts).toBe(2);
+        expect(deliveredPayloads).toHaveLength(1);
+        expect(deliveredPayloads[0].content.text).toContain('[PAWS_SILENT_NOOP]');
+        // User-facing displayText must omit the internal [Silent-noop mode] prompt note.
+        expect(deliveredPayloads[0].meta.displayText).toBe('每日巡检\n\n检查状态，无事静默。');
+        expect(deliveredPayloads[0].meta.displayText).not.toContain('[PAWS_SILENT_NOOP]');
+    } finally {
+        getSpy.mockRestore();
+        postSpy.mockRestore();
+        rmSync(journalDir, { recursive: true, force: true });
+        rmSync(workDir, { recursive: true, force: true });
+    }
+});

@@ -71,6 +71,8 @@ export class CodexPermissionHandler extends BasePermissionHandler {
         'mcp__happy__list_linked_sessions',
         'report_task_done',
         'mcp__happy__report_task_done',
+        'report_bot_milestone',
+        'mcp__happy__report_bot_milestone',
         'send_session_message',
         'mcp__happy__send_session_message',
     ]);
@@ -93,6 +95,7 @@ export class CodexPermissionHandler extends BasePermissionHandler {
         'html_render',
         'list_linked_sessions',
         'report_task_done',
+        'report_bot_milestone',
         'send_session_message',
     ];
 

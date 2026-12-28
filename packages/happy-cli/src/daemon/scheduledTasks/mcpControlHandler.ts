@@ -142,6 +142,7 @@ export function createScheduledTaskMcpControlHandler(deps: ScheduledTaskMcpDaemo
             rule: task.rule,
             nextAt: task.nextAt ? new Date(task.nextAt).toISOString() : null,
             newChatEachRun: task.newChatEachRun,
+            silentWhenNoop: Boolean(config?.silentWhenNoop),
             boundSessionId: task.conversationSessionId,
             activeRunId: task.activeRunId,
             lastRunStatus: task.lastRunStatus ?? null,
@@ -306,6 +307,7 @@ export function createScheduledTaskMcpControlHandler(deps: ScheduledTaskMcpDaemo
             throw new Error('Antigravity does not support acceptEdits. Use default for interactive approvals or read-only for inspection. For unattended full access, select Full access in Paws Scheduled Tasks Settings.');
         }
 
+        const silentWhenNoop = args.silentWhenNoop ?? existingConfig?.silentWhenNoop;
         const config = ScheduledTaskConfigSchema.parse({
             title,
             prompt,
@@ -317,6 +319,7 @@ export function createScheduledTaskMcpControlHandler(deps: ScheduledTaskMcpDaemo
                 : (req.model ? { model: req.model } : {})),
             ...(existingConfig?.effort ? { effort: existingConfig.effort } : {}),
             ...(existingConfig?.codexAccountProfileId ? { codexAccountProfileId: existingConfig.codexAccountProfileId } : {}),
+            ...(silentWhenNoop ? { silentWhenNoop: true } : {}),
         });
 
         const taskId = existing?.id ?? randomUUID();

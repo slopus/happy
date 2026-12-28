@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import {
     ListLinkedSessionsInputSchema,
+    ReportBotMilestoneInputSchema,
     ReportTaskDoneInputSchema,
     SendSessionMessageInputSchema,
     type ListLinkedSessionsResponse,
@@ -11,6 +12,7 @@ import {
 export const SESSION_MAIL_MCP_TOOL_NAMES = [
     'list_linked_sessions',
     'report_task_done',
+    'report_bot_milestone',
     'send_session_message',
 ] as const;
 export type SessionMailMcpToolName = typeof SESSION_MAIL_MCP_TOOL_NAMES[number];
@@ -29,6 +31,12 @@ export function registerSessionMailMcpTools(server: McpServer, invoke: Invoke): 
         description: 'Send a structured task completion receipt to the linked parent session and wake it up. Call once when finishing a delegated or linked child task with a stable requestId, status (succeeded, failed, or blocked), concise summary, and optional details. If omitted on a delegated task, Paws automatically forwards your final reply as a fallback.',
         inputSchema: ReportTaskDoneInputSchema,
     }, async args => invoke('report_task_done', ReportTaskDoneInputSchema.parse(args)));
+
+    server.registerTool('report_bot_milestone', {
+        title: 'Report Progress Milestone to Parent Chat',
+        description: 'Push a concise non-blocking progress milestone card into the linked parent Bot chat without waking or locking the parent turn. Use at major stages of long background tasks with a stable requestId, short stage label, summary, and optional status (running|done|blocked), details, notify (default true), or linked toSessionId.',
+        inputSchema: ReportBotMilestoneInputSchema,
+    }, async args => invoke('report_bot_milestone', ReportBotMilestoneInputSchema.parse(args)));
 
     server.registerTool('send_session_message', {
         title: 'Send Message to Linked Session',

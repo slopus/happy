@@ -1,7 +1,7 @@
 /** Correlates scheduled prompt localIds with root turns; durable receipts survive disconnected workers. */
 import { existsSync, readdirSync, readFileSync, statSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { ScheduledPromptSchema, ScheduledRunReportSchema, isScheduledRunTerminal,
+import { ScheduledPromptSchema, ScheduledRunReportSchema, isScheduledRunTerminal, isSilentNoopScheduledReply,
     type ScheduledPrompt, type ScheduledRunReport, type SessionEnvelope } from '@slopus/happy-wire';
 import { writeScheduleJournalFile } from '@/daemon/scheduledTasks/journal';
 
@@ -63,6 +63,7 @@ export function createScheduledRunTracker(deps: {
     const receipts = new Map(readReceipts(deps.directory).filter(r => r.sessionId === deps.sessionId).map(r => [r.prompt.runId, r]));
     let sending = Promise.resolve();
     let activeTurnId: string | undefined;
+    let activeTurnSilentNoop: boolean | null = null;
     const flush = () => {
         sending = sending.then(async () => {
             const cutoff = Date.now() - RECEIPT_RETENTION_MS;
@@ -129,6 +130,7 @@ export function createScheduledRunTracker(deps: {
             if (envelope.subagent || envelope.role === 'user') return;
             if (envelope.ev.t === 'turn-start') {
                 activeTurnId = envelope.turn;
+                activeTurnSilentNoop = null;
                 const localIds = envelope.ev.localIds ?? [];
                 let matched = false;
                 for (const receipt of receipts.values()) {
@@ -138,11 +140,27 @@ export function createScheduledRunTracker(deps: {
                     update(receipt, { ...receipt.report, status: 'running', turnId: envelope.turn });
                 }
                 if (!matched) policies.delete(deps.sessionId);
+            } else if (envelope.ev.t === 'text' && !envelope.ev.thinking && activeTurnId && envelope.turn === activeTurnId) {
+                if (isSilentNoopScheduledReply(envelope.ev.text)) {
+                    if (activeTurnSilentNoop === null) activeTurnSilentNoop = true;
+                } else if (envelope.ev.text.trim()) {
+                    activeTurnSilentNoop = false;
+                }
+            } else if ((envelope.ev.t === 'file' || envelope.ev.t === 'interactive-preview' || envelope.ev.t === 'html-render') && activeTurnId && envelope.turn === activeTurnId) {
+                activeTurnSilentNoop = false;
             } else if (envelope.ev.t === 'turn-end') {
-                if (activeTurnId === envelope.turn) activeTurnId = undefined;
+                const finishedSilentNoop = activeTurnId === envelope.turn && activeTurnSilentNoop === true;
+                if (activeTurnId === envelope.turn) {
+                    activeTurnId = undefined;
+                    activeTurnSilentNoop = null;
+                }
                 for (const receipt of receipts.values()) {
                     if (!receipt.report.turnId || receipt.report.turnId !== envelope.turn || isScheduledRunTerminal(receipt.report.status)) continue;
                     const status = envelope.ev.status === 'completed' ? 'completed' : envelope.ev.status === 'failed' ? 'failed' : 'cancelled';
+                    if (status === 'completed' && finishedSilentNoop) {
+                        // Suppress push/sound notifications even when notificationPolicy='all' on a quiet [PAWS_SILENT_NOOP] run.
+                        policies.set(deps.sessionId, 'none');
+                    }
                     update(receipt, { ...receipt.report, status });
                     if (status === 'failed' && receipt.prompt.notificationPolicy !== 'none') deps.attention?.();
                 }

@@ -2,13 +2,16 @@ import { createHash } from 'node:crypto';
 import { batchSummaryFromSessionId, batchSummaryRequestId, taskDoneMailId } from '@/delegation/taskDoneMail';
 import { deliverGuardedMail } from './guardedDelivery';
 import {
+    BotMilestoneMetaSchema,
     SESSION_MAIL_MAX_AUTO_HOPS,
     SessionMailActivityRequestSchema,
     SessionMailKeepOpenRequestSchema,
     SessionMailListRequestSchema,
     SessionMailMetaSchema,
     SessionMailReportDoneRequestSchema,
+    SessionMailReportMilestoneRequestSchema,
     SessionMailSendRequestSchema,
+    type BotMilestoneMeta,
     type DelegatedTask,
     type DelegatedTaskStatus,
     type LinkedSessionEntry,
@@ -22,6 +25,7 @@ import {
     type SessionMailListRequest,
     type SessionMailMeta,
     type SessionMailReportDoneRequest,
+    type SessionMailReportMilestoneRequest,
     type SessionMailSendRequest,
     type SessionMailSendResponse,
 } from '@slopus/happy-wire';
@@ -61,6 +65,12 @@ export interface SessionMailboxDependencies {
         text: string;
         displayText: string;
         sessionMail: SessionMailMeta;
+    }): Promise<void>;
+    deliverMilestoneMessage?(input: {
+        toSessionId: string;
+        localId: string;
+        text: string;
+        milestone: BotMilestoneMeta;
     }): Promise<void>;
     resolveChildTask?(childSessionId: string): {
         taskId: string;
@@ -123,6 +133,12 @@ function deterministicMailId(fromSessionId: string, requestId: string): string {
 export function formatSessionMailDisplayText(mail: SessionMailMeta, body: string): string {
     const senderLabel = [mail.fromAgent, mail.fromTitle].filter(Boolean).join(' · ') || mail.fromSessionId;
     return `[来自 ${senderLabel}] ${mail.subject}\n\n${body}`;
+}
+
+export function formatBotMilestoneFallbackText(milestone: BotMilestoneMeta): string {
+    const prefix = milestone.status === 'done' ? '✓' : milestone.status === 'blocked' ? '!' : '·';
+    const base = `**${prefix} ${milestone.stage}** — ${milestone.summary}`;
+    return milestone.details ? `${base}\n\n${milestone.details}` : base;
 }
 
 export function formatSessionMailEnvelope(mail: SessionMailMeta, body: string): string {
@@ -791,6 +807,213 @@ export function createSessionMailboxService(options: {
                 }
             });
         },
+        async reportMilestone(raw: SessionMailReportMilestoneRequest): Promise<SessionMailSendResponse> {
+            return serialize(async () => {
+                try {
+                    if (disposed) throw new Error('Session mailbox is stopping');
+                    const request = SessionMailReportMilestoneRequestSchema.parse(raw);
+                    syncDelegationLinks();
+                    const status = request.status ?? 'running';
+                    const notify = request.notify ?? true;
+                    const inputHash = sessionMailInputHash({
+                        op: 'report_milestone',
+                        fromSessionId: request.fromSessionId,
+                        toSessionId: request.toSessionId,
+                        stage: request.stage,
+                        summary: request.summary,
+                        details: request.details,
+                        status,
+                        notify,
+                    });
+                    const requestKey = JSON.stringify([request.fromSessionId, request.requestId]);
+                    const existing = mailsByRequestKey.get(requestKey);
+                    if (existing) {
+                        if (existing.inputHash !== inputHash) {
+                            return {
+                                success: false,
+                                delivered: false,
+                                reason: 'invalid_request',
+                                error: 'requestId was already used for a different milestone report',
+                            };
+                        }
+                        return {
+                            success: existing.delivered,
+                            delivered: existing.delivered,
+                            mailId: existing.mailId,
+                            toSessionId: existing.toSessionId,
+                            hopCount: existing.hopCount,
+                            duplicate: true,
+                            ...(existing.reason ? { reason: existing.reason } : {}),
+                        };
+                    }
+
+                    const fromInfo = await deps.inspectSession(request.fromSessionId);
+                    if (!fromInfo || fromInfo.status === 'unknown' || fromInfo.application || fromInfo.sandbox) {
+                        return {
+                            success: false,
+                            delivered: false,
+                            reason: 'not_linked',
+                            error: 'Milestone reporting is unavailable for unverified, application-bound, or sandboxed sessions',
+                        };
+                    }
+                    if (deps.resolveBlindBatchMembership?.(request.fromSessionId)) {
+                        return {
+                            success: false,
+                            delivered: false,
+                            reason: 'not_linked',
+                            error: 'Blind review batch members cannot push live milestones to parent chats',
+                        };
+                    }
+
+                    const childTask = deps.resolveChildTask?.(request.fromSessionId);
+                    const fromLink = linksByChild.get(request.fromSessionId);
+                    const targetSessionId = request.toSessionId
+                        ?? childTask?.parentSessionId
+                        ?? resolveParentOf(request.fromSessionId, fromInfo);
+                    if (!targetSessionId || targetSessionId === request.fromSessionId) {
+                        return {
+                            success: false,
+                            delivered: false,
+                            reason: 'not_linked',
+                            error: 'No linked parent session found for milestone delivery',
+                        };
+                    }
+
+                    const toInfo = await deps.inspectSession(targetSessionId);
+                    if (toInfo?.application || toInfo?.sandbox || deps.resolveBlindBatchMembership?.(targetSessionId)) {
+                        return {
+                            success: false,
+                            delivered: false,
+                            reason: 'not_linked',
+                            error: 'Target session does not accept milestone reports',
+                        };
+                    }
+                    const relation = relationBetween(request.fromSessionId, targetSessionId, fromInfo, toInfo);
+                    if (relation !== 'parent') {
+                        return {
+                            success: false,
+                            delivered: false,
+                            reason: 'not_linked',
+                            error: 'Milestones can only be reported to the linked parent session',
+                        };
+                    }
+                    if (!toInfo || toInfo.status === 'archived' || !toInfo.deliverable) {
+                        return {
+                            success: false,
+                            delivered: false,
+                            toSessionId: targetSessionId,
+                            reason: 'target_archived',
+                            error: 'Target session is archived or no longer running',
+                        };
+                    }
+
+                    const fromTitle = fromInfo.title ?? childTask?.title ?? fromLink?.title;
+                    const fromAgent = fromInfo.agent ?? childTask?.agent ?? fromLink?.agent;
+                    const taskId = childTask?.taskId ?? fromLink?.taskId ?? fromInfo.taskId;
+                    const milestoneId = deterministicMailId(request.fromSessionId, `milestone:${request.requestId}`);
+                    const createdAt = Math.max(Date.now(), (humanResetAt.get(targetSessionId) ?? 0) + 1);
+                    const milestone = BotMilestoneMetaSchema.parse({
+                        milestoneId,
+                        stage: request.stage,
+                        summary: request.summary,
+                        ...(request.details ? { details: request.details } : {}),
+                        status,
+                        fromSessionId: request.fromSessionId,
+                        ...(fromTitle ? { fromTitle: fromTitle.slice(0, 200) } : {}),
+                        ...(fromAgent ? { fromAgent: fromAgent.slice(0, 64) } : {}),
+                        ...(taskId ? { taskId } : {}),
+                        notify,
+                        createdAt,
+                    });
+                    const fallbackText = formatBotMilestoneFallbackText(milestone);
+
+                    try {
+                        if (deps.deliverMilestoneMessage) {
+                            await deps.deliverMilestoneMessage({
+                                toSessionId: targetSessionId,
+                                localId: `bot-milestone:${milestoneId}`,
+                                text: fallbackText,
+                                milestone,
+                            });
+                        } else {
+                            // Test-only fallback if a harness only mocks deliverMessage.
+                            const mailMeta = SessionMailMetaSchema.parse({
+                                mailId: milestoneId,
+                                kind: 'milestone',
+                                fromSessionId: request.fromSessionId,
+                                ...(milestone.fromTitle ? { fromTitle: milestone.fromTitle } : {}),
+                                ...(milestone.fromAgent ? { fromAgent: milestone.fromAgent } : {}),
+                                toSessionId: targetSessionId,
+                                ...(taskId ? { taskId } : {}),
+                                subject: clampSubject(`${milestone.stage}: ${milestone.summary}`),
+                                hopCount: 0,
+                            });
+                            await deps.deliverMessage({
+                                toSessionId: targetSessionId,
+                                localId: `bot-milestone:${milestoneId}`,
+                                text: fallbackText,
+                                displayText: fallbackText,
+                                sessionMail: mailMeta,
+                            });
+                        }
+                    } catch (error) {
+                        logger.warn('[SESSION MAILBOX] Milestone delivery failed', {
+                            milestoneId,
+                            fromSessionId: request.fromSessionId,
+                            toSessionId: targetSessionId,
+                            error: error instanceof Error ? error.message : String(error),
+                        });
+                        return {
+                            success: false,
+                            delivered: false,
+                            toSessionId: targetSessionId,
+                            reason: 'delivery_failed',
+                            error: (error instanceof Error ? error.message : 'Failed to deliver milestone update').slice(0, 4_000),
+                        };
+                    }
+
+                    try {
+                        recordDeliveredMail({
+                            mailId: milestoneId,
+                            requestId: request.requestId,
+                            inputHash,
+                            kind: 'milestone',
+                            fromSessionId: request.fromSessionId,
+                            fromTitle: milestone.fromTitle,
+                            fromAgent: milestone.fromAgent,
+                            toSessionId: targetSessionId,
+                            taskId,
+                            subject: clampSubject(`${milestone.stage}: ${milestone.summary}`),
+                            hopCount: 0,
+                            delivered: true,
+                            createdAt,
+                        });
+                    } catch (error) {
+                        logger.warn('[SESSION MAILBOX] Failed to persist delivered milestone record', {
+                            milestoneId,
+                            error: error instanceof Error ? error.message : String(error),
+                        });
+                    }
+                    idleSleep.touch(request.fromSessionId);
+                    idleSleep.touch(targetSessionId);
+
+                    return {
+                        success: true,
+                        delivered: true,
+                        mailId: milestoneId,
+                        toSessionId: targetSessionId,
+                        hopCount: 0,
+                    };
+                } catch (error) {
+                    return {
+                        success: false,
+                        delivered: false,
+                        reason: 'invalid_request',
+                        error: (error instanceof Error ? error.message : 'Invalid bot milestone report').slice(0, 4_000),
+                    };
+                }
+            });
+        },
         async handleTaskSettled(input: TaskSettledMailInput): Promise<SessionMailSendResponse | null> {
             if (!['completed', 'failed', 'interrupted'].includes(input.status)) return null;
             return serialize(async () => {
@@ -1112,6 +1335,61 @@ export function createDaemonSessionMailboxRuntime(input: {
                         || !Buffer.from(current.encryption.encryptionKey).equals(Buffer.from(encryption.encryptionKey))
                     ) {
                         throw new Error('Target session identity changed during mail delivery');
+                    }
+                });
+            },
+            async deliverMilestoneMessage({ toSessionId, localId, text, milestone }) {
+                const tracked = input.findSession(toSessionId);
+                if (!tracked?.encryption || tracked.happySessionId !== toSessionId) {
+                    throw new Error('Target session encryption is unavailable on this daemon');
+                }
+                const encryption = {
+                    ...tracked.encryption,
+                    encryptionKey: new Uint8Array(tracked.encryption.encryptionKey),
+                };
+                const localMeta = tracked.happySessionMetadataFromLocalWebhook;
+                const pid = tracked.startedBy === 'persisted' && tracked.pid === 0 ? localMeta?.hostPid : tracked.pid;
+                if (!Number.isSafeInteger(pid) || !pid || pid <= 0 || !isPidAlive(pid)) {
+                    throw new Error('Target session worker is no longer running');
+                }
+                // Post as role="agent" async session envelope so the parent Bot UI displays a live progress bubble
+                // immediately WITHOUT waking or locking the parent LLM turn (user can keep chatting seamlessly).
+                const content = encodeBase64(encrypt(encryption.encryptionKey, encryption.encryptionVariant, {
+                    role: 'agent',
+                    content: {
+                        type: 'session',
+                        data: {
+                            id: milestone.milestoneId,
+                            time: milestone.createdAt,
+                            role: 'agent',
+                            // Synthetic turn id is required by happy-app normalizeSessionEnvelope for agent text envelopes
+                            // (including pre-OTA clients rendering markdown fallback cleanly) while never mutating thinking state.
+                            turn: `bot-milestone:${milestone.milestoneId}`,
+                            ev: {
+                                t: 'text',
+                                text,
+                                delivery: 'async',
+                            },
+                        },
+                    },
+                    meta: {
+                        sentFrom: 'paws-bot-milestone',
+                        botMilestone: milestone,
+                    },
+                }));
+                await deliverGuardedMail(input, toSessionId, pid, tracked, { localId, content }, () => {
+                    const current = input.findSession(toSessionId);
+                    const currentPid = current?.startedBy === 'persisted' && current.pid === 0
+                        ? current.happySessionMetadataFromLocalWebhook?.hostPid
+                        : current?.pid;
+                    if (
+                        !current?.encryption
+                        || current.happySessionId !== toSessionId
+                        || currentPid !== pid || !isPidAlive(pid)
+                        || current.encryption.encryptionVariant !== encryption.encryptionVariant
+                        || !Buffer.from(current.encryption.encryptionKey).equals(Buffer.from(encryption.encryptionKey))
+                    ) {
+                        throw new Error('Target session identity changed during milestone delivery');
                     }
                 });
             },

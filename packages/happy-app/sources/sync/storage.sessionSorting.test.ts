@@ -238,6 +238,56 @@ describe('logical conversation sidebar projection', () => {
         expect(rows()[0].hasUnread).toBe(false);
     });
 
+    it('lights unread on realtime Bot milestones for unopened sessions and suppresses only silent-noop turns without erasing pre-existing unread', () => {
+        storage.setState({ suppressNextIdleUnreadSessionIds: new Set() });
+        storage.getState().applySessions([
+            { ...session('bot-1', 1, 10), active: true, presence: 'online', thinking: false },
+        ]);
+
+        // Unopened Bot receives realtime milestone while user views another session -> lights unread
+        storage.getState().setCurrentViewingSession('other-session');
+        storage.getState().markRealtimeBotMilestoneUnread('bot-1');
+        expect(storage.getState().unreadSessionIds.has('bot-1')).toBe(true);
+
+        // A later silent-noop scheduled run starts and completes -> MUST NOT erase pre-existing unread!
+        storage.getState().applySessions([
+            { ...session('bot-1', 1, 20), active: true, presence: 'online', thinking: true },
+        ]);
+        storage.getState().setSessionSuppressNextIdleUnread('bot-1', true);
+        storage.getState().applySessions([
+            { ...session('bot-1', 1, 30), active: true, presence: 'online', thinking: false },
+        ]);
+        expect(storage.getState().unreadSessionIds.has('bot-1')).toBe(true);
+        expect(storage.getState().suppressNextIdleUnreadSessionIds.has('bot-1')).toBe(false);
+
+        // User reads the Bot, then a quiet silent-noop scheduled check completes -> stays read (no noise)
+        storage.getState().markSessionRead('bot-1');
+        expect(storage.getState().unreadSessionIds.has('bot-1')).toBe(false);
+        storage.getState().applySessions([
+            { ...session('bot-1', 1, 40), active: true, presence: 'online', thinking: true },
+        ]);
+        storage.getState().setSessionSuppressNextIdleUnread('bot-1', true);
+        storage.getState().applySessions([
+            { ...session('bot-1', 1, 50), active: true, presence: 'online', thinking: false },
+        ]);
+        expect(storage.getState().unreadSessionIds.has('bot-1')).toBe(false);
+
+        // Next real (non-noop) turn completes -> suppression was already consumed, so unread lights cleanly
+        storage.getState().applySessions([
+            { ...session('bot-1', 1, 60), active: true, presence: 'online', thinking: true },
+        ]);
+        storage.getState().applySessions([
+            { ...session('bot-1', 1, 70), active: true, presence: 'online', thinking: false },
+        ]);
+        expect(storage.getState().unreadSessionIds.has('bot-1')).toBe(true);
+
+        // Actively viewing the Bot suppresses realtime milestone unread
+        storage.getState().setCurrentViewingSession('bot-1');
+        expect(storage.getState().unreadSessionIds.has('bot-1')).toBe(false);
+        storage.getState().markRealtimeBotMilestoneUnread('bot-1');
+        expect(storage.getState().unreadSessionIds.has('bot-1')).toBe(false);
+    });
+
     it('keeps a separately requested continuation visible and never hides an inconsistent target', () => {
         storage.getState().applySessions([
             { ...session('root', 1, 10), metadata: { ...metadata, conversationActiveSessionId: 'wrong' } },

@@ -5,7 +5,9 @@ import { ActivityIndicator, Image, View, Text, Pressable, Platform, TextInput } 
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
+import { isSilentNoopScheduledReply } from '@slopus/happy-wire';
 import { AsyncQuestionCard } from "./AsyncQuestionCard";
+import { BotMilestoneBubble, SilentNoopScheduledPill } from "./bots/BotMilestoneBubble";
 import { MarkdownView } from "./markdown/MarkdownView";
 import { parseStructuredSummary } from "./markdown/parseStructuredSummary";
 import { StructuredSummaryView } from "./StructuredSummaryView";
@@ -552,11 +554,13 @@ function AgentTextBlock(props: {
     return null;
   }
 
-  const relay = !readOnly && !restrictedContent && !props.optionsInactive && props.replyAgentRelay?.messageId === props.message.id
+  const botMilestone = props.message.meta?.botMilestone;
+  const isSilentNoop = !botMilestone && !props.message.asyncQuestion && isSilentNoopScheduledReply(props.message.text);
+  const relay = !readOnly && !restrictedContent && !props.optionsInactive && !botMilestone && !isSilentNoop && props.replyAgentRelay?.messageId === props.message.id
     ? props.replyAgentRelay : undefined;
-  const canBringBack = Platform.OS === 'web' && !readOnly && !restrictedContent && Boolean(sideChatMessage && props.message.text.trim());
-  const showActions = (Platform.OS === 'web' && props.showActions) || Boolean(relay) || canBringBack;
-  const canFork = !readOnly && Boolean(props.forkTarget && props.onForkFromMessage);
+  const canBringBack = Platform.OS === 'web' && !readOnly && !restrictedContent && !botMilestone && !isSilentNoop && Boolean(sideChatMessage && props.message.text.trim());
+  const showActions = !isSilentNoop && ((Platform.OS === 'web' && props.showActions) || Boolean(relay) || canBringBack);
+  const canFork = !readOnly && !botMilestone && !isSilentNoop && Boolean(props.forkTarget && props.onForkFromMessage);
   const isForkingThisMessage = Boolean(
     props.forkTarget && props.forkingFromMessageId === props.forkTarget.messageId,
   );
@@ -592,7 +596,11 @@ function AgentTextBlock(props: {
         onMouseLeave: () => setIsHovered(false),
       } as any) : {})}
     >
-      {props.message.asyncQuestion && !restrictedContent ? <AsyncQuestionCard
+      {botMilestone ? (
+        <BotMilestoneBubble milestone={botMilestone} />
+      ) : isSilentNoop ? (
+        <SilentNoopScheduledPill text={props.message.text} />
+      ) : props.message.asyncQuestion && !restrictedContent ? <AsyncQuestionCard
         key={props.message.asyncQuestion.id}
         itemId={props.message.asyncQuestion.id}
         questions={props.message.asyncQuestion.questions}
@@ -609,7 +617,7 @@ function AgentTextBlock(props: {
           ? <StructuredSummaryView key={props.message.id} sections={structuredSummary} renderMarkdown={text => renderMarkdown(text, true)} onCopy={copyMessage} copied={isCopied} />
           : renderMarkdown(props.message.text)}
       </AnnotatableMessage>}
-      {!readOnly && !restrictedContent && !props.optionsInactive && props.sessionId && !props.message.asyncQuestion && (
+      {!readOnly && !restrictedContent && !props.optionsInactive && props.sessionId && !props.message.asyncQuestion && !botMilestone && !isSilentNoop && (
         <ThinkingReplyActions sessionId={props.sessionId}
           messageId={replyReferenceId}
           text={props.message.text} />

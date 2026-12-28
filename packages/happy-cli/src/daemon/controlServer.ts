@@ -320,6 +320,12 @@ export function startDaemonControlServer({
       return reply.code(status).send(result);
     });
 
+    app.post('/session-mail/report-milestone', { bodyLimit: 128 * 1024 }, async (request, reply) => {
+      if (!sessionMailbox) return reply.code(503).send({ success: false, delivered: false, reason: 'delivery_failed', error: 'Session mailbox is unavailable in this daemon' });
+      const { status, result } = await sessionMailbox.reportMilestone(request.headers.authorization, request.body);
+      return reply.code(status).send(result);
+    });
+
     app.post('/session-mail/keep-open', { bodyLimit: 16 * 1024 }, async (request, reply) => {
       if (!sessionMailbox) return reply.code(503).send({ success: false, error: 'Session mailbox is unavailable in this daemon' });
       const { status, result } = await sessionMailbox.setKeepOpen(request.headers.authorization, request.body);

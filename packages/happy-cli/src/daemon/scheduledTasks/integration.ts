@@ -390,6 +390,9 @@ export function createDaemonScheduledTaskRunner(deps: {
             let content: string;
             try {
                 const promptText = scheduledTaskPrompt(config, run.webhookInput, run.webhookPayload, run.id.slice(0, 8));
+                const displayText = config.silentWhenNoop
+                    ? scheduledTaskPrompt({ ...config, silentWhenNoop: false }, run.webhookInput, run.webhookPayload, run.id.slice(0, 8))
+                    : undefined;
                 const effectiveAgent = binding.agent ?? config.agent;
                 const launchPerm = scheduledLaunchPermission(effectiveAgent, { [SCHEDULED_PERMISSION_ENV]: config.permissionMode });
                 if (!launchPerm) throw new Error('Scheduled permission policy unavailable');
@@ -400,6 +403,7 @@ export function createDaemonScheduledTaskRunner(deps: {
                     content: { type: 'text', text: promptText },
                     meta: {
                         sentFrom: 'paws-scheduled-task',
+                        ...(displayText ? { displayText } : {}),
                         permissionMode: launchPerm,
                         permissionModeExplicit: true,
                         ...(config.model ? { model: config.model } : {}),
@@ -425,27 +429,46 @@ export function createDaemonScheduledTaskRunner(deps: {
             // an older HEAD server or for dedicated/new-chat sessions; omit expectedSessionSeq for explicitly-bound sessions on v2
             // servers so concurrent user messages never deadlock. On v2 servers, ALWAYS fence /deliver atomically on
             // freshServer.raw.metadataVersion so concurrent reconnect/archive/sandbox/hostPid changes abort before DB write.
+            // For explicitly-bound active Bot chats, retry a transient 409 metadataVersion bump up to 2 times ONLY after
+            // re-verifying the exact live worker identity and non-archived/non-sandboxed state.
             const includeExpectedSeq = !serverSupportsGenericWebhookClaim || !run.explicitConversationBinding;
-            try {
-                await axios.post(
-                    `${configuration.serverUrl}/v1/scheduled-tasks/${run.taskId}/runs/${run.id}/deliver`,
-                    {
-                        claimId: run.claimId!,
-                        content,
-                        ...(includeExpectedSeq ? { expectedSessionSeq: freshServer.raw.seq } : {}),
-                        ...(serverSupportsGenericWebhookClaim && typeof freshServer.raw.metadataVersion === 'number'
-                            ? { expectedMetadataVersion: freshServer.raw.metadataVersion }
-                            : {}),
-                    },
-                    { headers, timeout: 15000 },
-                );
-            } catch (error) {
-                const resp = (error as { response?: { status?: number; data?: { error?: string } } }).response;
-                if (resp?.status === 409 && resp.data?.error === 'conversation-changed') {
-                    // Server Serializable transaction rolled back cleanly before inserting any message.
-                    throw new ScheduledBindingUnavailableError('Task conversation changed before delivery');
+            const retryDelaysMs = run.explicitConversationBinding && serverSupportsGenericWebhookClaim ? [75, 175] : [];
+            let currentServer = freshServer;
+            for (let attempt = 0; ; attempt += 1) {
+                try {
+                    await axios.post(
+                        `${configuration.serverUrl}/v1/scheduled-tasks/${run.taskId}/runs/${run.id}/deliver`,
+                        {
+                            claimId: run.claimId!,
+                            content,
+                            ...(includeExpectedSeq ? { expectedSessionSeq: currentServer.raw.seq } : {}),
+                            ...(serverSupportsGenericWebhookClaim && typeof currentServer.raw.metadataVersion === 'number'
+                                ? { expectedMetadataVersion: currentServer.raw.metadataVersion }
+                                : {}),
+                        },
+                        { headers, timeout: 15000 },
+                    );
+                    break;
+                } catch (error) {
+                    const resp = (error as { response?: { status?: number; data?: { error?: string } } }).response;
+                    if (resp?.status === 409 && resp.data?.error === 'conversation-changed') {
+                        const delayMs = retryDelaysMs[attempt];
+                        if (delayMs !== undefined) {
+                            await new Promise<void>(resolve => setTimeout(resolve, delayMs));
+                            const refreshed = await fetchFreshServerSession(binding.sessionId, binding.saved);
+                            assertBindableSessionMetadata(refreshed.metadata, true);
+                            const refreshedInstanceId = assertVerifiedLiveWorker(deps.find(binding.sessionId), refreshed.metadata, config.permissionMode);
+                            if (refreshedInstanceId !== expectedInstanceId) {
+                                throw new ScheduledBindingUnavailableError('Session worker instance changed before delivery');
+                            }
+                            currentServer = refreshed;
+                            continue;
+                        }
+                        // Server Serializable transaction rolled back cleanly before inserting any message.
+                        throw new ScheduledBindingUnavailableError('Task conversation changed before delivery');
+                    }
+                    throw error;
                 }
-                throw error;
             }
         },
     });

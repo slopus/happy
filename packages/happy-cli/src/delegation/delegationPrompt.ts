@@ -7,7 +7,7 @@ export function buildChildSessionMailPrompt(input: { parentSessionId: string; ta
     const verdictHint = input.taskId
         ? ` If this task is a code review or asks for a \`\`\`paws-verdict block, end your final reply with a \`\`\`paws-verdict fenced JSON block matching ${PAWS_VERDICT_SCHEMA_SNIPPET}.`
         : '';
-    return `Paws linked child session${scope}: Your parent session ID is "${input.parentSessionId}". When you finish the requested task, call report_task_done with a concise summary and status (if you skip it on a delegated task, Paws automatically forwards your final reply as a fallback).${verdictHint} If you are blocked, need clarification, or the user asks you to message the parent or sibling sessions, call send_session_message (use list_linked_sessions to discover linked session IDs). Delegating further tasks is disabled.`;
+    return `Paws linked child session${scope}: Your parent session ID is "${input.parentSessionId}". During long multi-step work, call report_bot_milestone at major stages (with a unique requestId, short stage label, and concise human summary) to push live non-blocking progress cards into the parent chat without interrupting it. When you finish the requested task, call report_task_done with a concise summary and status (if you skip it on a delegated task, Paws automatically forwards your final reply as a fallback).${verdictHint} If you are blocked, need clarification, or the user asks you to message the parent or sibling sessions, call send_session_message (use list_linked_sessions to discover linked session IDs). Delegating further tasks is disabled.`;
 }
 
 /** Inject once after native startup; delegated children never receive parent delegation instructions. */

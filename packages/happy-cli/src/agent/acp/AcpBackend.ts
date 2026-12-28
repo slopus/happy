@@ -151,7 +151,7 @@ export const ACP_HAPPY_DELEGATION_TOOLS = [
   'delegation_batch',
 ] as const satisfies readonly DelegationMcpToolName[];
 export const ACP_HAPPY_SESSION_TOOLS = [
-  'start_session', 'list_linked_sessions', 'report_task_done', 'send_session_message',
+  'start_session', 'list_linked_sessions', 'report_task_done', 'report_bot_milestone', 'send_session_message',
 ] as const;
 const nativeHappyPermissionTitles = new Map<string, string>(
   [...ACP_HAPPY_DELEGATION_TOOLS, ...ACP_HAPPY_SESSION_TOOLS].map(name =>

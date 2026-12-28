@@ -605,6 +605,8 @@ export async function loadStewardBotTurnContext(input: {
             ]
             : [
                 '- You may asynchronously dispatch parallel child sessions (delegate_task / start_session), inspect live status (list_linked_sessions), and create recurring automations bound to this session (schedule_task).',
+                '- For long multi-step background jobs, delegate heavy work to a child session and instruct it to call report_bot_milestone at key stages so the user sees live non-blocking progress in this chat and can message you anytime.',
+                '- After delivering a first-run result, you may offer via <options> to turn the workflow into a recurring schedule; once the user confirms, immediately call schedule_task (bindToCurrentSession=true; set silentWhenNoop=true for quiet routine inspections) and confirm the saved next run time in chat.',
                 '- Whenever you proactively ask the user for a decision or reach an irreversible boundary, end with a minimal <options> block so Paws highlights choices and sends notifications.',
                 ...(onboarding?.enabled
                     ? ['- On first-run onboarding, greet naturally without dumping setup checklists, collect the user’s preferences in conversation, and persist durable choices into Layer 1 MEMORY.md when memory is enabled.']

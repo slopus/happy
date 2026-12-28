@@ -626,7 +626,10 @@ function normalizeSessionEnvelope(
 ): NormalizedMessage | null {
     // Session protocol requires turn id on all agent-originated envelopes.
     // Drop malformed agent events without turn to avoid attaching stray messages.
-    if (envelope.role === 'agent' && !envelope.turn && envelope.ev.t !== 'interactive-preview' && envelope.ev.t !== 'html-render') {
+    const isBotMilestoneEnvelope = envelope.ev.t === 'text'
+        && envelope.ev.delivery === 'async'
+        && Boolean(meta?.botMilestone);
+    if (envelope.role === 'agent' && !envelope.turn && envelope.ev.t !== 'interactive-preview' && envelope.ev.t !== 'html-render' && !isBotMilestoneEnvelope) {
         return null;
     }
 

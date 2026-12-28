@@ -816,6 +816,7 @@ class GenericAcpPermissionHandler extends BasePermissionHandler implements AcpPe
     'start_session',
     'list_linked_sessions',
     'report_task_done',
+    'report_bot_milestone',
     'send_session_message',
   ];
 

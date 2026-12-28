@@ -49,6 +49,7 @@ import {
     launchDelegationDaemonSession,
     launchIndependentDaemonSession,
     listLinkedDaemonSessions,
+    reportDaemonBotMilestone,
     reportDaemonTaskDone,
     sendDaemonSessionMessage,
 } from '@/daemon/controlClient';
@@ -65,6 +66,7 @@ import {
     DelegateTaskInputSchema,
     DelegatedTaskTargetInputSchema,
     DelegationBatchToolInputSchema,
+    ReportBotMilestoneInputSchema,
     ReportTaskDoneInputSchema,
     SendSessionMessageInputSchema,
     type DelegationAction,
@@ -72,6 +74,7 @@ import {
     type DelegationBatchResponse,
     type DelegationResponse,
     type ListLinkedSessionsResponse,
+    type ReportBotMilestoneInput,
     type ReportTaskDoneInput,
     type SendSessionMessageInput,
     type SessionMailSendResponse,
@@ -99,6 +102,7 @@ type HappyMcpHandlers = {
     delegationBatch: (action: DelegationBatchAction) => Promise<DelegationBatchResponse>;
     listLinkedSessions: () => Promise<ListLinkedSessionsResponse>;
     reportTaskDone: (input: ReportTaskDoneInput) => Promise<SessionMailSendResponse>;
+    reportBotMilestone: (input: ReportBotMilestoneInput) => Promise<SessionMailSendResponse>;
     sendSessionMessage: (input: SendSessionMessageInput) => Promise<SessionMailSendResponse>;
     motionProjectContext?: (input: MotionProjectContextInput) => Promise<CallToolResult>;
     projectCanvas: (command: ProjectCanvasLocalRequest['command']) => Promise<CallToolResult>;
@@ -256,6 +260,9 @@ function createMcpServer(handlers: HappyMcpHandlers): McpServer {
         }
         if (name === 'report_task_done') {
             return sessionMailSendToolResponse(await handlers.reportTaskDone(ReportTaskDoneInputSchema.parse(args)));
+        }
+        if (name === 'report_bot_milestone') {
+            return sessionMailSendToolResponse(await handlers.reportBotMilestone(ReportBotMilestoneInputSchema.parse(args)));
         }
         return sessionMailSendToolResponse(await handlers.sendSessionMessage(SendSessionMessageInputSchema.parse(args)));
     });
@@ -713,6 +720,17 @@ export async function startHappyServer(
         },
         listLinkedSessions: () => listLinkedDaemonSessions(options?.currentDelegationSessionId?.() ?? client.sessionId),
         reportTaskDone: input => reportDaemonTaskDone({ ...input, fromSessionId: options?.currentDelegationSessionId?.() ?? client.sessionId }),
+        reportBotMilestone: input => {
+            if (isAutomatedScheduledTurn()) {
+                return Promise.resolve({
+                    success: false,
+                    delivered: false,
+                    reason: 'invalid_request' as const,
+                    error: 'Milestone reporting is disabled during automated or webhook runs.',
+                });
+            }
+            return reportDaemonBotMilestone({ ...input, fromSessionId: options?.currentDelegationSessionId?.() ?? client.sessionId });
+        },
         sendSessionMessage: input => sendDaemonSessionMessage({ ...input, fromSessionId: options?.currentDelegationSessionId?.() ?? client.sessionId }),
         delegation: async action => {
             if (isAutomatedScheduledTurn() && action.action !== 'read' && action.action !== 'roles-list') {

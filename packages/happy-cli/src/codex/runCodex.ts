@@ -1754,7 +1754,7 @@ export async function runCodex(opts: {
                 agent_roles: { approval_mode: 'approve' }, delegate_task: { approval_mode: 'approve' },
                 read_delegated_task: { approval_mode: 'approve' }, cancel_delegated_task: { approval_mode: 'approve' },
                 list_linked_sessions: { approval_mode: 'approve' }, report_task_done: { approval_mode: 'approve' },
-                send_session_message: { approval_mode: 'approve' } },
+                report_bot_milestone: { approval_mode: 'approve' }, send_session_message: { approval_mode: 'approve' } },
             tool_timeout_sec: 720
         }
     } as const;

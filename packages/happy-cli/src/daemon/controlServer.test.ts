@@ -168,6 +168,7 @@ describe('startDaemonControlServer', () => {
       listLinkedSessions: vi.fn(async () => ({ success: true, sessionId: 'parent', sessions: [] })),
       sendMessage: vi.fn(async () => ({ success: true, delivered: true, mailId: 'mail_1', toSessionId: 'child', hopCount: 1 })),
       reportTaskDone: vi.fn(async () => ({ success: true, delivered: true, mailId: 'mail_2', toSessionId: 'parent', hopCount: 1 })),
+      reportMilestone: vi.fn(async () => ({ success: true, delivered: true, mailId: 'mail_3', toSessionId: 'parent', hopCount: 0 })),
       setKeepOpen: vi.fn(async () => ({ success: true, sessionId: 'child', keepOpen: true })),
       recordActivity: vi.fn(async () => ({ success: true })),
     };

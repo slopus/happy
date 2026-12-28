@@ -1,4 +1,4 @@
-import { ArtifactChangedSchema, ARTIFACT_PROTOCOL, GoalProjectCanvasChangeNoticeSchema, MotionMachineCapabilitySchema, MotionMachineSessionChangeSchema, MotionProjectLinkSchema, ConversationSubmissionStateSchema, PrWatchSnapshotSchema, SessionAutoResumeStatusSchema, SessionMailMetaSchema, StewardAutoAdvanceStatusSchema, TailscaleDirectDaemonSnapshotSchema } from '@slopus/happy-wire';
+import { ArtifactChangedSchema, ARTIFACT_PROTOCOL, BotMilestoneMetaSchema, GoalProjectCanvasChangeNoticeSchema, MotionMachineCapabilitySchema, MotionMachineSessionChangeSchema, MotionProjectLinkSchema, ConversationSubmissionStateSchema, PrWatchSnapshotSchema, SessionAutoResumeStatusSchema, SessionMailMetaSchema, StewardAutoAdvanceStatusSchema, TailscaleDirectDaemonSnapshotSchema } from '@slopus/happy-wire';
 import type { DelegationGovernanceSnapshotV1, DelegationRole, DelegatedTaskSummary, DelegationSnapshotV2, DelegationBatchesSnapshotV1, WorkflowRunV1 } from '@slopus/happy-wire';
 import type { PortableContextDescriptor, PortableContextBoundary, PortableContextAttachmentsRetained, SessionHistoryDependencyEdge } from '@slopus/happy-wire';
 import { z } from 'zod'
@@ -296,6 +296,7 @@ export const MessageMetaSchema = z.object({
   expectedPortableContext: z.object({ snapshotId: z.string().uuid(), sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict().optional(),
   scheduledRun: z.object({ taskId: z.string().uuid(), runId: z.string().uuid(), claimId: z.string().uuid(), notificationPolicy: z.enum(['all', 'important', 'none']), workerInstanceId: z.string().min(1).max(128).optional() }).strict().optional(),
   sessionMail: SessionMailMetaSchema.optional(),
+  botMilestone: BotMilestoneMetaSchema.optional(),
   sentFrom: z.string().optional(), // Source identifier
   displayText: z.string().optional(), // Human-friendly display text shown in clients instead of raw model envelope
   permissionMode: z.enum(['default', 'acceptEdits', 'bypassPermissions', 'plan', 'read-only', 'safe-yolo', 'yolo']).optional(), // Permission mode for this message

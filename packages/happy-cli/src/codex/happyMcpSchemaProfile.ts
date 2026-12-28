@@ -48,7 +48,13 @@ const COMPACT_PAYLOAD_TOOLS: Record<string, { description: string; payloadDescri
     description:
       'Create, update, or pause a Paws scheduled or webhook task.',
     payloadDescription:
-      'JSON: {taskId?,title?,prompt?,scheduleType?,intervalMinutes?,time?,weekdays?,runAt?,timezone?,enabled?,bindToCurrentSession?,newChatEachRun?,directory?,agent?,permissionMode?,webhookFilters?}.',
+      'JSON: {taskId?,title?,prompt?,scheduleType?,intervalMinutes?,time?,weekdays?,runAt?,timezone?,enabled?,bindToCurrentSession?,newChatEachRun?,silentWhenNoop?,directory?,agent?,permissionMode?,webhookFilters?}.',
+  },
+  report_bot_milestone: {
+    description:
+      'Push a non-blocking progress milestone card into the linked parent Bot chat.',
+    payloadDescription:
+      'JSON: {requestId,stage,summary,status?:"running"|"done"|"blocked",details?,notify?,toSessionId?}.',
   },
   html_preview: {
     description:

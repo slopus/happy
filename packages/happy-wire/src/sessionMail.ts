@@ -5,8 +5,26 @@ const id = z.string().trim().min(1).max(128).regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$
 
 export const SESSION_MAIL_MAX_AUTO_HOPS = 3;
 
-export const SessionMailKindSchema = z.enum(['task_done', 'message', 'reply', 'question']);
+export const SessionMailKindSchema = z.enum(['task_done', 'message', 'reply', 'question', 'milestone']);
 export type SessionMailKind = z.infer<typeof SessionMailKindSchema>;
+
+export const BotMilestoneStatusSchema = z.enum(['running', 'done', 'blocked']);
+export type BotMilestoneStatus = z.infer<typeof BotMilestoneStatusSchema>;
+
+export const BotMilestoneMetaSchema = z.object({
+    milestoneId: id,
+    stage: z.string().trim().min(1).max(80),
+    summary: z.string().trim().min(1).max(4_000),
+    details: z.string().trim().max(16_000).optional(),
+    status: BotMilestoneStatusSchema,
+    fromSessionId: id,
+    fromTitle: z.string().max(200).optional(),
+    fromAgent: z.string().max(64).optional(),
+    taskId: id.optional(),
+    notify: z.boolean().optional(),
+    createdAt: z.number().int().nonnegative().max(8_640_000_000_000_000),
+}).strict();
+export type BotMilestoneMeta = z.infer<typeof BotMilestoneMetaSchema>;
 
 export const SessionMailMetaSchema = z.object({
     mailId: id,
@@ -50,6 +68,17 @@ export const SendSessionMessageInputSchema = z.object({
     replyToMailId: id.optional(),
 }).strict();
 export type SendSessionMessageInput = z.infer<typeof SendSessionMessageInputSchema>;
+
+export const ReportBotMilestoneInputSchema = z.object({
+    requestId: id,
+    stage: z.string().trim().min(1).max(80),
+    summary: z.string().trim().min(1).max(4_000),
+    details: z.string().trim().max(16_000).optional(),
+    status: BotMilestoneStatusSchema.optional(),
+    notify: z.boolean().optional(),
+    toSessionId: id.optional(),
+}).strict();
+export type ReportBotMilestoneInput = z.infer<typeof ReportBotMilestoneInputSchema>;
 
 export const LinkedSessionRelationSchema = z.enum(['parent', 'child', 'sibling']);
 export type LinkedSessionRelation = z.infer<typeof LinkedSessionRelationSchema>;
@@ -113,6 +142,11 @@ export const SessionMailReportDoneRequestSchema = ReportTaskDoneInputSchema.exte
     fromSessionId: id,
 }).strict();
 export type SessionMailReportDoneRequest = z.infer<typeof SessionMailReportDoneRequestSchema>;
+
+export const SessionMailReportMilestoneRequestSchema = ReportBotMilestoneInputSchema.extend({
+    fromSessionId: id,
+}).strict();
+export type SessionMailReportMilestoneRequest = z.infer<typeof SessionMailReportMilestoneRequestSchema>;
 
 export const SessionMailKeepOpenRequestSchema = z.object({
     sessionId: id,

@@ -105,6 +105,7 @@ export function prepareScheduleDraft(
         ...(draft.model ? { model: draft.model } : {}),
         ...(draft.effort ? { effort: draft.effort } : {}),
         ...(draft.agent === 'codex' && draft.codexAccountProfileId ? { codexAccountProfileId: draft.codexAccountProfileId } : {}),
+        ...(previous?.config.silentWhenNoop ? { silentWhenNoop: true } : {}),
     });
     const keepingSameBoundSession = Boolean(
         !draft.newChatEachRun

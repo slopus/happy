@@ -24,6 +24,7 @@ import {
   SessionMailKeepOpenResponseSchema,
   SessionMailListRequestSchema,
   SessionMailReportDoneRequestSchema,
+  SessionMailReportMilestoneRequestSchema,
   SessionMailSendRequestSchema,
   SessionMailSendResponseSchema,
   SessionTurnCompletedNotificationSchema,
@@ -40,6 +41,7 @@ import {
   type SessionMailActivityRequest,
   type SessionMailKeepOpenResponse,
   type SessionMailReportDoneRequest,
+  type SessionMailReportMilestoneRequest,
   type SessionMailSendRequest,
   type SessionMailSendResponse,
   type SessionTurnCompletedNotification,
@@ -521,6 +523,23 @@ export async function reportDaemonTaskDone(raw: SessionMailReportDoneRequest): P
     delivered: false,
     reason: 'delivery_failed',
     error: typeof response?.error === 'string' ? response.error.slice(0, 4_000) : 'Invalid task completion response from daemon',
+  };
+}
+
+export async function reportDaemonBotMilestone(raw: SessionMailReportMilestoneRequest): Promise<SessionMailSendResponse> {
+  const request = SessionMailReportMilestoneRequestSchema.parse(raw);
+  const authorization = await sessionMailAuthorization();
+  if (!authorization) {
+    return { success: false, delivered: false, reason: 'delivery_failed', error: 'Sign in to the local Paws account first' };
+  }
+  const response = await daemonPost('/session-mail/report-milestone', request, 30_000, authorization);
+  const parsed = SessionMailSendResponseSchema.safeParse(response);
+  if (parsed.success) return parsed.data;
+  return {
+    success: false,
+    delivered: false,
+    reason: 'delivery_failed',
+    error: typeof response?.error === 'string' ? response.error.slice(0, 4_000) : 'Invalid bot milestone response from daemon',
   };
 }
 

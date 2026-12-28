@@ -325,11 +325,15 @@ interface StorageState {
     clearFeed: () => void;
     // Unread session tracking (memory-only)
     unreadSessionIds: Set<string>;
+    /** One-shot per-session flag set by realtime silent-noop observation; consumed on next idle transition without clearing pre-existing unread. */
+    suppressNextIdleUnreadSessionIds: Set<string>;
     currentViewingSessionId: string | null;
     /** Session ID whose primary route is mounted but visually hidden (e.g. another split pane maximized), so completions still mark unread (V3R2-P2-7). */
     hiddenViewingSessionId: string | null;
     markSessionRead: (sessionId: string) => void;
     markSessionUnread: (sessionId: string) => void;
+    markRealtimeBotMilestoneUnread: (sessionId: string) => void;
+    setSessionSuppressNextIdleUnread: (sessionId: string, suppress: boolean) => void;
     setCurrentViewingSession: (sessionId: string | null) => void;
     setViewingSessionVisible: (sessionId: string, visible: boolean) => void;
 }
@@ -516,6 +520,7 @@ export const storage = create<StorageState>()((set, get) => {
         isDataReady: false,
         nativeUpdateStatus: null,
         unreadSessionIds: new Set<string>(),
+        suppressNextIdleUnreadSessionIds: new Set<string>(),
         currentViewingSessionId: null,
         hiddenViewingSessionId: null,
         isMutableToolCall: (sessionId: string, callId: string) => {
@@ -748,6 +753,7 @@ export const storage = create<StorageState>()((set, get) => {
             // Track unread: detect when agent finishes all work for a request.
             // "Was active" = thinking or had pending permission requests.
             // "Now idle" = online, not thinking, no pending permissions.
+            let suppressNextIdleUnreadSessionIds = state.suppressNextIdleUnreadSessionIds;
             sessions.forEach(session => {
                 const oldSession = state.sessions[session.id];
                 if (!oldSession) return;
@@ -758,9 +764,17 @@ export const storage = create<StorageState>()((set, get) => {
                 const isNowIdle = newSession.thinking !== true
                     && newSession.presence === 'online'
                     && (!newSession.agentState?.requests || Object.keys(newSession.agentState.requests).length === 0);
+                if (!isNowIdle) return;
+                const suppressIdleUnread = suppressNextIdleUnreadSessionIds.has(session.id);
+                if (suppressIdleUnread) {
+                    suppressNextIdleUnreadSessionIds = new Set(suppressNextIdleUnreadSessionIds);
+                    suppressNextIdleUnreadSessionIds.delete(session.id);
+                    // One-shot suppression for a quiet [PAWS_SILENT_NOOP] turn; never removes pre-existing unread.
+                    return;
+                }
                 const isActivelyViewed = state.currentViewingSessionId === session.id
                     && state.hiddenViewingSessionId !== session.id;
-                if (isNowIdle && !isActivelyViewed) {
+                if (!isActivelyViewed) {
                     if (!unreadSessionIds.has(session.id)) {
                         unreadSessionIds = new Set(unreadSessionIds);
                         unreadSessionIds.add(session.id);
@@ -783,6 +797,7 @@ export const storage = create<StorageState>()((set, get) => {
                 sessionMessages: updatedSessionMessages,
                 sessionFileCache: updatedSessionFileCache,
                 unreadSessionIds,
+                suppressNextIdleUnreadSessionIds,
             };
         }),
         applyLoaded: () => set((state) => {
@@ -1680,6 +1695,29 @@ export const storage = create<StorageState>()((set, get) => {
                 ...state,
                 unreadSessionIds: next,
                 sessionListViewData: buildSessionListViewData(state.sessions, next),
+            };
+        }),
+        markRealtimeBotMilestoneUnread: (sessionId: string) => set((state) => {
+            const isActivelyViewed = state.currentViewingSessionId === sessionId
+                && state.hiddenViewingSessionId !== sessionId;
+            if (isActivelyViewed || state.unreadSessionIds.has(sessionId)) return state;
+            const next = new Set(state.unreadSessionIds);
+            next.add(sessionId);
+            return {
+                ...state,
+                unreadSessionIds: next,
+                sessionListViewData: buildSessionListViewData(state.sessions, next, state),
+            };
+        }),
+        setSessionSuppressNextIdleUnread: (sessionId: string, suppress: boolean) => set((state) => {
+            const has = state.suppressNextIdleUnreadSessionIds.has(sessionId);
+            if (has === suppress) return state;
+            const next = new Set(state.suppressNextIdleUnreadSessionIds);
+            if (suppress) next.add(sessionId);
+            else next.delete(sessionId);
+            return {
+                ...state,
+                suppressNextIdleUnreadSessionIds: next,
             };
         }),
         setCurrentViewingSession: (sessionId: string | null) => set((state) => {
