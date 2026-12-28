@@ -129,17 +129,28 @@ class SidebarLayoutStore(
         }
     }
 
+    /** Cloud supplies the layout at the session's hello, including when there's no subscription yet. */
+    internal fun connected(snapshot: JsonObject?) {
+        wakes.trySend(Unit)
+        val layout = snapshot?.let(SidebarLayout::parse)
+        if (snapshot != null && layout != null) {
+            adoptRead(snapshot, layout)
+            publishAndOpen()
+            if (synchronized(lock) { creating || (confirmed?.revision ?: -1) >= announced }) return
+        }
+        rereads.trySend(Unit)
+    }
+
     /** Follows the layout until cancelled. */
-    suspend fun follow() = coroutineScope {
+    suspend fun follow(sessionConnects: Boolean = false) = coroutineScope {
         launch {
             for (ask in rereads) readUntilCurrent()
         }
-        events.onSubscription { emit(AgentEvent(null, AgentEvent.HELLO, JsonObject(emptyMap()))) }
-            .filter { it.type == AgentEvent.HELLO || it.type == UPDATED }
+        events.onSubscription { if (!sessionConnects) emit(AgentEvent(null, AgentEvent.HELLO, JsonObject(emptyMap()))) }
+            .filter { it.type == UPDATED || (!sessionConnects && it.type == AgentEvent.HELLO) }
             .collect { event ->
                 if (event.type == AgentEvent.HELLO) {
-                    wakes.trySend(Unit)
-                    rereads.trySend(Unit)
+                    connected(null)
                     return@collect
                 }
                 val revision = event.data["revision"].long
@@ -163,10 +174,8 @@ class SidebarLayoutStore(
             } catch (_: Exception) {
                 null
             }
-            read?.let { synchronized(lock) { if (confirmed == null || !creating) adopt(it) } }
-            publish()
-            val opened = synchronized(lock) { opening.also { if (confirmed != null) opening = emptyList() }.takeIf { confirmed != null } }
-            opened?.forEach { enqueue(SidebarOp.OpenItem(shownSpace().id, SidebarItem.folder(it))) }
+            read?.let { adoptRead(it) }
+            publishAndOpen()
             val (held, wanted) = synchronized(lock) { (confirmed?.revision ?: -1) to announced }
             if (read != null && held >= wanted) return
             if (read != null && held > before) continue
@@ -175,9 +184,25 @@ class SidebarLayoutStore(
         }
     }
 
+    private fun publishAndOpen() {
+        publish()
+        val opened = synchronized(lock) { opening.also { if (confirmed != null) opening = emptyList() }.takeIf { confirmed != null } }
+        opened?.forEach { enqueue(SidebarOp.OpenItem(shownSpace().id, SidebarItem.folder(it))) }
+    }
+
+    // A read (including the Cloud snapshot) can see the creation before its
+    // answer names the local row. Remember that revision for settle's catch-up.
+    private fun adoptRead(answer: JsonObject, layout: SidebarLayout? = SidebarLayout.parse(answer)) {
+        if (layout == null) return
+        synchronized(lock) {
+            if (confirmed != null && creating) announced = maxOf(announced, layout.revision)
+            else adopt(answer, layout)
+        }
+    }
+
     /** Keeps [answer] when it is a layout no older than what is held. */
-    private fun adopt(answer: JsonObject) {
-        val layout = SidebarLayout.parse(answer) ?: return
+    private fun adopt(answer: JsonObject, layout: SidebarLayout? = SidebarLayout.parse(answer)) {
+        if (layout == null) return
         val stored = synchronized(lock) {
             val held = confirmed
             if (held != null && layout.revision < held.revision) return
@@ -308,7 +333,7 @@ class SidebarLayoutStore(
             }
             val behind = synchronized(lock) {
                 // With what it names, or a read between the two would draw what was made twice.
-                answer?.let(::adopt)
+                answer?.let { adopt(it) }
                 settle(head, answer, refused)
                 creating = false
                 (confirmed?.revision ?: -1) < announced
