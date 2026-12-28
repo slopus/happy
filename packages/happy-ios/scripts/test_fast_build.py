@@ -2,9 +2,10 @@
 
     /usr/bin/python3 -B -m unittest discover -s packages/happy-ios/scripts -p 'test_fast_build.py'
 
-The stand-in xcodebuild keeps the two caches that once hid the calls core from an archive, keyed as
-the real ones are: SwiftPM's manifests by folder and environment, Xcode's package descriptions (PIFs)
-in DerivedData by nothing the framework changes.
+The stand-in xcodebuild keeps what once hid the calls core from a build, as the real one does:
+SwiftPM's manifests by folder and environment, Xcode's package descriptions (PIFs) in DerivedData by
+nothing the framework changes, Debug's HappyUI objects, not recompiled when it comes or goes, and the
+HappyCallsCore module, which stays importable once built.
 """
 import os
 from pathlib import Path
@@ -33,7 +34,13 @@ pif=$dd/Build/Intermediates.noindex/XCBuildData/PIFCache/project/HappyIOS
 [[ -e $pif ]] || { mkdir -p "${pif%/*}"; cp "$manifest" "$pif"; }
 echo "$kind $(cat "$pif")" >>"$HOME/builds"
 [[ $kind == build || $(cat "$pif") == calls ]] || { echo "error: A non-Debug build needs Happy Calls' media"; exit 65; }
-[[ $kind == build ]] || mkdir -p "$archive"
+[[ $kind == archive ]] && { mkdir -p "$archive"; exit; }
+objects=$dd/Build/Intermediates.noindex/HappyIOS.build/Debug-iphonesimulator/HappyUI-t.build/objects
+[[ -e $objects ]] || { mkdir -p "${objects%/*}"; cp "$pif" "$objects"; echo compiled >>"$HOME/compiles"; }
+module=$dd/Build/Products/Debug-iphonesimulator/HappyCallsCore.swiftmodule
+if [[ $(cat "$pif") == calls ]]; then mkdir -p "$module"
+elif [[ -e $module ]]; then echo "error: Clang dependency scanning failure"; exit 65; fi
+cmp -s "$pif" "$objects" || { echo "error: linker command failed"; exit 65; }
 '''
 BUILD_IOS = '''#!/bin/bash
 cd "$(dirname "$0")" && mkdir -p dist/HappyCallsCoreFFI.xcframework && echo built >>"$HOME/cores"
@@ -106,6 +113,18 @@ class FastBuildTests(unittest.TestCase):
         self.build('debug')
         self.assertEqual(self.builds()[-1], 'build calls')
         self.assertEqual((self.home / 'cores').read_text(), 'built\n')
+
+    def test_debug_after_the_framework_is_gone(self):
+        self.build('archive')
+        self.build('debug')
+        self.remove_framework()
+        self.build('debug')
+        self.assertEqual(self.builds(), ['archive calls', 'build calls', 'build none'])
+
+    def test_debug_stays_incremental_while_the_calls_core_is_unchanged(self):
+        for kind in ('debug', 'debug', 'archive', 'debug', 'archive', 'debug'):
+            self.build(kind)
+        self.assertEqual((self.home / 'compiles').read_text(), 'compiled\n' * 2)
 
     def test_a_failed_build_fails_the_script(self):
         self.script(self.home / '.cargo/bin/xcodebuild', '#!/bin/bash\n'

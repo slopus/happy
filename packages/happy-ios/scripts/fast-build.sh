@@ -131,17 +131,35 @@ cache_settings() {
         "SWIFT_OTHER_PREFIX_MAPPINGS=$maps" "CLANG_OTHER_PREFIX_MAPPINGS=$maps"
 }
 
-# xcodebuild, holding DerivedData's lock, without the package descriptions (PIFs)
-# an earlier build left there. Xcode names a package's PIF by a hash that misses
-# what its manifest found on disk, and happy-ios links the calls core only when
-# its xcframework exists. So after a Debug build without the framework, an
-# archive with it was handed HappyIOS's old PIF, and failed for want of
-# HappyCallsCore. Xcode writes them again in about a second.
+# xcodebuild, holding DerivedData's lock, without what an earlier build left there
+# that hides whether happy-ios links the calls core. Package.swift links it only
+# when its xcframework exists, and Xcode misses that change twice:
+#   - It names a package's description (PIF) by a hash that leaves out what the
+#     manifest found on disk. After a Debug build without the framework, an
+#     archive with it got HappyIOS's old PIF and failed for want of
+#     HappyCallsCore. Xcode writes the PIFs again in about a second.
+#   - Debug's incremental Swift doesn't recompile a file because its
+#     `canImport(HappyCallsCore)` changed, so HappyUI stops linking; and a
+#     module built before still answers it once the framework is gone. HappyUI
+#     and HappyCallsCore start over when the framework came or went since
+#     DerivedData's last build.
 xcodebuild_fresh() {
-    local dd=$1
+    local dd=$1 calls=without
     shift
-    /usr/bin/lockf -k "$dd.lock" /bin/bash -c 'rm -rf -- "$1" && shift && exec xcodebuild "$@"' _ \
-        "$dd/Build/Intermediates.noindex/XCBuildData/PIFCache" "$@"
+    [[ ! -d ../happy-calls-core/dist/HappyCallsCoreFFI.xcframework ]] || calls=with
+    /usr/bin/lockf -k "$dd.lock" /bin/bash -c '
+        set -euo pipefail
+        dd=$1 calls=$2 made=$1/Build/Intermediates.noindex
+        shift 2
+        rm -rf -- "$made/XCBuildData/PIFCache"
+        if [[ $(cat "$dd/.calls-core" 2>/dev/null) != "$calls" ]]; then
+            rm -rf -- "$made"/HappyIOS.build/*/HappyUI*.build "$made"/HappyCallsCore.build \
+                "$made"/GeneratedModuleMaps-*/HappyCallsCore* "$dd"/Build/Products/*/HappyCallsCore* \
+                "$dd"/Build/Products/*/include/happy_calls_coreFFI
+            mkdir -p "$dd"
+            printf "%s\n" "$calls" >"$dd/.calls-core"
+        fi
+        exec xcodebuild "$@"' _ "$dd" "$calls" "$@"
 }
 
 build() {

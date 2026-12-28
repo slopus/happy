@@ -45,14 +45,16 @@ next to it.
   Xcode 27.2's build service crashes, every time, when a Debug build replays
   everything into an empty DerivedData (6 of 6 tries). Archives do not: a full
   replay into an empty DerivedData took 23 s.
-- **Not Xcode's package descriptions** (`PIFCache` in DerivedData): the script
-  deletes them before each build. Xcode names a package's description by a hash
-  that misses what `Package.swift` found on disk, and ours links the calls core
-  only when its xcframework exists. After a Debug build without the framework,
-  the first archive with it failed with "A non-Debug build needs Happy Calls'
-  media". Writing them again costs about a second. In DerivedData built
-  another way, delete
-  `Build/Intermediates.noindex/XCBuildData/PIFCache` by hand.
+- **Not what hides the calls core.** `Package.swift` links it only when its
+  xcframework exists, and Xcode misses that change twice. It reuses the old
+  package description (`PIFCache` in DerivedData), so the first archive after a
+  Debug build without the framework failed with "A non-Debug build needs Happy
+  Calls' media". And Debug's incremental Swift keeps files compiled for the
+  other answer to `canImport(HappyCallsCore)`, so HappyUI stops linking. The
+  script deletes `PIFCache` before each build (about a second), and what was
+  built of HappyUI and HappyCallsCore when the framework came or went since that
+  DerivedData's last build (`.calls-core` there remembers; the Debug build after
+  it takes about 40 s). DerivedData built another way is simplest to delete.
 - **Index store off** (`COMPILER_INDEX_STORE_ENABLE=NO`), one simulator arch
   (`ARCHS=arm64`).
 
