@@ -275,12 +275,14 @@ win:
   itself with a ✕ (`ConnectRoute`). The open account stays signed in. A
   Happy account added while one is open goes to that account's server.
   With an agent connection open, it uses the configured Happy CLI server.
-- **First launch and Add** share one of five equally likely assignments.
-  `HappyApplication` reads `welcomeAssignment` on the graph thread before
-  the first frame. It keeps the variant alone in `noBackupFilesDir` across
-  relaunches and account changes, independent of analytics and the network.
-  Existing assignments stay put. Fixtures select `AppGraph.welcomeVariant`
-  and default to classic. The original welcome (`classic`, `StartScreen`)
+- **First launch and Add** share the welcome PostHog's `mobile-welcome` flag
+  gives this install (`WelcomeAssignment`), one of five. The last answer is
+  kept alone in `noBackupFilesDir`, so relaunches need no network. With none
+  kept, signed out, `MainActivity` holds the first frame up to 2 s for it.
+  A new answer applies from the next launch, never under the person. No
+  answer, the flag off, an opt-out and a build that never asks give classic,
+  with no `welcome_variant` (`AppGraph.welcomeVariant` is null). Fixtures
+  pass `WelcomeAssignment.fixed(…)` and default to classic. The original welcome (`classic`, `StartScreen`)
   and QR first (`qr_first`, `ConnectScreen`) share `StartFrame`, with the
   same four slides, animation and paging dots over the Grain Gradient.
   On QR first a centred instruction, with happy.engineering in semibold plain
@@ -1692,7 +1694,8 @@ install id can't be deleted, analytics stays off and `allow()` refuses
 either switch going back on, which then isn't written down, so a restart
 can't bring that id back. PostHog's `/flags` is asked only by the module, with the install id,
 under the same consent; `FeatureFlags` holds the answer in memory for the
-migration card. If either switch can't be written down, its screen says
+migration card, and `WelcomeAssignment` keeps the welcome's variant on the
+phone until an answer replaces it or an opt-out deletes it. If either switch can't be written down, its screen says
 so. Each account's switch on the Account screen toggles from its switch
 only, not its title, like the app's other switch rows.
 

@@ -33,6 +33,7 @@ import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.toRoute
 import com.slopus.happy.ui.conversation.ConversationRoute
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -67,30 +68,33 @@ class MainActivity : ComponentActivity() {
         else savedInstanceState.getString("share.waiting")?.let { SharedInbox.restore(applicationContext, it) }
         val ready = (application as HappyApplication).graphReady
         // The first frame waits for the graph (the system's splash stays up meanwhile); the main thread doesn't.
-        if (!ready.isCompleted) holdFirstFrame()
+        if (!ready.isCompleted || built(ready)?.awaitsWelcome == true) holdFirstFrame()
         lifecycleScope.launch {
             val built = ready.await()
             seedChat(built)
             // The system's language or Happy's App info > Language may have changed since the last activity.
             built.language.refresh()
+            // Before the wait below: PostHog is asked only with the app in front.
+            launch {
+                repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    built.setForeground(true)
+                    built.requestSync()
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        built.setForeground(false)
+                    }
+                }
+            }
+            // A first launch's welcome is PostHog's to choose: the splash stays while it answers, briefly.
+            if (built.awaitsWelcome) built.welcome.awaitDecision()
             graph.value = built
             // Start's shaders and grain, made off the main thread while its first frame is put together.
             if (built.openAccount.value == OpenAccount.None) StartWarmup.warm(this@MainActivity)
             BackgroundSendNotifications.start(this@MainActivity, built)
             // The platform's night mode is the app's theme setting, kept by the system for the next start.
             launch(Dispatchers.IO) { built.localSettings.themePreference.collect { AppNightMode.apply(applicationContext, it) } }
-            launch {
-                repeatOnLifecycle(Lifecycle.State.RESUMED) { built.agentConnections.recheckWaitlisted() }
-            }
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                built.setForeground(true)
-                built.requestSync()
-                try {
-                    awaitCancellation()
-                } finally {
-                    built.setForeground(false)
-                }
-            }
+            repeatOnLifecycle(Lifecycle.State.RESUMED) { built.agentConnections.recheckWaitlisted() }
         }
         // Glass blurs from the second frame (FirstFrame); API 29's commit callback says when the first is drawn.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -119,6 +123,14 @@ class MainActivity : ComponentActivity() {
             } }
         }
     }
+
+    /** The graph once it is built, or null while it isn't (or failed). */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun built(ready: Deferred<AppGraph>): AppGraph? =
+        if (ready.isCompleted && ready.getCompletionExceptionOrNull() == null) ready.getCompleted() else null
+
+    /** Signed out, with the welcome still PostHog's to choose. */
+    private val AppGraph.awaitsWelcome: Boolean get() = welcome.isWaiting && openAccount.value == OpenAccount.None
 
     private fun seedChat(built: AppGraph) {
         restoredChat?.let { (connection, agent) -> built.agentSessions.setOpenChat(connection, agent) }
@@ -176,12 +188,10 @@ class MainActivity : ComponentActivity() {
      * after the first traversal; without this, that traversal composes an empty window,
      * [holdFirstFrame] cancels its draw, and home is drawn a traversal later.
      */
-    @OptIn(ExperimentalCoroutinesApi::class)
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        val ready = (application as HappyApplication).graphReady
-        if (graph.value == null && ready.isCompleted && ready.getCompletionExceptionOrNull() == null) {
-            val built = ready.getCompleted()
+        val built = built((application as HappyApplication).graphReady) ?: return
+        if (graph.value == null && !built.awaitsWelcome) {
             seedChat(built)
             graph.value = built
         }
@@ -235,8 +245,7 @@ class MainActivity : ComponentActivity() {
         // Stripe's page done: coming to the front closes it, and the step reads what the server says.
         if (com.slopus.happy.ui.browser.StripePage.returned(uri)) return true
         if (!ServerSignInFlow.isRedirect(uri)) return false
-        val ready = (application as HappyApplication).graphReady
-        if (ready.isCompleted && ready.getCompletionExceptionOrNull() == null) ready.getCompleted().oauthCallback(uri)
+        built((application as HappyApplication).graphReady)?.oauthCallback(uri)
         return true
     }
 }

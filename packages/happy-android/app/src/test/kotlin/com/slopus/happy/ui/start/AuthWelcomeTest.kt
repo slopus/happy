@@ -16,6 +16,7 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.AppGraph
+import com.slopus.happy.WelcomeAssignment
 import com.slopus.happy.analytics.WelcomeVariant
 import com.slopus.happy.auth.AuthState
 import com.slopus.happy.auth.TERMINAL_URL_PREFIX
@@ -89,7 +90,7 @@ class AuthWelcomeTest {
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code).message("test").body(body.toResponseBody()).build()
         }.build()
         graph = AppGraph(ApplicationProvider.getApplicationContext(), "android/test", server.url, SoftwareKeys(), databaseName = null,
-            cloudHttp = http, agentTransport = { offlineTransport }, welcomeVariant = variant)
+            cloudHttp = http, agentTransport = { offlineTransport }, welcome = WelcomeAssignment.fixed(variant))
         if (existing) runBlocking { account.verifyEmail("ada@example.org", "123456") }
         if (adding) runBlocking { graph.auth.createAccount() }
         rule.setContent { HappyApp(graph) }

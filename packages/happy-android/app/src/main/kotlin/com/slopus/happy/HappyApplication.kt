@@ -22,7 +22,7 @@ class HappyApplication : Application() {
                 context = this,
                 clientId = "android/${BuildConfig.VERSION_NAME}",
                 defaultServerUrl = BuildConfig.DEFAULT_SERVER_URL,
-                welcomeVariant = welcomeAssignment(noBackupFilesDir),
+                welcome = WelcomeAssignment.kept(noBackupFilesDir),
                 startup = startupLink,
             ).also { PushServices.unregisterOnLogout(this, it) }
         }

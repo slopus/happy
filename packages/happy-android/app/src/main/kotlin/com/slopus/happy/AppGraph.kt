@@ -11,6 +11,7 @@ import com.slopus.happy.accounts.CredentialLocation
 import com.slopus.happy.accounts.LockedAccount
 import com.slopus.happy.accounts.RnServerConfigImporter
 import com.slopus.happy.accounts.accountId
+import com.slopus.happy.analytics.FlagsNews
 import com.slopus.happy.analytics.WelcomeVariant
 import com.slopus.happy.call.CallController
 import com.slopus.happy.call.LegacyCallAccount
@@ -172,10 +173,13 @@ class AppGraph(
     cloudHttp: OkHttpClient? = null,
     /** Tests' way to every agent and server, in place of the network. */
     agentTransport: ((com.slopus.happy.connection.AgentConnectionCredentials) -> com.slopus.happy.connection.Transport)? = null,
-    /** HappyApplication supplies the persisted draw. Fixtures default to the original flow. */
-    val welcomeVariant: WelcomeVariant = WelcomeVariant.Classic,
+    /** HappyApplication supplies what this install was last given. Fixtures default to the original flow. */
+    val welcome: WelcomeAssignment = WelcomeAssignment.fixed(WelcomeVariant.Classic),
 ) {
     private val appContext: Context = context.applicationContext ?: context
+
+    /** The welcome of first launch and Add; null draws the classic one, outside the experiment. */
+    val welcomeVariant: WelcomeVariant? get() = welcome.variant
 
     /** A string resource in the app's current language, for services that outlive a screen. */
     fun string(id: Int): String = appContext.resources.getString(id)
@@ -1026,6 +1030,8 @@ class AppGraph(
     val theme = com.slopus.happy.config.ThemeSync(localSettings, openAgentId, { agentSessions.session(it) }, installationId::getOrCreate, scope)
 
     init {
+        // Only a build that asks PostHog keeps a first launch waiting for its welcome.
+        if (analyticsTarget?.asksFlags != true) welcome.notAsked()
         analyticsTarget?.let(::startAnalytics)
     }
 
@@ -1058,9 +1064,18 @@ class AppGraph(
             configuration = ::analyticsConfiguration,
             links = link,
             network = appContext.networkPath(),
-            flags = featureFlags::set,
+            flags = ::flagsHeard,
             launch = listOfNotNull(rnImportFailure),
         )
+    }
+
+    private fun flagsHeard(news: FlagsNews) {
+        when (news) {
+            is FlagsNews.Answer -> featureFlags.set(news.on.keys)
+            FlagsNews.Failed -> Unit
+            FlagsNews.Off -> featureFlags.set(emptySet())
+        }
+        welcome.heard(news)
     }
 
     /** The open account's side of every event: where its agent is, which Happy Agent, and the account itself. */

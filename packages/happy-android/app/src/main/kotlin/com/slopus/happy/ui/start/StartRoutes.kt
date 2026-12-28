@@ -43,11 +43,12 @@ import kotlinx.serialization.Serializable
 /** Self Hosted's Pair my computer ([InstallDesktopScreen]). */
 @Serializable data object InstallDesktopRoute
 
-/** Both roots use the same install assignment, available before the first frame. */
+/** Both roots show the install's welcome, decided before the first frame ([com.slopus.happy.WelcomeAssignment]). */
 @Composable
 fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: (() -> Unit)? = null) {
     ReportDrawn()
-    val variant = graph.welcomeVariant
+    val assigned = graph.welcomeVariant
+    val variant = assigned ?: WelcomeVariant.Classic
     val skip = when (variant) {
         WelcomeVariant.Classic, WelcomeVariant.QrFirst -> null
         WelcomeVariant.AuthFirst -> AuthSkip.Button
@@ -82,7 +83,7 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
         BackHandler(enabled = skipped && !signedIn) { skippedVariant = null }
     }
     // The follow-up QR is a state of the same page, never a second experiment exposure.
-    if (pending == null) OnboardingStepShown(OnboardingStep.Welcome, surface = { graph.signInSurface() }, welcomeVariant = variant.welcomeExposure())
+    if (pending == null) OnboardingStepShown(OnboardingStep.Welcome, surface = { graph.signInSurface() }, welcomeVariant = assigned?.welcomeExposure())
     if (variant == WelcomeVariant.Classic) {
         ClassicWelcome(graph, nav, add, onClose = onClose)
         return

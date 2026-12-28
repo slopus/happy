@@ -123,7 +123,7 @@ fun DeepLinkEffect(
     cloudInvites: Boolean = false,
     onCloudServers: (() -> Unit)? = null,
     onCloudServer: ((String) -> Unit)? = null,
-    requiredAccount: CloudAccount? = null,
+    requiredAccount: () -> CloudAccount? = { null },
 ) {
     val pending by DeepLinks.pending.collectAsStateWithLifecycle()
     val connectAgent = LocalAgentPairing.current
@@ -131,7 +131,10 @@ fun DeepLinkEffect(
     val scanSwitch = LocalAddFlow.current?.scanSwitch
     // The invite screen hears of the back stack as it changes, from the moment there is one.
     if (cloudInvites) CloudInviteWatch(nav)
-    val pairing = pending?.takeIf { requiredAccount != null && it.requiresWelcomeSignIn() }
+    // Asked only for a link the welcome could hold: asking settles which welcome this launch shows.
+    val held = pending?.takeIf { it.requiresWelcomeSignIn() }
+    val account = held?.let { requiredAccount() }
+    val pairing = held?.takeIf { account != null }
     // Bind a held offer to the Add that received it. Leaving Add must discard the offer,
     // even if a different account remains signed in on the screen underneath.
     val addEntry = remember(nav, pairing) {
@@ -144,7 +147,7 @@ fun DeepLinkEffect(
         addEntry.lifecycle.addObserver(observer)
         onDispose { addEntry.lifecycle.removeObserver(observer) }
     }
-    val gate = requiredAccount?.takeIf { pairing != null && (addEntry != null || (!signedIn && openConnection == null)) }
+    val gate = account?.takeIf { pairing != null && (addEntry != null || (!signedIn && openConnection == null)) }
     val accountState = gate?.state?.collectAsStateWithLifecycle()?.value
     LaunchedEffect(pending, signedIn, cloudInvites, gate, accountState) {
         val link = pending ?: return@LaunchedEffect
