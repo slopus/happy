@@ -5,6 +5,7 @@ import type { Session } from './session';
 import type { EnhancedMode } from './loop';
 import type { Metadata } from '@/api/types';
 import { MessageQueue2 } from '@/utils/MessageQueue2';
+import { logger } from '@/ui/logger';
 import { hashObject } from '@/utils/deterministicJson';
 
 vi.mock('@anthropic-ai/claude-agent-sdk', async (original) => ({
@@ -116,8 +117,9 @@ describe('background work across the turns of one Claude process', () => {
         expect.soft(launches[1]).toMatchObject({ model: 'claude-fable-5-2' });
     }, 15_000);
 
-    it.each(['profile', 'override', 'isolated command'])('preserves a live shell across a %s change without stalling the next compatible input', async change => {
-        const before: EnhancedMode = { permissionMode: 'default', sessionPromptHash: 'first', appendSystemPrompt: '개발 서버' };
+    it.each(['profile', 'override', 'format', 'master', 'isolated command'] as const)('preserves a live shell across a %s change without stalling the next compatible input', async change => {
+        const debug = vi.spyOn(logger, 'debug');
+        const before: EnhancedMode = { permissionMode: 'default', sessionPromptHash: change === 'format' ? undefined : 'first', appendSystemPrompt: '개발 서버' };
         const queue = new MessageQueue2<EnhancedMode>(hashObject);
         const handlers = new Map<string, () => Promise<unknown>>();
         const { client } = recordingClient('preserve-server', handlers);
@@ -132,6 +134,8 @@ describe('background work across the turns of one Claude process', () => {
                 yield result(received.length);
                 if (text !== 'start') { void handlers.get('switch')!(); return; }
                 if (change === 'isolated command') queue.pushIsolated('/compact', before);
+                else if (change === 'master') queue.push('incompatible', { ...before, saycodeSystemPromptEnabled: false });
+                else if (change === 'format') queue.push('incompatible', { ...before, sessionPromptHash: hashObject(before.appendSystemPrompt) });
                 else queue.push('incompatible', change === 'profile' ? { ...before, sessionPromptHash: 'second', appendSystemPrompt: '새 설정' }
                     : { ...before, saycodePromptBlocks: { agentOrchestration: false } });
                 queue.push('compatible', before);
@@ -146,7 +150,22 @@ describe('background work across the turns of one Claude process', () => {
         expect(client.closeClaudeSessionTurn).toHaveBeenCalledWith('failed');
         const notice = JSON.stringify(client.sendClaudeSessionMessage.mock.calls);
         expect(notice).toContain('background');
-        if (change === 'isolated command') expect(notice).not.toContain('instructions changed');
+        const logs = debug.mock.calls.map(([line]) => String(line)).filter(line => line.includes('background shell refused'));
+        debug.mockRestore();
+        if (change === 'isolated command') {
+            expect(notice).not.toContain('instructions changed');
+            expect(logs).toEqual([]);
+        } else {
+            expect(notice).toContain('Conversation instructions changed.');
+            expect(logs).toHaveLength(1);
+            expect(logs[0]).toContain({
+                profile: 'standing context [-5 +4]',
+                format: 'legacy->session',
+                master: 'masterChanged=true',
+                override: 'blocks=agentOrchestration',
+            }[change]);
+            expect(logs[0]).not.toMatch(/개발 서버|새 설정|incompatible|first|second/);
+        }
     }, 10_000);
 
     it.each(['plan', 'profile', 'remove'])('starts a fresh process for a %s change with background work listed', async change => {
