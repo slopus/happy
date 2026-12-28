@@ -66,7 +66,7 @@ class CloudDirectoryTest {
             CloudAccounts(
                 profiles, busy = busy, failed = false, onChoose = { chosen = it.me.id }, onAdd = {}, onRemove = {}, onBack = null,
                 directory = ServerDirectory(
-                    load = { CloudHome(servers = load(it)) }, image = { _, _ -> null }, here = emptySet(),
+                    load = { CloudHome(waitlist = false, servers = load(it), account = Unit) }, image = { _, _ -> null }, here = emptySet(),
                     open = { owner, _, server -> opened += owner.me.id to server?.id }, scan = { scans++ }, setup = {},
                 ),
             )
