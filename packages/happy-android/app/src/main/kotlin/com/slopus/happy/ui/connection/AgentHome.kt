@@ -1590,12 +1590,21 @@ private fun SignedInAgentHome(
             searchSources = remember(session) {
                 { read ->
                     val extras = searchExtras
-                    withContext(Dispatchers.IO) { AgentSearchSources.read(session.catalog.value, { key -> session.cachedResource(key) ?: read[key] }) }
+                    withContext(Dispatchers.IO) { AgentSearchSources.read(session.catalog.value) { key -> read[key] ?: session.cachedResource(key) } }
                         .copy(spaces = extras.first, automata = extras.second, channels = searchChannels(session.messaging?.list?.value, session.catalog.value.userId, session.people.value))
                 }
             },
             searchReads = remember(session) {
-                { withContext(Dispatchers.IO) { AgentSearchSources.reads(session::cachedResource) { path -> session.client.decode<JsonObject>("GET", path) } } }
+                {
+                    withContext(Dispatchers.IO) {
+                        val scoped = session.client.cloud && session.catalog.first { it.loaded }.sidebarOnly
+                        AgentSearchSources.reads(session::cachedResource, scoped) { path ->
+                            session.client.decode<JsonObject>("GET", path)
+                        }.also { read ->
+                            read[AgentSearchSources.DIRECTORY]?.let { session.keepResource(AgentSearchSources.DIRECTORY, it) }
+                        }
+                    }
+                }
             },
             search = remember(session) { { query, scope -> session.search(query, scope) } },
             people = people,

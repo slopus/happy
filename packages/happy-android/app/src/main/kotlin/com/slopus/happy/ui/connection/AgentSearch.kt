@@ -321,6 +321,25 @@ data class AgentSearchSources(
     companion object {
         val None = AgentSearchSources()
 
+        internal const val DIRECTORY = "task-search"
+
+        /** Keep only the search fields of active tasks outside the person's list, never the full trees. */
+        internal fun directory(answer: JsonObject): JsonObject {
+            val joined = (answer["memberships"] as? JsonArray).orEmpty().mapNotNullTo(HashSet()) { (it as? JsonObject)?.string("taskId") }
+            val tasks = (answer["tasks"] as? JsonArray).orEmpty().mapNotNull { item ->
+                val task = item as? JsonObject ?: return@mapNotNull null
+                val id = task.string("id") ?: return@mapNotNull null
+                if (id in joined || task.isArchived()) return@mapNotNull null
+                val agent = task["agent"] as? JsonObject ?: return@mapNotNull null
+                JsonObject(mapOf(
+                    "id" to JsonPrimitive(id),
+                    "name" to JsonPrimitive(task.string("name") ?: agent.string("title").orEmpty()),
+                    "agent" to JsonObject(agent.filterKeys { it == "id" || it == "updatedAt" }),
+                ))
+            }
+            return JsonObject(mapOf("tasks" to JsonArray(tasks)))
+        }
+
         /**
          * Kinds with a page of their own; one that only points at an artifact, a bot or a task is found under its own name.
          * Only those the phone shows are found ([SurfaceType.shown]).
@@ -333,13 +352,15 @@ data class AgentSearchSources(
          * would be kept as: the artifact catalog's first page
          * (`GET /v0/artifacts`). One that fails is left out.
          */
-        suspend fun reads(kept: (String) -> JsonObject?, get: suspend (String) -> JsonObject): Map<String, JsonObject> = coroutineScope {
+        suspend fun reads(kept: (String) -> JsonObject?, sidebarOnly: Boolean = false, get: suspend (String) -> JsonObject): Map<String, JsonObject> = coroutineScope {
             val paths = LinkedHashMap<String, String>()
             if (kept(ArtifactCatalogFeed.RESOURCE) == null) paths[ArtifactCatalogFeed.RESOURCE] = "/v0/artifacts?limit=${ArtifactCatalogFeed.PAGE_SIZE}"
+            if (sidebarOnly) paths[DIRECTORY] = "/v0/tasks?scope=all"
             paths.map { (resource, path) ->
                 async {
                     try {
-                        resource to get(path)
+                        val answer = get(path)
+                        resource to if (resource == DIRECTORY) directory(answer) else answer
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
@@ -367,7 +388,9 @@ data class AgentSearchSources(
                 }
                 .sortedByDescending { it.updatedAt }
             val artifacts = kept(ArtifactCatalogFeed.RESOURCE)?.let(ArtifactCatalog::fromKept).orEmpty().map { Artifact(it.ref, it.updatedAt) }
-            val tasks = catalog.tasks.values
+            val outside = if (catalog.sidebarOnly) (kept(DIRECTORY)?.get("tasks") as? JsonArray).orEmpty()
+                .filterIsInstance<JsonObject>().filter { it.string("id") !in catalog.tasks } else emptyList()
+            val tasks = (catalog.tasks.values + outside)
                 .filter { it.string("id") !in catalog.memberships && !it.isArchived() }
                 .mapNotNull { task ->
                     val agent = task["agent"] as? JsonObject ?: return@mapNotNull null

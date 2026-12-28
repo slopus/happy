@@ -192,7 +192,20 @@ data class WireDesktopBootstrap(
     val onboarding: JsonObject? = null,
     /** The server's Chief of Staff, `{ botId, name }` ([AgentCatalog.ChiefOfStaff]); null from a server without one, or older. */
     val chiefOfStaff: JsonObject? = null,
-)
+    /** `view=sidebar` is opt-in. Servers ignoring it still return the full catalog and reads. */
+    val taskScope: String? = null,
+    val conversationMentions: List<JsonObject>? = null,
+    val conversationMentionsComplete: Boolean? = null,
+    val chatBootstrap: Boolean = false,
+    val sidebar: JsonObject? = null,
+    val permissions: JsonObject? = null,
+    val messagingChannels: List<JsonObject>? = null,
+    val feedHighlightsUnread: Int? = null,
+) {
+    val sidebarOnly: Boolean get() = taskScope == "sidebar"
+    val reads: List<JsonObject>? get() = if (sidebarOnly) conversationMentions else conversationReads
+    val readsComplete: Boolean? get() = if (sidebarOnly) conversationMentionsComplete else conversationReadsComplete
+}
 
 /** `x` of [o] when it is a JSON string. */
 internal fun JsonObject.string(key: String): String? =

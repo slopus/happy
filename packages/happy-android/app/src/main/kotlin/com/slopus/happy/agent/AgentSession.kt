@@ -1233,6 +1233,7 @@ class AgentSession internal constructor(
     /** Reads [agentId], one this phone hasn't met, for the content its task may have. One that can't be read says nothing. */
     internal suspend fun meetContent(agentId: String) {
         if (contents?.on != true || agentId in catalogState.value.agents) return
+        if (catalogState.value.sidebarOnly) return meetOwner(agentId)
         try {
             val agent = client.decode<JsonObject>("GET", "/v0/agents/${AgentClient.escape(agentId)}")["agent"] as? JsonObject ?: return
             if (com.slopus.happy.content.ContentKind.of(agent["about"]) == null) return
@@ -1813,17 +1814,30 @@ class AgentSession internal constructor(
         catalogLock.withLock { catalogState.update { it.withName(if (client.cloud) "vault" else "surface", id, name) } }
     }
 
+    // A new snapshot owns its continuation. Older pages must never restore a badge it cleared.
+    private var snapshotGeneration = 0L
+
     /** After a snapshot: the reads past its first page (§3.3). */
-    private suspend fun completeSnapshot(bootstrap: WireDesktopBootstrap) {
-        if (bootstrap.conversationReadsComplete != false) return
-        var after = bootstrap.conversationReads.orEmpty().lastOrNull()?.string("agentId")
+    private suspend fun completeSnapshot(bootstrap: WireDesktopBootstrap, generation: Long) {
+        if (bootstrap.readsComplete != false) return
+        val query = if (bootstrap.sidebarOnly) "mentionsOnly=true&" else ""
+        var after = bootstrap.reads.orEmpty().lastOrNull()?.string("agentId")
         try {
             while (after != null) {
-                val asOf = catalogState.value.conversationReads
-                val page = client.decode<JsonObject>("GET", "/v0/conversation-reads?after=${AgentClient.escape(after)}")
+                val asOf = catalogLock.withLock {
+                    if (generation != snapshotGeneration) return
+                    catalogState.value.conversationReads
+                }
+                val page = client.decode<JsonObject>("GET", "/v0/conversation-reads?${query}after=${AgentClient.escape(after)}")
                 val reads = (page["reads"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
-                catalogLock.withLock { catalogState.update { it.withReads(reads, asOf) } }
-                after = reads.lastOrNull()?.string("agentId")?.takeIf { (page["complete"] as? JsonPrimitive)?.content == "false" }
+                catalogLock.withLock {
+                    if (generation != snapshotGeneration) return
+                    catalogState.update { it.withReads(reads, asOf) }
+                }
+                if ((page["complete"] as? JsonPrimitive)?.content != "false") return
+                val next = reads.lastOrNull()?.string("agentId") ?: return
+                if (next <= after) return
+                after = next
             }
         } catch (e: CancellationException) {
             throw e
@@ -2129,14 +2143,76 @@ class AgentSession internal constructor(
     }
 
     /** What opening [agentId]'s conversation means for its task, live ([TaskAccess]); null for no task's. */
-    fun taskAccess(agentId: String): Flow<TaskAccess?> = combine(catalogState, intents.pending) { catalog, pending ->
-        TaskAccess.of(catalog, agentId, TaskAccess.brought(pending).keys)?.let { access ->
+    fun taskAccess(agentId: String): Flow<TaskAccess?> = combine(catalogState, intents.pending, phase) { catalog, pending, phase ->
+        val task = TaskAccess.of(catalog, agentId, TaskAccess.brought(pending).keys)?.let { access ->
             val existing = pending.lastOrNull { it.target == access.taskId && (it.kind == TASK_JOIN || it.kind == Intent.UNARCHIVE && it.of == "task") }
             access.copy(pendingId = existing?.id)
         }
+        task to (task == null && catalog.sidebarOnly && phase == SyncPhase.Verified)
     }
         .distinctUntilChanged()
+        .map { (task, missing) ->
+            if (missing) meetOwner(agentId)
+            task
+        }
+        .distinctUntilChanged()
         .flowOn(Dispatchers.Default)
+
+    /** Opening an agent from a link can name a subtask, a task outside the layout, or no task at all. */
+    internal suspend fun meetOwner(agentId: String) {
+        val catalog = catalogState.value
+        if (!catalog.sidebarOnly) return
+        val root = catalog.agents[agentId]?.string("rootAgentId") ?: agentId
+        if (root in catalog.rootOwners()) return
+        try {
+            val answer = client.decode<JsonObject>("GET", "/v0/agents/${AgentClient.escape(agentId)}")
+            val agent = (answer["agent"] as? JsonObject)?.takeIf { it.string("id") == agentId } ?: return
+            val taskId = answer.string("taskId")
+            if (taskId != null) meetTask(taskId)
+            catalogLock.withLock {
+                if (taskId == null || taskId in catalogState.value.tasks) catalogState.update { it.withAgent(agent) }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // History reports access errors. A lookup alone never joins, restores or deletes a task.
+        }
+    }
+
+    /** Feed and direct links need a single task, including an explicitly absent membership. */
+    internal suspend fun meetTask(taskId: String, refresh: Boolean = false) {
+        val window = ArrayList<AgentEvent>()
+        val generation = catalogLock.withLock {
+            if (!catalogState.value.sidebarOnly || (!refresh && taskId in catalogState.value.tasks)) return
+            snapshotWindows += window
+            snapshotGeneration
+        }
+        try {
+            val answer = try {
+                client.decode<JsonObject>("GET", "/v0/tasks/${AgentClient.escape(taskId)}")
+            } catch (e: AgentApiException) {
+                if (!refresh || (e.status != 404 && !(e.status == 403 && e.code == "no_access"))) throw e
+                null
+            }
+            catalogLock.withLock {
+                if (generation != snapshotGeneration || (!refresh && taskId in catalogState.value.tasks)) return
+                // The server may have answered just before a leave, deletion or membership change.
+                catalogState.update { current ->
+                    val read = if (answer == null) current.withoutTask(taskId) else current.withTaskRead(taskId, answer)
+                    window.fold(read) { next, event ->
+                        val owner = event.data.string("taskId") ?: (event.data["membership"] as? JsonObject)?.string("taskId")
+                        if (event.type.startsWith("task.") && owner == taskId) next.apply(event, cloud = true).catalog else next
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // A task missing from this page may still be reached on the next open.
+        } finally {
+            withContext(kotlinx.coroutines.NonCancellable) { catalogLock.withLock { snapshotWindows.removeAll { it === window } } }
+        }
+    }
 
     /**
      * Brings the person into a task they opened (iOS SyncEngine's `bringIn`):
@@ -2630,6 +2706,22 @@ class AgentSession internal constructor(
         }
     }
 
+    private suspend fun desktopBootstrap(): WireDesktopBootstrap {
+        val path = "/v0/bootstrap/desktop"
+        if (client.cloud) {
+            try {
+                val response = client.decode<WireDesktopBootstrap>("GET", "$path?view=sidebar")
+                // A full response from a server ignoring the view is valid. Some older
+                // endpoints wrap an unsupported query in a 200 with no account profile.
+                // Never adopt one, or retry a response naming a different person.
+                if (response.profile != null || response.sidebarOnly) return response
+            } catch (e: AgentApiException) {
+                if (e.status != 400 && e.status != 404 && e.status != 422) throw e
+            }
+        }
+        return client.decode("GET", path)
+    }
+
     /** [vaults] false where their own read is already on its way ([AgentCatalog.Stale.VAULTS]). */
     private suspend fun readSnapshot(vaults: Boolean = true) {
         reads.update { it + 1 }
@@ -2639,7 +2731,7 @@ class AgentSession internal constructor(
         val window = ArrayList<AgentEvent>()
         catalogLock.withLock { snapshotWindows += window }
         try {
-            val bootstrap = withContext(response) { client.decode<WireDesktopBootstrap>("GET", "/v0/bootstrap/desktop") }
+            val bootstrap = withContext(response) { desktopBootstrap() }
                 // Happy Cloud has no projects or workspaces (hc-api 879dff0ad): none listed, so none read.
                 // The Surfaces it still lists for older apps are its vaults, read as themselves ([refreshVaults]).
                 .let { if (client.cloud) it.copy(projects = emptyList(), workspaces = emptyList(), surfaces = null) else it }
@@ -2656,14 +2748,26 @@ class AgentSession internal constructor(
                 if (said != null) setupSaid(said) else scope.launch { checkSetup() }
             }
             team.bootstrap(bootstrap.teammates, bootstrap.profile)
-            catalogLock.withLock {
+            var recheck: String? = null
+            val generation = catalogLock.withLock {
                 snapshotWindows.removeAll { it === window }
-                catalogState.update { it.withBootstrap(bootstrap, window, client.cloud) }
+                val retain = if (bootstrap.sidebarOnly) buildSet {
+                    for (intent in intents.pending.value) if (intent.of == "task" || intent.kind == TASK_JOIN) add(intent.target)
+                    val active = openChat()?.let { TaskAccess.of(catalogState.value, it)?.taskId }
+                    if (active != null && bootstrap.tasks.none { it.string("id") == active }) {
+                        add(active)
+                        recheck = active
+                    }
+                } else emptySet()
+                catalogState.update { it.withBootstrap(bootstrap, window, client.cloud, retain) }
+                ++snapshotGeneration
             }
+            recheck?.let { id -> scope.launch { meetTask(id, refresh = true) } }
             contents?.settled()
-            scope.launch { completeSnapshot(bootstrap) }
+            scope.launch { completeSnapshot(bootstrap, generation) }
             if (client.cloud && vaults) scope.launch { rereadVaults() }
-            feedLibrary.bootstrap(bootstrap.feedUnread, bootstrap.cursor, bootstrap.health?.let(com.slopus.happy.feed.FeedCapabilities::of))
+            feedLibrary.bootstrap(bootstrap.feedUnread, bootstrap.cursor, bootstrap.health?.let(com.slopus.happy.feed.FeedCapabilities::of),
+                highlights = bootstrap.feedHighlightsUnread.takeIf { bootstrap.sidebarOnly })
             inbox?.bootstrap(bootstrap.inboxUnread)
             span.end("send=${response.sent - span.startedAt} ${response.describe()} decode=${decoded - response.lastByte} apply=${Timing.now() - decoded}")
             cloudMetrics?.home?.fresh()
@@ -3026,7 +3130,11 @@ class AgentSession internal constructor(
             val resource = answer[key] as? JsonObject ?: return
             catalogLock.withLock {
                 catalogState.update { catalog ->
-                    if (stale.kind == "task") catalog.withTask(resource, answer["membership"] as? JsonObject) else catalog.withResource(stale.kind, resource)
+                    when {
+                        stale.kind != "task" -> catalog.withResource(stale.kind, resource)
+                        catalog.sidebarOnly -> catalog.withTaskRead(stale.id, answer)
+                        else -> catalog.withTask(resource, answer["membership"] as? JsonObject)
+                    }
                 }
             }
         } catch (e: CancellationException) {
