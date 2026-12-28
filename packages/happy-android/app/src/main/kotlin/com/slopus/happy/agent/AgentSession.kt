@@ -2357,7 +2357,7 @@ class AgentSession internal constructor(
         }
         scope.launch { sharesAvailable.collectLatest { if (it) shares.follow() } }
         inbox?.let { store -> scope.launch { client.conversationFeatures.map { it.inbox }.distinctUntilChanged().collectLatest { if (it) store.follow() } } }
-        scope.launch { sidebarLayoutAvailable.collectLatest { if (it) sidebarLayout.follow() } }
+        scope.launch { sidebarLayoutAvailable.collectLatest { if (it) sidebarLayout.follow(sessionConnects = client.cloud) } }
         scope.launch { homeCardsAvailability.available.collectLatest { if (it) homeCards.follow() } }
         scope.launch { stickersAvailability.available.collectLatest { if (it) stickers.follow() } }
         scope.launch { widgetsAvailability.available.collectLatest { if (it) widgets.follow() } }
@@ -2584,7 +2584,7 @@ class AgentSession internal constructor(
                     phaseState.value = SyncPhase.P0Connecting
                     val snapshot = async {
                         chat?.asked?.forEach { it.await() }
-                        if (cursor == null) readSnapshot()
+                        if (cursor == null) readSnapshot() else null
                     }
                     follow(stream, toolCalls, snapshot, resumed = cursor != null) { retry.verified(clock()) }
                 }
@@ -2723,7 +2723,7 @@ class AgentSession internal constructor(
     }
 
     /** [vaults] false where their own read is already on its way ([AgentCatalog.Stale.VAULTS]). */
-    private suspend fun readSnapshot(vaults: Boolean = true) {
+    private suspend fun readSnapshot(vaults: Boolean = true): JsonObject? {
         reads.update { it + 1 }
         val failed = cloudMetrics?.home?.attempt()
         val span = Timing.begin("link.snapshot")
@@ -2748,6 +2748,12 @@ class AgentSession internal constructor(
                 if (said != null) setupSaid(said) else scope.launch { checkSetup() }
             }
             team.bootstrap(bootstrap.teammates, bootstrap.profile)
+            // Only the connection's snapshot precedes journal delivery. A later background
+            // repair must not roll back grants or channels changed while it was running.
+            if (vaults && bootstrap.sidebarOnly) {
+                bootstrap.permissions?.let { permissionsSource?.bootstrap(it) }
+                bootstrap.messagingChannels?.let { messaging?.bootstrap(it, bootstrap.cursor) }
+            }
             var recheck: String? = null
             val generation = catalogLock.withLock {
                 snapshotWindows.removeAll { it === window }
@@ -2771,6 +2777,7 @@ class AgentSession internal constructor(
             inbox?.bootstrap(bootstrap.inboxUnread)
             span.end("send=${response.sent - span.startedAt} ${response.describe()} decode=${decoded - response.lastByte} apply=${Timing.now() - decoded}")
             cloudMetrics?.home?.fresh()
+            return bootstrap.sidebar.takeIf { bootstrap.sidebarOnly }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -2788,7 +2795,7 @@ class AgentSession internal constructor(
      * is read ([toolCalls]), while the rest wait their turn in order, behind
      * a snapshot or a burst of events.
      */
-    private suspend fun follow(stream: com.slopus.happy.connection.TransportStream, toolCalls: ClientTools.Stream?, snapshot: Deferred<Unit>, resumed: Boolean, onConnected: () -> Unit): Unit = coroutineScope {
+    private suspend fun follow(stream: com.slopus.happy.connection.TransportStream, toolCalls: ClientTools.Stream?, snapshot: Deferred<JsonObject?>, resumed: Boolean, onConnected: () -> Unit): Unit = coroutineScope {
         var secondary: Job? = null
         // A proxy can keep the socket busy with comments but never deliver the hello.
         val greeting = if (client.cloud) launch {
@@ -2854,10 +2861,11 @@ class AgentSession internal constructor(
                         helloDaemon = hello.daemonId
                         viewers.opened(event.data.string("streamId"))
                         clientTools?.opened(event.data.string("streamId"))
-                        snapshot.await()
-                        if (replace) readSnapshot()
+                        val layout = snapshot.await().takeUnless { wasVerified }
+                        val currentLayout = if (replace) readSnapshot() else layout
+                        if (client.cloud && sidebarLayoutAvailable.value) sidebarLayout.connected(currentLayout)
                         // Losing a vault sends no event, so what was missed can't say it.
-                        else if (client.cloud && (resumed || wasVerified)) scope.launch { reread(AgentCatalog.Stale(AgentCatalog.Stale.VAULTS, "")) }
+                        if (!replace && client.cloud && (resumed || wasVerified)) scope.launch { reread(AgentCatalog.Stale(AgentCatalog.Stale.VAULTS, "")) }
                         // A background or path change can revoke the delivery gate during a read.
                         currentCoroutineContext().ensureActive()
                         noteChatHello(event)
