@@ -17,6 +17,8 @@ struct GenUIPlotShape: @unchecked Sendable {
     private let legendSizes: [CGSize]
     /// The tallest its author lets it be; nil once the person expanded it.
     private let most: CGFloat?
+    /// What a line, area or bar plot leaves at its trailing edge, for the control that expands it.
+    var clear: CGFloat = 0
 
     init(_ plot: GenUIPlot, environment: TextEnvironment?, hairline: CGFloat, expanded: Bool = false) {
         self.plot = plot
@@ -44,7 +46,7 @@ struct GenUIPlotShape: @unchecked Sendable {
     func layout(_ width: CGFloat) -> GenUIPlotLayout {
         GenUIPlotLayout(
             width: width, fractions: (plot.y?.ticks ?? []).map { plot.y?.fraction($0.value) ?? 0 },
-            tickLabelWidth: tickLabelWidth, categories: plot.x.count, labelLine: labelLine, legend: legendSizes, most: most
+            tickLabelWidth: tickLabelWidth, categories: plot.x.count, labelLine: labelLine, legend: legendSizes, most: most, clear: clear
         )
     }
 

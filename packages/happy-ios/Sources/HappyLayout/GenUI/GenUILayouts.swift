@@ -66,6 +66,8 @@ public enum GenUIMetrics {
     /// A capped chart's control, in its top trailing corner, and the least
     /// the chart must gain for it to be drawn.
     public static let expandSide: CGFloat = 28
+    /// What a chart with the control leaves at its trailing edge, so that it covers none of it.
+    public static let expandClear: CGFloat = expandSide + 8
     public static let expandGlyph: CGFloat = 14
     public static let expandTouch: CGFloat = 44
     public static let expandMin: CGFloat = 24

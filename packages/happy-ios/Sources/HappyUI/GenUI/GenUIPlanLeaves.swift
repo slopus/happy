@@ -425,6 +425,8 @@ final class GenUIPlotElement: GenUIElement {
     override func place(_ frame: CGRect, below: CGFloat) -> GenUIPlaced {
         let width = frame.width
         guard let full, full.height(width) - folded.height(width) >= GenUIMetrics.expandMin else { return GenUIPlaced(key: key, frame: frame, mark: .plot(shape)) }
+        var shape = shape
+        shape.clear = GenUIMetrics.expandClear
         let control = GenUIMetrics.expandControl(width: width, top: shape.top(width))
         return GenUIPlaced(key: key, frame: frame, mark: .group, children: [
             GenUIPlaced(key: "\(key).plot", frame: CGRect(origin: .zero, size: frame.size), mark: .plot(shape)),

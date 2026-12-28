@@ -227,6 +227,12 @@ final class GenUILayoutTests: XCTestCase {
         let control = GenUIMetrics.expandControl(width: 358, top: 30)
         XCTAssertEqual(control.touch, CGRect(x: 314, y: 30, width: 44, height: 44))
         XCTAssertEqual(control.plate, CGRect(x: 16, y: 0, width: 28, height: 28))
+        // The plot ends short of it, and is as tall as without it.
+        func plot(_ clear: CGFloat) -> GenUIPlotLayout {
+            GenUIPlotLayout(width: 358, fractions: [0, 1], tickLabelWidth: 20, categories: 4, labelLine: 14, legend: [], most: 120, clear: clear)
+        }
+        XCTAssertLessThan(plot(GenUIMetrics.expandClear).plot.maxX, control.touch.minX + control.plate.minX)
+        XCTAssertEqual(plot(GenUIMetrics.expandClear).size, plot(0).size)
     }
 
     func testTheCarouselSizesCardsByShape() {
