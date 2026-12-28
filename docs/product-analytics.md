@@ -462,11 +462,14 @@ Definitions:
   its type), settings, account_add (Start opened over an account), team
   members, team invites, teams, computers, model providers, plugins and
   vault. There is no handbook screen on iOS.
-- Getting in: `onboarding_way_chosen` from Start (Pair my computer is
-  `my_computer`; Sign up, on the toggle's Happy Cloud, `happy_cloud`),
-  `scan_code` from Scan QR code under it and its ⋯'s Enter link, and
-  `happy_cloud` from Continue on this phone on Open Happy on your
-  computer. That screen's Scan QR code and Enter link choose no way of
+- Getting in: **Scan QR code** on the first screen or Add records
+  `onboarding_way_chosen` with `scan_code`. In the QR-first variant,
+  **⋯ → Set up a server** opens the classic choices without committing
+  to a way. In the classic flow, Pair my
+  computer records `my_computer`, Happy Cloud records `happy_cloud`, and
+  Scan QR code or Enter link records `scan_code`. Continue on this phone
+  on Open Happy on your computer records `happy_cloud`. That screen's
+  Scan QR code and Enter link choose no way of
   their own: they are the `pair` step of the way already chosen. `onboarding_step_viewed` from each step's `viewDidAppear`,
   once per arrival: the same screen showing the same step again before
   its `viewDidDisappear` (an edge swipe let go of halfway, a sheet over
@@ -735,10 +738,12 @@ can stay or go:
   opens, never dropped as a repeat) and the invites sheet (`team_invites`)
   are no pages, so they tell as they show. Arrivals are kept only while
   analytics is on, and forgotten as it goes off. Android has no Handbook.
-- Onboarding and accounts: `onboarding_way_chosen` from Start's Start
-  (Happy Cloud, or Self Hosted's Pair my computer, `my_computer`; Start
-  as Add is `add_account`), and its Scan QR code or ⋮'s Enter link
-  manually (`scan_code`), its surface read as the person chooses.
+- Onboarding and accounts: **Scan QR code** on the first screen or Add
+  records `onboarding_way_chosen` with `scan_code`. In the QR-first variant,
+  **⋮ → Set up a server** opens the classic choices. Choosing Happy Cloud records `happy_cloud`,
+  Pair my computer records `my_computer`, and Scan QR code or Enter link
+  manually records `scan_code`. The app reads the surface as the person
+  chooses, including `add_account` when adding another account.
   `onboarding_step_viewed` (`OnboardingSteps`): `ScreenViewsEffect`'s
   listener says which page is on top, and that page, while resumed, which
   step it shows now (`OnboardingStepShown`, keyed by its back stack entry),
@@ -1143,6 +1148,84 @@ WHERE event IN ('cloud_delivery_changed', 'cloud_recovery_completed', 'cloud_syn
   AND timestamp >= now() - INTERVAL 7 DAY
 GROUP BY platform, version, event, outcome, duration, surface
 ORDER BY platform, version, event, outcome, duration, surface
+```
+
+## Mobile welcome experiment
+
+Each new installation gets one of five versions with equal probability (20% each).
+The app stores the choice locally, independent of the analytics switch and install
+ID. Relaunching and adding an account keep that choice. Opting out still stops
+measurement.
+
+Catalog version 16 adds `welcome_variant` to `onboarding_step_viewed` when the
+assigned entry screen appears. The [five versions](desktop-pairing.md) use the
+following combinations.
+
+| Version | `welcome_variant` | `step` | Continue without an account |
+| --- | --- | --- | --- |
+| A | `classic` | `welcome` | Existing setup choices |
+| B | `qr_first` | `welcome` | Start at the QR screen |
+| C | `auth_first` | `sign_in` | Visible button |
+| D | `auth_menu` | `sign_in` | Three-dot menu only |
+| E | `auth_required` | `sign_in` | Unavailable |
+
+The QR screen after sign-in or skip carries no second assignment. The same goes
+for the full setup reached from that screen, a direct link that bypasses the
+entry screen or a saved session that bypasses the sign-in choices. Ignore
+arrivals without a variant when assigning groups. Keep each install in its first
+measured group throughout. `control_used` distinguishes the menu (`more`),
+continuing without an account (`skip` on `step_sign_in`) and opening full
+setup (`open` on `step_welcome`).
+
+Compare the share of installs that connect within 24 hours of first seeing their
+entry screen. Count a pairing, Cloud server join or successful creation, Cloud
+phone sign-in by QR, team server sign-in, or relay account recovery once per
+install. A provider login by itself leaves the phone at the QR step. The
+`account_sign_ins` column measures Happy account sign-ins separately. The
+existing sign-in method `happy_cloud` identifies the account service. It says
+nothing about the kind of connection chosen later. A phone signed in by Cloud
+QR can contribute to both columns. Restrict entry events to the production
+versions in the experiment when comparing releases. Standard Android builds can
+include internal testers. Review each platform separately. Add is a separate
+population and is excluded here.
+
+```sql
+WITH exposed AS (
+    SELECT distinct_id, properties.os AS platform,
+           argMin(properties.welcome_variant, timestamp) AS variant,
+           min(timestamp) AS shown_at
+    FROM events
+    WHERE event = 'onboarding_step_viewed'
+      AND ((properties.step = 'welcome' AND properties.welcome_variant IN ('classic', 'qr_first'))
+        OR (properties.step = 'sign_in' AND properties.welcome_variant IN ('auth_first', 'auth_menu', 'auth_required')))
+      AND properties.surface = 'first_launch'
+      AND properties.os IN ('ios', 'android') AND properties.flavor = 'standard'
+    GROUP BY distinct_id, properties.os
+    HAVING min(timestamp) <= now() - INTERVAL 24 HOUR
+), outcomes AS (
+    SELECT distinct_id, properties.os AS platform, timestamp AS happened_at,
+           event = 'sign_in_completed' AND properties.method = 'happy_cloud' AS account_login,
+           event IN ('mobile_pairing_completed', 'cloud_server_joined')
+             OR (event = 'cloud_server_created' AND properties.result = 'ok')
+             OR (event = 'sign_in_completed' AND (properties.method IN ('computer_code', 'team_server', 'happy_relay_restore')
+               OR (properties.method = 'happy_cloud' AND properties.sign_in_provider = 'qr_code'))) AS connected
+    FROM events
+    WHERE event IN ('mobile_pairing_completed', 'cloud_server_joined', 'cloud_server_created', 'sign_in_completed')
+      AND properties.os IN ('ios', 'android') AND properties.flavor = 'standard'
+), per_install AS (
+    SELECT e.platform AS platform, e.variant AS variant, e.distinct_id AS install,
+           countIf(o.account_login AND o.happened_at >= e.shown_at AND o.happened_at < e.shown_at + INTERVAL 24 HOUR) AS logins,
+           countIf(o.connected AND o.happened_at >= e.shown_at AND o.happened_at < e.shown_at + INTERVAL 24 HOUR) AS connections
+    FROM exposed AS e
+    LEFT JOIN outcomes AS o ON o.distinct_id = e.distinct_id AND o.platform = e.platform
+    GROUP BY e.platform, e.variant, e.distinct_id
+)
+SELECT platform, variant, count() AS installs, countIf(logins > 0) AS account_sign_ins,
+       countIf(connections > 0) AS connected_installs,
+       round(100.0 * connected_installs / nullIf(installs, 0), 2) AS connection_pct
+FROM per_install
+GROUP BY platform, variant
+ORDER BY platform, variant
 ```
 
 ## Mobile rating click-through rate

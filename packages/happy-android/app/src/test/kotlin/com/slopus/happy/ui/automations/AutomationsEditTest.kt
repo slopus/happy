@@ -58,4 +58,12 @@ class AutomationsEditTest {
         rule.onNode(hasText("Edit") and hasClickAction()).assertIsNotEnabled()
         assertEquals(emptyList<String>(), edited)
     }
+
+    @Test fun eitherItsNameOrItsPictureMakesItEditable() {
+        assertEquals(true, automatonEditable(theirs.copy(canRename = true), writes = false))
+        assertEquals(false, automatonEditable(theirs.copy(canRename = false), writes = true))
+        // An older server says neither: whoever may write.
+        val unsaid = AutomatonInfo("a3", "Monthly", "ag3")
+        assertEquals(listOf(true, false), listOf(true, false).map { automatonEditable(unsaid, it) })
+    }
 }

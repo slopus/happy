@@ -21,6 +21,8 @@ public enum SettingsLinkPlace: Equatable, Sendable {
     /// Happy Cloud's Members and Teams (`roles`, the page's old name).
     case members
     case teams
+    /// Happy Cloud's access policies, read-only.
+    case policies
     /// The page in the web app, in Safari over the app.
     case web(URL)
     /// A Happy Cloud server's AI providers: the list, the chooser or one
@@ -42,6 +44,7 @@ public enum SettingsLinkPlace: Equatable, Sendable {
             return cloud ? .providers(.providersAdd) : HappyCloud.webSettings(server: server, page: page).map(SettingsLinkPlace.web)
         case .computes: return cloud ? .computes : nil
         case .secrets: return cloud ? .secrets : nil
+        case .policy: return cloud ? .policies : HappyCloud.webSettings(server: server, page: page).map(SettingsLinkPlace.web)
         case .members: return cloud ? .members : HappyCloud.webSettings(server: server, page: page).map(SettingsLinkPlace.web)
         case .roles: return cloud ? .teams : HappyCloud.webSettings(server: server, page: page).map(SettingsLinkPlace.web)
         default: return HappyCloud.webSettings(server: server, page: page).map(SettingsLinkPlace.web)

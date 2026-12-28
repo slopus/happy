@@ -66,7 +66,7 @@ object VaultSettingsTags {
     fun tier(index: Int) = "vault.settings.tier.$index"
 }
 
-internal class VaultSettingsModel(val session: AgentSession, val surfaceId: String) : ViewModel() {
+internal class VaultSettingsModel(val session: AgentSession, val vaultId: String) : ViewModel() {
     data class State(val retention: VaultRetention? = null, val error: Problem? = null, val failed: Problem? = null)
 
     private val stateFlow = MutableStateFlow(State())
@@ -77,7 +77,7 @@ internal class VaultSettingsModel(val session: AgentSession, val surfaceId: Stri
         viewModelScope.launch {
             read()
             session.vaults.events.collect { event ->
-                if ((event is VaultEvent.SettingsUpdated && event.surfaceId == surfaceId) || event == VaultEvent.Resync) {
+                if ((event is VaultEvent.SettingsUpdated && event.vaultId == vaultId) || event == VaultEvent.Resync) {
                     if (saving == 0) read()
                 }
             }
@@ -86,7 +86,7 @@ internal class VaultSettingsModel(val session: AgentSession, val surfaceId: Stri
 
     private suspend fun read() {
         try {
-            val settings = session.vaults.routes.settings(surfaceId)
+            val settings = session.vaults.routes.settings(vaultId)
             stateFlow.update { it.copy(retention = settings.retention, error = null) }
         } catch (e: CancellationException) {
             throw e
@@ -102,7 +102,7 @@ internal class VaultSettingsModel(val session: AgentSession, val surfaceId: Stri
         saving += 1
         viewModelScope.launch {
             try {
-                val saved = com.slopus.happy.analytics.configuring(com.slopus.happy.analytics.ConfigAction.SettingSave) { session.vaults.routes.saveSettings(surfaceId, retention) }
+                val saved = com.slopus.happy.analytics.configuring(com.slopus.happy.analytics.ConfigAction.SettingSave) { session.vaults.routes.saveSettings(vaultId, retention) }
                 if (saving == 1) stateFlow.update { it.copy(retention = saved.retention) }
             } catch (e: CancellationException) {
                 throw e
@@ -128,8 +128,8 @@ internal class VaultSettingsModel(val session: AgentSession, val surfaceId: Stri
  * next pass. Live as anyone changes them.
  */
 @Composable
-fun VaultSettingsScreen(session: AgentSession, surfaceId: String, onBack: () -> Unit) {
-    val model = viewModel(key = "vault-settings:${session.connectionId}:$surfaceId") { VaultSettingsModel(session, surfaceId) }
+fun VaultSettingsScreen(session: AgentSession, vaultId: String, onBack: () -> Unit) {
+    val model = viewModel(key = "vault-settings:${session.connectionId}:$vaultId") { VaultSettingsModel(session, vaultId) }
     val state by model.state.collectAsStateWithLifecycle()
     Screen(header = { StackHeader(stringResource(R.string.vaults_settings), onBack) }, modifier = Modifier.testTag(VaultSettingsTags.SCREEN)) {
         val retention = state.retention

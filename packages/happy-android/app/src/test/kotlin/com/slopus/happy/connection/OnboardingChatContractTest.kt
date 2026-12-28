@@ -34,6 +34,27 @@ class OnboardingChatContractTest {
         assertEquals(ChatStepResult("computer", skipped = true), read.items[2].step)
     }
 
+    @Test fun aCardsWordsReadWithTheirMarkdownAndWithoutIt() {
+        fun copy(words: String) = chat(
+            """"input":{"kind":"step","step":"computer","copy":$words}""",
+            """{"id":"a1","role":"agent","text":"Your computer.","offers_step":"computer","offers_copy":$words,"created_at":"t"}""",
+        ).let {
+            assertEquals((it.input as ChatInput.Step).copy, it.items.single().offersCopy)
+            it.items.single().offersCopy
+        }
+        // A list reads the same as its Markdown: it is Markdown all the same.
+        assertEquals(
+            StepCopy(
+                body = "1. one", bodyMarkdown = "1. one", screenBody = "Do this", screenBodyMarkdown = "Do **this**",
+                waitingTitle = "Over there", waitingBody = "Finish", waitingBodyMarkdown = "*Finish*",
+            ),
+            copy("""{"body":"1. one","body_markdown":"1. one","screen_body":"Do this","screen_body_markdown":"Do **this**","waiting_title":"Over there","waiting_body":"Finish","waiting_body_markdown":"*Finish*"}"""),
+        )
+        // A server before them, and words of another kind.
+        assertEquals(StepCopy(body = "Plain"), copy("""{"body":"Plain","body_markdown":7,"waiting_title":" "}"""))
+        assertNull(copy("""{"body_markdown":""}"""))
+    }
+
     @Test fun theThemeInputOffersOnlyTheLooksTheSettingTakes() {
         val named = chat(""""input":{"kind":"theme","themes":[{"id":"system","label":"System"},{"id":"dark","label":"Dark"},{"id":"midnight","label":"Midnight"}]}""")
         assertEquals(ChatInput.Theme(listOf(ChatLook("system", "System"), ChatLook("dark", "Dark"))), named.input)

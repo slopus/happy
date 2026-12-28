@@ -57,7 +57,7 @@ import java.io.File
 
 /**
  * A Happy Agent account on a phone has the drawer (Steve): home's bar has
- * its ☰, the account menu and search, not Settings, which is the
+ * its ☰ and the account menu, not Settings, which is the
  * drawer's; the account menu switches from the bar and the drawer's
  * header alike; a swipe brings the drawer over a root (home, a place it
  * opened) and goes back over a screen nested in one, and one across the

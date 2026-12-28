@@ -62,6 +62,7 @@ final class AppPageViewController: UIViewController, UIGestureRecognizerDelegate
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        sidebarVisited(.item("artifact:\(artifactID)"), session: session)
         // Black until the page paints: a game never flashes white.
         view.backgroundColor = .black
         view.accessibilityIdentifier = "artifact-app"

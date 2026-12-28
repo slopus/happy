@@ -114,7 +114,7 @@ extension WidgetActing where Self: UIViewController {
 /// app's life by widget, index and digest: a new version with the same
 /// picture reads nothing again.
 @MainActor
-final class WidgetFiles: GenUIFiles {
+final class WidgetFiles: GenUIViewerFiles, ChatMediaSource {
     private weak var block: UIView?
     private let widget: Widget
 
@@ -124,6 +124,11 @@ final class WidgetFiles: GenUIFiles {
     }
 
     private static let bytes = NSCache<NSString, NSData>()
+
+    func viewerPicture(_ path: String) -> Picture? {
+        guard let picture = widget.pictures[path], block?.widgetActing?.widgetSession != nil else { return nil }
+        return Picture(key: path, thumbhash: picture.thumbhash, label: Strings.picture)
+    }
 
     func image(_ path: String, pixels: Int) async -> UIImage? {
         guard let picture = widget.pictures[path], let session = block?.widgetActing?.widgetSession else { return nil }
@@ -157,7 +162,6 @@ extension GenUIBlockView {
     func apply(_ embed: WidgetEmbed) {
         accessibilityIdentifier = "widget-card:\(embed.widget.id)"
         conversationMessage = nil
-        interaction.onViewer = nil
         form = nil
         let runs = embed.runs
         interaction.onAction = { [weak self] _, action in

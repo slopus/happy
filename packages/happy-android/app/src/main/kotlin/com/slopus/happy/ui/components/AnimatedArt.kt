@@ -56,6 +56,8 @@ object AnimatedArt {
         R.raw.state_monkey_hear_no_evil to listOf(384 to R.raw.state_monkey_hear_no_evil_anim_384),
         R.raw.state_mirror_ball to listOf(90 to R.raw.state_mirror_ball_anim_90),
         R.raw.state_open_hands to listOf(90 to R.raw.state_open_hands_anim_90),
+        R.raw.state_hatching_chick to listOf(90 to R.raw.state_hatching_chick_anim_90),
+        R.raw.state_confetti_ball to listOf(90 to R.raw.state_confetti_ball_anim_90),
         R.raw.state_sparkles to listOf(90 to R.raw.state_sparkles_anim_90),
         R.raw.state_owl to listOf(90 to R.raw.state_owl_anim_90),
         R.raw.state_tickets to listOf(90 to R.raw.state_tickets_anim_90),

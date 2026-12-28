@@ -13,16 +13,18 @@ public struct BrowserLayout: Equatable, Sendable {
     public let web: CGRect
     public let progress: CGRect
     public let failure: CGRect
-    /// What of the page the header covers (`WKWebView.obscuredContentInsets`).
+    /// What of the page the header covers (`WKWebView.obscuredContentInsets`),
+    /// and the safe area's sides: without them a page beside controls at its
+    /// left is narrowed for them but still starts under them.
     public let obscured: LayoutInsets
 
-    public init(size: CGSize, top: CGFloat) {
+    public init(size: CGSize, top: CGFloat, sides: LayoutInsets = .zero) {
         let bounds = CGRect(origin: .zero, size: CGSize(width: max(0, size.width), height: max(0, size.height)))
         let top = min(max(0, top), bounds.height)
         web = bounds
         failure = bounds
         progress = CGRect(x: 0, y: top, width: bounds.width, height: BrowserMetrics.progressHeight)
-        obscured = LayoutInsets(top: top)
+        obscured = LayoutInsets(top: top, left: max(0, sides.left), right: max(0, sides.right))
     }
 
     /// The filled part of a loading bar of `bar`'s size at `value`, from

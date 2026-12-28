@@ -123,6 +123,11 @@ final class SessionFileViewController: UIViewController {
         load()
     }
 
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        view.setNeedsLayout()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let top = view.safeAreaInsets.top
@@ -132,7 +137,8 @@ final class SessionFileViewController: UIViewController {
             size: view.bounds.size,
             top: top,
             path: pathLabel.measurable,
-            toggle: showsToggle ? (diffButton.labelSize, fileButton.labelSize) : nil
+            toggle: showsToggle ? (diffButton.labelSize, fileButton.labelSize) : nil,
+            sides: LayoutInsets(view.safeAreaInsets)
         ))
         header.frame = layout.header
         func local(_ rect: CGRect, in parent: CGRect) -> CGRect { rect.offsetBy(dx: -parent.minX, dy: -parent.minY) }
@@ -316,7 +322,7 @@ final class SessionFileViewController: UIViewController {
     /// the rows away from the main thread when they are new.
     private func updateBody() {
         guard stateView == nil else { return }
-        let width = lines.bounds.width
+        let width = lines.readableColumn(width: lines.bounds.width, maxWidth: .greatestFiniteMagnitude)
         guard width > 0 else { return }
         let maxWidth = maxWidth
         let text = lines.traitCollection.textEnvironment
@@ -427,7 +433,7 @@ final class SessionFileViewController: UIViewController {
         // file.tsx scrolls two lines above a requested line, at 20 a line.
         if scrollsToLine, let requestedLine, requestedLine > 0 {
             scrollsToLine = false
-            lines.contentOffset = CGPoint(x: 0, y: min(maxOffset, FileViewer.scrollOffset(line: requestedLine)))
+            lines.contentOffset = CGPoint(x: lines.contentOffset.x, y: min(maxOffset, FileViewer.scrollOffset(line: requestedLine)))
         }
     }
 

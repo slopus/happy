@@ -72,8 +72,10 @@ enum class ProseKind {
     Collaborator,
     /** The model's thinking, opened: plain 14/20 text in the secondary colour, 4 under its line. */
     Reasoning,
-    /** A bubble between people (a channel, a DM), anybody's: the Markdown in a bubble a share of the column wide ([PeerSpec.bubbleWidth]). */
+    /** A bubble between people (a channel, a DM), anybody's: the Markdown in a bubble that stops short of the far side ([PeerSpec.bubbleWidth]). */
     Peer,
+    /** [Peer] after the face's lane: another person's where faces show. */
+    FacedPeer,
     /** The agent's words in their bubble (Always use bubbles, [AgentBubbles]): [Peer]'s, as wide as [AgentBubbleSpec.inner]. */
     AgentBubble,
     /** [Collaborator] and [Reasoning] in the agent's work's bubble, as wide. */
@@ -95,31 +97,33 @@ enum class ProseKind {
 
     /** One of the agent's bubbles, laid out for the face's lane. */
     private val faced: Boolean get() = this == FacedAgentBubble || this == FacedCollaboratorBubble || this == FacedReasoningBubble
+    private val peers: Boolean get() = this == Peer || this == FacedPeer
+    private val work: Boolean get() = this == CollaboratorBubble || this == ReasoningBubble || this == FacedCollaboratorBubble || this == FacedReasoningBubble
     private val agents: Boolean get() = faced || this == AgentBubble || this == CollaboratorBubble || this == ReasoningBubble
 
     /** Wraps its words: its lines are a bubble's, no wider than their longest. */
-    internal val tight: Boolean get() = this == Peer || this == AgentBubble || this == FacedAgentBubble
+    internal val tight: Boolean get() = peers || this == AgentBubble || this == FacedAgentBubble
 
     /** Between the column's edges and the text, both sides together. */
     fun margins(geometry: ProseGeometry): Int = when {
         this == User -> 2 * (geometry.px(MessageSpec.userPaddingHorizontal) + geometry.px(MessageSpec.bubblePaddingHorizontal))
-        this == Peer || agents -> geometry.column - available(geometry)
+        peers || agents -> geometry.column - available(geometry)
         else -> 2 * geometry.px(MessageSpec.agentMarginHorizontal)
     }
 
     /** How wide this kind's text may run in [geometry]'s column. */
     fun available(geometry: ProseGeometry): Int = when {
-        this == Peer -> (PeerSpec.bubbleWidth(geometry.column, geometry.density) - 2 * geometry.px(PeerSpec.paddingHorizontal)).coerceAtLeast(1)
-        agents -> AgentBubbleSpec.inner(geometry.column, geometry.density, faced)
+        peers -> (PeerSpec.bubbleWidth(geometry.column, geometry.density, faced = this == FacedPeer) - 2 * geometry.px(PeerSpec.paddingHorizontal)).coerceAtLeast(1)
+        agents -> AgentBubbleSpec.inner(geometry.column, geometry.density, faced, work)
         else -> (geometry.column - margins(geometry)).coerceAtLeast(1)
     }
 
     /**
      * Whether a text of this kind tells the typesetter the column from its
-     * own width. A bubble between people is a share of the column, which its
-     * width doesn't give back to the pixel: its row reports the column itself.
+     * own width. A bubble's stops short of the column, never past a
+     * width of its own: its row reports the column itself.
      */
-    val reportsColumn: Boolean get() = this != Peer && !agents
+    val reportsColumn: Boolean get() = !peers && !agents
 }
 
 /**
@@ -265,7 +269,7 @@ internal fun proseSpans(spans: List<MarkdownSpan>): AnnotatedString = buildAnnot
         } else if (url != null && HappyReferences.channel(url) != null) {
             // A channel: "#name" in a person's strong face, with no underline, opening the channel.
             withLink(LinkAnnotation.Url(url)) { withStyle(style.copy(fontWeight = FontWeight.SemiBold)) { append(span.text) } }
-        } else if (url != null && (isHttpMarkdownLink(url) || HappyReferences.opensInApp(url))) {
+        } else if (url != null && (SpanStyle.ContextFile in span.styles || isHttpMarkdownLink(url) || HappyReferences.opensInApp(url))) {
             withLink(LinkAnnotation.Url(url)) { withStyle(LinkUnderline.merge(style)) { append(span.text) } }
         } else if (SpanStyle.Code in span.styles) {
             // A long press on it takes it whole (desktop 3e08585d), not the word under the finger.

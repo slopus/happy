@@ -365,6 +365,12 @@ extension AgentClient {
         return try await decode(Response.self, "PATCH", "/v0/computers/\(Self.escape(id))", json: .object(["concurrency": .number(Double(concurrency))])).computer
     }
 
+    /// Names a computer for everyone; the computer as it is now.
+    public func renameComputer(_ id: String, name: String) async throws -> Computer {
+        struct Response: Decodable { let computer: Computer }
+        return try await decode(Response.self, "PATCH", "/v0/computers/\(Self.escape(id))", json: .object(["name": .string(name)])).computer
+    }
+
     /// Takes an agent off it, freeing its place.
     public func removeComputerAgent(_ id: String, agent: String) async throws {
         _ = try await send("DELETE", "/v0/computers/\(Self.escape(id))/agents/\(Self.escape(agent))")

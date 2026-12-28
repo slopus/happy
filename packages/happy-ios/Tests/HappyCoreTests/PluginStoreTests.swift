@@ -7,6 +7,36 @@ import XCTest
 /// plugin's store page and install state as the server sends them, and
 /// the buttons, shelves and facts the phone shows from them.
 final class PluginStoreTests: XCTestCase {
+    /// Those made on the server: known by their installation, listed with
+    /// the team's, one from before `installationId` left out.
+    func testCustomPluginsAreListedWithTheTeams() async throws {
+        let server = ProvidersServer()
+        await server.answer("GET /v0/plugins", 200, #"""
+        {"plugins":[{"id":"image","kind":"integration","name":"Image","store":{"tagline":"Pictures","category":{"id":"create","title":"Create","order":0},"publisher":{"name":"Happy","builtIn":true}}}],
+         "customPlugins":[
+          {"id":"image","installationId":"c2","name":"Office lights","description":"Turns the lights on and off.","owner":"team","image":{"digest":"d1","mime":"image/png","thumbhash":null}},
+          {"id":"image","installationId":"c1","name":"Coffee","description":"Makes a cup.","owner":"me","image":null},
+          {"id":"old","name":"Before IDs","owner":"team"},{"id":"blank","installationId":"","name":"Blank"}]}
+        """#)
+        await server.answer("GET /v0/plugins/installations", 200, #"{"installations":[],"canManage":false}"#)
+        let catalog = try await AgentClient(transport: server, token: "t").pluginCatalog()
+        XCTAssertEqual(catalog.custom, [
+            CustomPlugin(id: "c1", pluginId: "image", name: "Coffee", description: "Makes a cup.", isPrivate: true),
+            CustomPlugin(id: "c2", pluginId: "image", name: "Office lights", description: "Turns the lights on and off.", image: PluginImage(digest: "d1")),
+        ])
+        XCTAssertEqual(catalog.custom("c2")?.name, "Office lights")
+        XCTAssertNil(catalog.custom("image"))
+        XCTAssertEqual(catalog.plugin("image")?.name, "Image", "the catalog's own keeps its ID")
+        XCTAssertEqual(catalog.teamCount, 2)
+        XCTAssertEqual(catalog.shelves(.team).map { $0.custom.map(\.id) }, [["c1", "c2"]])
+        XCTAssertEqual(catalog.shelves(.team, query: " LIGHTS ").map { $0.custom.map(\.id) }, [["c2"]])
+        XCTAssertTrue(catalog.shelves(.team, query: "nothing").isEmpty)
+        XCTAssertTrue(catalog.shelves(.discover).allSatisfy(\.custom.isEmpty))
+        await server.answer("GET /v0/plugins", 200, #"{"plugins":[]}"#)
+        let older = try await AgentClient(transport: server, token: "t").pluginCatalog()
+        XCTAssertTrue(older.custom.isEmpty)
+    }
+
     static let catalog = #"""
     {"plugins":[
       {"id":"image","kind":"integration","name":"Image","description":"Generate and edit images with fal.","version":"1",
@@ -155,27 +185,83 @@ final class PluginStoreTests: XCTestCase {
         XCTAssertEqual(catalog.action(try XCTUnwrap(catalog.plugin("memory"))), .open, "a feature is each person's own")
     }
 
-    /// Discover: only what isn't installed, a shelf per category by its
-    /// order, then the plugins without a store page. GitHub needs setup and
-    /// Deploy is ready; both are installed, so neither is here, and their
-    /// categories have no shelf.
-    func testDiscoverShelvesLeaveOutWhatIsInstalled() throws {
+    /// Discover is the whole catalogue: one installed may be installed
+    /// again, so it keeps its place, its card and its search result.
+    func testDiscoverKeepsWhatIsInstalled() throws {
         let catalog = try catalog()
         let shelves = catalog.shelves(.discover)
-        XCTAssertEqual(shelves.map(\.id), ["category-create", "more"])
-        XCTAssertEqual(shelves[0].plugins.map(\.id), ["image"])
-        XCTAssertEqual(shelves[1].plugins.map(\.id), ["legacy"])
-        XCTAssertEqual(catalog.featured.map(\.id), ["image"])
-        XCTAssertFalse(catalog.everythingInstalled)
-    }
-
-    func testAFeaturedPluginOnceInstalledHasNoCard() throws {
+        XCTAssertEqual(shelves.map(\.id), ["category-create", "category-developer", "category-cloud", "more"])
+        XCTAssertEqual(shelves.map { $0.plugins.map(\.id) }, [["image"], ["github"], ["deploy"], ["legacy", "memory"]])
         var plugins = try plugins()
         for index in plugins.indices { plugins[index].install = PluginInstallState(state: .ready, installationId: "i-\(plugins[index].id)") }
-        let catalog = PluginCatalog(plugins: plugins, installations: nil, canManage: true)
-        XCTAssertEqual(catalog.featured, [])
-        XCTAssertEqual(catalog.shelves(.discover), [])
-        XCTAssertTrue(catalog.everythingInstalled)
+        let full = PluginCatalog(plugins: plugins, installations: nil, canManage: true)
+        XCTAssertEqual(full.featured.map(\.id), ["image"])
+        XCTAssertEqual(full.shelves(.discover).map(\.id), shelves.map(\.id))
+    }
+
+    /// Whose each installation is, what it is connected to whatever its
+    /// label says, and who else has one of their own.
+    func testInstallationsSayWhoseTheyAreAndWhatTheyAreConnectedTo() throws {
+        let read = try JSONDecoder().decode([PluginInstallation].self, from: Data(#"""
+        [{"id":"a","plugin":"mcp","pluginName":"Remote MCP","ordinal":1,"label":"Peec AI","status":"active","available":true,"presentation":{"name":"AppTweak"},"ownerUserId":"me"},
+         {"id":"b","plugin":"mcp","pluginName":"Remote MCP","ordinal":2,"label":null,"status":"active","available":true,"presentation":{"name":"Peec AI MCP"},"ownerUserId":null,"enabled":false,"connectedTo":["mcp.peec.ai"],"connectedBy":{"userId":"me","name":"Kai"}},
+         {"id":"c","plugin":"mcp","pluginName":"Remote MCP","ordinal":3,"label":"Linear","status":"not_configured","available":true,"ownerUserId":"me"}]
+        """#.utf8))
+        XCTAssertEqual(read.map(\.connectedName), ["AppTweak", "Peec AI MCP", "Remote MCP"])
+        XCTAssertEqual(read.map(\.title), ["AppTweak · Peec AI", "Peec AI MCP", "Remote MCP · Linear"])
+        XCTAssertEqual(read.map(\.integrationName), ["AppTweak", "Peec AI MCP", "Linear"], "its label says the most until it is connected")
+        XCTAssertEqual(read.map(\.connectedTo), [[], ["mcp.peec.ai"], []])
+        XCTAssertEqual(read.map(\.connectedBy), [nil, .init(userId: "me", name: "Kai"), nil])
+        XCTAssertEqual(read.map(\.enabled), [true, false, true])
+        let others = [PluginMemberInstallation(pluginId: "mcp", userId: "t", name: "Tom"), PluginMemberInstallation(pluginId: "mcp", userId: "x"),
+                      PluginMemberInstallation(pluginId: "mcp", userId: "a", name: "ana"), PluginMemberInstallation(pluginId: "mcp", userId: "a", name: "ana", status: .notConfigured),
+                      PluginMemberInstallation(pluginId: "other", userId: "a", name: "ana")]
+        let plugin = Plugin(id: "mcp", name: "Remote MCP", sharing: .private)
+        let catalog = PluginCatalog(plugins: [plugin], installations: read, canManage: true, memberInstallations: others)
+        let groups = catalog.installationGroups(of: "mcp")
+        XCTAssertEqual(groups.team.map(\.id), ["b"])
+        XCTAssertEqual(groups.mine.map(\.id), ["a", "c"])
+        XCTAssertEqual(groups.others.map(\.userId), ["a", "t", "x"], "a group for each person, by name, one without a name last")
+        XCTAssertEqual(groups.others.map(\.installations.count), [2, 1, 1])
+        XCTAssertEqual(catalog.installationCount(of: "mcp"), 7)
+        XCTAssertTrue(catalog.isSetUp("mcp"))
+        XCTAssertTrue(catalog.isSetUp("mcp", installationId: "a"))
+        XCTAssertFalse(catalog.isSetUp("mcp", installationId: "c"), "another one being ready doesn't make this one so")
+    }
+
+    /// Who manages plugins is told what others' own are connected to; an older server says only that they exist.
+    func testOthersOwnSayWhatTheyAreConnectedTo() throws {
+        let read = try JSONDecoder().decode([PluginMemberInstallation].self, from: Data(#"""
+        [{"plugin":"mcp","userId":"a","name":"Ana","status":"active","enabled":false,"label":"Work","presentation":{"name":"Linear"},"connectedTo":["mcp.linear.app"]},
+         {"plugin":"mcp","userId":"t","name":null,"status":"not_configured"}]
+        """#.utf8))
+        XCTAssertEqual(read, [PluginMemberInstallation(pluginId: "mcp", userId: "a", name: "Ana", enabled: false, label: "Work", presentedName: "Linear", connectedTo: ["mcp.linear.app"]),
+                              PluginMemberInstallation(pluginId: "mcp", userId: "t", status: .notConfigured)])
+    }
+
+    func testWhoMayInstallAndWhetherItAsksWhose() {
+        func rights(_ sharing: PluginSharing?, manage: Bool) -> (Bool, Bool, Bool?) {
+            let plugin = Plugin(id: "p", name: "P", sharing: sharing)
+            let catalog = PluginCatalog(plugins: [plugin], installations: [], canManage: manage)
+            return (catalog.mayInstall(plugin), catalog.asksWhose(plugin), catalog.installsPrivately(plugin))
+        }
+        XCTAssert(rights(.private, manage: true) == (true, true, nil))
+        XCTAssert(rights(.team, manage: true) == (true, true, nil))
+        XCTAssert(rights(.teamOnly, manage: true) == (true, false, nil))
+        XCTAssert(rights(nil, manage: true) == (true, false, nil), "a server that doesn't say is sent nothing")
+        XCTAssert(rights(.team, manage: false) == (true, false, true), "a member can only make their own")
+        XCTAssert(rights(.privateOnly, manage: false) == (true, false, true))
+        XCTAssert(rights(.teamOnly, manage: false) == (false, false, nil))
+        XCTAssert(rights(nil, manage: false) == (false, false, nil))
+    }
+
+    func testAMemberSetsUpTheirOwnInstallation() {
+        let plugin = Plugin(id: "mcp", name: "Remote MCP", install: PluginInstallState(state: .needsSetup, installationId: "a"), sharing: .private)
+        func action(_ owner: String?) -> PluginStoreAction {
+            PluginCatalog(plugins: [plugin], installations: [PluginInstallation(id: "a", pluginId: "mcp", status: .notConfigured, ownerUserId: owner)], canManage: false).action(plugin)
+        }
+        XCTAssertEqual(action("me"), .configure)
+        XCTAssertEqual(action(nil), .view, "the team's is a manager's to set up")
     }
 
     func testTheOtherTabsAndSearch() throws {
@@ -184,7 +270,7 @@ final class PluginStoreTests: XCTestCase {
         XCTAssertEqual(catalog.shelves(.team).flatMap(\.plugins).map(\.id), ["deploy"])
         XCTAssertEqual(catalog.installedCount, 3)
         XCTAssertEqual(catalog.teamCount, 1)
-        XCTAssertEqual(catalog.shelves(.discover, query: "pull REQUESTS"), [], "installed, so only on Installed")
+        XCTAssertEqual(catalog.shelves(.discover, query: "pull REQUESTS").flatMap(\.plugins).map(\.id), ["github"], "installed, and still found")
         XCTAssertEqual(catalog.shelves(.installed, query: "pull REQUESTS").flatMap(\.plugins).map(\.id), ["github"])
         XCTAssertEqual(catalog.shelves(.discover, query: "edit images").map(\.id), ["results"], "a group's title is searched")
         XCTAssertEqual(catalog.shelves(.team, query: "image"), [])

@@ -96,18 +96,18 @@ class WidgetsTest {
         assertTrue(SidebarItem.WIDGETS in blocks.blocks)
         assertFalse("a widget shows only where it is placed", "widget:w1" in blocks.listed)
         val list = SidebarSpace("s", "Home", listOf(SidebarWidget("l", SidebarWidgetKind.List, listOf("widget:w1", "nav:widgets"))), emptyList())
-        val items = homeLayoutItems(homeLayoutSections(list, blocks), blocks, places = false)
+        val items = homeLayoutItems(homeLayoutSections(list, blocks), blocks)
         val card = items.filterIsInstance<AgentHomeItem.Card>().single()
         assertEquals("w1", card.row.widget.id)
         // The card is a card of its own: the row after it opens a card.
         val row = items.filterIsInstance<AgentHomeItem.Row>().single()
         assertTrue(row.first && row.last)
         val icons = SidebarSpace("s", "Home", listOf(SidebarWidget("i", SidebarWidgetKind.Icons, listOf("widget:w1"))), emptyList())
-        val tiles = homeLayoutItems(homeLayoutSections(icons, blocks), blocks, places = false).filterIsInstance<AgentHomeItem.Tiles>().single()
+        val tiles = homeLayoutItems(homeLayoutSections(icons, blocks), blocks).filterIsInstance<AgentHomeItem.Tiles>().single()
         assertEquals(listOf("widget-w1"), tiles.rows.map { it.key })
         // A widget the server no longer has is drawn nowhere.
         val none = HomeLayoutBlocks.of(feed)
-        assertTrue(homeLayoutItems(homeLayoutSections(list, none), none, places = false).none { it is AgentHomeItem.Card })
+        assertTrue(homeLayoutItems(homeLayoutSections(list, none), none).none { it is AgentHomeItem.Card })
     }
 
     @Test fun aPresentedWidgetIsAGenUiCardWhateverItsWidgetFieldSays() {

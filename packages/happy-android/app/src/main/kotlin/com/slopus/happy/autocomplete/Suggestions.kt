@@ -54,7 +54,12 @@ sealed interface Suggestion {
         override val key get() = "user-${user.id}"
     }
 
-    /** One of the reader's Surfaces, offered by `@`; picking it writes its link, which the composer shows as "@Name". */
+    /** One of Happy Cloud's vaults, offered by `@`; picking it writes its link, which the composer shows as "@Name". */
+    data class VaultPlace(val vault: MentionVault, override val text: String) : Suggestion {
+        override val key get() = "vault-${vault.id}"
+    }
+
+    /** One of the reader's Surfaces on a local daemon, offered by `@`; picking it writes its link, which the composer shows as "@Name". */
     data class SurfacePlace(val surface: MentionSurface, override val text: String) : Suggestion {
         override val key get() = "surface-${surface.id}"
     }

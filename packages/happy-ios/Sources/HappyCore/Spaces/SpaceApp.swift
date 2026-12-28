@@ -66,6 +66,10 @@ public struct SpaceApp: Decodable, Equatable, Sendable {
     /// What it wears in place of the Spaces glyph: its own picture.
     public var icon: Row.Mark? { AgentWire.Avatar.icon(avatar, path: EntityIconTarget.space(id).path) }
 
+    /// Whether the reader may change it where the server doesn't say
+    /// (`canEdit`): its managers alone read who it is shared with.
+    public var managed: Bool { canEdit ?? (sharing != nil) }
+
     var valid: Bool {
         HappyLink.isInstanceID(id) && type == "html" && UUID(uuidString: version) != nil &&
             (publishedVersion ?? 1) > 0 && (draftVersion ?? 1) > 0
@@ -132,6 +136,8 @@ public struct SpaceApp: Decodable, Equatable, Sendable {
         public let preview: Bool
         /// The Space's own icon, as its last read said.
         public var icon: Row.Mark? = nil
+        /// The reader may rename it and change its icon, as its last read said.
+        public var editable = false
 
         var row: Row {
             let key = "open-space:" + id
@@ -194,7 +200,7 @@ struct OpenedSpaces: Equatable, Sendable {
             else { slots.remove(at: index) }
             return
         }
-        slots[index].item = .init(id: item.id, title: space.title, preview: preview, icon: space.icon)
+        slots[index].item = .init(id: item.id, title: space.title, preview: preview, icon: space.icon, editable: space.managed)
     }
 }
 

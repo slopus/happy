@@ -31,7 +31,7 @@ final class GenUIActionsTests: XCTestCase {
     func testEveryHostEnablesWhatTheConformanceCasesSay() throws {
         let (document, cases) = try conformance()
         let drawn = actions(try XCTUnwrap(document.tree()))
-        XCTAssertEqual(cases.count, 17)
+        XCTAssertEqual(cases.count, 18)
         XCTAssertEqual(drawn.count, cases.count, "nothing is dropped")
         for item in cases {
             let element = try XCTUnwrap(item["element"]?.stringValue)
@@ -68,6 +68,7 @@ final class GenUIActionsTests: XCTestCase {
         XCTAssertEqual(key.kind, .sshKey)
         XCTAssertNil(key.owner)
         XCTAssertEqual(drawn["plugin"], .plugin(id: "linear"))
+        XCTAssertEqual(drawn["plugin-installation"], .plugin(id: "mcp", installationId: "i2"))
         XCTAssertEqual(drawn["billing"], .billing)
         XCTAssertEqual(drawn["press-billing"], .billing)
         for broken in ["unknown", "secret-without-variables", "secret-with-value", "cluster-secret-with-value", "billing-with-field", "press-unknown"] {

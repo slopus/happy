@@ -111,7 +111,10 @@ final class MessagingNotificationTests: XCTestCase {
         var channel = joined()
         channel.read = .init(readSeq: 9, lastSeq: 10, unread: 1)
         await library.identify("me", people: [:])
+        XCTAssertFalse(library.latest.loaded)
         await library.adopt(channel)
+        // What listeners have, without waiting on the actor.
+        XCTAssertEqual(library.latest.channels.map(\.id), ["c"])
         await library.start()
         for _ in 0..<100 {
             if await library.current.failed { break }

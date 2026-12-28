@@ -11,6 +11,7 @@ import com.slopus.happy.accounts.CredentialLocation
 import com.slopus.happy.accounts.LockedAccount
 import com.slopus.happy.accounts.RnServerConfigImporter
 import com.slopus.happy.accounts.accountId
+import com.slopus.happy.analytics.WelcomeVariant
 import com.slopus.happy.call.CallController
 import com.slopus.happy.call.LegacyCallAccount
 import com.slopus.happy.call.LegacyCallAccounts
@@ -171,6 +172,8 @@ class AppGraph(
     cloudHttp: OkHttpClient? = null,
     /** Tests' way to every agent and server, in place of the network. */
     agentTransport: ((com.slopus.happy.connection.AgentConnectionCredentials) -> com.slopus.happy.connection.Transport)? = null,
+    /** HappyApplication supplies the persisted draw. Fixtures default to the original flow. */
+    val welcomeVariant: WelcomeVariant = WelcomeVariant.Classic,
 ) {
     private val appContext: Context = context.applicationContext ?: context
 
@@ -220,9 +223,6 @@ class AppGraph(
     val messageSound = com.slopus.happy.config.MessageSoundSetting(context.getSharedPreferences(com.slopus.happy.config.MessageSoundSetting.PREFS_NAME, Context.MODE_PRIVATE))
     private val humanSound by lazy { com.slopus.happy.messaging.HumanSound(appContext) }
     val thinkingShown = com.slopus.happy.config.ThinkingShownSetting(context.getSharedPreferences(com.slopus.happy.config.ThinkingShownSetting.PREFS_NAME, Context.MODE_PRIVATE))
-
-    /** The New Tab page's last Thread, Channel or DM, kept on this phone for every connection. */
-    val newTabStart = com.slopus.happy.config.NewTabStartSetting(context.getSharedPreferences(com.slopus.happy.config.NewTabStartSetting.PREFS_NAME, Context.MODE_PRIVATE))
 
     /** Whether a subtask's row on home wears the unread dot, kept on this phone for every connection. */
     val subtasksHighlighted = com.slopus.happy.config.SubtasksHighlightedSetting(context.getSharedPreferences(com.slopus.happy.config.SubtasksHighlightedSetting.PREFS_NAME, Context.MODE_PRIVATE))

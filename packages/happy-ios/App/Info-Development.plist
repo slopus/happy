@@ -65,7 +65,7 @@
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Allow Happy to turn what you say into text on this iPhone, so you can dictate messages to your agents.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Allow Happy to show your photos and videos so you can share them in chats.</string>
+	<string>Allow Happy to show your photos and videos so you can share them, upload them and choose pictures.</string>
 	<key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key>
 	<true/>
 	<key>NSPhotoLibraryAddUsageDescription</key>

@@ -63,6 +63,10 @@ class ReferenceReader(
     private val readSpaces: () -> Unit = {},
     /** The channels and DMs the person is in, by ID, as named: a channel's or DM's link (`surfaces/<id>`) reads as it. */
     chats: Flow<Map<String, String>> = flowOf(emptyMap()),
+    /** A Happy Cloud server's projects, by ID, as named ([References.projects]); none where it shows none. */
+    projects: Flow<Map<String, String>> = flowOf(emptyMap()),
+    /** A Happy Cloud server's: its vaults are the catalog's own, and it has no Surfaces ([References.cloud]). */
+    private val cloud: Boolean = false,
     private val io: CoroutineContext = Dispatchers.IO,
     /** Where the readings are put together. */
     compute: CoroutineContext = Dispatchers.Default,
@@ -76,36 +80,41 @@ class ReferenceReader(
     private val userReads = HashSet<String>()
     private val agentReads = HashSet<String>()
 
+    private data class Places(val channels: Map<String, String>, val spaces: Map<String, String>, val chats: Map<String, String>, val projects: Map<String, String>)
+
     private class Entities(
         val agents: Map<String, References.Entity>,
         val workspaces: Map<String, References.Entity>,
         val me: String?,
         val surfaces: Map<String, String>,
+        val vaults: com.slopus.happy.agent.VaultList,
     ) {
+        val vaultNames = vaults.vaults.associate { it.id to it.name }
         override fun equals(other: Any?) =
-            other is Entities && other.agents == agents && other.workspaces == workspaces && other.me == me && other.surfaces == surfaces
+            other is Entities && other.agents == agents && other.workspaces == workspaces && other.me == me && other.surfaces == surfaces && other.vaults == vaults
         override fun hashCode() = agents.hashCode() * 31 + workspaces.hashCode()
     }
 
     private fun entities(catalog: AgentCatalog) =
-        References.entities(catalog).let { (agents, workspaces) -> Entities(agents, workspaces, catalog.userId, References.surfaces(catalog)) }
+        References.entities(catalog).let { (agents, workspaces) -> Entities(agents, workspaces, catalog.userId, References.surfaces(catalog), if (cloud) com.slopus.happy.agent.VaultList.of(catalog, cloud = true) else com.slopus.happy.agent.VaultList()) }
 
     /** What references read as now; equal readings are the same instance, so a row built with one is built again only when it changes. */
     val references: StateFlow<References> = combine(
         catalog.map(::entities).distinctUntilChanged(),
-        combine(combine(artifacts, summaries, agentTitles, ::Triple), combine(channels.distinctUntilChanged(), spaces.distinctUntilChanged(), chats.distinctUntilChanged(), ::Triple), ::Pair),
+        combine(combine(artifacts, summaries, agentTitles, ::Triple), combine(channels.distinctUntilChanged(), spaces.distinctUntilChanged(), chats.distinctUntilChanged(), projects.distinctUntilChanged()) { a, b, c, d -> Places(a, b, c, d) }, ::Pair),
         combine(directory.distinctUntilChanged(), users) { known, read -> known + read }, missingUsers, wordState,
     ) { entities, (read, places), users, missing, words ->
-        val (channels, spaces, chats) = places
+        val (channels, spaces, chats, projects) = places
         val (artifacts, summaries, agentTitles) = read
         References(
             entities.agents, entities.workspaces, artifacts, summaries, users = users, me = entities.me, missingUsers = missing, words = words,
-            surfaces = chats + entities.surfaces, agentTitles = agentTitles, channels = channels, spaces = spaces,
+            surfaces = chats + entities.surfaces, agentTitles = agentTitles, channels = channels, spaces = spaces, projects = projects,
+            vaults = entities.vaultNames, cloud = cloud, vaultsUnread = cloud && !entities.vaults.loaded,
         )
     }
         .distinctUntilChanged()
         .flowOn(compute)
-        .stateIn(scope, SharingStarted.Eagerly, entities(catalog.value).let { References(it.agents, it.workspaces, me = it.me, surfaces = it.surfaces) })
+        .stateIn(scope, SharingStarted.Eagerly, entities(catalog.value).let { References(it.agents, it.workspaces, me = it.me, surfaces = it.surfaces, vaults = it.vaultNames, cloud = cloud, vaultsUnread = cloud && !it.vaults.loaded) })
 
     /**
      * The conversations whose work runs now, by agent ID, as home's rows
@@ -140,6 +149,24 @@ class ReferenceReader(
         if (agents.isNotEmpty()) readAgents(agents)
         if (now.unknownChannels(text)) readChannels()
         if (now.unknownSpaces(text)) readSpaces()
+    }
+
+    /**
+     * Reads the artifacts and agents the new sidebar places that nothing here
+     * names yet ([com.slopus.happy.ui.connection.sidebarEntryRows]), once
+     * each; [known] artifacts are the catalog's. Any thread.
+     */
+    fun readEntries(artifacts: Collection<String>, agents: Collection<String>, known: Set<String>) {
+        val now = references.value
+        artifacts.filter { it !in known && it !in now.artifacts }.takeIf { it.isNotEmpty() }?.let(::readArtifacts)
+        agents.filter { it !in now.agents && it !in now.agentTitles }.takeIf { it.isNotEmpty() }?.let(::readAgents)
+    }
+
+    /** Reads the agents among [origins] that nothing names yet, as [read] does those a message names. Any thread. */
+    fun readOrigins(origins: List<com.slopus.happy.messaging.ForwardedOrigin>) {
+        val now = references.value
+        val agents = origins.mapNotNull { it.agentId }.distinct().filter { it !in now.agents && it !in now.agentTitles }
+        if (agents.isNotEmpty()) readAgents(agents)
     }
 
     /** Reads [ids]' titles and summaries, whether or not they were read before; one read at a time each. */

@@ -145,5 +145,4 @@
     <string name="vaults_files_untitled">无标题保险库</string>
     <string name="vaults_files_read_only">仅查看</string>
     <string name="vaults_files_no_access">无访问权限</string>
-    <string name="vaults_files_policy">策略保险库</string>
 </resources>

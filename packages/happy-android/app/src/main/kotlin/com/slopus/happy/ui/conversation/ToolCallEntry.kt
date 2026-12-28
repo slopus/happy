@@ -45,6 +45,8 @@ internal class ToolCallModel(
         val readingWhole: Boolean = false,
         val wholeFailed: Boolean = false,
         val error: Problem? = null,
+        val startedAt: Long? = null,
+        val tookMs: Long? = null,
     )
 
     private val mutable = MutableStateFlow(State())
@@ -64,6 +66,7 @@ internal class ToolCallModel(
                 if (mutable.value.call == null) readAlone()
                 return@collect
             }
+            mutable.update { it.copy(startedAt = located.startedAt, tookMs = located.tookMs) }
             if (whole == null) mutable.update { it.copy(call = located.call, reading = false) }
             if (!wholeTried && wants(located.call)) readWhole(located)
         }
@@ -130,6 +133,8 @@ internal fun ToolCallEntry(graph: AppGraph, nav: NavHostController, route: ToolC
         wholeFailed = read.wholeFailed,
         error = read.error?.let { problemText(it) },
         file = route.file,
+        startedAt = read.startedAt,
+        tookMs = read.tookMs,
     )
     val actions = remember(nav, route) {
         ToolCallActions(

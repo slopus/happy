@@ -324,4 +324,16 @@ class ComputersTest {
         assertEquals(ComputeSource.State.Failed, source.state.value)
         assertTrue(server.asked.isEmpty())
     }
+
+    @Test
+    fun aRenamePatchesTheNameAndReadsTheComputersAgain() = runTest {
+        val server = Server(::answer)
+        val source = ComputeSource(client(server), readerId = "user-me")
+        source.refresh()
+        val computer = (source.state.value as ComputeSource.State.Loaded).snapshot.computers.first { it.id == "n-mine" }
+        server.asked.clear()
+        source.rename(computer, "Studio")
+        assertEquals("PATCH /v0/computers/n-mine" to """{"name":"Studio"}""", server.asked.first())
+        assertTrue("GET /v0/computers" in server.asked.map { it.first })
+    }
 }

@@ -43,12 +43,18 @@ class ModeOptionsTest {
     @Test
     fun modelModesPerHarness() {
         assertEquals(
-            listOf("claude-fable-5-2", "claude-fable-5-1", "claude-fable-5", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-haiku-5-5"),
+            listOf(
+                "claude-fable-5-2", "claude-fable-5-1", "claude-fable-5", "claude-opus-5-6", "claude-opus-5-5", "claude-opus-5",
+                "claude-sonnet-5-6", "claude-sonnet-5-5", "claude-haiku-5-5",
+            ),
             ModeOptions.modelModes("claude", translate).map { it.key },
         )
         assertEquals(translate(R.string.model_desc_1m_context), ModeOptions.modelModes("claude", translate)[0].description)
         assertEquals(AgentDefaults.CLI_VERSION_WITH_FABLE_5_2, ModeOptions.modelModes("claude", translate)[0].sinceCliVersion)
-        assertTrue(ModeOptions.modelModes("claude", translate).drop(1).all { it.sinceCliVersion == null })
+        assertEquals(
+            listOf("claude-opus-5-6", "claude-sonnet-5-6"),
+            ModeOptions.modelModes("claude", translate).drop(1).filter { it.sinceCliVersion != null }.map { it.key },
+        )
         assertEquals(
             listOf(
                 "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-sol", "gpt-6-luna",
@@ -88,9 +94,22 @@ class ModeOptionsTest {
         val claude = ModeOptions.modelModes("claude", translate)
         assertFalse(ModeOptions.filterModelModesForCli(claude, "1.2.6").any { it.key == "claude-fable-5-2" })
         assertFalse(ModeOptions.filterModelModesForCli(claude, "garbage").any { it.key == "claude-fable-5-2" })
-        assertEquals(claude, ModeOptions.filterModelModesForCli(claude, "1.2.7-beta.0"))
+        val before56 = claude.filter { it.key != "claude-opus-5-6" && it.key != "claude-sonnet-5-6" }
+        assertEquals(before56, ModeOptions.filterModelModesForCli(claude, "1.2.7-beta.0"))
         assertEquals("an unknown CLI is not gated", claude, ModeOptions.filterModelModesForCli(claude, null))
-        assertEquals("a saved pick stays", claude, ModeOptions.filterModelModesForCli(claude, "1.2.6", keeping = "claude-fable-5-2"))
+        assertEquals("a saved pick stays", before56, ModeOptions.filterModelModesForCli(claude, "1.2.6", keeping = "claude-fable-5-2"))
+    }
+
+    @Test
+    fun claude56OnlyForACliThatRunsIt() {
+        val claude = ModeOptions.modelModes("claude", translate)
+        val on129 = ModeOptions.filterModelModesForCli(claude, "1.2.9").map { it.key }
+        assertFalse("claude-opus-5-6" in on129)
+        assertFalse("claude-sonnet-5-6" in on129)
+        assertEquals(claude, ModeOptions.filterModelModesForCli(claude, "1.2.10-beta.0"))
+        assertEquals(claude, ModeOptions.filterModelModesForCli(claude, "1.2.10"))
+        assertTrue(ModeOptions.filterModelModesForCli(claude, "1.2.9", keeping = "claude-opus-5-6").any { it.key == "claude-opus-5-6" })
+        assertEquals("5.5 stays the default", "claude-opus-5-5", AgentDefaults.codeDefaults("claude", "1.2.10-beta.0").modelMode)
     }
 
     @Test

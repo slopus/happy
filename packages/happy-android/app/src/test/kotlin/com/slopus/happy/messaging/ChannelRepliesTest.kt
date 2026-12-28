@@ -87,6 +87,12 @@ class ChannelRepliesTest {
         val private = ChannelMessage.parse(json(message("m", 1, extra = ""","forwardedFrom":{"authorUserId":"u-bob","agent":null,"createdAt":7,"channelId":null,"messageId":null}""")))!!.forwardedFrom
         assertEquals(ForwardedFrom("u-bob", createdAt = 7), private)
         assertNull(ChannelMessage.parse(json(message("m", 1, extra = ""","forwardedFrom":null""")))!!.forwardedFrom)
+        for (type in ForwardedOrigin.Type.entries) {
+            val placed = ForwardedFrom("u-bob", MessageAgent(null, "u-bob"), 7, origin = ForwardedOrigin(type, "x1", "m9"))
+            assertEquals("kept as it was", placed, ForwardedFrom.parse(placed.toJson()))
+        }
+        val unknown = json("""{"authorUserId":"u-bob","agent":null,"createdAt":7,"origin":{"type":"planet","messageId":"m9"}}""")
+        assertNull(ForwardedFrom.parse(unknown)!!.origin)
         assertNull(ChannelMessage.parse(json(message("m", 1)))!!.forwardedFrom)
     }
 

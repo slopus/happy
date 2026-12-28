@@ -370,7 +370,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
     private func offerIcon() {
         let actions = ArtifactActions(session: session, controller: self)
         iconActions = actions
-        let icon = UIBarButtonItem(image: .icon(.ionicons("create-outline"), size: 22), menu: UIMenu(children: [actions.menu(artifact.id)]))
+        let icon = UIBarButtonItem(image: .icon(.ionicons("create-outline"), size: 22), menu: UIMenu(children: [actions.menu(artifact.id) { [weak self] name in self?.title = name }]))
         icon.accessibilityLabel = Strings.EntityIcons.edit
         icon.accessibilityIdentifier = "artifact-icon"
         navigationItem.rightBarButtonItems = (navigationItem.rightBarButtonItems ?? []) + [icon]
@@ -449,7 +449,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
     /// layout plans again when the width changes.
     private func plan() async {
         guard let text = documentText, let media else { return }
-        let width = view.bounds.width
+        let width = columnWidth
         guard width > 0 else { view.setNeedsLayout(); return }
         var shown = pictures
         for (raw, picture) in shown { shown[raw]?.size = media.knownSize(picture.media.key) }
@@ -598,7 +598,6 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         // The chat's card of this version shares its answers: a secret saved there is marked here.
         if vault == nil { block.interaction.use(.of(session.client, artifactId: artifact.id, version: version.number)) }
         block.onHeight = { [weak self] _ in self?.view.setNeedsLayout() }
-        block.interaction.onViewer = { [weak self] _, group, index in self?.openGenUIViewer(group, index: index) }
         let artifactId = artifact.id
         let fromVault = vault != nil
         block.interaction.onAction = { [weak self, weak block] key, action in
@@ -607,8 +606,8 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
                 return GenUIActionRunner.applyHandbook(pages, key: key, card: .version(artifactId: artifactId, version: version.number), in: block,
                                                        session: self.session, from: self)
             }
-            if case .plugin(let pluginId) = action, !fromVault {
-                return GenUIActionRunner.openPlugin(pluginId, key: key, card: .version(artifactId: artifactId, version: version.number), in: block, session: self.session,
+            if case .plugin(let pluginId, let installationId) = action, !fromVault {
+                return GenUIActionRunner.openPlugin(pluginId, installationId: installationId, key: key, card: .version(artifactId: artifactId, version: version.number), in: block, session: self.session,
                                                     origin: version.origin, from: self)
             }
             if GenUIActionRunner.run(action, session: self.session, from: self) { return }
@@ -669,13 +668,6 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
             self.genUIPlanned = nil
             self.view.setNeedsLayout()
         }
-    }
-
-    /// A document's viewer group, the pictures the version holds, at `index`.
-    private func openGenUIViewer(_ group: String, index: Int) {
-        guard let genUI else { return }
-        let (pictures, start) = genUI.files.viewer(genUI.document.viewers[group] ?? [], at: index)
-        openViewer(pictures, index: start)
     }
 
     private func layoutGenUI(width: CGFloat) {
@@ -788,7 +780,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         }
     }
 
-    private func showOpenButton() {
+    func showOpenButton() {
         guard openButton == nil else { return }
         var configuration = UIButton.Configuration.filled()
         configuration.title = Strings.ArtifactApp.open
@@ -819,6 +811,16 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         view.setNeedsLayout()
     }
 
+    /// The page's width: the screen's, less the safe area's sides.
+    private var columnWidth: CGFloat {
+        ChatColumn(rowWidth: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets)).width
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        view.setNeedsLayout()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         scrollView.frame = view.bounds
@@ -827,10 +829,11 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         model?.view.frame = view.bounds
         if let openButton {
             let size = openButton.sizeThatFits(view.bounds.size)
-            openButton.frame = CGRect(x: (view.bounds.width - size.width) / 2, y: (view.bounds.height - size.height) / 2, width: size.width, height: size.height)
+            let place = ChatColumn(rowWidth: view.bounds.width, maxContentWidth: size.width, sides: LayoutInsets(view.safeAreaInsets))
+            openButton.frame = CGRect(x: place.x, y: (view.bounds.height - size.height) / 2, width: place.width, height: size.height)
         }
         spinner.setLayoutFrame(ArtifactMediaLayout.spinner(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets)))
-        let width = view.bounds.width
+        let width = scrollView.readableColumn(width: view.bounds.width, maxWidth: .greatestFiniteMagnitude)
         if documentText != nil, width > 0, plannedWidth != width {
             Task { await plan() }
         }

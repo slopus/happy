@@ -37,6 +37,9 @@ final class StateSceneTests: XCTestCase {
         .mirrorBall: "58f32f20c8ac9d81f1cc403f6a473e1ff4480cd6aff986d1327efcc95d060a81",
         // Desktop's 🙉, its matte made a mask (PROVENANCE.md).
         .monkeyHearNoEvil: "f5a3569121ec8dd22b939898032094a0e5543e0c092d8fb3f739c5db9392d617",
+        // Desktop's 🐣 and 🎊, for compose's Document and Todo list (PROVENANCE.md).
+        .hatchingChick: "1a693cca609409e3bf79c3c997801346bc083fd9ef2e6fa90689a1288be901dd",
+        .confettiBall: "65e82eafe12ac295ce747336f8453e3c500d3c130f77db97581431bf1c7d9fc5",
     ]
 
     private func url(_ scene: StateScene) throws -> URL {

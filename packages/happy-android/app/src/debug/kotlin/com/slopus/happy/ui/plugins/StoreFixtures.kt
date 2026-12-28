@@ -9,16 +9,20 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import com.slopus.happy.agent.TeamUser
 import com.slopus.happy.plugins.GroupTool
 import com.slopus.happy.plugins.GuideLink
 import com.slopus.happy.plugins.Installability
 import com.slopus.happy.plugins.InstallationStatus
 import com.slopus.happy.plugins.Plugin
+import com.slopus.happy.plugins.Connector
+import com.slopus.happy.plugins.MemberInstallation
 import com.slopus.happy.plugins.PluginAuthMethod
 import com.slopus.happy.plugins.PluginField
 import com.slopus.happy.plugins.PluginImage
 import com.slopus.happy.plugins.PluginInstall
 import com.slopus.happy.plugins.PluginInstallation
+import com.slopus.happy.plugins.PluginSharing
 import com.slopus.happy.plugins.PluginStore
 import com.slopus.happy.plugins.PluginTool
 import com.slopus.happy.plugins.PluginsSnapshot
@@ -188,6 +192,32 @@ object StoreFixtures {
         listOf(PluginTool("find_customer", "Finds a customer by name or email.")), authRequired = false, authMethods = emptyList(),
         installability = Installability.Installable, multiInstance = false,
     )
+
+    /** A plugin with several installations: the team's, the reader's own and other members'. */
+    private val mcp = Plugin(
+        "mcp", "mcp", "Remote MCP", "Tools from any MCP server.", "1.4.0", image("icon-mcp"), emptyList(), authRequired = true,
+        authMethods = listOf(PluginAuthMethod.Fields("server", "Remote MCP server", listOf(PluginField("url", "Server URL", "The address its docs give.", required = true, secret = false, multiline = false)))),
+        installability = Installability.Installable, multiInstance = true, sharing = PluginSharing.Private,
+    )
+
+    const val ME = "u-kai"
+    val people = listOf(TeamUser(ME, "Kai Moreno"), TeamUser("u-ada", "Ada Lindqvist")).associateBy(TeamUser::id)
+    private val mcpInstallations = listOf(
+        PluginInstallation("i-mcp-1", "mcp", "Remote MCP", 1, "Analytics", InstallationStatus.Active, "server", null, true, presentedName = "Grafana", connectedTo = listOf("mcp.grafana.com"), connectedBy = Connector(ME, "Kai Moreno")),
+        PluginInstallation("i-mcp-2", "mcp", "Remote MCP", 2, null, InstallationStatus.Active, "server", null, true, presentedName = "Peec AI MCP", connectedTo = listOf("mcp.peec.ai"), connectedBy = Connector("u-ada", "Ada Lindqvist")),
+        PluginInstallation("i-mcp-3", "mcp", "Remote MCP", 3, "Issues", InstallationStatus.Active, "server", null, true, presentedName = "Linear", ownerUserId = ME, connectedTo = listOf("mcp.linear.app")),
+        PluginInstallation("i-mcp-4", "mcp", "Remote MCP", 4, null, InstallationStatus.NeedsSetup, null, null, true, ownerUserId = ME),
+    )
+    val memberInstallations = listOf(
+        MemberInstallation("mcp", "u-zoe", "Zoe Haddad", InstallationStatus.NeedsSetup),
+        MemberInstallation("mcp", "u-ada", "Ada Lindqvist", InstallationStatus.Active, presentedName = "Sentry", connectedTo = listOf("mcp.sentry.dev")),
+        MemberInstallation("mcp", "u-ada", "Ada Lindqvist", InstallationStatus.Active, enabled = false, label = "Work", presentedName = "Figma", connectedTo = listOf("mcp.figma.com")),
+    )
+
+    /** The store with a plugin installed several times. */
+    fun several(canManage: Boolean = true) = snapshot(canManage).let {
+        it.copy(plugins = (it.plugins + mcp).sortedBy { p -> p.name.lowercase() }, installations = it.installations + mcpInstallations, memberInstallations = if (canManage) memberInstallations else emptyList())
+    }
 
     val plugins = listOf(imagePlugin, github, audio, video, appStore, googlePlay, revenueCat, vercel, crm).sortedBy { it.name.lowercase() }
 

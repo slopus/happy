@@ -94,22 +94,6 @@ on every layout and turn. A camera that can't switch to an ultra wide
 filling the viewfinder sits at its minimum focus distance
 (`QRScannerLayout.focusZoom`, after Apple's AVCamBarcode), at most 3×.
 
-The same mode recognizes Happy Desktop’s animated H. Once QR metadata is
-configured, `CaptureCore` adds an optional `AVCaptureVideoDataOutput` for
-unmirrored BGRA on its serial queue. Late frames are dropped. `PrismFrames`
-reads the viewfinder region at most once per 65 ms, handing the shared
-`HappyPrism` decoder the row stride and capture rotation while the pixel
-buffer is locked. No image leaves that callback. The QR output stays live
-during decoding and relay lookup, including on devices without BGRA support.
-
-Each of four confirmed pages adds pieces to the small H below the
-viewfinder, with a selection tick and a spring that becomes an immediate
-update under Reduce Motion. Only a stable first page can wake Desktop’s
-animation. Only the complete, checksum-verified H can start a key lookup
-([sign-in details](SERVER-SIGN-IN.md)). A QR scan, interruption or dismissal
-cancels pending work. `HostedPrismFrameTests` exercises all four rotations on
-synthetic BGRA frames, and `HostedPrismScannerTests` covers the scanner races.
-
 ### Photo mode
 
 The `.photo` preset (the sensor's full 4:3) and an `AVCapturePhotoOutput`
@@ -204,8 +188,9 @@ tap opens the full camera over the menu on the same engine
 nothing is reconfigured. As in Telegram the camera then keeps shooting:
 each photo lands at the head of the menu's grid already picked and
 numbered (`AttachEditingLibrary.add(shot:)`), the first one opens in the
-viewer over the camera with the caption, the editor and send, and back
-returns to the camera. The shots gather in a strip over the shutter (the
+viewer over the camera with the editor and the check that puts the picks in
+the message, and back returns to the camera. Where one picture is wanted
+(`LibraryPicker`, a limit of 1) the first shot is it. The shots gather in a strip over the shutter (the
 counter beside it opens and closes it; a thumbnail opens the viewer there).
 Closing the camera gives the tile its picture back and leaves the menu with
 the shots picked.

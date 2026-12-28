@@ -70,7 +70,7 @@ fun rememberGenUiArtifactHost(
      * with (null: nothing is submitted); null where the computer doesn't
      * report `capabilities.plugins`.
      */
-    onPlugin: ((pluginId: String, submit: String?) -> Unit)? = null,
+    onPlugin: ((plugin: Action.Plugin, submit: String?) -> Unit)? = null,
     /** The version's action results, and where a tapped `plugin` element begins its submission; null where there is no computer. */
     results: GenUiResults? = null,
     /** Opens the connection's Billing (or Settings, where it isn't offered); null where there is no connection. */
@@ -94,7 +94,7 @@ fun rememberGenUiArtifactHost(
                     is Action.Copy -> copyToClipboard(context, action.text)
                     is Action.Message -> message?.invoke(action.text)
                     is Action.Secret -> secrets?.open(key, action)
-                    is Action.Plugin -> plugin?.invoke(action.id, results?.beginPlugin(key, action.id))
+                    is Action.Plugin -> plugin?.invoke(action, results?.beginPlugin(key, action))
                     is Action.ClusterSecret -> secrets?.open(key, action)
                     is Action.Billing -> billing?.invoke()
                     is Action.HandbookApply -> results?.approveHandbook(key)
@@ -102,10 +102,7 @@ fun rememberGenUiArtifactHost(
                 }
             },
             onView = { _, viewer ->
-                val group = ui.document.viewers[viewer.group].orEmpty()
-                val items = group.mapNotNull { ui.pictures[it.file] }
-                val wanted = group.getOrNull(viewer.index)?.let { ui.pictures[it.file] }
-                if (items.isNotEmpty()) view(items, items.indexOf(wanted).coerceAtLeast(0))
+                ui.document.viewerPages(viewer) { ui.pictures[it.file] }?.let { (items, index) -> view(items, index) }
             },
             supports = { action ->
                 // Read in composition, so the button enables once the computer's health has said.

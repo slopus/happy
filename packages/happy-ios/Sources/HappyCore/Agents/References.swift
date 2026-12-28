@@ -58,7 +58,10 @@ public struct References: Equatable, Sendable {
         case ready(title: String)
         /// There, but private to the reader (`403 no_access`).
         case `private`
-        /// Not there (`404`), or archived.
+        /// There to open, but archived: a reference to it reads as the lists
+        /// leave it, not there; a forward from it still opens it.
+        case archived(title: String)
+        /// Not there (`404`).
         case missing
     }
 
@@ -133,6 +136,9 @@ public struct References: Equatable, Sendable {
     public var missingUsers: Set<String> = []
     /// The Surfaces the person is in, by ID: a Surface link opens one.
     public var surfaces: [String: AgentWire.Surface] = [:]
+    /// Whether a vault is written `happy://vaults/<id>` where others read it
+    /// (`Vaults.linksCapability`), not `happy://surfaces/<id>`.
+    public var writesVaultLinks = false
     /// The channels the person can see, by ID, as named (never a DM): a
     /// channel link reads as "#" and the name, and opens it.
     public var channels: [String: String] = [:]
@@ -145,6 +151,10 @@ public struct References: Equatable, Sendable {
     /// Surface, so `happy://surfaces/<id>` names one too and opens it.
     public var chats: [String: Channel] = [:]
     public var servesSpaces = false
+    /// A Happy Cloud server's projects by ID, as named, while its
+    /// `projects` flag is on (`ServerProject`): `happy://projects/<id>`
+    /// opens one. Nil while it is off, where such a link is inert.
+    public var serverProjects: [String: String]?
     /// The server previews Happy links for the reader
     /// (`capabilities.happyLinkPreviews`): their cards are its, and the
     /// phone's own fill (`happyCard`) only stands in where it doesn't.
@@ -174,6 +184,8 @@ public struct References: Equatable, Sendable {
     /// The Happy Cloud server the conversation is on, by name: a server web
     /// link naming another one reads as its words.
     public var server: String?
+    /// Only the signed-in agent chat can resolve a task-relative `/context` link.
+    public var contextAgentId: String?
     /// File links (canonical URLs) found not to open here: their words.
     public var closedFiles: Set<String> = []
     /// The agents whose work runs now, by ID: a link to one shimmers.
@@ -376,7 +388,7 @@ public struct References: Equatable, Sendable {
 
     /// What `reference` reads as now.
     public func view(_ reference: HappyReferences.Reference) -> View {
-        let inert = View.text(HappyReferences.placeholder(reference))
+        let inert = View.text(HappyReferences.placeholder(reference, server: server))
         switch reference.kind {
         case "artifact":
             switch artifacts[reference.id] {
@@ -409,6 +421,10 @@ public struct References: Equatable, Sendable {
                 return missingUsers.contains(reference.id) ? inert : .mention("@…", me: reference.id == me)
             }
             return .mention("@" + name, me: reference.id == me)
+        case "vault":
+            guard let vault = surfaces[reference.id] else { return inert }
+            let name = vault.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            return .link(name.isEmpty ? L.native_happyCards_vault : name)
         case "surface":
             if surfaces[reference.id] == nil, let channel = chats[reference.id] {
                 let name = channel.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -425,8 +441,13 @@ public struct References: Equatable, Sendable {
             // Set apart as a person is, and it opens; one the reader can't see is its words.
             guard let name = channels[reference.id]?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return inert }
             return .mention("#" + name, me: false)
+        case "project" where serverProjects != nil:
+            // A Happy Cloud server's project (`ServerProject`), by its name;
+            // one not read yet still opens, and reads itself.
+            let name = serverProjects?[reference.id]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return .link(name.isEmpty ? L.native_serverProjects_untitled : name)
         default:
-            // Projects aren't on this phone; services open nowhere yet.
+            // Happy Agent's projects aren't on this phone; services open nowhere yet.
             return inert
         }
     }
@@ -449,6 +470,39 @@ public struct References: Equatable, Sendable {
         case "workspace": workspaces[reference.id]
         default: nil
         }
+    }
+
+    /// Where a forwarded message's original is, as this reader sees it:
+    /// what it is called now, and the message a tap opens.
+    public struct Place: Equatable, Sendable {
+        public enum Kind: Equatable, Sendable { case conversation, channel, dm }
+        public var kind: Kind
+        /// "" where it has none.
+        public var name: String
+        public var opens: HappyLink.Message
+    }
+
+    /// `origin` as a place this reader can open; nil for one they can't,
+    /// or that hasn't been read yet (`Store.readAgents`).
+    public func place(_ origin: MessagingWire.Message.ForwardedOrigin) -> Place? {
+        func named(_ kind: Place.Kind, _ name: String, _ conversation: HappyLink.Message.Conversation, _ messageId: String) -> Place {
+            Place(kind: kind, name: name.trimmingCharacters(in: .whitespacesAndNewlines), opens: .init(conversation: conversation, messageId: messageId))
+        }
+        switch origin {
+        case .task(let agentId, let messageId), .agent(let agentId, let messageId):
+            var entity = entity(.init(kind: "agent", id: agentId))
+            if case .archived(let title)? = agentsRead[agentId], entity == nil { entity = Entity(label: title, agentId: agentId) }
+            guard let entity else { return nil }
+            return named(.conversation, entity.label, .agent(agentId), messageId)
+        case .channel(let channelId, let messageId):
+            if let chat = chats[channelId] { return named(chat.isDM ? .dm : .channel, chat.name, .channel(channelId), messageId) }
+            return channels[channelId].map { named(.channel, $0, .channel(channelId), messageId) }
+        }
+    }
+
+    /// The agents holding what `origins` name that nothing here has read.
+    public func unreadAgents(of origins: [MessagingWire.Message.ForwardedOrigin]) -> [String] {
+        Array(Set(origins.compactMap(\.agentId))).filter { agents[$0] == nil && agentsRead[$0] == nil }
     }
 
     /// Whether `text` holds `tag`, by a scan of its bytes: Foundation's

@@ -62,7 +62,8 @@ final class TeamsTests: XCTestCase {
         XCTAssertEqual(teams.map(\.id), ["owners", "members", "announce", "contractors", "design", "leads"], "a team it can't read is left out")
         XCTAssertEqual(teams[0].kind, .owners)
         XCTAssertEqual(teams[1].kind, .members)
-        XCTAssertEqual(teams[4], Team(id: "design", kind: .custom, name: "Design", teams: ["contractors"], color: "red", people: ["acc-ada"], memberCount: 2, permissions: ["secrets.manage"]))
+        XCTAssertEqual(teams[4], Team(id: "design", kind: .custom, name: "Design", teams: ["contractors"], color: "red", people: ["acc-ada"], memberCount: 2, permissions: ["secrets.manage"],
+                                      imageDigest: "d", servesImage: true))
         XCTAssertEqual(teams[1].people, nil, "everyone, not listed")
         XCTAssertEqual(teams[0].version, "1")
         XCTAssertTrue(teams[0].builtIn)

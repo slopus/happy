@@ -198,6 +198,11 @@ extension Strings {
             return L.native_messaging_forwardedFromIn(name: name, channel: channel)
         }
 
+        /// Over a message forwarded from a task; nil `task`, a private one, which is never named.
+        nonisolated static func forwardedFrom(task: String?) -> String {
+            task.map { L.native_messaging_forwardedFrom(name: $0) } ?? L.native_messaging_forwardedFromTask
+        }
+
         static var forwardMessage: String { L.native_messaging_forwardMessage }
         static func forwardingFrom(_ name: String) -> String { L.native_messaging_forwardingFrom(name: name) }
         static var cancelForward: String { L.native_messaging_cancelForward }

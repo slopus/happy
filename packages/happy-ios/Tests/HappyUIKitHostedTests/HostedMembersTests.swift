@@ -53,9 +53,11 @@ private actor MembersTransport: AgentTransport {
                            : HTTP1Response(status: 403, body: Data(#"{"code":"forbidden","error":"No."}"#.utf8))
         case ("GET", "/v0/teams/design"):
             return ok(#"""
-            {"team":{"id":"design","kind":"custom","name":"Design","people":["acc-ada"],"teams":[],"memberCount":1,"version":"4"},
+            {"team":{"id":"design","kind":"custom","name":"Design","people":["acc-ada"],"teams":[],"memberCount":1,"version":"4","image":null},
              "members":[{"accountId":"acc-ada","userId":"ada","name":"Ada Lovelace","via":["design"]}]}
             """#)
+        case ("GET", "/v0/teams/members"):
+            return ok(#"{"team":{"id":"members","kind":"members","name":"Members","teams":[],"memberCount":3,"version":"1","image":{"url":"/v0/teams/members/image","digest":"abc"}},"members":[]}"#)
         case ("PUT", "/v0/teams/research/people/acc-ada"):
             adaTeams.append("research")
             return ok(#"""
@@ -177,8 +179,14 @@ final class HostedMembersTests: XCTestCase {
         try await until { page.shownRow("team-person-acc-ada") != nil }
         XCTAssertEqual(page.shownRow("team-person-acc-ada")?.subtitle, "Directly")
         XCTAssertNotNil(page.shownRow("team-rename"))
+        XCTAssertEqual(page.shownRow("team-rename")?.title, "Edit", "its name and picture together")
+        XCTAssertEqual(page.editSubject.target, .team("design"))
+        XCTAssertFalse(page.editSubject.removable, "no picture yet")
+        page.tapRow("team-rename")
+        try await until { page.presentedViewController != nil }
         XCTAssertNotNil(page.shownRow("team-add-people"))
         XCTAssertNotNil(page.shownRow("team-delete"))
+        page.dismiss(animated: false)
     }
 
     /// Someone who manages teams but isn't an owner gives only what they
@@ -228,6 +236,19 @@ final class HostedMembersTests: XCTestCase {
         XCTAssertNil(page.shownRow("team-rename"))
         XCTAssertNil(page.shownRow("team-delete"))
         XCTAssertNil(page.shownRow("team-add-people"))
+    }
+
+    /// A built-in team keeps its name but takes a picture, where the
+    /// server keeps them.
+    func testABuiltInTeamTakesAPictureAlone() async throws {
+        let (session, _) = try await rig(manager: true)
+        let page = TeamViewController(session: session, team: Team(id: "members", kind: .members, name: "Members"))
+        _ = try await host(page)
+        try await until { page.shownRow("team-rename") != nil }
+        XCTAssertFalse(page.editSubject.renamable)
+        XCTAssertTrue(page.editSubject.editable)
+        XCTAssertTrue(page.editSubject.removable)
+        XCTAssertNil(page.shownRow("team-delete"))
     }
 
     /// The invites sheet: the form, then Pending; Send Invite waits for an

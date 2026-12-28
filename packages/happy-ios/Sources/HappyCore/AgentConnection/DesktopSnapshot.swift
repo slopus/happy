@@ -95,6 +95,8 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
         public var isPrivate: Bool?
         /// A private task's: when it deletes itself (ms); nil for no timer.
         public var selfDestructAt: Double?
+        /// A task's: the content it has (`ServerDocument`); nil for a plain one.
+        public var about: AgentWire.About?
 
         public init(id: String, name: String? = nil, status: String? = nil, systemKey: String? = nil, agent: AgentWire.Agent? = nil, avatar: AgentWire.Avatar? = nil,
                     canArchive: Bool? = nil, ownerUserId: String? = nil, kind: String? = nil, editable: Bool? = nil, draft: Bool? = nil, archivingAt: Double? = nil, canRename: Bool? = nil) {
@@ -113,6 +115,10 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
             self.archivingAt = archivingAt
         }
 
+        /// The document or todo list it is, where this app knows it; its
+        /// agent may have said so first.
+        public var document: ServerDocument.Ref? { (about ?? agent?.about)?.document }
+
         /// Archived, or on Happy Cloud "archiving" (its agent cleaning up
         /// before it is): either way off every list at once, and the
         /// cleanup run never brings it back (API.md). An agent whose
@@ -128,7 +134,7 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
         }
 
         enum CodingKeys: String, CodingKey {
-            case id, name, status, systemKey, agent, avatar, canArchive, ownerUserId, kind, editable, draft, archivingAt, canRename, selfDestructAt, canEdit
+            case id, name, status, systemKey, agent, avatar, canArchive, ownerUserId, kind, editable, draft, archivingAt, canRename, selfDestructAt, canEdit, about
             case isPrivate = "private"
         }
 
@@ -151,6 +157,7 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
             archivingAt = (try? container.decodeIfPresent(Double.self, forKey: .archivingAt)) ?? nil
             isPrivate = (try? container.decodeIfPresent(Bool.self, forKey: .isPrivate)) ?? nil
             selfDestructAt = (try? container.decodeIfPresent(Double.self, forKey: .selfDestructAt)) ?? nil
+            about = (try? container.decodeIfPresent(AgentWire.About.self, forKey: .about)) ?? nil
         }
     }
     public struct Membership: Codable, Equatable, Sendable {
@@ -216,7 +223,6 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
         public var image: AgentWire.Avatar?
         /// A vault's, on a Happy Cloud server (`VaultAccess`).
         public var access: String?
-        public var policyVault: Bool?
         /// What one kept for an artifact, bot or task points at; nil for
         /// any other Surface.
         public var target: Target?
@@ -235,7 +241,7 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
             public var available: Bool { state == "available" }
         }
 
-        enum CodingKeys: String, CodingKey { case id, name, type, members, chatAgentId, image, access, policyVault, target }
+        enum CodingKeys: String, CodingKey { case id, name, type, members, chatAgentId, image, access, target }
 
         public init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -247,7 +253,6 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
             // A picture it can't read is none, never a lost bootstrap.
             image = try? container.decodeIfPresent(AgentWire.Avatar.self, forKey: .image)
             access = try? container.decodeIfPresent(String.self, forKey: .access)
-            policyVault = try? container.decodeIfPresent(Bool.self, forKey: .policyVault)
             target = try? container.decodeIfPresent(Target.self, forKey: .target)
         }
     }

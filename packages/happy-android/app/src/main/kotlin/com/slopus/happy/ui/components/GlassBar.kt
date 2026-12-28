@@ -2,6 +2,8 @@ package com.slopus.happy.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -87,7 +89,9 @@ fun barInsetTop(): Dp {
  * the bar has no glass at all: only its controls draw, over the content.
  * [solid], the bar is the [ground] alone and the content is never recorded
  * for glass: a WebView's every frame would otherwise be drawn into the
- * glass's layers too, and the page pay for a blur of nothing.
+ * glass's layers too, and the page pay for a blur of nothing. [over] fills
+ * the screen over the bar and the content alike, and gets the bar's foot
+ * (home's search on its way into the bar).
  */
 @Composable
 fun GlassBarLayout(
@@ -99,6 +103,7 @@ fun GlassBarLayout(
     feathered: Boolean = true,
     clear: Boolean = false,
     solid: Boolean = false,
+    over: (@Composable (foot: Dp) -> Unit)? = null,
     content: @Composable (top: Dp) -> Unit,
 ) {
     val own = rememberGlassSource(ground)
@@ -117,11 +122,13 @@ fun GlassBarLayout(
         val contentPlaceables = subcompose("content") {
             Box(if (source == null && !solid) Modifier.glassSource(own) else Modifier) { content(top) }
         }.map { it.measure(constraints) }
+        val overPlaceables = over?.let { subcompose("over") { it(barHeight.toDp()) } }.orEmpty().map { it.measure(constraints) }
         val width = contentPlaceables.maxOfOrNull { it.width } ?: constraints.minWidth
         val height = contentPlaceables.maxOfOrNull { it.height } ?: constraints.minHeight
         layout(width, height) {
             contentPlaceables.forEach { it.place(0, 0) }
             barPlaceables.forEach { it.place(0, 0) }
+            overPlaceables.forEach { it.place(0, 0) }
         }
     }
 }
@@ -131,8 +138,9 @@ fun GlassBarLayout(
  * it is held below the bar, which then has no feather (nothing passes under
  * it, and what rests at the bar's foot must not lie under one), unless a
  * list in it claims the bar's room ([LocalBarInset], as [ItemList] does) and
- * starts under it instead, the feather's room included. [solid]: see
- * [GlassBarLayout].
+ * starts under it instead, the feather's room included. [solid] and
+ * [backdrop]: see [GlassBarLayout]. [under] is drawn behind the content over
+ * the whole page, the bar's room too, and stays as the content scrolls.
  */
 @Composable
 fun GlassBarScreen(
@@ -140,11 +148,14 @@ fun GlassBarScreen(
     ground: Color,
     modifier: Modifier = Modifier,
     solid: Boolean = false,
+    backdrop: (DrawScope.() -> Unit)? = null,
+    under: (@Composable BoxScope.() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val claims = remember { BarClaims() }
-    GlassBarLayout(bar, ground, modifier, feathered = !solid && claims.count > 0, solid = solid) { top ->
+    GlassBarLayout(bar, ground, modifier, backdrop = backdrop, feathered = !solid && claims.count > 0, solid = solid) { top ->
         val inset = remember(top) { BarInset(top, claims) }
+        if (under != null) Box(Modifier.fillMaxSize(), content = under)
         Box(
             Modifier.layout { measurable, constraints ->
                 val pad = if (inset.claims > 0) 0 else (inset.top - GlassSpec.feather).roundToPx()

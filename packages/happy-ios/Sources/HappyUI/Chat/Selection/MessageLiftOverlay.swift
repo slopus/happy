@@ -53,6 +53,9 @@ struct MessageLiftSource {
     /// Select (a channel's Mark unread, Edit, Delete); each runs once the
     /// message is put back.
     var actions: [MenuItem] = []
+    /// What a held picture, recording or file offers as a file, a group
+    /// under the message's own.
+    var fileActions: [MenuItem] = []
     /// The quick reactions over the message, where it takes them.
     var reactions: LiftReactions?
 }
@@ -133,14 +136,14 @@ final class MessageLiftOverlay: UIView, UIScrollViewDelegate {
                 target.overlay?.dismiss(then: action.run)
             }
         }
-        let actions = source.actions.map(dismissing)
+        let actions = source.actions.map(dismissing), fileActions = source.fileActions.map(dismissing)
         // A sticker has no words to copy or select: its actions alone.
         let words = !selection.hasWords ? [] : [
             MenuItem(title: Strings.Chat.copy, icon: "copy-outline") { target.overlay?.copy(whole) },
             MenuItem(title: Strings.MessageSelection.select, icon: "text-outline") { target.overlay?.selection.selectAll() },
         ]
-        menu = HoldMenuView(items: [words, actions].filter { !$0.isEmpty })
-        menu.isHidden = words.isEmpty && actions.isEmpty
+        menu = HoldMenuView(items: [words, actions, fileActions].filter { !$0.isEmpty })
+        menu.isHidden = words.isEmpty && actions.isEmpty && fileActions.isEmpty
         bar = source.reactions.map { reactions in
             ReactionBarView(reactions) { emoji in target.overlay?.dismiss { reactions.pick(emoji) } }
         }

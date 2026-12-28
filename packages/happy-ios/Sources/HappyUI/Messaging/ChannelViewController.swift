@@ -6,9 +6,10 @@ import UIKit
 import UltraList
 
 enum MessagingScreens {
+    /// `channel` in place of `current`, and of compose's steps under it.
     @MainActor static func replace(_ current: UIViewController, with channel: ChannelViewController) {
         guard let navigation = current.navigationController, navigation.topViewController === current else { return }
-        navigation.setViewControllers(Array(navigation.viewControllers.dropLast()) + [channel], animated: true)
+        navigation.setViewControllers(ComposeNavigation.leaving(navigation.viewControllers.dropLast()) + [channel], animated: true)
     }
 }
 
@@ -61,10 +62,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private lazy var attach = AttachMenuPresenter(pictures: pictures, composer: .init(
         textView: { [weak self] in self?.card.textView },
         focus: { [weak self] in self?.card.focus() },
-        addControl: { [weak self] in self?.card.addControl },
-        text: { [weak self] in self?.card.text ?? "" },
-        setText: { [weak self] text in self?.card.setText(text, selection: NSRange(location: (text as NSString).length, length: 0)) },
-        send: { [weak self] in self?.send() }
+        addControl: { [weak self] in self?.card.addControl }
     ))
     private lazy var channelMedia = ChannelMedia(session: session, channelId: channelId)
     /// A document open in Quick Look, kept while it shows.
@@ -201,6 +199,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        sidebarVisited(.item("channel:\(channelId)"), session: session)
         followsTextSize()
         // Everything in the transcript is a bubble, so it lies on a
         // wallpaper, whose ground the header's and the composer's edges
@@ -481,6 +480,8 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             users += references.unknownUsers(in: message.text)
             agents += references.unreadAgents(in: message.text)
         }
+        // And the conversations messages were forwarded from.
+        agents += references.unreadAgents(of: feedState.messages.compactMap { $0.forwardedFrom?.origin })
         let store = session.store
         if !artifacts.isEmpty { Task { await store.readArtifacts(artifacts) } }
         if !users.isEmpty { Task { await store.readUsers(users) } }
@@ -616,10 +617,10 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         let (store, session) = (session.store, session)
         Task { @MainActor in
             defer { composing = false }
-            let task = await store.newTask(drafts: session.drafts)
+            let chat = await NewWork.chat(session, task: store.newTask(drafts: session.drafts))
             guard self.navigationController?.topViewController === self else { return }
             Haptics.play(.newWork)
-            ComposeNavigation.replace(self, with: NewWork.chat(session, task: task), keyboard: false)
+            ComposeNavigation.replace(self, with: chat, keyboard: false)
         }
     }
 
@@ -828,6 +829,12 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         pinned.start()
     }
 
+    /// The system's controls came to a side, or left it: the pinned bar's column follows.
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        view.setNeedsLayout()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let maxWidth = ContentWidth.maxWidth
@@ -868,7 +875,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             listTop += strip.size.height
         }
         if let pinned {
-            pinned.layout(width: view.bounds.width, barFoot: listTop, maxWidth: maxWidth)
+            pinned.layout(width: view.bounds.width, barFoot: listTop, maxWidth: maxWidth, sides: LayoutInsets(view.safeAreaInsets))
             listTop += pinned.room
         }
         contentTop = listTop
@@ -1033,9 +1040,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         // A sent file's ring is on its tile in the transcript, as the agent
         // chat's is: the composer doesn't hold it too, so it doesn't shrink
         // and move the transcript when the upload ends.
-        configuration.attachments = pictures.images.map { picked in
-            .init(id: picked.id, fileURL: picked.attachment.fileURL, name: picked.attachment.name, mimeType: picked.attachment.mimeType, preparing: picked.preparing)
-        }
+        configuration.attachments = pictures.images.map { AgentInputAttachmentPreview($0) }
         guard configuration != card.configuration else { return }
         card.configuration = configuration
     }
@@ -1400,20 +1405,30 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             ? MenuItem(title: Strings.Messaging.openMyHappy, icon: "chatbubbles-outline") { [weak self] in self?.openMyHappy(message.agent?.agentId) } : nil
         // Answered where the reader may post; forwarded from a preview too.
         let reply = replyAction(message)
-        let forward = message.isAnswerable && session.home.serves("channelForwards")
-            ? MenuItem(title: Strings.Messaging.forward, icon: "arrow-redo-outline") { [weak self] in
-                guard let self else { return }
-                // Only a public channel is previewed.
-                let isPublic = joined.map { $0.channel.kind == .channel && $0.channel.visibility == .public } ?? true
-                let url = CopyLinkItem.link(.message(.init(conversation: .channel(channelId), messageId: message.id)), in: session)
-                ShareSending.forward(MessageForward(message, isPublic: isPublic), link: url, session: session, from: self)
-            } : nil
+        let forward = forwardItem(id)
         // The pack of a sticker anybody may look at.
         let pack = stickerPackItem(message.attachments.lazy.compactMap { $0.isSticker ? $0.sticker?.packId : nil }.first, session: session)
-        // Share… (Share's sheet), its link the message's.
-        let share = ShareActions.holdItem(ShareSubject(.message(.init(conversation: .channel(channelId), messageId: message.id)),
-                                                       title: Strings.Shares.messageIn(title ?? "")), session: session, from: self)
-        return [reply, forward, pack, happy, share ?? link, pin, info].compactMap { $0 } + ownActions(message)
+        return [reply, forward, pack, happy, shareItem(id) ?? link, pin, info].compactMap { $0 } + ownActions(message)
+    }
+
+    /// Forward on message `id`, held or in the picture viewer.
+    private func forwardItem(_ id: String) -> MenuItem? {
+        guard session.home.serves("channelForwards"), let message = feedState.messages.first(where: { $0.id == id }), message.isAnswerable else { return nil }
+        return MenuItem(title: Strings.Messaging.forward, icon: "arrow-redo-outline") { [weak self] in
+            guard let self else { return }
+            // Only a public channel is previewed.
+            let isPublic = joined.map { $0.channel.kind == .channel && $0.channel.visibility == .public } ?? true
+            let url = CopyLinkItem.link(.message(.init(conversation: .channel(channelId), messageId: id)), in: session)
+            ShareSending.forward(MessageForward(message, isPublic: isPublic), link: url, session: session, from: self)
+        }
+    }
+
+    /// Its Share… (Share's sheet), its link the message's; none for one
+    /// that is still on its way.
+    private func shareItem(_ id: String) -> MenuItem? {
+        guard feedState.messages.contains(where: { $0.id == id && $0.status == .active }) else { return nil }
+        return ShareActions.holdItem(ShareSubject(.message(.init(conversation: .channel(channelId), messageId: id)),
+                                                  title: Strings.Shares.messageIn(title ?? "")), session: session, from: self)
     }
 
     /// The reader's own @happy agent's conversation here: `agentId` when a
@@ -1540,7 +1555,12 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         var pictures = Picture.all(in: shownItems)
         if !pictures.contains(where: { $0.key == key }) { pictures = [Picture(key: key, thumbhash: nil, label: Strings.picture)] }
         let index = pictures.firstIndex { $0.key == key } ?? 0
-        present(PictureViewController(source: channelMedia, pictures: pictures, index: index), animated: true)
+        let viewer = PictureViewController(source: channelMedia, pictures: pictures, index: index)
+        viewer.messageActions = { [weak self] picture in
+            guard let self, let id = picture.itemId else { return [] }
+            return [forwardItem(id), shareItem(id)].compactMap { $0 }
+        }
+        present(viewer, animated: true)
     }
 
     /// A person's profile, as the directory and home open one, where the
@@ -1639,8 +1659,8 @@ extension ChannelViewController: AgentChatTranscriptHost {
             present(SpaceViewController(session: session, id: id, preview: false, title: title.isEmpty ? nil : title), animated: true)
         case .openReply(let messageId):
             _ = focus(HappyLink.Message(conversation: .channel(channelId), messageId: messageId))
-        case .openForwarded(let channelId, let messageId):
-            openMessage(HappyLink.Message(conversation: .channel(channelId), messageId: messageId), rows: rows, session: session)
+        case .openForwarded(let message):
+            openMessage(message, rows: rows, session: session)
         default:
             break
         }
@@ -1656,38 +1676,34 @@ extension ChannelViewController: AgentChatTranscriptHost {
     }
 
     /// A message lifts, the agent chat's way, with Copy and Select and the
-    /// channel's own actions; one of only pictures or files offers them
-    /// in a sheet.
+    /// channel's own actions; held on a picture, recording or file, with
+    /// what that offers as a file under them.
     func transcriptHeld(_ action: ChatRowAction, in view: UIView, frame: CGRect, at point: CGPoint) {
         guard let plan = (view as? ChatPlanView)?.plan else { return }
         let actions = actions(plan.id)
-        // A held picture, recording or file: what it offers as a file, then the message's own.
+        var selection = plan.selection
+        var fileActions: [MenuItem] = []
         if case .openMedia(let key) = action, let offered = channelMedia.exportOffered(key) {
             let media = channelMedia
-            let share = actions.first { $0.title == Strings.Shares.share }
-            let sheet = MediaExport.sheet(offered, title: media.file(key)?.name, host: self, source: view, rect: frame, file: { await media.shareable(key) }, share: share)
-            for item in actions where item.title != Strings.Shares.share {
-                sheet.addAction(UIAlertAction(title: item.title, style: item.destructive ? .destructive : .default) { _ in item.run() })
-            }
-            present(sheet, animated: true)
-            return
+            fileActions = MediaExport.menuItems(offered, host: self, source: view, rect: frame) { await media.shareable(key) }
+            selection = plan.lifting(held: frame)
         }
-        if let selection = plan.selection, let window = view.window {
+        if let selection, let window = view.window {
             let transcript = transcript
             let reactions = liftReactions(plan.id)
             // A sticker with nothing to offer isn't lifted.
-            if !selection.hasWords, actions.isEmpty, reactions == nil { return }
+            if !selection.hasWords, actions.isEmpty, fileActions.isEmpty, reactions == nil { return }
             let source = MessageLiftSource(
                 plan: plan, selection: selection,
                 canvas: { [weak transcript] in transcript?.canvas(forPlan: plan.id) },
                 setLifted: { [weak transcript] lifted in transcript?.liftedId = lifted ? plan.id : nil },
-                host: self, actions: actions, reactions: reactions
+                host: self, actions: actions, fileActions: fileActions, reactions: reactions
             )
             if MessageLiftOverlay.present(source, in: window) != nil { return }
         }
-        guard !actions.isEmpty else { return }
+        guard !(actions + fileActions).isEmpty else { return }
         let sheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
-        for item in actions {
+        for item in actions + fileActions {
             sheet.addAction(UIAlertAction(title: item.title, style: item.destructive ? .destructive : .default) { _ in item.run() })
         }
         sheet.addAction(UIAlertAction(title: Strings.cancel, style: .cancel))

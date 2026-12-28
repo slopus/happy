@@ -30,8 +30,6 @@
     <!-- ui/components/Toast.kt: its close button, for TalkBack. -->
     <string name="toast_close">Fechar</string>
     <string name="scan_hint">Aponte a câmera para o código QR</string>
-    <string name="scan_hold_steady">Mantenha a câmera firme</string>
-    <string name="scan_h_failed">Não foi possível verificar o H. Tente um novo código ou escaneie o código QR.</string>
     <string name="scan_open_settings">Abrir configurações</string>
     <string name="scan_torch_on">Ligar a lanterna</string>
     <string name="scan_torch_off">Desligar a lanterna</string>

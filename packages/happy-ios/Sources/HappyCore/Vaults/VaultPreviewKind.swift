@@ -1,6 +1,6 @@
 import Foundation
 
-/// How a vault entry is previewed on the phone: an artifact as its live
+/// How a vault entry is previewed on the phone: a Happy Agent's artifact as its live
 /// app, a file by what it holds, and anything else through the share
 /// sheet.
 public enum VaultPreviewKind: Equatable, Sendable {
@@ -22,7 +22,7 @@ public enum VaultPreviewKind: Equatable, Sendable {
 
     public init(_ entry: VaultEntry) {
         switch entry.kind {
-        case .folder: self = .other
+        case .folder, .bundle: self = .other
         case .artifact: self = .app
         case .file: self = Self(mediaType: entry.mediaType ?? "", name: entry.name, size: entry.size ?? 0)
         }

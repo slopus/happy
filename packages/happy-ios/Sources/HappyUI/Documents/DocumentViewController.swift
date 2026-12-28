@@ -7,11 +7,15 @@ import UIKit
 
 /// A rich document artifact, open for editing (docs/DOCUMENT-EDITOR.md): drawn
 /// from what this phone kept the moment it opens, kept in step with the
-/// computer by its `DocumentSync`, and with whoever else has it open.
+/// computer by its `DocumentSync`, and with whoever else has it open. A
+/// server's document (`ServerDocument`) is the same editor under a bar of
+/// its own (`server`), which also says whether it may be edited here.
 @MainActor
 final class DocumentViewController: UIViewController {
     private let session: Session
     let artifactId: String
+    /// What a server's document has around its content; nil for an artifact.
+    let server: ServerDocumentPage?
     private var name: String
     private let textView = DocumentTextView()
     private let toolbar = DocumentToolbar()
@@ -40,10 +44,11 @@ final class DocumentViewController: UIViewController {
     private var accessWatch: Watch?
     private lazy var actions = ArtifactActions(session: session, controller: self)
     /// The person's role may edit and rename it; else it reads.
-    private var writable: Bool { session.gate.allows(.contentWrite) }
+    private var writable: Bool { server?.edits ?? session.gate.allows(.contentWrite) }
 
-    init(session: Session, artifactId: String, name: String) {
+    init(session: Session, artifactId: String, name: String, server: ServerDocumentPage? = nil) {
         self.session = session
+        self.server = server
         self.artifactId = artifactId
         self.name = name
         super.init(nibName: nil, bundle: nil)
@@ -71,8 +76,8 @@ final class DocumentViewController: UIViewController {
         toolbar.onTool = { [weak self] in self?.controller?.run($0) }
         toolbar.onStyle = { [weak self] in self?.controller?.setStyle($0) }
         toolbar.onDone = { [weak self] in self?.textView.resignFirstResponder() }
-        setUpNavigation()
-        accessWatch = session.watchAccess { [weak self] in
+        if let server { setUp(server) } else { setUpNavigation() }
+        accessWatch = server != nil ? nil : session.watchAccess { [weak self] in
             guard let self else { return }
             setUpNavigation()
             if controller != nil, status.isHidden { textView.isEditable = writable }
@@ -83,6 +88,38 @@ final class DocumentViewController: UIViewController {
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in self.restyle() }
         registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.showPeers() }
         open()
+    }
+
+    private func setUp(_ server: ServerDocumentPage) {
+        server.menu = { [weak self] in
+            [UIAction(title: Strings.Documents.history, image: UIImage(systemName: "clock.arrow.circlepath")) { [weak self] _ in self?.showHistory() }]
+        }
+        server.named = { [weak self] in
+            guard let self, textView.isEditable else { return }
+            textView.becomeFirstResponder()
+        }
+        server.listen { [weak self] in self?.applyAccess() }
+        server.start(in: self)
+        applyAccess()
+        showSave()
+    }
+
+    /// What the person may do with a server's document changed while it is
+    /// open: only read, nothing of the editor is left, its bar and its task
+    /// boxes included; out of their reach, its words go too.
+    private func applyAccess() {
+        guard let server else { return }
+        if server.closed {
+            textView.resignFirstResponder()
+            textView.isHidden = true
+            status.isHidden = true
+            releaseSync()
+            return
+        }
+        textView.inputAccessoryView = writable ? toolbar : nil
+        if textView.isFirstResponder { textView.reloadInputViews() }
+        if controller != nil, status.isHidden { controller?.editable = writable }
+        if !writable { textView.resignFirstResponder() }
     }
 
     private func setUpNavigation() {
@@ -110,6 +147,10 @@ final class DocumentViewController: UIViewController {
 
     /// The faces of whoever else has it open, left of the menu; their names in its menu.
     private func showPeers() {
+        if let server {
+            server.viewers.slot.editors = peers.map(\.name)
+            return
+        }
         viewersItem.slot.editors = peers.map(\.name)
         if viewersItem.shown {
             navigationItem.rightBarButtonItems = [moreItem, viewersItem]
@@ -149,6 +190,7 @@ final class DocumentViewController: UIViewController {
             case .markdownOnly:
                 self.showMarkdown()
             case .unavailable(let reason):
+                self.server?.check()
                 self.showStatus(reason.isEmpty ? Strings.Documents.unavailable : "\(Strings.Documents.unavailable)\n\(reason)")
             }
         }
@@ -180,9 +222,11 @@ final class DocumentViewController: UIViewController {
         controller.onLink = { [weak self] current, done in self?.askLink(current, done) }
         let client = session.client
         controller.loadPicture = { url in await Self.picture(url, client: client) }
+        // Before the text: one with no blocks is given a line only where it may be edited.
+        if server != nil { controller.editable = writable }
         controller.install(editor, text: text)
-        textView.isEditable = writable
         status.isHidden = true
+        if server == nil { textView.isEditable = writable } else { applyAccess() }
         view.setNeedsLayout()
         selectionChanged()
     }
@@ -204,7 +248,7 @@ final class DocumentViewController: UIViewController {
             self.textView.font = .preferredFont(forTextStyle: .body)
             self.textView.textColor = UIColor(Palette.documentText)
             self.status.isHidden = true
-            self.navigationItem.subtitle = Strings.Documents.markdownOnly
+            if let server = self.server { server.note = Strings.Documents.markdownOnly } else { self.navigationItem.subtitle = Strings.Documents.markdownOnly }
         }
     }
 
@@ -255,6 +299,7 @@ final class DocumentViewController: UIViewController {
                 self?.showSave()
             }
         case .gone:
+            server?.check()
             textView.resignFirstResponder()
             showStatus(Strings.Documents.gone)
             textView.isHidden = true
@@ -269,7 +314,7 @@ final class DocumentViewController: UIViewController {
             case .waiting: Strings.Documents.waiting
             }
         }()
-        navigationItem.subtitle = text
+        if let server { server.note = text } else { navigationItem.subtitle = text }
     }
 
     private func selectionChanged() {
@@ -316,7 +361,7 @@ final class DocumentViewController: UIViewController {
     }
 
     private func showHistory() {
-        let history = DocumentHistoryViewController(session: session, artifactId: artifactId, name: name)
+        let history = DocumentHistoryViewController(session: session, artifactId: artifactId, name: server?.shownTitle ?? name)
         navigationController?.pushViewController(history, animated: true)
     }
 
@@ -334,13 +379,20 @@ final class DocumentViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        Analytics.shared.artifactViewed(type: "rich_document")
+        if let server { server.appeared() } else { Analytics.shared.artifactViewed(type: "rich_document") }
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        // UIKit doesn't always lay the screen out again when the bar's room changes.
+        view.setNeedsLayout()
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let isPad = traitCollection.userInterfaceIdiom == .pad
-        let layout = DocumentScreenLayout(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets), keyboard: keyboard,
+        let room = server?.contentFrame(view.bounds) ?? view.bounds
+        let layout = DocumentScreenLayout(size: room.size, safeArea: LayoutInsets(view.safeAreaInsets), keyboard: keyboard,
                                           maxWidth: ContentWidthLimit.maxWidth(isPad: isPad), status: Measurable { [status] width in status.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)) })
         textView.frame = layout.text
         let inset = UIEdgeInsets(top: layout.inset.top, left: layout.inset.left, bottom: layout.inset.bottom, right: layout.inset.right)
@@ -350,13 +402,14 @@ final class DocumentViewController: UIViewController {
         status.frame = layout.status
         cursors.frame = CGRect(origin: .zero, size: textView.contentSize)
         cursors.update()
+        server?.laidOut()
     }
 
     // MARK: Leaving
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        guard isMovingFromParent || navigationController == nil || isBeingDismissed else { return }
+        guard ScreenMoves.closes(self) || isBeingDismissed else { return }
         releaseSync()
     }
 

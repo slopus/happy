@@ -61,6 +61,7 @@ internal fun ForwardedFrom.toJson(): JsonObject = buildJsonObject {
     maybe("channelId", channelId)
     maybe("messageId", messageId)
     viaAgent?.let { put("viaAgent", it.toJson()) }
+    origin?.let { put("origin", buildJsonObject { put("type", it.type.wire); put(it.type.idKey, it.id); put("messageId", it.messageId) }) }
 }
 
 internal fun MessageEmbed.toJson(): JsonObject = buildJsonObject {

@@ -215,10 +215,11 @@ internal val LocalGenUiColors = staticCompositionLocalOf { GenUiColors.Light }
 @Immutable
 class GenUiHost(
     val onAction: (key: String, action: Action) -> Unit = { _, _ -> },
-    val onView: (key: String, viewer: ViewerRef) -> Unit = { _, _ -> },
+    /** An override for hosts with their own viewer, such as artifacts. Otherwise [key] and [load] supply the native viewer. */
+    val onView: ((key: String, viewer: ViewerRef) -> Unit)? = null,
     val supports: (Action) -> Boolean = { it !is Action.Unsupported },
     val cached: (path: String) -> Any? = { it },
-    val load: suspend (path: String) -> Any? = { it },
+    val load: suspend (path: String) -> ByteArray? = { null },
     /** The memory cache's name for [path]'s picture, when the model alone doesn't name it (bytes). */
     val key: (path: String) -> String? = { null },
     /** A secret or plugin element's result by its key, where the computer keeps them; read in composition. Null: none, or not kept. */
@@ -300,6 +301,7 @@ object GenUiTags {
 /** One document being drawn: its elements, the host, and what was done to it. */
 internal class GenUiScope(val document: RenderDocument, val host: GenUiHost, val state: GenUiState) {
     val chosen: SnapshotStateMap<String, String> get() = state.chosen
+    var preview by mutableStateOf<GenUiPreview?>(null)
 
     /** The form's inputs, in document order. */
     val inputs: List<Pair<String, Element.Input>> by lazy { com.slopus.happy.genui.GenUiForms.inputs(document) }
@@ -358,6 +360,7 @@ fun GenUiView(
             }
         }
     }
+    scope.preview?.let { it.Show { scope.preview = null } }
 }
 
 @Composable

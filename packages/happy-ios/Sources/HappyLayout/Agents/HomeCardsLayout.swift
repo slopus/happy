@@ -9,8 +9,9 @@ import CoreGraphics
 /// Collapsed (the default): a greeting over a stack, the first card's pill
 /// in front with the cards behind it peeking out under it, narrower each.
 /// The block stands centred between the bar and the composer, as new
-/// work's own does (`NewWorkLayout`), and short of room it stands `margin`
-/// over the composer and runs up under the bar.
+/// work's own does (`NewWorkLayout`), and never over either: short of room
+/// its margins close up to `minMargin`, then the greeting goes, then the
+/// cards behind, and with no room for the pill alone, all of it.
 ///
 ///     bar ─────────────────────────
 ///                Hello again 👋            greeting
@@ -42,6 +43,8 @@ public enum HomeCardsLayout {
         public static let radius: CGFloat = 28
         /// The least room kept over and under the collapsed block.
         public static let margin: CGFloat = 12
+        /// Short of room, the least the greeting stands for.
+        public static let minMargin: CGFloat = 4
         public static let greetingToStack: CGFloat = 24
         public static let pillHeight: CGFloat = 80
         public static let pillPadding: CGFloat = 16
@@ -93,15 +96,17 @@ public enum HomeCardsLayout {
     public struct Collapsed: Equatable, Sendable {
         /// The block, in the screen.
         public var block: CGRect
-        /// In the block.
-        public var greeting: CGRect
-        /// The pill and the cards behind it, in the block: what takes the tap.
-        public var stack: CGRect
+        /// In the block; nil where there is no room for it.
+        public var greeting: CGRect?
+        /// The pill and the cards behind it, in the block: what takes the
+        /// tap. Nil where not even the pill fits.
+        public var stack: CGRect?
         /// In the stack.
         public var pill: CGRect
         /// In the stack, nearest first; each is drawn under the one before it.
         public var behind: [CGRect]
         public var inside: Pill
+        /// There is room for the whole block, `margin` over and under it.
         public var fits: Bool
     }
 
@@ -116,21 +121,25 @@ public enum HomeCardsLayout {
         let greetingFrame = CGRect(x: 0, y: 0, width: column.width, height: greetingHeight)
         let pill = CGRect(x: 0, y: 0, width: column.width, height: M.pillHeight)
         let behindCount = min(M.maxBehind, max(0, count - 1))
-        let behind = (0..<behindCount).map { index -> CGRect in
+        var behind = (0..<behindCount).map { index -> CGRect in
             let step = CGFloat(index + 1)
             return pill.insetBy(dx: M.behindInset * step, dy: 0).offsetBy(dx: 0, dy: M.behindDrop * step)
         }
-        let stackSize = behind.reduce(pill) { $0.union($1) }.size
-        let stack = CGRect(x: 0, y: greetingHeight + M.greetingToStack, width: stackSize.width, height: stackSize.height)
-        let height = stack.maxY
-        let room = bottom - top
-        let fits = room >= height + 2 * M.margin
-        let y = fits ? top + (room - height) / 2 : bottom - M.margin - height
+        let room = max(0, bottom - top)
+        func stackSize() -> CGSize { behind.reduce(pill) { $0.union($1) }.size }
+        var stack: CGRect? = CGRect(origin: CGPoint(x: 0, y: greetingHeight + M.greetingToStack), size: stackSize())
+        let whole = greetingHeight + M.greetingToStack + stackSize().height
+        let greets = room >= whole + 2 * M.minMargin
+        if !greets {
+            if room < stackSize().height { behind = [] }
+            stack = room >= stackSize().height ? CGRect(origin: .zero, size: stackSize()) : nil
+        }
+        let height = stack?.maxY ?? 0
         return Collapsed(
-            block: CGRect(x: column.x, y: y, width: column.width, height: height),
-            greeting: greetingFrame, stack: stack, pill: pill, behind: behind,
+            block: CGRect(x: column.x, y: top + (room - height) / 2, width: column.width, height: height),
+            greeting: greets ? greetingFrame : nil, stack: stack, pill: pill, behind: behind,
             inside: Pill(width: column.width, titleHeight: titleHeight, textHeight: textHeight, hasText: hasText),
-            fits: fits
+            fits: room >= whole + 2 * M.margin
         )
     }
 

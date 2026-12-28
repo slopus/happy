@@ -14,6 +14,7 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.AgentPictures
@@ -213,6 +214,26 @@ class EntityIconPickerTest {
         assertEquals(listOf<EntityIconLook>(EntityIconLook.Emoji("🚀")), icons)
         // The phone's own emoji: none is read from the server, nor the preview of the one picked.
         assertTrue(requested.none { "/emoji/" in it || it.startsWith("/v0/tasks/") })
+    }
+
+    /** A vault or a computer: its name and nothing of a picture, held to what the server takes. */
+    @Test fun nameOnly() {
+        rule.setHappyContent {
+            CompositionLocalProvider(LocalAgentPictures provides pictures) {
+                EntityIconPickerForm(
+                    EntityIconTarget("v1", "Files", EntityIcon("/v0/x", null), nameMax = 8), { catalog },
+                    onRename = { names += it }, onIcon = null, onUpload = null, onRemove = {}, onDismiss = {},
+                )
+            }
+        }
+        rule.waitForIdle()
+        rule.node(EntityIconPickerTags.UPLOAD).assertDoesNotExist()
+        rule.node(EntityIconPickerTags.REMOVE).assertDoesNotExist()
+        rule.node(EntityIconPickerTags.color(0)).assertDoesNotExist()
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextReplacement("Handbook pages")
+        rule.node(EntityIconPickerTags.SAVE).performClick()
+        assertEquals(listOf("Handbook"), names)
+        assertEquals(emptyList<EntityIconLook>(), icons)
     }
 
     @Test fun shot1Dark() = shot(dark = true)

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_server_projects.xml in it: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="server_project_untitled">Progetto senza titolo</string>
+    <string name="server_project_owner">Proprietario: %1$s</string>
+    <string name="server_project_empty_title">Ancora niente qui</string>
+    <string name="server_project_empty_body">Per ora questo progetto è vuoto.</string>
+    <string name="server_project_missing_title">Progetto non disponibile</string>
+    <string name="server_project_missing_body">Questo progetto non esiste o non è disponibile su questo server.</string>
+</resources>

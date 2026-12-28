@@ -821,6 +821,10 @@
     <string name="onboarding_open_step">Happy를 열고 Link Mobile App 선택</string>
     <string name="onboarding_open_body">컴퓨터에서 진행하는 설정의 마지막 단계입니다. 그곳에 QR 코드가 표시됩니다.</string>
     <string name="onboarding_scan_step">QR 코드 스캔</string>
+    <string name="onboarding_set_up_server">서버 설정</string>
+    <string name="onboarding_welcome_email_body">이메일로 인증 코드를 보내 드릴게요.</string>
+    <string name="onboarding_continue_without_account">계정 없이 계속하기</string>
+    <string name="onboarding_scan_hint">happy.engineering에서 Happy Desktop을 다운로드하고 ‘모바일 앱 연결’을 선택하세요.</string>
     <string name="onboarding_scan_button">QR 코드 스캔</string>
     <string name="onboarding_paste_link">QR 코드를 스캔할 수 없나요? 링크를 붙여넣으세요</string>
     <string name="onboarding_paste_link_title">링크 붙여넣기</string>

@@ -10,7 +10,7 @@ import com.slopus.happy.agent.HappyUrls
 // thread and hand the blocks to Compose.
 
 /** [InkMention]: a [Mention] in the reader's own filled bubble, tinted with the bubble's ink rather than the mention's colour. */
-enum class SpanStyle { Italic, Bold, Semibold, Code, Mention, OwnMention, Strikethrough, InkMention }
+enum class SpanStyle { Italic, Bold, Semibold, Code, Mention, OwnMention, Strikethrough, InkMention, ContextFile }
 
 /** [button]: a link whose title is exactly `button` (API.md, "Buttons"); only a Happy link is ever shown as one. */
 @Immutable
@@ -198,6 +198,10 @@ fun settleSettingsLinks(blocks: List<MarkdownBlock>, hasPage: (String) -> Boolea
 /** [blocks] with each link [isMention] says names the reader marked [SpanStyle.OwnMention]: the reader's own, tinted. */
 fun markOwnMentions(blocks: List<MarkdownBlock>, isMention: (url: String) -> Boolean): List<MarkdownBlock> =
     markSpans(blocks, SpanStyle.OwnMention) { span -> span.url?.let(isMention) == true }
+
+/** Only a Cloud conversation can open an absolute task path. Other Markdown keeps it as plain text. */
+internal fun markContextFiles(blocks: List<MarkdownBlock>): List<MarkdownBlock> =
+    markSpans(blocks, SpanStyle.ContextFile) { span -> span.url?.let(com.slopus.happy.agent.ContextFiles::link) != null }
 
 /** [blocks] of the reader's own filled bubble, each mention chip in them marked [SpanStyle.InkMention], so it reads on the fill. */
 fun inkMentions(blocks: List<MarkdownBlock>): List<MarkdownBlock> =

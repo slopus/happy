@@ -312,6 +312,17 @@ class TailcatClientsTest {
     }
 
     @Test
+    fun picturesGoOverTheFileClients() = runBlocking {
+        val file = clients.lease(RequestCategory.File)
+        file.release()
+        val picture = clients.lease(RequestCategory.Picture)
+        assertSame(file.client, picture.client)
+        assertEquals(1, clients.count(RequestCategory.Picture))
+        picture.release()
+        clients.close()
+    }
+
+    @Test
     fun callSitesTagTheirCategory() = runBlocking {
         val agent = Recorder()
         val client = AgentClient(agent, "token")
@@ -321,6 +332,7 @@ class TailcatClientsTest {
         val api = ConversationApi { method, path, body: JsonElement?, category -> client.send(method, path, body, category = category) }
         api.uploadFile("w1", "a.png", byteArrayOf(1))
         api.media("a1", com.slopus.happy.conversation.MediaRef("t1", 0, com.slopus.happy.conversation.MediaItem("image", "", "")))
+        api.media("a1", com.slopus.happy.conversation.MediaRef("t1", 1, com.slopus.happy.conversation.MediaItem("video", "", "")))
         api.send("a1", "m1", "hi", emptyList(), Mode("anthropic", "opus", "high", null, "default"))
         api.send("a1", "m2", "", listOf(Block.Image("image/png", "AQ==")), Mode("anthropic", "opus", "high", null, "default"))
         AgentIdentity.refresh(agent, "token", "Studio")
@@ -330,12 +342,13 @@ class TailcatClientsTest {
                 "PUT /v0/profile/photo" to RequestCategory.File,
                 "GET /v0/artifacts/r1/versions/2/files/report.md" to RequestCategory.File,
                 "PUT /v0/workspaces/w1/file" to RequestCategory.File,
-                "GET /v0/agents/a1/tool-calls/t1/media/0" to RequestCategory.File,
+                "GET /v0/agents/a1/tool-calls/t1/media/0" to RequestCategory.Picture,
+                "GET /v0/agents/a1/tool-calls/t1/media/1" to RequestCategory.File,
                 "POST /v0/agents/a1/send" to RequestCategory.Query,
                 "POST /v0/agents/a1/send" to RequestCategory.File,
                 "GET /v0/health" to RequestCategory.Query,
                 "GET /v0/config" to RequestCategory.Query,
-                "GET /v0/node/avatar" to RequestCategory.File,
+                "GET /v0/node/avatar" to RequestCategory.Picture,
             ),
             agent.seen,
         )

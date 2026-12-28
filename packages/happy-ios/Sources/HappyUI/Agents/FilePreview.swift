@@ -13,14 +13,15 @@ protocol ChatFileSource: AnyObject {
 
 extension MediaLoader: ChatFileSource {}
 
-/// A document or file a tool presented or a channel's message carries,
+/// A tool's document, a task file or a channel attachment,
 /// shown in Quick Look, or a 3D model in the model viewer: its bytes are read into a folder of its own in the
 /// caches, under the name it was presented with, previewed from there, and
 /// removed when the preview closes.
 @MainActor
 final class FilePreview: NSObject, QLPreviewControllerDataSource, QLPreviewControllerDelegate {
-    private let loader: ChatFileSource
-    private let media: Media
+    private let name: String
+    private let mimeType: String
+    private let download: @MainActor (URL) async -> Bool
     private let folder = FilePreview.root.appendingPathComponent(UUID().uuidString, isDirectory: true)
     private var url: URL?
 
@@ -35,8 +36,20 @@ final class FilePreview: NSObject, QLPreviewControllerDataSource, QLPreviewContr
         .appendingPathComponent("Agents/files", isDirectory: true)
 
     init(loader: ChatFileSource, media: Media) {
-        self.loader = loader
-        self.media = media
+        name = (media.item.name as NSString).lastPathComponent
+        mimeType = media.item.mimeType
+        download = { await loader.download(media, to: $0) }
+    }
+
+    init(client: AgentClient, file: ContextFile) {
+        name = file.name
+        mimeType = "application/octet-stream"
+        download = { url in
+            do {
+                try await client.download(file, to: url)
+                return true
+            } catch { return false }
+        }
     }
 
     // The folder goes with the preview: a model's viewer holds this one while it shows.
@@ -47,11 +60,10 @@ final class FilePreview: NSObject, QLPreviewControllerDataSource, QLPreviewContr
     /// Share and Save in its header; anything else in Quick Look, whose own
     /// share button saves it to Files.
     func controller() async -> UIViewController? {
-        let name = (media.item.name as NSString).lastPathComponent
         // By its name, else its `model/*` type: read under its format's
         // extension then, which is what the readers go by.
-        if let format = ModelFormat(path: name, mimeType: media.item.mimeType) {
-            let exports = MediaExportAction.offered(mimeType: media.item.mimeType, name: name)
+        if let format = ModelFormat(path: name, mimeType: mimeType) {
+            let exports = MediaExportAction.offered(mimeType: mimeType, name: name)
             let file = ModelFormat(path: name) == nil ? "\(name.isEmpty ? "model" : name).\(format.rawValue)" : name
             return ModelViewController.presented(name: name, format: format, exports: exports) { [self] in await read(file) }
         }
@@ -71,7 +83,7 @@ final class FilePreview: NSObject, QLPreviewControllerDataSource, QLPreviewContr
             await Task.detached(priority: .userInitiated) { try? FileManager.default.removeItem(at: root) }.value
         }
         let target = folder.appendingPathComponent(name.isEmpty ? "file" : name)
-        guard await loader.download(media, to: target) else { return nil }
+        guard await download(target) else { return nil }
         url = target
         return target
     }

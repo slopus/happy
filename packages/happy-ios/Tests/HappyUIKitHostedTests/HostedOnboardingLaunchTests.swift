@@ -271,6 +271,7 @@ final class HostedOnboardingLaunchTests: XCTestCase {
             XCTAssertEqual(app.account.accounts.count, 1 + others.count)
             let home = try XCTUnwrap(home(app))
             let context = AppContext(account: app.account, variant: .preview, version: "test")
+            context.welcomeVariant = .qrFirst
             AccountAdding.connect(context: context, from: home)
             try await until("Connect") { (home.presentedViewController as? CloudNavigationController)?.isBeingPresented == false }
             let flow = try XCTUnwrap(home.presentedViewController as? CloudNavigationController)
@@ -279,8 +280,11 @@ final class HostedOnboardingLaunchTests: XCTestCase {
             XCTAssertNil(start.navigationItem.titleView, "\(others)")
             XCTAssertNil(flow.navigationBar.viewWithAccessibilityIdentifier("account-switcher"), "\(others)")
             XCTAssertEqual(start.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "start-close")
-            XCTAssertEqual(start.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "start-more")
+            XCTAssertEqual(start.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "connect-more")
+            XCTAssertTrue(app.account.isAddingAccount)
+            XCTAssertNil(OnboardingScan.source(start, context: context))
             let steps: [UIViewController] = [
+                StartViewController(context: context, role: .setup(.computer)),
                 InstallDesktopViewController(context: context),
                 CloudScreens.first(context: context),
                 CloudEmailViewController(context: context, http: Tokens()),
@@ -297,7 +301,12 @@ final class HostedOnboardingLaunchTests: XCTestCase {
                 XCTAssertFalse(step.navigationItem.hidesBackButton, screen)
                 XCTAssertNotNil(step.navigationItem.rightBarButtonItem?.menu, screen)
             }
-            flow.dismiss(animated: false)
+            flow.popToRootViewController(animated: false)
+            start.navigationItem.leftBarButtonItem?.primaryAction?.performWithSender(nil, target: nil)
+            try await until("Close") { home.presentedViewController == nil }
+            XCTAssertFalse(app.account.isAddingAccount)
+            XCTAssertEqual(app.account.accounts.count, 1 + others.count)
+            XCTAssertTrue(self.home(app) === home)
             app.window.isHidden = true
         }
     }

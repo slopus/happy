@@ -35,6 +35,8 @@ public struct HoldLayout: Equatable, Sendable {
         public static let separatorHeight: CGFloat = 20
         public static let separatorInset: CGFloat = 18
         public static let iconSize: CGFloat = 24
+        /// The corner of a picture in the icon's place, in the shape of a row's mark.
+        public static let pictureRadius: CGFloat = 6
     }
 
     /// The menu, in its own space.
@@ -89,8 +91,8 @@ public struct HoldLayout: Equatable, Sendable {
     public var menu: CGRect
 
     /// `card` is the preview's size, nil for a row without one, which then
-    /// stays at `source`.
-    public init(screen: CGSize, top: CGFloat, bottom: CGFloat, source: CGRect, card: CGSize?, menu: CGSize) {
+    /// stays at `source`. The preview and its menu keep inside `sides`.
+    public init(screen: CGSize, top: CGFloat, bottom: CGFloat, sides: LayoutInsets = .zero, source: CGRect, card: CGSize?, menu: CGSize) {
         typealias M = Metrics
         let ceiling = top + M.topInset
         let floorY = screen.height - bottom - M.bottomInset
@@ -105,12 +107,13 @@ public struct HoldLayout: Equatable, Sendable {
         }
         let room = max(0, floorY - ceiling - M.spacing - menu.height)
         let height = min(card.height, room)
-        var cardFrame = CGRect(x: floor((screen.width - card.width) / 2), y: floor((screen.height - height) / 2), width: card.width, height: height)
+        let band = ChatColumn(rowWidth: screen.width, sides: sides)
+        var cardFrame = CGRect(x: floor(band.x + (band.width - card.width) / 2), y: floor((screen.height - height) / 2), width: card.width, height: height)
         let overrun = cardFrame.maxY + M.spacing + menu.height - floorY
         if overrun > 0 { cardFrame.origin.y -= overrun }
         cardFrame.origin.y = max(ceiling, cardFrame.minY)
         self.card = cardFrame
-        let x = max(M.edgeInset, min(screen.width - M.edgeInset, cardFrame.maxX) - menu.width)
+        let x = max(band.x + M.edgeInset, min(band.x + band.width - M.edgeInset, cardFrame.maxX) - menu.width)
         self.menu = CGRect(x: x, y: cardFrame.maxY + M.spacing, width: menu.width, height: menu.height)
     }
 }

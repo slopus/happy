@@ -30,7 +30,7 @@ final class AccountKindNamingUITests: XCTestCase {
 
     private func launch(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-screen", "home", "-sessionCount", "6", "-accountMix"] + extra
+        app.launchArguments = ["-HappyWelcomeVariant", "qr_first", "-screen", "home", "-sessionCount", "6", "-accountMix"] + extra
         app.launch()
         XCTAssertTrue(app.buttons["account-switcher"].waitForExistence(timeout: 20))
         return app
@@ -55,6 +55,9 @@ final class AccountKindNamingUITests: XCTestCase {
 
         // Add, then desktop setup: the scanner, whose ⋯ names what only Happy CLI has.
         app.buttons["account-add"].tap()
+        XCTAssertTrue(app.buttons["connect-more"].waitForExistence(timeout: 5))
+        app.buttons["connect-more"].tap()
+        app.buttons["Set up a server"].tap()
         let start = app.buttons["start-button"]
         XCTAssertTrue(start.waitForExistence(timeout: 5))
         start.tap()

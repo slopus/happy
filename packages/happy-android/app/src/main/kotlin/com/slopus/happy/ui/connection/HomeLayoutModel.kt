@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.slopus.happy.agent.AgentFeed
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.agent.AgentFeedSection
+import com.slopus.happy.sidebar.SidebarFolder
 import com.slopus.happy.sidebar.SidebarItem
 import com.slopus.happy.sidebar.SidebarSpace
 import com.slopus.happy.sidebar.SidebarSplit
@@ -16,15 +17,19 @@ import com.slopus.happy.sidebar.SidebarWidgetKind
  * sidebarLayoutEntriesOf): each entry's row with the rows nested under it,
  * which travel with it. [listed] are those the server keeps in the recents on
  * its own (bots, tasks, channels and direct messages), in home's order; one it
- * has not placed yet is drawn on top of the recents until it has. [places] are
- * home's own pages the layout has no item for (Plugins), drawn above it where
- * home lists places; [projects] stay their own section under the recents.
+ * has not placed yet is drawn on top of the recents until it has. Nothing else
+ * is drawn outside what the server places (Steve, "Close this gaps"): home's
+ * pages, Inbox and Plugins included, stand only where the layout puts them.
+ * [projects] (Happy Agent's) stay their own section
+ * under the recents; a Happy Cloud server's Projects section is the entry
+ * `nav:projects`, its rows in the person's order, drawn where placed. Its
+ * [serverProjects] are also tabs (`project:<id>`), drawn where the server
+ * placed them: none is listed on its own.
  */
 @Immutable
 data class HomeLayoutBlocks(
     val blocks: Map<String, List<AgentFeedRow>>,
     val listed: List<String>,
-    val places: List<AgentFeedRow> = emptyList(),
     val projects: List<AgentFeedRow> = emptyList(),
 ) {
     /** The entry a row belongs to: its own, or the one it is nested under. */
@@ -47,11 +52,39 @@ data class HomeLayoutBlocks(
         return copy(blocks = joined)
     }
 
+    /**
+     * With an entry for each of [folders]: its one row ([AgentFeedRow.TabFolder]),
+     * [expanded] or not. Its items keep their own entries, drawn under it
+     * while it is open ([homeLayoutSections]); its mark is its own picture,
+     * else the first of them home has a row for, where that wears one of its own.
+     */
+    fun withFolders(folders: List<SidebarFolder>, expanded: Set<String>): HomeLayoutBlocks {
+        if (folders.isEmpty()) return this
+        val joined = LinkedHashMap(blocks)
+        for (folder in folders) {
+            val shown = folder.items.mapNotNull { blocks[it]?.firstOrNull() }
+            // Shared with the person, home has its share's row under the same key: its New and who shared it go on the folder's.
+            val shared = blocks[folder.key]?.firstOrNull() as? AgentFeedRow.Shared
+            joined[folder.key] = listOf(
+                AgentFeedRow.TabFolder(
+                    folder.id, folder.name, shown.firstOrNull()?.takeIf { it.ownPicture }, folder.id in expanded, shown.size,
+                    new = shared?.new == true, sharedBy = shared?.byName, icon = folder.icon,
+                ),
+            )
+        }
+        return copy(blocks = joined)
+    }
+
     companion object {
-        fun of(feed: AgentFeed, widgets: List<com.slopus.happy.widgets.Widget> = emptyList()): HomeLayoutBlocks {
+        fun of(
+            feed: AgentFeed,
+            widgets: List<com.slopus.happy.widgets.Widget> = emptyList(),
+            serverProjects: List<com.slopus.happy.serverprojects.ServerProject> = emptyList(),
+            /** The placed entries home has no row of its own for ([sidebarEntryRows]), by item key. */
+            entries: Map<String, AgentFeedRow> = emptyMap(),
+        ): HomeLayoutBlocks {
             val blocks = LinkedHashMap<String, MutableList<AgentFeedRow>>()
             val listed = ArrayList<String>()
-            val places = ArrayList<AgentFeedRow>()
             val projects = ArrayList<AgentFeedRow>()
             var section: AgentFeedSection? = null
             var open: MutableList<AgentFeedRow>? = null
@@ -63,8 +96,7 @@ data class HomeLayoutBlocks(
                 open = mutableListOf(row).also { blocks[key] = it }
                 if (lists) listed += key
             }
-            // Desktop's Activity is the inbox where the server keeps one, else the Feed.
-            val inbox = feed.rows.any { it is AgentFeedRow.Inbox }
+            // On every client Activity (`nav:activity`) is the Feed and the inbox its own entry (`nav:inbox`).
             for (row in feed.rows) {
                 if (row is AgentFeedRow.Section) {
                     section = row.section
@@ -76,10 +108,16 @@ data class HomeLayoutBlocks(
                     projects += row
                     continue
                 }
+                // A server's Projects section is one entry (`nav:projects`), drawn where the server places it.
+                if (section == AgentFeedSection.ServerProjects) {
+                    blocks.getOrPut(SidebarItem.PROJECTS) { mutableListOf() } += row
+                    continue
+                }
                 when (row) {
-                    is AgentFeedRow.Inbox -> start(SidebarItem.ACTIVITY, row, false)
-                    is AgentFeedRow.Feed -> if (inbox) places += row else start(SidebarItem.ACTIVITY, row, false)
+                    is AgentFeedRow.Inbox -> start(SidebarItem.INBOX, row, false)
+                    is AgentFeedRow.Feed -> start(SidebarItem.ACTIVITY, row, false)
                     AgentFeedRow.Artifacts -> start(SidebarItem.ARTIFACTS, row, false)
+                    AgentFeedRow.Plugins -> start(SidebarItem.PLUGINS, row, false)
                     AgentFeedRow.Pipelines -> start(SidebarItem.PIPELINES, row, false)
                     AgentFeedRow.Automations -> start(SidebarItem.AUTOMATIONS, row, false)
                     AgentFeedRow.Widgets -> start(SidebarItem.WIDGETS, row, false)
@@ -97,24 +135,75 @@ data class HomeLayoutBlocks(
                         row.taskId != null -> start(SidebarItem.task(row.taskId), row, true)
                         else -> open = null
                     }
-                    else -> {
-                        open = null
-                        if (row.homePlace) places += row
-                    }
+                    else -> open = null
                 }
             }
             // Every live widget can stand in the layout (`widget:<id>`); none is listed on its own.
             for (widget in widgets) blocks.getOrPut(SidebarItem.widget(widget.id)) { mutableListOf(AgentFeedRow.Widget(widget)) }
-            return HomeLayoutBlocks(blocks, listed, places, projects)
+            if (feed.spaces) blocks.getOrPut(SidebarItem.SPACES) { mutableListOf(AgentFeedRow.SpacesCatalog) }
+            for ((key, row) in entries) blocks.getOrPut(key) { mutableListOf(row) }
+            for (project in serverProjects) {
+                blocks.getOrPut(SidebarItem.project(project.id)) { mutableListOf(AgentFeedRow.ServerProject(project.id, project.name, project.icon, tab = true)) }
+            }
+            return HomeLayoutBlocks(blocks, listed, projects)
         }
-
-        private val AgentFeedRow.homePlace: Boolean get() = this == AgentFeedRow.Plugins
     }
 }
 
-/** One card of a space: a widget's pinned items, or the recents ([widget] null). [keys] in the order drawn. */
+/** Every item key [spaces] place: in a widget, the recents, a split or one of their [folders]. */
+fun sidebarPlaced(spaces: List<SidebarSpace>, folders: List<SidebarFolder> = emptyList()): Set<String> =
+    spaces.flatMapTo(LinkedHashSet()) { space -> space.recents + space.widgets.flatMap { it.items } + space.splits.flatMap { it.items } } + folders.flatMap { it.items }
+
+/**
+ * The rows of [placed] entries that are none of home's own: an artifact
+ * ([artifacts]), a vault ([vaults]) or a subtask's or helper's
+ * conversation ([agentTitle]), as the app draws them elsewhere. One whose
+ * data isn't here (not read yet, deleted, not the person's) is left out, and
+ * so not drawn, as an entry of any kind is.
+ */
+fun sidebarEntryRows(
+    placed: Collection<String>,
+    artifacts: Map<String, com.slopus.happy.artifacts.ArtifactSummary>,
+    vaults: com.slopus.happy.agent.VaultList,
+    agentTitle: (String) -> String?,
+    feed: AgentFeed,
+): Map<String, AgentFeedRow> = buildMap {
+    for (key in placed) {
+        val kind = key.substringBefore(':')
+        val id = key.substringAfter(':')
+        when (kind) {
+            "artifact" -> artifacts[id]?.let { put(key, AgentFeedRow.Artifact(it)) }
+            "vault" -> vaults[id]?.let { put(key, AgentFeedRow.Vault(it.id, it.name, it.showsLock, it.picture, it.thumbhash)) }
+            "agent" -> agentTitle(id)?.let { title ->
+                val row = feed.rows.firstOrNull { it is AgentFeedRow.Conversation && it.agentId == id } as? AgentFeedRow.Conversation
+                put(key, AgentFeedRow.AgentEntry(id, title, row?.copy(depth = 0)))
+            }
+        }
+    }
+}
+
+/** It wears a picture, an icon or an emoji of its own: a bot's avatar, a task's, channel's or Space's own icon. */
+internal val AgentFeedRow.ownPicture: Boolean
+    get() = when (this) {
+        is AgentFeedRow.Conversation -> icon != null || (picture != null && (botId != null || ownIcon))
+        is AgentFeedRow.Channel -> icon != null
+        is AgentFeedRow.OpenSpace -> icon != null
+        is AgentFeedRow.Vault -> picture != null && !locked
+        else -> false
+    }
+
+/**
+ * One card of a space: a widget's pinned items, or the recents ([widget] null).
+ * [keys] in the order drawn: an [open] folder's items right under it, each
+ * [nested] in it (by the folder's key).
+ */
 @Immutable
-data class HomeLayoutSection(val widget: SidebarWidget?, val keys: List<String>) {
+data class HomeLayoutSection(
+    val widget: SidebarWidget?,
+    val keys: List<String>,
+    val nested: Map<String, String> = emptyMap(),
+    val open: Set<String> = emptySet(),
+) {
     val id: String get() = widget?.id ?: RECENTS
     /** Drawn as large bot avatars. */
     val large: Boolean get() = widget?.kind == SidebarWidgetKind.Avatars
@@ -131,18 +220,58 @@ data class HomeLayoutSection(val widget: SidebarWidget?, val keys: List<String>)
  * order, then the recents. Only entries home has a row for are drawn. In the
  * recents, what the server lists on its own but has not placed yet (a task
  * made a moment ago) comes first, as the server will put it; anything the
- * person took out of the space stays out.
+ * person took out of the space stays out. A folder of [folders] standing here
+ * that is [expanded] has its items drawn right under it; open or not, they
+ * stand nowhere else in the space.
  */
-fun homeLayoutSections(space: SidebarSpace, blocks: HomeLayoutBlocks): List<HomeLayoutSection> {
+fun homeLayoutSections(space: SidebarSpace, blocks: HomeLayoutBlocks, folders: List<SidebarFolder> = emptyList(), expanded: Set<String> = emptySet()): List<HomeLayoutSection> {
     val pinned = space.widgets.flatMapTo(HashSet()) { it.items }
-    // Both halves of a split stand in it.
+    // Both halves of a split stand in it, and a folder's items in it.
     space.splits.flatMapTo(pinned) { it.items }
+    val standing = folders.filter { space.stands(it.key) }.associateBy { it.key }
+    standing.values.flatMapTo(pinned) { it.items }
     val placed = space.recents.filter { it in blocks.blocks }
     val known = placed.toHashSet()
     val hidden = space.hidden.toHashSet()
     val fresh = blocks.listed.filter { it !in pinned && it !in known && it !in hidden }
-    return space.widgets.map { widget -> HomeLayoutSection(widget, widget.items.filter { it in blocks.blocks }) } +
-        HomeLayoutSection(null, fresh + placed)
+    val seen = HashSet<String>()
+    fun section(widget: SidebarWidget?, keys: List<String>): HomeLayoutSection {
+        // Icons and avatars hold no folder; one the server still sent there is never opened.
+        if (standing.isEmpty() || (widget != null && widget.kind != SidebarWidgetKind.List)) return HomeLayoutSection(widget, keys)
+        val out = ArrayList<String>()
+        val nested = HashMap<String, String>()
+        val open = HashSet<String>()
+        for (key in keys) {
+            if (!seen.add(key)) continue
+            out += key
+            val folder = standing[key]?.takeIf { it.id in expanded } ?: continue
+            open += key
+            for (item in folder.items) if (item in blocks.blocks && seen.add(item)) {
+                out += item
+                nested[item] = key
+            }
+        }
+        return HomeLayoutSection(widget, out, nested, open)
+    }
+    return space.widgets.map { widget -> section(widget, widget.items.filter { it in blocks.blocks }) } +
+        section(null, fresh + placed)
+}
+
+/**
+ * Where an entry dropped into a folder lands, said against the folder's own
+ * order (`POST /v0/sidebar/folders/{id}/items/move`): the folder's ID and the
+ * item of it drawn above it (null: first). Null where it stands in no folder.
+ */
+fun homeLayoutFolderDrop(sections: List<HomeLayoutSection>, key: String): Pair<String, String?>? {
+    val section = sections.firstOrNull { key in it.keys } ?: return null
+    val folder = section.nested[key] ?: return null
+    val folderId = SidebarItem.folderId(folder) ?: return null
+    for (index in section.keys.indexOf(key) - 1 downTo 0) {
+        val above = section.keys[index]
+        if (above == folder) break
+        if (section.nested[above] == folder) return folderId to above
+    }
+    return folderId to null
 }
 
 /**
@@ -172,13 +301,34 @@ fun homeLayoutDrop(space: SidebarSpace, sections: List<HomeLayoutSection>, key: 
     return section.widget?.id to homeLayoutAfter(space, section, key)
 }
 
-/** [sections] with [key] taken out of wherever it stands and put in [sectionId] at [index]. */
-fun List<HomeLayoutSection>.moved(key: String, sectionId: String, index: Int): List<HomeLayoutSection> {
-    val without = map { if (key in it.keys) it.copy(keys = it.keys - key) else it }
+/**
+ * [sections] with [key] taken out of wherever it stands and put in [sectionId]
+ * at [index]: into the folder [into] names, or into an open folder where it
+ * lands among its items. Right under an open folder's row it is the first of
+ * its items, right under its last item one of them only if it was ([wasIn]).
+ * A split or a folder goes into none.
+ */
+fun List<HomeLayoutSection>.moved(key: String, sectionId: String, index: Int, into: String? = null, wasIn: String? = null): List<HomeLayoutSection> {
+    val without = map { if (key in it.keys) it.copy(keys = it.keys - key, nested = it.nested - key) else it }
     return without.map { section ->
-        if (section.id != sectionId) section
-        else section.copy(keys = section.keys.toMutableList().apply { add(index.coerceIn(0, size), key) })
+        if (section.id != sectionId) return@map section
+        val keys = section.keys.toMutableList().apply { add(index.coerceIn(0, size), key) }
+        val at = keys.indexOf(key)
+        val folder = into ?: run {
+            if (SidebarItem.isGroup(key)) return@run null
+            val above = keys.getOrNull(at - 1) ?: return@run null
+            if (above in section.open) return@run above
+            val around = section.nested[above] ?: return@run null
+            around.takeIf { keys.getOrNull(at + 1)?.let(section.nested::get) == it || it == wasIn }
+        }
+        section.copy(keys = keys, nested = if (folder != null) section.nested + (key to folder) else section.nested)
     }
+}
+
+/** [key] would land among an open folder's items here: a split or a folder never may. */
+fun List<HomeLayoutSection>.inFolder(key: String): Boolean = any { section ->
+    val at = section.keys.indexOf(key)
+    at >= 0 && section.keys.getOrNull(at + 1)?.let(section.nested::get) != null
 }
 
 /** The section [key] stands in, and where. */
@@ -191,8 +341,7 @@ fun List<HomeLayoutSection>.placeOf(key: String): Pair<HomeLayoutSection, Int>? 
 }
 
 /**
- * Home's list for one space: [places] the layout has no item for (where home
- * lists places), each widget's card (rows, or a grid of tiles for icons or
+ * Home's list for one space: each widget's card (rows, or a grid of tiles for icons or
  * large bot avatars, or a quiet card saying how to fill an empty one), the
  * recents under their title, then the projects. A grid of tiles stands as
  * close to what is before and after it as its tiles to each other (the gaps
@@ -201,26 +350,33 @@ fun List<HomeLayoutSection>.placeOf(key: String): Pair<HomeLayoutSection, Int>? 
  * does an empty avatars widget show, as a card to drop a bot on; at rest it
  * takes no room at all.
  */
-fun homeLayoutItems(sections: List<HomeLayoutSection>, blocks: HomeLayoutBlocks, places: Boolean, folded: String? = null): List<AgentHomeItem> {
+fun homeLayoutItems(sections: List<HomeLayoutSection>, blocks: HomeLayoutBlocks, folded: String? = null): List<AgentHomeItem> {
     val out = ArrayList<AgentHomeItem>()
-    fun rows(keys: List<String>) {
-        for (key in keys) {
+    fun rows(section: HomeLayoutSection) {
+        for (key in section.keys) {
             val block = blocks.blocks[key] ?: continue
+            // The server's Projects section: its title, then its projects in a card of their own.
+            if (key == SidebarItem.PROJECTS) {
+                out += AgentHomeItem.Gap(AgentFeedSection.ServerProjects, first = out.isEmpty())
+                block.forEach { out += AgentHomeItem.Row(it, first = false, last = false) }
+                if (key != section.keys.last()) out += AgentHomeItem.LayoutGap("${SidebarItem.PROJECTS}-after", first = false)
+                continue
+            }
             val card = block.first() as? AgentFeedRow.Widget
-            if (card != null) out += AgentHomeItem.Card(card)
-            else if (key == folded) out += AgentHomeItem.Row(block.first(), first = false, last = false)
-            else block.forEach { out += AgentHomeItem.Row(it, first = false, last = false) }
+            when {
+                // In a folder an entry is its own row alone, a level in.
+                key in section.nested -> out += AgentHomeItem.Row(block.first(), first = false, last = false, nested = true)
+                card != null -> out += AgentHomeItem.Card(card)
+                key == folded -> out += AgentHomeItem.Row(block.first(), first = false, last = false)
+                else -> block.forEach { out += AgentHomeItem.Row(it, first = false, last = false) }
+            }
         }
-    }
-    if (places && blocks.places.isNotEmpty()) {
-        out += AgentHomeItem.Gap(AgentFeedSection.Places, first = true)
-        blocks.places.forEach { out += AgentHomeItem.Row(it, first = false, last = false) }
     }
     for (section in sections) {
         val widget = section.widget
         if (widget == null) {
             out += AgentHomeItem.Gap(AgentFeedSection.Tasks, first = out.isEmpty())
-            rows(section.keys)
+            rows(section)
             continue
         }
         // An empty avatars widget is nothing at rest, as on desktop; while an entry is carried it is a place to land.
@@ -228,8 +384,8 @@ fun homeLayoutItems(sections: List<HomeLayoutSection>, blocks: HomeLayoutBlocks,
         out += AgentHomeItem.LayoutGap(widget.id, first = out.isEmpty())
         when {
             section.keys.isEmpty() -> out += AgentHomeItem.LayoutEmpty(widget.id, widget.kind)
-            section.tiles -> out += AgentHomeItem.Tiles(widget.id, section.keys.mapNotNull { blocks.blocks[it]?.first() }, widget.kind)
-            else -> rows(section.keys)
+            section.tiles -> out += AgentHomeItem.Tiles(widget.id, section.keys.filter { it != SidebarItem.PROJECTS }.mapNotNull { blocks.blocks[it]?.first() }, widget.kind)
+            else -> rows(section)
         }
     }
     var projectSection = false

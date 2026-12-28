@@ -351,6 +351,8 @@ fun ArtifactsScreen(
     onNew: (suspend (type: String, title: String) -> Unit)? = null,
     /** Opens on Spaces rather than Recent. */
     opensSpaces: Boolean = false,
+    /** Recent or Spaces was picked in place: a page of its own each in the new sidebar (`nav:artifacts`, `nav:spaces`). */
+    onPicked: (spaces: Boolean) -> Unit = {},
     /** A held row's Edit, its name and avatar (`capabilities.entityAvatarsEverywhere`); null offers none. */
     onEdit: ((ArtifactSummary) -> Unit)? = null,
     /** Whether the person may change an artifact: Edit is greyed where not, never hidden. */
@@ -401,10 +403,10 @@ fun ArtifactsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     StoreChip(stringResource(R.string.pins_recent), null, !showingSpaces, Modifier.testTag(ArtifactsTags.RECENT)) {
-                        if (showingSpaces) { closeSearch(); spacesPicked = false }
+                        if (showingSpaces) { closeSearch(); spacesPicked = false; onPicked(false) }
                     }
                     StoreChip(stringResource(R.string.spaces_title), null, showingSpaces, Modifier.testTag(ArtifactsTags.SPACES)) {
-                        if (!showingSpaces) { closeSearch(); spacesPicked = true }
+                        if (!showingSpaces) { closeSearch(); spacesPicked = true; onPicked(true) }
                     }
                 }
             }

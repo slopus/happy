@@ -151,11 +151,41 @@ data class ViaAgent(val agentId: String? = null) {
 }
 
 /**
+ * The conversation and message a forwarded message's original is: IDs alone.
+ * What it is called, and whether it opens, is each reader's to find
+ * ([com.slopus.happy.references.References.place]): it may be one they can't open.
+ */
+@Immutable
+data class ForwardedOrigin(val type: Type, /** The agent's, or the channel's. */ val id: String, val messageId: String) {
+    enum class Type(val wire: String) {
+        /** A task's conversation, or one of its subtasks' or helpers'. */
+        Task("task"),
+        /** Any other agent's: a bot's, an automation's, a member's own. */
+        Agent("agent"),
+        /** A channel, public or private, or a direct message. */
+        Channel("channel");
+
+        val idKey: String get() = if (this == Channel) "channelId" else "agentId"
+    }
+
+    /** The agent to read, where it is one's conversation. */
+    val agentId: String? get() = id.takeIf { type != Type.Channel }
+
+    companion object {
+        /** Null for a kind this phone doesn't know. */
+        fun parse(value: JsonElement?): ForwardedOrigin? {
+            val o = value.obj ?: return null
+            val type = Type.entries.firstOrNull { it.wire == o["type"].str } ?: return null
+            return ForwardedOrigin(type, o[type.idKey].str?.takeIf(String::isNotEmpty) ?: return null, o["messageId"].str?.takeIf(String::isNotEmpty) ?: return null)
+        }
+    }
+}
+
+/**
  * Whose words a forwarded message holds, and when they were written: the
  * original's author, as [ChannelMessage.authorUserId] and
  * [ChannelMessage.agent] say it. [channelId] and [messageId] are there only
- * where the original was in a public channel, never for an agent's conversation:
- * its reader can neither tell nor reach it.
+ * where the original was in a public channel; [origin] says where any is.
  */
 @Immutable
 data class ForwardedFrom(
@@ -163,6 +193,8 @@ data class ForwardedFrom(
     val channelId: String? = null, val messageId: String? = null,
     /** The original was its author's by their agent ([ChannelMessage.viaAgent]). */
     val viaAgent: ViaAgent? = null,
+    /** Where the original is; an older server never says. */
+    val origin: ForwardedOrigin? = null,
 ) {
     companion object {
         fun parse(value: JsonElement?): ForwardedFrom? {
@@ -170,7 +202,7 @@ data class ForwardedFrom(
             val author = o["authorUserId"].str.orEmpty()
             return ForwardedFrom(
                 author, o["agent"].obj?.let { MessageAgent(it["agentId"].str?.takeIf(String::isNotEmpty), it["ownerUserId"].str ?: author, it["name"].str?.takeIf(String::isNotBlank)) },
-                o["createdAt"].long ?: 0, o["channelId"].str, o["messageId"].str, ViaAgent.parse(o["viaAgent"]),
+                o["createdAt"].long ?: 0, o["channelId"].str, o["messageId"].str, ViaAgent.parse(o["viaAgent"]), ForwardedOrigin.parse(o["origin"]),
             )
         }
     }

@@ -59,6 +59,8 @@ enum SettingsIndex {
     /// A Happy Cloud server's two documents every agent follows.
     static var instructions: Entry { Entry(id: "instructions", title: Strings.PolicyDocuments.title(.instructions), glyph: "document-text-outline", tile: .gray) }
     static var securityPolicy: Entry { Entry(id: "security-policy", title: Strings.PolicyDocuments.title(.security), glyph: "shield-checkmark-outline", tile: .green) }
+    /// Its access policies, read-only (`PoliciesViewController`).
+    static var policies: Entry { Entry(id: "policies", title: Strings.Policies.title, glyph: "shield-outline", tile: .indigo) }
     /// What each provider account has spent: a year of daily tokens, plans and models.
     static var usage: Entry { Entry(id: "usage", title: Strings.Usage.title, glyph: "flash-outline", tile: .teal) }
     /// The computer's machine overview, after Usage (`MonitorScreens`).
@@ -114,11 +116,13 @@ enum SettingsIndex {
         [appearance, hideProjects, shimmerInLowPower, groupToolCalls, showThinking, alwaysBubbles, hideSubtasks, sendReadReceipts, highlightSubtasks, profile, changeAgentName, changeAgentAvatar, agentVoice, dataStorage, connection, supportBoba, agents, usage, systemMonitor, dictationOpensTask, multilingualDictation, chatPages, subtleSend, privacySettings, analytics, connectAgent, addAccount] + aboutRows
     }
 
-    /// Cloud has no project settings; paired and self-hosted agents keep them.
-    static func computer(isCloud: Bool, computeAvailable: Bool = false) -> [Entry] {
-        guard isCloud else { return computer }
-        return computer.filter { $0.id != hideProjects.id }.flatMap { entry in
-            entry.id == usage.id ? (computeAvailable ? [computes] : []) + [secrets, entry]
+    /// Search offers the same monitor sources as Settings. Cloud also has
+    /// no project settings; paired and self-hosted agents keep them.
+    static func computer(isCloud: Bool, computeAvailable: Bool = false, monitorAvailable: Bool = false) -> [Entry] {
+        let entries = monitorAvailable ? computer : computer.filter { $0.id != systemMonitor.id }
+        guard isCloud else { return entries }
+        return entries.filter { $0.id != hideProjects.id }.flatMap { entry in
+            entry.id == usage.id ? (computeAvailable ? [computes] : []) + [secrets, policies, entry]
                 : entry.id == privacySettings.id ? [members, teams, entry]
                 : entry.id == dataStorage.id ? [entry, notifications] : [entry]
         }

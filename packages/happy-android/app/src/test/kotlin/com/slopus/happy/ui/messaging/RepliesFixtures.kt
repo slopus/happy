@@ -3,6 +3,7 @@ package com.slopus.happy.ui.messaging
 import com.slopus.happy.messaging.ChannelMessage
 import com.slopus.happy.messaging.ChannelView
 import com.slopus.happy.messaging.ForwardedFrom
+import com.slopus.happy.messaging.ForwardedOrigin
 import com.slopus.happy.messaging.MessageAgent
 import com.slopus.happy.messaging.MessagingFile
 import com.slopus.happy.messaging.MessagingFileKind
@@ -47,6 +48,18 @@ object RepliesFixtures {
             line(25, MessagingFixtures.ME, "Tests are green on CI.", 20).copy(forwardedFrom = ForwardedFrom("u-grace", createdAt = 1)),
         ),
         pending = emptyList(), referenced = emptyMap(),
+    )
+
+    /** From a task the reader can open, one they can't, a person's words in the first, a private channel and a DM. */
+    val fromPlaces = forwards.copy(
+        messages = listOf(
+            line(21, "u-grace", "The login works again.", 60).copy(forwardedFrom = ForwardedFrom("u-grace", MessageAgent(null, "u-grace"), 1, origin = ForwardedOrigin(ForwardedOrigin.Type.Task, "a-login", "m-done"))),
+            line(22, "u-grace", "The offer is out.", 50).copy(forwardedFrom = ForwardedFrom("u-grace", MessageAgent(null, "u-grace"), 1, origin = ForwardedOrigin(ForwardedOrigin.Type.Task, "a-offer", "m-sent"))),
+            line(23, "u-grace", "It fails for me.", 40).copy(forwardedFrom = ForwardedFrom("u-linus", createdAt = 1, origin = ForwardedOrigin(ForwardedOrigin.Type.Task, "a-login", "m-asked"))),
+            line(24, "u-grace", "We raise in May.", 30).copy(forwardedFrom = ForwardedFrom("u-linus", createdAt = 1, origin = ForwardedOrigin(ForwardedOrigin.Type.Channel, "c-founders", "m-may"))),
+            line(25, "u-grace", "Lunch?", 20).copy(forwardedFrom = ForwardedFrom("u-linus", createdAt = 1, origin = ForwardedOrigin(ForwardedOrigin.Type.Channel, "c-dm", "m-lunch"))),
+            line(26, "u-grace", "Not for you.", 10).copy(forwardedFrom = ForwardedFrom("u-linus", createdAt = 1, origin = ForwardedOrigin(ForwardedOrigin.Type.Channel, "c-other", "m-no"))),
+        ),
     )
 
     val channelNames = mapOf(ID to "general", "c-releases" to "releases")

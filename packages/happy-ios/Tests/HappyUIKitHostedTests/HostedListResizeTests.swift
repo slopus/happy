@@ -389,6 +389,68 @@ final class HostedListResizeTests: XCTestCase {
         }
     }
 
+    /// A list screen as Activity is: its insets are worked out from the safe
+    /// area each time it is laid out.
+    private final class CardScreen: UIViewController {
+        let cards = CardListView()
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            view.addSubview(cards)
+        }
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            cards.frame = view.bounds
+            cards.setInsets(UIEdgeInsets(top: view.safeAreaInsets.top + 8, left: 0, bottom: view.safeAreaInsets.bottom, right: 0))
+        }
+        func show() { cards.apply(HostedListResizeTests.cards(width: cards.contentWidth), animated: false, replan: { HostedListResizeTests.cards(width: $0) }) }
+        var firstTop: CGFloat? { cards.list.settledFrame(at: 0)?.minY }
+    }
+
+    /// The safe area alone changing asks the list's screen for its insets
+    /// again; UIKit doesn't always (a push on a folded iPhone Duo).
+    func testACardListAsksItsScreenToLayOutWhenTheSafeAreaChanges() async throws {
+        let scene = try await hostedActiveScene()
+        let screen = CardScreen()
+        let window = hostedKeyWindow(in: scene, root: screen)
+        addTeardownBlock { @MainActor in window.isHidden = true }
+        window.layoutIfNeeded()
+        XCTAssertFalse(screen.view.layer.needsLayout())
+        screen.cards.safeAreaInsetsDidChange()
+        XCTAssertTrue(screen.view.layer.needsLayout())
+    }
+
+    /// Pushed, with its rows there from the start or after, the first row
+    /// rests under the bar; and someone reading further down stays there
+    /// as the bar's room grows.
+    func testAPushedCardListRestsUnderTheBarAndAReaderKeepsTheirPlace() async throws {
+        let scene = try await hostedActiveScene()
+        let navigation = UINavigationController(rootViewController: UIViewController())
+        let window = hostedKeyWindow(in: scene, root: navigation)
+        addTeardownBlock { @MainActor in window.isHidden = true }
+        window.layoutIfNeeded()
+        let screen = CardScreen()
+        screen.title = "Activity"
+        navigation.pushViewController(screen, animated: true)
+        screen.view.frame = window.bounds
+        screen.view.layoutIfNeeded()
+        screen.show()
+        let landed = try await until { navigation.transitionCoordinator == nil && screen.firstTop.map { abs($0 - screen.view.safeAreaInsets.top - 8) < 0.5 } == true }
+        XCTAssertTrue(landed, "first row at \(screen.firstTop ?? -1), the bar's foot at \(screen.view.safeAreaInsets.top)")
+
+        screen.additionalSafeAreaInsets.top = 40
+        window.layoutIfNeeded()
+        XCTAssertEqual(try XCTUnwrap(screen.firstTop), screen.view.safeAreaInsets.top + 8, accuracy: 0.5, "at the top it follows the bar")
+
+        let read = screen.cards.items[6].id
+        screen.cards.scroll(to: read, animated: false)
+        let there = try await until { screen.cards.frame(of: read).map { abs($0.minY - screen.cards.contentInsets.top) < 0.5 } == true }
+        XCTAssertTrue(there)
+        let place = try XCTUnwrap(screen.cards.frame(of: read)?.minY)
+        screen.additionalSafeAreaInsets.top = 60
+        window.layoutIfNeeded()
+        XCTAssertEqual(try XCTUnwrap(screen.cards.frame(of: read)?.minY), place, accuracy: 0.5, "reading further down, it stays")
+    }
+
     // MARK: Settings
 
     private static func cards(in scroll: UIScrollView) -> [SettingsCardView] {

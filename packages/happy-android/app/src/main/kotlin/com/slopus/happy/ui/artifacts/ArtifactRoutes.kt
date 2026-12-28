@@ -149,6 +149,12 @@ private fun AgentArtifacts(graph: AppGraph, nav: NavHostController, route: Agent
         thumbnails = holder.thumbnails,
         spaces = if (hasSpaces) { query -> com.slopus.happy.ui.spaces.ArtifactSpaces(graph, nav, route.connectionId, query) } else null,
         opensSpaces = route.spaces,
+        // The one switch of page the back stack doesn't see ([com.slopus.happy.ui.connection.SidebarVisitsEffect]).
+        onPicked = { spaces ->
+            if (session?.sidebarLayoutAvailable?.value == true) {
+                session.sidebarLayout.visited(if (spaces) com.slopus.happy.sidebar.SidebarItem.SPACES else com.slopus.happy.sidebar.SidebarItem.ARTIFACTS)
+            }
+        },
         link = link,
         covers = session?.feedCovers,
         shareLink = { shareLink(graph, route.connectionId, HappyLink.Reference(HappyReferenceKind.Artifact, it.id)) },
@@ -240,7 +246,11 @@ private fun ArtifactViewerEntry(graph: AppGraph, nav: NavHostController, route: 
         return
     }
     val ui by loader.state.collectAsStateWithLifecycle()
-    val title by loader.title.collectAsStateWithLifecycle()
+    val read by loader.title.collectAsStateWithLifecycle()
+    // The artifact as it is called now, whichever way it was renamed: a version read keeps the name it was made with.
+    // One file of it a link opened, and an older version, keep theirs.
+    val named = session?.artifacts?.state?.collectAsStateWithLifecycle()?.value?.items?.firstOrNull { it.id == route.artifactId }?.title
+    val title = named?.takeIf { route.path == null && !route.pinned && it.isNotBlank() } ?: read
     val plugins = session?.pluginsAvailable?.collectAsStateWithLifecycle()?.value == true
     val scope = rememberCoroutineScope()
     // What a Happy link names opens in the app, as one in a message does, and shimmers while it works.
@@ -276,7 +286,7 @@ private fun ArtifactViewerEntry(graph: AppGraph, nav: NavHostController, route: 
                 // The artifact itself, not one file of it a link opened.
                 onDelete = if (route.path == null) ({ ArtifactClient(session.client).delete(route.artifactId) }) else null,
                 genUiSecrets = GenUiSecretApi(session.client),
-                onOpenPlugin = if (plugins) ({ id, submit -> nav.openPlugin(route.connectionId, id, submit) }) else null,
+                onOpenPlugin = if (plugins) ({ plugin, submit -> nav.openPlugin(route.connectionId, plugin.id, submit, plugin.installationId) }) else null,
                 onOpenBilling = { nav.openBilling(graph, route.connectionId, scope) },
                 genUiActions = GenUiActionApi(session.client, session.conversations),
                 more = if (route.path != null) null else ({ start, end ->

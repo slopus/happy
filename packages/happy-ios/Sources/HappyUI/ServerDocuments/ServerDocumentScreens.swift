@@ -1,0 +1,217 @@
+#if canImport(UIKit)
+import HappyCore
+import HappyLayout
+import HappyWire
+import UIKit
+
+/// A screen that shows a kind's content under a task's own bar.
+@MainActor
+protocol ServerDocumentShowing: UIViewController {
+    /// Nil where the same screen shows an artifact.
+    var server: ServerDocumentPage? { get }
+}
+
+extension DocumentViewController: ServerDocumentShowing {}
+extension TodoListViewController: ServerDocumentShowing {}
+
+/// What the app shows of a kind beyond its words and icon
+/// (`ServerDocument.Kind`): its row on the New Tab page and the screen of
+/// its content, which is the kind's own from there on.
+@MainActor
+struct KindScreen {
+    /// Its animated emoji on the New Tab page.
+    var scene: StateScene
+    /// What it is for, under its name there.
+    var detail: String
+    /// "New document".
+    var new: String
+    /// The content's ground, under the bar.
+    var ground: UIColor
+    var make: (Session, ServerDocument.Ref, String, ServerDocumentPage) -> any ServerDocumentShowing
+}
+
+extension ServerDocument.Kind {
+    /// Its animated emoji on the New Tab page, read ahead at launch.
+    nonisolated var scene: StateScene {
+        switch self {
+        case .document: .hatchingChick
+        case .todoList: .confettiBall
+        }
+    }
+
+    @MainActor var screen: KindScreen {
+        switch self {
+        case .document:
+            KindScreen(scene: scene, detail: Strings.ServerDocuments.documentDetail, new: Strings.ServerDocuments.newDocument, ground: UIColor(Palette.documentGround)) { session, ref, name, page in
+                DocumentViewController(session: session, artifactId: ref.key, name: name, server: page)
+            }
+        case .todoList:
+            KindScreen(scene: scene, detail: Strings.ServerDocuments.todoListDetail, new: Strings.ServerDocuments.newTodoList, ground: UIColor(Palette.channelGround)) { session, ref, name, page in
+                TodoListViewController(session: session, artifactId: ref.key, title: name, server: page, wallpapered: true)
+            }
+        }
+    }
+}
+
+/// Tasks with content (`ServerDocument`): the screen of one, a new one,
+/// and a conversation's screen turning into one's and back.
+@MainActor
+enum ServerDocumentScreens {
+    /// Its screen: its content under its task's bar (`ServerDocumentPage`).
+    /// `madeTask`: its task, made just now, its title typed first.
+    /// `opening`: with its sidebar open.
+    static func make(session: Session, ref: ServerDocument.Ref, name: String?, madeTask: String? = nil, opening: ServerDocumentPage.Opening? = nil) -> UIViewController {
+        let name = session.home.content(ref.id).map { $0.isPlaceholder ? "" : $0.label } ?? name ?? ""
+        let screen = ref.kind.screen
+        return screen.make(session, ref, name, ServerDocumentPage(session: session, ref: ref, name: name, madeTask: madeTask, opening: opening, ground: screen.ground))
+    }
+
+    /// The screen a conversation's row opens where its task has content
+    /// this server shows: on the mention it carries, if any. Nil for a
+    /// plain one.
+    static func make(session: Session, row: Row) -> UIViewController? {
+        guard let ref = session.home.shows(row.about) else { return nil }
+        if let mention = row.mentionAt {
+            // Mentioned in a subtask of it: that conversation, a plain one.
+            guard mention.agentId == nil || mention.agentId == ref.id else { return nil }
+            return make(session: session, ref: ref, name: row.isPlaceholder ? "" : row.label, opening: .init(messageId: mention.messageId))
+        }
+        return make(session: session, ref: ref, name: row.isPlaceholder ? "" : row.label)
+    }
+
+    /// The screen `agentId`'s conversation opens as, on `messageId`, where
+    /// home knows its task has content; nil for any other. One home doesn't
+    /// know opens as a conversation, which finds out (`replace`).
+    static func conversation(_ agentId: String, messageId: String? = nil, session: Session) -> UIViewController? {
+        guard let row = session.home.content(agentId), let ref = session.home.shows(row.about) else { return nil }
+        return make(session: session, ref: ref, name: nil, opening: messageId.map { .init(messageId: $0) })
+    }
+
+    /// The same, opened over `screen`: one that shows it already stays, and
+    /// goes to the message. False where it is a plain conversation.
+    static func open(_ agentId: String, messageId: String? = nil, session: Session, from screen: UIViewController) -> Bool {
+        guard let next = conversation(agentId, messageId: messageId, session: session), let navigation = screen.navigationController else { return false }
+        if let page = (screen as? any ServerDocumentShowing)?.server, page.ref.id == agentId {
+            if let messageId { page.open(.init(messageId: messageId)) }
+        } else if let beside = screen as? ChatViewController, beside.about != nil, beside.shownAgentId == agentId {
+            if let messageId { _ = beside.focus(.init(conversation: .agent(agentId), messageId: messageId)) }
+        } else {
+            navigation.pushViewController(next, animated: true)
+        }
+        return true
+    }
+
+    /// The content `chat` turned out to be the conversation of, or became
+    /// while it was open, in its place; or, where that is under it already,
+    /// that one.
+    static func replace(_ chat: UIViewController, with ref: ServerDocument.Ref, _ opening: ServerDocumentPage.Opening?, session: Session) {
+        guard let navigation = chat.navigationController, let index = navigation.viewControllers.firstIndex(of: chat) else { return }
+        if index > 0 {
+            let under = navigation.viewControllers[index - 1]
+            if let page = (under as? any ServerDocumentShowing)?.server, page.ref == ref, !page.closed {
+                navigation.popToViewController(under, animated: false)
+                if let opening { page.open(opening) }
+                return
+            }
+            // A link to it followed in its own sidebar.
+            if let beside = under as? ChatViewController, beside.about != nil, beside.shownAgentId == ref.id {
+                navigation.popToViewController(under, animated: false)
+                if let messageId = opening?.messageId { _ = beside.focus(.init(conversation: .agent(ref.id), messageId: messageId)) }
+                return
+            }
+        }
+        var stack = navigation.viewControllers
+        stack[index] = make(session: session, ref: ref, name: chat.title, opening: opening)
+        navigation.setViewControllers(stack, animated: false)
+        told(navigation)
+    }
+
+    /// The content `chat` became the conversation of while it was open, put
+    /// under it where a sidebar has no room: the same screen stays, and
+    /// Back goes to the content. False where it goes into the sidebar, or
+    /// is over that content already (`replace`).
+    static func put(_ ref: ServerDocument.Ref, under chat: ChatViewController, session: Session) -> Bool {
+        guard let navigation = chat.navigationController, let index = navigation.viewControllers.firstIndex(of: chat), !ServerDocumentPage.fitsSidebar(navigation) else { return false }
+        if index > 0 {
+            let under = navigation.viewControllers[index - 1]
+            if (under as? any ServerDocumentShowing)?.server?.ref == ref || (under as? ChatViewController)?.shownAgentId == ref.id { return false }
+        }
+        let content = make(session: session, ref: ref, name: chat.title)
+        guard let page = (content as? any ServerDocumentShowing)?.server else { return false }
+        page.adopt(chat)
+        var stack = navigation.viewControllers
+        stack.insert(content, at: index)
+        navigation.setViewControllers(stack, animated: false)
+        // Not on screen yet, it follows its task all the same: the name, and
+        // whether it may still be read.
+        content.loadViewIfNeeded()
+        told(navigation)
+        return true
+    }
+
+    /// Its server has them off: `screen` makes room for the plain task it is.
+    static func showPlain(_ screen: UIViewController, _ ref: ServerDocument.Ref, title: String, session: Session) {
+        guard let navigation = screen.navigationController, let index = navigation.viewControllers.firstIndex(of: screen) else { return }
+        screen.view.endEditing(true)
+        screen.presentedViewController?.dismiss(animated: false)
+        let row = session.home.allRows.first { $0.agentId == ref.id }
+        // What was over it (its history) is of the content, and goes with it.
+        let chat = ChatViewController(session: session, agentId: ref.id, title: row?.label ?? title, spaceId: row?.spaceId, intro: nil)
+        navigation.setViewControllers(Array(navigation.viewControllers[..<index]) + [chat], animated: false)
+        told(navigation)
+    }
+
+    /// A main panel's root may have changed with no push or pop to say so.
+    private static func told(_ navigation: UINavigationController) {
+        if let top = navigation.topViewController { navigation.delegate?.navigationController?(navigation, didShow: top, animated: false) }
+    }
+
+    /// The kinds a new one may be here: those the server makes, for whoever may write.
+    static func offered(_ session: Session?) -> [ServerDocument.Kind] {
+        guard let session, session.gate.allows(.contentWrite) else { return [] }
+        return session.home.documents?.kinds ?? []
+    }
+
+    /// The names of one whose making failed, by account and kind: trying
+    /// again is the same request, in case it was made and only its answer
+    /// was lost.
+    private static var failed: [String: (identity: Identity, mutationId: String)] = [:]
+
+    /// Makes one, unnamed, and hands over its screen, to be shown at once.
+    static func create(_ kind: ServerDocument.Kind, session: Session, on host: UIViewController, show: @escaping (UIViewController) -> Void, done: @escaping () -> Void) {
+        let client = session.client, key = "\(session.accountID):\(kind.rawValue)"
+        let names = failed[key] ?? (Identity.make(), ClientID.make())
+        failed[key] = names
+        Task { [weak host] in
+            defer { done() }
+            do {
+                let made = try await client.makeDocument(kind, names.identity, mutationId: names.mutationId)
+                failed[key] = nil
+                guard host != nil else { return }
+                show(make(session: session, ref: made.ref, name: nil, madeTask: made.taskId))
+            } catch {
+                guard let host else { return }
+                Alerts.show(Strings.ServerDocuments.createFailed, Store.describe(error), on: host)
+            }
+        }
+    }
+
+    /// Says that changes were not saved, and lets the person copy them.
+    static func tell(_ edits: UnsavedEdits, on host: UIViewController, told: @escaping () -> Void) {
+        let title = edits.title.isEmpty ? edits.ref.kind.untitled : edits.title
+        let alert = UIAlertController(title: Strings.ServerDocuments.unsaved(title), message: edits.text.isEmpty ? nil : Strings.ServerDocuments.unsavedBody, preferredStyle: .alert)
+        if edits.text.isEmpty {
+            alert.addAction(UIAlertAction(title: Strings.Common.ok, style: .default) { _ in told() })
+        } else {
+            alert.addAction(UIAlertAction(title: Strings.ServerDocuments.discard, style: .cancel) { _ in told() })
+            let copy = UIAlertAction(title: Strings.ServerDocuments.copyText, style: .default) { _ in
+                UIPasteboard.general.string = edits.text
+                told()
+            }
+            alert.addAction(copy)
+            alert.preferredAction = copy
+        }
+        host.present(alert, animated: true)
+    }
+}
+#endif

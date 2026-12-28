@@ -742,6 +742,7 @@ internal fun feedTile(kind: FeedSubjectKind, artifactType: String?): Pair<Ionico
     FeedSubjectKind.Document -> Ionicon.DocumentTextOutline to RowTile.Blue
     FeedSubjectKind.TodoList -> Ionicon.CheckboxOutline to RowTile.Green
     FeedSubjectKind.Calendar -> Ionicon.CalendarOutline to RowTile.Red
+    FeedSubjectKind.Vault -> RowTile.Vault
     FeedSubjectKind.Surface -> Ionicon.LayersOutline to RowTile.Teal
     FeedSubjectKind.Artifact -> when (artifactType) {
         "markdown" -> Ionicon.DocumentTextOutline to RowTile.Purple

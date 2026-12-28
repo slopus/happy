@@ -61,5 +61,25 @@ final class ChatUltraListTests: XCTestCase {
             XCTAssertTrue(edge.isHidden)
         }
     }
+
+    /// A table's strip has no scroll bar; a code block's has, in the same
+    /// view reused for either, and a vertical list's never.
+    func testTableStripHasNoScrollBar() {
+        let scroller = ChatScrollerView()
+        scroller.frame = CGRect(x: 0, y: 0, width: 390, height: 60)
+        let strip = ScreenStrip(frame: scroller.frame, rowWidth: 390, sides: .zero)
+        func show(_ id: String) {
+            scroller.apply(ChatRowPlan(id: id, size: CGSize(width: 1000, height: 60), items: []), key: id, strip: strip)
+        }
+        show(ChatRowPlan.tableId)
+        XCTAssertFalse(scroller.showsHorizontalScrollIndicator)
+        show("code")
+        XCTAssertTrue(scroller.showsHorizontalScrollIndicator)
+        show(ChatRowPlan.tableId)
+        XCTAssertFalse(scroller.showsHorizontalScrollIndicator)
+        scroller.vertical = true
+        show("list")
+        XCTAssertFalse(scroller.showsHorizontalScrollIndicator)
+    }
 }
 #endif

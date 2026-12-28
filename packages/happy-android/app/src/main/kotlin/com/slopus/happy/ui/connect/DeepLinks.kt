@@ -1,6 +1,8 @@
 package com.slopus.happy.ui.connect
 
 import android.content.Intent
+import com.slopus.happy.auth.TERMINAL_URL_PREFIX
+import com.slopus.happy.auth.terminalPublicKey
 import com.slopus.happy.agent.HappyLink
 import com.slopus.happy.agent.HappyUrls
 import com.slopus.happy.connection.CloudInviteLink
@@ -43,7 +45,10 @@ sealed interface DeepLink {
      * [publicKey] is the first search parameter's name, as the screen reads
      * it; null shows "Invalid Connection Link".
      */
-    data class Terminal(val publicKey: String?) : DeepLink
+    data class Terminal(val publicKey: String?) : DeepLink {
+        // A malformed key must not switch to a saved account or offer the Accept button.
+        internal val validKey = publicKey?.takeIf { terminalPublicKey(TERMINAL_URL_PREFIX + it) != null }
+    }
 
     /**
      * terminal/connect.tsx: the CLI's web link (`/terminal/connect#key=…`).
@@ -327,7 +332,7 @@ object DeepLinks {
         }
         if (intent?.action != Intent.ACTION_VIEW) return false
         val link = intent.dataString?.let(::parseDeepLink) ?: return false
-        if (link is DeepLink.PhoneSignIn || link is DeepLink.ComputerSignIn || link is DeepLink.AgentPairing) {
+        if (link is DeepLink.PhoneSignIn || link is DeepLink.ComputerSignIn || link is DeepLink.AgentPairing || link is DeepLink.Terminal) {
             // A one-time code the system kept with the task: opening the app from Recents is not that link again.
             if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return false
             intent.data = null
@@ -357,4 +362,11 @@ object DeepLinks {
 
     /** Takes [link] off the inbox if it is still the pending one. */
     fun consume(link: DeepLink): Boolean = inbox.compareAndSet(link, null)
+}
+
+/** Cloud invitations and phone sign-in have their own authentication and consent. */
+internal fun DeepLink.requiresWelcomeSignIn(): Boolean = when (this) {
+    is DeepLink.AgentPairing, is DeepLink.Terminal, is DeepLink.ComputerSignIn -> true
+    is DeepLink.Screen -> route is com.slopus.happy.ui.RestoreRoute || route is com.slopus.happy.ui.RestoreManualRoute || route is com.slopus.happy.ui.ServerRoute
+    else -> false
 }

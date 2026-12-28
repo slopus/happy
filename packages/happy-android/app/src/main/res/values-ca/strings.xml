@@ -863,6 +863,10 @@
     <string name="onboarding_open_step">Obre Happy i tria «Link Mobile App»</string>
     <string name="onboarding_open_body">És l\'últim pas de la configuració a l\'ordinador. Hi apareix un codi QR.</string>
     <string name="onboarding_scan_step">Escaneja el codi QR</string>
+    <string name="onboarding_set_up_server">Configura un servidor</string>
+    <string name="onboarding_welcome_email_body">T’enviarem un codi per correu electrònic per continuar.</string>
+    <string name="onboarding_continue_without_account">Continua sense compte</string>
+    <string name="onboarding_scan_hint">Baixa Happy Desktop de happy.engineering i tria «Vincula l’app mòbil».</string>
     <string name="onboarding_scan_button">Escaneja el codi QR</string>
     <string name="onboarding_paste_link">No pots escanejar el codi QR? Enganxa l\'enllaç</string>
     <string name="onboarding_paste_link_title">Enganxa l\'enllaç</string>

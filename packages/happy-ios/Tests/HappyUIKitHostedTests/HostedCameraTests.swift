@@ -209,9 +209,9 @@ final class HostedCameraTests: XCTestCase {
 
     /// The menu's tile opens the camera on its own engine, over the menu,
     /// as Telegram's: each shot lands at the grid's start picked, the
-    /// first opens in the preview with the caption and send, back from it
+    /// first opens in the preview with its check, back from it
     /// the camera shoots on and its counter opens the strip; closed, the
-    /// grid has them picked. Send in the preview sends the picks.
+    /// grid has them picked. The preview's check attaches the picks.
     func testTheMenuCameraPutsItsShotsInTheGridPicked() async throws {
         let engine = FixtureCamera()
         AttachMenuEnvironment.cameraEngine = { engine }
@@ -257,15 +257,15 @@ final class HostedCameraTests: XCTestCase {
         XCTAssertEqual(sheet.library.item(at: 0)?.id, sheet.edits.shotsTaken.last)
         XCTAssertEqual(sheet.library.item(at: 1)?.id, first)
 
-        // Sent from the preview: both shots, the menu gone with them.
+        // Attached from the preview: both shots, the menu gone with them.
         let picks = sheet.picked
         sheet.feed.onOpen?(1)
         let again = try XCTUnwrap(sheet.presentedViewController as? AttachPreviewViewController)
         try await wait { again.shown }
-        let send = try XCTUnwrap(views(again.view).compactMap { $0 as? UIControl }.first { $0.accessibilityIdentifier == "attach-preview-send" })
-        send.sendActions(for: .touchUpInside)
+        let attach = try XCTUnwrap(views(again.view).compactMap { $0 as? UIControl }.first { $0.accessibilityIdentifier == "attach-preview-attach" })
+        attach.sendActions(for: .touchUpInside)
         try await wait { !actions.isEmpty }
-        XCTAssertEqual(actions, [.send(picks, caption: "")])
+        XCTAssertEqual(actions, [.attach(picks)])
         let read = await sheet.library.read(picks)
         XCTAssertEqual(read.count, 2)
     }

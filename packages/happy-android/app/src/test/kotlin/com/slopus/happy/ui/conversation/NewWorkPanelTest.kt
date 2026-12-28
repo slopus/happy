@@ -10,6 +10,10 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.isDisplayed
+import com.slopus.happy.ui.chat.NewWorkPlaces
+import com.slopus.happy.ui.chat.newWorkPlaces
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -36,6 +40,7 @@ import com.slopus.happy.ui.components.StateArt
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -147,10 +152,12 @@ class NewWorkPanelTest {
 
     @Test
     @Config(qualifiers = "w411dp-h420dp-xxhdpi")
-    fun `short of room the picture keeps its size and the block shifts up, alike for Task and Bot`() {
+    fun `short of room the picture shrinks and the words stay whole, alike for Task and Bot`() {
         show()
         val task = rule.node(NewWorkTags.art(StateArt.Action)).bounds
-        assertDp("never smaller", NewWorkSpec.art, task.width)
+        assertTrue("smaller: $task", task.width < NewWorkSpec.art && task.width >= NewWorkSpec.artLeast)
+        assertDp("square", task.width, task.height)
+        assertTrue("under the bar", task.top >= rule.node(ConversationScreenTags.BAR).bounds.bottom)
         val kind = rule.node(NewWorkTags.KIND).bounds
         val panel = rule.node(NewWorkTags.PANEL).bounds
         val composer = rule.node(ConversationComposerTags.COMPOSER).bounds
@@ -240,16 +247,37 @@ class NewWorkPanelTest {
 
     @Test
     @Config(qualifiers = "w411dp-h260dp-xxhdpi")
-    fun `with no room between the bar and the composer the block stands on the composer, running up under the bar`() {
+    fun `with no room between the bar and the composer nothing of it shows, and nothing lies under either`() {
         state = state.copy(newWork = NewWork(WorkChoice(WorkKind.Bot)))
         show()
-        val art = rule.node(NewWorkTags.art(StateArt.Ready)).bounds
-        val panel = rule.node(NewWorkTags.PANEL).bounds
-        val bar = rule.node(ConversationScreenTags.BAR).bounds
-        val composer = rule.node(ConversationComposerTags.COMPOSER).bounds
-        assertDp("the picture never goes or shrinks", NewWorkSpec.art, art.width)
-        assertEquals("12 over the composer", (composer.top - 12.dp).value, panel.bottom.value, 1f)
-        assertTrue("under the bar: $art, $bar", art.top < bar.bottom)
+        rule.node(NewWorkTags.art(StateArt.Ready)).assertIsNotDisplayed()
+        val (bar, composer) = rule.node(ConversationScreenTags.BAR).bounds to rule.node(ConversationComposerTags.COMPOSER).bounds
+        for (tag in listOf(NewWorkTags.KIND, NewWorkTags.NAME_FIELD, NewWorkTags.NOTE)) {
+            if (!rule.node(tag).isDisplayed()) continue
+            val at = rule.node(tag).bounds
+            assertTrue("$tag at $at, between $bar and $composer", at.top >= bar.bottom && at.bottom <= composer.top)
+        }
+    }
+
+    /** Every height of room, the keyboard coming: in the room always, the picture going before a word does, and no jump but its going. */
+    @Test fun `the picture gives way in steps that meet`() {
+        fun at(height: Int, drawn: Int) = newWorkPlaces(height, block = 132, drawn = drawn, art = 128, gap = 16, margin = 12, least = 48, row = 44)
+        for (drawn in listOf(54, 132)) {
+            // Room for all: centred, as ever.
+            assertEquals(NewWorkPlaces(128, 62, 206, true), at(400, drawn))
+            var before = at(400, drawn)
+            for (height in 399 downTo 56) {
+                val now = at(height, drawn)
+                if (now.art > 0) assertTrue("$height: $now", now.artTop >= 12 && now.artTop + now.art + 16 == now.blockTop)
+                // Shown short of its picture, the words are whole wherever they can be.
+                if (height >= drawn + 12) assertTrue("$height: $now", now.blockShown && now.blockTop >= 0 && now.blockTop + drawn <= height - 12)
+                assertTrue("the picture only shrinks", now.art <= before.art)
+                assertTrue("$before to $now", kotlin.math.abs(now.blockTop - before.blockTop) <= 1)
+                before = now
+            }
+            assertEquals(0, before.art)
+            assertFalse(at(55, drawn).blockShown)
+        }
     }
 
     @Test fun `the block is 24 in on a narrow screen`() {

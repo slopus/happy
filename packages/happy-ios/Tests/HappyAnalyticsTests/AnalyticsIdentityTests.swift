@@ -302,6 +302,45 @@ final class AnalyticsIdentityTests: XCTestCase {
 
     // MARK: Onboarding
 
+    func testOnlyTheAssignedProviderScreenSaysWhichChoiceItShowed() async throws {
+        let http = http()
+        let analytics = started(http)
+        for variant in [WelcomeVariant.authFirst, .authMenu, .authRequired] {
+            let root = NSObject()
+            analytics.onboardingStepViewed(.signIn, on: root, welcomeVariant: variant)
+            analytics.onboardingStepViewed(.signIn, on: root, welcomeVariant: variant)
+            analytics.onboardingStepLeft(root)
+        }
+        analytics.onboardingStepViewed(.welcome)
+        analytics.onboardingStepViewed(.signIn)
+        analytics.onboardingStepViewed(.welcome, welcomeVariant: .authFirst)
+        analytics.onboardingStepViewed(.signIn, welcomeVariant: .qrFirst)
+        let events = try await sent(analytics, http)
+        XCTAssertEqual(events.map { $0["properties"]?["welcome_variant"]?.stringValue }, ["auth_first", "auth_menu", "auth_required", nil, nil, nil, nil])
+        XCTAssertEqual(events.prefix(3).map { $0["properties"]?["step"]?.stringValue }, ["sign_in", "sign_in", "sign_in"])
+    }
+
+    func testWelcomeAssignmentOnlyTagsAnAssignedArrivalAndHonorsOptOut() async throws {
+        let http = http()
+        let analytics = started(http)
+        let root = NSObject(), setup = NSObject()
+        analytics.hasOtherAccounts = { _ in false }
+        analytics.onboardingStepViewed(.welcome, on: root, welcomeVariant: .classic)
+        analytics.onboardingStepViewed(.welcome, on: root, welcomeVariant: .classic)
+        analytics.onboardingStepLeft(root)
+        analytics.hasOtherAccounts = { _ in true }
+        analytics.onboardingStepViewed(.welcome, on: root, welcomeVariant: .qrFirst)
+        analytics.onboardingStepViewed(.welcome, on: setup)
+        analytics.onboardingStepViewed(.pair, welcomeVariant: .qrFirst)
+        let events = try await sent(analytics, http)
+        XCTAssertEqual(events.map { $0["properties"]?["welcome_variant"]?.stringValue }, ["classic", "qr_first", nil, nil])
+        XCTAssertEqual(events.prefix(2).map { $0["properties"]?["surface"]?.stringValue }, ["first_launch", "add_account"])
+        consent.setDeviceOptOut(true)
+        analytics.onboardingStepViewed(.welcome, welcomeVariant: .classic)
+        let afterOptOut = try await sent(analytics, http)
+        XCTAssertEqual(afterOptOut.count, events.count)
+    }
+
     func testInterviewExposesOnceAndOnlyTagsItsOwnCompletion() async throws {
         let http = http()
         let analytics = started(http)

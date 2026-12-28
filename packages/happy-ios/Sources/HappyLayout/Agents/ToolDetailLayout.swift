@@ -28,19 +28,24 @@ public struct ToolDetailHeaderLayout: Equatable, Sendable {
     public var subtitle: CGRect?
     public var pill: CGRect
     public var pillText: CGRect
+    /// How long the call has run or took, under the pill and ending where
+    /// its words do.
+    public var time: CGRect?
 
     /// `pillText` is the status's one-line size; the spinner, when the
     /// call runs, takes `pillLead` before it inside the pill.
-    public init(width: CGFloat, title: Measurable, subtitle: Measurable?, pillText: CGSize, pillLead: CGFloat = 0) {
+    public init(width: CGFloat, title: Measurable, subtitle: Measurable?, pillText: CGSize, pillLead: CGFloat = 0, time: CGSize? = nil) {
         typealias M = Metrics
         let width = max(0, width)
         let pillSize = CGSize(width: pillText.width + pillLead + 2 * M.pillPaddingH, height: pillText.height + 2 * M.pillPaddingV)
         let textX = M.padding + M.tile + M.gap
-        let textWidth = max(0, width - M.padding - pillSize.width - M.gap - textX)
+        let sideWidth = max(pillSize.width, time.map { $0.width + M.pillPaddingH } ?? 0)
+        let sideHeight = pillSize.height + (time.map { $0.height + M.lineGap } ?? 0)
+        let textWidth = max(0, width - M.padding - sideWidth - M.gap - textX)
         let titleSize = title.size(fitting: textWidth)
         let subtitleSize = subtitle.map { $0.size(fitting: textWidth) }
         let textHeight = titleSize.height + (subtitleSize.map { $0.height + M.lineGap } ?? 0)
-        let inner = max(M.tile, textHeight, pillSize.height)
+        let inner = max(M.tile, textHeight, sideHeight)
         let height = inner + 2 * M.padding
         let top = M.padding
         tile = CGRect(x: M.padding, y: top + (inner - M.tile) / 2, width: M.tile, height: M.tile)
@@ -48,8 +53,10 @@ public struct ToolDetailHeaderLayout: Equatable, Sendable {
         let textTop = top + (inner - textHeight) / 2
         self.title = CGRect(x: textX, y: textTop, width: titleSize.width, height: titleSize.height)
         self.subtitle = subtitleSize.map { CGRect(x: textX, y: textTop + titleSize.height + M.lineGap, width: $0.width, height: $0.height) }
-        pill = CGRect(x: width - M.padding - pillSize.width, y: top + (inner - pillSize.height) / 2, width: pillSize.width, height: pillSize.height)
+        pill = CGRect(x: width - M.padding - pillSize.width, y: top + (inner - sideHeight) / 2, width: pillSize.width, height: pillSize.height)
         self.pillText = CGRect(x: pill.minX + M.pillPaddingH + pillLead, y: pill.minY + M.pillPaddingV, width: pillText.width, height: pillText.height)
+        let under = pill.maxY + M.lineGap
+        self.time = time.map { CGRect(x: width - M.padding - M.pillPaddingH - $0.width, y: under, width: $0.width, height: $0.height) }
         size = CGSize(width: width, height: height)
     }
 }

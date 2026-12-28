@@ -344,4 +344,18 @@ class ComputeScreenTest {
         rule.onAllNodesWithTag(ComputeTags.command("unix")).assertCountEquals(0)
         rule.onAllNodesWithText("Copy").assertCountEquals(0)
     }
+
+    /** Its name is changed by whoever manages compute or owns it; greyed for a member who only uses it. */
+    @Test
+    fun aComputersEditIsGreyedForWhoeverMayNotManageIt() {
+        val edited = mutableListOf<String>()
+        var on by androidx.compose.runtime.mutableStateOf(shared to ComputeRole.Manage)
+        rule.setHappyContent { ComputerScreen(loaded(on.first), on.first.id, on.second, ComputerPending(), null, ComputerActions(onEdit = { edited += it.id }), {}) }
+        rule.onNodeWithTag(ComputeTags.EDIT).assertIsEnabled().performClick()
+        rule.runOnIdle { on = mine to ComputeRole.Use }
+        rule.onNodeWithTag(ComputeTags.EDIT).assertIsEnabled().performClick()
+        assertEquals(listOf("n1", "n4"), edited)
+        rule.runOnIdle { on = shared to ComputeRole.Use }
+        rule.onNodeWithTag(ComputeTags.EDIT).assertIsNotEnabled()
+    }
 }

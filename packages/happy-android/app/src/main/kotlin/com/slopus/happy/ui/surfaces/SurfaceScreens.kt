@@ -29,8 +29,8 @@ import com.slopus.happy.viewers.ViewerTarget
  * catalog has no Surface by is a document, todo list or calendar that
  * became an artifact under the same id: it opens as [artifact]. A kind the
  * phone doesn't show ([SurfaceType.shown]: chats, vaults, a system monitor)
- * says only that it isn't available and isn't joined, unless [fromSettings]
- * opens it: Settings' own Surface, Cloud's Policy vault under Instructions.
+ * says only that it isn't available and isn't joined. Happy Cloud has no
+ * Surface: a vault there has its own page ([com.slopus.happy.ui.vaults.VaultPage]).
  */
 @Composable
 fun SurfaceScreens(
@@ -39,7 +39,6 @@ fun SurfaceScreens(
     onBack: () -> Unit,
     open: (Any) -> Unit = {},
     artifact: @Composable (ArtifactRoute) -> Unit = {},
-    fromSettings: Boolean = false,
 ) {
     val session = remember(route.connectionId) { graph.agentSessions.session(route.connectionId) }
     if (session == null) {
@@ -48,7 +47,7 @@ fun SurfaceScreens(
     }
     val catalog by session.surfaces.collectAsStateWithLifecycle()
     val surface = catalog[route.surfaceId]
-    val shown = fromSettings || surface == null || SurfaceType.shown(surface.type)
+    val shown = surface == null || SurfaceType.shown(surface.type)
     // Opened: its Feed entry is seen (iOS 2916385ad `SurfaceScreens.make`).
     LaunchedEffect(session, route.surfaceId) { session.feedLibrary.seen(FeedSubject.surface(route.surfaceId)) }
     LaunchedEffect(session, route.surfaceId, catalog.loaded, surface == null) {

@@ -254,8 +254,6 @@ internal fun ConversationComposer(
     extraContent: Boolean = false,
     showAttach: Boolean = true,
     savingEdit: Boolean = false,
-    /** Told whether the composer is open (focused, or holding words or pictures), as it changes. */
-    onOpenChange: ((Boolean) -> Unit)? = null,
     /** The emoji and sticker panel the smiley beside [+] opens ([com.slopus.happy.ui.stickers.ComposerPanel]); null has no smiley. */
     panel: com.slopus.happy.ui.stickers.ComposerPanel? = null,
 ) {
@@ -407,8 +405,6 @@ internal fun ConversationComposer(
     // With its panel up as with the keyboard, so it keeps its shape as they swap.
     val paneled = panel != null && (panel.open || panel.typing)
     val open = focused || paneled || text.isNotEmpty() || attached.isNotEmpty()
-    val latestOpenChange by rememberUpdatedState(onOpenChange)
-    LaunchedEffect(open) { latestOpenChange?.invoke(open) }
     val corner by animateDpAsState(
         if (open) ConversationComposerSpec.openCorner else ConversationComposerSpec.restCorner,
         if (reduceMotion) snap() else spring(stiffness = 700f),
