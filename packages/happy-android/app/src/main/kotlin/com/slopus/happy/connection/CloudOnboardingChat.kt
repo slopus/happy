@@ -263,15 +263,19 @@ interface OnboardingChatApi {
  * [OnboardingChatApi] at Happy Cloud's API, as [account]. Each read carries [context], what this device tells the
  * agent about its person ([OnboardingContext.header]), when it has any.
  */
-class CloudOnboardingChat(private val account: CloudAccount, private val context: () -> String? = { null }) : OnboardingChatApi {
+class CloudOnboardingChat(
+    private val account: CloudAccount,
+    private val context: () -> String? = { null },
+    private val signIn: Long? = account.signIn.value,
+) : OnboardingChatApi {
     override suspend fun create(idempotencyKey: String): CloudServer = server(
-        answer(account.request("POST", "/v1/servers", JsonObject(mapOf("onboarding_chat" to JsonPrimitive(true), "idempotency_key" to JsonPrimitive(idempotencyKey))))),
+        answer(account.request("POST", "/v1/servers", JsonObject(mapOf("onboarding_chat" to JsonPrimitive(true), "idempotency_key" to JsonPrimitive(idempotencyKey))), signIn = signIn)),
     )
 
     override suspend fun read(server: String, after: String?, wait: Int): OnboardingChat {
         val query = listOfNotNull(after?.let { "after=${encode(it)}" }, "wait=${wait.coerceIn(0, MAX_WAIT)}").joinToString("&")
         val headers = context()?.let { mapOf(CONTEXT_HEADER to it) }.orEmpty()
-        return chat(answer(account.request("GET", "${path(server)}?$query", headers = headers)))
+        return chat(answer(account.request("GET", "${path(server)}?$query", headers = headers, signIn = signIn)))
     }
 
     override suspend fun send(server: String, replyTo: String, message: ChatMessage): ChatAnswer {
@@ -284,7 +288,7 @@ class CloudOnboardingChat(private val account: CloudAccount, private val context
             is ChatMessage.Option -> mapOf("reply_to" to JsonPrimitive(replyTo), "option_id" to JsonPrimitive(message.id))
             is ChatMessage.Options -> mapOf("reply_to" to JsonPrimitive(replyTo), "option_ids" to JsonArray(message.ids.map(::JsonPrimitive)))
         }
-        val root = answer(account.request("POST", "${path(server)}/messages", JsonObject(body)))
+        val root = answer(account.request("POST", "${path(server)}/messages", JsonObject(body), signIn = signIn))
         val answer = root["answer"] as? JsonObject
         val outcome = when (answer.text("outcome")) {
             "accepted" -> ChatOutcome.Accepted((answer?.get("item") as? JsonObject)?.let(::item))
@@ -296,11 +300,11 @@ class CloudOnboardingChat(private val account: CloudAccount, private val context
     }
 
     // An empty object, as iOS sends: OkHttp refuses to build a POST without a body, so none never left the phone.
-    override suspend fun complete(server: String): CloudServer = server(answer(account.request("POST", "${path(server)}/complete", JsonObject(emptyMap()))))
+    override suspend fun complete(server: String): CloudServer = server(answer(account.request("POST", "${path(server)}/complete", JsonObject(emptyMap()), signIn = signIn)))
 
     /** The chat's media is the API's, under the account's session: [CloudAccount.image] reads it (and keeps it, as its digest never changes). */
     override suspend fun media(server: String, digest: String): ByteArray? =
-        digest.takeIf(OnboardingChatJson::isDigest)?.let { account.image("${account.api.value}${path(server)}/media/$it") }
+        digest.takeIf(OnboardingChatJson::isDigest)?.let { account.image("${account.api.value}${path(server)}/media/$it", signIn) }
 
     private fun path(server: String) = "/v1/servers/${encode(server)}/onboarding-chat"
 

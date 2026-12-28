@@ -30,8 +30,8 @@ class CloudAccountsTest {
 
     @Test
     fun pickingAndRemovingUseTheCorrectAccountAndDeletionNeedsConfirmation() {
-        val login = CloudProfile(CloudMe("one", "Ada", "ada@example.com"), signedIn = true)
-        val other = CloudProfile(CloudMe("other", "Ada", null, username = "ada"), signedIn = true)
+        val login = CloudProfile(CloudMe("one", "Ada", "ada@example.com"), "deployment", 1L)
+        val other = CloudProfile(CloudMe("other", "Ada", null, username = "ada"), "deployment", 1L)
         var picked: String? = null
         var removed: String? = null
         rule.setHappyContent {

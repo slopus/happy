@@ -138,6 +138,66 @@ class CloudAccountTest {
     }
 
     @Test
+    fun aSlowAccountDoesNotOwnThePickerOrResurrectRemovedRows() = runBlocking {
+        val account = account(store).also { it.restore() }
+        login(account, "slow")
+        account.leavePicker()
+        login(account, "ready")
+        val (slow, ready) = account.profiles.value
+        account.leavePicker()
+        val sent = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        server.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse {
+                if (request.target != "/v1/servers") return json("{}")
+                val id = when (request.headers["Authorization"]) {
+                    "Bearer ${jwt(audience, tag = "slow")}" -> {
+                        sent.countDown()
+                        release.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                        "slow"
+                    }
+                    "Bearer ${jwt(audience, tag = "ready")}" -> "ready"
+                    else -> return json("{}", 403)
+                }
+                return json("""{"account":{"id":"$id"},"servers":[{"id":"shared","name":"team","url":"https://team.example"}]}""")
+            }
+        }
+        val pending = async(Dispatchers.Default) { runCatching { account.home(slow) } }
+        try {
+            assertTrue(sent.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            assertEquals("shared", account.home(ready).servers.single().id)
+            assertTrue(!pending.isCompleted)
+            assertEquals(null, account.selected)
+            account.signOut("slow")
+        } finally {
+            release.countDown()
+        }
+        assertEquals(CloudException.Reason.SignInRequired, (pending.await().exceptionOrNull() as CloudException).reason)
+        assertEquals(null, account.choose(slow))
+        assertTrue(account.choose(ready) != null)
+        assertEquals("ready", account.selected?.id)
+    }
+
+    @Test
+    fun groupedReadsValidateTheOwnerAndSigningInAgainInvalidatesTheOldList() = runBlocking {
+        val account = account(store).also { it.restore() }
+        login(account, "one")
+        val first = account.profiles.value.single()
+        for (body in listOf("""{"servers":[]}""", """{"account":{"id":"two"},"servers":[]}""")) {
+            server.enqueue(json(body))
+            assertFails(CloudException.Reason.Failed) { account.home(first) }
+            assertEquals("/v1/servers", server.takeRequest().target)
+        }
+        account.leavePicker()
+        login(account, "one")
+        assertEquals(null, account.choose(first))
+        assertFails(CloudException.Reason.SignInRequired) { account.home(first) }
+        server.enqueue(json("""{"account":{"id":"one"},"servers":[],"onboarding_chat":true}"""))
+        assertTrue(account.home(account.profiles.value.single()).chat)
+        assertEquals("GET", server.takeRequest().method)
+    }
+
+    @Test
     fun aLateRotationCannotResurrectASignedOutAccount() = runBlocking {
         val account = account(store).also { it.restore() }
         login(account, "leaving")
