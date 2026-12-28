@@ -393,6 +393,37 @@ class AgentSessionTest {
         assertTrue(handoffs.toString(), nextStream >= 0 && nextWarm > nextStream)
     }
 
+    /** Widgets are read in the app's language only once health says the server translates them, and again as either changes. */
+    @Test
+    fun widgetsAreReadInTheAppsLanguageWhereTheServerTranslates(): Unit = runBlocking {
+        val none = kotlinx.serialization.json.buildJsonObject { put("widgets", kotlinx.serialization.json.JsonArray(emptyList())) }
+        for (path in listOf("/v0/widgets", "/v0/widgets?language=de", "/v0/widgets?language=zh-Hans")) agent.resources[path] = none
+        fun reads() = agent.calls.filter { it.startsWith("GET /v0/widgets") }
+        val language = MutableStateFlow(com.slopus.happy.model.settings.Languages.byCode("de")!!)
+        val shown = MutableStateFlow(true)
+
+        agent.bootstrap = Wire.bootstrap(capabilities = mapOf("widgets" to true))
+        val old = AgentSession(id, connections, null, shown, scope, { agent }, appLanguage = language)
+        agent.frames.send(Wire.hello("c0"))
+        eventually({ old.widgets.state.value?.loaded }) { it == true }
+        language.value = com.slopus.happy.model.settings.Languages.byCode("fr")!!
+        delay(200)
+        assertEquals("a server that doesn't translate is asked as ever", setOf("GET /v0/widgets"), reads().toSet())
+        old.close()
+
+        agent.calls.clear()
+        agent.frames = Channel(Channel.UNLIMITED)
+        language.value = com.slopus.happy.model.settings.Languages.byCode("de")!!
+        agent.bootstrap = Wire.bootstrap(capabilities = mapOf("widgets" to true, "widgetTranslations" to true))
+        val session = AgentSession(id, connections, null, shown, scope, { agent }, appLanguage = language)
+        agent.frames.send(Wire.hello("c0"))
+        eventually({ session.widgets.state.value?.loaded }) { it == true }
+        assertEquals(setOf("GET /v0/widgets?language=de"), reads().toSet())
+        language.value = com.slopus.happy.model.settings.Languages.byCode("zh-Hans")!!
+        eventually({ reads().last() }) { it == "GET /v0/widgets?language=zh-Hans" }
+        session.close()
+    }
+
     private suspend fun assertNoInitialWarm(front: Boolean, selected: Boolean) {
         File(cacheDir, "$id.json").also {
             it.parentFile!!.mkdirs()

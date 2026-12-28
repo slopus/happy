@@ -18,7 +18,9 @@ import com.slopus.happy.ui.connection.homeLayoutItems
 import com.slopus.happy.ui.connection.moved
 import com.slopus.happy.ui.connection.homeLayoutSections
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -195,8 +197,8 @@ class WidgetsTest {
                 widgets.remove(path.substringAfterLast('/'))
                 return JsonObject(emptyMap())
             }
-            if (path == Widget.PATH) return buildJsonObject { put("widgets", kotlinx.serialization.json.JsonArray(widgets.values.toList())) }
-            return widgets[path.substringAfterLast('/')] ?: throw AgentApiException(404, "not_found", "gone")
+            if (path.substringBefore('?') == Widget.PATH) return buildJsonObject { put("widgets", kotlinx.serialization.json.JsonArray(widgets.values.toList())) }
+            return widgets[path.substringBefore('?').substringAfterLast('/')] ?: throw AgentApiException(404, "not_found", "gone")
         }
     }
 
@@ -233,6 +235,133 @@ class WidgetsTest {
         job.cancel()
         runCurrent()
         assertNull("not followed: no widgets", store.state.value)
+    }
+
+    /** [json] as a server that translates answers it. */
+    private fun translated(json: JsonObject, language: String, status: String) =
+        JsonObject(json + ("translation" to buildJsonObject { put("language", language); put("status", status) }))
+
+    private fun told(type: String, id: String, version: String, language: String? = null) =
+        AgentEvent(null, type, buildJsonObject { put("widgetId", id); put("version", version); language?.let { put("language", it) } })
+
+    @Test fun howItsWordsStandIsRead() {
+        for (status in WidgetTranslation.Status.entries) {
+            assertEquals(WidgetTranslation("zh-Hans", status), Widget.parse(translated(served(), "zh-Hans", status.wire))!!.translation)
+        }
+        assertNull("no language asked for", Widget.parse(served())!!.translation)
+        val strange = translated(served(), "de", "someday")
+        assertNull(Widget.parse(strange)!!.translation)
+        assertTrue("the card is drawn all the same", Widget.parse(strange)!!.document.drawable)
+        val event = told(Widget.TRANSLATED, "a", "1", "de").data
+        assertEquals(WidgetTranslated("a", "de"), WidgetTranslated.parse(event))
+        assertEquals("in the journal's envelope", WidgetTranslated("a", "de"), WidgetTranslated.parse(buildJsonObject { put("payload", event) }))
+        assertNull(WidgetTranslated.parse(told(Widget.TRANSLATED, "a", "1").data))
+    }
+
+    @Test fun aFinishedTranslationReplacesTheSameVersion() = runTest {
+        val server = Server()
+        server.widgets["a"] = translated(served(id = "a", name = "Deploys", version = "2"), "de", "pending")
+        val events = MutableSharedFlow<AgentEvent>(extraBufferCapacity = 16)
+        val store = WidgetStore(server::request, events, language = MutableStateFlow("de"), mutationId = { "m" }, log = {})
+        backgroundScope.launch { store.follow() }
+        runCurrent()
+        assertEquals(listOf("GET /v0/widgets?language=de"), server.asked)
+        assertEquals("pending is a card like any other", "Deploys", store.state.value!!.widget("a")?.name)
+
+        server.widgets["a"] = translated(served(id = "a", name = "Bereitstellungen", version = "2"), "de", "ready")
+        // Not ours, or not held: nothing to read.
+        events.emit(told(Widget.TRANSLATED, "a", "2", "fr"))
+        events.emit(told(Widget.TRANSLATED, "b", "2", "de"))
+        runCurrent()
+        assertEquals(1, server.asked.size)
+        events.emit(told(Widget.TRANSLATED, "a", "2", "de"))
+        runCurrent()
+        assertEquals("GET /v0/widgets/a?language=de", server.asked.last())
+        assertEquals("Bereitstellungen", store.state.value!!.widget("a")?.name)
+        assertEquals(WidgetTranslation("de", WidgetTranslation.Status.Ready), store.state.value!!.widget("a")?.translation)
+
+        // An older version still never replaces a newer one, translated or not.
+        server.widgets["a"] = translated(served(id = "a", name = "Alt", version = "1"), "de", "ready")
+        events.emit(told(Widget.TRANSLATED, "a", "1", "de"))
+        events.emit(AgentEvent(null, AgentEvent.HELLO, JsonObject(emptyMap())))
+        runCurrent()
+        assertEquals("Bereitstellungen", store.state.value!!.widget("a")?.name)
+    }
+
+    /** The list said pending, and the translation was stored before that list was here. */
+    @Test fun aTranslationToldWhileTheListIsOnItsWayIsNotMissed() = runTest {
+        val server = Server()
+        val pending = translated(served(id = "a", name = "Deploys", version = "2"), "de", "pending")
+        server.widgets["a"] = pending
+        val answer = CompletableDeferred<Unit>()
+        val events = MutableSharedFlow<AgentEvent>(extraBufferCapacity = 16)
+        val store = WidgetStore(
+            { method, path, body -> server.request(method, path, body).also { if (path.startsWith("/v0/widgets?")) answer.await() } },
+            events, language = MutableStateFlow("de"), log = {},
+        )
+        backgroundScope.launch { store.follow() }
+        runCurrent()
+        server.widgets["a"] = translated(served(id = "a", name = "Bereitstellungen", version = "2"), "de", "ready")
+        events.emit(told(Widget.TRANSLATED, "a", "2", "de"))
+        runCurrent()
+        assertTrue(store.state.value!!.widgets.isEmpty())
+        answer.complete(Unit)
+        runCurrent()
+        assertEquals("Bereitstellungen", store.state.value!!.widget("a")?.name)
+    }
+
+    @Test fun anotherLanguageReadsTheListAgainAndDropsTheLastOnesAnswer() = runTest {
+        val answers = LinkedHashMap<String, CompletableDeferred<JsonObject>>()
+        val asked = mutableListOf<String>()
+        fun answer(language: String) = answers.getOrPut(language) { CompletableDeferred() }
+        fun list(language: String, name: String) = buildJsonObject {
+            put("widgets", kotlinx.serialization.json.JsonArray(listOf(translated(served(id = "a", name = name, version = "2"), language, "ready"))))
+        }
+        val language = MutableStateFlow<String?>("en")
+        val store = WidgetStore(
+            { _, path, _ ->
+                asked += path
+                // Answers even once cancelled, as an answer already on the phone does.
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { answer(path.substringAfter("language=")).await() }
+            },
+            MutableSharedFlow(), language = language, log = {},
+        )
+        backgroundScope.launch { store.follow() }
+        answer("en").complete(list("en", "Deploys"))
+        runCurrent()
+        assertEquals("Deploys", store.state.value!!.widget("a")?.name)
+
+        language.value = "de"
+        runCurrent()
+        assertEquals("what is held stays until the list answers", "Deploys", store.state.value!!.widget("a")?.name)
+        assertTrue(store.state.value!!.loaded)
+        language.value = "zh-Hant"
+        runCurrent()
+        answer("de").complete(list("de", "Bereitstellungen"))
+        runCurrent()
+        assertEquals("too late", "Deploys", store.state.value!!.widget("a")?.name)
+        answer("zh-Hant").complete(list("zh-Hant", "部署"))
+        runCurrent()
+        assertEquals("部署", store.state.value!!.widget("a")?.name)
+        assertEquals(listOf("en", "de", "zh-Hant").map { "/v0/widgets?language=$it" }, asked)
+    }
+
+    /** What the store asks for is exactly what it always was, and starts to be translated once health says so. */
+    @Test fun aServerThatDoesNotTranslateIsAskedForNoLanguage() = runTest {
+        val server = Server()
+        server.widgets["a"] = served(id = "a", version = "1")
+        val events = MutableSharedFlow<AgentEvent>(extraBufferCapacity = 16)
+        val language = MutableStateFlow<String?>(null)
+        val store = WidgetStore(server::request, events, language = language, log = {})
+        backgroundScope.launch { store.follow() }
+        runCurrent()
+        events.emit(told(Widget.UPDATED, "a", "2"))
+        events.emit(told(Widget.TRANSLATED, "a", "1", "de"))
+        runCurrent()
+        assertEquals(listOf("GET /v0/widgets", "GET /v0/widgets/a"), server.asked)
+        language.value = "de"
+        runCurrent()
+        assertEquals("GET /v0/widgets?language=de", server.asked.last())
     }
 
     @Test fun aDeleteShowsAtOnceAndComesBackWhenRefused() = runTest {

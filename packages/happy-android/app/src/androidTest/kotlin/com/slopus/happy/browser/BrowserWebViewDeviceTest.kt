@@ -11,10 +11,12 @@ import android.widget.LinearLayout
 import androidx.activity.ComponentActivity
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.webkit.WebViewFeature
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.spaces.Space
 import com.slopus.happy.spaces.SpacePage
 import com.slopus.happy.ui.browser.BrowserAppMode.Sides
+import com.slopus.happy.ui.browser.PageLanguage
 import com.slopus.happy.ui.browser.SpaceInsets
 import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.connection.RequestCategory
@@ -142,6 +144,19 @@ class BrowserWebViewDeviceTest {
                         input.read()
                         return
                     }
+                    file?.groupValues?.get(1) == "tongues" -> answer(
+                        "text/html",
+                        """<html lang="en"><head><title>loading</title><script>
+                        const read = () => document.documentElement.getAttribute('data-happy-language');
+                        if (window === window.top) {
+                            window.loads = 0;
+                            const first = read();
+                            window.addEventListener('happy:languagechange', event =>
+                                document.title = ['changed', event.detail.language, read(), document.documentElement.lang, ++window.loads].join(':'));
+                            window.addEventListener('message', event => document.title = ['first', first, 'frame', event.data, window.loads].join(':'));
+                        } else window.onload = () => setTimeout(() => window.top.postMessage(String(read()), '*'), 300);
+                        </script></head><body><script>if (window === window.top) document.body.append(Object.assign(document.createElement('iframe'), {src: '/index.html'}));</script></body></html>""",
+                    )
                     file != null -> answer(
                         "text/html",
                         "<html><head><title>loading</title></head><body><script>" +
@@ -195,7 +210,7 @@ class BrowserWebViewDeviceTest {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun show(name: String, page: BrowserPage, session: BrowserProxy.Page, insets: SpaceInsets? = null) {
+    private fun show(name: String, page: BrowserPage, session: BrowserProxy.Page, insets: SpaceInsets? = null, language: PageLanguage? = null) {
         activity.onActivity { host ->
             val web = WebView(host)
             if (session.isolated) WebViewProfiles.assign(web)
@@ -207,8 +222,8 @@ class BrowserWebViewDeviceTest {
                 }
             }
             web.webViewClient = object : WebViewClient() {
-                override fun onPageCommitVisible(view: WebView, url: String?) { insets?.loaded(view) }
-                override fun onPageFinished(view: WebView, url: String?) { insets?.loaded(view) }
+                override fun onPageCommitVisible(view: WebView, url: String?) { insets?.loaded(view); language?.loaded(view) }
+                override fun onPageFinished(view: WebView, url: String?) { insets?.loaded(view); language?.loaded(view) }
 
                 override fun onReceivedHttpAuthRequest(view: WebView, handler: HttpAuthHandler, host: String?, realm: String?) {
                     if (session.isolated) handler.proceed(session.username, session.password) else handler.proceed(proxy.webUsername, proxy.webPassword)
@@ -220,6 +235,7 @@ class BrowserWebViewDeviceTest {
             }
             (host.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as LinearLayout).addView(web, LinearLayout.LayoutParams(-1, 600))
             insets?.prepare(web, page.url)
+            language?.prepare(web, page.url)
             web.loadUrl(page.url)
         }
     }
@@ -273,6 +289,41 @@ class BrowserWebViewDeviceTest {
         assertTrue(daemon.heads.any { it.startsWith("POST /v0/artifacts/atwo/api/echo ") })
         assertTrue(daemon.heads.all { it.contains("Authorization: Bearer device-token") || it.startsWith("CONNECT ") })
         pages.forEach { it.second.second.close() }
+    }
+
+    /** Its first script finds the language, a change is told once with no reload, and a frame in it hears nothing. */
+    @Test fun aPageFindsTheAppsLanguageAndHearsItChange() {
+        assumeTrue("WebView has profiles", WebViewProfiles.supported)
+        assumeTrue("WebView runs scripts at document start", WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
+        val page = BrowserPage.artifact({ authority -> BrowserProxy.Scope.Artifact(client, "tongues", 1, authority, network = null) }, "tongues", "index.html")
+        val session = proxy.open(page.scope, isolated = true)
+        assertTrue(runBlocking(Dispatchers.Main) { WebViewProxyOverride.acquire(proxy.port) })
+        val language = PageLanguage("zh-Hans")
+        show("tongues", page, session, language = language)
+        await("tongues", "first:zh-Hans:frame:null:0")
+        activity.onActivity { language.update("de") }
+        await("tongues", "changed:de:de:en:1")
+        assertEquals("the page and its frame, once each", 2, daemon.heads.count { it.contains("/files/index.html ") })
+        session.close()
+    }
+
+    /** What a WebView without document-start scripts gives: nothing at first, then the language told as a change. */
+    @Test fun aPageToldLateHearsItsLanguageAsAChange() {
+        assumeTrue("WebView has profiles", WebViewProfiles.supported)
+        val page = BrowserPage.artifact({ authority -> BrowserProxy.Scope.Artifact(client, "tongues", 1, authority, network = null) }, "tongues", "index.html")
+        val session = proxy.open(page.scope, isolated = true)
+        assertTrue(runBlocking(Dispatchers.Main) { WebViewProxyOverride.acquire(proxy.port) })
+        show("tongues", page, session)
+        await("tongues", "first:null:frame:null:0")
+        activity.onActivity { host ->
+            val web = (host.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as LinearLayout).getChildAt(0) as WebView
+            val origin = page.url.removeSuffix("/index.html")
+            web.evaluateJavascript(PageLanguage.script("http://another.happy-artifact.invalid", "fr"), null)
+            web.evaluateJavascript(PageLanguage.script(origin, "ko"), null)
+            web.evaluateJavascript(PageLanguage.script(origin, "ko"), null)
+        }
+        await("tongues", "changed:ko:ko:en:1")
+        session.close()
     }
 
     /** The computer's dev server, at the address the agent gave: localhost there, never the phone's. */

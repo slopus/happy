@@ -1,5 +1,7 @@
 package com.slopus.happy.ui.settings
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.Text
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.assertIsDisplayed
@@ -66,5 +68,22 @@ class LanguageLayoutTest {
             LocalizedContent(Locale.forLanguageTag("ru")) { Text(stringResource(R.string.common_cancel)) }
         }
         rule.onNodeWithText("Отмена").assertIsDisplayed()
+    }
+
+    /** What pages are told and widgets are read in: the screens' language, in a dialog's window too. */
+    @Test
+    fun theLanguageOnScreenIsKnownInDialogsToo() {
+        var locale by androidx.compose.runtime.mutableStateOf(Locale.forLanguageTag("zh-Hant-TW"))
+        var shown = ""
+        var inDialog = ""
+        rule.setHappyContent {
+            LocalizedContent(locale) {
+                shown = LocalAppLanguage.current
+                androidx.compose.ui.window.Dialog({}) { inDialog = LocalAppLanguage.current }
+            }
+        }
+        rule.runOnIdle { assertEquals("zh-Hant" to "zh-Hant", shown to inDialog) }
+        rule.runOnIdle { locale = Locale.forLanguageTag("pt-BR") }
+        rule.runOnIdle { assertEquals("pt" to "pt", shown to inDialog) }
     }
 }

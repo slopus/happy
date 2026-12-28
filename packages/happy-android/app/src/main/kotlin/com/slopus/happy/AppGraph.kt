@@ -988,6 +988,7 @@ class AppGraph(
         makeTransport = agentTransport ?: { startup?.take(it) ?: com.slopus.happy.connection.agentTransport(it.address, it.port, it.publicUrl, it.tailcatAvailable != false) },
         toolCallsGrouped = toolCallsGrouped.enabled,
         thinkingShown = thinkingShown.enabled,
+        appLanguage = language.language,
         callAudio = { com.slopus.happy.calls.AndroidCallAudio(appContext) },
         clientToolsProcess = clientToolsProcess,
         sessionChanged = { connectionId, session -> callsFollow(connectionId, session) },

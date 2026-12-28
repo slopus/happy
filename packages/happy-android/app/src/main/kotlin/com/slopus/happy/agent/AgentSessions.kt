@@ -9,6 +9,8 @@ import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.connection.NetworkChange
 import com.slopus.happy.connection.changes
 import com.slopus.happy.data.DiskThread
+import com.slopus.happy.model.settings.Language
+import com.slopus.happy.model.settings.Languages
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -73,6 +75,8 @@ class AgentSessions(
     private val toolCallsGrouped: StateFlow<Boolean> = MutableStateFlow(false),
     /** Appearance's Show thinking, which every connection's chats follow. */
     private val thinkingShown: StateFlow<Boolean> = MutableStateFlow(false),
+    /** The language the app is in, which every connection's widgets are read in. */
+    private val appLanguage: StateFlow<Language> = MutableStateFlow(Languages.byCode(Languages.DEFAULT)!!),
     /** Each Happy Cloud server's last onboarding, which its session starts from. */
     private val onboardingCache: com.slopus.happy.onboarding.CloudOnboardingMarks? = null,
     /** A connection's onboarding completed: the agent its server landed the person in, null for home. */
@@ -280,6 +284,7 @@ class AgentSessions(
                     },
                     toolCallsGrouped = toolCallsGrouped,
                     thinkingShown = thinkingShown,
+                    appLanguage = appLanguage,
                     onboardingCache = onboardingCache,
                     onboardingCompleted = { onboardingCompleted(connectionId, it) },
                     notificationConsent = { notificationConsent(connectionId, it) },

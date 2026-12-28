@@ -1,5 +1,7 @@
 package com.slopus.happy.agent
 
+import com.slopus.happy.model.settings.Language
+import com.slopus.happy.model.settings.Languages
 import com.slopus.happy.clienttools.AgentClientToolsBackend
 import com.slopus.happy.clienttools.ClientTools
 import com.slopus.happy.clienttools.ClientToolsProcess
@@ -137,6 +139,8 @@ class AgentSession internal constructor(
     val toolCallsGrouped: StateFlow<Boolean> = MutableStateFlow(false),
     /** Appearance's Show thinking, which this connection's chats follow: off, they hold no thinking rows. */
     val thinkingShown: StateFlow<Boolean> = MutableStateFlow(false),
+    /** The language the app is in, which this connection's widgets are read in. */
+    private val appLanguage: StateFlow<Language> = MutableStateFlow(Languages.byCode(Languages.DEFAULT)!!),
     /** Each Happy Cloud server's last onboarding: [onboarding] starts from it, and keeps what it reads. */
     private val onboardingCache: com.slopus.happy.onboarding.CloudOnboardingMarks? = null,
     /** Onboarding completed here: the agent the server landed the person in, null for home. */
@@ -713,6 +717,9 @@ class AgentSession internal constructor(
     /** Whether the server keeps widgets: bootstrap health's `capabilities.widgets`. */
     private val widgetsAvailability = keptCapability(WIDGETS_AVAILABLE)
 
+    /** Whether the server translates widgets: bootstrap health's `capabilities.widgetTranslations`. */
+    private val widgetTranslationsAvailability = keptCapability(WIDGET_TRANSLATIONS_AVAILABLE)
+
     /** Whether the server keeps the team's handbook: bootstrap health's `capabilities.handbook`. Home's Handbook row. */
     private val handbookAvailability = keptCapability(HANDBOOK_AVAILABLE)
     val handbookAvailable: StateFlow<Boolean> get() = handbookAvailability.available
@@ -729,8 +736,11 @@ class AgentSession internal constructor(
     private val memoryAvailable: Flow<Boolean> =
         combine(handbookAvailability.available, features.unavailable(com.slopus.happy.memory.Memory.FEATURE)) { served, off -> served && !off }.distinctUntilChanged()
 
-    /** Every live widget, followed while health says `widgets`; its state is null while it doesn't. */
-    val widgets = com.slopus.happy.widgets.WidgetStore({ method, path, body -> client.decode<JsonObject>(method, path, body) }, events)
+    /** Every live widget, in the app's language where the server translates them, followed while health says `widgets`; its state is null while it doesn't. */
+    val widgets = com.slopus.happy.widgets.WidgetStore(
+        { method, path, body -> client.decode<JsonObject>(method, path, body) }, events,
+        language = combine(appLanguage, widgetTranslationsAvailability.available) { language, translates -> language.code.takeIf { translates } },
+    )
 
     /** Whether the server has home suggestion cards (happy-cluster's home cards): bootstrap health's `capabilities.homeCards`. */
     private val homeCardsAvailability = keptCapability(HOME_CARDS_AVAILABLE)
@@ -2594,6 +2604,8 @@ class AgentSession internal constructor(
         sidebarFolderAvatarsAvailability.noteHealth(capabilities?.get("sidebarFolderAvatars") == JsonPrimitive(true))
         homeCardsAvailability.noteHealth(capabilities?.get("homeCards") == JsonPrimitive(true))
         stickersAvailability.noteHealth(capabilities?.get("stickers") == JsonPrimitive(true))
+        // Before the widgets themselves, so that their first read is already in the app's language.
+        widgetTranslationsAvailability.noteHealth(capabilities?.get(com.slopus.happy.widgets.WidgetStore.TRANSLATIONS) == JsonPrimitive(true))
         widgetsAvailability.noteHealth(capabilities?.get(com.slopus.happy.widgets.WidgetStore.CAPABILITY) == JsonPrimitive(true))
         handbookAvailability.noteHealth(capabilities?.get("handbook") == JsonPrimitive(true))
         vaultsAvailability.noteHealth(capabilities?.get(if (client.cloud) "vaultsApi" else "vaults") == JsonPrimitive(true))
@@ -3174,6 +3186,7 @@ class AgentSession internal constructor(
         const val SIDEBAR_FOLDER_SHARES_AVAILABLE = "sidebar-folder-shares-available"
         const val SIDEBAR_FOLDER_AVATARS_AVAILABLE = "sidebar-folder-avatars-available"
         const val WIDGETS_AVAILABLE = "widgets-available"
+        const val WIDGET_TRANSLATIONS_AVAILABLE = "widget-translations-available"
         const val HANDBOOK_AVAILABLE = "handbook-available"
         const val VAULTS_AVAILABLE = "vaults-available"
         const val CLOUD_VAULTS_AVAILABLE = "vaults-api-available"

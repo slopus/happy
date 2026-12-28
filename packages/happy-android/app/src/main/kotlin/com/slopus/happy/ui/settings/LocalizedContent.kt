@@ -7,11 +7,16 @@ import android.content.res.Resources
 import android.os.LocaleList
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import com.slopus.happy.model.settings.Languages
 import java.util.Locale
+
+/** The code of the language the screens are in ([Languages.supported]), in dialogs too, whose own configuration is the activity's. */
+val LocalAppLanguage = compositionLocalOf { Languages.DEFAULT }
 
 /**
  * [content] with resources in [locale]: a configuration override, so the
@@ -31,6 +36,7 @@ fun LocalizedContent(locale: Locale, content: @Composable () -> Unit) {
         LocalContext provides localized,
         LocalConfiguration provides localized.configuration,
         LocalResources provides localized.resources,
+        LocalAppLanguage provides Languages.resolve(null, listOf(locale)).code,
         content = content,
     )
 }

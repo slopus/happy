@@ -2974,6 +2974,23 @@ languages, clock, first weekday and calendar.
 - Sends name the device only once the computer takes reports, because an
   older one refuses the whole send (`UserEnvironmentReports.sendingDeviceId`).
 
+**Widgets come translated** (health's `capabilities.widgetTranslations`):
+`WidgetStore` reads the list and each widget with `?language=<the app's>`,
+and without it on any other server. A finished translation has the version
+already held, so a read of the same version replaces it and
+`widget.translated` reads it again; only an older version is refused. Another
+app language cancels what is being read and reads the list again, with what
+is held kept until it answers. `pending` and `unavailable` are never shown.
+
+**HTML artifacts and Spaces translate themselves** (`ui/browser/PageLanguage`):
+`data-happy-language` on the root before the first script, and
+`happy:languagechange` on `window` when the app's language changes, no reload.
+Only bundled pages (`BrowserProxy.Scope.Bundle`, a vault's HTML app too), their
+own origin and main frame; never `<html lang>`, a web page or a live artifact.
+Without document-start scripts a page's first scripts find no attribute, and
+it is told on commit, as a change. `LocalAppLanguage` is the screens' language,
+right in dialogs too.
+
 ## Purchases
 
 No RevenueCat SDK: Play Billing plus RevenueCat's REST API with the public

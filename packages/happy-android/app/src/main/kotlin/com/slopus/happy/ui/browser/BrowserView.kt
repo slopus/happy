@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -77,6 +78,7 @@ import com.slopus.happy.ui.components.HappyAlert
 import com.slopus.happy.ui.components.PageBackHandler
 import com.slopus.happy.ui.components.pageStarted
 import com.slopus.happy.ui.components.themedWebView
+import com.slopus.happy.ui.settings.LocalAppLanguage
 import com.slopus.happy.ui.theme.HappyTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -112,6 +114,12 @@ object BrowserTags {
 class BrowserPage(val url: String, val scope: BrowserProxy.Scope, val artifactId: String? = null) {
     /** A bundled artifact's own origin, which exists only inside this app. */
     val synthetic: Boolean get() = artifactId != null && (runCatching { Uri.parse(url).host }.getOrNull()?.endsWith(".invalid") == true)
+
+    /**
+     * Whether the page is told the app's language ([PageLanguage]): an HTML artifact's or a Space's own files,
+     * never a web page or a live artifact's address, wherever that is.
+     */
+    val hearsLanguage: Boolean get() = scope is BrowserProxy.Scope.Bundle
 
     companion object {
         /**
@@ -272,6 +280,9 @@ fun BrowserView(
     var unsupported by remember { mutableStateOf(false) }
     val unsupportedText = stringResource(R.string.browser_unsupported)
     val elsewhere by rememberUpdatedState(onOpenElsewhere)
+    val language = LocalAppLanguage.current
+    val pageLanguage = remember { PageLanguage(language) }
+    SideEffect { pageLanguage.update(language) }
     val device = remember { BrowserDevice() }
     BrowserDeviceHost(device)
     val link = BrowserLink.of(agentStatus, rememberNetworkAvailable())
@@ -413,9 +424,11 @@ fun BrowserView(
                                 onElsewhere = { elsewhere(it) },
                                 app = app,
                                 spaceInsets = spaceInsets,
+                                language = pageLanguage,
                             )
                             app?.prepare(this, shown.url)
                             if (shown.scope is BrowserProxy.Scope.Space) spaceInsets?.prepare(this, shown.url)
+                            if (shown.hearsLanguage) pageLanguage.prepare(this, shown.url)
                         }
                         // Matching its parent, never wrapping its content: WebView gives a page whose height wraps no viewport, so vh, svh and dvh are 0.
                         web.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -429,6 +442,7 @@ fun BrowserView(
                         if (state.web === view) state.web = null
                         app?.released(view)
                         spaceInsets?.released(view)
+                        pageLanguage.released(view)
                         view.destroy()
                         profile?.let(WebViewProfiles::delete)
                     },
@@ -594,6 +608,7 @@ private class BrowserClient(
     private val onElsewhere: (String) -> Unit,
     private val app: BrowserAppMode? = null,
     private val spaceInsets: SpaceInsets? = null,
+    private val language: PageLanguage,
 ) : WebViewClient() {
     private var answered = 0
 
@@ -655,6 +670,7 @@ private class BrowserClient(
     override fun onPageCommitVisible(view: WebView, url: String?) {
         app?.loaded(view)
         spaceInsets?.loaded(view)
+        language.loaded(view)
         if (WebViewFeature.isFeatureSupported(WebViewFeature.VISUAL_STATE_CALLBACK)) {
             WebViewCompat.postVisualStateCallback(view, 0) { ground(view) }
         } else {
@@ -667,6 +683,7 @@ private class BrowserClient(
     override fun onPageFinished(view: WebView, url: String?) {
         app?.loaded(view)
         spaceInsets?.loaded(view)
+        language.loaded(view)
         state.finished()
         ground(view)
     }

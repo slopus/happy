@@ -16,11 +16,17 @@ import com.slopus.happy.genui.RenderDocument
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -55,6 +61,8 @@ data class Widget(
     val updatedAt: Long,
     /** The card where a place draws it differently: without the nodes its author hides there. */
     val renders: Map<Place, RenderDocument> = emptyMap(),
+    /** How its words stand in the language it was read in; null where none was asked for. Never shown. */
+    val translation: WidgetTranslation? = null,
 ) {
     /** A place that may draw a widget its own way, by its name in the server's `renders`. */
     enum class Place(val key: String) { Sidebar("sidebar") }
@@ -76,6 +84,8 @@ data class Widget(
         const val PATH = "/v0/widgets"
         /** Every member hears it when one changes: a hint to read it again. */
         const val UPDATED = "widget.updated"
+        /** Every member hears it when one's words are ready in a language: a hint too, at the version the widget already had. */
+        const val TRANSLATED = "widget.translated"
         /** The sidebar's item for the Widgets page. */
         const val NAV_ITEM = "nav:widgets"
         /** What "Create a widget" types into the Chief of Staff's composer, unsent. */
@@ -109,6 +119,7 @@ data class Widget(
             return Widget(
                 id, name, o["description"].str.orEmpty(), document, pictures, digests, version,
                 o["ownerAgentId"].str.orEmpty(), o["createdByUserId"].str, o["createdAt"].num?.toLong() ?: 0, o["updatedAt"].num?.toLong() ?: 0, renders,
+                WidgetTranslation.parse(o["translation"]),
             )
         }
 
@@ -116,6 +127,26 @@ data class Widget(
         fun parseAll(body: JsonObject): List<Widget> = sorted(body["widgets"].arr.orEmpty().mapNotNull(::parse))
 
         fun sorted(widgets: List<Widget>): List<Widget> = widgets.sortedWith(compareByDescending<Widget> { it.updatedAt }.thenBy { it.id })
+    }
+}
+
+/**
+ * How a widget's words stand in the [language] it was read in. `pending` and
+ * `unavailable` draw as any other card; the words not translated are as
+ * written.
+ */
+@Immutable
+data class WidgetTranslation(val language: String, val status: Status) {
+    enum class Status(val wire: String) { Original("original"), Ready("ready"), Pending("pending"), Unavailable("unavailable") }
+
+    companion object {
+        /** Null for none, or one that can't be read. */
+        fun parse(value: JsonElement?): WidgetTranslation? {
+            val o = value.obj ?: return null
+            val language = o["language"].str?.takeIf { it.isNotEmpty() } ?: return null
+            val status = Status.entries.firstOrNull { it.wire == o["status"].str } ?: return null
+            return WidgetTranslation(language, status)
+        }
     }
 }
 
@@ -127,6 +158,18 @@ data class WidgetEvent(val widgetId: String, val version: String?, val deleted: 
             val payload = data["payload"].obj ?: data
             val id = payload["widgetId"].str?.takeIf { it.isNotEmpty() } ?: return null
             return WidgetEvent(id, payload["version"].str, payload["deleted"].bool == true)
+        }
+    }
+}
+
+/** What `widget.translated` says: [widgetId]'s words in [language] are stored. */
+@Immutable
+data class WidgetTranslated(val widgetId: String, val language: String) {
+    companion object {
+        fun parse(data: JsonObject): WidgetTranslated? {
+            val payload = data["payload"].obj ?: data
+            val id = payload["widgetId"].str?.takeIf { it.isNotEmpty() } ?: return null
+            return WidgetTranslated(id, payload["language"].str?.takeIf { it.isNotEmpty() } ?: return null)
         }
     }
 }
@@ -173,10 +216,18 @@ sealed interface WidgetShown {
  * never brings back what was deleted here or by an event, and an older copy
  * never replaces a newer one. A delete shows at once and comes back if the
  * server refuses it. Cancelled (the capability gone), there are none.
+ *
+ * Where the server translates, every read asks in [language]. A translation
+ * finishes at the version already held, so a read of that version replaces
+ * it, and `widget.translated` in our language reads it again. Another
+ * language reads the list again: what is held stays until that answers, and
+ * an answer still on its way in the last one is dropped.
  */
 class WidgetStore(
     private val request: suspend (method: String, path: String, body: JsonObject?) -> JsonObject,
     private val events: SharedFlow<AgentEvent>,
+    /** The language to read them in, as it is now and changes; null where the server doesn't translate. */
+    private val language: Flow<String?> = flowOf(null),
     private val mutationId: () -> String = AgentClient::newId,
     private val log: (String) -> Unit = { android.util.Log.w(TAG, it) },
 ) {
@@ -187,26 +238,48 @@ class WidgetStore(
     /** Deleted here or said deleted: a list read that still has one keeps it out. */
     private val gone = HashSet<String>()
 
+    /** What to read, one at a time and in the order it was asked. */
+    private sealed interface Read {
+        data object All : Read
+        data class One(val id: String) : Read
+        data class Translated(val told: WidgetTranslated) : Read
+    }
+
     suspend fun follow() = try {
         stateFlow.value = WidgetsState()
         coroutineScope {
-            val reads = Channel<String?>(Channel.UNLIMITED)
-            launch { for (id in reads) if (id == null) readAll() else readOne(id) }
-            events.onSubscription { emit(AgentEvent(null, AgentEvent.HELLO, JsonObject(emptyMap()))) }
-                .filter { it.type == AgentEvent.HELLO || it.type == Widget.UPDATED }
+            val reads = Channel<Read>(Channel.UNLIMITED)
+            // Read once the events are heard, so nothing said meanwhile is missed.
+            events.onSubscription { launch { language.distinctUntilChanged().collectLatest { read(reads, it) } } }
+                .filter { it.type == AgentEvent.HELLO || it.type == Widget.UPDATED || it.type == Widget.TRANSLATED }
                 .collect { event ->
-                    if (event.type == AgentEvent.HELLO) { reads.send(null); return@collect }
+                    if (event.type == AgentEvent.HELLO) { reads.send(Read.All); return@collect }
+                    if (event.type == Widget.TRANSLATED) {
+                        // Weighed when its turn comes: the list that brings the widget may still be on its way.
+                        WidgetTranslated.parse(event.data)?.let { reads.send(Read.Translated(it)) }
+                        return@collect
+                    }
                     val told = WidgetEvent.parse(event.data) ?: return@collect
                     if (told.deleted) {
                         lock.withLock { gone += told.widgetId; drop(told.widgetId) }
                     } else if (stateFlow.value?.widget(told.widgetId)?.version != told.version || told.version == null) {
-                        reads.send(told.widgetId)
+                        reads.send(Read.One(told.widgetId))
                     }
                 }
         }
     } finally {
         stateFlow.value = null
         gone.clear()
+    }
+
+    /** The whole list in [language], then each of [reads], until another language cancels it. */
+    private suspend fun read(reads: Channel<Read>, language: String?) {
+        readAll(language)
+        for (read in reads) when (read) {
+            Read.All -> readAll(language)
+            is Read.One -> readOne(read.id, language)
+            is Read.Translated -> if (read.told.language == language && stateFlow.value?.widget(read.told.widgetId) != null) readOne(read.told.widgetId, language)
+        }
     }
 
     /**
@@ -232,9 +305,9 @@ class WidgetStore(
         }
     }
 
-    private suspend fun readAll() {
+    private suspend fun readAll(language: String?) {
         val read = try {
-            Widget.parseAll(request("GET", Widget.PATH, null))
+            Widget.parseAll(request("GET", Widget.PATH + asked(language), null))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -242,6 +315,8 @@ class WidgetStore(
             return
         }
         lock.withLock {
+            // The language changed while it was on its way.
+            currentCoroutineContext().ensureActive()
             val ids = read.mapTo(HashSet()) { it.id }
             gone.retainAll(ids)
             val held = stateFlow.value?.widgets.orEmpty().associateBy { it.id }
@@ -250,9 +325,9 @@ class WidgetStore(
         }
     }
 
-    private suspend fun readOne(id: String) {
+    private suspend fun readOne(id: String, language: String?) {
         val read = try {
-            Widget.parse(request("GET", "${Widget.PATH}/${AgentClient.escape(id)}", null))
+            Widget.parse(request("GET", "${Widget.PATH}/${AgentClient.escape(id)}${asked(language)}", null))
         } catch (e: AgentApiException) {
             if (e.status != 404) return
             null
@@ -262,6 +337,7 @@ class WidgetStore(
             return
         }
         lock.withLock {
+            currentCoroutineContext().ensureActive()
             val state = stateFlow.value ?: return
             if (read == null) {
                 gone += id
@@ -274,6 +350,8 @@ class WidgetStore(
         }
     }
 
+    private fun asked(language: String?) = language?.let { "?language=${AgentClient.escape(it)}" }.orEmpty()
+
     private fun drop(id: String) {
         val state = stateFlow.value ?: return
         if (state.widget(id) != null) stateFlow.value = state.copy(widgets = state.widgets.filter { it.id != id })
@@ -283,5 +361,7 @@ class WidgetStore(
         private const val TAG = "Widgets"
         /** Health's flag of a server that keeps widgets. */
         const val CAPABILITY = "widgets"
+        /** Health's flag of a server that translates them; only then is a language asked for. */
+        const val TRANSLATIONS = "widgetTranslations"
     }
 }
