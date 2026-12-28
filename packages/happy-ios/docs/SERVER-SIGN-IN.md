@@ -105,7 +105,12 @@ split contract (v1, frozen 2026-11-15).
   link entry, Happy CLI recovery and relay configuration. Choosing Happy Cloud
   and continuing opens sign-in. Pair my computer opens desktop setup, whose
   Continue on this phone opens the same sign-in.
-- **Happy welcome.** Three variants open the same provider controls under the original four welcome slides and dots, with Continue without an account below the providers, in ⋯ only, or absent. Skip opens the QR welcome with Back. Successful authentication keeps the in-memory session and replaces the provider stack with QR. A live session opens QR immediately. This welcome neither lists nor selects servers. Explicit Cloud setup and invite redemption still have their own navigation and consent. A direct pairing URL on required sign-in stays in memory on that screen and only resumes through the usual checks after authentication. Closing Add discards the pending request. Cloud phone sign-in and invitation preview keep their own approval paths.
+- **Happy welcome.** With no saved accounts, the assigned welcome still
+  offers QR or the regular providers with its assigned Skip policy. A
+  successful sign-in replaces the provider steps with the grouped server
+  list. An outstanding invitation or pairing request takes precedence. A
+  pairing URL on required sign-in waits in memory on that screen and
+  resumes through the usual approval checks. Closing Add discards it.
 - **Routing.** Connect is outside `CloudFlowScreen` and has no selected
   setup. A scan or link here needs no setup-switch prompt. Existing steps
   still ask before switching. CLI and device handoffs from Connect or an
@@ -298,46 +303,24 @@ split contract (v1, frozen 2026-11-15).
   `CloudFlowDriver.join`), the scanner, the name check while typing
   (`CloudScreens.check`, which sends `sessionEnded` when it finds the
   session ended), and Set up Happy on my machine over the waitlist.
-- **Your servers** (`CloudServersViewController`, Steve, 2026-12-03):
-  "Your servers" and "Open any server your account is on.", then one list
-  with no section names, the servers already on this phone first. Each of
-  the account's servers (`GET /v1/servers`) is a row with its picture, its
-  `displayName` (its node name) over `@name`, and a chevron; the whole row
-  is the button. A single tap puts Connecting over the list: the server is
-  asked whether the account may use it (The waitlist, below), signed in to
-  with the token of that answer, and opened, a profile asked first where
-  the server wants one. Back works while it connects, and what the server
-  then answers opens nothing. Scan QR code (the app's
-  scanner, any code to its own flow, an invite over the list; its ⋯ takes
-  a pasted link) is pinned at the bottom, full width, in the first
-  screen's regular glass, and the list scrolls between the header and it.
-  The bar's + (VoiceOver: Create server) opens where a server is made, at
-  once, by the list's own answer; its ⋯
-  is titled with who is signed in (the email the list came with) and holds
-  Use another account and Get
-  help. There is no empty list (Steve, 2026-12-03): signing in reads the
-  servers while the sign-in still spins, and an account with none goes
-  straight to where its first server is made, in the sign-in's place, so
-  Back returns to where Happy Cloud was opened (the first screen, the
-  account menu's Add). A list that loads empty later (opened
-  again, back from the browser) gives way to that screen too. Which screen
-  that is comes with the list: `server_waitlist` true, the waitlist's
-  Reserve server handle (`CloudWaitlistViewController`), the reserved
-  server kept waitlisted; false or missing, Create your server, which
-  makes it and goes straight in. A server made there that answers
-  waitlisted anyway goes to its reservation, joined, kept with the token
-  it answered to, and asked until it is let in. Back from a reservation is
-  Your servers, which lists it. An account with servers opens on the list
-  sign-in read, without reading it twice. There is no join with a code: an
-  invite is a private link, which opens on a screen of its own (Invite
-  links, below); one may also be accepted elsewhere, so the list is read
-  again whenever it comes back in front or the app comes back to the
-  foreground. Back from Your servers, or from a first server's form, signs
-  the account out (revokes the session), so the next sign-in can use
-  another. The picture is the ThumbHash at once, then
-  the bytes from the listed image `url` under the session's token (only
-  ever on the API's origin), or the generated placeholder seeded by the
-  server's name, as desktop's rail and the connection's own avatar are.
+- **Your servers** (`CloudGroupsViewController`). Splash, Add and the Cloud
+  entry show the same ordered sections for saved accounts. Each section
+  independently reads `GET /v1/servers` through its account session, checks
+  the returned directory ID and ignores results after sign-out or replacement.
+  Server rows and pictures belong to that section. Two memberships of the
+  same server remain distinct. A temporary failure offers a retry, and an
+  expired grant offers sign-in. The other sections remain usable.
+
+  The header gives each account its own create and sign-out controls.
+  An empty section offers creation explicitly. Reading the list never
+  creates a chat or server. A tap passes the chosen session and its home
+  snapshot to `CloudFlowDriver` in the shared list state. The usual tap
+  event then asks for admission, opens the onboarding chat, or starts
+  creation according to that account's settings. Back returns to the
+  grouped list. The picker refreshes when it returns to the foreground.
+  The scanner stays at the bottom. The navigation bar offers Add Account,
+  setup and the other connection methods. Only explicit sign-out ends a
+  saved session. The single-account flow still handles a targeted invite.
 - **Create your server** (`CloudCreateViewController`): a name under
   `.<base>`, checked as it's typed with `GET /v1/servers/availability`
   ("@acme is available", "is taken.", "is reserved.", in a line kept
