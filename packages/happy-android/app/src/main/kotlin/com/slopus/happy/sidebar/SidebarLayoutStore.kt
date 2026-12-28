@@ -122,17 +122,28 @@ class SidebarLayoutStore(
         }
     }
 
+    /** Cloud supplies the layout at the session's hello, including when there's no subscription yet. */
+    internal fun connected(snapshot: JsonObject?) {
+        wakes.trySend(Unit)
+        val layout = snapshot?.let(SidebarLayout::parse)
+        if (snapshot != null && layout != null) {
+            adopt(snapshot, layout)
+            publishAndOpen()
+            if (synchronized(lock) { (confirmed?.revision ?: -1) >= announced }) return
+        }
+        rereads.trySend(Unit)
+    }
+
     /** Follows the layout until cancelled. */
-    suspend fun follow() = coroutineScope {
+    suspend fun follow(sessionConnects: Boolean = false) = coroutineScope {
         launch {
             for (ask in rereads) readUntilCurrent()
         }
-        events.onSubscription { emit(AgentEvent(null, AgentEvent.HELLO, JsonObject(emptyMap()))) }
-            .filter { it.type == AgentEvent.HELLO || it.type == UPDATED }
+        events.onSubscription { if (!sessionConnects) emit(AgentEvent(null, AgentEvent.HELLO, JsonObject(emptyMap()))) }
+            .filter { it.type == UPDATED || (!sessionConnects && it.type == AgentEvent.HELLO) }
             .collect { event ->
                 if (event.type == AgentEvent.HELLO) {
-                    wakes.trySend(Unit)
-                    rereads.trySend(Unit)
+                    connected(null)
                     return@collect
                 }
                 val revision = event.data["revision"].long
@@ -156,10 +167,8 @@ class SidebarLayoutStore(
             } catch (_: Exception) {
                 null
             }
-            read?.let(::adopt)
-            publish()
-            val opened = synchronized(lock) { opening.also { if (confirmed != null) opening = emptyList() }.takeIf { confirmed != null } }
-            opened?.forEach { enqueue(SidebarOp.OpenItem(shownSpace().id, SidebarItem.folder(it))) }
+            read?.let { adopt(it) }
+            publishAndOpen()
             val (held, wanted) = synchronized(lock) { (confirmed?.revision ?: -1) to announced }
             if (read != null && held >= wanted) return
             if (read != null && held > before) continue
@@ -168,9 +177,15 @@ class SidebarLayoutStore(
         }
     }
 
+    private fun publishAndOpen() {
+        publish()
+        val opened = synchronized(lock) { opening.also { if (confirmed != null) opening = emptyList() }.takeIf { confirmed != null } }
+        opened?.forEach { enqueue(SidebarOp.OpenItem(shownSpace().id, SidebarItem.folder(it))) }
+    }
+
     /** Keeps [answer] when it is a layout no older than what is held. */
-    private fun adopt(answer: JsonObject) {
-        val layout = SidebarLayout.parse(answer) ?: return
+    private fun adopt(answer: JsonObject, layout: SidebarLayout? = SidebarLayout.parse(answer)) {
+        if (layout == null) return
         val stored = synchronized(lock) {
             val held = confirmed
             if (held != null && layout.revision < held.revision) return
@@ -261,7 +276,7 @@ class SidebarLayoutStore(
                 withTimeoutOrNull(wait) { wakes.receive() }
                 wait = minOf(wait * 2, retryAfter * 30)
             }
-            answer?.let(::adopt)
+            answer?.let { adopt(it) }
             synchronized(lock) {
                 // A creation answers with what the server named it; later changes follow it.
                 val op = head.op
