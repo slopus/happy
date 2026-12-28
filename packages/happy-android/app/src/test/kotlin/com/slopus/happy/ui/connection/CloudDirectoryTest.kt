@@ -76,6 +76,8 @@ class CloudDirectoryTest {
     private fun shot(name: String) {
         val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File) ?: return
         dir.mkdirs()
+        // The placeholders are drawn off the main thread.
+        repeat(20) { rule.waitForIdle(); Thread.sleep(50) }
         rule.waitForIdle()
         val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
         File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
