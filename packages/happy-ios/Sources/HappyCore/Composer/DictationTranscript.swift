@@ -120,7 +120,8 @@ public struct DictationTranscript: Equatable, Sendable {
         return prefix + " " + suffix
     }
 
-    private static func unspaced(_ scalar: Unicode.Scalar) -> Bool {
+    /// Written without spaces around it: Chinese, Japanese and their punctuation.
+    static func unspaced(_ scalar: Unicode.Scalar) -> Bool {
         switch scalar.value {
         case 0x3000...0x30FF, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF, 0xFF00...0xFFEF: true
         default: false

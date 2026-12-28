@@ -1716,7 +1716,7 @@ final class HomeViewController: UIViewController {
         let store = session.store
         Task { @MainActor in
             defer { opening = false }
-            let chat = await NewWork.chat(session, task: store.newTask(drafts: session.drafts), library: library, prefill: draft.map { ChatPrefill(prefix: $0) }, saying: saying, keyboard: true)
+            let chat = await NewWork.chat(session, task: store.newTask(drafts: session.drafts), library: library, prefill: draft.map { ChatPrefill(prefix: $0, isSaid: true) }, saying: saying, keyboard: true)
             // Gone from the screen meanwhile: nothing is pushed over another.
             guard navigationController?.topViewController === parent || navigationController?.topViewController === self else { return }
             Haptics.play(.newWork)
@@ -1744,11 +1744,13 @@ final class HomeViewController: UIViewController {
             let accepted = await conversation.send(text: words)
             // Waits for the message to be handed to the computer, and saves.
             await conversation.stop()
-            guard !(await task.isMade), let session = self?.session else { return }
-            // Not saved: the words come back typed in, to send again.
-            let chat = await NewWork.chat(session, task: task, prefill: accepted ? nil : ChatPrefill(prefix: words))
-            guard let self,
+            guard !(await task.isMade), let self, let session = self.session,
                   navigationController?.topViewController === parent || navigationController?.topViewController === self else { return }
+            // Not saved: the words come back typed in, to send again, in the
+            // new work Compose opens too, so leaving it loses nothing.
+            guard accepted else { return makeNewWork(draft: words) }
+            let chat = await NewWork.chat(session, task: task)
+            guard navigationController?.topViewController === parent || navigationController?.topViewController === self else { return }
             navigationController?.pushViewController(chat, animated: true)
         }
     }

@@ -8785,7 +8785,7 @@ public protocol AppText: Sendable {
     /// native.record.opensTask: Open task after dictating
     /// - Note: The locked pill: stop, and have the words as a draft. Settings › Agents: whether a task started from home's microphone opens.
     var native_record_opensTask: String { get }
-    /// native.record.opensTaskFooter: Hold the microphone on home and let go to start a task with what you said. When this is off, you stay on home and the task starts in the background.
+    /// native.record.opensTaskFooter: Hold the microphone on home and let go to start a task with what you said. When this is off, you stay on home and the task starts in the background. With a tran
     /// - Note: The locked pill: stop, and have the words as a draft. Settings › Agents: whether a task started from home's microphone opens.
     var native_record_opensTaskFooter: String { get }
     /// native.record.multilingual: Multilingual dictation
@@ -8816,6 +8816,137 @@ public protocol AppText: Sendable {
     var native_record_nothingHeard: String { get }
     /// native.record.openSettings: Open Settings
     var native_record_openSettings: String { get }
+    /// native.dictation.title: Dictation
+    /// - Note: Settings › Agents: the row for how dictation turns speech into text, and the title of the page it opens.
+    var native_dictation_title: String { get }
+    /// native.dictation.onDevice: On this iPhone
+    var native_dictation_onDevice: String { get }
+    /// native.dictation.service: Transcription service
+    var native_dictation_service: String { get }
+    /// native.dictation.footer: On this iPhone, what you say never leaves the phone. A transcription service gets each recording once you stop, and the words come back as text. Nothing is uplo
+    var native_dictation_footer: String { get }
+    /// native.dictation.backend: Transcribe
+    /// - Note: The row that picks who transcribes: this iPhone or a transcription service.
+    var native_dictation_backend: String { get }
+    /// native.dictation.url: Server URL
+    var native_dictation_url: String { get }
+    /// native.dictation.urlNotSet: Not set
+    /// - Note: The Server URL row's value while no address is entered.
+    var native_dictation_urlNotSet: String { get }
+    /// native.dictation.urlMessage: The base URL of an OpenAI-compatible service. Recordings go to /v1/audio/transcriptions there.
+    var native_dictation_urlMessage: String { get }
+    /// native.dictation.urlInvalid: Enter an https:// address, or http:// to a device on your local network.
+    var native_dictation_urlInvalid: String { get }
+    /// native.dictation.model: Model
+    var native_dictation_model: String { get }
+    /// native.dictation.modelOther: Other…
+    /// - Note: The last item of the model menu: type a model's name.
+    var native_dictation_modelOther: String { get }
+    /// native.dictation.modelsNeedURL: Set a server URL to see models.
+    var native_dictation_modelsNeedURL: String { get }
+    /// native.dictation.modelsLoading: Loading models…
+    var native_dictation_modelsLoading: String { get }
+    /// native.dictation.modelsEmpty: No transcription models listed. Enter a name.
+    var native_dictation_modelsEmpty: String { get }
+    /// native.dictation.modelUnlisted: Not listed by the server
+    var native_dictation_modelUnlisted: String { get }
+    /// native.dictation.modelWarning: The server doesn’t list this model. It may use a different model or reject the recording.
+    var native_dictation_modelWarning: String { get }
+    /// native.dictation.testUnlisted: Model not listed by the server
+    var native_dictation_testUnlisted: String { get }
+    /// native.dictation.modelsUnauthorized: Check the API key to see models.
+    var native_dictation_modelsUnauthorized: String { get }
+    /// native.dictation.modelsNotFound: No model list here (404). Enter a name.
+    var native_dictation_modelsNotFound: String { get }
+    /// native.dictation.modelsTimedOut: Model list timed out. Enter a name.
+    var native_dictation_modelsTimedOut: String { get }
+    /// native.dictation.modelsMalformed: Can’t read the model list. Enter a name.
+    var native_dictation_modelsMalformed: String { get }
+    /// native.dictation.modelsFailed: Can’t fetch models. Enter a name.
+    var native_dictation_modelsFailed: String { get }
+    /// native.dictation.modelMessage: The model name the service expects, for example whisper-1.
+    var native_dictation_modelMessage: String { get }
+    /// native.dictation.key: API key
+    var native_dictation_key: String { get }
+    /// native.dictation.keySet: Set
+    /// - Note: The API key row's value: a key is stored.
+    var native_dictation_keySet: String { get }
+    /// native.dictation.keyNotSet: None
+    /// - Note: The API key row's value: no key is stored.
+    var native_dictation_keyNotSet: String { get }
+    /// native.dictation.keyMessage: Sent as a bearer token. It is kept in this iPhone’s Keychain and never shown again.
+    var native_dictation_keyMessage: String { get }
+    /// native.dictation.keyRemove: Remove Key
+    var native_dictation_keyRemove: String { get }
+    /// native.dictation.keyFailed: The key couldn’t be saved in the Keychain.
+    var native_dictation_keyFailed: String { get }
+    /// native.dictation.test: Test Connection
+    var native_dictation_test: String { get }
+    /// native.dictation.testing: Testing…
+    var native_dictation_testing: String { get }
+    /// native.dictation.testOK: The service answered.
+    var native_dictation_testOK: String { get }
+    /// native.dictation.testWorks: Works
+    /// - Note: Beside Test Connection after it succeeded.
+    var native_dictation_testWorks: String { get }
+    /// native.dictation.testFailed: Failed
+    /// - Note: Beside Test Connection after it failed.
+    var native_dictation_testFailed: String { get }
+    /// native.dictation.testOutdated: The settings changed during the test. Test again.
+    var native_dictation_testOutdated: String { get }
+    /// native.dictation.serviceFooter: Works with any service that offers OpenAI’s audio transcription API, including one you host yourself. If it fails, nothing goes into the chat; you can send the 
+    var native_dictation_serviceFooter: String { get }
+    /// native.dictation.sendsRightAway: Send Right Away
+    /// - Note: A switch: a service's words are sent as soon as they are back, not kept as a draft. Other texts quote it.
+    var native_dictation_sendsRightAway: String { get }
+    /// native.dictation.dictateToDraftHint: Hold to talk, let go to get the words as a draft. Slide left to cancel, up to keep talking hands-free.
+    var native_dictation_dictateToDraftHint: String { get }
+    /// native.dictation.finishToDraft: Done, as Draft
+    /// - Note: VoiceOver for the check that ends a hands-free recording: its words come as a draft.
+    var native_dictation_finishToDraft: String { get }
+    /// native.dictation.sendsFooter: Off: when you let go, or tap the check while talking hands-free, the service’s words come as a draft to check before you send. On: they’re sent as soon as they’
+    var native_dictation_sendsFooter: String { get }
+    /// native.dictation.needsURL: Set the server URL first.
+    var native_dictation_needsURL: String { get }
+    /// native.dictation.save: Save
+    var native_dictation_save: String { get }
+    /// native.dictation.transcribing: Transcribing…
+    /// - Note: The composer's placeholder while the service works.
+    var native_dictation_transcribing: String { get }
+    /// native.dictation.cancelTranscribing: Cancel transcription
+    var native_dictation_cancelTranscribing: String { get }
+    /// native.dictation.cancelTranscribingHint: Tap to stop waiting; the recording is discarded.
+    var native_dictation_cancelTranscribingHint: String { get }
+    /// native.dictation.failedTitle: Transcription failed
+    var native_dictation_failedTitle: String { get }
+    /// native.dictation.retryService: Try Again
+    var native_dictation_retryService: String { get }
+    /// native.dictation.retryOnDevice: Try on This iPhone
+    var native_dictation_retryOnDevice: String { get }
+    /// native.dictation.discard: Discard
+    var native_dictation_discard: String { get }
+    /// native.dictation.recordingFailed: The recording couldn’t be saved, so nothing was sent.
+    var native_dictation_recordingFailed: String { get }
+    /// native.dictation.unreachable: The transcription service can’t be reached. Check your connection or VPN.
+    var native_dictation_unreachable: String { get }
+    /// native.dictation.timedOut: The transcription service took too long to answer.
+    var native_dictation_timedOut: String { get }
+    /// native.dictation.unauthorized: The transcription service refused the API key.
+    var native_dictation_unauthorized: String { get }
+    /// native.dictation.tooLarge: The recording is too long for the transcription service.
+    var native_dictation_tooLarge: String { get }
+    /// native.dictation.serverError: The transcription service had a problem (${status}).
+    /// - Note: status is the HTTP status code, such as 503.
+    func native_dictation_serverError(status: String) -> String
+    /// native.dictation.notFound: Nothing at this address takes recordings (404). Check the server URL, or whether a VPN the service needs is on.
+    var native_dictation_notFound: String { get }
+    /// native.dictation.rejected: The transcription service refused the recording (${status}).
+    /// - Note: status is the HTTP status code, such as 400.
+    func native_dictation_rejected(status: String) -> String
+    /// native.dictation.malformed: The transcription service’s answer couldn’t be read.
+    var native_dictation_malformed: String { get }
+    /// native.dictation.cancelled: The transcription was cancelled.
+    var native_dictation_cancelled: String { get }
     /// native.scanner.openSettings: Open Settings
     var native_scanner_openSettings: String { get }
     /// native.scanner.unavailable: This device has no camera that can scan QR codes.
@@ -12468,7 +12599,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5414)
+        index.reserveCapacity(5473)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -16887,6 +17018,65 @@ extension TranslationCatalog {
         index["native.record.unavailableMessage"] = { text, _ in text.native_record_unavailableMessage }
         index["native.record.nothingHeard"] = { text, _ in text.native_record_nothingHeard }
         index["native.record.openSettings"] = { text, _ in text.native_record_openSettings }
+        index["native.dictation.title"] = { text, _ in text.native_dictation_title }
+        index["native.dictation.onDevice"] = { text, _ in text.native_dictation_onDevice }
+        index["native.dictation.service"] = { text, _ in text.native_dictation_service }
+        index["native.dictation.footer"] = { text, _ in text.native_dictation_footer }
+        index["native.dictation.backend"] = { text, _ in text.native_dictation_backend }
+        index["native.dictation.url"] = { text, _ in text.native_dictation_url }
+        index["native.dictation.urlNotSet"] = { text, _ in text.native_dictation_urlNotSet }
+        index["native.dictation.urlMessage"] = { text, _ in text.native_dictation_urlMessage }
+        index["native.dictation.urlInvalid"] = { text, _ in text.native_dictation_urlInvalid }
+        index["native.dictation.model"] = { text, _ in text.native_dictation_model }
+        index["native.dictation.modelOther"] = { text, _ in text.native_dictation_modelOther }
+        index["native.dictation.modelsNeedURL"] = { text, _ in text.native_dictation_modelsNeedURL }
+        index["native.dictation.modelsLoading"] = { text, _ in text.native_dictation_modelsLoading }
+        index["native.dictation.modelsEmpty"] = { text, _ in text.native_dictation_modelsEmpty }
+        index["native.dictation.modelUnlisted"] = { text, _ in text.native_dictation_modelUnlisted }
+        index["native.dictation.modelWarning"] = { text, _ in text.native_dictation_modelWarning }
+        index["native.dictation.testUnlisted"] = { text, _ in text.native_dictation_testUnlisted }
+        index["native.dictation.modelsUnauthorized"] = { text, _ in text.native_dictation_modelsUnauthorized }
+        index["native.dictation.modelsNotFound"] = { text, _ in text.native_dictation_modelsNotFound }
+        index["native.dictation.modelsTimedOut"] = { text, _ in text.native_dictation_modelsTimedOut }
+        index["native.dictation.modelsMalformed"] = { text, _ in text.native_dictation_modelsMalformed }
+        index["native.dictation.modelsFailed"] = { text, _ in text.native_dictation_modelsFailed }
+        index["native.dictation.modelMessage"] = { text, _ in text.native_dictation_modelMessage }
+        index["native.dictation.key"] = { text, _ in text.native_dictation_key }
+        index["native.dictation.keySet"] = { text, _ in text.native_dictation_keySet }
+        index["native.dictation.keyNotSet"] = { text, _ in text.native_dictation_keyNotSet }
+        index["native.dictation.keyMessage"] = { text, _ in text.native_dictation_keyMessage }
+        index["native.dictation.keyRemove"] = { text, _ in text.native_dictation_keyRemove }
+        index["native.dictation.keyFailed"] = { text, _ in text.native_dictation_keyFailed }
+        index["native.dictation.test"] = { text, _ in text.native_dictation_test }
+        index["native.dictation.testing"] = { text, _ in text.native_dictation_testing }
+        index["native.dictation.testOK"] = { text, _ in text.native_dictation_testOK }
+        index["native.dictation.testWorks"] = { text, _ in text.native_dictation_testWorks }
+        index["native.dictation.testFailed"] = { text, _ in text.native_dictation_testFailed }
+        index["native.dictation.testOutdated"] = { text, _ in text.native_dictation_testOutdated }
+        index["native.dictation.serviceFooter"] = { text, _ in text.native_dictation_serviceFooter }
+        index["native.dictation.sendsRightAway"] = { text, _ in text.native_dictation_sendsRightAway }
+        index["native.dictation.dictateToDraftHint"] = { text, _ in text.native_dictation_dictateToDraftHint }
+        index["native.dictation.finishToDraft"] = { text, _ in text.native_dictation_finishToDraft }
+        index["native.dictation.sendsFooter"] = { text, _ in text.native_dictation_sendsFooter }
+        index["native.dictation.needsURL"] = { text, _ in text.native_dictation_needsURL }
+        index["native.dictation.save"] = { text, _ in text.native_dictation_save }
+        index["native.dictation.transcribing"] = { text, _ in text.native_dictation_transcribing }
+        index["native.dictation.cancelTranscribing"] = { text, _ in text.native_dictation_cancelTranscribing }
+        index["native.dictation.cancelTranscribingHint"] = { text, _ in text.native_dictation_cancelTranscribingHint }
+        index["native.dictation.failedTitle"] = { text, _ in text.native_dictation_failedTitle }
+        index["native.dictation.retryService"] = { text, _ in text.native_dictation_retryService }
+        index["native.dictation.retryOnDevice"] = { text, _ in text.native_dictation_retryOnDevice }
+        index["native.dictation.discard"] = { text, _ in text.native_dictation_discard }
+        index["native.dictation.recordingFailed"] = { text, _ in text.native_dictation_recordingFailed }
+        index["native.dictation.unreachable"] = { text, _ in text.native_dictation_unreachable }
+        index["native.dictation.timedOut"] = { text, _ in text.native_dictation_timedOut }
+        index["native.dictation.unauthorized"] = { text, _ in text.native_dictation_unauthorized }
+        index["native.dictation.tooLarge"] = { text, _ in text.native_dictation_tooLarge }
+        index["native.dictation.serverError"] = { text, values in text.native_dictation_serverError(status: values.text("status")) }
+        index["native.dictation.notFound"] = { text, _ in text.native_dictation_notFound }
+        index["native.dictation.rejected"] = { text, values in text.native_dictation_rejected(status: values.text("status")) }
+        index["native.dictation.malformed"] = { text, _ in text.native_dictation_malformed }
+        index["native.dictation.cancelled"] = { text, _ in text.native_dictation_cancelled }
         index["native.scanner.openSettings"] = { text, _ in text.native_scanner_openSettings }
         index["native.scanner.unavailable"] = { text, _ in text.native_scanner_unavailable }
         index["native.scanner.close"] = { text, _ in text.native_scanner_close }
@@ -16982,6 +17172,9 @@ extension TranslationCatalog {
         index["native.serverSignIn.signedOutTitle"] = { text, values in text.native_serverSignIn_signedOutTitle(server: values.text("server")) }
         index["native.serverSignIn.signedOutBody"] = { text, _ in text.native_serverSignIn_signedOutBody }
         index["native.serverSignIn.signIn"] = { text, _ in text.native_serverSignIn_signIn }
+    }
+
+    private static func fill20(_ index: inout [String: Lookup]) {
         index["native.serverSignIn.nameTitle"] = { text, _ in text.native_serverSignIn_nameTitle }
         index["native.serverSignIn.nameMessage"] = { text, _ in text.native_serverSignIn_nameMessage }
         index["native.serverSignIn.namePlaceholder"] = { text, _ in text.native_serverSignIn_namePlaceholder }
@@ -17041,9 +17234,6 @@ extension TranslationCatalog {
         index["native.settings.developerModeFooter"] = { text, _ in text.native_settings_developerModeFooter }
         index["native.setupSteps.optional"] = { text, _ in text.native_setupSteps_optional }
         index["native.setupSteps.required"] = { text, _ in text.native_setupSteps_required }
-    }
-
-    private static func fill20(_ index: inout [String: Lookup]) {
         index["native.setupSteps.done"] = { text, _ in text.native_setupSteps_done }
         index["native.setupSteps.skipped"] = { text, _ in text.native_setupSteps_skipped }
         index["native.setupSteps.skip"] = { text, _ in text.native_setupSteps_skip }
@@ -17185,6 +17375,9 @@ extension TranslationCatalog {
         index["native.spaces.selectedOption"] = { text, values in text.native_spaces_selectedOption(name: values.text("name")) }
         index["native.spaces.copyLink"] = { text, _ in text.native_spaces_copyLink }
         index["native.spaces.membersUnavailable"] = { text, _ in text.native_spaces_membersUnavailable }
+    }
+
+    private static func fill21(_ index: inout [String: Lookup]) {
         index["native.spaces.controls"] = { text, _ in text.native_spaces_controls }
         index["native.spaces.draft"] = { text, _ in text.native_spaces_draft }
         index["native.spaces.published"] = { text, _ in text.native_spaces_published }
@@ -17253,9 +17446,6 @@ extension TranslationCatalog {
         index["native.start.text"] = { text, _ in text.native_start_text }
         index["native.start.text_2"] = { text, _ in text.native_start_text_2 }
         index["native.start.text_3"] = { text, _ in text.native_start_text_3 }
-    }
-
-    private static func fill21(_ index: inout [String: Lookup]) {
         index["native.start.text_4"] = { text, _ in text.native_start_text_4 }
         index["native.start.text_5"] = { text, _ in text.native_start_text_5 }
         index["native.start.text_6"] = { text, _ in text.native_start_text_6 }
@@ -17412,6 +17602,9 @@ extension TranslationCatalog {
         index["native.usage.gridLabel"] = { text, _ in text.native_usage_gridLabel }
         index["native.usage.stripLabel"] = { text, values in text.native_usage_stripLabel(account: values.text("account")) }
         index["native.usage.byModel"] = { text, _ in text.native_usage_byModel }
+    }
+
+    private static func fill22(_ index: inout [String: Lookup]) {
         index["native.usage.amount_2"] = { text, values in text.native_usage_amount_2(amount: values.text("amount")) }
         index["native.usage.activity_2"] = { text, values in text.native_usage_activity_2(amount: values.text("amount"), day: values.text("day")) }
         index["native.usage.modelTotals"] = { text, _ in text.native_usage_modelTotals }
@@ -17474,9 +17667,6 @@ extension TranslationCatalog {
         index["native.vaults.downloadZip"] = { text, _ in text.native_vaults_downloadZip }
         index["native.vaults.history"] = { text, _ in text.native_vaults_history }
         index["native.vaults.uploadNewVersion"] = { text, _ in text.native_vaults_uploadNewVersion }
-    }
-
-    private static func fill22(_ index: inout [String: Lookup]) {
         index["native.vaults.delete"] = { text, _ in text.native_vaults_delete }
         index["native.vaults.restore"] = { text, _ in text.native_vaults_restore }
         index["native.vaults.restoreTo"] = { text, _ in text.native_vaults_restoreTo }
@@ -17663,6 +17853,9 @@ extension TranslationCatalog {
             guard let hours = values.number("hours") else { return nil }
             return text.native_viewers_when_hours(hours: hours)
         }
+    }
+
+    private static func fill23(_ index: inout [String: Lookup]) {
         index["native.viewers.summary"] = { text, _ in text.native_viewers_summary }
         index["native.viewers.summary_2"] = { text, values in
             guard let here = values.number("here") else { return nil }
@@ -17758,9 +17951,6 @@ extension TranslationCatalog {
             guard let count = values.number("count") else { return nil }
             return text.native_workspaceChanges_files(count: count)
         }
-    }
-
-    private static func fill23(_ index: inout [String: Lookup]) {
         index["native.teamActivity.tokens"] = { text, values in
             guard let value = values.number("value") else { return nil }
             return text.native_teamActivity_tokens(value: value, amount: values.text("amount"))
@@ -17917,6 +18107,9 @@ extension TranslationCatalog {
         index["native.conversation.couldNotSaveThis_3"] = { text, _ in text.native_conversation_couldNotSaveThis_3 }
         index["native.search.space"] = { text, _ in text.native_search_space }
         index["native.search.taskYouHaveNot"] = { text, _ in text.native_search_taskYouHaveNot }
+    }
+
+    private static func fill24(_ index: inout [String: Lookup]) {
         index["native.search.spaceJoined"] = { text, _ in text.native_search_spaceJoined }
         index["native.machineChoice.unknownMachine"] = { text, _ in text.native_machineChoice_unknownMachine }
         index["native.newSessionChoices.project"] = { text, _ in text.native_newSessionChoices_project }
@@ -17976,9 +18169,6 @@ extension TranslationCatalog {
         index["native.agentDefaults.noWrites"] = { text, _ in text.native_agentDefaults_noWrites }
         index["native.agentDefaults.fullAccess"] = { text, _ in text.native_agentDefaults_fullAccess }
         index["native.agentDefaults.notApplied"] = { text, _ in text.native_agentDefaults_notApplied }
-    }
-
-    private static func fill24(_ index: inout [String: Lookup]) {
         index["native.agentDefaults.agySandbox"] = { text, _ in text.native_agentDefaults_agySandbox }
         index["native.agentDefaults.mostCapable"] = { text, _ in text.native_agentDefaults_mostCapable }
         index["native.agentDefaults.latestMostCapable"] = { text, _ in text.native_agentDefaults_latestMostCapable }
@@ -18120,6 +18310,9 @@ extension TranslationCatalog {
         index["native.formPresentation.expiredDeniedAutomatically"] = { text, _ in text.native_formPresentation_expiredDeniedAutomatically }
         index["native.formPresentation.expiredDefaultAnswerUsed"] = { text, _ in text.native_formPresentation_expiredDefaultAnswerUsed }
         index["native.formPresentation.expired"] = { text, _ in text.native_formPresentation_expired }
+    }
+
+    private static func fill25(_ index: inout [String: Lookup]) {
         index["native.formPresentation.canceled"] = { text, _ in text.native_formPresentation_canceled }
         index["native.formPresentation.replacedByANewer"] = { text, _ in text.native_formPresentation_replacedByANewer }
         index["native.formPresentation.answered"] = { text, _ in text.native_formPresentation_answered }
@@ -18179,9 +18372,6 @@ extension TranslationCatalog {
         index["native.toolTitle.archiveWorkspace"] = { text, _ in text.native_toolTitle_archiveWorkspace }
         index["native.toolTitle.readBranchMetadata"] = { text, _ in text.native_toolTitle_readBranchMetadata }
         index["native.toolTitle.listProjects"] = { text, _ in text.native_toolTitle_listProjects }
-    }
-
-    private static func fill25(_ index: inout [String: Lookup]) {
         index["native.toolTitle.setProjectAvatar"] = { text, _ in text.native_toolTitle_setProjectAvatar }
         index["native.toolTitle.runWorkflow"] = { text, _ in text.native_toolTitle_runWorkflow }
         index["native.toolTitle.listWorkflows"] = { text, _ in text.native_toolTitle_listWorkflows }
@@ -18356,6 +18546,9 @@ extension TranslationCatalog {
             guard let count = values.number("count") else { return nil }
             return text.native_modelLook_points(count: count)
         }
+    }
+
+    private static func fill26(_ index: inout [String: Lookup]) {
         index["native.modelLook.segments"] = { text, values in
             guard let count = values.number("count") else { return nil }
             return text.native_modelLook_segments(count: count)
@@ -18430,9 +18623,6 @@ extension TranslationCatalog {
             return text.native_chat_queued(count: count)
         }
         index["native.pipelines.readWrite"] = { text, _ in text.native_pipelines_readWrite }
-    }
-
-    private static func fill26(_ index: inout [String: Lookup]) {
         index["native.pipelines.readOnly"] = { text, _ in text.native_pipelines_readOnly }
         index["native.pipelines.startedByAgent"] = { text, _ in text.native_pipelines_startedByAgent }
         index["native.entityIcons.change"] = { text, _ in text.native_entityIcons_change }
@@ -18583,6 +18773,9 @@ extension TranslationCatalog {
         index["native.happyCards.space"] = { text, _ in text.native_happyCards_space }
         index["native.happyCards.task"] = { text, _ in text.native_happyCards_task }
         index["native.happyCards.bot"] = { text, _ in text.native_happyCards_bot }
+    }
+
+    private static func fill27(_ index: inout [String: Lookup]) {
         index["native.happyCards.subtask"] = { text, _ in text.native_happyCards_subtask }
         index["native.happyCards.conversation"] = { text, _ in text.native_happyCards_conversation }
         index["native.happyCards.untitled"] = { text, _ in text.native_happyCards_untitled }
@@ -18648,9 +18841,6 @@ extension TranslationCatalog {
         index["native.serverDocuments.askSummarize"] = { text, _ in text.native_serverDocuments_askSummarize }
         index["native.serverDocuments.askKeyPoints"] = { text, _ in text.native_serverDocuments_askKeyPoints }
         index["native.serverDocuments.askProofread"] = { text, _ in text.native_serverDocuments_askProofread }
-    }
-
-    private static func fill27(_ index: inout [String: Lookup]) {
         index["native.serverDocuments.askContinue"] = { text, _ in text.native_serverDocuments_askContinue }
         index["native.serverDocuments.askFirst"] = { text, _ in text.native_serverDocuments_askFirst }
         index["native.serverDocuments.askLeft"] = { text, _ in text.native_serverDocuments_askLeft }

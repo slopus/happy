@@ -94,6 +94,10 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         button.binSpot = { RecordBinSpot(ground: RecordToolbarLayout.Metrics.glass) }
         button.onRecording = { [weak self] recording in self?.morphToolbar(recording: recording) }
         button.multilingual = { [weak self] in self?.context.account.localSettings.multilingualDictation ?? true }
+        // Settings › Agents › Dictation: a service, when chosen there. The
+        // button's spinner is the wait; a tap on it cancels.
+        button.service = { DictationSettings.shared.active }
+        button.serviceSends = { DictationSettings.shared.sendsRightAway }
         button.onResult = { [weak self] result in
             guard let self else { return }
             endSearch()
@@ -651,6 +655,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        record.hostWillDisappear()
         standing = false
         searchHeader.homeLeaves()
         fadeRailCompose(in: false)
