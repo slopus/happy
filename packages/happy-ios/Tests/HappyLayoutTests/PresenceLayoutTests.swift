@@ -27,7 +27,7 @@ final class PresenceLayoutTests: XCTestCase {
     }
 
     func testTheStatusPage() {
-        let page = StatusEditorLayout(size: CGSize(width: 402, height: 874), width: 402, barFoot: 116, clears: true)
+        let page = StatusEditorLayout(size: CGSize(width: 402, height: 874), safeArea: LayoutInsets(top: 116, bottom: 34), clears: true)
         XCTAssertEqual(page.card, CGRect(x: 16, y: 132, width: 370, height: 52))
         XCTAssertEqual(page.emoji, CGRect(x: 22, y: 136, width: 44, height: 44))
         XCTAssertEqual(page.field.minX, 72)
@@ -37,9 +37,42 @@ final class PresenceLayoutTests: XCTestCase {
         XCTAssertEqual(page.grid, CGRect(x: 0, y: 272, width: 402, height: 602))
     }
 
+    /// Every piece stands in what the system's controls at a side leave,
+    /// and the emoji have fewer columns there: an iPhone Duo's outer
+    /// display, 466 wide, whose clock and Back take 86 at one side.
+    func testTheStatusPageBesideTheSystemsControls() {
+        func page(left: CGFloat = 0, right: CGFloat = 0) -> StatusEditorLayout {
+            StatusEditorLayout(size: CGSize(width: 466, height: 678), safeArea: LayoutInsets(top: 82, left: left, bottom: 34, right: right), clears: true)
+        }
+        func columns(_ page: StatusEditorLayout) -> Int {
+            let grid = StickerGridLayout(width: page.grid.width, counts: [40], style: .emoji)
+            let first = grid.cell(0, in: 0)
+            for index in 0..<40 { XCTAssertLessThanOrEqual(grid.cell(index, in: 0).maxX, page.grid.width) }
+            return (0..<40).filter { grid.cell($0, in: 0).minY == first.minY }.count
+        }
+        let none = page(), right = page(right: 86), left = page(left: 86), both = page(left: 62, right: 86)
+        XCTAssertEqual([none, right, left, both].map(\.card), [
+            CGRect(x: 16, y: 98, width: 434, height: 52), CGRect(x: 16, y: 98, width: 348, height: 52),
+            CGRect(x: 102, y: 98, width: 348, height: 52), CGRect(x: 78, y: 98, width: 286, height: 52),
+        ])
+        XCTAssertEqual([none, right, left, both].map(\.grid), [
+            CGRect(x: 0, y: 238, width: 466, height: 440), CGRect(x: 0, y: 238, width: 380, height: 440),
+            CGRect(x: 86, y: 238, width: 380, height: 440), CGRect(x: 62, y: 238, width: 318, height: 440),
+        ])
+        for page in [none, right, left, both] {
+            XCTAssertEqual(page.clear?.frame.minX, page.card.minX)
+            XCTAssertEqual(page.clear?.frame.width, page.card.width)
+            XCTAssertEqual(page.emoji.minX, page.card.minX + 6)
+            XCTAssertEqual(page.field.maxX, page.card.maxX - SettingsLayout.Metrics.trailing)
+        }
+        XCTAssertLessThan(columns(right), columns(none))
+        XCTAssertEqual(columns(left), columns(right))
+        XCTAssertLessThan(columns(both), columns(right))
+    }
+
     /// With no status there is nothing to clear, and the emoji come up.
     func testWithNothingToClear() {
-        let page = StatusEditorLayout(size: CGSize(width: 1024, height: 768), x: 112, width: 800, barFoot: 74, clears: false)
+        let page = StatusEditorLayout(size: CGSize(width: 1024, height: 768), safeArea: LayoutInsets(top: 74), maxWidth: 800, clears: false)
         XCTAssertNil(page.clear)
         XCTAssertEqual(page.card, CGRect(x: 128, y: 90, width: 768, height: 52))
         XCTAssertEqual(page.grid, CGRect(x: 112, y: 154, width: 800, height: 614))

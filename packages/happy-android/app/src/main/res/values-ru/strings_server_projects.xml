@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_server_projects.xml in ru: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="server_project_untitled">Проект без названия</string>
+    <string name="server_project_owner">Владелец: %1$s</string>
+    <string name="server_project_empty_title">Здесь пока ничего нет</string>
+    <string name="server_project_empty_body">Этот проект пока пуст.</string>
+    <string name="server_project_missing_title">Проект недоступен</string>
+    <string name="server_project_missing_body">Этого проекта нет или он недоступен на этом сервере.</string>
+</resources>

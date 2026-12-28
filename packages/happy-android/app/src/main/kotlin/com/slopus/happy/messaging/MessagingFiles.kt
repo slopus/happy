@@ -115,7 +115,9 @@ internal class MessagingFiles(private val client: AgentClient) {
         val selection = variant?.let { "?variant=${it.wire}" }.orEmpty()
         val path = "${ClusterMessaging.channelPath(channel)}/files/${AgentClient.escape(digest)}$selection"
         return ClusterMessaging.refusals {
-            client.send("GET", path, headers = range?.let { mapOf("Range" to "bytes=${it.first}-${it.last}") }.orEmpty(), category = RequestCategory.File)
+            client.send("GET", path, headers = range?.let { mapOf("Range" to "bytes=${it.first}-${it.last}") }.orEmpty(),
+                // A preview or a poster is a picture the server made to be drawn; the file itself may be anything.
+                category = if (variant != null) RequestCategory.Picture else RequestCategory.File)
         }
     }
 }

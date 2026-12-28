@@ -79,7 +79,7 @@ object VaultActionTags {
 @Stable
 class VaultActions internal constructor(
     val session: AgentSession,
-    val surfaceId: String,
+    val vaultId: String,
     private val scope: CoroutineScope,
     private val context: Context,
     private val resources: Resources,
@@ -102,21 +102,12 @@ class VaultActions internal constructor(
     /** The person may change this vault: it lets them write, and their role writes content. */
     internal var writable by mutableStateOf(false)
 
-    /** This vault is the team's Policy vault, whose places stay put ([PolicyPlaces]). */
-    internal var policy by mutableStateOf(false)
-
-    /** The folder whose entries this screen shows: its name, and whether it is at the root. Null at the root. */
-    internal var within by mutableStateOf<Pair<String, Boolean>?>(null)
-
     /** Where the page's entries are, from the vault's root ("" at the root): a row's Share link names its path. Null until read. */
     internal var folderPath by mutableStateOf<String?>(null)
 
     /** [entry]'s path from the vault's root, as its share link names it; null while unknown. */
     internal fun pathOf(entry: VaultItem): String? = folderPath?.let { if (it.isEmpty()) entry.name else "$it/${entry.name}" }
 
-    /** Whether [entry] may be renamed, moved or deleted. */
-    fun canChange(entry: VaultItem): Boolean =
-        writable && !(policy && PolicyPlaces.fixed(entry, within?.first, within?.second == true))
     internal var transfer by mutableStateOf<Transfer?>(null)
     internal var pickFiles: (String?) -> Unit = {}
     internal var pickMedia: (String?) -> Unit = {}
@@ -132,7 +123,7 @@ class VaultActions internal constructor(
     fun uploadFiles(parentId: String?) = pickFiles(parentId)
     fun uploadMedia(parentId: String?) = pickMedia(parentId)
     fun replace(entry: VaultItem) = pickReplacement(entry)
-    fun history(entry: VaultItem) = open(VaultHistoryRoute(session.connectionId, surfaceId, entry.id, entry.isFolder, entry.shownName))
+    fun history(entry: VaultItem) = open(VaultHistoryRoute(session.connectionId, vaultId, entry.id, entry.isFolder, entry.shownName))
 
     /** Saves [entry] (a file's [version], null the latest) where the person picks, through the system's Save to. */
     fun save(entry: VaultItem, version: Int? = null) = pickPlace(entry, version)
@@ -152,7 +143,7 @@ class VaultActions internal constructor(
         }
         scope.launch {
             try {
-                session.vaults.known(routes.createFolder(surfaceId, parentId, name.trim()))
+                session.vaults.known(routes.createFolder(vaultId, parentId, name.trim()))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -185,7 +176,7 @@ class VaultActions internal constructor(
                     request(entry)
                 } catch (e: AgentApiException) {
                     if (e.status != 409 || e.code == "name_taken") throw e
-                    val current = VaultClient.conflictItem(e) ?: throw e
+                    val current = routes.conflictItem(e) ?: throw e
                     if (current.version == entry.version) throw e
                     session.vaults.known(current)
                     request(current)
@@ -200,7 +191,7 @@ class VaultActions internal constructor(
     }
 
     private fun describe(e: Exception, name: String): String = when {
-        e is AgentApiException && e.code == "name_taken" -> resources.getString(R.string.vaults_name_taken, VaultNames.shown(name))
+        e is AgentApiException && e.code == "name_taken" -> resources.getString(R.string.vaults_name_taken, routes.shown(name))
         e is AgentApiException && e.status == 409 -> resources.getString(R.string.vaults_changed_elsewhere)
         else -> resources.problemText(Conversation.describe(e))
     }
@@ -217,7 +208,7 @@ class VaultActions internal constructor(
         transfer = Transfer(name, 0, sizeOf(entry, version), kotlinx.coroutines.currentCoroutineContext()[Job])
         try {
             return withContext(Dispatchers.IO) {
-                val directory = File(File(context.cacheDir, MediaFiles.DIRECTORY), "vault-${entry.id}-${version ?: entry.latestVersion ?: 0}")
+                val directory = File(File(context.cacheDir, MediaFiles.DIRECTORY), VaultDownloads.staged(entry.vaultId.ifEmpty { vaultId }, entry.id, version ?: entry.latestVersion))
                 directory.mkdirs()
                 val target = File(directory, MediaFiles.safeName(name, VaultDownloads.mediaType(entry)))
                 val partial = File(directory, target.name + ".part")
@@ -260,7 +251,7 @@ class VaultActions internal constructor(
         val job = scope.launch {
             try {
                 val file = withContext(Dispatchers.IO) {
-                    val directory = File(File(context.cacheDir, MediaFiles.DIRECTORY), "vault-${entry.id}-${version ?: entry.latestVersion ?: 0}")
+                    val directory = File(File(context.cacheDir, MediaFiles.DIRECTORY), VaultDownloads.staged(entry.vaultId.ifEmpty { vaultId }, entry.id, version ?: entry.latestVersion))
                     directory.mkdirs()
                     val target = File(directory, MediaFiles.safeName(name, VaultDownloads.mediaType(entry)))
                     target.outputStream().use { out ->
@@ -330,7 +321,7 @@ class VaultActions internal constructor(
                     failure = Failure(describe(e, ""))
                     continue
                 }
-                session.vaults.uploads.add(surfaceId, parentId, source)
+                session.vaults.uploads.add(vaultId, parentId, source)
             }
         }
     }
@@ -364,12 +355,13 @@ internal fun vaultShare(uri: Uri, entry: VaultItem): Intent = Intent(Intent.ACTI
 /**
  * [typed] as [entry]'s new name. An app's is typed without its ".artifact",
  * which it keeps unseen; a folder's or plain file's can't take one (null).
+ * Happy Cloud's has its whole name to change ([VaultItem.zipped]).
  */
 internal fun newName(entry: VaultItem, typed: String): String? {
     val name = typed.trim()
     return when {
         entry.isArtifact -> if (name == entry.shownName) entry.name else VaultNames.appName(name)
-        VaultNames.isArtifact(name) -> null
+        VaultNames.isArtifact(name) && !entry.zipped -> null
         else -> name
     }
 }
@@ -415,15 +407,14 @@ private class SaveDocument : ActivityResultContract<Pair<String, String>, Uri?>(
 }
 
 @Composable
-fun rememberVaultActions(session: AgentSession, surfaceId: String, open: (Any) -> Unit): VaultActions {
+fun rememberVaultActions(session: AgentSession, vaultId: String, open: (Any) -> Unit): VaultActions {
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
-    val actions = remember(session, surfaceId) { VaultActions(session, surfaceId, scope, context, resources, open) }
+    val actions = remember(session, vaultId) { VaultActions(session, vaultId, scope, context, resources, open) }
     val permissions by session.permissions.collectAsStateWithLifecycle()
-    val surface by remember(session, surfaceId) { session.surface(surfaceId) }.collectAsStateWithLifecycle(session.surfaces.value[surfaceId])
-    actions.writable = permissions.canWrite && surface?.access == VaultAccess.Write
-    actions.policy = surface?.policyVault == true
+    val vault by remember(session, vaultId) { session.vault(vaultId) }.collectAsStateWithLifecycle(session.vaultList.value[vaultId])
+    actions.writable = permissions.canWrite && vault?.access == VaultAccess.Write
     var uploadInto by remember { mutableStateOf<VaultActions.Folder?>(null) }
     var replacing by remember { mutableStateOf<VaultItem?>(null) }
     var placing by remember { mutableStateOf<Pair<VaultItem, Int?>?>(null) }
@@ -489,7 +480,7 @@ fun VaultActionsHost(actions: VaultActions) {
         )
     }
     actions.moving?.let { entry ->
-        VaultFolderPicker(actions.session, actions.surfaceId, entry, onDismiss = { actions.moving = null }) { parentId ->
+        VaultFolderPicker(actions.session, actions.vaultId, entry, onDismiss = { actions.moving = null }) { parentId ->
             actions.moving = null
             actions.moved(entry, parentId)
         }
@@ -512,7 +503,7 @@ fun VaultActionsHost(actions: VaultActions) {
         AlertDialog(
             onDismissRequest = {},
             modifier = Modifier.testTag(VaultActionTags.TRANSFER),
-            title = { Text(stringResource(R.string.vaults_downloading, VaultNames.shown(transfer.name))) },
+            title = { Text(stringResource(R.string.vaults_downloading, actions.routes.shown(transfer.name))) },
             text = {
                 Column {
                     val total = transfer.total
@@ -534,21 +525,5 @@ fun VaultActionsHost(actions: VaultActions) {
             Alert(stringResource(failure.title), failure.message.ifEmpty { null }, listOf(AlertButton(stringResource(R.string.common_ok)))),
             onDismiss = { actions.failure = null },
         )
-    }
-}
-
-/**
- * The Policy vault's places that stay as they are: its `Global` and
- * `Security` folders at the root, and the one document each keeps, the
- * team's instructions and security rules. Known by name and parent: the
- * server gives them no marks of their own.
- */
-internal object PolicyPlaces {
-    private val documents = mapOf("Global" to "AGENTS.md", "Security" to "SECURITY.md")
-
-    /** Whether [entry] is one, in the folder named [parent] ([parentAtRoot] whether that folder is at the root). */
-    fun fixed(entry: VaultItem, parent: String?, parentAtRoot: Boolean): Boolean = when {
-        entry.parentId == null -> entry.isFolder && entry.name in documents
-        else -> entry.isFile && parentAtRoot && documents[parent] == entry.name
     }
 }

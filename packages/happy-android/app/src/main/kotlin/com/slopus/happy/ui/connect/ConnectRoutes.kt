@@ -11,11 +11,14 @@ import com.slopus.happy.ui.guest.GuestChatEntry
 import com.slopus.happy.ui.guest.GuestChatRoute
 import com.slopus.happy.ui.page
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.toRoute
 import androidx.compose.ui.res.stringResource
@@ -25,12 +28,19 @@ import com.slopus.happy.R
 import com.slopus.happy.auth.AuthState
 import com.slopus.happy.auth.approveTerminal
 import com.slopus.happy.auth.TERMINAL_URL_PREFIX
+import com.slopus.happy.connection.CloudAccount
+import com.slopus.happy.ui.connection.CloudEmailCodeRoute
+import com.slopus.happy.ui.connection.CloudEmailRoute
+import com.slopus.happy.ui.connection.ConnectRoute
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.slopus.happy.ui.HomeRoute
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
-/** terminal/index.tsx: confirm a terminal that asked by link. */
-@Serializable data class TerminalRoute(val publicKey: String? = null)
+/** Tapped links use a saved account when available. A terminal scanned from Add always requests a new one. */
+@Serializable data class TerminalRoute(val publicKey: String? = null, val start: PairingStart = PairingStart.OpenedLink)
 
 /** terminal/connect.tsx: the CLI's web link, opened in the app. */
 @Serializable data object TerminalWebRoute
@@ -38,7 +48,8 @@ import kotlinx.serialization.Serializable
 /** The signed-in connect screens. HappyApp's NavHost calls this once. */
 fun NavGraphBuilder.connectRoutes(graph: AppGraph, nav: NavHostController) {
     page<TerminalRoute> { entry ->
-        val publicKey = entry.toRoute<TerminalRoute>().publicKey
+        val (publicKey, start) = entry.toRoute<TerminalRoute>()
+        val addAccount = start != PairingStart.OpenedLink
         val scope = rememberCoroutineScope()
         val open by graph.openAccount.collectAsStateWithLifecycle()
         val registry by graph.accountStore.registry.collectAsStateWithLifecycle()
@@ -46,7 +57,7 @@ fun NavGraphBuilder.connectRoutes(graph: AppGraph, nav: NavHostController) {
         val connect = rememberTerminalConnect(
             approve = { url ->
                 val account = graph.auth.state.value as? AuthState.SignedIn
-                if (account != null) {
+                if (!addAccount && account != null) {
                     approveTerminal(graph.authApi, account.credentials, account.encryption, url)
                 } else {
                     createAccountForTerminal(graph.auth, graph.authApi, url, graph.signInSurface())
@@ -62,7 +73,7 @@ fun NavGraphBuilder.connectRoutes(graph: AppGraph, nav: NavHostController) {
                 if (publicKey != null) scope.launch { connect.processAuthUrl(TERMINAL_URL_PREFIX + publicKey) }
             },
             onReject = { nav.popBackStack() },
-            account = if (open is OpenAccount.Happy) {
+            account = if (!addAccount && open is OpenAccount.Happy) {
                 display?.name ?: display?.username?.let { "@$it" } ?: stringResource(R.string.account_kind_cli)
             } else {
                 stringResource(R.string.account_kind_new_cli_account)
@@ -112,6 +123,7 @@ fun DeepLinkEffect(
     cloudInvites: Boolean = false,
     onCloudServers: (() -> Unit)? = null,
     onCloudServer: ((String) -> Unit)? = null,
+    requiredAccount: CloudAccount? = null,
 ) {
     val pending by DeepLinks.pending.collectAsStateWithLifecycle()
     val connectAgent = LocalAgentPairing.current
@@ -119,8 +131,34 @@ fun DeepLinkEffect(
     val scanSwitch = LocalAddFlow.current?.scanSwitch
     // The invite screen hears of the back stack as it changes, from the moment there is one.
     if (cloudInvites) CloudInviteWatch(nav)
-    LaunchedEffect(pending, signedIn, cloudInvites) {
+    val pairing = pending?.takeIf { requiredAccount != null && it.requiresWelcomeSignIn() }
+    // Bind a held offer to the Add that received it. Leaving Add must discard the offer,
+    // even if a different account remains signed in on the screen underneath.
+    val addEntry = remember(nav, pairing) {
+        pairing?.let { runCatching { nav.getBackStackEntry<ConnectRoute>() }.getOrNull() }
+    }
+    if (addEntry != null && pairing != null) DisposableEffect(addEntry, pairing) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_DESTROY) DeepLinks.consume(pairing)
+        }
+        addEntry.lifecycle.addObserver(observer)
+        onDispose { addEntry.lifecycle.removeObserver(observer) }
+    }
+    val gate = requiredAccount?.takeIf { pairing != null && (addEntry != null || (!signedIn && openConnection == null)) }
+    val accountState = gate?.state?.collectAsStateWithLifecycle()?.value
+    LaunchedEffect(pending, signedIn, cloudInvites, gate, accountState) {
         val link = pending ?: return@LaunchedEffect
+        // Leave the original link only in the existing in-memory inbox. A newer offer supersedes it.
+        if (gate != null) {
+            if (addEntry?.lifecycle?.currentState == Lifecycle.State.DESTROYED) {
+                DeepLinks.consume(link)
+                return@LaunchedEffect
+            }
+            if (!gate.signedIn()) return@LaunchedEffect
+            // Email verification pops both email pages once it has installed the session.
+            nav.currentBackStackEntryFlow.first { !it.destination.hasRoute<CloudEmailCodeRoute>() && !it.destination.hasRoute<CloudEmailRoute>() }
+            if (!gate.hasValidSession() || DeepLinks.pending.value !== link) return@LaunchedEffect
+        }
         if (link is DeepLink.OnConnection && link.connectionId != openConnection) return@LaunchedEffect
         if (scanSwitch?.allow(link.destination()) == false) {
             DeepLinks.consume(link)
@@ -131,7 +169,11 @@ fun DeepLinkEffect(
         // nor comes back open when Back reveals the page under it. A newer link restarts this.
         overlays?.clear()
         // Left waiting for the account that opens: its stack takes it.
-        if (link is DeepLink.Terminal && link.publicKey != null && !signedIn && openHappyAccount()) return@LaunchedEffect
+        if (link is DeepLink.Terminal) {
+            if (link.validKey != null && !signedIn && openHappyAccount()) return@LaunchedEffect
+            if (DeepLinks.consume(link)) nav.navigate(TerminalRoute(link.validKey))
+            return@LaunchedEffect
+        }
         if (!DeepLinks.consume(link)) return@LaunchedEffect
         if (link is DeepLink.Instance || link is DeepLink.OnCloudServer || link is DeepLink.OnConnection) {
             onHappyLink?.invoke(link)
@@ -182,11 +224,9 @@ fun DeepLinkEffect(
         }
         if (!signedIn) {
             if (link is DeepLink.Screen && link.signedOut) nav.navigate(link.route)
-            if (link is DeepLink.Terminal) nav.navigate(TerminalRoute(link.publicKey))
             return@LaunchedEffect
         }
         when (link) {
-            is DeepLink.Terminal -> nav.navigate(TerminalRoute(link.publicKey))
             DeepLink.TerminalWeb -> nav.navigate(TerminalWebRoute)
             is DeepLink.Session -> onOpenSession?.invoke(link.id)
             is DeepLink.Screen -> nav.navigate(link.route)

@@ -507,6 +507,7 @@ extension CatalanText {
         "No s’ha pogut iniciar la tasca. \(reason) El teu text i els adjunts encara hi són."
     }
     public var newWork_taskNote: String { "Una tasca és una feina, gran o petita. Pot abastar diversos projectes i passar-ne parts a subtasques." }
+    public var onboarding_continueWithoutAccount: String { "Continua sense compte" }
     public var onboarding_createAccount: String { "Crea un compte" }
     public var onboarding_drawerEmpty: String { "Encara no hi ha res aquí. La teva activitat, els connectors i més apareixeran aquí quan acabis la configuració inicial." }
     public var onboarding_getHelp: String { "Obtén ajuda" }
@@ -557,15 +558,18 @@ extension CatalanText {
     public var onboarding_restoreTitle: String { "Restaura el compte" }
     public var onboarding_restoreUseKey: String { "Fes servir una clau secreta" }
     public var onboarding_scanButton: String { "Escaneja el codi QR" }
+    public var onboarding_scanHint: String { "Baixa Happy Desktop de happy.engineering i tria «Vincula l’app mòbil»." }
     public var onboarding_scanStep: String { "Escaneja el codi QR" }
     public var onboarding_secretKeyBody: String { "Enganxa la teva clau secreta. És a Happy › Configuració › Compte a l'altre dispositiu." }
     public var onboarding_secretKeyTitle: String { "Clau secreta" }
+    public var onboarding_setUpServer: String { "Configura un servidor" }
     public var onboarding_settingsServer: String { "Servidor" }
     public var onboarding_settingsServerDefault: String { "Per defecte" }
     public var onboarding_settingsTitle: String { "Configuració" }
     public var onboarding_terminalComment: String { "# Prefereixes el terminal?" }
     public var onboarding_terminalInstall: String { "npm install -g happy" }
     public var onboarding_terminalRun: String { "happy" }
+    public var onboarding_welcomeEmailBody: String { "T’enviarem un codi per correu electrònic per continuar." }
     public var profile_details: String { "Detalls" }
     public var profile_firstName: String { "Nom" }
     public var profile_lastName: String { "Cognoms" }
@@ -1593,9 +1597,6 @@ extension CatalanText {
     public var native_privateTasks_shared: String { "Compartit" }
     public var native_scanner_hint: String { "Apunta la càmera al codi QR" }
     public var native_scanner_explanation: String { "Obre el Happy a l’ordinador." }
-    public var native_scanner_reading: String { "Escanejant la H" }
-    public var native_scanner_checking: String { "Verificant la H…" }
-    public var native_scanner_fallback: String { "No s’ha pogut verificar la H. Escaneja el codi QR de l’ordinador." }
     public var native_shares_share: String { "Comparteix" }
     public var native_shares_shareLink: String { "Comparteix l’enllaç" }
     public var native_shares_title: String { "Comparteix" }
@@ -2325,7 +2326,6 @@ extension CatalanText {
         Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) seleccionat", many: "\(TextNumber.format(count, "ca")) seleccionats", other: "\(TextNumber.format(count, "ca")) seleccionats")
     }
     public var native_attachMenu_preview: String { "Previsualització" }
-    public var native_attachMenu_send: String { "Envia" }
     public var native_attachMenu_confirmHint: String { "Els afegeix al missatge" }
     public var native_attachMenu_cancelSelection: String { "Vols cancel·lar la selecció?" }
     public var native_attachMenu_cancelSelectionYes: String { "Sí" }
@@ -4456,7 +4456,7 @@ extension CatalanText {
         "Versió \(version)"
     }
     public var native_plugins_install: String { "Instal·la" }
-    public var native_plugins_installAgain: String { "Torna a instal·lar" }
+    public var native_plugins_installAgain: String { "Instal·la’n un altre" }
     public var native_plugins_signOut: String { "Tanca la sessió" }
     public var native_plugins_remove: String { "Treu" }
     public func native_plugins_removeTitle(name: String) -> String {
@@ -4479,7 +4479,6 @@ extension CatalanText {
     public var native_plugins_view: String { "Mostra" }
     public var native_plugins_noResults: String { "Cap connector coincideix amb la cerca." }
     public var native_plugins_nothingInstalledYet: String { "Encara no hi ha res instal·lat." }
-    public var native_plugins_everythingInstalled: String { "Has instal·lat tots els connectors." }
     public var native_plugins_nothingFromTeam: String { "El teu equip encara no ha fet cap connector." }
     public var native_plugins_preview: String { "Previsualització" }
     public var native_plugins_whatAgentsCanDo: String { "Què poden fer els agents" }
@@ -4495,6 +4494,30 @@ extension CatalanText {
     public var native_plugins_justYou: String { "Només tu" }
     public var native_plugins_versionLabel: String { "Versió" }
     public var native_plugins_more: String { "Més" }
+    public func native_plugins_installedCount(count: Int) -> String {
+        Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) instal·lat", many: "\(TextNumber.format(count, "ca")) d’instal·lats", other: "\(TextNumber.format(count, "ca")) instal·lats")
+    }
+    public var native_plugins_someMember: String { "Un membre de l’equip" }
+    public func native_plugins_connectedBy(name: String) -> String {
+        "Connectat per \(name)"
+    }
+    public func native_plugins_addedBy(name: String) -> String {
+        "Afegit per \(name)"
+    }
+    public var native_plugins_off: String { "Desactivat" }
+    public var native_plugins_notConnectedYet: String { "Encara no connectat" }
+    public var native_plugins_whoFor: String { "Per a qui és" }
+    public var native_plugins_justForMe: String { "Només per a mi" }
+    public var native_plugins_justForMeSummary: String { "Només els teus agents l’usen, amb el teu propi compte. Només tu el configures. Qui gestiona els plugins veu a què està connectat, mai les teves credencials." }
+    public var native_plugins_forTheTeam: String { "Per a l’equip" }
+    public var native_plugins_forTheTeamSummary: String { "L’usen els agents de tots els membres, que actuen amb el compte amb què iniciïs la sessió. Es configura una vegada, per a tothom." }
+    public var native_plugins_noteTeam: String { "Per a tot l’equip o només per a tu." }
+    public var native_plugins_notePrivate: String { "Només per a tu o per a tot l’equip." }
+    public var native_plugins_notePrivateOnly: String { "Només per a tu. Només els teus agents l’usen." }
+    public var native_plugins_installedForYou: String { "Instal·lat només per a tu. Només els teus agents l’usen." }
+    public var native_plugins_connectToTurnOnShort: String { "Connecta un compte per activar-lo." }
+    public var native_plugins_setUpMine: String { "Només per a tu: només els teus agents l’usen, i actuen amb el compte amb què iniciïs la sessió." }
+    public var native_plugins_setUpTeam: String { "Per a tot l’equip: els agents de tots els membres actuaran amb el compte amb què iniciïs la sessió." }
     public var native_plugins_who: String { "Per a tu, a tots els servidors on ets." }
     public var native_plugins_who_2: String { "Per a tot l’equip." }
     public func native_plugins_who_payPerUse(who: String) -> String {
@@ -4514,7 +4537,6 @@ extension CatalanText {
     public func native_plugins_setUpTitle(name: String) -> String {
         "Configura \(name)"
     }
-    public var native_plugins_setUpSubtitle: String { "Per a tot l’equip. Ho pots canviar quan vulguis." }
     public var native_plugins_howItSignsIn: String { "Com inicia la sessió" }
     public var native_plugins_connectStep: String { "Connecta" }
     public var native_plugins_pasteStep: String { "Enganxa les credencials" }
@@ -4524,6 +4546,8 @@ extension CatalanText {
         "Connecta amb \(label)"
     }
     public var native_plugins_connectHint: String { "S’obre la pàgina del proveïdor. Torna aquí quan acabis." }
+    public var native_plugins_copySignInLink: String { "Copia l’enllaç d’inici de sessió" }
+    public var native_plugins_copySignInLinkHint: String { "L’enllaç s’obre en qualsevol navegador i dispositiu. Funciona una vegada i caduca al cap d’uns minuts. No el comparteixis: qui iniciï la sessió connectarà aquí el seu compte." }
     public func native_plugins_enterFields(label: String) -> String {
         "Escriu \(label)"
     }
@@ -4543,6 +4567,42 @@ extension CatalanText {
     public var native_plugins_status_failed: String { "No s’ha pogut instal·lar" }
     public var native_plugins_status_notConfigured: String { "Cal configurar-lo" }
     public var native_plugins_status_methodUnavailable: String { "Cal tornar-lo a configurar" }
+    public var native_policies_title: String { "Polítiques" }
+    public var native_policies_loading: String { "S’estan carregant les polítiques…" }
+    public var native_policies_empty: String { "Encara no hi ha polítiques" }
+    public var native_policies_failed: String { "No s’han pogut carregar les polítiques" }
+    public var native_policies_forbidden: String { "No tens permís per veure les polítiques" }
+    public var native_policies_unavailable: String { "Aquest servidor no té polítiques" }
+    public var native_policies_hidden: String { "Això no està disponible per a tu" }
+    public var native_policies_gone: String { "Aquesta política s’ha suprimit" }
+    public var native_policies_policy: String { "Política" }
+    public var native_policies_allow: String { "Permet" }
+    public var native_policies_deny: String { "Denega" }
+    public var native_policies_onUse: String { "Es decideix en usar-se" }
+    public var native_policies_allowed: String { "Permès" }
+    public var native_policies_denied: String { "Denegat" }
+    public var native_policies_off: String { "Desactivada" }
+    public var native_policies_on: String { "Activada" }
+    public var native_policies_notYou: String { "No és per als teus agents" }
+    public var native_policies_ignored: String { "Ignorades pel servidor" }
+    public var native_policies_ignoredWhy: String { "Per què s’ignora" }
+    public var native_policies_category: String { "Categoria" }
+    public var native_policies_state: String { "Estat" }
+    public var native_policies_changed: String { "Darrer canvi" }
+    public func native_policies_agentFor(name: String) -> String {
+        "Un agent en nom de \(name)"
+    }
+    public var native_policies_anAgent: String { "Un agent" }
+    public var native_policies_showJSON: String { "Mostra el JSON" }
+    public var native_policies_hideJSON: String { "Amaga el JSON" }
+    public var native_policies_copyJSON: String { "Copia el JSON" }
+    public var native_policies_applying: String { "Polítiques que s’apliquen" }
+    public var native_policies_noneApply: String { "No s’aplica cap política" }
+    public var native_policies_outcomes: String { "Segons les polítiques" }
+    public var native_policies_toolsUnavailable: String { "Ara mateix no es poden llistar les eines d’aquest connector" }
+    public var native_policies_tools: String { "Eines" }
+    public var native_policies_searchTools: String { "Cerca eines" }
+    public var native_policies_noTools: String { "Cap eina coincideix" }
     public var native_policyDocuments_title: String { "Instruccions" }
     public var native_policyDocuments_title_2: String { "Política de seguretat" }
     public var native_policyDocuments_about: String { "Tots els agents d’aquest servidor segueixen aquestes instruccions (AGENTS.md)." }
@@ -4978,9 +5038,6 @@ extension CatalanText {
     public var native_setupSteps_later: String { "Més tard" }
     public var native_setupSteps_cancel: String { "Cancel·la" }
     public var native_setupSteps_continued: String { "Continua a sota" }
-    public func native_setupSteps_linked(computer: String) -> String {
-        "S’ha vinculat \(computer)"
-    }
     public func native_setupSteps_waitingFor(computer: String) -> String {
         "Esperant \(computer)…"
     }
@@ -6272,6 +6329,12 @@ extension CatalanText {
     public func native_happyReferences_unavailableKind(kind: String) -> String {
         "\(kind) no disponible"
     }
+    public var native_search_scopeEverything: String { "Tot" }
+    public var native_search_scopeChannels: String { "Canals" }
+    public var native_search_scopePeople: String { "Persones" }
+    public var native_search_scopeAgents: String { "Agents" }
+    public var native_search_scopeArtifacts: String { "Artefactes" }
+    public var native_search_scopes: String { "Cerca a" }
     public func native_search_notJoined(kind: String) -> String {
         "\(kind) · sense unir-s’hi"
     }
@@ -6447,11 +6510,9 @@ extension CatalanText {
     public var native_sidebarArrangement_pinAsAvatar: String { "Fixa com a avatar gran" }
     public var native_sidebarArrangement_separate: String { "Separa les pestanyes" }
     public var native_sidebarArrangement_addAvatars: String { "Afegeix avatars grans de bots" }
-    public var native_newTab_start: String { "Comença" }
     public var native_newTab_thread: String { "Fil" }
     public var native_newTab_channel: String { "Canal" }
     public var native_newTab_dm: String { "MD" }
-    public var native_newTab_goTo: String { "Ves a" }
     public var native_newTab_spaces: String { "Espais" }
     public var native_newTab_plugins: String { "Plugins" }
     public var native_newTab_automations: String { "Automatitzacions" }
@@ -6465,23 +6526,15 @@ extension CatalanText {
     public var native_newTab_artifactsDetail: String { "Documents, pàgines i fitxers" }
     public var native_newTab_activityDetail: String { "Què fan els teus agents" }
     public var native_newTab_findChannel: String { "Cerca un canal o escriu un nom nou…" }
-    public var native_newTab_newChannel: String { "+ Canal nou" }
+    public var native_newTab_newChannel: String { "Canal nou" }
     public func native_newTab_createChannel(name: String) -> String {
         "Crea #\(name)"
     }
     public var native_newTab_findPerson: String { "Cerca una persona…" }
-    public var native_newTab_newGroupDM: String { "+ MD de grup nou" }
+    public var native_newTab_newGroupDM: String { "MD de grup nou" }
     public var native_newTab_recent: String { "Recents" }
     public var native_newTab_people: String { "Persones" }
-    public var native_newTab_inLabel: String { "A:" }
-    public var native_newTab_toLabel: String { "Per a:" }
-    public var native_newTab_createAndSend: String { "Crea i envia" }
-    public var native_newTab_send: String { "Envia" }
-    public var native_newTab_pickChannel: String { "Tria un canal" }
-    public var native_newTab_pickPeople: String { "Tria algú" }
     public var native_newTab_notAvailable: String { "No disponible en aquest servidor" }
-    public var native_newTab_picturesInThreads: String { "De moment, les imatges van en un fil. Treu-les per enviar aquí o tria Fil." }
-    public var native_newTab_sendFailed: String { "No s’ha pogut enviar" }
     public var native_widgets_title: String { "Ginys" }
     public var native_widgets_create: String { "Crea un giny" }
     public func native_widgets_createDetail(name: String) -> String {
@@ -6581,13 +6634,18 @@ extension CatalanText {
     public var native_files_empty: String { "Encara no hi ha caixes fortes" }
     public var native_files_emptyDetail: String { "Aquí apareixen les caixes fortes on el teu equip desa fitxers." }
     public var native_files_readOnly: String { "Només lectura" }
-    public var native_files_policy: String { "Polítiques" }
     public var native_newTab_handbookDetail: String { "Llegeix com es treballa aquí" }
     public var native_newTab_memoryDetail: String { "Mira què recorda el teu equip" }
     public var native_newTab_filesDetail: String { "Explora les caixes fortes del teu equip" }
     public var native_computerHandoff_cardTitle: String { "Tingues Happy a l'ordinador" }
-    public var native_computerHandoff_cardBody: String { "Deixa que els agents treballin amb els teus fitxers i apps, directament a l'ordinador." }
+    public var native_computerHandoff_cardBody: String { "Els teus projectes són a l'ordinador. Connecta'l i els teus agents podran obrir-los, executar codi i treballar de debò." }
     public var native_computerHandoff_continue: String { "Continua a l'ordinador" }
+    public var native_computerHandoff_mobile: String { "Continua aquí" }
+    public var native_computerHandoff_mobileResult: String { "Continuant aquí" }
+    public var native_computerHandoff_done: String { "Continuat a l'ordinador" }
+    public func native_computerHandoff_doneNamed(computer: String) -> String {
+        "Continuat a \(computer)"
+    }
     public var native_computerHandoff_screenTitle: String { "Continua a l'ordinador" }
     public var native_computerHandoff_waitingTitle: String { "Continuant a l'ordinador" }
     public var native_computerHandoff_waitingBody: String { "Acaba la configuració a l'ordinador. Aquesta pantalla avançarà sola quan acabis." }
@@ -6612,6 +6670,7 @@ extension CatalanText {
     public func native_messaging_forwardedFromIn(name: String, channel: String) -> String {
         "Reenviat de \(name) a #\(channel)"
     }
+    public var native_messaging_forwardedFromTask: String { "Reenviat des d'una tasca" }
     public var native_messaging_forwardMessage: String { "Reenvia el missatge" }
     public var native_messaging_searchChats: String { "Cerca xats" }
     public func native_messaging_forwardingFrom(name: String) -> String {
@@ -6720,4 +6779,55 @@ extension CatalanText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name) (amb IA)"
     }
+    public var native_serverProjects_untitled: String { "Projecte" }
+    public var native_serverProjects_empty: String { "Encara no hi ha res aquí." }
+    public func native_serverProjects_owner(name: String) -> String {
+        "Propietari: \(name)"
+    }
+    public var native_serverDocuments_untitledDocument: String { "Document sense títol" }
+    public var native_serverDocuments_untitledList: String { "Llista sense títol" }
+    public var native_serverDocuments_document: String { "Document" }
+    public var native_serverDocuments_todoList: String { "Llista de tasques" }
+    public var native_serverDocuments_newDocument: String { "Document nou" }
+    public var native_serverDocuments_newTodoList: String { "Llista de tasques nova" }
+    public var native_serverDocuments_viewOnly: String { "Només lectura" }
+    public var native_serverDocuments_title: String { "Títol" }
+    public var native_serverDocuments_changePicture: String { "Canvia la imatge" }
+    public var native_serverDocuments_rename: String { "Canvia el nom" }
+    public var native_serverDocuments_renameFailed: String { "No s’ha pogut canviar el nom" }
+    public var native_serverDocuments_createFailed: String { "No s’ha pogut crear" }
+    public var native_serverDocuments_lost: String { "Ja no està disponible" }
+    public var native_serverDocuments_lostBody: String { "S’ha suprimit o ja no hi tens accés." }
+    public func native_serverDocuments_unsaved(title: String) -> String {
+        "Els canvis a «\(title)» no s’han desat"
+    }
+    public var native_serverDocuments_unsavedBody: String { "Ja no ho pots editar. Copia el que has escrit per conservar-ho." }
+    public var native_serverDocuments_copyText: String { "Copia el text" }
+    public var native_serverDocuments_discard: String { "Descarta" }
+    public var native_serverDocuments_chat: String { "Pregunta a l’agent" }
+    public var native_serverDocuments_documentDetail: String { "Escriviu una pàgina plegats" }
+    public var native_serverDocuments_todoListDetail: String { "Completeu tasques plegats" }
+    public var native_serverDocuments_openSidebar: String { "Obre la barra lateral" }
+    public var native_serverDocuments_closeSidebar: String { "Tanca la barra lateral" }
+    public var native_serverDocuments_chatDocument: String { "Pregunta sobre aquest document o demana que el canviï." }
+    public var native_serverDocuments_chatList: String { "Pregunta sobre aquesta llista o demana que la canviï." }
+    public var native_serverDocuments_chatDocumentRead: String { "Pregunta el que vulguis sobre aquest document." }
+    public var native_serverDocuments_chatListRead: String { "Pregunta el que vulguis sobre aquesta llista." }
+    public var native_serverDocuments_askSummarize: String { "Resumeix aquest document" }
+    public var native_serverDocuments_askKeyPoints: String { "Quines preguntes queden obertes aquí?" }
+    public var native_serverDocuments_askProofread: String { "Corregeix l’ortografia i la gramàtica" }
+    public var native_serverDocuments_askContinue: String { "Continua escrivint des del final" }
+    public var native_serverDocuments_askFirst: String { "Què cal fer primer?" }
+    public var native_serverDocuments_askLeft: String { "Resumeix què queda" }
+    public var native_serverDocuments_askSplit: String { "Divideix la tasca més gran en passos" }
+    public var native_serverDocuments_askGroup: String { "Agrupa les tasques sota encapçalaments" }
+    public var native_sidebarArrangement_addToFolder: String { "Afegeix a la carpeta" }
+    public var native_sidebarArrangement_moveToFolder: String { "Mou a la carpeta" }
+    public var native_sidebarArrangement_newFolder: String { "Carpeta nova" }
+    public var native_sidebarArrangement_renameFolder: String { "Canvia el nom de la carpeta" }
+    public var native_sidebarArrangement_ungroup: String { "Desagrupa" }
+    public var native_sidebarArrangement_removeFromFolder: String { "Treu de la carpeta" }
+    public var native_sidebarArrangementRows_emptyFolder: String { "Carpeta buida" }
+    public var native_sidebarArrangementStore_notAList: String { "Les carpetes i les pestanyes dividides només es poden fixar en una llista, no com a icones." }
+    public var native_sidebarArrangement_shareFolder: String { "Comparteix…" }
 }

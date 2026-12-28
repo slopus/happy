@@ -25,7 +25,7 @@ import kotlinx.serialization.json.JsonObject
 
 /** What a Feed entry is about, as far as its glyph and its changes' noun go (desktop's `feedSubjectKind`). */
 enum class FeedSubjectKind {
-    Task, Bot, Artifact, Document, TodoList, Calendar, Surface;
+    Task, Bot, Artifact, Document, TodoList, Calendar, Vault, Surface;
 
     companion object {
         /** [artifactType] names a todo list, document or calendar artifact's kind apart from other artifacts'. */
@@ -38,6 +38,7 @@ enum class FeedSubjectKind {
                 "calendar" -> Calendar
                 else -> Artifact
             }
+            "vault" -> Vault
             "surface" -> Surface
             else -> null
         }
@@ -80,6 +81,8 @@ data class FeedCover(
 sealed interface FeedTarget {
     /** A task's or bot's chat, by its conversation. */
     data class Chat(val agentId: String, val title: String) : FeedTarget
+    data class Vault(val id: String, val name: String) : FeedTarget
+    /** A local daemon's. */
     data class Surface(val id: String, val type: String, val name: String) : FeedTarget
     data class Artifact(val ref: ArtifactRef) : FeedTarget
 }
@@ -348,7 +351,15 @@ object FeedRows {
                 kind = if (isBot) FeedSubjectKind.Bot else FeedSubjectKind.Task
                 target = (owner["agent"] as? JsonObject)?.string("id")?.let { FeedTarget.Chat(it, name) }
             }
-            "surface" -> {
+            // An entry kept by an earlier build, or sent for older apps, calls Happy Cloud's vault a Surface: it is one where the vaults hold it.
+            "vault", "surface" -> if (item.subject.type == "vault" || id in catalog.vaults) {
+                val name = catalog.vaults[id]?.string("name")
+                if (name.isNullOrEmpty()) return null
+                title = name
+                kind = FeedSubjectKind.Vault
+                face = FeedFace.Tile(kind)
+                target = FeedTarget.Vault(id, name)
+            } else {
                 val surface = catalog.surfaces[id] ?: return null
                 val name = surface.string("name")
                 if (name.isNullOrEmpty()) return null

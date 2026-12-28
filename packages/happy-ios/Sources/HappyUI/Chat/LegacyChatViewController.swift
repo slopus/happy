@@ -2529,6 +2529,7 @@ extension LegacyChatViewController: ComposeTraced {
         return card.textView.isFirstResponder ? "composer" : "none"
     }
     var traceComposer: UIView? { contentInstalled ? composer : nil }
+    var traceComposerRest: CGFloat? { nil }
     var tracePanel: UIView? { isComposing ? composeTarget : nil }
     var traceRoom: (top: CGFloat, bottom: CGFloat) { (composeRoom.minY, composeRoom.maxY) }
 }

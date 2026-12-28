@@ -49,6 +49,20 @@ class LinkPreviewsTest {
     }
 
     @Test
+    fun aFoldersLinkWearsItsNameAndPicture() {
+        val link = "$share/folders/fresearch"
+        assertEquals(LinkPreview(LinkKind.Folder), LinkPreviews.of(link, held, here))
+        val icon = com.slopus.happy.agent.EntityIcon("/v0/sidebar/folders/fresearch/avatar", "t1", com.slopus.happy.agent.EntityIconLook.Emoji("🔬"))
+        val folder = com.slopus.happy.sidebar.SidebarFolder("fresearch", "Research", emptyList(), icon = icon)
+        val card = LinkPreviews.of(link, held.copy(folders = mapOf(folder.id to folder)), here)!!
+        assertEquals("Research", card.title)
+        assertEquals(icon, card.image?.icon)
+        // With none of its own, the kind's glyph.
+        assertNull(LinkPreviews.of(link, held.copy(folders = mapOf(folder.id to folder.copy(icon = null))), here)!!.image)
+        assertEquals(LinkPreview(LinkKind.Folder, noAccess = true), LinkPreviews.of(link, held.copy(folders = mapOf(folder.id to folder))) { false })
+    }
+
+    @Test
     fun saysWhatItCannotShow() {
         // Not read yet: the kind stands in until it is.
         assertEquals(LinkPreview(LinkKind.Space), LinkPreviews.of("$share/spaces/t7bgxjt05aexj73frl6ul37e", held, here))

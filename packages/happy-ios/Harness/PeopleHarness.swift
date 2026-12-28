@@ -145,8 +145,7 @@ final class PeopleHarness {
             switch open {
             case "search":
                 home.search.begin()
-                home.search.bar.text = "ad"
-                home.search.updateSearchResults(for: home.search.controller)
+                home.search.field.insertText("ad")
             case "profile":
                 navigation.pushViewController(UserProfileViewController(session: session, user: TeamUser(id: "ada", name: "Ada Lovelace")), animated: false)
             case "settings":

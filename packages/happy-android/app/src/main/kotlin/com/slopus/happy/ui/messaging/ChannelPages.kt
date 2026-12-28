@@ -56,6 +56,7 @@ import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
 
 object ChannelPagesTags {
+    const val EDIT = "channelPages.edit"
     const val NAME = "channelPages.name"
     const val TOPIC = "channelPages.topic"
     const val PRIVATE = "channelPages.private"
@@ -205,7 +206,7 @@ fun CreateChannelScreen(
 /**
  * People to pick, by name: a search field, then everyone who matches with
  * a check on those picked. [max] stops picking past it (a DM's eight
- * others) and says why.
+ * others) and says why. [extra] goes under the search (a share's message).
  */
 @Composable
 fun PeoplePickerScreen(
@@ -220,6 +221,7 @@ fun PeoplePickerScreen(
     onNoticeClosed: () -> Unit = {},
     onDone: (List<String>) -> Unit,
     onBack: () -> Unit,
+    extra: (@Composable () -> Unit)? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var picked by rememberSaveable { mutableStateOf(initial) }
@@ -239,6 +241,7 @@ fun PeoplePickerScreen(
             Spacer(Modifier.height(8.dp))
             FormField(query, { query = it }, stringResource(R.string.messaging_search_people), ChannelPagesTags.SEARCH, words = true)
             if (max != null) FieldFooter(stringResource(R.string.messaging_dm_limit))
+            extra?.invoke()
             ItemGroup {
                 if (shown.isEmpty()) {
                     Item(title = stringResource(R.string.messaging_no_people), titleColor = HappyTheme.colors.textSecondary, showChevron = false)
@@ -350,6 +353,8 @@ fun ChannelSettingsScreen(
     notice: String?,
     actions: ChannelSettingsActions,
     serverOwner: Boolean = false,
+    /** Edit in the bar, its name and picture: greyed for whoever may not; null for a DM and on a server without channel icons. */
+    onEdit: (() -> Unit)? = null,
     /** Its read receipts as they apply to the reader (§5.4); the switch shows where they may change it. */
     receipts: com.slopus.happy.conversation.ReceiptPolicy? = null,
 ) {
@@ -379,6 +384,12 @@ fun ChannelSettingsScreen(
     Screen(
         header = {
             StackHeader(stringResource(if (channel.isDm) R.string.messaging_details else R.string.messaging_settings_title), actions.onBack) {
+                if (onEdit != null && !channel.isDm) {
+                    com.slopus.happy.ui.connection.BarIconButton(
+                        Ionicon.CreateOutline, stringResource(R.string.entity_icon_edit), onEdit, Modifier.testTag(ChannelPagesTags.EDIT),
+                        enabled = channel.canEdit ?: (serverOwner || admin),
+                    )
+                }
                 // A channel or DM is shared by its Surface link (`surfaces/<id>`), as on every client.
                 com.slopus.happy.ui.shares.ShareButton(
                     com.slopus.happy.ui.shares.Shareable(
@@ -430,7 +441,9 @@ fun ChannelSettingsScreen(
                 } else {
                     ItemGroup {
                         Item(title = "#${channel.name}", subtitle = channel.topic.ifBlank { null }, subtitleLines = 4, icon = {
-                            MarkTile { if (channel.isPrivate) Icon(Ionicon.LockClosedOutline, 18.dp, it) else Text("#", style = MessagingHomeSpec.markGlyph, color = it) }
+                            val own = channel.icon
+                            if (own != null) com.slopus.happy.ui.connection.EntityIconMark(own, com.slopus.happy.ui.connection.AgentHomeSpec.mark)
+                            else MarkTile { if (channel.isPrivate) Icon(Ionicon.LockClosedOutline, 18.dp, it) else Text("#", style = MessagingHomeSpec.markGlyph, color = it) }
                         }, showChevron = false)
                     }
                 }

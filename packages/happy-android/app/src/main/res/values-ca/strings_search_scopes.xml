@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_scope_label">Cerca a</string>
+    <string name="search_scope_everything">Tot</string>
+    <string name="search_scope_channels">Canals</string>
+    <string name="search_scope_people">Persones</string>
+    <string name="search_scope_agents">Agents</string>
+    <string name="search_scope_artifacts">Artefactes</string>
+</resources>

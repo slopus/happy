@@ -14,6 +14,7 @@
     <string name="messaging_agent_name">Happy (dla %1$s)</string>
     <string name="messaging_forwarded_from">Przekazano od: %1$s</string>
     <string name="messaging_forwarded_from_in">Przekazano od: %1$s, kanał #%2$s</string>
+    <string name="messaging_forwarded_from_task">Przekazano z zadania</string>
     <string name="messaging_forward_title">Przekaż wiadomość dalej</string>
     <string name="messaging_forwarding_from">Przekazywanie od: %1$s</string>
     <string name="messaging_forward_cancel">Anuluj przekazywanie</string>

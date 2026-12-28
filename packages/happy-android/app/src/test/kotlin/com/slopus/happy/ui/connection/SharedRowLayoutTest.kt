@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.connection
 
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -83,5 +84,25 @@ class SharedRowLayoutTest {
         rule.onNodeWithText("Lunch ballot").performTouchInput { longClick() }
         rule.onNodeWithText("Share").performClick()
         assertEquals(listOf("space:$space"), shared)
+    }
+
+    /** Without the new sidebar, whose menu has it, a shared row's own hold offers its Edit, and reads what that needs. */
+    @Test fun aHeldSharedRowOffersItsEdit() {
+        val held = ArrayList<String>()
+        val edited = ArrayList<String>()
+        rule.setHappyContent {
+            val actions = SharedRowActions(onOpen = {}, onHeld = { held += it.item.wire }, edit = { row ->
+                listOf(HoldAction("Edit", com.slopus.happy.ui.components.Ionicon.CreateOutline, enabled = row.item is ShareItem.Space) { edited += row.item.wire })
+            })
+            CompositionLocalProvider(LocalSharedRowActions provides actions) {
+                AgentHomeList(agentHomeItems(feed()), rememberLazyListState(), {}, PaddingValues(0.dp))
+            }
+        }
+        rule.onNodeWithText("Lunch ballot").performTouchInput { longClick() }
+        rule.onNodeWithText("Edit").performClick()
+        assertEquals(listOf("space:$space"), held)
+        assertEquals(listOf("space:$space"), edited)
+        rule.onNodeWithText("Digest").performTouchInput { longClick() }
+        rule.onNodeWithText("Edit").assertIsNotEnabled()
     }
 }

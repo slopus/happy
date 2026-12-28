@@ -153,5 +153,4 @@
     <string name="vaults_files_untitled">Cofre sem título</string>
     <string name="vaults_files_read_only">Somente leitura</string>
     <string name="vaults_files_no_access">Sem acesso</string>
-    <string name="vaults_files_policy">Cofre de políticas</string>
 </resources>

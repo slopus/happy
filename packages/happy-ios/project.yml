@@ -118,7 +118,7 @@ targets:
           INFOPLIST_FILE: App/Info-Production.plist
           CODE_SIGN_ENTITLEMENTS: App/Happy-Production.entitlements
           HAPPY_GOOGLE_CLIENT: 902947412706-3a9fl74rsj3566r0a9i2310mgeu1qd09
-          CURRENT_PROJECT_VERSION: "218"
+          CURRENT_PROJECT_VERSION: "225"
   HappyMac:
     # Genuine AppKit/macOS SDK target. No UIKit, Catalyst or iPad binary.
     type: application
@@ -226,6 +226,10 @@ targets:
       - path: Tests/HappyUIKitTests/TestTime.swift
       # Gen UI's compiled examples, served as gen_ui artifacts.
       - path: Tests/HappyCoreTests/Fixtures/GenUI
+        type: folder
+        buildPhase: resources
+      # Policies as a real server answers them.
+      - path: Tests/HappyCoreTests/Fixtures/Policies
         type: folder
         buildPhase: resources
     dependencies:

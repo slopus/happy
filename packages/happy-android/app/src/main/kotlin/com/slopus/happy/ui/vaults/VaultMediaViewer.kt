@@ -40,7 +40,7 @@ fun VaultMediaViewer(session: AgentSession, items: List<VaultItem>, index: Int, 
             override suspend fun bytes(key: String): ByteArray? {
                 val entry = byKey[key] ?: return null
                 return try {
-                    routes.content(entry.surfaceId, entry.id, version ?: entry.latestVersion).body
+                    routes.content(entry.vaultId, entry.id, version ?: entry.latestVersion).body
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -53,7 +53,7 @@ fun VaultMediaViewer(session: AgentSession, items: List<VaultItem>, index: Int, 
                 val entry = byKey[key] ?: return null
                 val number = version ?: entry.latestVersion
                 val size = if (version == null || version == entry.latestVersion) entry.size ?: 0L else 0L
-                return RangedSource(size) { start, end -> runBlocking { routes.content(entry.surfaceId, entry.id, number, "bytes=$start-$end") } }
+                return RangedSource(size) { start, end -> runBlocking { routes.content(entry.vaultId, entry.id, number, "bytes=$start-$end") } }
             }
 
             override val shares: Boolean get() = true
@@ -72,4 +72,4 @@ fun VaultMediaViewer(session: AgentSession, items: List<VaultItem>, index: Int, 
 }
 
 /** A version of an entry is the same picture wherever it shows, so it is cached by that. */
-private fun key(entry: VaultItem, version: Int?): String = "vault/${entry.surfaceId}/${entry.id}/${version ?: entry.latestVersion ?: 0}"
+private fun key(entry: VaultItem, version: Int?): String = "vault/${entry.vaultId}/${entry.id}/${version ?: entry.latestVersion ?: 0}"

@@ -266,6 +266,15 @@ final class WarmChats {
         rerank()
     }
 
+    /// Lets go of `agentId`'s conversation, on screen or not: the person may
+    /// no longer read it.
+    func forget(_ agentId: String) {
+        guard let chat = chats.removeValue(forKey: agentId) else { return }
+        candidates.removeAll { $0.agentId == agentId }
+        stop(chat)
+        Self.letGo(chat)
+    }
+
     // MARK: Ranking and reading
 
     private func rerank() {

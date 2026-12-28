@@ -400,7 +400,7 @@ final class StickerStillView: UIView {
             return
         }
         task = Task { [weak self] in
-            let image = await images.picture(path, thumbhash: sticker.image.thumbhash, pixels: pixels)
+            let image = await images.picture(path, thumbhash: sticker.image.thumbhash, pixels: pixels, place: { [weak self] in Images.place(of: self?.picture) })
             guard !Task.isCancelled, let self else { return }
             task = nil
             guard let image else { return }

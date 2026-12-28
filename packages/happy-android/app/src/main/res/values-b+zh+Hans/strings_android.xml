@@ -28,8 +28,6 @@
     <!-- ui/components/Toast.kt: its close button, for TalkBack. -->
     <string name="toast_close">关闭</string>
     <string name="scan_hint">将相机对准二维码</string>
-    <string name="scan_hold_steady">请保持手机稳定</string>
-    <string name="scan_h_failed">无法验证 H。请尝试新代码或扫描二维码。</string>
     <string name="scan_open_settings">打开设置</string>
     <string name="scan_torch_on">打开手电筒</string>
     <string name="scan_torch_off">关闭手电筒</string>

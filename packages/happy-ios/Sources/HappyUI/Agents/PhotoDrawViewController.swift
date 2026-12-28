@@ -475,7 +475,7 @@ final class PhotoDrawViewController: UIViewController, UIScrollViewDelegate, UIG
         sheet.onEyedropper = { [weak self, weak sheet] in
             sheet?.dismiss(animated: true) { self?.showLoupe() }
         }
-        sheet.fit(width: view.bounds.width)
+        sheet.fit(width: ChatColumn(rowWidth: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets)).width)
         present(sheet, animated: true)
     }
 

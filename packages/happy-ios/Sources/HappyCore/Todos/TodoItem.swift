@@ -12,6 +12,8 @@ public struct TodoItem: Codable, Equatable, Hashable, Sendable, Identifiable {
     }
 
     public var id: String
+    /// Its list: a `todo` artifact, or a server's todo list by its
+    /// `ServerDocument.Ref` (`todolist:<id>`).
     public var artifactId: String
     public var authorUserId: String?
     public var text: String
@@ -42,13 +44,18 @@ public struct TodoItem: Codable, Equatable, Hashable, Sendable, Identifiable {
 
     /// A todo as the computer sends it; nil for one it can't be read as.
     public init?(json: JSONValue) {
-        guard let id = json["id"]?.stringValue, let artifactId = json["artifactId"]?.stringValue,
+        guard let id = json["id"]?.stringValue, let artifactId = Self.list(json),
               let text = json["text"]?.stringValue, let status = json["status"]?.stringValue.flatMap(Status.init(rawValue:)) else { return nil }
         self.init(
             id: id, artifactId: artifactId, authorUserId: json["authorUserId"]?.stringValue, text: text, status: status,
             orderKey: json["orderKey"]?.stringValue, createdAt: json["createdAt"]?.numberValue ?? 0, updatedAt: json["updatedAt"]?.numberValue ?? 0,
             completedAt: json["completedAt"]?.numberValue, deletedAt: json["deletedAt"]?.numberValue, version: json["version"]?.stringValue ?? ""
         )
+    }
+
+    /// The list a todo or a todo's event names.
+    static func list(_ json: JSONValue?) -> String? {
+        json?["todoListId"]?.stringValue.map { ServerDocument.Ref(.todoList, $0).key } ?? json?["artifactId"]?.stringValue
     }
 
     /// The label of a section heading (`# Groceries`), nil for a todo.

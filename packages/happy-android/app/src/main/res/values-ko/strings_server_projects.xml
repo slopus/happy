@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_server_projects.xml in ko: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="server_project_untitled">제목 없는 프로젝트</string>
+    <string name="server_project_owner">소유자: %1$s</string>
+    <string name="server_project_empty_title">아직 아무것도 없어요</string>
+    <string name="server_project_empty_body">이 프로젝트는 지금은 비어 있어요.</string>
+    <string name="server_project_missing_title">프로젝트를 사용할 수 없음</string>
+    <string name="server_project_missing_body">이 프로젝트가 없거나 이 서버에서 사용할 수 없어요.</string>
+</resources>

@@ -48,6 +48,7 @@ final class WidgetsViewController: UIViewController, WidgetActing {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        sidebarVisited(.item(focus.map(Widget.item) ?? Widget.navItem), session: session)
         view.backgroundColor = UIColor(Palette.groupedGround)
         view.accessibilityIdentifier = "widgets"
         scroll.alwaysBounceVertical = true
@@ -97,10 +98,15 @@ final class WidgetsViewController: UIViewController, WidgetActing {
         view.setNeedsLayout()
     }
 
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        view.setNeedsLayout()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         scroll.frame = view.bounds
-        let width = view.bounds.width
+        let width = scroll.readableColumn(width: view.bounds.width, maxWidth: .greatestFiniteMagnitude)
         guard width > 0 else { return }
         let space = arrangement?.space
         if let laidOut, laidOut.width == width, laidOut.widgets == widgets, laidOut.arrangement == space { return }

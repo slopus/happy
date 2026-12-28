@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
+import com.slopus.happy.genui.Action
 import com.slopus.happy.ui.components.LoadingIndicator
 import com.slopus.happy.artifacts.ArtifactFile
 import com.slopus.happy.artifacts.ArtifactMedia
@@ -148,7 +149,7 @@ class ArtifactActions(
      * page submits the element with (null: none); null where the computer
      * doesn't report `capabilities.plugins`.
      */
-    val onOpenPlugin: ((pluginId: String, submit: String?) -> Unit)? = null,
+    val onOpenPlugin: ((plugin: Action.Plugin, submit: String?) -> Unit)? = null,
     /** Opens the connection's Billing for a Gen UI `billing` button (Settings, where it isn't offered); null where there is no connection. */
     val onOpenBilling: (() -> Unit)? = null,
     /** Where a Gen UI version's action results are read and submitted; null where there is no computer. */

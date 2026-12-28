@@ -11,11 +11,12 @@ enum PluginScreens {
     /// `plugin` action, a plugins gate in onboarding, a row of the store.
     /// Pushed on the controller's navigation; presented in one of its own
     /// when it has none. `configure` opens its setup sheet over it once
-    /// it shows.
+    /// it shows; `installationId` opens that installation's.
     @discardableResult
-    static func open(pluginId: String, session: Session, from controller: UIViewController, configure: Bool = false) -> PluginViewController {
+    static func open(pluginId: String, session: Session, from controller: UIViewController, configure: Bool = false, installationId: String? = nil) -> PluginViewController {
         let page = PluginViewController(session: session, pluginId: pluginId)
-        page.configuresOnAppear = configure
+        page.configuresOnAppear = configure || installationId != nil
+        page.configureInstallationId = installationId
         if let navigation = controller.navigationController ?? (controller as? UINavigationController) {
             navigation.pushViewController(page, animated: true)
             return page
@@ -29,12 +30,29 @@ enum PluginScreens {
         controller.present(navigation, animated: true)
         return page
     }
+
+    /// Whose a new installation is, asked where the plugin leaves it open
+    /// and the person may make either: just theirs, or the team's, whose
+    /// agents then all act as the account signed in with. `then` hears
+    /// what to install as; nothing on Cancel.
+    static func askWhose(_ plugin: Plugin, catalog: PluginCatalog, from controller: UIViewController, then: @escaping (Bool?) -> Void) {
+        typealias Text = Strings.Plugins
+        guard catalog.asksWhose(plugin) else { return then(catalog.installsPrivately(plugin)) }
+        let choices = [(Text.justForMe, Text.justForMeSummary, true), (Text.forTheTeam, Text.forTheTeamSummary, false)]
+        // The plugin's own default first.
+        let ordered = plugin.sharing == .private ? choices : choices.reversed()
+        let alert = UIAlertController(title: Text.whoFor, message: ordered.map { "\($0.0): \($0.1)" }.joined(separator: "\n\n"), preferredStyle: .alert)
+        for (title, _, own) in ordered { alert.addAction(UIAlertAction(title: title, style: .default) { _ in then(own) }) }
+        alert.addAction(UIAlertAction(title: Strings.Common.cancel, style: .cancel))
+        controller.present(alert, animated: true)
+    }
 }
 
 /// The Plugin Store, as the App Store lists apps: search in the bar, then
 /// Discover / Installed / Made by your team, featured cards, and shelves
 /// by category, each plugin a row with one pill (Install, Open,
-/// Configure). Opened from home's Plugins row and Settings, on a Happy
+/// Configure) and how many times it is installed. Installed plugins stay
+/// on Discover: one may be installed again. Opened from home's Plugins row and Settings, on a Happy
 /// Cloud server.
 final class PluginsViewController: UIViewController, UISearchResultsUpdating, AnalyticsPlaced {
     var analyticsScreen: AnalyticsEvent.Screen? { .plugins }
@@ -69,6 +87,8 @@ final class PluginsViewController: UIViewController, UISearchResultsUpdating, An
 
     /// What each shelf shows, by its ID: for the tests.
     var shownShelves: [String: [String]] { Dictionary(uniqueKeysWithValues: shelves.map { ($0.id, $0.plugins.map(\.id)) }) }
+    /// The custom plugins shown, by name: for the tests.
+    var shownCustom: [String] { shelves.flatMap(\.custom).map(\.name) }
     /// The pill a plugin wears on the current tab, if listed.
     func shownAction(_ pluginId: String) -> PluginStoreAction? {
         guard let catalog = session.plugins.state.catalog, let plugin = catalog.plugin(pluginId),
@@ -86,6 +106,7 @@ final class PluginsViewController: UIViewController, UISearchResultsUpdating, An
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        sidebarVisited(.item("nav:plugins"), session: session)
         view.accessibilityIdentifier = "plugins"
         view.backgroundColor = UIColor(Palette.storeGround)
         navigationItem.largeTitleDisplayMode = .never
@@ -171,7 +192,6 @@ final class PluginsViewController: UIViewController, UISearchResultsUpdating, An
         message.text = !query.trimmingCharacters(in: .whitespaces).isEmpty ? Text.noResults
             : segment == .installed ? Text.nothingInstalledYet
             : segment == .team ? Text.nothingFromTeam
-            : catalog.everythingInstalled ? Text.everythingInstalled
             : Text.noneOffered
         apply(catalog: catalog)
     }
@@ -210,18 +230,16 @@ final class PluginsViewController: UIViewController, UISearchResultsUpdating, An
         if let catalog {
             for shelf in shelves {
                 for (index, plugin) in shelf.plugins.enumerated() {
-                    let key = "\(shelf.id)/\(plugin.id)"
-                    kept.insert(key)
-                    let row = rowViews[key] ?? {
-                        let row = PluginRowView()
-                        scroll.addSubview(row)
-                        rowViews[key] = row
-                        return row
-                    }()
-                    row.show(plugin, action: catalog.action(plugin, busy: busy.contains(plugin.id)),
-                             picture: art.image(plugin.image, points: PluginRowLayout.Metrics.icon, scale: scale), separator: index < shelf.plugins.count - 1)
+                    let row = row("\(shelf.id)/\(plugin.id)", &kept)
+                    row.show(plugin, action: catalog.action(plugin, busy: busy.contains(plugin.id)), count: catalog.installationCount(of: plugin.id),
+                             picture: art.image(plugin.image, points: PluginRowLayout.Metrics.icon, scale: scale), separator: index < shelf.rows.count - 1)
                     row.opened = { [weak self] in self?.open(plugin.id) }
                     row.pill.tapped = { [weak self] in self?.act(plugin.id) }
+                }
+                for (index, plugin) in shelf.custom.enumerated() {
+                    let row = row(shelf.key(plugin), &kept)
+                    row.show(plugin, picture: art.image(plugin.image, points: PluginRowLayout.Metrics.icon, scale: scale), separator: index < shelf.custom.count - 1)
+                    row.opened = { [weak self] in self?.open(plugin) }
                 }
             }
         }
@@ -234,12 +252,22 @@ final class PluginsViewController: UIViewController, UISearchResultsUpdating, An
         view.setNeedsLayout()
     }
 
+    /// The row kept as `key`, made the first time.
+    private func row(_ key: String, _ kept: inout Set<String>) -> PluginRowView {
+        kept.insert(key)
+        if let row = rowViews[key] { return row }
+        let row = PluginRowView()
+        scroll.addSubview(row)
+        rowViews[key] = row
+        return row
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         scroll.frame = view.bounds
         let width = scroll.readableColumn(width: view.bounds.width)
         let rows = shelves.map { shelf in
-            shelf.plugins.map { plugin in rowViews["\(shelf.id)/\(plugin.id)"]?.layout(width: width).size.height ?? 0 }
+            shelf.rows.map { rowViews[$0]?.layout(width: width).size.height ?? 0 }
         }
         let layout = PluginStoreListLayout(width: width, featured: !featured.isEmpty,
                                            shelves: zip(shelfTitles, rows).map { .init(title: .label($0.0), rows: $0.1) },
@@ -253,7 +281,7 @@ final class PluginsViewController: UIViewController, UISearchResultsUpdating, An
         }
         for (index, (label, shelf)) in zip(shelfTitles, shelves).enumerated() where index < layout.shelves.count {
             label.frame = layout.shelves[index].title
-            for (plugin, frame) in zip(shelf.plugins, layout.shelves[index].rows) { rowViews["\(shelf.id)/\(plugin.id)"]?.frame = frame }
+            for (row, frame) in zip(shelf.rows, layout.shelves[index].rows) { rowViews[row]?.frame = frame }
         }
         message.frame = layout.empty ?? .zero
         scroll.contentSize = CGSize(width: width, height: layout.contentHeight)
@@ -266,8 +294,13 @@ final class PluginsViewController: UIViewController, UISearchResultsUpdating, An
 
     // MARK: Acts
 
-    private func open(_ pluginId: String, configure: Bool = false) {
-        PluginScreens.open(pluginId: pluginId, session: session, from: self, configure: configure)
+    private func open(_ pluginId: String, configure: Bool = false, installationId: String? = nil) {
+        PluginScreens.open(pluginId: pluginId, session: session, from: self, configure: configure, installationId: installationId)
+    }
+
+    /// The page of one made on the server.
+    func open(_ plugin: CustomPlugin) {
+        navigationController?.pushViewController(CustomPluginViewController(session: session, plugin: plugin), animated: true)
     }
 
     /// What a pill does: Install installs here (and goes on to setting it
@@ -276,14 +309,16 @@ final class PluginsViewController: UIViewController, UISearchResultsUpdating, An
     func act(_ pluginId: String) {
         guard let catalog = session.plugins.state.catalog, let plugin = catalog.plugin(pluginId) else { return }
         switch catalog.action(plugin, busy: busy.contains(pluginId)) {
-        case .install: install(plugin)
-        case .configure: open(pluginId, configure: true)
+        case .install:
+            PluginScreens.askWhose(plugin, catalog: catalog, from: self) { [weak self] own in self?.install(plugin, private: own) }
+        // Of several, its page says which one waits.
+        case .configure: open(pluginId, configure: catalog.installations(of: pluginId).count < 2)
         case .open, .view: open(pluginId)
         case .working: break
         }
     }
 
-    private func install(_ plugin: Plugin) {
+    private func install(_ plugin: Plugin, private own: Bool?) {
         let (pluginId, engine, feature) = (plugin.id, session.engine, plugin.kind == .feature)
         busy.insert(pluginId)
         render()
@@ -291,11 +326,11 @@ final class PluginsViewController: UIViewController, UISearchResultsUpdating, An
         Task { @MainActor [weak self] in
             guard let self else { return }
             do {
-                let installation = try await session.plugins.write { try await $0.installPlugin(pluginId) }
+                let installation = try await session.plugins.write { try await $0.installPlugin(pluginId, private: own) }
                 busy.remove(pluginId)
                 render()
                 if feature { await engine.refreshFeatures() }
-                else if installation.status != .active, !plugin.authMethods.isEmpty { open(pluginId, configure: true) }
+                else if installation.status != .active, !plugin.authMethods.isEmpty { open(pluginId, installationId: installation.id) }
             } catch {
                 busy.remove(pluginId)
                 render()
@@ -303,6 +338,12 @@ final class PluginsViewController: UIViewController, UISearchResultsUpdating, An
             }
         }
     }
+}
+
+private extension PluginShelf {
+    func key(_ plugin: CustomPlugin) -> String { "\(id)/custom:\(plugin.id)" }
+    /// Its rows' keys, top to bottom.
+    var rows: [String] { plugins.map { "\(id)/\($0.id)" } + custom.map(key) }
 }
 
 extension FieldsFormViewController.Field {

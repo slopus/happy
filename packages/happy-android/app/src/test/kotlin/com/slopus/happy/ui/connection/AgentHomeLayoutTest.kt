@@ -234,21 +234,21 @@ class AgentHomeLayoutTest {
     }
 
     @Test
-    fun theTopBarHasTheMenuAndNameLeftAndSearchSettingsRightAndComposeFloatsBottomEnd() {
+    fun theTopBarHasTheMenuAndNameLeftAndSettingsRightAndComposeFloatsBottomEnd() {
         show(feed())
         val bar = rule.node(AgentHomeTags.BAR).bounds
         val menu = rule.node(AccountMenuTags.BUTTON).bounds
         assertTrue(menu.left < 30.dp)
         rule.onNodeWithTag(AgentHomeTags.BAR, useUnmergedTree = true).assertExists()
-        val search = rule.node(AgentHomeTags.SEARCH).bounds
         val settingsButton = rule.node(AgentHomeTags.SETTINGS).bounds
-        assertTrue(search.right <= settingsButton.left + 0.5.dp)
+        // Search heads the list instead ([HomeSearchTest]).
+        assertTrue(rule.node(AgentHomeTags.SEARCH).bounds.top >= bar.bottom)
         // The bar's outer glyphs stand on the rows' content inside the cards, 32 in: the avatar's left, settings' 24 glyph's right.
         assertDp("the account avatar 32 in, on the rows' marks", 32, (menu.left + menu.right) / 2 - 16.dp)
         assertDp("the settings glyph ends 32 in, where the rows' content does", bar.right - 32.dp, (settingsButton.left + settingsButton.right) / 2 + 12.dp)
         // Every bar control takes a full 48 touch (Compose widens a smaller one's), and is drawn whole inside the bar.
-        val tags = mapOf("menu" to AccountMenuTags.BUTTON, "search" to AgentHomeTags.SEARCH, "settings" to AgentHomeTags.SETTINGS)
-        for ((label, rect) in listOf("menu" to menu, "search" to search, "settings" to settingsButton)) {
+        val tags = mapOf("menu" to AccountMenuTags.BUTTON, "settings" to AgentHomeTags.SETTINGS)
+        for ((label, rect) in listOf("menu" to menu, "settings" to settingsButton)) {
             val touch = rule.node(tags.getValue(label)).fetchSemanticsNode().touchBoundsInRoot
             val density = rule.density.density
             assertTrue("$label takes a 48 touch: $touch", touch.width / density >= 47.5f && touch.height / density >= 47.5f)
@@ -486,31 +486,24 @@ class AgentHomeLayoutTest {
     @Test
     fun searchLiesOverHomeAndLeavesItWhereItWas() {
         show(feed(big(40)))
-        rule.node(AgentHomeTags.LIST).performScrollToIndex(20)
-        rule.waitForIdle()
-        val row = rule.node(AgentHomeTags.row("agent-at20")).bounds
+        val row = rule.node(AgentHomeTags.row("agent-at5")).bounds
         val bar = rule.node(AgentHomeTags.BAR).bounds
 
         rule.node(AgentHomeTags.SEARCH).performClick()
         rule.waitForIdle()
-        assertEquals(bar, rule.node(AgentHomeTags.BAR).bounds)
-        assertEquals(row, rule.node(AgentHomeTags.row("agent-at20")).bounds)
-        val results = rule.node(AgentSearchTags.RESULTS).bounds
-        assertDp("the results start under the bar", bar.bottom, results.top)
+        // They start under what search looks in, a finger's 48 right under the bar.
+        val clear = bar.bottom + 48.dp
 
         rule.node(AgentSearchTags.FIELD).performTextInput("number 3")
         rule.waitForIdle()
-        // A found row, the grouped list's 8 under the bar, says what it is under its title, as desktop's palette does.
+        // A found row, the grouped list's 8 under them, says what it is under its title, as desktop's palette does.
         val found = rule.node(AgentSearchTags.result("agent:at3")).bounds
-        assertBox("a found row", found, 0.dp, results.top + 8.dp, 411.dp, 66.dp)
-        // Home stays composed under the results, rows and scroll as they were.
-        assertEquals(row, rule.node(AgentHomeTags.row("agent-at20")).bounds)
-
+        assertBox("a found row", found, 0.dp, clear + 8.dp, 411.dp, 66.dp)
         rule.node(AgentSearchTags.FIELD).performTextReplacement("zzzz")
         rule.waitForIdle()
         val none = rule.node(AgentSearchTags.NO_RESULTS)
         none.assertTextEquals("Nothing found")
-        assertDp("nothing found stands 32 under where the results start", results.top + 32.dp, none.bounds.top)
+        assertDp("nothing found stands 32 under where the results start", clear + 32.dp, none.bounds.top)
 
         // What a result opens leaves the search as it was, for coming back.
         rule.node(AgentSearchTags.FIELD).performTextReplacement("number 3")
@@ -519,7 +512,12 @@ class AgentHomeLayoutTest {
         assertEquals(listOf("at3"), opened)
         rule.node(AgentSearchTags.FIELD).assertTextEquals("number 3")
         rule.node(AgentSearchTags.result("agent:at3")).assertExists()
-        assertEquals(row, rule.node(AgentHomeTags.row("agent-at20")).bounds)
+
+        // Closed, home's rows and scroll are as they were.
+        rule.node(AgentSearchTags.CLOSE).performClick()
+        rule.waitForIdle()
+        assertEquals(row, rule.node(AgentHomeTags.row("agent-at5")).bounds)
+        assertEquals(bar, rule.node(AgentHomeTags.BAR).bounds)
     }
 
     /**
@@ -569,10 +567,12 @@ class AgentHomeLayoutTest {
         show(feed())
         rule.node(AgentHomeTags.SEARCH).performClick()
         rule.waitForIdle()
-        rule.node(AgentSearchTags.RESULTS).performTouchInput { swipeDown(startY = top + 20f, endY = top + 20f + 40.dp.toPx(), durationMillis = 1_000) }
+        // The bar and the scopes under it keep their touches: the pull starts below them.
+        val below = rule.node(SearchScopeTags.ROW).bounds.bottom + 8.dp
+        rule.node(AgentSearchTags.RESULTS).performTouchInput { swipeDown(startY = below.toPx(), endY = (below + 40.dp).toPx(), durationMillis = 1_000) }
         rule.waitForIdle()
         rule.node(AgentSearchTags.FIELD).assertExists()
-        rule.node(AgentSearchTags.RESULTS).performTouchInput { swipeDown(startY = top + 20f, endY = top + 20f + 160.dp.toPx()) }
+        rule.node(AgentSearchTags.RESULTS).performTouchInput { swipeDown(startY = below.toPx(), endY = (below + 160.dp).toPx()) }
         rule.waitForIdle()
         rule.onAllNodesWithTag(AgentSearchTags.FIELD, useUnmergedTree = true).assertCountEquals(0)
         rule.onAllNodesWithTag(AgentSearchTags.RESULTS, useUnmergedTree = true).assertCountEquals(0)
@@ -590,7 +590,7 @@ class AgentHomeLayoutTest {
         rule.node(AgentSearchTags.FIELD).performTextInput("jumps")
         rule.waitForIdle()
         val chat = rule.node(AgentSearchTags.result("agent:aw1")).bounds
-        assertBox("the chat, the card's only row", chat, 0.dp, rule.node(AgentSearchTags.RESULTS).bounds.top + 8.dp, 411.dp, 66.dp)
+        assertBox("the chat, the card's only row", chat, 0.dp, rule.node(com.slopus.happy.ui.components.GlassBarTags.BAR).bounds.bottom + 48.dp + 8.dp, 411.dp, 66.dp)
         rule.onNodeWithText("happy / fix-scroll").assertExists()
         rule.onAllNodesWithTag(AgentSearchTags.result("project:p1"), useUnmergedTree = true).assertCountEquals(0)
         rule.onAllNodesWithTag(AgentSearchTags.result("agent:ap1"), useUnmergedTree = true).assertCountEquals(0)
@@ -687,7 +687,7 @@ class AgentHomeLayoutTest {
         }
         // The daemon answers only when let.
         val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
-        val search: suspend (String) -> com.slopus.happy.search.SearchAnswer? = { query ->
+        val search: suspend (String, com.slopus.happy.search.SearchScope) -> com.slopus.happy.search.SearchAnswer? = { query, _ ->
             asked += query
             gate.await()
             answer(query)

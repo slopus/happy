@@ -112,13 +112,13 @@ private val OnboardingChatState.closed: Boolean
 
 /**
  * The agent item words answer now, or null where none are taken: the field is the agent's to offer, with a text input,
- * or with options or a step's card where the server says words are taken too (`text_open`). Gone while an answer is
- * on its way and while the agent writes, until it offers words again.
+ * or with options or a step's card where the server says words are taken too (`text_open`), and at once for a step this
+ * phone has no card for. Gone while an answer is on its way and while the agent writes, until it offers words again.
  */
 val OnboardingChatState.textReplyTo: String?
     get() = when (val input = shownInput) {
         ChatInput.None -> awaiting.takeIf { textOpen || stalled }
-        is ChatInput.Step -> awaiting.takeIf { textOpen || stalled && !input.doneHere }
+        is ChatInput.Step -> awaiting.takeIf { textOpen || !input.doneHere }
         is ChatInput.Text -> awaiting
         else -> awaiting.takeIf { textOpen }
     }.takeUnless { closed }
@@ -138,7 +138,7 @@ private val ChatInput.emptyChoice: Boolean
 /** Whether nothing the agent offers can be answered on this phone, so a wait on it would never end ([OnboardingChatState.stalled]). */
 internal val OnboardingChatState.offersNothing: Boolean
     get() = status == ChatStatus.Waiting && pending == null && !completing && problem == null && awaiting != null && !textOpen &&
-        (input == ChatInput.None || input.emptyChoice || (input as? ChatInput.Step)?.doneHere == false)
+        (input == ChatInput.None || input.emptyChoice)
 
 /** The field shows: only while the agent's input offers words. */
 val OnboardingChatState.textShown: Boolean get() = textReplyTo != null

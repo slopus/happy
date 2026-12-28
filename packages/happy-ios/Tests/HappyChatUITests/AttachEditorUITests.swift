@@ -16,7 +16,7 @@ final class AttachEditorUITests: XCTestCase {
         add(shot)
     }
 
-    func testViewerSelectionCaptionAndEditorAppearance() {
+    func testViewerSelectionAndEditorAppearance() {
         continueAfterFailure = false
         _ = skipsQuiescence
         app = XCUIApplication()
@@ -34,24 +34,7 @@ final class AttachEditorUITests: XCTestCase {
         XCTAssertTrue(any("attach-preview-crop").isHittable)
         XCTAssertTrue(any("attach-preview-back").isHittable)
         keep("viewer-tap-selected")
-        let caption = app.textViews["attach-preview-caption"]
-        caption.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
-        usleep(400_000)
-        // Tap the software keyboard: typeText attaches a simulated hardware
-        // keyboard on this runtime, which takes the software keyboard down.
-        app.keys["A"].tap()
-        app.keys["space"].tap()
-        app.keys["p"].tap()
-        app.keys["h"].tap()
-        app.keys["o"].tap()
-        app.keys["t"].tap()
-        app.keys["o"].tap()
-        usleep(450_000)
-        keep("viewer-keyboard")
-        XCTAssertFalse(any("attach-preview-crop").isHittable)
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
-        usleep(450_000)
+        XCTAssertFalse(app.textViews.firstMatch.isHittable, "the viewer still takes words")
         tap("attach-preview-crop")
         XCTAssertTrue(any("photo-crop-window").waitForExistence(timeout: 10))
         keep("crop")

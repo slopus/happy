@@ -171,12 +171,12 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
         waiting = waiting.filter { key in onboarding?.gates.first { $0.id == key }.map { $0.status != .done && $0.status != .skipped } ?? true }
         var next = onboarding?.setupLive(started: started, waiting: waiting) ?? [:]
         // The computer by its name: waited for, connecting once Happy Desktop has signed in
-        // with the grant (the handoff says so), then linked, until the chat's own words say more.
+        // with the grant (the handoff says so), and named still once it is linked.
         let handoff = onboarding?.desktopHandoff
         let connecting = handoff?.pairRedeemed == true || handoff?.desktop == true || handoff?.state == .desktop || handoff?.state == .paired
         for (key, name) in computers {
+            next[key]?.subject = name
             switch next[key]?.phase {
-            case .done(let label)? where label.isEmpty: next[key]?.phase = .done(Strings.SetupSteps.linked(name))
             case .waiting?: next[key]?.note = connecting ? Strings.SetupSteps.connecting(name) : Strings.SetupSteps.waitingFor(name)
             default: break
             }
@@ -312,22 +312,18 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
         }
     }
 
-    /// The scanner over the chat. The colorful H a new Happy Desktop shows,
-    /// or its QR code (`#1/sign-in?`), is its sign-in request: the person
-    /// approves it for this server, and the card then waits until the
-    /// server sees the computer (the gate turns done when Desktop has
-    /// signed in and paired). Any other code goes where every scan sends it.
+    /// The scanner over the chat. The QR code a new Happy Desktop shows
+    /// (`#1/sign-in?`) is its sign-in request: the person approves it for
+    /// this server, and the card then waits until the server sees the
+    /// computer (the gate turns done when Desktop has signed in and
+    /// paired). Any other code goes where every scan sends it.
     private func scan(from screen: UIViewController, key: String) async {
         begin(key)
-        guard let reading = await HappyScan.read(from: screen, gate: .computer) else { return end(key) }
-        // Either form is this server's: every scan's own route would approve
+        guard let text = await HappyScan.read(from: screen, gate: .computer) else { return end(key) }
+        // A sign-in request is this server's: every scan's own route would approve
         // it for the server open behind the chat, an older one of the account's.
-        let request: SignInRequestLink? = switch reading {
-        case .request(let link): link
-        case .text(let text): if case .signInRequest(let link) = HappyCode(text) { link } else { nil }
-        }
-        guard let link = request else {
-            _ = await HappyScan.open(reading, intent: .addAccount, context: context, on: screen)
+        guard case .signInRequest(let link) = HappyCode(text) else {
+            _ = await HappyScan.open(text, intent: .addAccount, context: context, on: screen, start: .scan)
             await read()
             return end(key)
         }

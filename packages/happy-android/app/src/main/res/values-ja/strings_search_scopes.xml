@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_scope_label">検索対象</string>
+    <string name="search_scope_everything">すべて</string>
+    <string name="search_scope_channels">チャンネル</string>
+    <string name="search_scope_people">メンバー</string>
+    <string name="search_scope_agents">エージェント</string>
+    <string name="search_scope_artifacts">アーティファクト</string>
+</resources>

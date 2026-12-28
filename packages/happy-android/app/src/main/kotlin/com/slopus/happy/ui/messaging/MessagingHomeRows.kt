@@ -112,6 +112,14 @@ class MessagingRowActions(
     val onEditIcon: ((channelId: String, name: String) -> Unit)? = null,
     val owner: Boolean = false,
 ) {
+    /** Whether [row]'s Edit is offered at all, and whether it is the person's: the server's `canEdit`, else a server owner's or the channel's admin's. */
+    fun editable(row: AgentFeedRow.Channel): Boolean? = if (onEditIcon == null) null else row.canEdit ?: (owner || row.admin)
+
+    /** [row]'s Edit as a tile's hold offers it, called [title]. */
+    fun edit(row: AgentFeedRow.Channel, title: String): com.slopus.happy.ui.connection.HoldAction? = editable(row)?.let { editable ->
+        com.slopus.happy.ui.connection.HoldAction(title, Ionicon.CreateOutline, enabled = editable) { onEditIcon?.invoke(row.channelId, row.name) }
+    }
+
     /** These actions with [also] told of every channel or DM opened. */
     fun withOpen(also: (channelId: String) -> Unit) = MessagingRowActions(
         { channelId -> also(channelId); onOpen(channelId) },
@@ -134,7 +142,7 @@ fun ChannelHomeRow(row: AgentFeedRow.Channel, actions: MessagingRowActions?) {
         dm = false,
         actions = actions,
         // Greyed, never hidden, for whoever may not change it: a channel's admins and the server's owners may.
-        icon = if (actions?.onEditIcon != null) ChannelIconMenu(row.name, editable = row.canEdit ?: (actions.owner || row.admin)) else null,
+        icon = actions?.editable(row)?.let { ChannelIconMenu(row.name, editable = it) },
         mark = { ChannelMark(row) },
     )
 }

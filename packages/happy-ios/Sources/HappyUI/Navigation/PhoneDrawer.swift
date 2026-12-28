@@ -155,7 +155,7 @@ final class PhoneDrawer: NSObject {
         pan.delegate = self
         container.addGestureRecognizer(pan)
         agentHome?.onRows = { [weak self] rows in self?.show(rows) }
-        show(agentHome?.rows ?? [])
+        show(agentHome?.drawerRows ?? [])
         list.selectedRowId = shownId
     }
 
@@ -351,7 +351,7 @@ final class PhoneDrawer: NSObject {
         case _ where row.targetKind == "bot":
             show(home, rowId: Drawer.homeId)
             agentHome?.open(row)
-        case _ where row.targetKind == "surface":
+        case _ where row.isSurface:
             open(surface: row)
         default:
             guard let screen = agentHome?.place(row) else { return }

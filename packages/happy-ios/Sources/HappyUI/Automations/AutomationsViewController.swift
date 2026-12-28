@@ -56,6 +56,7 @@ final class AutomationsViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        sidebarVisited(.item("nav:automations"), session: session)
         followsTextSize()
         view.backgroundColor = UIColor(Palette.groupedGround)
         view.accessibilityIdentifier = "automations"

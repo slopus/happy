@@ -34,6 +34,8 @@ updating this table (`scripts/render-scenes.sh --provenance` prints it).
 | `wand-90.webp` | `748107a4c4ba495fff72f733e00e4a4575fe75e2f8138212051757259b39b0e1` | 176 at 60 fps, 90 px | `wand.json` | `8de70508fe1ebdeb08fc7005820329696f28ec84adc94f3cc4362cf7d3e72870` |
 | `alien-monster-90.webp` | `de966462889a7a3c2bf10adbb83a441b5ca8f83b1985a41201684c47690842ca` | 180 at 60 fps, 90 px | `alien-monster.json` | `e0875ef4ae4aa214a3d9de567ea39e9429465addabc91d177ea883302146ae89` |
 | `closed-lock-90.webp` | `40f6e860c920db1d39125d3815171900f22fe4fc1703413ade018f56d0582821` | 162 at 60 fps, 90 px | `closed-lock.json` | `f6087f51de1ccc7dea5cfb9853292bc14271e86e9390a8fbc9514b31b32a0ad8` |
+| `hatching-chick-90.webp` | `50fc7df86da8c14e409e48a2d16f768cd6ef0bd79adfb5655750a766e7bdc19f` | 158 at 60 fps, 90 px | `hatching-chick.json` | `1a693cca609409e3bf79c3c997801346bc083fd9ef2e6fa90689a1288be901dd` |
+| `confetti-ball-90.webp` | `3d5595982fa5f7163ee196fd705c46e542e66b3f70cf2ba02734e67b54c767e1` | 180 at 60 fps, 90 px | `confetti-ball.json` | `65e82eafe12ac295ce747336f8453e3c500d3c130f77db97581431bf1c7d9fc5` |
 | `magic-wand-384.webp` | `065e4a090d641403e539da2674329a3d8e49f5e3dbe5c393edce9905ef44bf9a` | 180 at 60 fps, 384 px | `magic-wand.json` | `6d23637e2b8e7d8374afdd646633965ae03928b2b113033c2b2dd83da23d32d9` |
 | `robot-384.webp` | `a716da088b7fcbce0c53207c5b4abb5ad0c6473f4edfb6142cef6056536f4958` | 180 at 60 fps, 384 px | `robot.json` | `eeabc392ba20328ce97452eb826dddf3e306129e360ce4847c3b48470ffc053b` |
 | `monkey-hear-no-evil-384.webp` | `fc4634a7f9c6b2b15d518f84d1393a6bdf50202019f8c7c5a8bf9ac3304a8b1d` | 137 at 60 fps, 384 px | `monkey-hear-no-evil.json` | `f5a3569121ec8dd22b939898032094a0e5543e0c092d8fb3f739c5db9392d617` |

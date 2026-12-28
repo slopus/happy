@@ -542,9 +542,14 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
 
     // MARK: Layout
 
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        view.setNeedsLayout()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        let layout = BrowserLayout(size: view.bounds.size, top: view.safeAreaInsets.top)
+        let layout = BrowserLayout(size: view.bounds.size, top: view.safeAreaInsets.top, sides: LayoutInsets(view.safeAreaInsets))
         web?.frame = layout.web
         // An app has no header: its page runs under nothing.
         if !isApp && page?.isSpace != true { web?.obscuredContentInsets = UIEdgeInsets(layout.obscured) }

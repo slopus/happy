@@ -176,9 +176,13 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         public var channelName: String?
         /// Its author's agent wrote the original, as them.
         public var withAI: Bool
+        /// Where the original is, named and opened where the reader can (`References.place`).
+        public var origin: MessagingWire.Message.ForwardedOrigin?
 
-        public init(author: String, byAgent: Bool = false, agentName: String? = nil, channelId: String? = nil, messageId: String? = nil, channelName: String? = nil, withAI: Bool = false) {
+        public init(author: String, byAgent: Bool = false, agentName: String? = nil, channelId: String? = nil, messageId: String? = nil, channelName: String? = nil, withAI: Bool = false,
+                    origin: MessagingWire.Message.ForwardedOrigin? = nil) {
             self.withAI = withAI
+            self.origin = origin
             self.author = author
             self.byAgent = byAgent
             self.agentName = agentName
@@ -189,7 +193,7 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
 
         public init(_ from: MessagingWire.Message.ForwardedFrom, channels: [String: String] = [:]) {
             self.init(author: from.authorUserId, byAgent: from.agent != nil, agentName: from.agent?.name, channelId: from.channelId, messageId: from.messageId, channelName: from.channelId.flatMap { channels[$0] },
-                      withAI: from.viaAgent != nil)
+                      withAI: from.viaAgent != nil, origin: from.origin)
         }
     }
 
@@ -259,7 +263,7 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
     /// The first of the agent's bubbles after anyone else's: an
     /// automation's name, where its replies are signed, is over it.
     public var opensAgent = true { didSet { revision = 0 } }
-    /// Emoji reactions on the message, under its last row; empty without.
+    /// Emoji reactions on the message, in its last row's bubble or under it; empty without.
     public var reactions: [Reaction] = [] { didSet { revision = 0 } }
     /// The message the reactions are on (an agent's words after a tool
     /// call are a row of their own, `<id>/<n>`).
@@ -593,6 +597,9 @@ public struct ChatSnapshot: Equatable, Sendable {
     /// The server said it has no such conversation (a 404 to its read):
     /// an agent since gone, or one a push or a link made up.
     public var notFound = false
+    /// The document or todo list its task is, where this app knows its kind:
+    /// the conversation is shown beside that, not on its own.
+    public var about: ServerDocument.Ref?
     /// The conversation's own title, once the daemon has written one: what
     /// the header reads while its row has no name of its own.
     public var title: String?
@@ -808,6 +815,13 @@ public actor Conversation {
     /// The runs, their messages, the pending ones and the runs' times,
     /// found by key (`Transcript`).
     private var transcript = Transcript()
+    /// When each call running now was first seen, by call ID, in this
+    /// phone's ms. The wire doesn't time a call, and its message is stamped
+    /// before the model thinks, so that time stands in only for a call
+    /// already running when its message was read.
+    private var callStarts: [String: Double] = [:]
+    /// How long each call seen to end here took, by call ID, in ms.
+    private var callTimes: [String: Double] = [:]
     /// When each run began and ended, and why it ended (`run.*` metadata).
     struct RunTime: Codable, Equatable, Sendable {
         var startedAt: Double?
@@ -1644,6 +1658,13 @@ public actor Conversation {
         reconcile()
     }
 
+    /// The calls of `message` still running, or every one it holds.
+    private static func runningCalls(_ message: AgentWire.Message?, all: Bool = false) -> Set<String> {
+        var calls: Set<String> = []
+        for case .toolCall(let id, _, let status, _, _, _, _, _) in message?.content ?? [] where all || status == "running" { calls.insert(id) }
+        return calls
+    }
+
     static func now() -> Double { Date().timeIntervalSince1970 * 1000 }
 
     // MARK: Reactions
@@ -1750,7 +1771,13 @@ public actor Conversation {
             let id = change.messageId
             let runId = payload["runId"]?.stringValue
             if let runId { streamRuns[id] = runId }
+            let calls = Self.runningCalls(transcript[message: id], all: true)
+            let running = Self.runningCalls(transcript[message: id])
             streams.apply(change, to: &transcript, now: Self.now())
+            for call in Self.runningCalls(transcript[message: id]).subtracting(calls) where callStarts[call] == nil { callStarts[call] = Self.now() }
+            if let message = transcript[message: id] {
+                for call in running.subtracting(Self.runningCalls(message)) { callTimes[call] = max(0, Self.now() - (callStarts[call] ?? message.createdAt)) }
+            }
             switch change {
             case .created, .updated:
                 attachmentCleanup.insert(id)
@@ -1820,6 +1847,8 @@ public actor Conversation {
             }
             if let running = changes["subagents"]?["running"]?.numberValue.flatMap(Int.init(exactly:)) { subagentsRunning = running }
             if let value = changes["title"] { snapshot.title = value.stringValue }
+            // It took content, while it is open here perhaps.
+            if parentAgentId == nil, let about = AgentWire.About(of: changes) { snapshot.about = about.document }
             if agentState == before { return }
         case "agent.draft.updated":
             guard let draft = payload["draft"].flatMap({ Self.decode(AgentWire.Draft.self, $0) }) else { return }
@@ -2628,7 +2657,12 @@ public actor Conversation {
             publish()
         }
         // A new task's is kept under the ID named for it here.
-        guard let kept = await drafts.draft(agentId), kept.updatedAt > draft.updatedAt else { return }
+        guard let kept = await drafts.draft(agentId), kept.updatedAt > draft.updatedAt else {
+            // Typed on the screen before this one, which kept its words to
+            // itself: they arrive for this one.
+            if !draft.text.isEmpty { snapshot.draftArrivals += 1 }
+            return
+        }
         draft = kept
         snapshot.draft = kept.text
         snapshot.draftUpdatedAt = kept.updatedAt
@@ -3112,13 +3146,14 @@ public actor Conversation {
         var asking: String?
         var subagentsRunning: Int
         var title: String?
+        var about: ServerDocument.Ref?
         var run: String?
         var startedAt: Double?
     }
 
     private var agentState: AgentState {
         AgentState(status: status, working: snapshot.working, wait: wait, retrying: retrying, question: question, asking: asking?.question.id,
-                   subagentsRunning: subagentsRunning, title: snapshot.title, run: activeRun?.id, startedAt: activeRun?.startedAt)
+                   subagentsRunning: subagentsRunning, title: snapshot.title, about: snapshot.about, run: activeRun?.id, startedAt: activeRun?.startedAt)
     }
 
     private func publish() {
@@ -3224,6 +3259,7 @@ public actor Conversation {
     /// The turn is over: nothing of it carries into the next one.
     private func settle() {
         activeRun = nil
+        callStarts = [:]
         status = "idle"
         wait = nil
         retrying = nil
@@ -3242,6 +3278,7 @@ public actor Conversation {
             parentAgentId = agent.parentAgentId
             snapshot.parentAgentId = agent.parentAgentId
             snapshot.title = agent.title
+            snapshot.about = agent.parentAgentId == nil ? agent.about?.document : nil
         }
     }
 
@@ -3290,7 +3327,7 @@ public actor Conversation {
                 guard case .compaction(let compaction) = block else { return nil }
                 return compaction
             }.enumerated().map { index, compaction in
-                ChatItem(id: index == 0 ? message.id : "\(message.id)/\(index)", role: .tool(Self.compactionTool(compaction)), pieces: [], delivery: .sent, turn: turn, madeAt: message.createdAt).stamped()
+                ChatItem(id: index == 0 ? message.id : "\(message.id)/\(index)", role: .tool(Self.compactionTool(compaction, startedAt: message.createdAt)), pieces: [], delivery: .sent, turn: turn, madeAt: message.createdAt).stamped()
             }
             if !compactions.isEmpty { made.items = compactions; return }
             // A configuration change is a line per setting that changed.
@@ -3492,7 +3529,7 @@ public actor Conversation {
                     }
                 }
                 func tool() -> ChatItem.Tool {
-                    ChatItem.Tool(name: name, status: status, presentation: presentation, callId: id, arguments: arguments, result: result, review: review)
+                    ChatItem.Tool(name: name, status: status, presentation: presentation, callId: id, arguments: arguments, result: result, review: review, startedAt: callStarts[id] ?? message.createdAt, tookMs: callTimes[id])
                 }
                 if let added = call.shows {
                     shown.merge(added) { _, new in new }
@@ -3552,11 +3589,11 @@ public actor Conversation {
         }
     }
 
-    static func compactionTool(_ compaction: AgentWire.Compaction) -> ChatItem.Tool {
+    static func compactionTool(_ compaction: AgentWire.Compaction, startedAt: Double? = nil) -> ChatItem.Tool {
         let status = ["running", "completed", "failed"].contains(compaction.status) ? compaction.status : "completed"
         return ChatItem.Tool(name: "compact", status: status, presentation: AgentWire.Presentation(
             type: "compaction", tokensBefore: compaction.tokensBefore, tokensAfter: compaction.tokensAfter
-        ))
+        ), startedAt: startedAt)
     }
 
     /// What a call showed the person, as pieces of the message: pictures

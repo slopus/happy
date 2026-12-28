@@ -81,11 +81,11 @@ class QrDecoderTest {
     }
 
     @Test
-    fun aShortPlaneIsClosedAndTheNextQrWinsBeforeAnyColorRead() {
+    fun aShortPlaneIsClosedAndTheNextQrStillReads() {
         val short = FakeImage(ByteArray(3), 640, 640, 480)
         val qr = FakeImage(frame(link, rowStride = 704), 704, 640, 480)
         val decoded = mutableListOf<String>()
-        val analyzer = QrAnalyzer(onPrism = { error("unnecessary color read") }) {
+        val analyzer = QrAnalyzer {
             assertTrue(qr.closed)
             decoded += it
         }

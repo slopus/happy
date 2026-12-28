@@ -171,7 +171,7 @@ public final class ShareViewController: UIViewController, UINavigationController
         connection?.close()
         let connection = server.isCLI ? nil : ShareConnection(access, makeTransport: services.makeTransport)
         self.connection = connection
-        let page = ChatPickerViewController(title: AppLocalization.text.native_share_sendTo, images: connection.map { Images(client: $0.client, offline: services.pictures(server.id)) },
+        let page = ChatPickerViewController(title: AppLocalization.text.native_share_sendTo, images: connection.map { Images(client: $0.client, offline: services.pictures(server.id), cloud: HappyCloud.isCloud(access.origin)) },
                                             close: { [weak self] in self?.end(sent: false) }) { [weak self] chat in self?.write(to: chat, on: server) }
         offerServers(of: snapshot, on: page, shown: server)
         if server.isCLI || !server.picker.isEmpty { page.show(server.picker) }

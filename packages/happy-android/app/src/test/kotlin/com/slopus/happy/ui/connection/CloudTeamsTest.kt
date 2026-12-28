@@ -1,5 +1,7 @@
 package com.slopus.happy.ui.connection
 
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -91,7 +93,7 @@ class CloudTeamsTest {
         listOf(TeamPageMember("a2", "u2", "Bo", listOf("design")), TeamPageMember("a3", null, null, listOf("contractors"))),
     )
 
-    private var renames = 0
+    private var edits = 0
     private var deletes = 0
     private var adds = 0
     private val removed = mutableListOf<String>()
@@ -99,7 +101,7 @@ class CloudTeamsTest {
     private fun showPage(page: TeamPage, manages: Boolean) = rule.setHappyContent {
         CloudTeamScreen(
             page.team.id, TeamPageSource.State.Loaded(page), server, manages, busy = null, onRetry = {}, onBack = {}, onOpenMember = { opened += it },
-            onRename = { renames++ }, onDelete = { deletes++ }, onAdd = { adds++ }, onRemove = { removed += it.accountId },
+            onEdit = { edits++ }, onDelete = { deletes++ }, onAdd = { adds++ }, onRemove = { removed += it.accountId },
         )
     }
 
@@ -116,8 +118,11 @@ class CloudTeamsTest {
         rule.onNodeWithTag(CloudTags.ADD_PEOPLE).performClick()
         assertEquals(1, adds)
         rule.onNodeWithTag(CloudTags.TEAM_MORE).performClick()
-        rule.onNodeWithText("Rename").performClick()
-        assertEquals(1, renames)
+        rule.onNodeWithTag(CloudTags.TEAM_EDIT).performClick()
+        assertEquals(1, edits)
+        rule.onNodeWithTag(CloudTags.TEAM_MORE).performClick()
+        rule.onNodeWithText("Delete team").performClick()
+        assertEquals(1, deletes)
     }
 
     @Test
@@ -132,20 +137,25 @@ class CloudTeamsTest {
     }
 
     @Test
-    fun ownersAndMembersAreReadOnlyEvenForThoseWhoManageTeams() {
+    fun ownersAndMembersKeepTheirPeopleAndTakeAPictureFromThoseWhoManageTeams() {
         showPage(TeamPage(owners, listOf(TeamPageMember("a1", "u1", "Ada", listOf("owners")))), manages = true)
-        rule.onNodeWithTag(CloudTags.TEAM_MORE).assertDoesNotExist()
         rule.onNodeWithTag(CloudTags.ADD_PEOPLE).assertDoesNotExist()
         rule.onNodeWithTag(CloudTags.teamRemove("a1")).assertDoesNotExist()
+        rule.onNodeWithTag(CloudTags.TEAM_MORE).performClick()
+        rule.onNodeWithText("Delete team").assertDoesNotExist()
+        rule.onNodeWithTag(CloudTags.TEAM_EDIT).assertIsEnabled().performClick()
+        assertEquals(1, edits)
         rule.onNodeWithText("Owners and Members follow the server's people: nobody is added to them or taken out, and they keep their names.").assertIsDisplayed()
         rule.onNodeWithTag(CloudTags.teamPerson("a1")).performClick()
         assertEquals(listOf("u1"), opened)
     }
 
     @Test
-    fun withoutTeamsManageACustomTeamIsReadOnly() {
+    fun withoutTeamsManageACustomTeamIsReadOnlyAndItsEditGreyed() {
         showPage(designPage, manages = false)
-        rule.onNodeWithTag(CloudTags.TEAM_MORE).assertDoesNotExist()
+        rule.onNodeWithTag(CloudTags.TEAM_MORE).performClick()
+        rule.onNodeWithTag(CloudTags.TEAM_EDIT).assertIsNotEnabled()
+        rule.onNodeWithText("Delete team").assertDoesNotExist()
         rule.onNodeWithTag(CloudTags.ADD_PEOPLE).assertDoesNotExist()
         rule.onNodeWithTag(CloudTags.teamRemove("a2")).assertDoesNotExist()
     }
@@ -166,4 +176,16 @@ class CloudTeamsTest {
         assertTrue(row.bottom - row.top >= 56.dp - TOLERANCE)
     }
 
+    /** Owners and Members keep their names and take a picture; a custom team takes both, and no team a built-in icon. */
+    @Test
+    fun aTeamsEditIsItsPictureAndACustomOnesNameToo() {
+        val picker = EntityAvatarEdits(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined))
+        editTeam(picker, owners, {}, {})
+        assertEquals(false, picker.open!!.icons)
+        assertTrue(picker.open!!.change != null)
+        assertEquals(null, picker.open!!.rename)
+        editTeam(picker, design, {}, {})
+        assertTrue(picker.open!!.rename != null)
+        assertEquals("Design", picker.open!!.target.name)
+    }
 }

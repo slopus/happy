@@ -11,7 +11,7 @@ final class AnimatedSceneTests: XCTestCase {
     /// Every scene the page shows has its rendering, at 3x its size, as
     /// long as its Lottie and transparent where it draws nothing.
     func testEveryNewWorkSceneIsRenderedAt3xForItsWholeLength() throws {
-        let wanted = NewTabView.scenes.map { ($0, CGFloat(30)) } + [StateScene.magicWand, .robot, .monkeyHearNoEvil].map { ($0, CGFloat(128)) }
+        let wanted = NewTabViewController.scenes.map { ($0, CGFloat(30)) } + [StateScene.magicWand, .robot, .monkeyHearNoEvil].map { ($0, CGFloat(128)) }
         for (scene, size) in wanted {
             let read = try XCTUnwrap(AnimatedSceneView.read(scene, size: size), "\(scene.rawValue) at \(size) isn't rendered")
             XCTAssertEqual(read.first.width, Int(size * 3), scene.rawValue)

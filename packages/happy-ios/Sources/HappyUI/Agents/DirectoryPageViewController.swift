@@ -192,6 +192,15 @@ class DirectoryPageViewController: SettingsPageViewController {
     static func teamIcon(_ team: Team) -> (glyph: String, tile: SettingsRow.Tile) {
         ("people-outline", CloudMetadataViewController.tile(team.color))
     }
+
+    /// `row` wearing `team`'s own picture, over its glyph until it is read.
+    static func wearing(_ team: Team?, _ row: SettingsRow, faces: Faces) -> SettingsRow {
+        guard let team, let mark = team.mark else { return row }
+        var row = row
+        row.image = faces.picture(mark)
+        row.squareImage = row.image != nil
+        return row
+    }
 }
 /// People's faces on a page, as their rows wear them elsewhere: their
 /// picture over its ThumbHash, else the placeholder their user ID picks.
@@ -225,6 +234,13 @@ final class Faces {
             }
         }
         return ThumbHashImages.image(thumbhash) ?? AvatarPlaceholderImages.cached(seed: seed, side: side)
+    }
+
+    /// A picture alone (a team's): nil until it is read, never a placeholder.
+    func picture(_ mark: Row.Mark) -> UIImage? {
+        guard case .image(let path, let thumbhash) = mark else { return nil }
+        let drawn = face(mark, seed: path)
+        return pictures["\(path)#\(thumbhash ?? "")"] == nil ? nil : drawn
     }
 
     /// A shared bot's or automaton's face (`Row.Mark`): an icon, art or

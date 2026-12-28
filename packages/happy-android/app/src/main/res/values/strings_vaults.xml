@@ -155,5 +155,4 @@
     <string name="vaults_files_untitled">Untitled vault</string>
     <string name="vaults_files_read_only">View only</string>
     <string name="vaults_files_no_access">No access</string>
-    <string name="vaults_files_policy">Policy vault</string>
 </resources>

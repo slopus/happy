@@ -49,8 +49,6 @@ let package = Package(
         .library(name: "HappyClientKit", targets: ["HappyCrypto", "HappyWire", "HappyStore", "HappyCore", "HappyLayout", "HappyIcons"]),
     ],
     dependencies: [
-        // The same on-device animated H decoder as Happy on Android.
-        .package(path: "../happy-prism"),
         .package(url: "https://github.com/groue/GRDB.swift.git", from: "7.0.0"),
         .package(url: "https://github.com/apple/swift-crypto.git", "3.0.0"..<"5.0.0"),
         // Official WebRTC voice transport; microphone, speaker and echo
@@ -146,7 +144,6 @@ let package = Package(
             name: "HappyUI",
             dependencies: [
                 "HappyDrawing", "HappyPicker", "HappyCore", "HappyAnalytics", "HappyCrypto", "HappyWire", "HappyStore", "HappyLayout", "HappyIcons",
-                .product(name: "HappyPrism", package: "happy-prism", condition: .when(platforms: [.iOS])),
                 .product(name: "ElevenLabs", package: "elevenlabs-swift-sdk", condition: .when(platforms: [.iOS])),
                 .product(name: "UltraView", package: "ultraview", condition: .when(platforms: [.iOS])),
                 .product(name: "Lottie", package: "lottie-spm", condition: .when(platforms: [.iOS])),

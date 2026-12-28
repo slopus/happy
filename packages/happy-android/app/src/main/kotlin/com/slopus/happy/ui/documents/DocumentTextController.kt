@@ -19,6 +19,7 @@ import com.slopus.happy.documents.DocumentRun
 import com.slopus.happy.documents.DocumentShortcuts
 import com.slopus.happy.documents.DocumentText
 import com.slopus.happy.documents.yjs.YAny
+import com.slopus.happy.media.PicturePlace
 
 /** The formatting bar's tools (iOS's `DocumentTool`). */
 enum class DocumentTool { Bold, Italic, Strike, Code, Link, Bullets, Numbers, Checklist, Quote, CodeBlock, Outdent, Indent, Divider }
@@ -65,7 +66,9 @@ class DocumentTextController(
             textView.isFocusableInTouchMode = value
             textView.isCursorVisible = value
             textView.showSoftInputOnFocus = value
+            if (value && installed && lines.isEmpty()) ensureALine()
         }
+    private var installed = false
 
     /** The selection changed, or the text under it: the bar and presence follow. */
     var onSelection: (() -> Unit)? = null
@@ -94,6 +97,7 @@ class DocumentTextController(
         textView.onWidth = { width ->
             style.textWidth = width
         }
+        textView.onShown = { placePictures() }
         textView.accessibilityDelegate = null
     }
 
@@ -109,7 +113,9 @@ class DocumentTextController(
         editor.onLinesChange = { linesChanged(it) }
         apply { textView.setText(built, android.widget.TextView.BufferType.EDITABLE) }
         mirror(editor.lines)
-        if (text.isEmpty()) ensureALine()
+        installed = true
+        // Someone who only reads writes nothing, not even an empty document's first line.
+        if (text.isEmpty() && editable) ensureALine()
         textView.setSelection(minOf(selection, maxOf(0, text.length - 1)))
         drawCursors()
         loadPictures(lines.indices)
@@ -141,7 +147,7 @@ class DocumentTextController(
     /** A document with no blocks still has a line to type in. */
     private fun ensureALine() {
         val line = DocumentLine(DocumentBlock(DocumentEditor.newID(), "paragraph", content = DocumentBlock.Content.Inline(emptyList())))
-        editor.replaceLines(0 until lines.size, listOf(line))
+        editor.startLine(line)
     }
 
     // Others' carets
@@ -172,7 +178,20 @@ class DocumentTextController(
 
     /** Reads a picture's address into [DocumentPictures], then calls back on the main thread if it could. */
     var loadPicture: ((url: String, done: () -> Unit) -> Unit)? = null
-    private val picturesLoading = HashSet<String>()
+    /** Those being read, by address: those on screen go first in the connection's queue. */
+    private val picturesLoading = HashMap<String, PicturePlace>()
+
+    /** Where the picture at [url], being read, is. */
+    fun picturePlace(url: String): PicturePlace = picturesLoading.getOrPut(url) { PicturePlace() }
+
+    /** Says which pictures being read are on screen, as the text is laid out and scrolled. */
+    private fun placePictures() {
+        if (picturesLoading.isEmpty()) return
+        val shown = textView.shownText() ?: return
+        val visible = lines.indices.filter { starts[it] <= shown.last && starts[it + 1] > shown.first }
+            .mapNotNullTo(HashSet()) { i -> lines[i].block.takeIf { it.type == "image" }?.props?.get("url")?.stringValue }
+        picturesLoading.forEach { (url, place) -> place.visible = url in visible }
+    }
 
     /** The pictures among [range] not read yet are asked for; each line showing one is built again once it is. */
     private fun loadPictures(range: IntRange) {
@@ -181,12 +200,14 @@ class DocumentTextController(
             val line = lines.getOrNull(i) ?: continue
             if (line.block.type != "image") continue
             val url = line.block.props["url"]?.stringValue?.takeIf { it.isNotEmpty() } ?: continue
-            if (DocumentPictures.cached(url) != null || !picturesLoading.add(url)) continue
+            if (DocumentPictures.cached(url) != null || url in picturesLoading) continue
+            picturePlace(url)
             load(url) {
                 picturesLoading.remove(url)
                 for ((j, shown) in lines.withIndex()) if (shown.block.props["url"]?.stringValue == url) refresh(j)
             }
         }
+        placePictures()
     }
 
     /** One line's paragraph styled again in place: its characters stay. */
@@ -271,6 +292,8 @@ class DocumentTextController(
             }
         }
         if (readingBack && selection.first >= 0) Selection.setSelection(text, selection.first.coerceAtMost(text.length), selection.second.coerceAtMost(text.length))
+        // An empty document's first line went in before the cursor.
+        textView.keepOnALine()
         lastApply = System.nanoTime() - clock
         drawCursors()
         loadPictures(change.range.first until minOf(lines.size, change.range.first + change.lines.size))

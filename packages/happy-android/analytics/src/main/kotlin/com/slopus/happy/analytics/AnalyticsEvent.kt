@@ -306,12 +306,19 @@ sealed interface AnalyticsEvent {
     }
 
     /** A getting-in step came to the top of the screen, once per arrival. */
-    data class OnboardingStepViewed(val step: OnboardingStep, val surface: OnboardingSurface, override val previous: Place? = null, val avatar: InterviewAvatar? = null) : Arrival {
+    data class OnboardingStepViewed(
+        val step: OnboardingStep,
+        val surface: OnboardingSurface,
+        override val previous: Place? = null,
+        val avatar: InterviewAvatar? = null,
+        val welcomeVariant: WelcomeVariant? = null,
+    ) : Arrival {
         override val name get() = "onboarding_step_viewed"
         override val place get() = Place.step(step)
         override fun after(previous: Place) = copy(previous = previous)
         override val properties: Map<String, Any?> get() = buildMap {
             put("step", step.wire)
+            welcomeVariant?.takeIf { step == it.entryStep }?.let { put("welcome_variant", it.wire) }
             avatar?.let { put("interview_avatar", it.wire) }
             put("surface", surface.wire)
             previous?.let { put("previous_screen", it.wire) }
@@ -882,6 +889,15 @@ enum class OnboardingPart(override val wire: String) : Wire { Person("person"), 
 enum class GateBlock(override val wire: String) : Wire { WaitingOnOwner("waiting_on_owner"), Unavailable("unavailable"), UpdateRequired("update_required") }
 
 enum class InterviewAvatar(override val wire: String) : Wire { Founder("founder"), Happy("happy") }
+
+/** Only the assigned welcome at the root of first launch or Add. */
+enum class WelcomeVariant(override val wire: String, val entryStep: OnboardingStep) : Wire {
+    Classic("classic", OnboardingStep.Welcome),
+    QrFirst("qr_first", OnboardingStep.Welcome),
+    AuthFirst("auth_first", OnboardingStep.SignIn),
+    AuthMenu("auth_menu", OnboardingStep.SignIn),
+    AuthRequired("auth_required", OnboardingStep.SignIn),
+}
 
 /** What the signup chat asked with. */
 enum class ChatPrompt(override val wire: String) : Wire { Text("text"), Options("options"), Step("step"), Theme("theme"), Complete("complete") }

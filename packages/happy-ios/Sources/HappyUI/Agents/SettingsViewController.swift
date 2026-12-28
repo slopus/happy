@@ -104,7 +104,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
     private var offersObservation: SubscriptionObservation?
     private var prioritizingWatch: Watch?
     private var prioritizing: Bool?
-    private var connectionSettingsWatch: Task<Void, Never>?
+    private var connectionSettingsWatch: Watch?
     private var projectsHidden = false
     /// "Hide subtasks", where the server keeps it: nil where it doesn't.
     private var subtasksHidden: Bool?
@@ -118,6 +118,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
     private var providerSignIn = false
     /// Whether the shown computer serves plugins: its home has their row.
     private var pluginsServed = false
+    private var monitorServed = false
     /// Whether the shown Happy Cloud server lists the account's devices
     /// (`capabilities.accountDevices`): Devices shows under Profile.
     private var devicesServed = false
@@ -428,12 +429,13 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
 
     private func watchShown() {
         watchProfile()
-        connectionSettingsWatch?.cancel(); connectionSettingsWatch = nil
+        connectionSettingsWatch?.invalidate(); connectionSettingsWatch = nil
         projectsHidden = false
         subtasksHidden = nil
         receiptsSent = nil
         themeSettings = nil
         pluginsServed = false
+        monitorServed = false
         devicesServed = false
         devicesServedRead?.cancel(); devicesServedRead = nil
         pushServed = false
@@ -465,25 +467,25 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         }
         guard let session = Session.session(for: profile.id, context: context) else { return }
         accessWatch = session.watchAccess { [weak self] in self?.rebuild() }
-        connectionSettingsWatch = Task { [weak self, engine = session.engine] in
-            for await snapshot in await engine.snapshots() {
-                guard !Task.isCancelled, let self else { return }
-                let hidden = DesktopSettingKeys.projectsHidden(snapshot.settings)
-                let preferences = ModelPreferences(snapshot.settings)
-                let plugins = snapshot.allRows.contains { $0.targetKind == "plugins" }
-                let subtasks = snapshot.hidesSubtasksServed ? DesktopSettingKeys.subtasksHidden(snapshot.settings) : nil
-                let sent = snapshot.serves("readReceipts") ? ReceiptSettingKeys.sends(snapshot.settings) : nil
-                let themes = ThemeSettings(snapshot.settings)
-                guard hidden != projectsHidden || preferences != modelPreferences || plugins != pluginsServed || subtasks != subtasksHidden || sent != receiptsSent
-                        || themes != themeSettings else { continue }
-                themeSettings = themes
-                projectsHidden = hidden
-                subtasksHidden = subtasks
-                receiptsSent = sent
-                modelPreferences = preferences
-                pluginsServed = plugins
-                rebuild()
-            }
+        connectionSettingsWatch = session.watchHome { [weak self] snapshot in
+            guard let self else { return }
+            let hidden = DesktopSettingKeys.projectsHidden(snapshot.settings)
+            let preferences = ModelPreferences(snapshot.settings)
+            let plugins = snapshot.allRows.contains { $0.targetKind == "plugins" }
+            let monitor = MonitorScreens.offered(snapshot)
+            let subtasks = snapshot.hidesSubtasksServed ? DesktopSettingKeys.subtasksHidden(snapshot.settings) : nil
+            let sent = snapshot.serves("readReceipts") ? ReceiptSettingKeys.sends(snapshot.settings) : nil
+            let themes = ThemeSettings(snapshot.settings)
+            guard hidden != projectsHidden || preferences != modelPreferences || plugins != pluginsServed || monitor != monitorServed
+                    || subtasks != subtasksHidden || sent != receiptsSent || themes != themeSettings else { return }
+            themeSettings = themes
+            projectsHidden = hidden
+            subtasksHidden = subtasks
+            receiptsSent = sent
+            modelPreferences = preferences
+            pluginsServed = plugins
+            monitorServed = monitor
+            rebuild()
         }
         modelsWatch = session.models.watch { [weak self] in self?.rebuild() }
         session.models.load()
@@ -627,12 +629,12 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
             } ?? []
             // The System Monitor, after Usage: the computer's own, else a
             // System Monitor Surface it keeps (`MonitorScreens`).
-            let monitorRows: [SettingsRow] = session.map { session in
+            let monitorRows: [SettingsRow] = monitorServed ? session.map { session in
                 [Row(Index.systemMonitor, action: { [weak self] in
                     guard let self else { return }
                     MonitorScreens.open(session: session, from: self)
                 })]
-            } ?? []
+            } ?? [] : []
             // Plugins ends the group, as desktop's Settings has it, where the
             // server serves them.
             let pluginRows: [SettingsRow] = pluginsServed ? Session.session(for: id, context: context).map { session in
@@ -1032,22 +1034,18 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         return [SettingsRow(id: "genui-fixtures", title: "Gen UI fixtures", action: { [weak self] in self?.show(GenUIFixturesViewController()) })]  // localization: ignore (developer-only)
     }
 
-    /// A Happy Cloud server's AI providers: the connections its chats run on.
-    /// Then its instructions and security policy, where its settings serve
-    /// them (`Session.policyDocuments`).
+    /// Cloud lists Inference and access policies. Desktop's machine-local
+    /// instruction documents stay out even when the server knows `policy.edit`.
     private func providersRows(_ id: String) -> [SettingsRow] {
         guard let session = Session.session(for: id, context: context), session.isCloud else { return [] }
         let providers = SettingsRow(SettingsIndex.providers, action: { [weak self] in
             guard let self else { return }
             ProvidersViewController.open(.providers, session: session, from: self)
         })
-        guard session.policyDocuments == true else { return [providers] }
-        let documents = [(SettingsIndex.instructions, PolicyDocument.instructions), (SettingsIndex.securityPolicy, PolicyDocument.security)].map { entry, document in
-            SettingsRow(entry, action: { [weak self] in
-                self?.navigationController?.pushViewController(PolicyDocumentViewController(document: document, session: session), animated: true)
-            })
-        }
-        return [providers] + documents
+        let policies = SettingsRow(SettingsIndex.policies, action: { [weak self] in
+            self?.navigationController?.pushViewController(PoliciesViewController(session: session), animated: true)
+        })
+        return [providers, policies]
     }
 
     /// The server's push settings, where it keeps phones to notify.

@@ -109,10 +109,9 @@ enum ClusterShares {
         case "/v0/spaces/\(space)/avatar": return png([.systemGreen, .systemMint])
         case "/v0/automata": return ok(["automata": [digest]])
         case "/v0/automata/digest/avatar": return png([.systemYellow, .systemOrange])
-        case "/v0/surfaces":
-            return ok(["surfaces": [["id": "files", "type": "vault", "name": "Files", "access": "write", "defaultVault": true],
-                                    ["id": "roadmap", "type": "document", "name": "Roadmap", "access": "write"]]])
-        case "/v0/surfaces/vault/files/items":
+        case "/v0/vaults":
+            return ok(["vaults": [["id": "files", "name": "Files", "access": "write", "defaultVault": true]]])
+        case "/v0/vaults/files/items":
             let parent = path.components(separatedBy: "parentId=").dropFirst().first?.components(separatedBy: "&").first
             return ok(["items": parent == "docs" ? [vaultItem("plan", "plan.md", parent: "docs", size: 2_480, type: "text/markdown")]
                                                  : [vaultItem("docs", "docs", parent: nil), vaultItem("budget", "Budget.csv", parent: nil, size: 3_120, type: "text/csv")],
@@ -168,7 +167,7 @@ enum ClusterShares {
     }
 
     private static var capabilities: [String: Any] {
-        ["vaults": true, "spaces": true, "happyLinkPreviews": true, "channelReplies": true, "channelForwards": true, "agentForwards": true, "forms": true]
+        ["vaults": true, "vaultsApi": true, "vaultLinks": true, "spaces": true, "happyLinkPreviews": true, "channelReplies": true, "channelForwards": true, "agentForwards": true, "forms": true]
     }
 
     private static var users: [[String: Any]] { people.map { ["id": $0.id, "name": $0.name] } }
@@ -197,7 +196,6 @@ enum ClusterShares {
             "tasks": [["id": "t-crash", "name": "Fix login crash", "ownerUserId": "steve", "status": "active",
                        "agent": agent(task, "Fix login crash", "working", ago: 1, subtasks: [migration])]],
             "taskMemberships": [["taskId": "t-crash"]],
-            "surfaces": [["id": "roadmap", "name": "Roadmap", "type": "document", "members": [["userId": NSNull(), "orderKey": "a"]]]],
             "health": ["ready": true, "capabilities": capabilities],
         ]
     }
@@ -215,7 +213,7 @@ enum ClusterShares {
 
     private static func vaultItem(_ id: String, _ name: String, parent: String?, size: Int? = nil, type: String? = nil) -> [String: Any] {
         let folder = size == nil
-        return ["id": id, "surfaceId": "files", "parentId": parent ?? NSNull(), "name": name, "kind": folder ? "folder" : "file",
+        return ["id": id, "vaultId": "files", "parentId": parent ?? NSNull(), "name": name, "kind": folder ? "folder" : "file",
                 "latestVersion": folder ? NSNull() : 1, "size": size ?? NSNull(), "sha256": NSNull(), "mediaType": type ?? NSNull(), "artifact": NSNull(),
                 "createdAt": start - 86_400_000, "createdBy": ["userId": "ann", "agentId": NSNull()], "updatedAt": start - 3_600_000,
                 "updatedBy": ["userId": "ann", "agentId": NSNull()], "deletedAt": NSNull(), "version": "v-\(id)"]

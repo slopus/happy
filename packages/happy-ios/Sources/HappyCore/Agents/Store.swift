@@ -269,7 +269,7 @@ public actor Store {
     /// follower, for every word an agent writes.
     private func hand(_ envelope: JSONValue) {
         let payload = envelope["payload"]
-        if let key = payload?["agentId"]?.stringValue ?? payload?["surfaceId"]?.stringValue ?? payload?["todo"]?["surfaceId"]?.stringValue {
+        if let key = payload?["agentId"]?.stringValue ?? payload?["vaultId"]?.stringValue ?? payload?["surfaceId"]?.stringValue ?? payload?["todo"]?["surfaceId"]?.stringValue {
             for id in keyed[key] ?? [] { listeners[id]?.continuation.yield(.event(envelope)) }
         }
         guard let type = envelope["type"]?.stringValue, !prefixed.isEmpty else { return }
@@ -449,7 +449,7 @@ public actor Store {
             async let bots = client.bots()
             async let tasks = client.tasks()
             async let setting = client.userSetting(Self.settingKey)
-            async let surfaceList = client.surfaces()
+            async let surfaceList = client.catalog()
             async let profile = client.profileUser()
             let answer = try await sidebar
             let (botList, taskList) = try await (bots, tasks)
@@ -715,7 +715,7 @@ public actor Store {
                 do {
                     let agent = try await client.agent(id)
                     // An archived one is off the lists, and reads as they leave it.
-                    read = agent.isArchived ? .missing : .ready(title: agent.title ?? "")
+                    read = agent.isArchived ? .archived(title: agent.title ?? "") : .ready(title: agent.title ?? "")
                 } catch AgentClientError.status(403, let code, _) where code == "no_access" {
                     read = .private
                 } catch AgentClientError.status(404, _, _) {
@@ -854,13 +854,14 @@ public actor Store {
             usersMissing = []
             readUsers(held)
             if let me, let id = payload["userId"]?.stringValue ?? payload["profile"]?["userId"]?.stringValue, id == me { readProfile() }
-        case "surface.created":
+        // A cluster's are for older apps: its vaults have their own (`SyncEngine`).
+        case "surface.created" where !client.cluster:
             if let surface = payload["surface"].flatMap(Self.decodeSurface) {
                 surfaces.removeAll { $0.id == surface.id }
                 surfaces.append(surface)
                 rebuildPlaces()
             }
-        case "surface.updated":
+        case "surface.updated" where !client.cluster:
             if let id = payload["surfaceId"]?.stringValue ?? payload["surface"]?["id"]?.stringValue,
                let name = payload["changes"]?["name"]?.stringValue ?? payload["name"]?.stringValue,
                let index = surfaces.firstIndex(where: { $0.id == id }) {
@@ -996,6 +997,7 @@ public actor Store {
         references.me = me
         references.missingUsers = usersMissing
         references.agentsRead = agentsRead
+        references.writesVaultLinks = client.cluster && capabilities.vaultLinks == true
         references.surfaces = Dictionary((bootstrapped?.surfaces ?? surfaces).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         references.channels = channelNames
         references.bots = snapshot.botAgentIds.union(bootstrappedBots)
@@ -1166,6 +1168,7 @@ public actor Store {
     public func newTask(openingDraft taskId: String) async -> NewTask? {
         if let unsent, unsent.isDraft, unsent.identity.taskId == taskId, !(await unsent.isSent), !settled(unsent) { return unsent }
         guard let kept = tasks.first(where: { $0["id"]?.stringValue == taskId }), kept["draft"]?.boolValue == true,
+              kept["about"].map({ $0 == .null }) ?? true,
               kept["archivedAt"].map({ $0 == .null }) ?? true,
               let agentId = kept["agent"]?["id"]?.stringValue else { return nil }
         let workspaceId = kept["agent"]?["workspaceId"]?.stringValue ?? kept["workspaceId"]?.stringValue ?? ""
@@ -1181,7 +1184,8 @@ public actor Store {
     /// discarded elsewhere. Not read yet, it still is.
     private func settled(_ task: NewTask) -> Bool {
         guard let kept = tasks.first(where: { $0["id"]?.stringValue == task.identity.taskId }) else { return false }
-        return kept["draft"]?.boolValue != true || kept["archivedAt"].map { $0 != .null } == true
+        // One with content is a document now, or a kind made after this app: never new work.
+        return kept["draft"]?.boolValue != true || kept["about"].map { $0 != .null } == true || kept["archivedAt"].map { $0 != .null } == true
     }
 
     /// The draft compose would open again was archived: the next compose makes another.

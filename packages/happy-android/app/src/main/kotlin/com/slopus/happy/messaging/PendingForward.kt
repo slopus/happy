@@ -74,6 +74,7 @@ data class PendingForward(
             message.copy(reactions = null),
             message.forwardedFrom ?: ForwardedFrom(
                 message.authorUserId, message.agent, message.createdAt, message.channelId.takeIf { public }, message.id.takeIf { public }, message.viaAgent,
+                ForwardedOrigin(ForwardedOrigin.Type.Channel, message.channelId, message.id),
             ),
         )
 

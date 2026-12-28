@@ -133,10 +133,15 @@ final class StatusEditorViewController: UIViewController, UITextFieldDelegate {
 
     // MARK: Layout
 
+    /// Turned, folded or resized, the system's controls may change sides.
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        view.setNeedsLayout()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        let width = min(view.bounds.width, ContentWidth.maxWidth)
-        let layout = StatusEditorLayout(size: view.bounds.size, x: ((view.bounds.width - width) / 2).rounded(), width: width, barFoot: view.safeAreaInsets.top, clears: opened != nil)
+        let layout = StatusEditorLayout(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets), maxWidth: ContentWidth.maxWidth, clears: opened != nil)
         card.frame = layout.card
         emojiButton.frame = layout.emoji
         field.frame = layout.field

@@ -409,7 +409,7 @@ final class MessageForwardTests: XCTestCase {
     func testItLandsNamingWhoWroteItFirstAndOnlyAPublicChannel() {
         let landed = MessageForward(original(), isPublic: false).landed(id: "n", in: "d", by: "me", at: 9)
         XCTAssertEqual(landed.text, "news")
-        XCTAssertEqual(landed.forwardedFrom, .init(authorUserId: "olga", createdAt: 1))
+        XCTAssertEqual(landed.forwardedFrom, .init(authorUserId: "olga", createdAt: 1, origin: .channel(channelId: "c", messageId: original().id)))
         XCTAssertEqual(MessageForward(original(), isPublic: true).landed(id: "n", in: "d", by: "me", at: 9).forwardedFrom?.channelId, "c")
         let again = MessageForward(landed, isPublic: true).landed(id: "o", in: "e", by: "sam", at: 10)
         XCTAssertEqual(again.forwardedFrom, landed.forwardedFrom, "a forward of a forward names the first")

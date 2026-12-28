@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -48,7 +49,7 @@ class VaultUploads(
     @Immutable
     data class Task(
         val id: String,
-        val surfaceId: String,
+        val vaultId: String,
         val parentId: String?,
         val name: String,
         val size: Long,
@@ -63,6 +64,8 @@ class VaultUploads(
         val problem: Problem? = null,
         /** The daemon refused it (a bad `.artifact`, a name it can't take): trying again won't help. */
         val refused: Boolean = false,
+        /** It failed because the person lost the vault: it goes again when the vault is back ([access]). */
+        val lost: Boolean = false,
         /** The version request's `operationId`, the same on every try of this upload, so a lost answer makes no second version. */
         val operationId: String = AgentClient.newId(),
         /** The new file's `id`, the same on every try, for the same reason. */
@@ -83,16 +86,18 @@ class VaultUploads(
     /** Tasks whose upload was placed at least once, its answer perhaps lost. */
     private val asked = HashSet<String>()
     private val turn = Mutex()
+    /** Tasks answered `403` or `404`, which a vault lost a moment ago also answers. */
+    private val denied = HashSet<String>()
 
-    /** Uploads [source] into [parentId]: an artifact when its name ends in ".artifact", otherwise a file. */
-    fun add(surfaceId: String, parentId: String?, source: VaultUploadSource): String {
-        val kind = if (VaultNames.isArtifact(source.name)) VaultItem.ARTIFACT else VaultItem.FILE
-        return start(Task(AgentClient.newId(), surfaceId, parentId, source.name, source.size, kind), source)
+    /** Uploads [source] into [parentId]: an artifact when its name ends in ".artifact" on a local daemon, otherwise a file (Happy Cloud refuses that name). */
+    fun add(vaultId: String, parentId: String?, source: VaultUploadSource): String {
+        val kind = if (routes.apps && VaultNames.isArtifact(source.name)) VaultItem.ARTIFACT else VaultItem.FILE
+        return start(Task(AgentClient.newId(), vaultId, parentId, source.name, source.size, kind), source)
     }
 
     /** Uploads [source] as a new version of [entry]: a file's bytes, or an artifact's ".artifact" bundle. */
     fun replace(entry: VaultItem, source: VaultUploadSource): String =
-        start(Task(AgentClient.newId(), entry.surfaceId, entry.parentId, entry.name, source.size, entry.kind, replacing = entry), source)
+        start(Task(AgentClient.newId(), entry.vaultId, entry.parentId, entry.name, source.size, entry.kind, replacing = entry), source)
 
     fun resolve(taskId: String, choice: Choice) {
         synchronized(this) { choices.remove(taskId) }?.complete(choice)
@@ -113,6 +118,27 @@ class VaultUploads(
         run(taskId, source)
     }
 
+    /**
+     * The vaults the person may read are [readable]: an upload into another stops and stays, failed,
+     * and one that failed so goes again now its vault is back. True when one failed just now.
+     */
+    internal suspend fun access(readable: Set<String>): Boolean {
+        val (allowed, barred) = tasksFlow.value.partition { it.vaultId in readable }
+        for (task in allowed) {
+            if (!task.lost) continue
+            val source = synchronized(this) { denied -= task.id; sources[task.id] } ?: continue
+            set(task.id) { it.copy(status = Status.Waiting, problem = null, refused = false, lost = false) }
+            run(task.id, source)
+        }
+        val losing = barred.filter { !it.lost && (!it.refused || synchronized(this) { it.id in denied }) }.map { it.id }.toSet()
+        // All at once, so one that stops doesn't give its turn to the next.
+        val stopping = synchronized(this) { losing.onEach(choices::remove).mapNotNull(jobs::remove) }
+        stopping.forEach { it.cancel() }
+        stopping.joinAll()
+        losing.forEach { id -> set(id) { it.copy(status = Status.Failed, problem = Problem.Forbidden, refused = true, lost = true, taken = null) } }
+        return tasksFlow.value.any { it.id in losing }
+    }
+
     private fun start(task: Task, source: VaultUploadSource): String {
         synchronized(this) { sources[task.id] = source }
         tasksFlow.update { it + task }
@@ -130,6 +156,7 @@ class VaultUploads(
                     throw e
                 } catch (e: Exception) {
                     val refused = e is AgentApiException && e.status in 400..499 && e.status !in RETRYABLE
+                    if (e is AgentApiException && (e.status == 403 || e.status == 404)) synchronized(this@VaultUploads) { denied += taskId }
                     set(taskId) { it.copy(status = Status.Failed, problem = Conversation.describe(e), refused = refused) }
                 }
             }
@@ -162,6 +189,7 @@ class VaultUploads(
     private fun finish(taskId: String) {
         val upload = synchronized(this) {
             asked.remove(taskId)
+            denied.remove(taskId)
             sources.remove(taskId)
             jobs.remove(taskId)
             uploadIds.remove(taskId)
@@ -246,12 +274,12 @@ class VaultUploads(
         var keepingBoth = false
         while (true) {
             try {
-                placed(routes.createFile(task.surfaceId, task.parentId, name, uploadId, id = if (keepingBoth) AgentClient.newId() else task.fileId))
+                placed(routes.createFile(task.vaultId, task.parentId, name, uploadId, id = if (keepingBoth) AgentClient.newId() else task.fileId))
                 synchronized(this) { uploadIds.remove(taskId) }
                 return
             } catch (e: AgentApiException) {
                 if (e.status != 409 || e.code != "name_taken") throw e
-                val taken = VaultClient.conflictItem(e)
+                val taken = routes.conflictItem(e)
                 if (keepingBoth || taken == null || taken.kind != task.kind) {
                     keepingBoth = true
                     copy += 1
@@ -286,7 +314,7 @@ class VaultUploads(
         routes.newVersion(entry, uploadId = uploadId, operationId = operationId).first
     } catch (e: AgentApiException) {
         if (e.status != 409 || e.code == "name_taken") throw e
-        val current = VaultClient.conflictItem(e) ?: routes.location(entry).item
+        val current = routes.conflictItem(e) ?: routes.location(entry).item
         if (current.deletedAt != null) throw e
         routes.newVersion(current, uploadId = uploadId, operationId = operationId).first
     }

@@ -284,6 +284,7 @@ class AgentSessions(
                     onboardingCompleted = { onboardingCompleted(connectionId, it) },
                     notificationConsent = { notificationConsent(connectionId, it) },
                     clearPushes = { agentId, ids -> clearPushes(connectionId, agentId, ids) },
+                    stagedFiles = stagedFiles,
                     callAudio = callAudio,
                     clientToolsProcess = clientToolsProcess,
                 ).also { sessionChanged(connectionId, it) }

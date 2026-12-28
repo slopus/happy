@@ -19,7 +19,6 @@
     <string name="cloud_teams_create">팀 만들기</string>
     <string name="cloud_teams_read_only">팀 관리 권한이 있는 팀에 속한 사람만 팀을 변경할 수 있습니다.</string>
     <string name="cloud_team_more">옵션 더보기</string>
-    <string name="cloud_team_rename_title">팀 이름 변경</string>
     <string name="cloud_team_delete">팀 삭제</string>
     <string name="cloud_team_delete_title">%1$s을(를) 삭제할까요?</string>
     <string name="cloud_team_delete_message">팀원들은 이 팀을 통해 받은 권한을 잃습니다. 이 팀이 등록된 모든 팀, 볼트, 시크릿에서도 제외됩니다.</string>

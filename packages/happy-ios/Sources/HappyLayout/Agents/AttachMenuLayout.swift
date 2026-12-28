@@ -13,9 +13,9 @@ import CoreGraphics
 ///     │ │📷│ ▢ ▢           │   the camera two rows tall at the top left,
 ///     │ └──┘ ▢ ▢ ▢ ...     │   the library newest first around it
 ///     │    ( Gallery|Files )│   a glass tab bar 22 off the bottom, which
-///     ╰───────────────────╯   turns into the caption and send while
-///                              photos are picked; the picked count at the
-///                              top right takes them to the composer
+///     ╰───────────────────╯   goes while photos are picked; the picked
+///                              count at the top right takes them to the
+///                              composer
 ///
 /// On an iPad the menu is a 390 × 670 card over the "+" instead. Without
 /// the library the gallery is an explanation with the system's picker
@@ -77,22 +77,8 @@ public enum AttachMenuMetrics {
     /// name's top 15 and two pixels under the glyph's middle.
     public static let tabIconTop: CGFloat = 9
     public static let tabTitleGap: CGFloat = 15
-    /// While photos are picked the bar is the caption: 28 in from the sides
-    /// and the bottom (16 and 8 over the keyboard), 40 tall at least, its
-    /// corners 20 at most; the tabs rise 11 as they fade.
-    public static let captionSide: CGFloat = 28
-    public static let captionFocusedSide: CGFloat = 16
-    public static let captionBottom: CGFloat = 28
-    public static let captionFocusedBottom: CGFloat = 8
-    public static let captionHeight: CGFloat = 40
-    public static let captionRadius: CGFloat = 20
-    public static let captionTextInset: CGFloat = 16
-    /// The caption's room above and below its text, together.
-    public static let captionPadding: CGFloat = 19
+    /// The tabs rise 11 as they fade, once photos are picked.
     public static let tabsRise: CGFloat = 11
-    /// Send, in the caption's last 51: a 40 × 34 accent capsule.
-    public static let sendWidth: CGFloat = 51
-    public static let sendBackground = CGSize(width: 40, height: 34)
     /// Room the page keeps under its content for the bar.
     public static var barReserve: CGFloat { barBottom + barHeight + 8 }
 }
@@ -124,8 +110,6 @@ public enum AttachMenuMotion {
     /// A drag that sends the sheet away: damping 180, its velocity over
     /// the screen below the sheet's top (`interactivelyDismissed`).
     public static let dismissDamping: CGFloat = 180
-    /// Typing a caption expands the sheet over 0.5 s on the `.spring` curve.
-    public static let captionExpandDuration: TimeInterval = 0.5
 
     /// Glass, in from the "+" (`AttachmentController.animateIn`, glass):
     /// the sheet grows out of the button's circle. Its centre travels on a
@@ -163,11 +147,10 @@ public enum AttachMenuMotion {
     public static let switchDipDuration: TimeInterval = 0.2
     public static let switchReturnDuration: TimeInterval = 0.3
     public static let switchReturnDamping: CGFloat = 70
-    /// The bar turning into the caption and back: the shape's morph.
+    /// The lens and the tabs moving.
     public static let barDuration: TimeInterval = 0.4
-    /// The tabs and the card trading places inside it, ease in-out, the
-    /// same both ways.
-    public static let captionSwap: TimeInterval = 0.2
+    /// The bar going as photos are picked, and coming back, ease in-out.
+    public static let barFade: TimeInterval = 0.2
 }
 
 /// Where the sheet is, in the window's space, for any top edge.
@@ -208,8 +191,9 @@ public struct AttachMenuSheetLayout: Equatable, Sendable {
     /// The content's insets from the window's sides (the notch, sideways).
     public var sides: LayoutInsets
 
-    /// `source` is the "+", for the iPad's card.
-    public init(size: CGSize, safeArea: LayoutInsets, regular: Bool, source: CGRect? = nil) {
+    /// `source` is the "+", for the iPad's card; `centered` puts a card
+    /// with nothing to hang from in the middle of the screen.
+    public init(size: CGSize, safeArea: LayoutInsets, regular: Bool, source: CGRect? = nil, centered: Bool = false) {
         typealias M = AttachMenuMetrics
         self.size = size
         let width = max(0, size.width)
@@ -225,6 +209,9 @@ public struct AttachMenuSheetLayout: Equatable, Sendable {
             if let source {
                 x = min(x, floor(source.midX - cardWidth / 2) - 2)
                 y = min(bottom, source.minY - cardHeight)
+            } else if centered {
+                x = floor((width - cardWidth) / 2)
+                y = floor((height - cardHeight) / 2)
             }
             x = max(safeArea.left + M.cardMargin, x)
             y = max(safeArea.top + M.cardMargin, y)
@@ -370,8 +357,7 @@ public struct AttachMenuGridLayout: Equatable, Sendable {
 }
 
 /// The glass panel at the sheet's foot (`AttachmentPanel`, glass), in the
-/// window's space: the tab bar with its lens, or while photos are picked
-/// the caption field with send, which the same glass becomes.
+/// window's space: the tab bar with its lens.
 public struct AttachMenuPanelLayout: Equatable, Sendable {
     public struct Tab: Equatable, Sendable {
         /// In the tab bar's space.
@@ -380,65 +366,33 @@ public struct AttachMenuPanelLayout: Equatable, Sendable {
         public var title: CGRect
     }
 
-    /// The tab bar, where it rests (it rises 11 as the caption takes over).
+    /// The tab bar, where it rests.
     public var tabBar: CGRect
     public var tabs: [Tab]
     /// The chosen tab's lens, in the tab bar's space.
     public var lens: CGRect
-    /// The glass: the tab bar, or the caption.
-    public var glass: CGRect
     public var glassRadius: CGFloat
-    /// The tabs' offset: up 11 while picking.
-    public var tabsOffset: CGFloat
-    /// The caption's parts, in the glass's space: the text, its
-    /// placeholder, and send with its capsule.
-    public var text: CGRect
-    public var placeholder: CGRect
-    public var send: CGRect
-    public var sendBackground: CGRect
 
     public struct Input: Equatable, Sendable {
         public var minX: CGFloat
         public var width: CGFloat
-        /// The sheet's bottom edge, or with the keyboard up its top.
+        /// The sheet's bottom edge.
         public var bottom: CGFloat
         public var sides: LayoutInsets
         /// The tabs' names measured.
         public var titles: [CGSize]
         public var selected: Int
-        public var picking: Bool
-        /// The caption has the keyboard.
-        public var focused: Bool
-        /// The caption's text measured at `textWidth(...)`, and its placeholder.
-        public var textHeight: CGFloat
-        public var placeholder: CGSize
-        public var empty: Bool
-        /// The tallest the caption grows.
-        public var maxHeight: CGFloat
         public var pixel: CGFloat
 
-        public init(minX: CGFloat, width: CGFloat, bottom: CGFloat, sides: LayoutInsets = .zero, titles: [CGSize], selected: Int, picking: Bool, focused: Bool = false, textHeight: CGFloat = 0, placeholder: CGSize = .zero, empty: Bool = true, maxHeight: CGFloat = .greatestFiniteMagnitude, pixel: CGFloat) {
+        public init(minX: CGFloat, width: CGFloat, bottom: CGFloat, sides: LayoutInsets = .zero, titles: [CGSize], selected: Int, pixel: CGFloat) {
             self.minX = minX
             self.width = width
             self.bottom = bottom
             self.sides = sides
             self.titles = titles
             self.selected = selected
-            self.picking = picking
-            self.focused = focused
-            self.textHeight = textHeight
-            self.placeholder = placeholder
-            self.empty = empty
-            self.maxHeight = maxHeight
             self.pixel = pixel
         }
-    }
-
-    /// How wide the caption's text runs, for measuring it.
-    public static func textWidth(width: CGFloat, sides: LayoutInsets, focused: Bool) -> CGFloat {
-        typealias M = AttachMenuMetrics
-        let side = focused ? M.captionFocusedSide : M.captionSide
-        return max(0, width - sides.left - sides.right - 2 * side - M.captionTextInset - M.sendWidth)
     }
 
     public init(_ input: Input) {
@@ -462,34 +416,7 @@ public struct AttachMenuPanelLayout: Equatable, Sendable {
         let chosen = tabs.indices.contains(input.selected) ? tabs[input.selected].frame : .zero
         lens = CGRect(x: chosen.minX, y: M.barInset, width: chosen.width, height: M.barHeight - 2 * M.barInset)
 
-        let side = input.focused ? M.captionFocusedSide : M.captionSide
-        let spacing = input.focused ? M.captionFocusedBottom : M.captionBottom
-        let fieldWidth = max(0, inner - 2 * side)
-        let height = min(max(M.captionHeight, ceil(input.textHeight) + M.captionPadding), max(M.captionHeight, input.maxHeight))
-        let field = CGRect(x: input.minX + input.sides.left + side, y: input.bottom - spacing - height, width: fieldWidth, height: height)
-        let textWidth = max(0, fieldWidth - M.captionTextInset - M.sendWidth)
-        // At its tallest the text stops growing and scrolls inside, keeping
-        // the same room above and below it.
-        let textBox = min(ceil(input.textHeight), height - M.captionPadding)
-        text = CGRect(x: M.captionTextInset, y: floor((height - textBox) / 2 / pixel) * pixel, width: textWidth, height: textBox)
-        send = CGRect(x: fieldWidth - M.sendWidth, y: 0, width: M.sendWidth, height: height)
-        let background = M.sendBackground
-        sendBackground = CGRect(x: fieldWidth - 3 - background.width, y: height - floor((M.captionHeight + background.height) / 2) - 0, width: background.width, height: background.height)
-        let placeholderWidth = min(ceil(input.placeholder.width), textWidth)
-        let placeholderHeight = ceil(input.placeholder.height)
-        // Unfocused and empty, "Add a caption…" sits in the field's middle.
-        let placeholderX = input.focused || !input.empty ? M.captionTextInset : floor((fieldWidth - placeholderWidth) / 2 / pixel) * pixel
-        placeholder = CGRect(x: placeholderX, y: floor((M.captionHeight - placeholderHeight) / 2 / pixel) * pixel + height - M.captionHeight, width: placeholderWidth, height: placeholderHeight)
-
-        if input.picking {
-            glass = field
-            glassRadius = min(M.captionRadius, height / 2)
-            tabsOffset = -M.tabsRise
-        } else {
-            glass = tabBar
-            glassRadius = M.barHeight / 2
-            tabsOffset = 0
-        }
+        glassRadius = M.barHeight / 2
     }
 }
 

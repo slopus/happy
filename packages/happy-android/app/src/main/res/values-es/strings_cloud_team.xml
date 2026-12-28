@@ -17,7 +17,6 @@
     <string name="cloud_teams_create">Crear equipo</string>
     <string name="cloud_teams_read_only">Solo quienes estén en equipos que gestionan equipos pueden cambiarlos.</string>
     <string name="cloud_team_more">Más opciones</string>
-    <string name="cloud_team_rename_title">Cambiar nombre del equipo</string>
     <string name="cloud_team_delete">Eliminar equipo</string>
     <string name="cloud_team_delete_title">¿Eliminar %1$s?</string>
     <string name="cloud_team_delete_message">Sus personas pierden lo que les daba. Sale de cada equipo, bóveda y secreto que lo incluye.</string>

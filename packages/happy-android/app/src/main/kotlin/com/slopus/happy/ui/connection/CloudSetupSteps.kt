@@ -180,7 +180,7 @@ internal fun CloudOnboarding.setupLive(): Map<String, SetupStepLive> {
  * at once ([eachGateChange]).
  *
  * - Skip: the gate's own skip (`POST /v0/onboarding/gates/{gate}/skip`).
- * - Your computer: the scanner; a computer's colourful H or QR goes through
+ * - Your computer: the scanner; a computer's QR goes through
  *   the app's own approval ([openComputerSignIn]) and comes back to the
  *   chat, where the card waits for the computer until the gate is done.
  * - AI account: ChatGPT's sheet, the walk's own ([AiProviderSheet]); Other,
@@ -554,8 +554,8 @@ internal class CloudSetupSteps(
                         page?.open?.invoke(PluginRoute(session.connectionId, key))
                     } else {
                         val url = plugins.write {
-                            val id = snapshot.installationsOf(key).firstOrNull { it.status != InstallationStatus.Active }?.id
-                                ?: configuring(ConfigAction.PluginInstall, gate = gate) { install(plugin) }
+                            val id = snapshot.installationsOf(key).firstOrNull { it.status != InstallationStatus.Active && snapshot.mayChange(it) }?.id
+                                ?: configuring(ConfigAction.PluginInstall, gate = gate) { install(plugin, snapshot.installsOwn(plugin)) }
                             configuring(ConfigAction.PluginConfigure, gate = gate) { connect(id, method.id) }
                         }
                         page?.browse?.invoke(url)

@@ -17,10 +17,14 @@ public enum Shares {
     /// At most this many characters in its message.
     public static let maxMessage = 500
 
-    /// What can be shared, as the wire names it (`space:<id>`, `automaton:<id>`).
+    /// What can be shared, as the wire names it (`space:<id>`, `automaton:<id>`,
+    /// `folder:<id>`).
     public enum Item: Hashable, Sendable {
         case space(String)
         case automaton(String)
+        /// A sidebar folder (`capabilities.sidebarFolderShares`): it stands
+        /// on top of each recipient's recents, drawn by the new sidebar alone.
+        case folder(String)
 
         public init?(_ key: String) {
             guard let colon = key.firstIndex(of: ":") else { return nil }
@@ -29,6 +33,7 @@ public enum Shares {
             switch key[..<colon] {
             case "space": self = .space(id)
             case "automaton": self = .automaton(id)
+            case "folder": self = .folder(id)
             default: return nil
             }
         }
@@ -37,14 +42,17 @@ public enum Shares {
             switch self {
             case .space(let id): "space:\(id)"
             case .automaton(let id): "automaton:\(id)"
+            case .folder(let id): "folder:\(id)"
             }
         }
 
-        /// What the viewers stream names while it is on screen.
-        public var viewerTarget: ViewerTarget {
+        /// What the viewers stream names while it is on screen; a folder is
+        /// never on a screen of its own.
+        public var viewerTarget: ViewerTarget? {
             switch self {
             case .space(let id): .space(id)
             case .automaton(let id): .automaton(id)
+            case .folder: nil
             }
         }
     }
@@ -94,11 +102,13 @@ public enum Shares {
         }
 
         /// Whether the phone has somewhere to open it: a Space always, an
-        /// automaton only through its conversation.
+        /// automaton only through its conversation. A folder opens nowhere:
+        /// the new sidebar draws it where it stands.
         public var opens: Bool {
             switch item {
             case .space(let id): HappyLink.isInstanceID(id)
             case .automaton: agentId?.isEmpty == false
+            case .folder: false
             }
         }
     }

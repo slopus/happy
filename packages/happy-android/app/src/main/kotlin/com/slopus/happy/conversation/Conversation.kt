@@ -361,14 +361,13 @@ class Conversation(
             draft = initialDraft,
             knownTitle = knownTitle,
             newWork = newTask?.let { NewWork(initialChoice.takeIf { makesBots || it.kind != WorkKind.Bot } ?: WorkChoice(), bots = makesBots, privateTasks = privateTasks()) },
-            // New work opens with the keyboard down (Steve): the composer takes focus only when tapped.
             display = initialDisplay,
         ),
     )
     val state: StateFlow<ConversationState> = _state.asStateFlow()
 
     private var snapshot = _state.value
-    private val builder = ConversationRowBuilder(typesetter = typesetter).apply {
+    private val builder = ConversationRowBuilder(typesetter = typesetter, contextFiles = cloudFiles).apply {
         references = this@Conversation.references?.references?.value
         named = this@Conversation.references?.let { reader -> reader::read }
         shown = this@Conversation.references?.let { reader -> reader::readArtifacts }
@@ -391,6 +390,14 @@ class Conversation(
     /** A person's long messages opened past their first lines ([toggleMessage]), by row key. */
     private val opened = HashSet<String>()
     private val messages = HashMap<String, Message>()
+    /**
+     * When each call running now was first seen, by call ID. The wire doesn't time a call, and its
+     * message is stamped before the model thinks, so that time stands in only for a call already
+     * running when its message was read.
+     */
+    private val callStarts = HashMap<String, Long>()
+    /** How long each call seen to end here took, by call ID. */
+    private val callTimes = HashMap<String, Long>()
     /**
      * Each message against its stream ([MessageStream]): the `seq` its copy holds, the deltas held
      * past a gap, a finished run, a deletion. The copy shown is [messages]'; a message with no entry
@@ -1315,7 +1322,13 @@ class Conversation(
 
     /** [messageId]'s reactions as shown. */
     fun reactionsOf(messageId: String): Reactions? =
-        state.value.rows.firstNotNullOfOrNull { row -> (row as? ConversationRow.ReactionBar)?.takeIf { it.messageId == messageId }?.reactions }
+        state.value.rows.firstNotNullOfOrNull { row ->
+            when (row) {
+                is ConversationRow.ReactionBar -> row.reactions.takeIf { row.messageId == messageId }
+                is ConversationRow.User -> row.reactions.takeIf { row.messageId == messageId }
+                else -> null
+            }
+        }
 
     /** Message [messageId] as a forward of it will read ([AgentForwards.of]); null where it can't be forwarded (any more). */
     suspend fun forward(messageId: String, nameOf: (userId: String) -> String, writer: (agentId: String) -> com.slopus.happy.messaging.MessageAgent): PendingForward? = withContext(lane) {
@@ -1389,6 +1402,7 @@ class Conversation(
                 // One that fails the protocol's check is its placeholder; one with no ID to place it by comes with history.
                 val message = Message.decode(payload["message"], "").takeIf { it.id.isNotEmpty() } ?: return reconcileSoon()
                 val seq = payload["seq"].num?.toInt()
+                val calls = messages[message.id]?.content.orEmpty().filterIsInstance<Block.ToolCall>().filter { it.id != null }.associate { it.id to it.running }
                 val after = follow(message.id, when (event.type) {
                     "message.created" -> MessageStream.Event.Created(message)
                     "message.updated" -> MessageStream.Event.Updated(message, seq)
@@ -1396,6 +1410,11 @@ class Conversation(
                 })
                 // Deleted: it stays gone until its own `message.created`.
                 if (after is MessageStream.Deleted) return
+                for (block in messages[message.id]?.content.orEmpty()) {
+                    if (block !is Block.ToolCall || block.id == null) continue
+                    if (block.running && block.id !in calls) callStarts.putIfAbsent(block.id, now())
+                    if (!block.running && calls[block.id] == true) callTimes[block.id] = maxOf(0, now() - (callStarts[block.id] ?: message.createdAt))
+                }
                 confirmed(message.id)
                 uploads.clear(message.id)
                 val runId = payload["runId"].str
@@ -1460,6 +1479,7 @@ class Conversation(
                 if (run?.let(Run::standalone) != true) {
                     activeRunStartedAt = null
                     running = false
+                    callStarts.clear()
                     agent = agent?.copy(status = "idle")
                 }
                 if (visible) markRead()
@@ -2769,10 +2789,14 @@ class Conversation(
     suspend fun toolCall(callId: String): LocatedCall? = withContext(lane) {
         fun inMessage(id: String) = (messages[id]?.content?.firstOrNull { it is Block.ToolCall && it.id == callId } as? Block.ToolCall)
         runs.forEachIndexed { index, (runId, ids) ->
-            for (id in ids) inMessage(id)?.let { return@withContext LocatedCall(it, runId, runs.getOrNull(index + 1)?.first) }
+            for (id in ids) inMessage(id)?.let { return@withContext LocatedCall(it, runId, runs.getOrNull(index + 1)?.first, startedAt(it, id), callTimes[callId]) }
         }
         pending.firstNotNullOfOrNull(::inMessage)?.let { LocatedCall(it, null, null) }
     }
+
+    /** When [call], in message [messageId], began: null once it is over. */
+    private fun startedAt(call: Block.ToolCall, messageId: String): Long? =
+        if (call.running) callStarts[call.id] ?: messages[messageId]?.createdAt?.takeIf { it > 0 } else null
 
     /** The tool call [callId] read whole from history, its raw data included; [located] finds its run at once. */
     suspend fun fullToolCall(callId: String, located: LocatedCall? = null): Block.ToolCall? =
@@ -2891,6 +2915,19 @@ class Conversation(
     /** Each sent message's time as its bubble first showed it, by message id (iOS's ChatPlanner times, 65f9eb1a0). */
     private val shownAt = HashMap<String, Long>()
 
+    /** [rows] with each running call told when it began. */
+    private fun timed(rows: List<ConversationRow>, message: Message): List<ConversationRow> {
+        fun ToolUse.timed() = copy(startedAt = id?.let(callStarts::get) ?: message.createdAt.takeIf { it > 0 })
+        if (rows.none { it is ConversationRow.Tool && it.tool.running || it is ConversationRow.Media && it.tool?.running == true }) return rows
+        return rows.map { row ->
+            when {
+                row is ConversationRow.Tool && row.tool.running -> row.copy(tool = row.tool.timed())
+                row is ConversationRow.Media && row.tool?.running == true -> row.copy(tool = row.tool.timed())
+                else -> row
+            }
+        }
+    }
+
     /** [rows] with a person's message keeping the time its send showed: the echo's stamp is the computer's. */
     private fun sentAt(rows: List<ConversationRow>): List<ConversationRow> {
         val user = rows.singleOrNull() as? ConversationRow.User ?: return rows
@@ -2963,11 +3000,11 @@ class Conversation(
         )
     }
 
-    /** [rows] with each message's reactions under it, whose side is as the screen places it ([peopleRows]): no reader or no author is the reader's own. */
+    /** [rows] with each message's reactions, whose side is as the screen places it ([peopleRows]): no reader or no author is the reader's own. */
     private fun withReactions(rows: List<ConversationRow>): List<ConversationRow> {
         val me = self()
-        return withReactionBars(rows, { id -> messages[id]?.reactions }) { row ->
-            val user = row as? ConversationRow.User ?: return@withReactionBars ReactionSide.Agent
+        return withReactions(rows, { id -> messages[id]?.reactions }) { row ->
+            val user = row as? ConversationRow.User ?: return@withReactions ReactionSide.Agent
             val author = messages[user.messageId]?.userId
             if (me == null || author == null || author == me) ReactionSide.Own else ReactionSide.Faced
         }
@@ -3014,7 +3051,7 @@ class Conversation(
             var tools = 0
             for (id in ids) messages[id]?.let { message ->
                 if (message.role == "agent") tools += message.content.count { it is Block.ToolCall }
-                val built = builder.rows(message, agentId, parentAgentId, streaming && message.role == "agent")
+                val built = timed(builder.rows(message, agentId, parentAgentId, streaming && message.role == "agent"), message)
                 turn += settled(sentAt(if (thinks) built else built.filter { it !is ConversationRow.Reasoning }), waiting)
             }
             val info = runInfo[runId]

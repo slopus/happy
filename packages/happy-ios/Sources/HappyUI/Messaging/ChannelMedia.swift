@@ -77,6 +77,28 @@ final class ChannelMedia: ChatMediaPlaying, ChatMediaSharing, ChatFileSource {
         return await Task.detached(priority: .userInitiated) { Images.decode(bytes, maxPixels: pixels) }.value
     }
 
+    /// The first frame of a recording the server holds no poster of, as one
+    /// forwarded from an agent's chat: read through its stream, the few
+    /// ranges it takes, kept for when it plays.
+    private func firstFrame(_ key: String, _ file: MessagingWire.File, pixels: Int) async -> UIImage? {
+        let (id, source) = source(file)
+        let asset = stream(key, file).asset()
+        await library.downloads.phase(id, source: source)
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: pixels, height: pixels)
+        guard let frame = try? await generator.image(at: .zero) else { return nil }
+        return UIImage(cgImage: frame.image)
+    }
+
+    private func stream(_ key: String, _ file: MessagingWire.File) -> MediaStream {
+        if let held = streams[key] { return held }
+        let (id, source) = source(file)
+        let made = MediaStream(downloads: library.downloads, id: id, source: source, name: file.name, mimeType: file.mime)
+        streams[key] = made
+        return made
+    }
+
     /// A tap on a tile's ring: pause what is going, else read it.
     func toggleDownload(_ key: String) {
         guard let file = file(key) else { return }
@@ -93,9 +115,10 @@ final class ChannelMedia: ChatMediaPlaying, ChatMediaSharing, ChatFileSource {
     // MARK: ChatMediaSource
 
     /// The transcript's pictures, as the chat reads its own: a photo's
-    /// preview or a video's poster, through the channel's file route; a
-    /// send's from its copy on this phone. The viewer asks for more pixels
-    /// than a preview has, and gets the original.
+    /// preview or a video's poster (its first frame where there is none),
+    /// through the channel's file route; a send's from its copy on this
+    /// phone. The viewer asks for more pixels than a preview has, and gets
+    /// the original.
     func cachedImage(_ key: String, pixels: Int) -> UIImage? {
         pictures.object(forKey: "\(key)#\(pixels)" as NSString)
     }
@@ -103,11 +126,15 @@ final class ChannelMedia: ChatMediaPlaying, ChatMediaSharing, ChatFileSource {
     func image(_ key: String, pixels: Int) async -> UIImage? {
         var image: UIImage?
         if let file = file(key) {
-            guard file.kind == .photo || file.video?.poster != nil else { return nil }
-            let preview = file.photo?.preview
-            let whole = file.kind == .photo && (preview == nil || pixels > max(preview?.width ?? 0, preview?.height ?? 0))
-            let variant: MessagingWire.FileVariant? = file.kind == .video ? .poster : (whole ? nil : .preview)
-            image = await picture(file, variant: variant, pixels: pixels)
+            if file.kind == .video, file.video?.poster == nil {
+                image = await firstFrame(key, file, pixels: pixels)
+            } else {
+                guard file.kind != .document else { return nil }
+                let preview = file.photo?.preview
+                let whole = file.kind == .photo && (preview == nil || pixels > max(preview?.width ?? 0, preview?.height ?? 0))
+                let variant: MessagingWire.FileVariant? = file.kind == .video ? .poster : (whole ? nil : .preview)
+                image = await picture(file, variant: variant, pixels: pixels)
+            }
         } else if key.hasPrefix("attachment/"), case let digest = String(key.dropFirst("attachment/".count)), !MessageForward.isPreviewDigest(digest), cardPictures.contains(digest) {
             let channelId = origins[digest] ?? channelId
             let source = client.messagingMedia(channelId, digest: digest)
@@ -159,9 +186,7 @@ final class ChannelMedia: ChatMediaPlaying, ChatMediaSharing, ChatFileSource {
         guard let file = file(key), file.kind == .video else { return nil }
         let (id, source) = source(file)
         Task { await library.downloads.download(id, source: source, priority: .user) }
-        let stream = streams[key] ?? MediaStream(downloads: library.downloads, id: id, source: source, name: file.name, mimeType: file.mime)
-        streams[key] = stream
-        return AVPlayer(playerItem: AVPlayerItem(asset: stream.asset()))
+        return AVPlayer(playerItem: AVPlayerItem(asset: stream(key, file).asset()))
     }
 
     // MARK: ChatMediaSharing

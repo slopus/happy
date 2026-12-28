@@ -21,10 +21,10 @@ class OnboardingChatStallTest {
         assertEquals("a1", waiting.copy(stalled = true).textReplyTo)
     }
 
-    @Test fun aStepDoneElsewhereStallsButOneThisPhoneDoesNever() {
+    @Test fun aStepThisPhoneHasNoCardForTakesWordsAtOnceAndOneItDoesNever() {
         val elsewhere = OnboardingChatState(items = asked, status = ChatStatus.Waiting, input = ChatInput.Step("somethingNew"), awaiting = "a1", steady = true)
-        assertTrue(elsewhere.offersNothing)
-        assertEquals("a1", elsewhere.copy(stalled = true).textReplyTo)
+        assertFalse(elsewhere.offersNothing)
+        assertEquals("a1", elsewhere.textReplyTo)
         // Notifications, the profile and payment are this phone's to do on their own pages: never a field the server refuses.
         for (step in listOf("computer", "mobileApp", "notifications", "profile", "paymentMethod", "payment")) {
             val here = elsewhere.copy(input = ChatInput.Step(step))

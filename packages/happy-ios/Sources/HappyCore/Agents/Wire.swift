@@ -194,6 +194,10 @@ extension AgentWire {
             /// previewed for the reader (`kind: "happy"`); missing is none,
             /// and the phone fills their cards from what it holds.
             public var happyLinkPreviews: Bool?
+            /// A cluster's vaults (`Vaults.capability`); missing is none.
+            public var vaultsApi: Bool?
+            /// Its clients open `happy://vaults/<id>` (`Vaults.linksCapability`).
+            public var vaultLinks: Bool?
         }
         public var ready: Bool
         public var capabilities: Capabilities?
@@ -245,6 +249,41 @@ extension AgentWire {
         public var running: Int?
     }
 
+    /// The content a task has, a document or a todo list:
+    /// `{ kind, id: <its agent's>, format }`. The kinds are an open set, and
+    /// this app meets ones made after it: whatever stands here, it never
+    /// fails the task it is in, which is then a plain task.
+    public struct About: Equatable, Sendable, Codable {
+        public var kind: String?
+        public var id: String?
+        /// The version its content is written in.
+        public var format: Int?
+
+        public init(kind: String?, id: String?, format: Int?) { self.kind = kind; self.id = id; self.format = format }
+
+        enum CodingKeys: String, CodingKey { case kind, id, format }
+
+        public init(from decoder: Decoder) throws {
+            let container = try? decoder.container(keyedBy: CodingKeys.self)
+            kind = (try? container?.decodeIfPresent(String.self, forKey: .kind)) ?? nil
+            id = (try? container?.decodeIfPresent(String.self, forKey: .id)) ?? nil
+            format = (try? container?.decodeIfPresent(Int.self, forKey: .format)) ?? nil
+        }
+
+        /// `json`'s `about`; nil where it has none.
+        public init?(of json: JSONValue?) {
+            guard let about = json?["about"], about != .null else { return nil }
+            self.init(kind: about["kind"]?.stringValue, id: about["id"]?.stringValue, format: about["format"]?.numberValue.flatMap(Int.init(exactly:)))
+        }
+
+        /// What this app can open of it: nil for a kind it doesn't know, or
+        /// a format newer than its own, which its editor could damage.
+        public var document: ServerDocument.Ref? {
+            guard let id, !id.isEmpty, let kind = ServerDocument.Kind(wire: kind, format: format) else { return nil }
+            return .init(kind, id)
+        }
+    }
+
     public final class Agent: Equatable, Sendable, Codable {
         public let id: String
         /// Nil from a Happy Cloud server, which has no workspaces.
@@ -273,9 +312,12 @@ extension AgentWire {
         /// about (current daemons); older ones send only `updatedAt`.
         public let lastActivityAt: Double?
         public let updatedAt: Double?
+        /// The content its task has; nil for any other.
+        public let about: About?
 
-        public init(id: String, workspaceId: String?, parentAgentId: String? = nil, title: String? = nil, status: String = "idle", wait: AgentWait? = nil, subtasks: [Agent]? = nil, pendingQuestionId: String? = nil, unread: AgentUnread? = nil, canSendMessages: Bool? = nil, archivedAt: Double? = nil, version: String? = nil, retrying: AgentRetrying? = nil, subagents: AgentSubagents? = nil, statusLine: AgentStatusLine? = nil, lastActivityAt: Double? = nil, updatedAt: Double? = nil, rootAgentId: String? = nil, archivingAt: Double? = nil) {
+        public init(id: String, workspaceId: String?, parentAgentId: String? = nil, title: String? = nil, status: String = "idle", wait: AgentWait? = nil, subtasks: [Agent]? = nil, pendingQuestionId: String? = nil, unread: AgentUnread? = nil, canSendMessages: Bool? = nil, archivedAt: Double? = nil, version: String? = nil, retrying: AgentRetrying? = nil, subagents: AgentSubagents? = nil, statusLine: AgentStatusLine? = nil, lastActivityAt: Double? = nil, updatedAt: Double? = nil, rootAgentId: String? = nil, archivingAt: Double? = nil, about: About? = nil) {
             self.id = id
+            self.about = about
             self.workspaceId = workspaceId
             self.rootAgentId = rootAgentId
             self.parentAgentId = parentAgentId
@@ -302,7 +344,7 @@ extension AgentWire {
                 && lhs.unread == rhs.unread && lhs.canSendMessages == rhs.canSendMessages && lhs.archivedAt == rhs.archivedAt
                 && lhs.archivingAt == rhs.archivingAt && lhs.parentAgentId == rhs.parentAgentId && lhs.version == rhs.version
                 && lhs.retrying == rhs.retrying && lhs.subagents == rhs.subagents && lhs.statusLine == rhs.statusLine
-                && lhs.lastActivityAt == rhs.lastActivityAt && lhs.updatedAt == rhs.updatedAt && lhs.rootAgentId == rhs.rootAgentId
+                && lhs.lastActivityAt == rhs.lastActivityAt && lhs.updatedAt == rhs.updatedAt && lhs.rootAgentId == rhs.rootAgentId && lhs.about == rhs.about
         }
 
         /// When its row's time counts from: the daemon's last activity, else
@@ -478,23 +520,21 @@ extension AgentWire {
         public var name: String
         public var version: String?
         /// A vault's on a Happy Cloud server: what the person may do in it
-        /// (`none`, `read`, `write`), and whether it is the Policy vault.
+        /// (`none`, `read`, `write`).
         public var access: String?
-        public var policyVault: Bool?
         /// When it last changed (ms since 1970): what breaks search's ties.
         public var updatedAt: Double?
 
-        public init(id: String, type: String, name: String, version: String? = nil, access: String? = nil, policyVault: Bool? = nil, updatedAt: Double? = nil) {
+        public init(id: String, type: String, name: String, version: String? = nil, access: String? = nil, updatedAt: Double? = nil) {
             self.id = id
             self.type = type
             self.name = name
             self.version = version
             self.access = access
-            self.policyVault = policyVault
             self.updatedAt = updatedAt
         }
 
-        public var vaultAccess: VaultAccess { VaultAccess(access: access, policyVault: policyVault) }
+        public var vaultAccess: VaultAccess { VaultAccess(access: access) }
     }
 
     public struct Mode: Equatable, Sendable, Codable {

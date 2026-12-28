@@ -35,4 +35,5 @@
     </plurals>
     <string name="share_sheet_share_file">Comparteix el fitxer</string>
     <string name="share_sheet_title">Comparteix %1$s</string>
+    <string name="share_kind_folder">Carpeta</string>
 </resources>

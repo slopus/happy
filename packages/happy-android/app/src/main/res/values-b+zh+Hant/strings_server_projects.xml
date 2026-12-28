@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_server_projects.xml in zh-Hant: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="server_project_untitled">未命名專案</string>
+    <string name="server_project_owner">擁有者：%1$s</string>
+    <string name="server_project_empty_title">這裡還沒有內容</string>
+    <string name="server_project_empty_body">此專案目前是空的。</string>
+    <string name="server_project_missing_title">專案無法使用</string>
+    <string name="server_project_missing_body">此專案不存在，或在此伺服器上無法使用。</string>
+</resources>

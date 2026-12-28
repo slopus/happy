@@ -17,7 +17,6 @@
     <string name="cloud_teams_create">Crea team</string>
     <string name="cloud_teams_read_only">Solo chi è in team che gestiscono i team può modificarli.</string>
     <string name="cloud_team_more">Altre opzioni</string>
-    <string name="cloud_team_rename_title">Rinomina team</string>
     <string name="cloud_team_delete">Elimina team</string>
     <string name="cloud_team_delete_title">Eliminare %1$s?</string>
     <string name="cloud_team_delete_message">Le sue persone perdono ciò che dava loro. Esce da ogni team, archivio e segreto che lo elenca.</string>

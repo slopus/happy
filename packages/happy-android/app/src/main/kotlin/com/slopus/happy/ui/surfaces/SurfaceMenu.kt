@@ -33,10 +33,12 @@ import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.conversation.ConversationRoute
 import com.slopus.happy.ui.theme.HappyTheme
+import com.slopus.happy.ui.vaults.editVault
+import com.slopus.happy.ui.vaults.vaultEditable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-/** A Surface's 48 dp More target, using the same confirmation and durable leave as home's menu. */
+/** A local daemon's Surface's 48 dp More target (Happy Cloud has none), using the same confirmation and durable leave as home's menu. */
 @Composable
 fun SurfaceMenu(
     session: AgentSession,
@@ -48,12 +50,16 @@ fun SurfaceMenu(
 ) {
     val catalog by session.surfaces.collectAsStateWithLifecycle()
     val surface = catalog[surfaceId] ?: return
+    val vaults by session.vaultList.collectAsStateWithLifecycle()
+    val vault = vaults[surfaceId]
     val scope = rememberCoroutineScope()
     var openingChat by remember { mutableStateOf(false) }
     var chatRefused by remember { mutableStateOf<String?>(null) }
     val resources = LocalResources.current
     // Opening the chat made already only reads it; making it is a write.
-    val chats = surface.chatAgentId != null || session.permissions.collectAsStateWithLifecycle().value.canWrite
+    val writes = session.permissions.collectAsStateWithLifecycle().value.canWrite
+    val chats = surface.chatAgentId != null || writes
+    val edits = com.slopus.happy.ui.connection.rememberEntityAvatarEdits(session)
     val items: @Composable ColumnScope.(close: () -> Unit) -> Unit = { close ->
         if (open != null && chats) {
             // Desktop b3204bde: the one chat everyone in the Surface shares, made the first time anyone opens it.
@@ -80,6 +86,15 @@ fun SurfaceMenu(
             )
         }
         extraItems(close)
+        if (surface.type == SurfaceType.VAULT) {
+            HappyMenuItem(
+                stringResource(R.string.entity_icon_edit),
+                onClick = { close(); vault?.let { editVault(session, edits, it) } },
+                enabled = vault?.let { vaultEditable(it, writes) } == true,
+                modifier = Modifier.testTag("surface.edit"),
+                leading = { Icon(Ionicon.CreateOutline, 20.dp, HappyTheme.colors.text) },
+            )
+        }
     }
     chatRefused?.let { reason ->
         HappyAlert(

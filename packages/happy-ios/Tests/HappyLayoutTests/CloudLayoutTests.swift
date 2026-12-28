@@ -8,6 +8,18 @@ final class CloudLayoutTests: XCTestCase {
 
     // MARK: The welcome
 
+    func testFifthActionFitsOnCompactPhoneWithoutMovingTheOtherWelcomes() {
+        let size = CGSize(width: 375, height: 667)
+        let action = CGSize(width: 280, height: 50)
+        let safe = LayoutInsets(top: 20, left: 0, bottom: 0, right: 0)
+        let welcome = CloudWelcomeLayout(size: size, safeArea: safe, button: action, google: action, secondary: action,
+                                        tertiary: action, slides: slides(), dots: CGSize(width: 150, height: 26), skip: action)
+        XCTAssertEqual(welcome.skip.maxY, size.height - 24)
+        XCTAssertEqual(welcome.skip.minY, welcome.tertiary.maxY + 12)
+        XCTAssertLessThan(welcome.start.gallery.maxY, welcome.button.minY)
+        XCTAssertEqual(welcome.skip.width, welcome.button.width)
+    }
+
     private func slides() -> [StartLayout.Slide] {
         [(1, 2), (1, 3), (1, 2), (1, 3), (1, 2)].map { lines in
             StartLayout.Slide(
@@ -683,6 +695,12 @@ final class CloudLayoutTests: XCTestCase {
     /// With no action over it, the step is whole.
     func testAWholeScrollingStepWithoutAnActionDoesNotFade() {
         XCTAssertEqual(CloudStageLayout.footFade(height: 800, from: 800).map(\.alpha), [1, 1])
+        // Over a text action: gone by the action, for good.
+        let quiet = CloudStageLayout.quietFade(height: 800, clear: 700)
+        XCTAssertEqual(quiet.map(\.alpha), [1, 1, 0, 0])
+        XCTAssertLessThan(quiet[2].location, 700.0 / 800)
+        XCTAssertGreaterThan(quiet[1].location, 600.0 / 800)
+        XCTAssertEqual(CloudStageLayout.quietFade(height: 800, clear: 800).map(\.alpha), [1, 1])
         XCTAssertEqual(CloudStageLayout.footFade(height: 0, from: 0).map(\.alpha), [1, 1])
     }
 

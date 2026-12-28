@@ -486,9 +486,6 @@
   "native.privateTasks.shared": "Shared",
   "native.scanner.hint": "Point the camera at the QR code",
   "native.scanner.explanation": "Open Happy on your computer.",
-  "native.scanner.reading": "Scanning the H",
-  "native.scanner.checking": "Checking the H…",
-  "native.scanner.fallback": "Couldn’t verify the H. Scan the QR code on your computer.",
   "native.shares.share": "Share",
   "native.shares.shareLink": "Share Link",
   "native.shares.title": "Share",
@@ -1817,10 +1814,6 @@
   },
   "native.attachMenu.preview": {
     "t": "Preview",
-    "note": "The picked count over the grid, as VoiceOver reads it. A picture's other action: Telegram opens it, the circle picks it."
-  },
-  "native.attachMenu.send": {
-    "t": "Send",
     "note": "The picked count over the grid, as VoiceOver reads it. A picture's other action: Telegram opens it, the circle picks it."
   },
   "native.attachMenu.confirmHint": {
@@ -5980,7 +5973,7 @@
   "native.plugins.uninstallFailed": "Couldn’t uninstall the plugin",
   "native.plugins.version": "Version ${version}",
   "native.plugins.install": "Install",
-  "native.plugins.installAgain": "Install Again",
+  "native.plugins.installAgain": "Install another",
   "native.plugins.signOut": "Sign Out",
   "native.plugins.remove": "Remove",
   "native.plugins.removeTitle": "Remove ${name}?",
@@ -6001,7 +5994,6 @@
   "native.plugins.view": "View",
   "native.plugins.noResults": "No plugins match your search.",
   "native.plugins.nothingInstalledYet": "Nothing installed yet.",
-  "native.plugins.everythingInstalled": "You’ve installed every plugin.",
   "native.plugins.nothingFromTeam": "Your team hasn’t made a plugin yet.",
   "native.plugins.preview": "Preview",
   "native.plugins.whatAgentsCanDo": "What agents can do",
@@ -6022,6 +6014,31 @@
   "native.plugins.justYou": "Just you",
   "native.plugins.versionLabel": "Version",
   "native.plugins.more": "More",
+  "native.plugins.installedCount": {
+    "params": {
+      "count": "Int"
+    },
+    "plural": "count",
+    "one": "${count} installed",
+    "other": "${count} installed"
+  },
+  "native.plugins.someMember": "A team member",
+  "native.plugins.connectedBy": "Connected by ${name}",
+  "native.plugins.addedBy": "Added by ${name}",
+  "native.plugins.off": "Off",
+  "native.plugins.notConnectedYet": "Not connected yet",
+  "native.plugins.whoFor": "Who it is for",
+  "native.plugins.justForMe": "Just for me",
+  "native.plugins.justForMeSummary": "Only your agents use it, with your own account. Only you set it up. People who manage plugins can see what it is connected to, never your sign-in.",
+  "native.plugins.forTheTeam": "For the team",
+  "native.plugins.forTheTeamSummary": "Every member’s agents use it, all acting as the account you sign in with. It is set up once, for everyone.",
+  "native.plugins.noteTeam": "For the whole team, or just for you.",
+  "native.plugins.notePrivate": "Just for you, or for the whole team.",
+  "native.plugins.notePrivateOnly": "Just for you. Only your agents use it.",
+  "native.plugins.installedForYou": "Installed just for you. Only your agents use it.",
+  "native.plugins.connectToTurnOnShort": "Connect an account to turn it on.",
+  "native.plugins.setUpMine": "Just for you: only your agents use it, acting as the account you sign in with.",
+  "native.plugins.setUpTeam": "For the whole team: every member’s agents will act as the account you sign in with.",
   "native.plugins.who": {
     "t": "For you, on every server you’re on.",
     "note": "The note beside the main button."
@@ -6057,7 +6074,6 @@
   "native.plugins.connectToTurnOn": "Connect ${name} so agents can use it.",
   "native.plugins.oneStepLeftLead": "One step left.",
   "native.plugins.setUpTitle": "Set up ${name}",
-  "native.plugins.setUpSubtitle": "For the whole team. You can change this any time.",
   "native.plugins.howItSignsIn": {
     "t": "How it signs in",
     "note": "A setup step's header: \"2 · Connect\"."
@@ -6086,6 +6102,8 @@
     "t": "Opens the provider’s page. Come back here when you’re done.",
     "note": "A setup step's header: \"2 · Connect\"."
   },
+  "native.plugins.copySignInLink": "Copy sign-in link",
+  "native.plugins.copySignInLinkHint": "The link opens in any browser, on any device. It works once and expires in a few minutes. Don’t share it: whoever signs in connects their account here.",
   "native.plugins.enterFields": {
     "t": "Enter ${label}",
     "note": "A setup step's header: \"2 · Connect\"."
@@ -6110,6 +6128,142 @@
   "native.plugins.status.failed": "Couldn’t install",
   "native.plugins.status.notConfigured": "Needs setup",
   "native.plugins.status.methodUnavailable": "Needs setup again",
+  "native.policies.title": {
+    "t": "Policies",
+    "note": "Page and Settings row name: the server’s access policies, which say what people and agents may do. Not the security policy document."
+  },
+  "native.policies.loading": {
+    "t": "Loading policies…",
+    "note": "Placeholder while the policies load."
+  },
+  "native.policies.empty": {
+    "t": "No policies yet",
+    "note": "When the server has no policies."
+  },
+  "native.policies.failed": {
+    "t": "Couldn’t load policies",
+    "note": "When the policies could not be read."
+  },
+  "native.policies.forbidden": {
+    "t": "You don’t have permission to see policies",
+    "note": "When the person may not see the policies."
+  },
+  "native.policies.unavailable": {
+    "t": "This server has no policies",
+    "note": "When the server is too old to have policies."
+  },
+  "native.policies.hidden": {
+    "t": "This isn’t available to you",
+    "note": "When a plugin or its tool can’t be looked at: it is hidden from the person, or gone."
+  },
+  "native.policies.gone": {
+    "t": "This policy was deleted",
+    "note": "On a policy’s page, when the policy was deleted while it was open."
+  },
+  "native.policies.policy": {
+    "t": "Policy",
+    "note": "Title of one policy’s page."
+  },
+  "native.policies.allow": {
+    "t": "Allow",
+    "note": "Effect of a policy that allows something."
+  },
+  "native.policies.deny": {
+    "t": "Deny",
+    "note": "Small mark on a policy that forbids something."
+  },
+  "native.policies.onUse": {
+    "t": "Decided when used",
+    "note": "When a policy or an outcome isn’t known in advance: the server decides each time the tool is used."
+  },
+  "native.policies.allowed": {
+    "t": "Allowed",
+    "note": "What happens when an agent uses a tool: it may."
+  },
+  "native.policies.denied": {
+    "t": "Denied",
+    "note": "What happens when an agent uses a tool: it may not."
+  },
+  "native.policies.off": {
+    "t": "Off",
+    "note": "Small mark on a policy that is switched off."
+  },
+  "native.policies.on": {
+    "t": "On",
+    "note": "State of a policy that is switched on."
+  },
+  "native.policies.notYou": {
+    "t": "Not for your agents",
+    "note": "Small mark on a policy none of whose rules is for the reader’s own agents."
+  },
+  "native.policies.ignored": {
+    "t": "Ignored by the server",
+    "note": "Section of policies the server can’t read, which decide nothing."
+  },
+  "native.policies.ignoredWhy": {
+    "t": "Why it’s ignored",
+    "note": "Label on a policy’s page over why the server ignores it."
+  },
+  "native.policies.category": {
+    "t": "Category",
+    "note": "Label on a policy’s page over what kind of thing it is about."
+  },
+  "native.policies.state": {
+    "t": "State",
+    "note": "Label on a policy’s page over whether it allows or denies and is on or off."
+  },
+  "native.policies.changed": {
+    "t": "Last changed",
+    "note": "Label on a policy’s page over who changed it last and when."
+  },
+  "native.policies.agentFor": {
+    "t": "An agent for ${name}",
+    "note": "Who changed a policy: an agent, working for the person named."
+  },
+  "native.policies.anAgent": {
+    "t": "An agent",
+    "note": "Who changed a policy: an agent, for no one known."
+  },
+  "native.policies.showJSON": {
+    "t": "Show JSON",
+    "note": "Opens a policy’s technical contents, folded by default."
+  },
+  "native.policies.hideJSON": {
+    "t": "Hide JSON",
+    "note": "Folds a policy’s technical contents again."
+  },
+  "native.policies.copyJSON": {
+    "t": "Copy JSON",
+    "note": "Copies a policy’s technical contents."
+  },
+  "native.policies.applying": {
+    "t": "Policies that apply",
+    "note": "Heading over the policies that apply to a plugin or a tool."
+  },
+  "native.policies.noneApply": {
+    "t": "No policies apply",
+    "note": "In place of the policies that apply, when there are none."
+  },
+  "native.policies.outcomes": {
+    "t": "According to policies",
+    "note": "Heading over whether the policies let the reader’s agents use a tool. Not whether the tool works."
+  },
+  "native.policies.toolsUnavailable": {
+    "t": "This plugin’s tools can’t be listed right now",
+    "note": "When a plugin can’t say its tools for the moment, so one of them can’t be checked. It is tried again by itself."
+  },
+  "native.policies.tools": {
+    "t": "Tools",
+    "note": "Heading over a plugin’s tools, each opening what applies to it."
+  },
+  "native.policies.searchTools": {
+    "t": "Search tools",
+    "note": "Placeholder of the search field over a plugin’s tools."
+  },
+  "native.policies.noTools": {
+    "t": "No tools match",
+    "note": "When a search of a plugin’s tools finds none."
+  },
   "native.policyDocuments.title": "Instructions",
   "native.policyDocuments.title_2": "Security Policy",
   "native.policyDocuments.about": "Every agent on this server follows these instructions (AGENTS.md).",
@@ -7008,10 +7162,6 @@
   "native.setupSteps.continued": {
     "t": "Continued below",
     "note": "What the secondary asks for. Under the title. The foot once the step is over."
-  },
-  "native.setupSteps.linked": {
-    "t": "Linked ${computer}",
-    "note": "Under the title. The foot once the step is over. A computer's step done, before the chat says what it came to."
   },
   "native.setupSteps.waitingFor": {
     "t": "Waiting for ${computer}…",
@@ -8941,6 +9091,12 @@
     "t": "an unavailable ${kind}",
     "note": "kind is a raw kind word such as artifact or vault"
   },
+  "native.search.scopeEverything": "Everything",
+  "native.search.scopeChannels": "Channels",
+  "native.search.scopePeople": "People",
+  "native.search.scopeAgents": "Agents",
+  "native.search.scopeArtifacts": "Artifacts",
+  "native.search.scopes": "Search in",
   "native.search.notJoined": "${kind} · not joined",
   "native.newSessionChoices.notSupportedBy": "Not supported by ${agent}",
   "native.newSessionScreenModel.ask": "Ask ${agent}",
@@ -9250,10 +9406,6 @@
     "t": "Add large bot avatars",
     "note": "Menu item: add a row of large bot avatars to a sidebar space."
   },
-  "native.newTab.start": {
-    "t": "Start",
-    "note": "Section heading on the New Tab page: what to start (a thread, channel or DM)."
-  },
   "native.newTab.thread": {
     "t": "Thread",
     "note": "Card on the New Tab page: start a conversation with an agent."
@@ -9265,10 +9417,6 @@
   "native.newTab.dm": {
     "t": "DM",
     "note": "Card on the New Tab page: a direct message. Use the usual short form for direct message in the language."
-  },
-  "native.newTab.goTo": {
-    "t": "Go to",
-    "note": "Section heading on the New Tab page: places to go to (Spaces, Plugins, Automations)."
   },
   "native.newTab.spaces": {
     "t": "Spaces",
@@ -9323,8 +9471,8 @@
     "note": "Search field placeholder."
   },
   "native.newTab.newChannel": {
-    "t": "+ New channel",
-    "note": "List row; keep the leading “+ ”."
+    "t": "New channel",
+    "note": "List row, beside a plus."
   },
   "native.newTab.createChannel": {
     "t": "Create #${name}",
@@ -9335,8 +9483,8 @@
     "note": "Search field placeholder."
   },
   "native.newTab.newGroupDM": {
-    "t": "+ New group DM",
-    "note": "List row; keep the leading “+ ”. DM: direct message, the same short form as the DM card."
+    "t": "New group DM",
+    "note": "List row, beside a plus. DM: direct message, the same short form as the DM card."
   },
   "native.newTab.recent": {
     "t": "Recent",
@@ -9346,41 +9494,9 @@
     "t": "People",
     "note": "List section heading."
   },
-  "native.newTab.inLabel": {
-    "t": "In:",
-    "note": "Short label before the chosen channel, above the composer."
-  },
-  "native.newTab.toLabel": {
-    "t": "To:",
-    "note": "Short label before the chosen people, above the composer."
-  },
-  "native.newTab.createAndSend": {
-    "t": "Create & send",
-    "note": "Button: create the new channel and send the message."
-  },
-  "native.newTab.send": {
-    "t": "Send",
-    "note": "Button."
-  },
-  "native.newTab.pickChannel": {
-    "t": "Pick a channel",
-    "note": "Placeholder after “In:” when no channel is chosen yet."
-  },
-  "native.newTab.pickPeople": {
-    "t": "Pick someone",
-    "note": "Placeholder after “To:” when nobody is chosen yet."
-  },
   "native.newTab.notAvailable": {
     "t": "Not available on this server",
     "note": "Under a card the server doesn't offer."
-  },
-  "native.newTab.picturesInThreads": {
-    "t": "Pictures go in a thread for now. Remove them to send here, or pick Thread.",
-    "note": "Thread is the card's name; use the same word as for the Thread card."
-  },
-  "native.newTab.sendFailed": {
-    "t": "Couldn’t send",
-    "note": "Error notice."
   },
   "native.widgets.title": {
     "t": "Widgets",
@@ -9666,10 +9782,6 @@
     "t": "Read only",
     "note": "Under a vault’s name on the Files page: the reader may look but not change it."
   },
-  "native.files.policy": {
-    "t": "Policies",
-    "note": "Under the Policy vault’s name on the Files page: the vault holding the server’s policies."
-  },
   "native.newTab.handbookDetail": {
     "t": "Read how work is done here",
     "note": "Under the Handbook card on the New Tab page."
@@ -9683,8 +9795,24 @@
     "note": "Under the Files card on the New Tab page."
   },
   "native.computerHandoff.cardTitle": "Get Happy on your computer",
-  "native.computerHandoff.cardBody": "Let agents work on your files and apps, right from your computer.",
+  "native.computerHandoff.cardBody": "Your projects live on your computer. Connect it, and your agents can open them, run code and do real work.",
   "native.computerHandoff.continue": "Continue on desktop",
+  "native.computerHandoff.mobile": {
+    "t": "Continue here",
+    "note": "Second button on the chat's computer card, and on the screen it opens: set up on this phone instead. Under \"Continue on desktop\"; it may wrap."
+  },
+  "native.computerHandoff.mobileResult": {
+    "t": "Continuing here",
+    "note": "The computer card after \"Continue here\": the setup goes on here, on the phone."
+  },
+  "native.computerHandoff.done": {
+    "t": "Continued on your computer",
+    "note": "The computer card once the computer is connected and its name isn't known: the setup went on there."
+  },
+  "native.computerHandoff.doneNamed": {
+    "t": "Continued on ${computer}",
+    "note": "The computer card once the computer is connected; ${computer} is its name, such as Sam's MacBook Pro."
+  },
   "native.computerHandoff.screenTitle": "Continue on your computer",
   "native.computerHandoff.waitingTitle": "Continuing on your computer",
   "native.computerHandoff.waitingBody": "Finish setup on your computer. This screen moves on by itself once it's done.",
@@ -9739,6 +9867,10 @@
   "native.messaging.forwardedFromIn": {
     "t": "Forwarded from ${name} in #${channel}",
     "note": "Over a message forwarded from a public channel. name is a person's name, or “Happy (for Olga)”; channel is the channel's name. Neither can be inflected."
+  },
+  "native.messaging.forwardedFromTask": {
+    "t": "Forwarded from a task",
+    "note": "Over a message forwarded from a private task, which is never named."
   },
   "native.messaging.forwardMessage": {
     "t": "Forward message",
@@ -9981,5 +10113,136 @@
   "native.messaging.nameWithAI": {
     "t": "${name} (with AI)",
     "note": "Who a forwarded message came from, when their agent wrote it as them."
+  },
+  "native.serverProjects.untitled": "Project",
+  "native.serverProjects.empty": "Nothing here yet.",
+  "native.serverProjects.owner": "Owned by ${name}",
+  "native.serverDocuments.untitledDocument": "Untitled document",
+  "native.serverDocuments.untitledList": "Untitled list",
+  "native.serverDocuments.document": "Document",
+  "native.serverDocuments.todoList": "Todo list",
+  "native.serverDocuments.newDocument": "New document",
+  "native.serverDocuments.newTodoList": "New todo list",
+  "native.serverDocuments.viewOnly": {
+    "t": "View only",
+    "note": "A small label under the title of a document the person may read but not edit. Short."
+  },
+  "native.serverDocuments.title": {
+    "t": "Title",
+    "note": "VoiceOver's name for the title field in a document's or todo list's header."
+  },
+  "native.serverDocuments.changePicture": "Change picture",
+  "native.serverDocuments.rename": "Rename",
+  "native.serverDocuments.renameFailed": "Couldn’t rename",
+  "native.serverDocuments.createFailed": "Couldn’t create it",
+  "native.serverDocuments.lost": "No longer available",
+  "native.serverDocuments.lostBody": "It was deleted, or you no longer have access to it.",
+  "native.serverDocuments.unsaved": "Changes to “${title}” were not saved",
+  "native.serverDocuments.unsavedBody": "You can no longer edit it. Copy what you wrote to keep it.",
+  "native.serverDocuments.copyText": "Copy text",
+  "native.serverDocuments.discard": {
+    "t": "Discard",
+    "note": "In an alert about text that could not be saved: let it go. The other button is Copy text."
+  },
+  "native.serverDocuments.chat": {
+    "t": "Ask the agent",
+    "note": "VoiceOver's hint on the sidebar icon in a document's or todo list's header, after \"Open sidebar\"."
+  },
+  "native.serverDocuments.documentDetail": {
+    "t": "Write a page together",
+    "note": "Under the Document row of the New Tab page, as native.newTab.dmDetail is under DM."
+  },
+  "native.serverDocuments.todoListDetail": {
+    "t": "Tick things off together",
+    "note": "Under the Todo list row of the New Tab page."
+  },
+  "native.serverDocuments.openSidebar": {
+    "t": "Open sidebar",
+    "note": "VoiceOver, on the sidebar icon in a document's or todo list's header: opens the right sidebar, which holds its agent. Its hint is \"Ask the agent\"."
+  },
+  "native.serverDocuments.closeSidebar": "Close sidebar",
+  "native.serverDocuments.chatDocument": {
+    "t": "Ask about this document, or have it changed for you.",
+    "note": "The line in the empty agent chat of a document, over a few suggestions."
+  },
+  "native.serverDocuments.chatList": {
+    "t": "Ask about this list, or have it changed for you.",
+    "note": "The line in the empty agent chat of a todo list, over a few suggestions."
+  },
+  "native.serverDocuments.chatDocumentRead": {
+    "t": "Ask anything about this document.",
+    "note": "The same line for someone who may not edit the document."
+  },
+  "native.serverDocuments.chatListRead": {
+    "t": "Ask anything about this list.",
+    "note": "The same line for someone who may not edit the todo list."
+  },
+  "native.serverDocuments.askSummarize": {
+    "t": "Summarize this document",
+    "note": "A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message."
+  },
+  "native.serverDocuments.askKeyPoints": {
+    "t": "What are the open questions here?",
+    "note": "A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message."
+  },
+  "native.serverDocuments.askProofread": {
+    "t": "Fix spelling and grammar",
+    "note": "A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message."
+  },
+  "native.serverDocuments.askContinue": {
+    "t": "Continue writing from the end",
+    "note": "A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message."
+  },
+  "native.serverDocuments.askFirst": {
+    "t": "What should be done first?",
+    "note": "A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message."
+  },
+  "native.serverDocuments.askLeft": {
+    "t": "Summarize what is left",
+    "note": "A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message."
+  },
+  "native.serverDocuments.askSplit": {
+    "t": "Break the biggest todo into steps",
+    "note": "A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message."
+  },
+  "native.serverDocuments.askGroup": {
+    "t": "Group the todos under headings",
+    "note": "A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message."
+  },
+  "native.sidebarArrangement.addToFolder": {
+    "t": "Add to folder",
+    "note": "Menu item on a sidebar row: opens a list of the space's folders (and New folder) to put the item in."
+  },
+  "native.sidebarArrangement.moveToFolder": {
+    "t": "Move to folder",
+    "note": "Menu item on a sidebar row inside a folder: opens a list of the space's other folders (and New folder) to move it to."
+  },
+  "native.sidebarArrangement.newFolder": {
+    "t": "New folder",
+    "note": "Menu item and dialog title: make a folder in the sidebar that groups tabs (conversations, pages) under one name."
+  },
+  "native.sidebarArrangement.renameFolder": {
+    "t": "Rename folder",
+    "note": "Menu item and dialog title on a sidebar folder."
+  },
+  "native.sidebarArrangement.ungroup": {
+    "t": "Ungroup",
+    "note": "Menu item on a sidebar folder: the folder goes, for everyone who has it, and its tabs stand on their own where it stood. Nothing is deleted."
+  },
+  "native.sidebarArrangement.removeFromFolder": {
+    "t": "Remove from folder",
+    "note": "Menu item on a sidebar row inside a folder: it leaves the folder (for everyone who has the folder) and stands right after it."
+  },
+  "native.sidebarArrangementRows.emptyFolder": {
+    "t": "Empty folder",
+    "note": "Muted placeholder row under an open sidebar folder that holds nothing yet; a tab can be dragged onto it."
+  },
+  "native.sidebarArrangementStore.notAList": {
+    "t": "Folders and split tabs can only be pinned in a list, not as icons.",
+    "note": "Error said for a moment when the server refuses to pin a folder or split tabs among the sidebar's pinned icons."
+  },
+  "native.sidebarArrangement.shareFolder": {
+    "t": "Share…",
+    "note": "Menu item on a sidebar folder: opens a list of people on the server to share the folder with (with an optional message). It then stands in their sidebar too, marked new."
   }
 }

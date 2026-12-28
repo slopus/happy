@@ -40,7 +40,7 @@ final class AgentMessageForwardTests: XCTestCase {
         XCTAssertEqual(try decoder.decode(MessageForward.self, from: JSONEncoder().encode(forward)), forward)
         XCTAssertEqual(forward.author.agentName, "Scout")
         let landed = forward.landed(id: "posted", in: "target", by: "reader", at: 1)
-        XCTAssertEqual(landed.forwardedFrom, .init(authorUserId: "u", agent: .init(ownerUserId: "u", name: "Scout")))
+        XCTAssertEqual(landed.forwardedFrom, .init(authorUserId: "u", agent: .init(ownerUserId: "u", name: "Scout"), origin: .agent(agentId: "a", messageId: "m")))
         XCTAssertEqual(landed.mentions, [])
         XCTAssertFalse(landed.summonsHappy)
     }

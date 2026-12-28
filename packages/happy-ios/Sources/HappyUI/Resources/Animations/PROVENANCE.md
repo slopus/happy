@@ -99,6 +99,19 @@ while Private is on (`NewWorkPanel`, the `monkeyHearNoEvil` scene; Steve,
 `packages/happy-android/app/src/main/res/raw/state_monkey_hear_no_evil.json`
 is the same bytes.
 
+## `hatching-chick.json` and `confetti-ball.json`, compose's Document and Todo list
+
+happy-desktop's, from `packages/happy-desktop-ui/src/assets/animations` at its
+`main` on 27 December 2026, byte for byte (desktop's copies are already
+compact), as desktop's `PROVENANCE.md` records them: supplied by the project
+owner on 22 August 2026, upstream and licence not recorded
+there. New Tab's rows draw them (the `hatchingChick` and `confettiBall` scenes).
+
+| File                 | SHA-256                                                            |
+| -------------------- | ------------------------------------------------------------------ |
+| `hatching-chick.json` | `1a693cca609409e3bf79c3c997801346bc083fd9ef2e6fa90689a1288be901dd` |
+| `confetti-ball.json` | `65e82eafe12ac295ce747336f8453e3c500d3c130f77db97581431bf1c7d9fc5` |
+
 ## `podcast-mic.json`, voice's sheets
 
 Not desktop's, and not under `LICENSE` here. Supplied with the request for

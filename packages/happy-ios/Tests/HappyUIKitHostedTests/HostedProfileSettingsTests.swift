@@ -211,7 +211,7 @@ final class HostedProfileSettingsTests: XCTestCase {
         // Desktop's first group: General (Appearance), Account (Profile), Voice, and Data and Storage.
         XCTAssertEqual(cards[1], ["appearance", "profile", "agent-voice", "data-storage"], "Profile is not in the first group: \(cards)")
         XCTAssertEqual(cards[2], ["support-boba"], "Support Happy is not right under the first group: \(cards)")
-        XCTAssertEqual(cards[3], ["agents", "usage", "system-monitor"], "Agents is not after Support Happy: \(cards)")
+        XCTAssertEqual(cards[3], ["agents", "usage"], "Agents is not after Support Happy: \(cards)")
         XCTAssertEqual(settings.shownRow("profile")?.title, "Profile")
         XCTAssertTrue(settings.agentButton.isDescendant(of: settings.view) && !settings.agentButton.isHidden, "the agent's picture isn't on the page")
         XCTAssertTrue(settings.navigationItem.rightBarButtonItems?.isEmpty ?? true, "the bar still has a button left of search")
@@ -421,6 +421,36 @@ final class HostedProfileSettingsTests: XCTestCase {
         try await source.setStatus(nil).value
         try await until { shows("Set a status") }
         withExtendedLifetime((rig.controller, window)) {}
+    }
+
+    /// The system's controls at a side (an iPhone Duo's clock and Back)
+    /// come and go: what can be tapped keeps clear of them each time, and
+    /// the emoji fill what is left.
+    func testTheStatusEditorKeepsClearOfControlsAtTheSides() async throws {
+        let rig = try await rig()
+        let source = rig.session.profile
+        try await source.setStatus(UserStatus(emoji: "🎧", text: "Deep work")).value
+        let editor = StatusEditorViewController(source: source) { _ in }
+        let (_, window) = try await host(editor)
+        try await until { !editor.grid.shown.isEmpty }
+        func lay(_ insets: UIEdgeInsets) -> (cells: [CGRect], columns: Int) {
+            editor.additionalSafeAreaInsets = insets
+            window.layoutIfNeeded()
+            let cells = editor.grid.collection.visibleCells.map { $0.convert($0.bounds, to: editor.view) }.sorted { ($0.minY, $0.minX) < ($1.minY, $1.minX) }
+            let band = editor.view.bounds.inset(by: UIEdgeInsets(top: 0, left: editor.view.safeAreaInsets.left, bottom: 0, right: editor.view.safeAreaInsets.right))
+            let clear = Self.subview(SettingsCardView.self, in: editor.view) { $0.accessibilityIdentifier == "status-clear" }
+            for frame in cells + [editor.emojiButton.frame, editor.field.frame, clear?.frame ?? .null] {
+                XCTAssertTrue(band.insetBy(dx: -0.01, dy: 0).contains(CGRect(x: frame.minX, y: band.minY, width: frame.width, height: 1)), "\(frame) is outside \(band)")
+            }
+            return (cells, cells.filter { $0.minY == cells.first?.minY }.count)
+        }
+        let none = lay(.zero)
+        let right = lay(UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 86))
+        XCTAssertLessThan(right.columns, none.columns)
+        XCTAssertEqual(lay(UIEdgeInsets(top: 0, left: 86, bottom: 0, right: 0)).columns, right.columns)
+        _ = lay(UIEdgeInsets(top: 0, left: 62, bottom: 0, right: 86))
+        XCTAssertEqual(lay(.zero).cells.first, none.cells.first, "back where it was")
+        withExtendedLifetime(rig.controller) {}
     }
 
     // MARK: Asks

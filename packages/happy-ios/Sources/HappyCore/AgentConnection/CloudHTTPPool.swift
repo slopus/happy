@@ -45,21 +45,27 @@ final class CloudHTTPPool: NSObject, URLSessionDataDelegate, @unchecked Sendable
         return configuration
     }
 
-    /// Leave file transfers (including image progress and ranged reads)
-    /// alone. Only pool writes that may be repeated: to the message route,
-    /// with a stable message ID, and what a client tool answers, which an
-    /// agent waits for and a connection of its own would hold up. Never
-    /// retry a failed write here or fall back after starting it.
+    /// Leave file transfers (uploads, recordings, anything with progress)
+    /// alone. A picture is pooled: a screen of them is many small reads,
+    /// and a connection each is a handshake each. Only pool writes that may
+    /// be repeated: to the message route, with a stable message ID, and what
+    /// a client tool answers, which an agent waits for and a connection of
+    /// its own would hold up. Never retry a failed write here or fall back
+    /// after starting it.
     static func eligible(method: String, path: String, category: RequestCategory, body: Data?, progress: Bool) -> Bool {
-        guard category == .query, !progress, path.hasPrefix("/v0/") else { return false }
+        guard category == .query || category == .picture, !progress, path.hasPrefix("/v0/") else { return false }
         let route = path.prefix { $0 != "?" }
         guard !route.split(separator: "/").contains("proxy"), route != "/v0/events/stream" else { return false }
         if method == "GET" { return body == nil }
-        guard body != nil else { return false }
+        guard category == .query, body != nil else { return false }
         return HTTPTransportTiming.Route(method: method, path: path) == .send || (method == "POST" && route.hasPrefix("/v0/client-tools/calls/"))
     }
 
-    private static let allowedHeaders: Set<String> = ["content-type", "if-match", "if-none-match", "last-event-id", "x-happy-image-refs", "x-happy-client-id"]
+    /// How long a picture's read may bring nothing before it is given up
+    /// on: it holds a place in the queue (`PictureQueue`).
+    static let pictureSilence: TimeInterval = 30
+
+    private static let allowedHeaders: Set<String> = ["content-type", "if-match", "if-none-match", "last-event-id", "range", "x-happy-image-refs", "x-happy-client-id"]
 
     func makeRequest(method: String, path: String, credential: String, body: Data?, headers: [String: String], stream: Bool) throws -> URLRequest {
         // Concatenate only origin-form targets. Never let relative URL
@@ -89,10 +95,11 @@ final class CloudHTTPPool: NSObject, URLSessionDataDelegate, @unchecked Sendable
     }
 
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String],
-                 metrics: ConnectionMetrics?, timeout: Duration = AgentHTTPTransport.deadline(.query)) async throws -> HTTP1Response {
-        let request = try makeRequest(method: method, path: path, credential: credential, body: body, headers: headers, stream: false)
+                 metrics: ConnectionMetrics?, category: RequestCategory = .query, timeout: Duration = AgentHTTPTransport.deadline(.query)) async throws -> HTTP1Response {
+        var request = try makeRequest(method: method, path: path, credential: credential, body: body, headers: headers, stream: false)
+        if category == .picture { request.timeoutInterval = Self.pictureSilence }
         let route = HTTPTransportTiming.Route(method: method, path: path)
-        guard case let .response(response) = try await run(request, route: route, category: .query, metrics: metrics, timeout: timeout) else { throw PairingError.invalidResponse }
+        guard case let .response(response) = try await run(request, route: route, category: category, metrics: metrics, timeout: timeout) else { throw PairingError.invalidResponse }
         return response
     }
 
@@ -136,6 +143,8 @@ final class CloudHTTPPool: NSObject, URLSessionDataDelegate, @unchecked Sendable
                     #if !canImport(FoundationNetworking)
                     task.prefersIncrementalDelivery = category == .realtime
                     #endif
+                    // Beside API answers and events on the same connection.
+                    if category == .picture { task.priority = URLSessionTask.lowPriority }
                     active[ObjectIdentifier(task)] = Exchange(id, task, category, route, metrics, continuation)
                     return task
                 }

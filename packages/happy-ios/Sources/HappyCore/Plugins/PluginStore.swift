@@ -364,9 +364,10 @@ extension Plugin {
     }
 
     /// Its ways in, the recommended one first, else as the server lists them.
+    /// A sign-in that continues a form isn't one to pick.
     public var orderedMethods: [PluginAuthMethod] {
-        let recommended = authMethods.filter { methodStore($0).recommended }
-        return recommended + authMethods.filter { !methodStore($0).recommended }
+        let pickable = authMethods.filter { $0.after == nil }
+        return pickable.filter { methodStore($0).recommended } + pickable.filter { !methodStore($0).recommended }
     }
 }
 
@@ -395,8 +396,10 @@ public struct PluginShelf: Equatable, Sendable, Identifiable {
     public var id: String
     public var title: String
     public var plugins: [Plugin]
+    /// Under them: those made on the server.
+    public var custom: [CustomPlugin]
 
-    public init(id: String, title: String, plugins: [Plugin]) { self.id = id; self.title = title; self.plugins = plugins }
+    public init(id: String, title: String, plugins: [Plugin], custom: [CustomPlugin] = []) { self.id = id; self.title = title; self.plugins = plugins; self.custom = custom }
 }
 
 /// One of the facts under a plugin's header: a small caption, a big value
@@ -434,14 +437,13 @@ extension PluginCatalog {
     /// What its button says, given whether a write for it runs (`busy`).
     public func action(_ plugin: Plugin, busy: Bool = false) -> PluginStoreAction {
         if busy { return .working }
-        // Anyone installs a feature for themselves; the team's are a manager's.
-        let mayChange = plugin.kind == .feature || canManage
         switch installState(plugin).state {
-        case .notInstalled: return mayChange ? .install : .view
+        case .notInstalled: return mayInstall(plugin) ? .install : .view
         case .ready: return .open
         case .needsSetup:
-            if installation(for: plugin)?.status == .installing { return .working }
-            return mayChange ? .configure : .view
+            let installation = installation(for: plugin)
+            if installation?.status == .installing { return .working }
+            return plugin.kind == .feature || installation.map(mayChange) ?? canManage ? .configure : .view
         }
     }
 
@@ -461,11 +463,11 @@ extension PluginCatalog {
     /// The shelves a tab shows for `query`. Rows are by name, as the
     /// catalog is.
     ///
-    /// - Discover: only what isn't installed (needing setup counts as
-    ///   installed), a shelf per category by its order, then the plugins
-    ///   without a store page; a category with nothing left has no shelf.
+    /// - Discover: the whole catalogue, installed or not, since a plugin
+    ///   may be installed more than once: a shelf per category by its
+    ///   order, then the plugins without a store page.
     /// - Installed: everything installed, what needs setup first.
-    /// - Made by your team: what isn't built in.
+    /// - Made by your team: what isn't built in, then the custom plugins.
     /// - Searching, any tab: one shelf of what matches there.
     public func shelves(_ segment: PluginStoreSegment, query: String = "", words: ShelfWords = ShelfWords()) -> [PluginShelf] {
         let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
@@ -480,9 +482,10 @@ extension PluginCatalog {
             return installed.isEmpty ? [] : [PluginShelf(id: "installed", title: words.installed, plugins: installed)]
         case .team:
             let team = kept.filter { !$0.publisher.builtIn }
-            return team.isEmpty ? [] : [PluginShelf(id: "team", title: words.team, plugins: team)]
+            let typed = query.trimmingCharacters(in: .whitespaces)
+            let made = custom.filter { !searching || $0.name.localizedCaseInsensitiveContains(typed) || $0.description.localizedCaseInsensitiveContains(typed) }
+            return team.isEmpty && made.isEmpty ? [] : [PluginShelf(id: "team", title: words.team, plugins: team, custom: made)]
         case .discover:
-            let kept = kept.filter { !isInstalled($0) }
             if searching { return kept.isEmpty ? [] : [PluginShelf(id: "results", title: words.results, plugins: kept)] }
             var shelves: [PluginShelf] = []
             var categories: [PluginCategory] = []
@@ -499,16 +502,12 @@ extension PluginCatalog {
         }
     }
 
-    /// The plugins on Discover's cards, as the catalog lists them; an
-    /// installed one has none.
-    public var featured: [Plugin] { plugins.filter { $0.store?.featured != nil && !isInstalled($0) } }
-
-    /// Whether everything offered is installed, so Discover has nothing left.
-    public var everythingInstalled: Bool { !plugins.isEmpty && plugins.allSatisfy(isInstalled) }
+    /// The plugins on Discover's cards, as the catalog lists them.
+    public var featured: [Plugin] { plugins.filter { $0.store?.featured != nil } }
 
     /// How many each tab holds, beside its name.
     public var installedCount: Int { plugins.filter(isInstalled).count }
-    public var teamCount: Int { plugins.filter { !$0.publisher.builtIn }.count }
+    public var teamCount: Int { plugins.filter { !$0.publisher.builtIn }.count + custom.count }
 
     /// A plugin's facts row: abilities, its status once installed (else
     /// what setting it up takes), pricing, maker, then its own facts.

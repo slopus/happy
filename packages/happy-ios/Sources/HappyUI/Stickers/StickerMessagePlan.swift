@@ -62,7 +62,7 @@ extension ChatPlanner {
             }
         default: return nil
         }
-        let lead = ChannelLead(item, people: people, filled: false, in: environment)
+        let lead = ChannelLead(item, people: people, references: key.references, filled: false, in: environment)
         let ink = Palette.deliveryOnMedia
         let time = MessageTime.of(item, ink: ink, in: environment)
         let status: MessageStatusLayout? = own ? MessageTime.status(time, in: environment)

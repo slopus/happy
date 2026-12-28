@@ -140,6 +140,9 @@ private fun DrawScope.drawRainbow(phase: Float, pressed: Boolean) {
     if (pressed) drawRect(RainbowSpec.pressed)
 }
 
+/** Over and under a filled label that may wrap; within the pill's own height while it is one line. */
+private val WRAPPED_PADDING = 6.dp
+
 /** [RoundButtonDisplay.Ghost]'s surface, see-through as Happy Cloud's cards are over their gradient. */
 const val GHOST_SURFACE_ALPHA = 0.92f
 
@@ -155,6 +158,7 @@ const val GHOST_SURFACE_ALPHA = 0.92f
  * grey ([RoundButtonFill.disabled]) and the others 50% opacity. While
  * loading the label keeps its space but is hidden under a spinner;
  * with a [loadingTitle] the spinner sits 10 before that title instead.
+ * [wraps], a filled label takes the lines it needs and the pill grows with it.
  * [contentColor] replaces an Inverted label's secondary colour, for one on
  * a ground of its own (the first screen's gradient).
  */
@@ -169,6 +173,7 @@ fun RoundButton(
     loading: Boolean = false,
     loadingTitle: String? = null,
     contentColor: Color = Color.Unspecified,
+    wraps: Boolean = false,
 ) {
     val colors = HappyTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
@@ -230,7 +235,7 @@ fun RoundButton(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .padding(horizontal = size.paddingHorizontal, vertical = if (inverted) 8.dp else 0.dp),
+            .padding(horizontal = size.paddingHorizontal, vertical = if (inverted) 8.dp else if (wraps) WRAPPED_PADDING else 0.dp),
         contentAlignment = Alignment.Center,
     ) {
         val label = @Composable { text: String, visible: Boolean ->
@@ -243,7 +248,7 @@ fun RoundButton(
                 ).copy(shadow = shadow),
                 color = textColor,
                 textAlign = TextAlign.Center,
-                maxLines = if (inverted) Int.MAX_VALUE else 1,
+                maxLines = if (inverted || wraps) Int.MAX_VALUE else 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .alpha(if (visible) 1f else 0f)

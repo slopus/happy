@@ -47,8 +47,8 @@ protocol CloudTyping: UIViewController {
 ///
 /// After the sign-in the screens are the state machine's (`CloudFlowDriver`).
 ///
-/// The account menu's and Settings' Connect start at the first screen,
-/// whose second button is Sign in to Happy Cloud (`StartViewController`). Back from
+/// From Connect, Set up a server opens the Happy Cloud choice
+/// (`StartViewController`). Back from
 /// Your servers signs the account out, so Continue can use another. A
 /// server shows as `@name`. Only the last sign-in's email and way are kept
 /// on the phone (`CloudLastSignIn`), never its session.
@@ -162,6 +162,11 @@ enum CloudScreens {
             Task { CloudLastSignIn.remember(email: try? await account.me().email, method: method) }
             return replace(from: controller, with: CloudInviteViewController(context: context, link: .invite(join.invite), joining: join.offer))
         }
+        if let welcome = WelcomeEntry.signIn(for: controller) {
+            Analytics.shared.cloudSignedIn(listed: nil, provider: method)
+            Task { CloudLastSignIn.remember(email: try? await account.me().email, method: method) }
+            return welcome.showQR(after: controller)
+        }
         await driver.signedIn(method: method, on: controller)
     }
 
@@ -180,7 +185,7 @@ enum CloudScreens {
             let old = navigation.viewControllers
             var stack: [UIViewController]
             if let index = old.lastIndex(where: { current?.shows($0) == true }) { stack = Array(old[...index]) }
-            else { stack = Array(old.prefix { !($0 is CloudFlowScreen) }) }
+            else { stack = Array(old.prefix { !($0 is CloudFlowScreen) || ($0 as? CloudWelcomeViewController)?.entry != nil }) }
             if stack.isEmpty, let close = (old.first as? CloudWaitlistViewController)?.close ?? old.first?.navigationItem.leftBarButtonItem { screen.navigationItem.leftBarButtonItem = close }
             stack.append(screen)
             navigation.setViewControllers(stack, animated: true)
@@ -570,6 +575,14 @@ class CloudFullscreenViewController: UIViewController {
 /// the account's sign-in has ended, or why one failed. Ten taps on the cloud mark within four seconds open a
 /// test account's sign-in.
 final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlowScreen, ASWebAuthenticationPresentationContextProviding {
+    /// Present only at the installation's own sign-in landing page.
+    let entry: WelcomeVariant?
+    var bypassedByLink = false
+    var closeEntry: (() -> Void)?
+    /// No disk persistence: only the latest URL, only for this sign-in.
+    var deferredCode: String?
+    private(set) var skip: RoundButton?
+    override var saysOwnStep: Bool { entry != nil }
     /// Desktop's Cloud slides: the Happy Cloud mark in liquid metal, then 🤖, 🔒, ✨, 👐.
     static let slides = StartGalleryView.cloudSlides
 
@@ -577,7 +590,7 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
     private static let log = Logger(subsystem: "engineering.happy", category: "cloud-sign-in")
     private var expired: Bool
     private let scroll = UIScrollView()
-    let gallery = StartGalleryView(slides: CloudWelcomeViewController.slides, interval: StartGalleryView.cloudInterval)
+    let gallery: StartGalleryView
     let appleButton = CloudProviderButton(.apple, title: Strings.CloudConnect.apple, identifier: "cloud-apple")
     let google = CloudProviderButton(.google, title: Strings.CloudConnect.google, identifier: "cloud-google")
     let github = CloudProviderButton(.github, title: Strings.CloudConnect.github, identifier: "cloud-github")
@@ -600,6 +613,8 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
     /// none is.
     private(set) var signingIn: CloudSignInProvider? {
         didSet {
+            skip?.isEnabled = signingIn == nil
+            if entry != nil { navigationItem.rightBarButtonItem?.isEnabled = signingIn == nil }
             for button in [appleButton, google, github, email] {
                 button.isBusy = button.provider == signingIn
                 button.isEnabled = signingIn == nil
@@ -615,7 +630,13 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
 
     override var onboardingStep: AnalyticsEvent.OnboardingStep? { .signIn }
 
-    init(context: AppContext, expired: Bool = false) {
+    init(context: AppContext, expired: Bool = false, entry: WelcomeVariant? = nil) {
+        self.entry = entry
+        if entry != nil {
+            gallery = StartGalleryView(slides: StartGalleryView.startSlides)
+        } else {
+            gallery = StartGalleryView(slides: Self.slides, interval: StartGalleryView.cloudInterval)
+        }
         self.context = context
         self.expired = expired
         super.init(nibName: nil, bundle: nil)
@@ -626,8 +647,15 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.accessibilityIdentifier = "cloud-welcome"
+        view.accessibilityIdentifier = entry == nil ? "cloud-welcome" : "happy-welcome"
         navigationItem.rightBarButtonItem = StartMenu.helpButton(from: self, identifier: "cloud-welcome-more")
+        if entry?.signIn == .menu {
+            let action = UIAction(title: L.onboarding_continueWithoutAccount, image: UIImage(systemName: "arrow.forward")) { [weak self] _ in
+                self?.continueWithoutAccount()
+            }
+            action.accessibilityIdentifier = "auth-skip"
+            navigationItem.rightBarButtonItem?.menu = UIMenu(children: [action, StartMenu.help(from: self)])
+        }
         scroll.contentInsetAdjustmentBehavior = .never
         scroll.showsVerticalScrollIndicator = false
         scroll.alwaysBounceVertical = false
@@ -651,11 +679,20 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
             // Only an email sign-in's own address: Apple's or Google's may be
             // a relay (Hide My Email) nobody typed or would sign in with.
             let email = last?.method == .email ? last?.email : nil
-            CloudScreens.pushTyping(CloudEmailViewController(context: context, http: http, email: email), on: navigationController)
+            CloudScreens.pushTyping(CloudEmailViewController(context: context, http: http, email: email, happyAccount: entry != nil), on: navigationController)
         }
-        gallery.onArtTap = { [weak self] in self?.logoTapped(at: Date()) }
+        if entry == nil { gallery.onArtTap = { [weak self] in self?.logoTapped(at: Date()) } }
         lastUsed.accessibilityIdentifier = "cloud-last-used"
         for subview in [gallery, appleButton, google, github, email, lastUsed] as [UIView] { scroll.addSubview(subview) }
+        if entry?.signIn == .button {
+            let action = RoundButton(title: L.onboarding_continueWithoutAccount)
+            action.glass = .regular
+            action.label.color = Palette.startText
+            action.accessibilityIdentifier = "auth-skip"
+            action.onTap = { [weak self] in self?.continueWithoutAccount() }
+            scroll.addSubview(action)
+            skip = action
+        }
         reference.install(in: view)
         showLast()
     }
@@ -688,7 +725,7 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
     /// buttons (`buttons`, in that order) each as wide as its mark and
     /// words, all as wide as the widest, so their marks stand in one column.
     static func layout(size: CGSize, safeArea: LayoutInsets, buttons: [CloudProviderButton], slides: [StartLayout.Slide], dots: CGSize,
-                       reference: StartViewController.Reference) -> CloudWelcomeLayout {
+                       reference: StartViewController.Reference, skip: CGSize = .zero) -> CloudWelcomeLayout {
         CloudWelcomeLayout(
             size: size,
             safeArea: safeArea,
@@ -698,7 +735,7 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
             tertiary: buttons[3].sizeThatFits(.zero),
             slides: slides,
             dots: dots,
-            startGallery: reference.layout(size: size, safeArea: safeArea).gallery.minY
+            startGallery: reference.layout(size: size, safeArea: safeArea).gallery.minY, skip: skip
         )
     }
 
@@ -748,6 +785,12 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
     }
 
     override func viewDidAppear(_ animated: Bool) {
+        if let entry {
+            if closeEntry != nil { Analytics.shared.screenViewed(.accountAdd) }
+            Analytics.shared.cloudSignInOffered(again: false)
+            Analytics.shared.onboardingStepViewed(.signIn, on: self, welcomeVariant: bypassedByLink ? nil : entry)
+            bypassedByLink = false
+        }
         super.viewDidAppear(animated)
         gallery.isRunning = true
         if expired {
@@ -769,7 +812,8 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
             insets.top = max(0, insets.top - bar.frame.height)
         }
         let layout = Self.layout(size: view.bounds.size, safeArea: LayoutInsets(insets), buttons: [appleButton, google, github, email],
-                                 slides: gallery.slides, dots: gallery.dotsSize, reference: reference)
+                                 slides: gallery.slides, dots: gallery.dotsSize, reference: reference,
+                                 skip: skip?.layout(width: StartLayout.Metrics.buttonMinWidth).size ?? .zero)
         scroll.frame = view.bounds
         scroll.contentSize = CGSize(width: view.bounds.width, height: insets.top + layout.start.contentHeight + insets.bottom)
         gallery.setLayoutFrame(layout.start.gallery)
@@ -778,6 +822,7 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
         google.setLayoutFrame(layout.google)
         github.setLayoutFrame(layout.secondary)
         email.setLayoutFrame(layout.tertiary)
+        skip?.setLayoutFrame(layout.skip)
         if let method = last?.method {
             lastUsed.setLayoutFrame(CloudWelcomeLayout.badge(lastUsed.sizeThatFits(.zero), on: pill(method).frame))
         }
@@ -850,7 +895,8 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
             }
         } catch {
             Analytics.shared.cloudSignInFailed(error, provider: provider.method)
-            warn(await Strings.HappyCloud.diagnosedFailure(error))
+            if entry == nil { warn(await Strings.HappyCloud.diagnosedFailure(error)) }
+            else { warn(L.native_providerAccounts_signInFailed) }
         }
         signingIn = nil
     }
@@ -904,6 +950,9 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     let art: StateSceneView?
     let titleLabel: StyledLabel
     let bodyLabel: StyledLabel
+    /// The body in Markdown, in `bodyLabel`'s place while it is set
+    /// (`showBody`): the agent's own words on the chat's handoff screen.
+    private(set) var bodyWords: OnboardingChatWords?
     let content = UIView()
     let primary: RoundButton
     /// Shown in the primary action's place instead of it, such as Sign in
@@ -1083,7 +1132,7 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         if pinsActions, scrollsHeader { scroll.topEdgeEffect.style = .soft }
         view.addSubview(scroll)
         // A list scrolls alone, under its art, title and line (`pinsActions`).
-        for subview in [art, titleLabel, bodyLabel].compactMap({ $0 }) { (pinsActions ? view : scroll).addSubview(subview) }
+        for subview in [art, titleLabel, bodyLabel, bodyWords].compactMap({ $0 as UIView? }) { (pinsActions ? view : scroll).addSubview(subview) }
         scroll.addSubview(content)
         for subview in [primary, placedSecondary, tertiary, footnote].compactMap({ $0 }) { (pinsActions ? view : scroll).addSubview(subview) }
         // A drag begun on a row's button scrolls the list, as a table's does.
@@ -1296,8 +1345,35 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
 
     func relayout() { view.setNeedsLayout() }
 
+    /// The body: `markdown` in the body's own style, its paragraphs centred,
+    /// where there is some, else `plain`. `onLink`: one of its links was opened.
+    func showBody(_ plain: String, markdown: String?, onLink: (() -> Void)? = nil) {
+        bodyMarkdown = markdown
+        bodyLabel.string = markdown == nil ? plain : ""
+        bodyWords?.removeFromSuperview()
+        bodyWords = markdown.map { _ in OnboardingChatWords(link: Palette.startText) }
+        bodyWords?.onLink = onLink
+        bodyWords?.accessibilityIdentifier = "cloud-step-body"
+        bodyWordsStyle = nil
+        drawBodyWords()
+        if let bodyWords, isViewLoaded, let host = titleLabel.superview { host.addSubview(bodyWords) }
+        viewIfLoaded?.setNeedsLayout()
+    }
+
+    private var bodyMarkdown: String?
+    private var bodyWordsStyle: TextStyle?
+
+    /// At the person's text size, as `bodyLabel` draws itself: again as it changes.
+    private func drawBodyWords() {
+        let style = bodyLabel.renderedStyle
+        guard let bodyMarkdown, let bodyWords, style != bodyWordsStyle else { return }
+        bodyWordsStyle = style
+        bodyWords.attributedText = OnboardingChatMarkdown.render(bodyMarkdown, color: UIColor(Palette.startTextSecondary), style: style, centred: true)
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        drawBodyWords()
         let size = view.bounds.size
         let safeArea = LayoutInsets(view.safeAreaInsets)
         let column = CloudStageLayout.column(size: size, safeArea: safeArea)
@@ -1324,7 +1400,7 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
             size: size, safeArea: safeArea, keyboardTop: keyboardLine.map { $0 - accessoryRoom }, keyboardViewportTop: followsGuide ? guideTop : keyboardTop,
             art: artSide, caption: captionSize,
             title: titleLabel.measurable,
-            body: bodyLabel.string.isEmpty ? .fixed(.zero) : bodyLabel.measurable,
+            body: bodyWords.map { words in Measurable { words.textSize(width: $0) } } ?? (bodyLabel.string.isEmpty ? .fixed(.zero) : bodyLabel.measurable),
             content: Measurable { [unowned self] width in CGSize(width: width, height: contentHeight(width: width)) },
             steadyBody: steadyBodyLabel?.measurable,
             steadyContent: Measurable { [unowned self] width in CGSize(width: width, height: steadyContentHeight(width: width)) },
@@ -1357,13 +1433,14 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         }
         // Very large text: a raised list's header scrolls with it.
         let headerHost: UIView = pinsActions && !layout.headerScrolls ? view : scroll
-        for subview in [art, titleLabel, bodyLabel].compactMap({ $0 }) where subview.superview !== headerHost { headerHost.addSubview(subview) }
+        for subview in [art, titleLabel, bodyLabel, bodyWords].compactMap({ $0 as UIView? }) where subview.superview !== headerHost { headerHost.addSubview(subview) }
         headerScrolls = layout.headerScrolls
         art?.setLayoutFrame(layout.art)
         art?.alpha = layout.artShown ? 1 : 0
         layoutArt(layout.art, caption: layout.caption, shown: layout.artShown)
         titleLabel.setLayoutFrame(layout.title)
         bodyLabel.setLayoutFrame(layout.body)
+        bodyWords?.setLayoutFrame(layout.body)
         content.setLayoutFrame(layout.content)
         layoutContent()
         var frames = layout.actions[...]
@@ -1413,9 +1490,13 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         if whole {
-            let from = actionsTop + primary.bounds.height / 2
+            // A text action has no ground of its own: what scrolls is gone
+            // before it, behind the pill over it.
+            let quiet = placedSecondary.flatMap { $0.isHidden || $0.display == .filled ? nil : $0.frame.minY }
+            let from = quiet ?? actionsTop + primary.bounds.height / 2
             if scroll.layer.mask == nil || footFade != from || fade.bounds.size != scroll.bounds.size {
-                let stops = CloudStageLayout.footFade(height: scroll.bounds.height, from: from)
+                let stops = quiet.map { CloudStageLayout.quietFade(height: scroll.bounds.height, clear: $0) }
+                    ?? CloudStageLayout.footFade(height: scroll.bounds.height, from: from)
                 fade.colors = stops.map { UIColor.black.withAlphaComponent($0.alpha).cgColor }
                 fade.locations = stops.map { NSNumber(value: $0.location) }
                 footFade = from
@@ -2638,14 +2719,16 @@ public enum CloudScreensPreview {
             let invite = CloudInviteViewController(context: context, link: name.flatMap(URL.init(string:)).flatMap(CloudInviteLink.init(url:)) ?? .invalid)
             invite.http = http
             navigation.setViewControllers([invite], animated: false)
-        // The first screen, on each side of its toggle; Connect's, with Close;
-        // and what each side's Start opens.
-        case "start", "startComputer", "connect":
-            let start = StartViewController(context: context)
-            if screen == "connect" { start.onClose = {} }
-            navigation.setViewControllers([start], animated: false)
-        case "startWelcome":
-            navigation.setViewControllers([StartViewController(context: context), welcome], animated: false)
+        case "start", "connect":
+            let connect = StartViewController(context: context, role: .connect)
+            if screen == "connect" { connect.onClose = {} }
+            navigation.setViewControllers([connect], animated: false)
+        case "startComputer", "startWelcome", "startInstall":
+            let setup = StartViewController(context: context, role: .setup(screen == "startWelcome" ? .cloud : .computer))
+            var stack: [UIViewController] = [StartViewController(context: context, role: .connect), setup]
+            if screen == "startWelcome" { stack.append(welcome) }
+            if screen == "startInstall" { stack.append(InstallDesktopViewController(context: context)) }
+            navigation.setViewControllers(stack, animated: false)
         // An account with no server: the waitlist, to reserve a handle.
         // Typed: a handle typed and free; Keyboard: the same, being typed;
         // Reserve: typed, then Reserve tapped with the keyboard up;
@@ -2663,7 +2746,7 @@ public enum CloudScreensPreview {
             // Kept nowhere: the preview's server isn't one.
             driver.asks = { _ in (.admitted(.waitlisted, .kept("preview")), nil) }
             // Over the first screen, as signing in leaves it.
-            begin(joined ? [server] : [], waitlist: true, over: StartViewController(context: context))
+            begin(joined ? [server] : [], waitlist: true, over: StartViewController(context: context, role: .setup(.cloud)))
             if joined { listed(.serverTapped(CloudFlowServer(server))) }
             if screen == "waitlistTyped" || screen == "waitlistKeyboard" || screen == "waitlistReserve" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
@@ -2675,8 +2758,6 @@ public enum CloudScreensPreview {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2) { waitlist.primary.tapped() }
                 }
             }
-        case "startInstall":
-            navigation.setViewControllers([StartViewController(context: context), InstallDesktopViewController(context: context)], animated: false)
         // The wait for a computer's setup (`SetupWait`), alone: a pairing's.
         case "setupWait":
             let step = OnboardingNoticeViewController.setupWait(context: context)

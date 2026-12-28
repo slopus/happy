@@ -450,7 +450,7 @@ final class HostedComposeTests: XCTestCase {
         card.delegate?.agentInputCard(card, didSelect: "claude:opus", in: .model)
         try await until { card.configuration.model?.menu?.selectedKey == "claude:opus" }
         assertPlaced(panel, in: chat)
-        try await until { panel.art.isLoaded }
+        try await until { panel.art.layer.contents != nil }
         try await Task.sleep(for: .milliseconds(800))
         keep(window, "legacy-new-work-task")
 
@@ -524,19 +524,25 @@ final class HostedComposeTests: XCTestCase {
         XCTAssertEqual(panel.artScene, .robot)
         XCTAssertEqual([panel.frame, panel.art.frame, panel.kind.frame], task, "Task to Bot moves nothing")
 
-        // Short of room (the keyboard up, the composer grown) the picture keeps its size, and the
-        // block stands on the composer, running up under the bar, alike for both.
-        func short() { panel.place(panel.layout(width: root.bounds.width, top: 100, bottom: 100 + 220)) }
-        short()
-        let bot = [panel.frame, panel.art.frame, panel.kind.frame]
-        XCTAssertEqual(panel.art.frame.width, NewWorkLayout.Metrics.art)
-        XCTAssertFalse(panel.art.isHidden, "the picture never goes")
-        XCTAssertEqual(panel.frame.maxY, 100 + 220 - NewWorkLayout.Metrics.margin, "on the composer")
-        XCTAssertLessThan(panel.frame.minY, 100, "under the bar")
-        panel.kind.selectedSegmentIndex = 0
-        panel.kind.sendActions(for: .valueChanged)
-        short()
-        XCTAssertEqual([panel.frame, panel.art.frame, panel.kind.frame], bot, "short of room, Bot to Task moves nothing")
+        // Short of room (the keyboard up, the composer grown) the picture shrinks, then goes, the
+        // rest whole between the bar and the composer, alike for both.
+        for (room, shows) in [(CGFloat(280), true), (220, false)] {
+            func short() { panel.place(panel.layout(width: root.bounds.width, top: 100, bottom: 100 + room)) }
+            func places() -> [CGRect] { [panel.frame, panel.kind.frame] + (panel.art.alpha > 0 && !panel.art.isHidden ? [panel.art.frame] : []) }
+            panel.kind.selectedSegmentIndex = 1
+            panel.kind.sendActions(for: .valueChanged)
+            short()
+            let bot = places()
+            XCTAssertEqual(bot.count == 3, shows, "\(room): the picture")
+            if shows { XCTAssertLessThan(panel.art.frame.width, NewWorkLayout.Metrics.art) }
+            XCTAssertGreaterThanOrEqual(panel.frame.minY, 100, "\(room): clear of the bar")
+            XCTAssertLessThanOrEqual(panel.frame.maxY, 100 + room, "\(room): clear of the composer")
+            XCTAssertLessThanOrEqual(panel.note.frame.maxY, panel.bounds.height + 0.5, "\(room): the words whole")
+            panel.kind.selectedSegmentIndex = 0
+            panel.kind.sendActions(for: .valueChanged)
+            short()
+            XCTAssertEqual(places(), bot, "\(room): Bot to Task moves nothing")
+        }
         panel.kind.selectedSegmentIndex = 1
         panel.kind.sendActions(for: .valueChanged)
         lay()
@@ -579,10 +585,12 @@ final class HostedComposeTests: XCTestCase {
                 continue
             }
             XCTAssertEqual(panel.art.scene, scene)
-            XCTAssertTrue(panel.art.isLoaded && !panel.art.isHidden, "\(kind): drawn as soon as it is picked")
+            XCTAssertTrue(panel.art.layer.contents != nil && !panel.art.isHidden, "\(kind): drawn as soon as it is picked")
             try await Task.sleep(for: .milliseconds(300))
             XCTAssertFalse(panel.art.isAnimating, "\(kind): still until tapped")
-            XCTAssertEqual(panel.art.progress, scene.restsOnFirstFrame ? 0 : 1, accuracy: 0.001, "\(kind): at rest")
+            let frames = try XCTUnwrap(AnimatedSceneView.read(scene, size: panel.art.sceneSize))
+            let resting = scene.restsOnFirstFrame ? frames.first : frames.last
+            XCTAssertTrue(panel.art.layer.contents as AnyObject? === resting, "\(kind): at rest")
             let art = try XCTUnwrap(panel.art.superview).convert(panel.art.frame, to: chat.view)
             XCTAssertEqual(art.size, CGSize(width: NewWorkLayout.Metrics.givingWayArt, height: NewWorkLayout.Metrics.givingWayArt), "\(kind): never smaller")
             XCTAssertEqual(art.midX, panel.convert(panel.kind.frame, to: chat.view).midX, accuracy: 0.5, "\(kind): over the kind")
@@ -688,11 +696,11 @@ final class HostedComposeTests: XCTestCase {
         XCTAssertEqual(home.navigationItem.rightBarButtonItems?.compactMap(\.accessibilityIdentifier), trailing)
         XCTAssertTrue(home.toolbarItems?.contains { $0.accessibilityIdentifier == "compose" } == true)
         XCTAssertFalse(navigation.isToolbarHidden)
-        // iOS 26 moves the field into its floating toolbar; the owning
-        // UISearchBar and UIToolbar wrappers can have zero frames.
-        let field = home.search.bar.searchTextField
-        let toolbarFrame = field.convert(field.bounds, to: window)
-        XCTAssertGreaterThan(toolbarFrame.minY, window.bounds.midY)
+        // Search heads the list, under the header.
+        let field = home.search.field
+        let rest = field.convert(field.bounds, to: window)
+        XCTAssertGreaterThanOrEqual(rest.minY, navigation.navigationBar.frame.maxY)
+        XCTAssertLessThan(rest.maxY, navigation.navigationBar.frame.maxY + 80)
         let selector = try XCTUnwrap(home.navigationItem.accountSwitcher)
         let name = try XCTUnwrap(Self.subview(StyledLabel.self, in: selector))
         XCTAssertEqual(name.string, "Personal MacBook Pro")
@@ -702,24 +710,30 @@ final class HostedComposeTests: XCTestCase {
         keep(window, "main-home")
 
         home.search.begin()
-        try await until { home.search.isActive && home.search.bar.searchTextField.isFirstResponder }
+        try await until { home.search.isActive && home.search.field.isFirstResponder }
         try await Task.sleep(for: .milliseconds(400))
         let fieldFrame = field.convert(field.bounds, to: window)
-        XCTAssertGreaterThan(fieldFrame.minY, navigation.navigationBar.frame.maxY + 80, "active search remains below the header")
-        keep(window, "main-home-bottom-search")
+        XCTAssertLessThan(fieldFrame.minY, rest.minY - 40, "open search is on the header's row")
+        XCTAssertLessThan(fieldFrame.width, rest.width, "✕ beside it")
+        keep(window, "main-home-search")
         home.search.end()
-        try await until { !home.search.isActive && !home.search.bar.searchTextField.isFirstResponder }
+        try await until { !home.search.isActive && !home.search.field.isFirstResponder }
         try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(field.convert(field.bounds, to: window), rest)
 
+        // Compose opens the New Tab page; its Thread, new work over it.
         home.compose()
+        try await until { navigation.topViewController is NewTabViewController && navigation.transitionCoordinator == nil }
+        let page = try XCTUnwrap(navigation.topViewController as? NewTabViewController)
+        XCTAssertEqual(navigation.viewControllers, [home, page])
+        XCTAssertTrue(navigation.isToolbarHidden, "home actions leave with home")
+        page.open(.thread)
         try await until { navigation.topViewController is ChatViewController && navigation.transitionCoordinator == nil }
         let newWork = try XCTUnwrap(navigation.topViewController as? ChatViewController)
-        XCTAssertEqual(navigation.viewControllers.count, 2)
+        XCTAssertEqual(navigation.viewControllers, [home, page, newWork])
         assertHeader(of: newWork, shown: false)
-        XCTAssertTrue(navigation.isToolbarHidden, "home actions leave with home")
-        // The keyboard down: the New Tab page's cards in full view.
         try await Task.sleep(for: .milliseconds(400))
-        XCTAssertNotEqual(Self.subview(AgentInputCardView.self, in: newWork.view)?.textView.isFirstResponder, true, "new work took the keyboard")
+        XCTAssertEqual(Self.subview(AgentInputCardView.self, in: newWork.view)?.textView.isFirstResponder, true, "new work didn't take the keyboard")
         keep(window, "main-new-work")
 
 
@@ -727,10 +741,10 @@ final class HostedComposeTests: XCTestCase {
         newWork.compose()
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertTrue(navigation.topViewController === newWork)
-        XCTAssertEqual(navigation.viewControllers.count, 2)
+        XCTAssertEqual(navigation.viewControllers.count, 3)
 
         // From another conversation: the empty new work takes its place.
-        navigation.popViewController(animated: false)
+        navigation.popToRootViewController(animated: false)
         let session = try XCTUnwrap(Session.session(for: computer.id, context: context))
         let other = ChatViewController(session: session, agentId: "agent-other", title: "Header shadow", spaceId: "other", intro: nil)
         navigation.pushViewController(other, animated: false)

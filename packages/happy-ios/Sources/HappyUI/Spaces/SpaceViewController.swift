@@ -20,13 +20,14 @@ final class SpaceViewController: UIViewController {
     private var following: Task<Void, Never>?
     private var reading: Task<Void, Never>?
     private let back = UIButton(type: .system)
-    /// Share… and Share Link…, opposite Back.
+    /// Share…, Share Link… and Edit, opposite Back.
     private let actions = UIButton(type: .system)
     /// Who else has this Space open (`ViewersSlotView`); while it is in the
     /// window, the viewers stream names the Space.
     private lazy var viewers = ViewersSlotView(session: session, target: .space(id), ground: UIColor(Palette.surface))
     private lazy var viewersShown = ViewersAvailability(session: session)
     private let spinner = UIActivityIndicatorView(style: .medium)
+    private lazy var icons = EntityIconActions(session: session, controller: self)
 
     init(session: Session, id: String, preview: Bool, title: String? = nil) {
         self.session = session
@@ -45,6 +46,7 @@ final class SpaceViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = UIColor(Palette.surface)
         view.accessibilityIdentifier = "space-viewer"
+        icons.changed = { [weak self] _ in self?.read() }
         view.addSubview(spinner)
         spinner.hidesWhenStopped = true
         spinner.startAnimating()
@@ -153,10 +155,14 @@ final class SpaceViewController: UIViewController {
         Task { [engine = session.engine, id] in await engine.markShareSeen(.space(id)) }
     }
 
-    /// Share… where the person may share this Space, and its link.
-    private func actionItems() -> [UIMenuElement] {
+    /// Share… where the person may share this Space, its link, and Edit,
+    /// greyed for whoever may not change it.
+    func actionItems() -> [UIMenuElement] {
         guard let edition, !isBeingDismissed else { return [] }
-        return ShareActions.actions(.space(id), title: edition.version.title, canShare: edition.space.canShare, preview: preview, session: session, from: self)
+        let space = edition.space
+        let shares = ShareActions.actions(.space(id), title: space.title, canShare: space.canShare, preview: preview, session: session, from: self)
+        guard EntityIconActions.offersSpace(space, session: session) else { return shares }
+        return shares + [UIMenu(options: .displayInline, children: icons.menuActions(EntityIconActions.spaceSubject(space, session: session)))]
     }
 
     /// The actions button shows once there is something in it.
@@ -260,7 +266,9 @@ final class SpaceViewController: UIViewController {
         back.accessibilityValue = nil
         contentUnavailableConfiguration = nil
         remember()
-        title = edition.version.title
+        // The Space's name now: a rename makes no version, whose title
+        // stays the one it was made with.
+        title = edition.space.title
         spinner.stopAnimating()
     }
 }

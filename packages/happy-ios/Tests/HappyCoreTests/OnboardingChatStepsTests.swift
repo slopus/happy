@@ -47,7 +47,8 @@ final class OnboardingChatStepsTests: XCTestCase {
         func input(_ json: String) throws -> OnboardingChatInput { try JSONDecoder().decode(OnboardingChatInput.self, from: Data(json.utf8)) }
         XCTAssertEqual(try input(#"{"kind":"step","step":"computer"}"#), .step(id: "computer", focus: nil))
         XCTAssertEqual(try input(#"{"kind":"step","step":"plugins","focus":"gitlab"}"#), .step(id: "plugins", focus: "gitlab"))
-        XCTAssertEqual(try input(#"{"kind":"step"}"#), OnboardingChatInput.none)
+        // No step named: nothing to draw, so the person answers in words.
+        XCTAssertEqual(try input(#"{"kind":"step"}"#), .text(placeholder: nil))
         XCTAssertEqual(try input(#"{"kind":"none"}"#), OnboardingChatInput.none)
         // The looks as listed; the standard three where none are.
         XCTAssertEqual(try input(#"{"kind":"theme","themes":[{"id":"light","label":"Light"},{"id":"dark","label":"Dark"}]}"#),
@@ -277,6 +278,20 @@ final class OnboardingChatStepsTests: XCTestCase {
         XCTAssertEqual(cards["2"]?.acts, false)
         XCTAssertEqual(SetupStepCard(item: "9", step: "payment").kind, .payment)
         XCTAssertEqual(SetupStepCard(item: "9", step: "someNewGate").kind, .other("someNewGate"))
+    }
+
+    /// The agent's words for a card, plain and in Markdown, as happy-cluster sends them.
+    func testACardsOwnWordsAreReadWithTheirMarkdown() throws {
+        let state = try state(#""status":"waiting","items":[\#(agent("0", #","offers_step":"computer","offers_copy":{"title":"Get Happy","body":"Your agents run there.","body_markdown":"Your *agents* run [there](https://example.com/a).","screen_body":"1. Open it\n2. Sign in","screen_body_markdown":"1. Open it\n2. Sign in","waiting_title":"Going on there","waiting_body":"Finish on it, then come back.","waiting_body_markdown":"Finish on it, **then** come back.","some_new_key":{"a":1}}"#))],"input":{"kind":"step","step":"computer"},"awaiting":"0""#)
+        let card = try XCTUnwrap(state.setupCards(live: ["computer": { var live = SetupStepLive(phase: .waiting); live.subject = "Sam's Mac"; return live }()])["0"])
+        XCTAssertEqual(card.custom, StepCopy(
+            title: "Get Happy", body: "Your agents run there.", screenBody: "1. Open it\n2. Sign in",
+            waitingTitle: "Going on there", waitingBody: "Finish on it, then come back.",
+            bodyMarkdown: "Your *agents* run [there](https://example.com/a).", screenBodyMarkdown: "1. Open it\n2. Sign in", waitingBodyMarkdown: "Finish on it, **then** come back."))
+        XCTAssertEqual(card.subject, "Sam's Mac")
+        // Blank, or not words: left out.
+        let bare = try JSONDecoder().decode(StepCopy.self, from: Data(#"{"title":"T","body_markdown":" ","waiting_title":4}"#.utf8))
+        XCTAssertEqual(bare, StepCopy(title: "T"))
     }
 
     /// The computer's instructions now live on the handoff screen.

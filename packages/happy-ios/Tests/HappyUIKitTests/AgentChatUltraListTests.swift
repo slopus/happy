@@ -133,6 +133,30 @@ final class AgentChatUltraListTests: XCTestCase {
         XCTAssertTrue(view.clipsToBounds)
     }
 
+    /// A reply swipe moves the message with the finger: a pass over the row
+    /// meanwhile, or a change of its height, leaves it where the finger has
+    /// it, and let go it is back in its place.
+    func testALayoutPassKeepsARowWhereAReplySwipeHasIt() throws {
+        let screen = Screen()
+        let transcript = list(screen)
+        defer { transcript.deactivate() }
+        let view = try XCTUnwrap(AgentChatRow(identity: "chat:row:one", revision: 1, plan: plan("one"), transcript: transcript).makeView() as? AgentChatRowView)
+        func pass(height: CGFloat) {
+            view.frame = CGRect(x: 0, y: 0, width: 390, height: height)
+            view.setNeedsLayout()
+            view.layoutIfNeeded()
+        }
+        pass(height: 60)
+        XCTAssertEqual(view.canvas.frame, CGRect(x: 0, y: 0, width: 390, height: 60))
+        view.slideReply(-50)
+        pass(height: 60)
+        XCTAssertEqual(view.canvas.frame, CGRect(x: -50, y: 0, width: 390, height: 60))
+        pass(height: 80)
+        XCTAssertEqual(view.canvas.frame, CGRect(x: -50, y: 0, width: 390, height: 80))
+        view.slideReply(0)
+        XCTAssertEqual(view.canvas.frame, CGRect(x: 0, y: 0, width: 390, height: 80))
+    }
+
     /// Let go of, the list answers nothing: its rows go, and a row view
     /// still held by something asks the screen for nothing.
     func testALetGoOfListAnswersNothing() throws {

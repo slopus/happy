@@ -3,8 +3,9 @@ import Foundation
 import CoreGraphics
 #endif
 
-/// A message's reactions under it, as Telegram's and desktop's: a chip
-/// for each emoji with its count, in the order the server gives, in lines
+/// A message's reactions under it, where it has no bubble to hold them (a
+/// sticker, media with no words, an agent's words on the plain ground;
+/// in a bubble: `BubbleReactionsLayout`): a chip for each emoji with its count, in the order the server gives, in lines
 /// that wrap at the message's column, starting at its edge (a person's
 /// own message's right edge, anyone else's left).
 public struct ReactionStripLayout: Equatable, Sendable {
@@ -35,19 +36,7 @@ public struct ReactionStripLayout: Equatable, Sendable {
             return
         }
         let room = max(column, M.chipHeight)
-        var lines: [[CGFloat]] = [[]]
-        var used: CGFloat = 0
-        for label in labels {
-            let width = max(M.chipHeight, ceil(label.width) + M.chipPadding * 2)
-            let needed = lines[lines.count - 1].isEmpty ? width : used + M.gap + width
-            if needed > room, !lines[lines.count - 1].isEmpty {
-                lines.append([width])
-                used = width
-            } else {
-                lines[lines.count - 1].append(width)
-                used = needed
-            }
-        }
+        let lines = Self.lines(labels.map { max(M.chipHeight, ceil($0.width) + M.chipPadding * 2) }, room: room, gap: M.gap)
         var frames: [CGRect] = []
         for (index, line) in lines.enumerated() {
             let y = M.top + CGFloat(index) * (M.chipHeight + M.lineGap)
@@ -60,5 +49,22 @@ public struct ReactionStripLayout: Equatable, Sendable {
         }
         chips = frames
         height = M.top + CGFloat(lines.count) * M.chipHeight + CGFloat(lines.count - 1) * M.lineGap + M.bottom
+    }
+
+    /// Chips `widths` wide in lines no wider than `room`, `gap` apart, in order.
+    static func lines(_ widths: [CGFloat], room: CGFloat, gap: CGFloat) -> [[CGFloat]] {
+        var lines: [[CGFloat]] = [[]]
+        var used: CGFloat = 0
+        for width in widths {
+            let needed = lines[lines.count - 1].isEmpty ? width : used + gap + width
+            if needed > room, !lines[lines.count - 1].isEmpty {
+                lines.append([width])
+                used = width
+            } else {
+                lines[lines.count - 1].append(width)
+                used = needed
+            }
+        }
+        return lines
     }
 }

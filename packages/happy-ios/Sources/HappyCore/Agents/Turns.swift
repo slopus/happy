@@ -19,8 +19,13 @@ extension ChatItem {
         public var arguments: JSONValue?
         public var result: JSONValue?
         public var review: AgentWire.ToolReview?
+        /// While it runs, when it began, in ms: what its line's clock counts
+        /// from (`Conversation.callStarts`). Nil once it is over.
+        public var startedAt: Double?
+        /// Once over, how long it took, in ms, where this phone saw it end.
+        public var tookMs: Double?
 
-        public init(name: String, status: String, presentation: AgentWire.Presentation? = nil, callId: String = "", arguments: JSONValue? = nil, result: JSONValue? = nil, review: AgentWire.ToolReview? = nil) {
+        public init(name: String, status: String, presentation: AgentWire.Presentation? = nil, callId: String = "", arguments: JSONValue? = nil, result: JSONValue? = nil, review: AgentWire.ToolReview? = nil, startedAt: Double? = nil, tookMs: Double? = nil) {
             self.name = name
             self.status = status
             self.presentation = presentation
@@ -28,6 +33,8 @@ extension ChatItem {
             self.arguments = arguments
             self.result = result
             self.review = review
+            self.startedAt = status == "running" ? startedAt : nil
+            self.tookMs = status == "running" ? nil : tookMs
         }
 
         public var running: Bool { status == "running" }

@@ -28,14 +28,18 @@ interface PluginsBackend {
     /** The catalog and installations; null where the connection has no plugins at all (`404`/`501`). */
     suspend fun read(): PluginsSnapshot?
 
-    /** Installs [plugin] and answers the new installation's ID. */
-    suspend fun install(plugin: Plugin): String
+    /** Installs [plugin] and answers the new installation's ID: the person's [own], the team's (false), or as the plugin says (null). */
+    suspend fun install(plugin: Plugin, own: Boolean? = null): String
 
     /** Removes an installation with its secrets; one already gone counts as removed. */
     suspend fun remove(installationId: String)
 
-    /** Signs an installation in with a fields method. */
-    suspend fun configure(installationId: String, methodId: String, values: Map<String, String>)
+    /**
+     * Signs an installation in with a fields method. Null once it is done;
+     * the ID of the OAuth method to go on with when what the form names
+     * signs people in (`409 sign_in_required`).
+     */
+    suspend fun configure(installationId: String, methodId: String, values: Map<String, String>): String?
 
     /** Starts an OAuth sign-in and answers the `https` page to send the person to. */
     suspend fun connect(installationId: String, methodId: String): String
@@ -96,11 +100,17 @@ class ClusterPlugins(
             plugins = plugins,
             installations = installations + ownFeatures(listing, installations),
             canManage = listed?.get("canManage").bool ?: canManage(),
+            memberInstallations = listed?.get("memberInstallations").arr.orEmpty().mapNotNull { it.obj?.let(::memberInstallation) },
+            custom = catalog["customPlugins"].arr.orEmpty().mapNotNull { it.obj?.let(::custom) }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }),
         )
     }
 
-    override suspend fun install(plugin: Plugin): String = refusals {
-        val answer = client.decode<JsonObject>("POST", INSTALLATIONS, buildJsonObject { put("plugin", plugin.id) })
+    override suspend fun install(plugin: Plugin, own: Boolean?): String = refusals {
+        val body = buildJsonObject {
+            put("plugin", plugin.id)
+            own?.let { put("private", it) }
+        }
+        val answer = client.decode<JsonObject>("POST", INSTALLATIONS, body)
         answer["installation"].obj?.get("id").str ?: throw PluginsException(PluginRefusal.Failed)
     }
 
@@ -112,8 +122,8 @@ class ClusterPlugins(
         }
     }
 
-    override suspend fun configure(installationId: String, methodId: String, values: Map<String, String>) {
-        refusals {
+    override suspend fun configure(installationId: String, methodId: String, values: Map<String, String>): String? = refusals {
+        try {
             client.send(
                 "POST",
                 "${installation(installationId)}/configure",
@@ -122,6 +132,9 @@ class ClusterPlugins(
                     putJsonObject("values") { values.forEach { (key, value) -> put(key, value) } }
                 },
             )
+            null
+        } catch (e: AgentApiException) {
+            e.body.obj?.get("method").str?.takeIf { e.status == 409 && e.code == "sign_in_required" && it.isNotEmpty() } ?: throw e
         }
     }
 
@@ -210,6 +223,20 @@ class ClusterPlugins(
                 feature = json["kind"].str == FEATURE,
                 store = json["store"].obj?.let(::store),
                 install = json["install"].obj?.let(::install),
+                sharing = PluginSharing.of(json["sharing"].str).takeIf { json["kind"].str != FEATURE },
+            )
+        }
+
+        /** One of `customPlugins`; one without an installation ID, from before they had it, is left out. */
+        fun custom(json: JsonObject): CustomPlugin? {
+            val id = json["id"].str?.takeIf { it.isNotEmpty() } ?: return null
+            return CustomPlugin(
+                id = id,
+                installationId = json["installationId"].str?.takeIf { it.isNotEmpty() } ?: return null,
+                name = json["name"].str?.takeIf { it.isNotEmpty() } ?: id,
+                description = json["description"].str.orEmpty(),
+                image = image(json["image"]),
+                own = json["owner"].str == "me",
             )
         }
 
@@ -329,7 +356,7 @@ class ClusterPlugins(
             val id = json["id"].str?.takeIf { it.isNotEmpty() } ?: return null
             val label = json["label"].str?.takeIf { it.isNotEmpty() } ?: id
             return when (json["type"].str) {
-                "oauth" -> PluginAuthMethod.OAuth(id, label, json["scopes"].arr.orEmpty().mapNotNull { it.str })
+                "oauth" -> PluginAuthMethod.OAuth(id, label, json["scopes"].arr.orEmpty().mapNotNull { it.str }, json["after"].str?.takeIf { it.isNotEmpty() })
                 "fields" -> PluginAuthMethod.Fields(
                     id,
                     label,
@@ -368,8 +395,28 @@ class ClusterPlugins(
                 image = image(json["image"]),
                 available = json["available"].bool != false,
                 feature = json["kind"].str == FEATURE,
+                presentedName = json["presentation"].obj?.get("name").str?.takeIf { it.isNotEmpty() },
+                ownerUserId = json["ownerUserId"].str?.takeIf { it.isNotEmpty() },
+                enabled = json["enabled"].bool != false,
+                connectedTo = connectedTo(json),
+                connectedBy = json["connectedBy"].obj?.let { by ->
+                    Connector(by["userId"].str?.takeIf { it.isNotEmpty() } ?: return@let null, by["name"].str?.takeIf { it.isNotEmpty() } ?: return@let null)
+                },
             )
         }
+
+        private fun connectedTo(json: JsonObject): List<String> = json["connectedTo"].arr.orEmpty().mapNotNull { it.str?.takeIf(String::isNotEmpty) }
+
+        fun memberInstallation(json: JsonObject): MemberInstallation? = MemberInstallation(
+            pluginKey = json["plugin"].str?.takeIf { it.isNotEmpty() } ?: return null,
+            userId = json["userId"].str?.takeIf { it.isNotEmpty() } ?: return null,
+            name = json["name"].str?.takeIf { it.isNotEmpty() },
+            status = if (json["status"].str == "active") InstallationStatus.Active else InstallationStatus.NeedsSetup,
+            enabled = json["enabled"].bool != false,
+            label = json["label"].str?.takeIf { it.isNotEmpty() },
+            presentedName = json["presentation"].obj?.get("name").str?.takeIf { it.isNotEmpty() },
+            connectedTo = connectedTo(json),
+        )
 
         /** A refusal as a [PluginsException]; an unreachable server or a garbled answer is [PluginRefusal.Failed]. */
         suspend fun <T> refusals(block: suspend () -> T): T = try {

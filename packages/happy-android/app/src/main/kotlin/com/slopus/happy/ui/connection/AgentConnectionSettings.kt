@@ -8,6 +8,8 @@ import com.slopus.happy.connection.HappyCloud
 import com.slopus.happy.ui.tablet.BackOrSidebarToggle
 import com.slopus.happy.ui.plugins.PluginsRoute
 import com.slopus.happy.ui.plugins.PluginsTags
+import com.slopus.happy.ui.policies.PoliciesRoute
+import com.slopus.happy.ui.policies.PolicyTags
 import com.slopus.happy.ui.monitor.SystemMonitorRoute
 import com.slopus.happy.ui.monitor.SystemMonitorTags
 import com.slopus.happy.ui.settings.SettingsTags
@@ -144,12 +146,13 @@ fun agentSettingsIndex(projectsAvailable: Boolean = true, notificationsAvailable
         row(AgentSharingTags.ROW, stringResource(R.string.cloud_push_title), Ionicon.NotificationsOutline),
         row(CloudPushTags.SERVER, stringResource(R.string.cloud_push_server), Ionicon.NotificationsOutline, AgentSettingsPlace.Notifications).takeIf { notificationsAvailable },
         row(AgentSharingTags.row(AutoJoinKind.Tasks), stringResource(R.string.sharing_tasks), Ionicon.PeopleOutline, AgentSettingsPlace.Notifications),
-        row(AgentSharingTags.row(AutoJoinKind.Surfaces), stringResource(R.string.sharing_surfaces), Ionicon.PeopleOutline, AgentSettingsPlace.Notifications),
+        row(AgentSharingTags.row(AutoJoinKind.Surfaces), stringResource(R.string.sharing_surfaces), Ionicon.PeopleOutline, AgentSettingsPlace.Notifications).takeIf { !cloud },
         row(AgentVoiceTags.SUPPORT, stringResource(R.string.agent_voice_support_title), Ionicon.Heart),
         row(AgentAgentsTags.ROW, stringResource(R.string.settings_agents), Ionicon.OptionsOutline),
         row(ProviderAccountsTags.ROW, stringResource(R.string.provider_accounts_title), Ionicon.KeyOutline).takeIf { providerAccountsAvailable },
         row(AgentSettingsTags.SECRETS, stringResource(R.string.cloud_settings_secrets), Ionicon.LockClosedOutline).takeIf { cloud },
         row(AgentUsageTags.ROW, stringResource(R.string.usage_title), Ionicon.AnalyticsOutline),
+        row(PolicyTags.ROW, stringResource(R.string.policies_title), Ionicon.ShieldOutline).takeIf { cloud },
         row(AgentBillingTags.ROW, stringResource(R.string.billing_title), Ionicon.CardOutline).takeIf { billingAvailable },
         row(PrivacyTags.ROW, stringResource(R.string.settings_account_privacy), Ionicon.LockClosedOutline),
         row(ClientToolSettingsTags.ROW, stringResource(R.string.client_tools_title), Ionicon.PhonePortraitOutline).takeIf { clientToolsAvailable },
@@ -221,6 +224,8 @@ class AgentSettingsActions(
     val onMembers: (() -> Unit)? = null,
     /** Teams: this Happy Cloud server's teams and who is in them; null for any other connection. */
     val onTeams: (() -> Unit)? = null,
+    /** Policies: what this Happy Cloud server allows and refuses, to read; null for any other connection. */
+    val onPolicies: (() -> Unit)? = null,
     /** Inference on a Happy Agent: where each Codex, Claude and Grok account's login comes from, and signing it in again; null where the agent doesn't offer it. */
     val onProviderAccounts: (() -> Unit)? = null,
     /** AI providers: the Happy Cloud server's connections, and adding ChatGPT, Claude and API keys; null for any other connection. */
@@ -268,7 +273,7 @@ data class AgentPerson(val name: String = "", val photo: ImageBitmap? = null, va
  * Data and Storage; Notifications, which is Sharing and on a Cloud server
  * its push settings too), Support Happy's boba row under it, Agents
  * (Agents, Inference: a Happy Agent's accounts or Cloud's providers, Compute, Usage, Plugins), Server (Members,
- * Teams, on Cloud; System monitor where the agent serves one; Billing where
+ * Teams and Policies, on Cloud; System monitor where the agent serves one; Billing where
  * the server answers `GET /v0/payments`); Privacy;
  * the agent's version; About; Disconnect, after a
  * confirm. A device token can't reach
@@ -309,7 +314,7 @@ fun AgentConnectionSettingsScreen(
     // unheaded first group (General, here Appearance; Account, here Profile;
     // Voice; the phone's Data and Storage; and Notifications, Steve's
     // "Sharing is notifications"), then Agents (what new sessions start on, Inference,
-    // Compute, Secrets, Usage, Plugins) and Server (Members, Teams, System monitor; with none, no header). The phone's own cards keep their places: the accounts at the top,
+    // Compute, Secrets, Usage, Plugins) and Server (Members, Teams, Policies, System monitor; with none, no header). The phone's own cards keep their places: the accounts at the top,
     // Support Happy under the first group, Privacy and About at the end.
     val sections = listOf(
         SettingsSection(
@@ -479,6 +484,15 @@ fun AgentConnectionSettingsScreen(
                         onClick = open,
                     )
                 },
+                actions.onPolicies?.let { open ->
+                    SettingsEntry(
+                        id = PolicyTags.ROW,
+                        target = com.slopus.happy.analytics.Screen.SettingsPolicies,
+                        title = stringResource(R.string.policies_title),
+                        icon = { SettingsTile(Ionicon.ShieldOutline, SettingsTiles.blue) },
+                        onClick = open,
+                    )
+                },
                 // Desktop's Server group: the machine the agent runs on (ce24ec454), no Surface of its own.
                 actions.onSystemMonitor?.let { open ->
                     SettingsEntry(
@@ -547,7 +561,7 @@ fun AgentConnectionSettingsScreen(
                 listOfNotNull(
                     entry(CloudPushTags.SERVER, stringResource(R.string.cloud_push_server), Ionicon.NotificationsOutline).takeIf { actions.onNotifications != null },
                     entry(AgentSharingTags.row(AutoJoinKind.Tasks), stringResource(R.string.sharing_tasks), Ionicon.PeopleOutline),
-                    entry(AgentSharingTags.row(AutoJoinKind.Surfaces), stringResource(R.string.sharing_surfaces), Ionicon.PeopleOutline),
+                    entry(AgentSharingTags.row(AutoJoinKind.Surfaces), stringResource(R.string.sharing_surfaces), Ionicon.PeopleOutline).takeIf { actions.onMembers == null },
                 )
             }.orEmpty()
             val rows = listOf(addAgentEntry(accountActions), supportBobaEntry(aboutActions.onSupport)) + sections.flatMap { it.rows } + appearance + notifications
@@ -721,6 +735,7 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
             onAgents = { nav.navigate(AgentAgentsRoute(connectionId)) },
             onMembers = if (cloud) ({ nav.navigate(CloudMembersRoute(connectionId)) }) else null,
             onTeams = if (cloud) ({ nav.navigate(CloudTeamsRoute(connectionId)) }) else null,
+            onPolicies = if (cloud) ({ nav.navigate(PoliciesRoute(connectionId)) }) else null,
             onProviderAccounts = if (providerAccounts) ({ nav.navigate(ProviderAccountsRoute(connectionId)) }) else null,
             onProviders = if (cloud) ({ nav.openCloudProviders(connectionId) }) else null,
             onPolicy = if (policy) ({ document -> nav.navigate(PolicyDocumentRoute(connectionId, document.id)) }) else null,

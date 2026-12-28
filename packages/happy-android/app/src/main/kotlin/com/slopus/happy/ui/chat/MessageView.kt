@@ -214,6 +214,8 @@ fun UserMessage(
     cards: (@Composable () -> Unit)? = null,
     /** What closes the bubble under its words: the card of an artifact they name. */
     closing: (@Composable () -> Unit)? = null,
+    /** The message's reactions, under all of that, the time on their last line ([BubbleFoot]). */
+    reactions: (@Composable () -> Unit)? = null,
 ) {
     val message = row.message
     val colors = HappyTheme.colors
@@ -321,6 +323,7 @@ fun UserMessage(
                     trimBottom = trimBottom,
                     foot = if (peer != null) PeerSpec.footBaseline else null,
                     end = if (peer != null && delivery != null) PeerSpec.markInset else 0.dp,
+                    reactions = reactions?.let { chips -> { DisableSelection { chips() } } },
                 ) {
                     CompositionLocalProvider(LocalTrailingSlot provides slot) { words() }
                 }

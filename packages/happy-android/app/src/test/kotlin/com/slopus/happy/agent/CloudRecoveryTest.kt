@@ -564,7 +564,7 @@ class CloudRecoveryTest {
         val s = connect()
         val before = agent.streamCursors.size
         loseNextHome = true
-        agent.frames.send(Wire.frame("c1", "surface.updated", json("{}")))
+        agent.frames.send(Wire.frame("c1", "team.updated", json("{}")))
         eventually({ agent.streamCursors.size }) { it > before }
         assertEquals(null, agent.streamCursors.last())
         agent.frames.send(Wire.hello("c1"))

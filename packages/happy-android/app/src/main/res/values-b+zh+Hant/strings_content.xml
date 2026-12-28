@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="content_kind_document">文件</string>
+    <string name="content_kind_todo_list">待辦清單</string>
+    <string name="content_untitled_document">未命名文件</string>
+    <string name="content_untitled_todo_list">未命名清單</string>
+    <string name="content_title">標題</string>
+    <string name="content_view_only">僅供檢視</string>
+    <string name="content_lost_title">「%1$s」已無法使用</string>
+    <string name="content_lost_body">它已被刪除，或你已無權存取。</string>
+    <string name="content_create_failed">無法建立</string>
+    <string name="content_unsaved_title">變更未儲存</string>
+    <string name="content_unsaved_body">你對「%1$s」的最新變更未儲存。伺服器沒有接受這些變更。</string>
+    <string name="content_unsaved_copy">複製我的文字</string>
+    <string name="content_title_failed">無法變更標題</string>
+    <string name="content_sidebar_open">開啟側邊欄</string>
+    <string name="content_sidebar_close">關閉側邊欄</string>
+    <string name="content_chat_document">詢問這份文件的內容，或讓代理修改它。</string>
+    <string name="content_chat_document_reader">向代理詢問這份文件的內容。</string>
+    <string name="content_chat_todo_list">詢問這份清單的內容，或讓代理修改它。</string>
+    <string name="content_chat_todo_list_reader">向代理詢問這份清單的內容。</string>
+    <string name="content_ask_document_summary">總結這份文件</string>
+    <string name="content_ask_document_improve">改善文字表達</string>
+    <string name="content_ask_document_continue">從結尾處繼續寫</string>
+    <string name="content_ask_document_points">重點有哪些？</string>
+    <string name="content_ask_document_open">還有哪些問題沒有解決？</string>
+    <string name="content_ask_todo_next">應該先做什麼？</string>
+    <string name="content_ask_todo_tidy">整理這份清單</string>
+    <string name="content_ask_todo_split">把大的待辦拆成小的</string>
+    <string name="content_ask_todo_summary">總結這份清單</string>
+    <string name="content_ask_todo_done">目前完成了什麼？</string>
+</resources>

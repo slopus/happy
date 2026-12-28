@@ -89,8 +89,16 @@ internal class CloudHttp(private val origin: AgentOrigin, client: OkHttpClient, 
         override fun writeTo(sink: BufferedSink) { sink.write(bytes) }
     }
 
-    suspend fun request(path: String, credential: String, body: ByteArray?, headers: Map<String, String>): TransportResponse {
-        val exchange = begin(build(path, credential, body, headers, stream = false))
+    /** One whole answer; [silenceMillis] is how long it may bring nothing, a query's own deadline where null. */
+    suspend fun request(
+        path: String,
+        credential: String,
+        body: ByteArray?,
+        headers: Map<String, String>,
+        category: RequestCategory = RequestCategory.Query,
+        silenceMillis: Long? = null,
+    ): TransportResponse {
+        val exchange = begin(build(path, credential, body, headers, stream = false), category, silenceMillis)
         return exchange.io {
             val response = exchange.open()
             val bytes = exchange.source.readByteArray()
@@ -106,19 +114,18 @@ internal class CloudHttp(private val origin: AgentOrigin, client: OkHttpClient, 
     suspend fun stream(path: String, credential: String, headers: Map<String, String>, silenceMillis: Long): TransportStream {
         val request = build(path, credential, null, headers, stream = true)
         val fresh = currentCoroutineContext()[FreshCloudConnection.Key] != null
-        val exchange = begin(request, silenceMillis.coerceIn(1, Int.MAX_VALUE.toLong()), fresh)
+        val exchange = begin(request, RequestCategory.Realtime, silenceMillis.coerceIn(1, Int.MAX_VALUE.toLong()), fresh)
         return exchange.io {
             val response = exchange.open()
             TransportStream.decoded(response.code, exchange.fields, exchange)
         }
     }
 
-    private fun begin(request: Request, silenceMillis: Long? = null, fresh: Boolean = false): Exchange {
+    private fun begin(request: Request, category: RequestCategory, silenceMillis: Long? = null, fresh: Boolean = false): Exchange {
         var retired: ConnectionPool? = null
         val exchange = synchronized(lock) {
             if (closed) unavailable()
             if (fresh) retired = rotate()
-            val category = if (silenceMillis == null) RequestCategory.Query else RequestCategory.Realtime
             val client = if (silenceMillis == null) current else current.newBuilder().readTimeout(silenceMillis, MILLISECONDS).build()
             Exchange(client.newCall(request), client.connectionPool, category).also { active.add(it) }
         }
@@ -188,7 +195,8 @@ internal class CloudHttp(private val origin: AgentOrigin, client: OkHttpClient, 
         }
 
         // execute() and individual reads run on IO. An open SSE stream never occupies an
-        // OkHttp asynchronous dispatcher slot, even while a replacement waits for headers.
+        // OkHttp asynchronous dispatcher slot, even while a replacement waits for headers,
+        // and OkHttp's five asynchronous calls per host don't hold back pictures or API calls.
         suspend fun <T> io(block: () -> T): T = suspendCancellableCoroutine { continuation ->
             continuation.invokeOnCancellation { close() }
             Dispatchers.IO.dispatch(continuation.context) {

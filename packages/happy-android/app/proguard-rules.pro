@@ -2,9 +2,6 @@
 -keepclasseswithmembernames class io.ratex.RaTeXEngine {
     native <methods>;
 }
--keepclasseswithmembernames class com.slopus.happy.ui.connect.PrismDecoder {
-    native <methods>;
-}
 # kotlinx.serialization: keep generated serializers for @Serializable classes.
 -keepattributes *Annotation*, InnerClasses
 -dontnote kotlinx.serialization.**

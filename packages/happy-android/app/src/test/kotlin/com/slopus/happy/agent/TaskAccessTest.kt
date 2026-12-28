@@ -123,4 +123,41 @@ class TaskAccessTest {
         assertEquals(listOf("t_new", "t_in"), tasks(current))
         assertEquals(TaskAccess.State.Member, TaskAccess.of(current, "a_new")?.state)
     }
+
+    private fun created(task: JsonObject, on: AgentCatalog = sample) = on.apply(Wire.event("c9", "task.created", buildJsonObject { put("task", task) })).catalog
+
+    private fun AgentCatalog.may(id: String, what: String) = (tasks.getValue(id)[what] as? kotlinx.serialization.json.JsonPrimitive)?.content
+
+    /** `task.created` says nothing of what the person may do: their own is theirs to edit and archive at once, not after a reload. */
+    @Test
+    fun aTaskJustMadeByThePersonIsTheirsToEditAndArchive() {
+        val mine = created(Wire.task("t_new", "New", Wire.agent("a_new")).with("ownerUserId", Wire.USER))
+        assertEquals("true", mine.may("t_new", "canEdit"))
+        assertEquals("true", mine.may("t_new", "canArchive"))
+        // Someone else's stays unsaid, and what the server does say stands.
+        val theirs = created(Wire.task("t_new", "New", Wire.agent("a_new")).with("ownerUserId", "u2"))
+        assertNull(theirs.may("t_new", "canEdit"))
+        val said = created(Wire.task("t_new", "New", Wire.agent("a_new")).with("ownerUserId", Wire.USER).with("canEdit", false))
+        assertEquals("false", said.may("t_new", "canEdit"))
+        assertEquals("true", said.may("t_new", "canArchive"))
+    }
+
+    /** A later copy without the fields keeps what was held. */
+    @Test
+    fun whatThePersonMayDoOutlivesAnEventThatLeavesItOut() {
+        val held = created(Wire.task("t_new", "New", Wire.agent("a_new")).with("ownerUserId", Wire.USER).with("canEdit", false).with("canArchive", false))
+        val again = created(Wire.task("t_new", "Newer", Wire.agent("a_new"), version = "02").with("ownerUserId", Wire.USER), held)
+        assertEquals("Newer", (again.tasks.getValue("t_new")["name"] as kotlinx.serialization.json.JsonPrimitive).content)
+        assertEquals("false", again.may("t_new", "canEdit"))
+        assertEquals("false", again.may("t_new", "canArchive"))
+    }
+
+    /** A new bot's event doesn't say either: it is read again, and one that says so isn't. */
+    @Test
+    fun aNewBotThatSaysNothingOfItsEditIsReadAgain() {
+        fun made(bot: JsonObject) = sample.apply(Wire.event("c9", "bot.created", buildJsonObject { put("bot", bot) }))
+        val bot = Wire.bot("b_new", "Notes", Wire.agent("ab_new"))
+        assertEquals(listOf(AgentCatalog.Stale("bot", "b_new")), made(bot).stale)
+        assertEquals(emptyList<AgentCatalog.Stale>(), made(bot.with("canEdit", true)).stale)
+    }
 }

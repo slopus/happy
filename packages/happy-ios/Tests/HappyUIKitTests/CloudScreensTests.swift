@@ -189,7 +189,12 @@ final class CloudScreensTests: XCTestCase {
         let created = await http.requests.last { $0.method == "POST" && $0.url.path == "/v1/servers" }
         XCTAssertEqual(created?.url.absoluteString, HappyCloud.api + "/v1/servers")
         XCTAssertEqual(created?.headers["Authorization"], "Bearer account")
-        XCTAssertEqual(try created.flatMap { try JSONSerialization.jsonObject(with: $0.body ?? Data()) as? [String: String] }, ["name": "happy"])
+        // The name and the create's key, a fresh lowercase UUID, and nothing else.
+        let body = try XCTUnwrap(created.flatMap { try JSONSerialization.jsonObject(with: $0.body ?? Data()) as? [String: String] })
+        let key = try XCTUnwrap(body["idempotency_key"])
+        XCTAssertEqual(body, ["name": "happy", "idempotency_key": key])
+        XCTAssertNotNil(UUID(uuidString: key), key)
+        XCTAssertEqual(key, key.lowercased())
         // Made: marked as created here, then asked and signed in to as any server.
         XCTAssertTrue(OnboardingPresenter.created.contains("https://happy.happy-clusters.com"))
         OnboardingPresenter.created = []

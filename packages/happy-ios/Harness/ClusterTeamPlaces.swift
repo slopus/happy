@@ -19,8 +19,8 @@ enum ClusterTeamPlaces {
         case "/v0/memory/graph": return text(graph)
         case let route where route.hasPrefix("/v0/memory/entities/"):
             return entity(String(route.dropFirst("/v0/memory/entities/".count))).map(text)
-        case let route where route.hasPrefix("/v0/surfaces/vault/") && route.hasSuffix("/items"):
-            let vault = route.dropFirst("/v0/surfaces/vault/".count).split(separator: "/").first.map(String.init) ?? ""
+        case let route where route.hasPrefix("/v0/vaults/") && route.hasSuffix("/items"):
+            let vault = route.dropFirst("/v0/vaults/".count).split(separator: "/").first.map(String.init) ?? ""
             let parent = path.components(separatedBy: "parentId=").dropFirst().first?.components(separatedBy: "&").first
             return text(["items": vaultItems(vault, parent: parent), "nextPageCursor": NSNull()])
         default: return nil
@@ -28,7 +28,7 @@ enum ClusterTeamPlaces {
     }
 
     /// The Files page's vaults beside the harness's own.
-    static let surfaces = #",{"id":"design","type":"vault","name":"Design","access":"read"},{"id":"policy","type":"vault","name":"Policy","access":"read","policyVault":true}"#
+    static let vaults = #",{"id":"design","name":"Design","access":"read"},{"id":"policy","name":"Policy","access":"read","policyVault":true}"#
 
     private static func text(_ value: Any) -> String {
         String(decoding: (try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])) ?? Data("{}".utf8), as: UTF8.self)
@@ -277,7 +277,7 @@ enum ClusterTeamPlaces {
     // MARK: Vaults
 
     private static func vaultItem(_ vault: String, _ id: String, _ name: String, folder: Bool, parent: String?, size: Int = 0, type: String? = nil) -> [String: Any] {
-        ["id": id, "surfaceId": vault, "parentId": parent ?? NSNull(), "name": name, "kind": folder ? "folder" : "file",
+        ["id": id, "vaultId": vault, "parentId": parent ?? NSNull(), "name": name, "kind": folder ? "folder" : "file",
          "latestVersion": folder ? NSNull() : 1, "size": folder ? NSNull() : size, "sha256": NSNull(), "mediaType": type ?? NSNull(), "artifact": NSNull(),
          "createdAt": 1_765_000_000_000, "createdBy": ["userId": "steve", "agentId": NSNull()], "updatedAt": 1_766_000_000_000,
          "updatedBy": ["userId": "steve", "agentId": NSNull()], "deletedAt": NSNull(), "version": "v-\(id)"]

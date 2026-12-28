@@ -354,7 +354,7 @@ public final class AppCoordinator {
         if let navigation = shell.presentedViewController as? UINavigationController,
            !navigation.isBeingDismissed, let host = navigation.topViewController,
            !(host is PhonePairingViewController), !(host is ComputerSignInViewController),
-           OnboardingScan.source(host, context: context) != nil {
+           host is StartViewController || WelcomeEntry.signIn(for: host) != nil || OnboardingScan.source(host, context: context) != nil {
             if navigation.presentedViewController != nil {
                 navigation.dismiss(animated: true, completion: retry)
                 return nil
@@ -486,7 +486,7 @@ public final class AppCoordinator {
             return top.openMessage(message, rows: session.snapshot.allRows, session: session)
         }
         // A vault's file or folder, from its shared link.
-        if case .file(let file) = link.target, case .surface(let vault) = file.target, let top = shell.topViewController {
+        if case .file(let file) = link.target, let vault = file.target.vaultId, let top = shell.topViewController {
             return VaultLinks.open(surfaceId: vault, path: file.path, session: session, from: top)
         }
         guard case .reference(let reference) = link.target, let navigation = shell.topViewController?.navigationController else { return }
@@ -498,13 +498,16 @@ public final class AppCoordinator {
             artifact.pinned = reference.version != nil
             navigation.openArtifact(artifact, session: session, on: navigation)
         case .agent:
+            if let top = shell.topViewController, ServerDocumentScreens.open(reference.id, session: session, from: top) { return }
             let row = session.snapshot.allRows.first { ($0.kind == .space || $0.kind == .session) && $0.agentId == reference.id }
             navigation.pushViewController(ChatViewController(session: session, agentId: reference.id, title: row?.label ?? "", spaceId: row?.spaceId, intro: nil), animated: true)
         case .channel:
             navigation.pushViewController(ChannelViewController(session: session, channelId: reference.id), animated: true)
-        case .surface:
+        case .folder:
+            FolderLinks.open(reference.id, session: session, shell: shell)
+        case .surface, .vault:
             // A vault, a channel or a DM, or what a Surface kept as an artifact.
-            shell.topViewController?.openReference(.init(kind: "surface", id: reference.id), references: session.snapshot.references,
+            shell.topViewController?.openReference(.init(kind: reference.kind.rawValue, id: reference.id), references: session.snapshot.references,
                                                     rows: session.snapshot.allRows, session: session)
         case .user:
             guard UserProfileViewController.offered(session) else { break }
@@ -516,24 +519,15 @@ public final class AppCoordinator {
     }
 
     private func openPendingLink() {
-        guard accountRestored, pendingLink != nil, shell.topViewController != nil else { return }
+        guard accountRestored, let code = pendingLink, shell.topViewController != nil else { return }
+        if let host = onboardingHost,
+           WelcomeEntry.holdIfRequired(code, route: HappyScan.route(code, intent: .connect, context: context), on: host, context: context) {
+            pendingLink = nil
+            return
+        }
         guard let top = hostForCode(then: { [weak self] in self?.openPendingLink() }), let text = pendingLink else { return }
         pendingLink = nil
-        let route = HappyScan.route(text, intent: .connect, context: context)
         Task { @MainActor in
-            switch route {
-            case .connectComputer, .confirmConnectComputer, .connectComputerSwitching, .newAccountForComputer, .linkDevice:
-                let terminal = if case .linkDevice = route { false } else { true }
-                // Names the account the computer gets, when one here takes it.
-                guard await Alerts.confirm(
-                    terminal ? Strings.Modals.authenticateTerminal : Strings.SettingsAccount.linkNewDevice,
-                    HappyScan.confirmation(for: route, context: context),
-                    confirmTitle: Strings.Common.continueAction,
-                    on: top
-                ) else { return }
-            case .connectAgent, .phonePairing, .approveSignIn, .signInToServer, .problem:
-                break
-            }
             await HappyScan.open(text, intent: .connect, context: context, on: top, start: .openedLink)
         }
     }
@@ -680,9 +674,10 @@ public final class AppCoordinator {
         } else if let session {
             root = LegacyHomeViewController(context: context, session: session)
         } else {
-            // Nothing paired or signed in: the first screen, whose Start
-            // scans any code.
-            root = StartViewController(context: context)
+            // A queued link immediately opens over the signed-out root.
+            // A link held for required sign-in does show that root.
+            let bypass = pendingLink.map { !WelcomeEntry.needsSignIn(HappyScan.route($0, intent: .connect, context: context), context: context) } ?? false
+            root = WelcomeEntry.first(context: context, bypassedByLink: pendingCloudLink != nil || pendingInstanceLink != nil || bypass)
         }
         // V2' settings stays on top while the profile it chose
         // takes over underneath. Anything presented goes with the old root,

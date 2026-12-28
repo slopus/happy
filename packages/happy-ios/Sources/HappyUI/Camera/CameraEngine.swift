@@ -43,8 +43,6 @@ protocol CameraEngine: AnyObject {
     func sceneIsDark() async -> Bool
     /// The QR codes read, on the main thread, while in QR mode.
     var onCodes: (@MainActor ([String]) -> Void)? { get set }
-    /// The animated H, from the same viewfinder in QR mode.
-    var onPrism: (@MainActor (PrismReading) -> Void)? { get set }
 }
 
 /// A photo to take.
@@ -70,7 +68,7 @@ enum CameraShotEvent: Equatable, Sendable {
 
 struct CameraConfiguration: Equatable, Sendable {
     enum Mode: Equatable, Sendable {
-        /// QR metadata and, where available, animated H frames. No photos.
+        /// QR codes from metadata output; no photos.
         case qr
         case photo
         case video

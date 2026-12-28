@@ -5,8 +5,7 @@ kotlin = "2.4.21"
 android-compileSdk = "37"
 android-targetSdk = "36"
 android-minSdk = "26"
-# The calls core's cargo-ndk build, the H decoder's ndk-build, and AGP's stripping and native
-# symbols (app/build.gradle.kts).
+# The calls core's cargo-ndk build and AGP's stripping and native symbols (app/build.gradle.kts).
 android-ndk = "28.2.13676358"
 java-toolchain = "21"
 
