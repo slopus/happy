@@ -6,9 +6,9 @@ The [mobile welcome experiment](product-analytics.md#mobile-welcome-experiment) 
 
 | Version | First screen | After **Continue** |
 | --- | --- | --- |
+| Classic | Pitch with the existing setup choices | The way chosen |
 | Pitch | Pitch, **Continue** and **Scan QR code** | Open Happy on your computer |
 | Pitch, then account | The same | Sign-in, then Open Happy on your computer |
-| Classic | Pitch with the existing setup choices | The way chosen |
 
 On the pitch, **Continue** is the primary button. **Scan QR code** is secondary, for people who already have a code, and goes wherever the code leads.
 

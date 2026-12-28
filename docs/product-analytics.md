@@ -1158,7 +1158,7 @@ ORDER BY platform, version, event, outcome, duration, surface
 
 ## Mobile welcome experiment
 
-PostHog's multivariate flag `mobile-welcome` gives each installation one of its
+PostHog's multivariate flag `mobile-welcome` gives each installation one of three
 versions. Its variant keys are the `welcome_variant` values below. PostHog sets
 who gets the flag and how the variants are split. The apps contain no split.
 
@@ -1175,8 +1175,9 @@ never asks. Those installs are outside the experiment. An install whose answer
 came late joins it at the next launch if it is still signed out, so its first
 measured entry isn't its first ever. Opting out deletes the kept answer.
 
-Set `pitch` and `pitch_account` to 50% each and `classic` to 0% for the current test. Changing the split moves some
-installs to another version, so start a new comparison after a change.
+Split the flag evenly: `classic` 34%, `pitch` 33% and `pitch_account` 33%. Changing
+the split moves some installs to another version, so start a new comparison after a
+change.
 
 Catalog version 16 adds `welcome_variant` to `onboarding_step_viewed` when the
 assigned entry screen appears. The [versions](desktop-pairing.md) use the
@@ -1184,13 +1185,13 @@ following combinations.
 
 | Version | `welcome_variant` | First screen | After **Continue** |
 | --- | --- | --- | --- |
+| Classic | `classic` | Pitch and the setup choices | The way chosen |
 | Pitch | `pitch` | Pitch, **Continue** and **Scan QR code** | Open Happy on your computer |
 | Pitch, then account | `pitch_account` | The same | Sign-in, then the computer |
-| Classic | `classic` | Pitch and the setup choices | The way chosen |
 
-`pitch` against `pitch_account` measures adding an account step before the
-computer. `classic` is what an install outside the experiment sees. Give it a share
-of the flag to compare against it.
+`classic` against `pitch` measures replacing the setup choices with a push to the
+computer. `pitch` against `pitch_account` measures adding an account step before it.
+An install outside the experiment also sees Classic, without a `welcome_variant`.
 
 All three tag the `welcome` step. Later screens carry no second assignment: the
 sign-in, the computer screen, the setup opened from it, a direct link that bypasses
