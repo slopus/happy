@@ -10,4 +10,5 @@
     <exclude domain="sharedpref" path="agent-connection-credentials.xml" />
     <exclude domain="sharedpref" path="cloud-push-registrations.xml" />
     <exclude domain="sharedpref" path="guest-sessions.xml" />
+    <exclude domain="sharedpref" path="happy-account-sessions.xml" />
 </full-backup-content>

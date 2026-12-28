@@ -136,4 +136,7 @@
     <string name="cloud_server_onboarding_title">Neuer Server</string>
     <string name="cloud_server_onboarding_subtitle">Einrichtung erforderlich</string>
     <string name="cloud_server_continue_label">Einrichtung von %1$s fortsetzen</string>
+    <string name="cloud_accounts">Happy-Konten</string>
+    <string name="cloud_account_sign_out">Abmelden</string>
+    <string name="cloud_account_sign_out_warning">Die Server dieses Kontos werden von diesem Gerät entfernt. Andere Konten bleiben unverändert.</string>
 </resources>
