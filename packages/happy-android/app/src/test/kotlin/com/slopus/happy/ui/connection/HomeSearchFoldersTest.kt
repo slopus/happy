@@ -165,9 +165,11 @@ class HomeSearchFoldersTest {
         carry(4, (into.top + into.bottom) / 2)
         assertEquals(listOf("task:t2", "task:t3", "task:t4"), server.held.folders.first { it.id == "research" }.items)
         assertEquals(listOf("task:t1", "folder:research"), server.held.spaces[0].recents)
-        // It opens on what went in, once the drop's own order has given way to the store's.
+        // It stays closed, so nothing moves for it, and has what went in last when it is opened.
         rule.mainClock.advanceTimeBy(1_000)
         rule.waitForIdle()
+        gone(AgentHomeTags.row("agent-a-t4"))
+        tap(HomeLayoutTags.folder("research"))
         assertTrue(task(4).bounds.top >= task(3).bounds.bottom)
     }
 
