@@ -1965,18 +1965,17 @@
         },
         "welcome_variant": {
           "enum": [
-            "classic",
-            "qr_first",
-            "auth_first",
-            "auth_menu",
-            "auth_required"
+            "toggle",
+            "computer-first",
+            "account-first-then-computer",
+            "login-first"
           ],
           "optional": true,
           "clients": [
             "ios",
             "android"
           ],
-          "note": "On the assigned first launch or Add entry only. Use welcome for classic or qr_first and sign_in for auth_first, auth_menu or auth_required. Omit on subsequent QR or setup screens and on direct link destinations."
+          "note": "On the assigned first launch or Add entry only. Always on welcome. Omit on subsequent sign-in, computer or setup screens and on direct link destinations."
         },
         "interview_avatar": {
           "enum": [
