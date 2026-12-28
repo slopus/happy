@@ -1393,7 +1393,7 @@ public actor SyncEngine {
         // What the server serves is the bootstrap's `health`, exactly
         // `GET /v0/health`: no read of its own beside it. The store hears
         // it at once: what Gen UI's actions may run.
-        client.servedHealth.take(bootstrap.health)
+        client.servedHealth.take(bootstrap.health, chatBootstrap: bootstrap.chatBootstrap)
         computer = Computer(health: bootstrap.health, node: bootstrap.node, owner: bootstrap.owner)
         try await takeTeammates(bootstrap.teammates)
         let served = try await client.health()

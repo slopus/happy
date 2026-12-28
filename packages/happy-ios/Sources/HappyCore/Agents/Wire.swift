@@ -1022,6 +1022,9 @@ extension AgentWire {
         public var role: String
         public var createdAt: Double
         public var content: [Block]
+        /// Call IDs whose full presentation or raw fields are available
+        /// separately. Kept with this message, never across replacements.
+        var summarizedCalls: Set<String>?
         public var status: String?
         public var runId: String?
         public var metadata: MessageMetadata?
@@ -1050,7 +1053,7 @@ extension AgentWire {
             self.unreadable = unreadable
         }
 
-        enum CodingKeys: String, CodingKey { case id, role, createdAt, content, status, runId, metadata, error, failure, unreadable, reactions, myReactions, reactionsRevision }
+        enum CodingKeys: String, CodingKey { case id, role, createdAt, content, status, runId, metadata, error, failure, unreadable, reactions, myReactions, reactionsRevision, summarizedCalls }
 
         /// Its reactions as held, nil without any.
         public var heldReactions: MessageReactions? { MessageReactions(reactions: reactions, mine: myReactions, revision: reactionsRevision) }
@@ -1089,8 +1092,9 @@ extension AgentWire {
         public init(from decoder: Decoder) throws {
             let stored = decoder.userInfo[Self.stored] as? Bool == true
             do {
-                if !stored { try MessageSchema.check(decoder) }
+                if !stored { summarizedCalls = try MessageSchema.checkAndFindSummaries(decoder) }
                 let container = try decoder.container(keyedBy: CodingKeys.self)
+                if stored { summarizedCalls = try container.decodeIfPresent(Set<String>.self, forKey: .summarizedCalls) }
                 id = try container.decode(String.self, forKey: .id)
                 role = try container.decode(String.self, forKey: .role)
                 createdAt = try container.decode(Double.self, forKey: .createdAt)
@@ -1113,6 +1117,7 @@ extension AgentWire {
                 self.role = MessageSchema.roles.contains(role) ? role : "agent"
                 createdAt = ((try? container?.decodeIfPresent(Double.self, forKey: .createdAt)) ?? nil) ?? 0
                 content = []
+                summarizedCalls = nil
                 status = nil
                 runId = nil
                 metadata = nil
