@@ -242,7 +242,19 @@ class AgentSession internal constructor(
     @Volatile private var resumeAllowed = false
     private var bootstrapConfig: JsonObject? = null
     private val configLock = Mutex()
-    private class ChatRead(val agentId: String, val result: Deferred<Result<Pair<Bootstrap, MessagesPage>>>, val asked: List<Deferred<Unit>>) {
+    /** A connection can be removed or signed in again while a startup response is in flight. */
+    private data class SignIn(val generation: Long, val userId: String?)
+
+    private fun signIn() = if (client.cloud) SignIn(connections.grant(connectionId), accountOwner()) else null
+
+    private fun checkSignIn(started: SignIn?) {
+        if (started != null && (started != signIn() || connection?.sessionEnded != false)) {
+            // A changed sign-in should retry with its own credentials. Never sign it out on an earlier reply.
+            throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
+        }
+    }
+
+    private class ChatRead(val agentId: String, val signIn: SignIn?, val result: Deferred<Result<Pair<Bootstrap, MessagesPage>>>, val asked: List<Deferred<Unit>>) {
         var takenBy: ChatReader? = null
         var hello: AgentEvent? = null
     }
@@ -265,6 +277,7 @@ class AgentSession internal constructor(
     private fun prepareChat(agentId: String, owner: CoroutineScope): ChatRead {
         chatRead?.takeIf { it.agentId == agentId }?.let { return it }
         chatReads.update { it + 1 }
+        val account = signIn()
         val bootstrapAsked = CompletableDeferred<Unit>()
         val messagesAsked = CompletableDeferred<Unit>()
         val asked = listOf(bootstrapAsked, messagesAsked)
@@ -291,7 +304,7 @@ class AgentSession internal constructor(
             catch (e: Exception) { Result.failure(e) }
         }
         result.invokeOnCompletion { bootstrapAsked.complete(Unit); messagesAsked.complete(Unit); chatReads.update { it - 1 } }
-        return ChatRead(agentId, result, asked).also { chatRead = it }
+        return ChatRead(agentId, account, result, asked).also { chatRead = it }
     }
 
     /** Share startup while it can answer; otherwise the caller uses its ordinary request or kept value. */
@@ -397,6 +410,7 @@ class AgentSession internal constructor(
             try {
                 val result = read.result.await()
                 checkChatAllowed()
+                checkSignIn(read.signIn)
                 return synchronized(chatLock) {
                     if (chatRead !== read || chatScope == null || openChat() != agentId) return@synchronized null
                     result.getOrNull()?.let { (bootstrap, page) ->
@@ -2581,13 +2595,17 @@ class AgentSession internal constructor(
                     }
                     chatStarting.value = false
                     if (!alreadyWarmed) launch { client.warm(2) }
+                    // A cloud GET can run while the stream opens. Check its cursor against the
+                    // first hello before publishing anything. Tailcat still opens the stream first.
+                    val start = if (client.cloud && cursor == null) EarlySnapshot(opening) else null
+                    val snapshot = async {
+                        if (!client.cloud) opening.await()
+                        chat?.asked?.forEach { it.await() }
+                        if (cursor == null) readSnapshot(start = start?.takeUnless { opening.isCompleted }) else null
+                    }
                     val stream = opening.await()
                     phaseState.value = SyncPhase.P0Connecting
-                    val snapshot = async {
-                        chat?.asked?.forEach { it.await() }
-                        if (cursor == null) readSnapshot() else null
-                    }
-                    follow(stream, toolCalls, snapshot, resumed = cursor != null) { retry.verified(clock()) }
+                    follow(stream, toolCalls, snapshot, start?.hello, resumed = cursor != null) { retry.verified(clock()) }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -2708,7 +2726,11 @@ class AgentSession internal constructor(
         }
     }
 
-    private suspend fun desktopBootstrap(): WireDesktopBootstrap {
+    private class EarlySnapshot(val opening: Deferred<*>) {
+        val hello = CompletableDeferred<AgentHello?>()
+    }
+
+    private suspend fun desktopBootstrap(start: EarlySnapshot? = null): WireDesktopBootstrap {
         val path = "/v0/bootstrap/desktop"
         if (client.cloud) {
             try {
@@ -2716,34 +2738,55 @@ class AgentSession internal constructor(
                 // A full response from a server ignoring the view is valid. Some older
                 // endpoints wrap an unsupported query in a 200 with no account profile.
                 // Never adopt one, or retry a response naming a different person.
-                if (response.profile != null || response.sidebarOnly) return response
+                if (response.profile != null || response.sidebarOnly) {
+                    if (start == null) return response
+                    val owner = accountOwner()
+                    if (owner != null && response.profile?.string("userId") != owner) return response
+                    // The GET may have arrived before the subscription. Check the stream's
+                    // initial position before publishing. Retry once if coverage is unknown.
+                    val hello = start.hello.await()
+                    val cursor = hello?.cursor
+                    val known = instanceId()
+                    val instance = response.health?.string("instanceId")
+                    if (known != null && instance != null && known != instance) {
+                        synchronized(chatLock) { chatRead = null }
+                        return desktopBootstrap()
+                    }
+                    if (hello == null || hello.gap || cursor.isNullOrBlank() || response.cursor.orEmpty() < cursor) return desktopBootstrap()
+                    return response
+                }
             } catch (e: AgentApiException) {
                 if (e.status != 400 && e.status != 404 && e.status != 422) throw e
             }
         }
+        // A server rejecting the opt-in still gets its ordinary read after the stream opens.
+        start?.opening?.await()
         return client.decode("GET", path)
     }
 
     /** [vaults] false where their own read is already on its way ([AgentCatalog.Stale.VAULTS]). */
-    private suspend fun readSnapshot(vaults: Boolean = true): JsonObject? {
+    private suspend fun readSnapshot(vaults: Boolean = true, start: EarlySnapshot? = null): JsonObject? {
         reads.update { it + 1 }
         val failed = cloudMetrics?.home?.attempt()
+        val account = signIn()
         val span = Timing.begin("link.snapshot")
         val response = com.slopus.happy.connection.ResponseTiming()
         val window = ArrayList<AgentEvent>()
         catalogLock.withLock { snapshotWindows += window }
         try {
-            val bootstrap = withContext(response) { desktopBootstrap() }
+            val bootstrap = withContext(response) { desktopBootstrap(start) }
                 // Happy Cloud has no projects or workspaces (hc-api 879dff0ad): none listed, so none read.
                 // The Surfaces it still lists for older apps are its vaults, read as themselves ([refreshVaults]).
                 .let { if (client.cloud) it.copy(projects = emptyList(), workspaces = emptyList(), surfaces = null) else it }
             val decoded = Timing.now()
+            checkSignIn(account)
             val owner = accountOwner()
             if (owner != null && bootstrap.profile?.string("userId") != owner) {
                 taskDirectory.invalidate()
                 throw AgentConnectionException(AgentConnectionException.Reason.SignInRequired)
             }
             bootstrapIdentity(bootstrap)
+            checkSignIn(account)
             // A Happy Cloud server's word is its onboarding's (`finished`), read by its driver on every hello, never this `completed`.
             if (awaitsSetup() && onboarding == null) {
                 // Its own word decides; a bootstrap that says nothing of it is asked outright before the wait is given up.
@@ -2759,6 +2802,7 @@ class AgentSession internal constructor(
             }
             var recheck: String? = null
             val generation = catalogLock.withLock {
+                checkSignIn(account)
                 snapshotWindows.removeAll { it === window }
                 val retain = if (bootstrap.sidebarOnly) buildSet {
                     for (intent in intents.pending.value) if (intent.of == "task" || intent.kind == TASK_JOIN) add(intent.target)
@@ -2799,7 +2843,14 @@ class AgentSession internal constructor(
      * is read ([toolCalls]), while the rest wait their turn in order, behind
      * a snapshot or a burst of events.
      */
-    private suspend fun follow(stream: com.slopus.happy.connection.TransportStream, toolCalls: ClientTools.Stream?, snapshot: Deferred<JsonObject?>, resumed: Boolean, onConnected: () -> Unit): Unit = coroutineScope {
+    private suspend fun follow(
+        stream: com.slopus.happy.connection.TransportStream,
+        toolCalls: ClientTools.Stream?,
+        snapshot: Deferred<JsonObject?>,
+        start: CompletableDeferred<AgentHello?>?,
+        resumed: Boolean,
+        onConnected: () -> Unit,
+    ): Unit = coroutineScope {
         var secondary: Job? = null
         // A proxy can keep the socket busy with comments but never deliver the hello.
         val greeting = if (client.cloud) launch {
@@ -2862,6 +2913,7 @@ class AgentSession internal constructor(
                         if (!client.cloud) statusState.value = AgentLinkStatus.Connected
                         phaseState.value = SyncPhase.P0Live
                         catalogLock.withLock { catalogState.update { it.withHello(hello) } }
+                        start?.complete(hello)
                         helloDaemon = hello.daemonId
                         viewers.opened(event.data.string("streamId"))
                         clientTools?.opened(event.data.string("streamId"))
@@ -2903,6 +2955,8 @@ class AgentSession internal constructor(
                             val ids = (event.data["notificationIds"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
                             clearPushes(agentId, ids)
                         }
+                        // A malformed stream that sends an event before hello cannot prove coverage.
+                        if (start?.isCompleted == false) start.complete(null)
                         snapshot.await()
                         if (event.type == "config.updated") bootstrapConfig = null
                         if (client.cloud && event.type in TaskLineChanges.REREAD_BY) scope.launch { rereadTaskChanges() }
