@@ -4970,6 +4970,14 @@ untouched, and neither's ID is ever asked on the other's routes.
 - **When shown.** `ContentTasks.offer`: `GET /v0/config`'s `featureFlags` hold
   `documents`, and `taskContentKinds` lists what New Tab makes, in its order.
   Off, a task with content is a plain conversation. No list, no rows.
+- **Mark.** Without a picture of its own, a task with content wears its kind's
+  New Tab picture, bare (`ContentMark`; Steve, 2026-12-28): a document the
+  memo, a todo list the checkmark, the Telegram stickers Steve supplied
+  (`app/src/main/scenes/PROVENANCE.md`). It plays once as its row appears and
+  holds its last frame; that frame as a still (`ContentLook.still`) stands in
+  until the animation is read and with animations off. Nothing follows the
+  row's title to say its kind; a task with a picture of its own has the kind's
+  glyph at its corner (`ContentBadge`).
 - **Page.** `ContentPageEntry`, in the conversation's own route, shows the
   conversation alone, or the content with it in the right sidebar
   (`ContentWithSidebar`: beside where `ContentSidebarSpec.fits`, else over it,
