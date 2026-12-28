@@ -498,6 +498,34 @@ final class HostedComputerSignInTests: XCTestCase {
         XCTAssertTrue(writes.isEmpty)
     }
 
+    func testOptionalDesktopSignInIsNeverInsertedOnAnUnfinishedPhone() async throws {
+        let server = Server(#"{"finished":false,"gates":[],"desktopHandoff":{"state":"none","required":false,"desktop":false}}"#)
+        let app = try await launch(server, CloudNetwork())
+        let id = try await signedIn(to: "acme", app)
+        try await app.account.switchAccount(to: id)
+        let driver = try XCTUnwrap(Session.session(for: id, context: app.context)?.onboarding)
+        try await until("the server answered") { driver.flow.onboarding != nil && self.home(app) != nil }
+        XCTAssertNil(driver.flow.pinned)
+        XCTAssertEqual(driver.flow.plan?.sequence, [])
+        XCTAssertNil(walk(over: app))
+    }
+
+    func testOptionalDesktopWaitCanExitWithoutScanningOrCompleting() async throws {
+        let server = Server(#"{"finished":true,"gates":[],"desktopHandoff":{"state":"waiting","required":false}}"#)
+        let app = try await launch(server, CloudNetwork())
+        let id = try await signedIn(to: "acme", app)
+        try await app.account.switchAccount(to: id)
+        try await until("waiting for desktop") { self.walk(over: app) != nil }
+        let wait = try XCTUnwrap(step(OnboardingNoticeViewController.self, over: app))
+        XCTAssertTrue(wait.primary.isHidden)
+        let exit = try XCTUnwrap(wait.secondary)
+        XCTAssertFalse(exit.isHidden)
+        await exit.action?()
+        try await until("back to the server") { self.walk(over: app) == nil }
+        let writes = await server.writes
+        XCTAssertTrue(writes.isEmpty)
+    }
+
     func testConnectYourAIHasNoWayToTheComputer() async throws {
         let server = Server(Self.nothingLinked)
         let app = try await launch(server, CloudNetwork())
