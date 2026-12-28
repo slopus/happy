@@ -27,7 +27,7 @@ import CoreGraphics
 /// slides'. Taller words extend the scrollable content below the same art.
 ///
 /// Two smaller pictures sit in what room is left, tilted, as Android's do
-/// (`Filler`): one at the upper left between the bar and the art, one at
+/// (`Filler`): one at the upper left between the bar and the art (beside it, as high as it goes, where that is too low a room), one at
 /// the lower right between the steps and Scan QR code. Each is placed by
 /// the room it has, and the pair is one size: 64 where both have room,
 /// smaller on a short phone so the tighter room still holds its picture,
@@ -148,12 +148,17 @@ public struct InstallDesktopLayout: Equatable, Sendable {
         let wordsBottom = rows.map { max($0.number.maxY, $0.text.maxY) }.max() ?? self.title.maxY
         // Each room, and what a filler keeps clear at its bottom end (at its top, always a control's margin).
         typealias Room = (top: CGFloat, bottom: CGFloat, below: CGFloat)
-        let upperRoom: Room = (barBottom, art.minY, M.fillerArtMargin)
+        let above: Room = (barBottom, art.minY, M.fillerArtMargin)
         let lowerRoom: Room = (max(wordsBottom, link.maxY), button.minY, M.fillerMargin)
         /// The largest square that, turned by `degrees`, fits `room` with its margins.
         func fit(_ room: Room, _ degrees: CGFloat) -> CGFloat {
             (room.bottom - room.top - M.fillerMargin - room.below) / Self.spread(degrees)
         }
+        // With too little over the art, down beside it to the title, where that is clear of the art.
+        let upperReach = M.fillerMaxSide * Self.spread(M.upperDegrees) / 2
+        let besideArt = fit(above, M.upperDegrees) < M.fillerMinSide
+            && max(width * M.upperAcross, M.fillerEdge + upperReach) + upperReach + M.fillerArtMargin <= self.art.minX - safeArea.left
+        let upperRoom: Room = besideArt ? (barBottom, self.title.minY, M.fillerMargin) : above
         // One size for the pair: the tighter room's, of those that hold a picture at all.
         let fits = [fit(upperRoom, M.upperDegrees), fit(lowerRoom, M.lowerDegrees)]
         let pairSide = min(M.fillerMaxSide, fits.filter { $0 >= M.fillerMinSide }.min() ?? 0).rounded(.down)
@@ -167,7 +172,7 @@ public struct InstallDesktopLayout: Equatable, Sendable {
             let y = min(max(room.top + (room.bottom - room.top) * down, room.top + M.fillerMargin + reach), room.bottom - room.below - reach)
             return Filler(center: CGPoint(x: x, y: y), side: pairSide, degrees: degrees)
         }
-        upper = filler(upperRoom, across: M.upperAcross, down: M.upperDown, degrees: M.upperDegrees)
+        upper = filler(upperRoom, across: M.upperAcross, down: besideArt ? 0 : M.upperDown, degrees: M.upperDegrees)
         lower = filler(lowerRoom, across: M.lowerAcross, down: M.lowerDown, degrees: M.lowerDegrees)
     }
 

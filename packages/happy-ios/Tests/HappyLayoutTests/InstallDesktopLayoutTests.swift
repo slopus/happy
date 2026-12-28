@@ -218,7 +218,8 @@ final class InstallDesktopLayoutTests: XCTestCase {
     /// A short phone: the pair shrinks together to what the tighter room
     /// holds, turned, with 12 between it and a control (the bar, the link,
     /// Scan QR code) and 6 between it and the art, which takes no tap;
-    /// under 44 that one is left out and the other is its own size. Nothing
+    /// under 44 the upper one moves beside the art, and where that has no
+    /// room either it is left out and the other is its own size. Nothing
     /// else is anywhere different for them.
     func testThePairShrinksToTheTighterRoomAndOneWithoutRoomIsLeftOut() throws {
         let (roomy, _) = layout()
@@ -237,9 +238,18 @@ final class InstallDesktopLayoutTests: XCTestCase {
         XCTAssertEqual(smallest.upper?.side, 44)
         XCTAssertEqual(smallest.lower?.side, 44)
         let (cramped, _) = layout(barBottom: roomy.art.minY - (18 + 43.5 * spread(12)))
-        XCTAssertNil(cramped.upper)
-        XCTAssertEqual(cramped.lower, roomy.lower, "the lower one has its own room, and is its own size again")
-        for other in [small, smallest, cramped] {
+        // Under that it is beside the art, as high as the bar lets it, and the pair is its own size again.
+        let beside = try XCTUnwrap(cramped.upper)
+        XCTAssertEqual(beside.side, 64)
+        XCTAssertEqual(beside.center.y - 32 * spread(12), roomy.art.minY - (18 + 43.5 * spread(12)) + 12, accuracy: 0.001)
+        XCTAssertLessThanOrEqual(beside.center.x + 32 * spread(12), cramped.art.minX - 6)
+        XCTAssertLessThanOrEqual(beside.center.y + 32 * spread(12), cramped.title.minY - 12)
+        XCTAssertEqual(cramped.lower, roomy.lower)
+        // No room beside the art either, over the title.
+        let (none, _) = layout(barBottom: roomy.title.minY - (24 + 43.5 * spread(12)))
+        XCTAssertNil(none.upper)
+        XCTAssertEqual(none.lower, roomy.lower, "the lower one has its own room")
+        for other in [small, smallest, cramped, none] {
             XCTAssertEqual(other.art, roomy.art)
             XCTAssertEqual(other.title, roomy.title)
             XCTAssertEqual(other.steps, roomy.steps)

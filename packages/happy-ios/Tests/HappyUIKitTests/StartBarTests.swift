@@ -13,7 +13,8 @@ import XCTest
 /// no bar (no account switcher, no Settings) until a relaunch.
 @MainActor
 final class StartBarTests: XCTestCase {
-    private func start(variant: WelcomeVariant = .computerFirst, close: (() -> Void)? = nil) -> (UIWindow, UINavigationController) {
+    private func start(variant: WelcomeVariant = .computerFirst, close: (() -> Void)? = nil,
+                       size: CGSize = CGSize(width: 393, height: 852)) -> (UIWindow, UINavigationController) {
         let account = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
                                         credentialStore: InMemoryCredentialStore(), storeDirectory: nil)
         let context = AppContext(account: account, variant: .development, version: "test")
@@ -21,7 +22,7 @@ final class StartBarTests: XCTestCase {
         let start = WelcomeEntry.first(context: context)
         (start as? any AssignedWelcome)?.onClose = close
         let navigation = UINavigationController(rootViewController: start)
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        let window = UIWindow(frame: CGRect(origin: .zero, size: size))
         window.rootViewController = navigation
         window.isHidden = false
         navigation.view.layoutIfNeeded()
@@ -133,6 +134,49 @@ final class StartBarTests: XCTestCase {
         same(try frame("intro-scan", in: login), scan, "login-first's Scan QR code")
         same(try frame("start-or", in: login), or, "login-first's or")
         login.isHidden = true
+    }
+
+    /// The art and the title are at one place on every onboarding screen,
+    /// whichever the welcome, on a tall phone and a short one.
+    func testTheArtAndTheTitleHoldStillAcrossOnboarding() throws {
+        CloudScreens.account = nil
+        /// The art's square and its title's top, in the window.
+        func hero(_ screen: UIViewController, in window: UIWindow) throws -> (art: CGRect, title: CGFloat) {
+            window.layoutIfNeeded()
+            let scroll = try XCTUnwrap(screen.view.subviews.lazy.compactMap { $0 as? UIScrollView }.first)
+            if let computer = screen as? InstallDesktopViewController {
+                let layout = try XCTUnwrap(computer.layout)
+                return (scroll.convert(layout.art, to: window), scroll.convert(layout.title, to: window).minY)
+            }
+            let gallery = try XCTUnwrap(scroll.subviews.lazy.compactMap { $0 as? StartGalleryView }.first)
+            let layout = try XCTUnwrap(gallery.layout)
+            let title = try XCTUnwrap(layout.titles.first)
+            return (gallery.convert(layout.art, to: window), gallery.convert(title, to: window).minY)
+        }
+        for size in [CGSize(width: 440, height: 956), CGSize(width: 393, height: 852), CGSize(width: 375, height: 667)] {
+            let (first, root) = start(variant: .loginFirst, size: size)
+            let context = try XCTUnwrap(root.topViewController as? CloudWelcomeViewController).context
+            let login = try hero(XCTUnwrap(root.topViewController), in: first)
+            func same(_ screen: UIViewController, in window: UIWindow, _ what: String) throws {
+                let other = try hero(screen, in: window)
+                for (x, y) in [(other.art.minX, login.art.minX), (other.art.minY, login.art.minY), (other.art.width, login.art.width), (other.title, login.title)] {
+                    XCTAssertEqual(x, y, accuracy: 0.5, "\(what), \(size)")
+                }
+            }
+            for (what, screen) in [("the account", CloudWelcomeViewController(context: context, beforeComputer: true)),
+                                   ("the computer", InstallDesktopViewController(context: context)),
+                                   ("Can’t access a computer?", CloudWelcomeViewController(context: context, setsUpHere: true)),
+                                   ("Happy Cloud", CloudWelcomeViewController(context: context))] as [(String, UIViewController)] {
+                root.setViewControllers([screen], animated: false)
+                try same(screen, in: first, what)
+            }
+            first.isHidden = true
+            for variant in [WelcomeVariant.toggle, .computerFirst] {
+                let (window, navigation) = start(variant: variant, size: size)
+                try same(XCTUnwrap(navigation.topViewController), in: window, variant.rawValue)
+                window.isHidden = true
+            }
+        }
     }
 
     /// `login-first`: the slides over the ways to sign in, "or" and Scan QR

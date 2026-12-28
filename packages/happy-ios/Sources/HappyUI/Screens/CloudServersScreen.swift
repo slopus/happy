@@ -852,7 +852,7 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
     /// buttons (`buttons`, in that order) each as wide as its mark and
     /// words, all as wide as the widest, so their marks stand in one column.
     static func layout(size: CGSize, safeArea: LayoutInsets, buttons: [CloudProviderButton], slides: [StartLayout.Slide], dots: CGSize,
-                       reference: StartViewController.Reference, skip: CGSize = .zero, separator: CGSize = .zero) -> CloudWelcomeLayout {
+                       place: StartLayout.Place, skip: CGSize = .zero, separator: CGSize = .zero) -> CloudWelcomeLayout {
         CloudWelcomeLayout(
             size: size,
             safeArea: safeArea,
@@ -862,7 +862,7 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
             tertiary: buttons[3].sizeThatFits(.zero),
             slides: slides,
             dots: dots,
-            startGallery: reference.layout(size: size, safeArea: safeArea).gallery.minY, skip: skip, separator: separator
+            place: place, skip: skip, separator: separator
         )
     }
 
@@ -871,14 +871,10 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
     @MainActor final class Reference {
         private let start = StartViewController.Reference()
         private let slides = StartGalleryView.Measure(slides: CloudWelcomeViewController.slides)
-        private let buttons = [CloudProviderButton(.apple, title: Strings.CloudConnect.apple, identifier: ""),
-                               CloudProviderButton(.google, title: Strings.CloudConnect.google, identifier: ""),
-                               CloudProviderButton(.github, title: Strings.CloudConnect.github, identifier: ""),
-                               CloudProviderButton(.email, title: Strings.CloudEmail.action, identifier: "")]
 
         func install(in view: UIView) {
             start.install(in: view)
-            for piece in slides.labels.flatMap({ [$0.title, $0.body] }) + buttons as [UIView] {
+            for piece in slides.labels.flatMap({ [$0.title, $0.body] }) as [UIView] {
                 piece.isHidden = true
                 piece.isAccessibilityElement = false
                 piece.accessibilityElementsHidden = true
@@ -891,8 +887,9 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
         func anchors(in view: UIView, bar: UINavigationBar?) -> (art: CGRect, title: CGFloat) {
             var insets = view.safeAreaInsets
             if let bar, !bar.isHidden { insets.top = max(0, insets.top - bar.frame.height) }
-            let layout = CloudWelcomeViewController.layout(size: view.bounds.size, safeArea: LayoutInsets(insets), buttons: buttons,
-                                                           slides: slides.slides, dots: slides.dotsSize, reference: start)
+            let size = view.bounds.size, safeArea = LayoutInsets(insets)
+            let layout = CloudWelcomeViewController.layout(size: size, safeArea: safeArea, buttons: start.providers, slides: slides.slides, dots: slides.dotsSize,
+                                                           place: start.place(size: size, safeArea: safeArea))
             let gallery = layout.start.gallery
             return (layout.start.art.offsetBy(dx: gallery.minX, dy: gallery.minY), gallery.minY + (layout.start.titles.first?.minY ?? 0))
         }
@@ -939,7 +936,7 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
             insets.top = max(0, insets.top - bar.frame.height)
         }
         let layout = Self.layout(size: view.bounds.size, safeArea: LayoutInsets(insets), buttons: [appleButton, google, github, email],
-                                 slides: gallery.slides, dots: gallery.dotsSize, reference: reference,
+                                 slides: gallery.slides, dots: gallery.dotsSize, place: reference.place(size: view.bounds.size, safeArea: LayoutInsets(insets)),
                                  skip: (skip ?? scan)?.layout(width: StartLayout.Metrics.buttonMinWidth).size ?? .zero,
                                  separator: or?.measurable.size(fitting: .greatestFiniteMagnitude) ?? .zero)
         scroll.frame = view.bounds

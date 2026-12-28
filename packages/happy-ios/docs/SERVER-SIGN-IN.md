@@ -113,6 +113,11 @@ split contract (v1, frozen 2026-11-15).
   one place, as do the "or" and Scan QR code of the first screens. Can’t
   access a computer? is in that second row.
 
+  The art and the title are at one place on all of them too, and on the
+  steps after (`StartViewController.Reference.place`): as near the middle
+  of the toggle's room as `login-first`, whose buttons are the tallest,
+  has room for. On a short phone all take its smaller art.
+
   ⋯ on all but the toggle offers Set up a server and Get help. Set up a server pushes
   `.setup` with Back to the intro, whose own ⋯ has link entry, Happy CLI
   recovery and relay configuration.

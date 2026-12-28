@@ -75,6 +75,23 @@ public struct StartLayout: Equatable, Sendable {
         }
     }
 
+    /// Where the slides are and how big: every onboarding screen takes the
+    /// same one, so the art and the title never move between them.
+    public struct Place: Equatable, Sendable {
+        /// The slides' top, in the scrolled content.
+        public var top: CGFloat
+        /// The short window's art and gaps.
+        public var compact: Bool
+        /// Up beside ⋯, whose row the art's square clears.
+        public var tucks: Bool
+
+        public init(top: CGFloat, compact: Bool = false, tucks: Bool = false) {
+            self.top = top
+            self.compact = compact
+            self.tucks = tucks
+        }
+    }
+
     public var button: CGRect
     /// The toggle over Start, as wide as Start; zero without one.
     public var toggle: CGRect = .zero
@@ -94,6 +111,8 @@ public struct StartLayout: Equatable, Sendable {
     public var bottomPadding: CGFloat
     /// The slides and their dots, in the scrolled content.
     public var gallery: CGRect
+    /// Where that is, for another screen to put its own there.
+    public var place: Place
     /// In `gallery`: the pages, side by side in a pager this big.
     public var pager: CGRect
     /// In `gallery`: the dots, centred under the pager.
@@ -119,18 +138,16 @@ public struct StartLayout: Equatable, Sendable {
     /// control's own size for the slides. `separator` is the "or"'s own
     /// size, between Start and `cloud`, the second action; zero leaves it
     /// out. `toggle` is the toggle's height; zero leaves it out.
-    /// `galleryTop` puts the slides' top there rather than centred, as far
-    /// as they fit (Happy Cloud's welcome, at the first screen's slides
-    /// over its taller block of buttons); nil centres them. `tucksGallery`
-    /// lets the slides up beside ⋯, whose row the art's square clears.
+    /// `place` puts the slides there rather than centred, as far as they
+    /// fit over the buttons; nil centres them.
     public init(size: CGSize, safeArea: LayoutInsets, button buttonSize: CGSize, cloud cloudSize: CGSize = .zero, separator separatorSize: CGSize = .zero,
-                slides: [Slide] = [], dots dotsSize: CGSize = .zero, toggle toggleHeight: CGFloat = 0, galleryTop: CGFloat? = nil,
-                compactGallery: Bool = false, tucksGallery: Bool = false) {
+                slides: [Slide] = [], dots dotsSize: CGSize = .zero, toggle toggleHeight: CGFloat = 0, place asked: Place? = nil) {
         typealias M = Metrics
         let left = safeArea.left, width = max(0, size.width - safeArea.left - safeArea.right)
         let viewport = max(0, size.height - safeArea.top - safeArea.bottom)
-        let compact = compactGallery || viewport < M.compactHeight
-        let galleryMargin: CGFloat = compactGallery ? 6 : M.galleryMargin
+        let squeezed = asked?.compact ?? false, tucks = asked?.tucks ?? false
+        let compact = squeezed || viewport < M.compactHeight
+        let galleryMargin: CGFloat = squeezed ? 6 : M.galleryMargin
         let regular = !compact && width >= M.regularWidth && viewport >= M.regularHeight
         let side = regular ? M.artRegular : compact ? M.artCompact : M.art
         let artGap = compact ? M.artGapCompact : M.artGap
@@ -146,7 +163,7 @@ public struct StartLayout: Equatable, Sendable {
         let galleryHeight = pagerHeight + dotsGap + dotsSize.height
 
         // Under ⋯'s row, over Start.
-        let top = tucksGallery ? M.controlsPadding : M.controlsPadding + M.control
+        let top = tucks ? M.controlsPadding : M.controlsPadding + M.control
         // Both buttons as wide as the wider, so neither reads as the lesser.
         let buttonWidth = min(width, max(M.buttonMinWidth, buttonSize.width, cloudSize.width))
         // Between Start and the second action: 12, or the "or" 12 from each.
@@ -175,7 +192,8 @@ public struct StartLayout: Equatable, Sendable {
         let centred = safeArea.top + top + free / 2
         // Where it is asked for, but clear of what is under it, and never over the top row.
         let lowest = max(centred, buttonY - aboveRoom - galleryMargin - galleryHeight)
-        let galleryY = galleryTop.map { min(max($0, safeArea.top + top), lowest) } ?? centred
+        let galleryY = asked.map { min(max($0.top, safeArea.top + top), lowest) } ?? centred
+        place = Place(top: galleryY, compact: squeezed, tucks: tucks)
         gallery = CGRect(x: left, y: galleryY, width: width, height: galleryHeight)
         pager = CGRect(x: 0, y: 0, width: width, height: pagerHeight)
         dots = CGRect(x: (width - dotsWidth) / 2, y: pagerHeight + dotsGap, width: dotsWidth, height: dotsSize.height)

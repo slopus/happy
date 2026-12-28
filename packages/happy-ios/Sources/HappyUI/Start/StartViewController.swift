@@ -51,7 +51,7 @@ final class StartViewController: UIViewController, AssignedWelcome {
     private lazy var start = RoundButton(title: Strings.Start.computerAction)
     /// Over Scan QR code, faint.
     private lazy var or = StyledLabel(style: TextStyles.startSeparator, color: Palette.startTextFaint, lines: 1, alignment: .center)
-    /// The toggle's screen, never shown: the intro's slides are where its are.
+    /// Measured and never shown: where every onboarding screen's slides are.
     private let reference = Reference()
     /// The intro's primary.
     let onward = RoundButton(title: Strings.Common.continueAction)
@@ -110,8 +110,8 @@ final class StartViewController: UIViewController, AssignedWelcome {
             onward.accessibilityIdentifier = "intro-continue"
             onward.onTap = { [weak self] in self?.goOn() }
             scroll.addSubview(onward)
-            reference.install(in: view)
         }
+        reference.install(in: view)
         or.string = Strings.Start.or
         or.accessibilityIdentifier = "start-or"
         scroll.addSubview(or)
@@ -180,6 +180,7 @@ final class StartViewController: UIViewController, AssignedWelcome {
         let bounds = view.bounds
         var insets = view.safeAreaInsets
         if let bar = navigationController?.navigationBar, !bar.isHidden { insets.top = max(0, insets.top - bar.frame.height) }
+        let place = reference.place(size: bounds.size, safeArea: LayoutInsets(insets))
         let layout: StartLayout
         switch role {
         case .intro:
@@ -188,12 +189,12 @@ final class StartViewController: UIViewController, AssignedWelcome {
                                  cloud: scan.layout(width: StartLayout.Metrics.buttonMinWidth).size,
                                  separator: or.measurable.size(fitting: .greatestFiniteMagnitude),
                                  slides: gallery.slides, dots: gallery.dotsSize,
-                                 galleryTop: reference.layout(size: bounds.size, safeArea: LayoutInsets(insets)).gallery.minY)
+                                 place: place)
             onward.setLayoutFrame(layout.button)
             scan.setLayoutFrame(layout.cloud)
         case .setup:
             layout = Self.layout(size: bounds.size, safeArea: LayoutInsets(insets), start: start, scan: scan, or: or, toggle: toggle,
-                                 slides: gallery.slides, dots: gallery.dotsSize)
+                                 slides: gallery.slides, dots: gallery.dotsSize, place: place)
             toggle.setLayoutFrame(layout.toggle)
             start.frame = layout.button
             scan.setLayoutFrame(layout.cloud)
@@ -206,16 +207,16 @@ final class StartViewController: UIViewController, AssignedWelcome {
     }
 
     private static func layout(size: CGSize, safeArea: LayoutInsets, start: RoundButton, scan: RoundButton, or: StyledLabel, toggle: ConnectToggle,
-                               slides: [StartLayout.Slide], dots: CGSize) -> StartLayout {
+                               slides: [StartLayout.Slide], dots: CGSize, place: StartLayout.Place?) -> StartLayout {
         StartLayout(size: size, safeArea: safeArea, button: start.layout(width: StartLayout.Metrics.buttonMinWidth).size,
                     cloud: scan.layout(width: StartLayout.Metrics.buttonMinWidth).size,
                     separator: or.measurable.size(fitting: .greatestFiniteMagnitude),
-                    slides: slides, dots: dots, toggle: toggle.sizeThatFits(.zero).height)
+                    slides: slides, dots: dots, toggle: toggle.sizeThatFits(.zero).height, place: place)
     }
 
-    /// Server setup's pieces, measured and never shown, for the next
-    /// screen to line up with it (Happy Cloud's welcome). Installed hidden,
-    /// so they measure at the person's text size.
+    /// The first screens' pieces, measured and never shown, for every
+    /// onboarding screen to line up with. Installed hidden, so they
+    /// measure at the person's text size.
     @MainActor
     final class Reference {
         private let slides = StartGalleryView.Measure()
@@ -224,11 +225,16 @@ final class StartViewController: UIViewController, AssignedWelcome {
         private let start = RoundButton(title: Strings.Start.computerAction)
         private let scan = RoundButton(title: Strings.Onboarding.scanButton)
         private let or = StyledLabel(style: TextStyles.startSeparator, color: Palette.startTextFaint, lines: 1, alignment: .center)
+        /// The ways to sign in, Apple's, Google's, GitHub's and email's.
+        let providers = [CloudProviderButton(.apple, title: Strings.CloudConnect.apple, identifier: ""),
+                         CloudProviderButton(.google, title: Strings.CloudConnect.google, identifier: ""),
+                         CloudProviderButton(.github, title: Strings.CloudConnect.github, identifier: ""),
+                         CloudProviderButton(.email, title: Strings.CloudEmail.action, identifier: "")]
 
         init() { or.string = Strings.Start.or }
 
         func install(in view: UIView) {
-            for piece in slides.labels.flatMap({ [$0.title, $0.body] }) + [toggle, start, scan, or] as [UIView] {
+            for piece in slides.labels.flatMap({ [$0.title, $0.body] }) + [toggle, start, scan, or] + providers as [UIView] {
                 piece.isHidden = true
                 piece.isAccessibilityElement = false
                 piece.accessibilityElementsHidden = true
@@ -236,10 +242,22 @@ final class StartViewController: UIViewController, AssignedWelcome {
             }
         }
 
+        /// Where every onboarding screen's art and title are in a window
+        /// this big: where the toggle's would be centred, or as near as
+        /// `login-first` has room for, whose buttons are the tallest. One
+        /// place for all, so nothing jumps from one screen to the next.
+        func place(size: CGSize, safeArea: LayoutInsets) -> StartLayout.Place {
+            let centred = StartViewController.layout(size: size, safeArea: safeArea, start: start, scan: scan, or: or, toggle: toggle,
+                                                     slides: slides.slides, dots: slides.dotsSize, place: nil)
+            return CloudWelcomeViewController.layout(size: size, safeArea: safeArea, buttons: providers, slides: slides.slides, dots: slides.dotsSize,
+                                                     place: centred.place, skip: scan.layout(width: StartLayout.Metrics.buttonMinWidth).size,
+                                                     separator: or.measurable.size(fitting: .greatestFiniteMagnitude)).start.place
+        }
+
         /// Server setup's layout in a window this big.
         func layout(size: CGSize, safeArea: LayoutInsets) -> StartLayout {
             StartViewController.layout(size: size, safeArea: safeArea, start: start, scan: scan, or: or, toggle: toggle,
-                                       slides: slides.slides, dots: slides.dotsSize)
+                                       slides: slides.slides, dots: slides.dotsSize, place: place(size: size, safeArea: safeArea))
         }
 
         /// Server setup's art square and title top in `view`, under

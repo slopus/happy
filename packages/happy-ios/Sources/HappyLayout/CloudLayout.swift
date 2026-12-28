@@ -48,10 +48,10 @@ public struct CloudWelcomeLayout: Equatable, Sendable {
     /// `safeArea` is the first screen's (without this one's bar, which
     /// sits over the first screen's top row). `button`, `google`,
     /// `secondary` and `tertiary` are the buttons' own sizes; a zero
-    /// `google` or `tertiary` leaves that one out. `startGallery` is the
-    /// first screen's slides' top, which these take as far as they fit.
+    /// `google` or `tertiary` leaves that one out. `place` is where every
+    /// onboarding screen's slides are, which these take as far as they fit.
     public init(size: CGSize, safeArea: LayoutInsets, button buttonSize: CGSize, google googleSize: CGSize = .zero, secondary: CGSize,
-                tertiary: CGSize = .zero, slides: [StartLayout.Slide], dots: CGSize, startGallery: CGFloat? = nil, skip: CGSize = .zero,
+                tertiary: CGSize = .zero, slides: [StartLayout.Slide], dots: CGSize, place: StartLayout.Place? = nil, skip: CGSize = .zero,
                 separator separatorSize: CGSize = .zero) {
         let googleRoom = googleSize.height > 0 ? Metrics.googleGap + googleSize.height : 0
         // Apple's button and Google's are one block where Start is;
@@ -65,19 +65,20 @@ public struct CloudWelcomeLayout: Equatable, Sendable {
         let skipRoom = skip.height > 0 ? skipGap + skip.height : 0
         lower.height += skipRoom
         lower.width = max(lower.width, skip.width)
-        func gallery(compact: Bool, tucks: Bool = false) -> StartLayout {
+        func gallery(_ place: StartLayout.Place?) -> StartLayout {
             StartLayout(size: size, safeArea: safeArea,
                         button: CGSize(width: max(buttonSize.width, googleSize.width), height: buttonSize.height + googleRoom),
-                        cloud: lower, slides: slides, dots: dots, galleryTop: startGallery, compactGallery: compact, tucksGallery: tucks)
+                        cloud: lower, slides: slides, dots: dots, place: place)
         }
-        let usual = gallery(compact: false)
+        let usual = gallery(place)
+        let top = place?.top ?? usual.gallery.minY
         // On a short phone use the gallery's compact art before making
         // the person scroll to discover the fifth action.
         // Then let it up beside ⋯.
         let room = size.height - safeArea.top - safeArea.bottom
         var fitting = usual
-        if skipRoom > 0, fitting.contentHeight > room { fitting = gallery(compact: true) }
-        if skipRoom > 0, fitting.contentHeight > room { fitting = gallery(compact: true, tucks: true) }
+        if skipRoom > 0, fitting.contentHeight > room { fitting = gallery(.init(top: top, compact: true, tucks: place?.tucks ?? false)) }
+        if skipRoom > 0, fitting.contentHeight > room { fitting = gallery(.init(top: top, compact: true, tucks: true)) }
         start = fitting
         let block = start.button
         button = CGRect(x: block.minX, y: block.maxY - googleRoom - buttonSize.height, width: block.width, height: buttonSize.height)
