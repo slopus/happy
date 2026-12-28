@@ -27,6 +27,7 @@ import com.slopus.happy.connection.CloudMe
 import com.slopus.happy.connection.CloudProfile
 import com.slopus.happy.connection.CloudServer
 import com.slopus.happy.ui.PHONE
+import com.slopus.happy.ui.TOLERANCE
 import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
 import com.slopus.happy.ui.node
@@ -97,15 +98,23 @@ class CloudDirectoryTest {
         val heading = rule.node("cloud.account.ada").bounds
         val first = rule.node("cloud.row.ada.home-ada").bounds
         val second = rule.node("cloud.row.ada.shared").bounds
-        val next = rule.node("cloud.account.sam").bounds
-        assertDp("heading to rows", ServerDirectorySpec.headingGap, first.top - heading.bottom)
+        val card = rule.node("cloud.section.ada").bounds
+        val next = rule.node("cloud.section.sam").bounds
+        val hairline = (1f / 3).dp
+        assertDp("heading at the card's top", card.top, heading.top)
+        assertDp("heading height", ServerDirectorySpec.headingHeight, heading.height)
+        assertDp("heading to rows", hairline, first.top - heading.bottom)
+        assertDp("rows fill the card", card.width, first.width)
+        assertDp("the card ends with its last row", second.bottom, card.bottom)
         assertDp("row height", CloudServersSpec.rowHeight, first.height)
-        assertDp("row to row", CloudServersSpec.rowGap, second.top - first.bottom)
-        assertDp("account to account", ServerDirectorySpec.sectionGap, next.top - second.bottom)
-        assertDp("words on the pictures' edge", first.left + CloudServersSpec.rowPadding, rule.onNodeWithText("ada@example.org", useUnmergedTree = true).bounds.left)
+        assertDp("row to row", hairline, second.top - first.bottom)
+        assertDp("account to account", ServerDirectorySpec.sectionGap, next.top - card.bottom)
+        assertDp("words on the pictures' edge", first.left + ServerDirectorySpec.inset, rule.onNodeWithText("ada@example.org", useUnmergedTree = true).bounds.left)
         val menu = rule.node("cloud.account.menu.ada").bounds
         assertDp("menu target", 48, menu.height)
-        assertDp("menu over the chevrons", first.right - CloudServersSpec.rowPadding - CloudServersSpec.rowTrailing / 2, menu.left + menu.width / 2)
+        assertDp("menu target's width", 48, menu.width)
+        assertTrue("the menu's whole target is on the card", menu.right <= card.right + TOLERANCE)
+        assertDp("menu over the chevrons", first.right - ServerDirectorySpec.inset - CloudServersSpec.rowTrailing / 2, menu.left + menu.width / 2)
         shot("grouped")
     }
 
@@ -122,6 +131,13 @@ class CloudDirectoryTest {
         assertFixed()
         rule.onAllNodesWithText("No servers yet").assertCountEquals(1)
         rule.onAllNodesWithText("Open Happy Desktop and scan the QR code it shows.").assertCountEquals(1)
+        val art = rule.node(CloudTags.ART).assertIsDisplayed().bounds
+        val line = rule.onNodeWithText("Open Happy Desktop and scan the QR code it shows.").bounds
+        val account = rule.node("cloud.section.ada").bounds
+        assertTrue("the title, the scene, its line, then the accounts", rule.onNodeWithText("No servers yet").bounds.bottom < art.top && art.bottom < line.top && line.bottom < account.top)
+        assertDp("an account is its heading alone", ServerDirectorySpec.headingHeight, account.height)
+        assertDp("headings together", ServerDirectorySpec.headingsGap, rule.node("cloud.section.sam").bounds.top - account.bottom)
+        rule.node(CloudTags.LEAD).assertDoesNotExist()
         rule.node(CloudTags.ADD_ACCOUNT).assertDoesNotExist()
         rule.node("cloud.create.ada").assertDoesNotExist()
         rule.node("cloud.account.menu.ada").assertIsDisplayed()
@@ -160,6 +176,17 @@ class CloudDirectoryTest {
         rule.onNodeWithText("No servers yet").assertDoesNotExist()
         rule.node(CloudTags.LEAD).assertDoesNotExist()
         rule.node("cloud.retry.ada").assertIsDisplayed()
+    }
+
+    /** One account empty and another failed: still nothing but scanning to set up, said over the button. */
+    @Test fun someEmptyAndNoServerPointsAtDesktopOverTheButton() {
+        show { if (it.me.id == "ada") emptyList() else throw CloudException(CloudException.Reason.Failed) }
+        assertFixed()
+        rule.node(CloudTags.LEAD).assertIsDisplayed()
+        rule.node(CloudTags.ART).assertDoesNotExist()
+        rule.node("cloud.empty.ada").assertIsDisplayed()
+        rule.node("cloud.retry.sam").assertIsDisplayed()
+        shot("mixed")
     }
 
     @Test fun groupedDark() { show(dark = true, load = both); assertFixed(); shot("grouped-dark") }
@@ -223,7 +250,7 @@ class CloudDirectoryTest {
         assertEquals(alike.map { "@${it.name}" }, shown.map { it.second })
         val first = rule.node("cloud.row.sam.a1").bounds
         val second = rule.node("cloud.row.sam.a2").bounds
-        assertDp("row to row", CloudServersSpec.rowGap, second.top - first.bottom)
+        assertTrue("rows stay apart: $first $second", second.top >= first.bottom)
     }
 
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi")
@@ -250,6 +277,6 @@ class CloudDirectoryTest {
         show(load = both)
         val row = rule.node("cloud.row.ada.shared").bounds
         val menu = rule.node("cloud.account.menu.ada").bounds
-        assertDp("menu over the chevrons", row.left + CloudServersSpec.rowPadding + CloudServersSpec.rowTrailing / 2, menu.left + menu.width / 2)
+        assertDp("menu over the chevrons", row.left + ServerDirectorySpec.inset + CloudServersSpec.rowTrailing / 2, menu.left + menu.width / 2)
     }
 }

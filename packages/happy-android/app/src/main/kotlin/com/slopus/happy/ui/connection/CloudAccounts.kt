@@ -7,13 +7,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,12 +37,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
@@ -52,6 +56,9 @@ import com.slopus.happy.ui.components.HappyMenuItem
 import com.slopus.happy.ui.components.HappyMenuSection
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
+import com.slopus.happy.ui.components.SceneAnimation
+import com.slopus.happy.ui.components.hairline
+import com.slopus.happy.ui.start.StartGallerySpec
 import com.slopus.happy.ui.start.StartSpec
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
@@ -80,18 +87,30 @@ private sealed interface Section {
 }
 
 /**
- * The directory's measures. An account and its rows are one section: its heading [headingGap] over
- * them, [CloudServersSpec.rowGap] between rows and [sectionGap] before the next account. The heading's
- * words start on the rows' pictures' edge and its ⋮ is centred over their chevrons.
+ * The directory's measures. An account and its rows are one card, iOS's (CloudAccountSectionLayout): its
+ * heading, then its rows, a hairline between each two, [sectionGap] before the next account's. All of it
+ * is [inset] in, so the heading's words start on the rows' pictures' edge and the middle of its ⋮'s
+ * [control], which ends at the card's edge, is over their chevrons'.
  */
 internal object ServerDirectorySpec {
-    val sectionGap = 24.dp
-    val headingGap = 4.dp
+    val sectionGap = 20.dp
+    /** Between accounts' cards with nothing but a heading in them. */
+    val headingsGap = 8.dp
+    val inset = 16.dp
+    val headingHeight = 64.dp
+    val headingPadding = 10.dp
+    /** A hairline under the heading starts at [inset], one between servers under their names. */
+    val rowDivider = inset + CloudServersSpec.rowPicture + CloudServersSpec.rowTextGap
+    const val DIVIDER_ALPHA = 0.2f
+    /** A row that isn't a server: what the account's read is doing. */
+    val statusHeight = 56.dp
+    /** All empty: the scene, its line and the accounts under them. */
+    val emptyTop = 12.dp
+    val emptyGap = 16.dp
+    val emptyEnd = 28.dp
     val control = 48.dp
     val controlIcon = 20.dp
     val addIcon = 22.dp
-    /** Moves the ⋮'s glyph from the middle of its target to the rows' chevrons. */
-    val menuShift = control / 2 - (CloudServersSpec.rowPadding + CloudServersSpec.rowTrailing / 2)
     val title = happyTextStyle(fontSize = 16, lineHeight = 22, weight = FontWeight.SemiBold)
     val detail = happyTextStyle(fontSize = 14, lineHeight = 20)
 }
@@ -102,7 +121,8 @@ internal object ServerDirectorySpec {
  * bottom. Add account and Set up a server are in the bar, and only once there is a server to open. An
  * account's own actions are on its heading, and what its read is doing (loading, failed, signed out) is
  * one row in its servers' place. With every account confirmed empty that is said once, under the title,
- * and the line over Scan QR code says where the code is.
+ * and then where the code to scan is, under a scene ([ScanDesktop]) over the accounts' headings. With
+ * only some of them empty and no server, that line is over Scan QR code.
  *
  * Only a pending invite or server sign-in ([directory] null) asks to choose an account, without servers.
  */
@@ -167,7 +187,7 @@ internal fun CloudAccounts(
         body = if (directory == null) null else stringResource(if (allEmpty) R.string.cloud_no_servers_yet else R.string.cloud_servers_detail),
         bodyMinLines = 1,
         onBack = onBack,
-        lead = if (guide) stringResource(R.string.cloud_scan_desktop) else null,
+        lead = if (guide && !allEmpty) stringResource(R.string.cloud_scan_desktop) else null,
         primary = if (directory == null) CloudAction(add, onAdd, enabled = enabled, loading = !enabled)
             else CloudAction(stringResource(R.string.onboarding_scan_button), directory.scan, enabled = enabled, loading = !enabled),
         barEnd = directory?.takeUnless { scanOnly }?.let {
@@ -186,34 +206,36 @@ internal fun CloudAccounts(
     ) {
         Column(
             Modifier.fillMaxWidth().padding(top = ServerDirectorySpec.sectionGap - CloudSpec.gap),
-            verticalArrangement = Arrangement.spacedBy(if (directory == null) CloudServersSpec.rowGap else ServerDirectorySpec.sectionGap),
+            verticalArrangement = Arrangement.spacedBy(if (directory == null || allEmpty) ServerDirectorySpec.headingsGap else ServerDirectorySpec.sectionGap),
         ) {
+            if (allEmpty) ScanDesktop()
             profiles.forEach { profile -> key(profile.deployment, profile.me.id, profile.revision) {
                 val title = label(profile)
                 val section = sections.getValue(profile)
                 val home = (section.state as? Section.Loaded)?.home
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(ServerDirectorySpec.headingGap)) {
+                Column(Modifier.fillMaxWidth().testTag("cloud.section.${profile.me.id}").serverCard()) {
                     AccountHeading(
                         profile, title, enabled,
                         onChoose = if (directory == null) ({ error = false; onChoose(profile) }) else null,
                         onCreate = if (directory != null && home != null && home.servers.isNotEmpty()) ({ directory.open(profile, home, null) }) else null,
                         onSignOut = { confirm = profile },
                     )
+                    // Said once under the title when it is true of every account.
+                    if (directory != null && !allEmpty) RowDivider(ServerDirectorySpec.inset)
                     if (directory != null) when (val state = section.state.takeIf { profile.signedIn }) {
                         null -> SectionRow(
-                            stringResource(R.string.team_server_sign_in_again), enabled = enabled, chevron = true,
+                            stringResource(R.string.team_server_sign_in_again), Ionicon.ChevronForward, CloudServersSpec.rowChevron, enabled = enabled,
                             modifier = Modifier.testTag("cloud.signIn.${profile.me.id}"),
                         ) { error = false; onChoose(profile) }
-                        Section.Loading -> Box(Modifier.fillMaxWidth().heightIn(min = CloudServersSpec.rowHeight), contentAlignment = Alignment.Center) { Spinner() }
+                        Section.Loading -> Box(Modifier.fillMaxWidth().heightIn(min = ServerDirectorySpec.statusHeight), contentAlignment = Alignment.Center) { Spinner() }
                         is Section.Failed -> SectionRow(
-                            stringResource(R.string.common_retry), message = cloudFailureMessage(state.reason), enabled = enabled,
+                            stringResource(R.string.common_retry), Ionicon.Refresh, CloudServersSpec.rowSpinner, message = cloudFailureMessage(state.reason), enabled = enabled,
                             modifier = Modifier.testTag("cloud.retry.${profile.me.id}"),
                         ) { section.state = Section.Loading; section.retry++ }
                         is Section.Loaded -> if (state.home.servers.isEmpty()) {
-                            // Said once under the title when it is true of every account.
                             if (!allEmpty) Text(
                                 stringResource(R.string.cloud_no_servers_yet), color = cloudInk().copy(alpha = StartSpec.SECONDARY_ALPHA), style = CloudServersSpec.handle,
-                                modifier = Modifier.fillMaxWidth().testTag("cloud.empty.${profile.me.id}").padding(horizontal = CloudServersSpec.rowPadding),
+                                modifier = Modifier.fillMaxWidth().testTag("cloud.empty.${profile.me.id}").padding(horizontal = ServerDirectorySpec.inset, vertical = 18.dp),
                             )
                         } else ServerRows(profile, title, state.home, directory, enabled)
                     }
@@ -250,22 +272,20 @@ internal fun CloudAccounts(
 @Composable
 private fun cloudInk() = if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText
 
-/** An account, whole however long (it says whose servers these are), over its servers, or with [onChoose] a card that picks it. Its + and ⋮ are quieter than the rows under them. */
+/** An account, whole however long (it says whose servers these are), over its servers, or with [onChoose] what picks it. Its + and ⋮ are quieter than the rows under them. */
 @Composable
 private fun AccountHeading(profile: CloudProfile, title: String, enabled: Boolean, onChoose: (() -> Unit)?, onCreate: (() -> Unit)?, onSignOut: () -> Unit) {
     val ink = cloudInk()
     val quiet = ink.copy(alpha = StartSpec.SECONDARY_ALPHA)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(
-            Modifier.weight(1f).heightIn(min = if (onChoose != null) 64.dp else ServerDirectorySpec.control)
+            Modifier.weight(1f).heightIn(min = ServerDirectorySpec.headingHeight)
                 .then(
-                    if (onChoose != null) Modifier.clip(RoundedCornerShape(CloudServersSpec.rowRadius))
-                        .background(HappyTheme.colors.surface.copy(alpha = CloudServersSpec.ROW_ALPHA))
-                        .clickable(enabled = enabled, role = Role.Button, onClick = onChoose)
+                    if (onChoose != null) Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onChoose)
                     else Modifier.semantics(mergeDescendants = true) { heading() },
                 )
                 .testTag("cloud.account.${profile.me.id}")
-                .padding(horizontal = CloudServersSpec.rowPadding, vertical = if (onChoose != null) 10.dp else 0.dp),
+                .padding(start = ServerDirectorySpec.inset, top = ServerDirectorySpec.headingPadding, bottom = ServerDirectorySpec.headingPadding),
             verticalArrangement = Arrangement.Center,
         ) {
             Text(title, color = ink, style = ServerDirectorySpec.title)
@@ -275,7 +295,7 @@ private fun AccountHeading(profile: CloudProfile, title: String, enabled: Boolea
         if (onCreate != null) {
             HeadingControl(Ionicon.Add, ServerDirectorySpec.addIcon, "${stringResource(R.string.cloud_create_server)}, $title", quiet, enabled, Modifier.testTag("cloud.create.${profile.me.id}"), onCreate)
         }
-        Box(Modifier.offset(x = ServerDirectorySpec.menuShift)) {
+        Box {
             var open by remember { mutableStateOf(false) }
             HeadingControl(Ionicon.EllipsisVertical, ServerDirectorySpec.controlIcon, "${stringResource(R.string.start_more)}, $title", quiet, enabled, Modifier.testTag("cloud.account.menu.${profile.me.id}")) { open = true }
             HappyDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -295,25 +315,48 @@ private fun HeadingControl(icon: Ionicon, size: Dp, description: String, tint: C
     ) { Icon(icon, size, tint) }
 }
 
-/** What stands in an account's servers' place: a server row's card, the whole of it one tap that does [action]. */
+/** A hairline between two rows of a card, from [start] to its end. */
 @Composable
-private fun SectionRow(action: String, enabled: Boolean, modifier: Modifier, message: String? = null, chevron: Boolean = false, onClick: () -> Unit) {
+private fun RowDivider(start: Dp) = Box(
+    Modifier.padding(start = start).fillMaxWidth().height(hairline()).background(cloudInk().copy(alpha = ServerDirectorySpec.DIVIDER_ALPHA)),
+)
+
+/** Every account empty: the TV the other computer steps have, still, and where the code to scan is. Smaller on a short window or at large text, for the accounts under it. */
+@Composable
+private fun ScanDesktop() {
+    val window = LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current
+    val art = with(density) { StartGallerySpec.artFor(window.width.toDp(), window.height.toDp() / fontScale) }
+    Column(
+        Modifier.fillMaxWidth().padding(top = ServerDirectorySpec.emptyTop, bottom = ServerDirectorySpec.emptyEnd - ServerDirectorySpec.headingsGap),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(ServerDirectorySpec.emptyGap),
+    ) {
+        Box(Modifier.size(art).testTag(CloudTags.ART)) { SceneAnimation(R.raw.state_tv, requested = 0, onReplay = null, size = art) }
+        Text(
+            stringResource(R.string.cloud_scan_desktop), color = cloudInk(), textAlign = TextAlign.Center,
+            style = StartGallerySpec.body.copy(lineBreak = LineBreak.Heading),
+        )
+    }
+}
+
+/** What stands in an account's servers' place: a row of its card, the whole of it one tap that does [action]. */
+@Composable
+private fun SectionRow(action: String, icon: Ionicon, iconSize: Dp, enabled: Boolean, modifier: Modifier, message: String? = null, onClick: () -> Unit) {
     val ink = cloudInk()
     Row(
-        modifier.fillMaxWidth().heightIn(min = if (message == null) 56.dp else CloudServersSpec.rowHeight)
-            .clip(RoundedCornerShape(CloudServersSpec.rowRadius))
-            .background(HappyTheme.colors.surface.copy(alpha = CloudServersSpec.ROW_ALPHA))
+        modifier.fillMaxWidth().heightIn(min = ServerDirectorySpec.statusHeight)
             .clickable(enabled = enabled, role = Role.Button, onClickLabel = action, onClick = onClick)
-            .padding(CloudServersSpec.rowPadding),
+            .padding(horizontal = ServerDirectorySpec.inset, vertical = CloudServersSpec.rowPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(CloudServersSpec.rowTextGap),
     ) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (message != null) Text(message, color = ink.copy(alpha = StartSpec.SECONDARY_ALPHA), style = CloudServersSpec.handle)
             Text(action, color = ink, style = CloudServersSpec.name)
         }
-        if (chevron) Box(Modifier.width(CloudServersSpec.rowTrailing), contentAlignment = Alignment.Center) {
-            Icon(Ionicon.ChevronForward, CloudServersSpec.rowChevron, ink.copy(alpha = CloudServersSpec.CHEVRON_ALPHA))
+        Box(Modifier.width(CloudServersSpec.rowTrailing), contentAlignment = Alignment.Center) {
+            Icon(icon, iconSize, ink.copy(alpha = CloudServersSpec.CHEVRON_ALPHA), Modifier.wrapContentWidth(unbounded = true))
         }
     }
 }
@@ -324,10 +367,11 @@ private fun ServerRows(profile: CloudProfile, owner: String, home: CloudHome, di
     val rows = remember(home, directory.here) {
         home.servers.sortedWith(compareBy({ !it.onboardingChatOpen }, { !it.isPrivate }, { profile.membership(it.id) !in directory.here }))
     }
-    Column(verticalArrangement = Arrangement.spacedBy(CloudServersSpec.rowGap)) {
-        rows.forEach { server -> key(profile.membership(server.id)) {
+    Column {
+        rows.forEachIndexed { index, server -> key(profile.membership(server.id)) {
+            if (index > 0) RowDivider(ServerDirectorySpec.rowDivider)
             Box(Modifier.testTag("cloud.row.${profile.me.id}.${server.id}")) {
-                ServerRow(server, opening = false, enabled, image = { directory.image(profile, it) }, ink = cloudInk(), owner = owner, wraps = true) {
+                ServerRow(server, opening = false, enabled, image = { directory.image(profile, it) }, ink = cloudInk(), owner = owner, grouped = true) {
                     directory.open(profile, home, server)
                 }
             }
