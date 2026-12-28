@@ -133,7 +133,11 @@ import com.slopus.happy.viewers.ViewerTarget
 @Serializable data class ConversationDetailsRoute(val connectionId: String, val agentId: String)
 
 /** One tool call of [agentId]'s conversation on its own screen ([ToolCallEntry]); with [file], that one file of its edit. */
-@Serializable data class ToolCallRoute(val connectionId: String, val agentId: String, val callId: String, val file: String? = null)
+@Serializable data class ToolCallRoute(
+    val connectionId: String, val agentId: String, val callId: String, val file: String? = null,
+    /** Saved with the route so restoring an open summary never has to scan history. */
+    val detailMessageId: String? = null,
+)
 
 /** A workspace's changes against its comparison base ([WorkspaceChangesEntry]). */
 @Serializable data class WorkspaceChangesRoute(val connectionId: String, val workspaceId: String)
@@ -270,10 +274,10 @@ internal fun NavBackStackEntry.shownConversation(): Conversation? {
  * still kept there: a page over it reads what it already shows instead of
  * waiting for the computer. Never makes one.
  */
-internal fun NavHostController.heldConversation(agentId: String): Conversation? {
+internal fun NavHostController.heldConversation(connectionId: String, agentId: String): Conversation? {
     val none = object : ViewModelProvider.Factory {}
     return backStackEntries.value.asReversed().asSequence()
-        .filter { it.destination.hasRoute<ConversationRoute>() }
+        .filter { it.destination.hasRoute<ConversationRoute>() && it.toRoute<ConversationRoute>().connectionId == connectionId }
         .mapNotNull { entry ->
             try {
                 ViewModelProvider.create(entry.viewModelStore, none)["conversation", ConversationHolder::class].conversation
@@ -946,7 +950,14 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                     onCommand = conversation::runCommand,
                     onToggleTurn = conversation::toggleTurn,
                     onToggleMessage = conversation::toggleMessage,
-                    onOpenTool = { callId -> nav.navigate(ToolCallRoute(route.connectionId, conversation.agentId, callId)) },
+                    onOpenTool = { callId ->
+                        scope.launch {
+                            val messageId = conversation.toolCall(callId)?.detailMessageId
+                            if (nav.currentBackStackEntry == entry) {
+                                nav.navigate(ToolCallRoute(route.connectionId, conversation.agentId, callId, detailMessageId = messageId))
+                            }
+                        }
+                    },
                     onOpenPipelineRun = if (pipelinesOff) null else ({ notice -> nav.navigate(PipelineRunRoute(route.connectionId, notice.runId, notice.pipelineName)) }),
                     workspace = if (session.client.cloud) null else session::workspaceSource,
                     // Settings' Report an Issue, prefilled with where the message was and why it failed.

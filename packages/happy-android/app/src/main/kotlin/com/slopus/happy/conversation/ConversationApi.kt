@@ -189,6 +189,14 @@ open class ConversationApi(
         return MessagesPage.parse(call("GET", "/v0/agents/${escape(agentId)}/messages?$query")) ?: throw invalid()
     }
 
+    /** One current, visible call. An absent call is never looked up in another message. */
+    internal suspend fun tool(agentId: String, messageId: String, callId: String): Block.ToolCall {
+        val path = "/v0/agents/${escape(agentId)}/messages/${escape(messageId)}/tools/${escape(callId)}"
+        val tool = call("GET", path)["tool"].obj ?: throw invalid()
+        if (tool["type"].str != "tool_call" || tool["id"].str != callId) throw invalid()
+        return Block.toolCall(tool, whole = true).takeUnless { it.detailsOmitted } ?: throw invalid()
+    }
+
     /** The runs around [messageId] ([MessageWindow]); 404 where it is no message of this conversation. */
     open suspend fun messagesAround(agentId: String, messageId: String, limit: Int = 60): MessageWindow =
         MessageWindow.parse(call("GET", "/v0/agents/${escape(agentId)}/messages?around=${escape(messageId)}&limit=$limit&omitToolData=true")) ?: throw invalid()

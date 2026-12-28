@@ -154,7 +154,7 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
     }
     val model = viewModel(key = "agentPage") { AgentPageModel(session, route.agentId) }
     com.slopus.happy.ui.components.StartedEffect(model) { model.observe() }
-    val held = remember(nav, route.agentId) { nav.heldConversation(route.agentId) }
+    val held = remember(nav, route.connectionId, route.agentId) { nav.heldConversation(route.connectionId, route.agentId) }
     val warm = held?.state?.collectAsStateWithLifecycle()?.value
     val read by model.read.collectAsStateWithLifecycle()
     val history by model.shared.collectAsStateWithLifecycle()
