@@ -34,6 +34,9 @@
     <string name="calls_card_declined">Trucada rebutjada</string>
     <string name="calls_card_not_connected">La trucada no s\'ha connectat</string>
     <string name="calls_voice_call">Trucada de veu</string>
+    <string name="calls_unavailable_card">Trucada no disponible</string>
+    <string name="calls_delete_title">Vols suprimir aquesta trucada?</string>
+    <string name="calls_delete_body">La trucada i la seva gravació se suprimeixen per a tothom a la conversa. Si la trucada encara està en curs, s\'acaba.</string>
     <string name="calls_started_at">Ha començat a les %1$s</string>
     <string name="calls_recording_saving">S\'està desant la gravació…</string>
     <string name="calls_recording_preparing">S\'està preparant la gravació…</string>

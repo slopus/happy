@@ -34,6 +34,9 @@
     <string name="calls_card_declined">Anruf abgelehnt</string>
     <string name="calls_card_not_connected">Anruf nicht verbunden</string>
     <string name="calls_voice_call">Sprachanruf</string>
+    <string name="calls_unavailable_card">Anruf nicht verfügbar</string>
+    <string name="calls_delete_title">Diesen Anruf löschen?</string>
+    <string name="calls_delete_body">Der Anruf und seine Aufnahme werden für alle in der Unterhaltung gelöscht. Ein noch laufender Anruf wird beendet.</string>
     <string name="calls_started_at">Gestartet um %1$s</string>
     <string name="calls_recording_saving">Aufnahme wird gespeichert…</string>
     <string name="calls_recording_preparing">Aufnahme wird vorbereitet…</string>

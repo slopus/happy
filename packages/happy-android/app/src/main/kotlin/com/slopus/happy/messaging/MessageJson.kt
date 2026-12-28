@@ -21,7 +21,7 @@ internal fun ChannelMessage.toJson(): JsonObject = buildJsonObject {
     put("id", id)
     put("channelId", channelId)
     put("seq", seq)
-    put("kind", if (service != null) "service" else if (agent != null) "agent" else "user")
+    put("kind", if (service != null) "service" else if (agent != null) "agent" else if (call != null) "call" else "user")
     put("authorUserId", authorUserId)
     put("text", text)
     put("mentions", JsonArray(mentions.map(::JsonPrimitive)))
@@ -39,6 +39,7 @@ internal fun ChannelMessage.toJson(): JsonObject = buildJsonObject {
     put("mentionsChannel", mentionsChannel)
     forwardedFrom?.let { put("forwardedFrom", it.toJson()) }
     viaAgent?.let { put("viaAgent", it.toJson()) }
+    call?.let { put("call", buildJsonObject { put("callId", it.callId) }) }
 }
 
 /** This message as a list keeps it for its last line: a card's document, which that line never draws, and the rest of a long text (a forward's is up to 100,000 characters) left out. */
