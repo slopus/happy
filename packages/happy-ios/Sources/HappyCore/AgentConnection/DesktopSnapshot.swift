@@ -21,8 +21,10 @@ struct DesktopBootstrap: Decodable, Sendable {
     let mentionsComplete: Bool
     let chatBootstrap: Bool
     let chat: AgentClient.Chat?
+    let sidebar: JSONValue?
+    let channels: [MessagingWire.JoinedChannel]?
 
-    private enum CodingKeys: CodingKey { case health, config, profile, teammates, conversationMentions, conversationMentionsComplete, chatBootstrap, chat }
+    private enum CodingKeys: CodingKey { case health, config, profile, teammates, conversationMentions, conversationMentionsComplete, chatBootstrap, chat, sidebar, messagingChannels }
 
     init(from decoder: Decoder) throws {
         snapshot = try DesktopSnapshot(from: decoder)
@@ -37,10 +39,15 @@ struct DesktopBootstrap: Decodable, Sendable {
             mentionsComplete = try fields.decode(Bool.self, forKey: .conversationMentionsComplete)
             chatBootstrap = (try? fields.decode(Bool.self, forKey: .chatBootstrap)) == true
             chat = chatBootstrap ? try? fields.decode(AgentClient.Chat.self, forKey: .chat) : nil
+            let layout = try? fields.decode(JSONValue.self, forKey: .sidebar)
+            sidebar = layout?["cursor"]?.stringValue == snapshot.cursor ? layout : nil
+            channels = try? fields.decode([MessagingWire.JoinedChannel].self, forKey: .messagingChannels)
         } else {
             mentionsComplete = true
             chatBootstrap = false
             chat = nil
+            sidebar = nil
+            channels = nil
         }
     }
 }

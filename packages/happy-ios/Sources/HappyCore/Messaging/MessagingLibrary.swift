@@ -85,6 +85,7 @@ public actor MessagingLibrary {
     private var listeners: [UUID: AsyncStream<State>.Continuation] = [:]
     private var running = false
     private var reading = false
+    private var awaitingHome = false
     private var readAgain = false
     private var listCursor: String?
     private var heldEvents: [(JSONValue, String?)] = []
@@ -176,9 +177,10 @@ public actor MessagingLibrary {
 
     /// Follows the stream's messaging events and reads the list; shows
     /// what was kept first.
-    public func start() async {
+    public func start(awaitingHome: Bool = false) async {
         guard !running else { return }
         running = true
+        self.awaitingHome = awaitingHome
         if !keptRead, let keep, let kept = await keep.read(Self.resource),
            let list = try? JSONDecoder().decode([MessagingWire.JoinedChannel].self, from: JSONEncoder().encode(kept)) {
             keptRead = true
@@ -197,7 +199,19 @@ public actor MessagingLibrary {
                 Task { await feed.start(); await feed.setOnline(self.online) }
             }
         }
-        load()
+        if !awaitingHome { load() }
+    }
+
+    /// The same list as `joinedChannels`, at the initial home cursor.
+    /// Replay events through the regular list reader in either case.
+    func initialList(_ page: MessagingWire.ChannelList?) {
+        guard awaitingHome else { return }
+        awaitingHome = false
+        guard let page else { load(); return }
+        landed(.success(page))
+        // The compact list can omit lastMessage. The share picker needs
+        // those previews. One read fills any missing after the disk merge.
+        if !reading, state.channels.contains(where: { $0.channel.lastSeq > 0 && $0.lastMessage == nil }) { load() }
     }
 
     public func stop() {
@@ -213,10 +227,12 @@ public actor MessagingLibrary {
     }
 
     /// The list read again, and every open channel caught up.
-    public func resync() async {
+    public func resync(listCovered: Bool = false) async {
         guard running else { return }
-        listCursor = nil
-        load()
+        if !awaitingHome, !listCovered {
+            listCursor = nil
+            load()
+        }
         // The people a failed read left unnamed are asked again.
         askPeople()
         for feed in feeds.all { await feed.resync() }
@@ -243,6 +259,7 @@ public actor MessagingLibrary {
 
     func load() {
         guard running else { return }
+        guard !awaitingHome else { readAgain = true; return }
         guard !reading else { readAgain = true; return }
         reading = true
         let routes = routes
@@ -386,7 +403,7 @@ public actor MessagingLibrary {
         if let channelId = MessagingRules.chimes(envelope, in: state.channels, me: me, now: Date().timeIntervalSince1970 * 1000) {
             DispatchQueue.main.async { NotificationCenter.default.post(name: Self.chimed, object: channelId) }
         }
-        if reading {
+        if reading || awaitingHome {
             heldEvents.append((envelope, cursor))
         } else if applyToList(envelope, cursor: cursor) {
             save()
