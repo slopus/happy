@@ -20,8 +20,9 @@ struct DesktopBootstrap: Decodable, Sendable {
     let teammates: [TeamUser]
     let mentionsComplete: Bool
     let chatBootstrap: Bool
+    let chat: AgentClient.Chat?
 
-    private enum CodingKeys: CodingKey { case health, config, profile, teammates, conversationMentions, conversationMentionsComplete, chatBootstrap }
+    private enum CodingKeys: CodingKey { case health, config, profile, teammates, conversationMentions, conversationMentionsComplete, chatBootstrap, chat }
 
     init(from decoder: Decoder) throws {
         snapshot = try DesktopSnapshot(from: decoder)
@@ -35,9 +36,11 @@ struct DesktopBootstrap: Decodable, Sendable {
             snapshot.conversationReads = try fields.decode([Lossy<ConversationRead>].self, forKey: .conversationMentions).compactMap(\.value)
             mentionsComplete = try fields.decode(Bool.self, forKey: .conversationMentionsComplete)
             chatBootstrap = (try? fields.decode(Bool.self, forKey: .chatBootstrap)) == true
+            chat = chatBootstrap ? try? fields.decode(AgentClient.Chat.self, forKey: .chat) : nil
         } else {
             mentionsComplete = true
             chatBootstrap = false
+            chat = nil
         }
     }
 }
@@ -45,7 +48,7 @@ struct DesktopBootstrap: Decodable, Sendable {
 extension AgentClient {
     /// A Cloud server that ignores the view still answers with a usable
     /// catalog. Only the explicit scope selects the sparse read contract.
-    func desktopBootstrap() async throws -> (bootstrap: DesktopBootstrap, checkpoint: Data) {
+    func desktopBootstrap(opening agent: String? = nil) async throws -> (bootstrap: DesktopBootstrap, checkpoint: Data) {
         let path = "/v0/bootstrap/desktop"
         func read(_ path: String) async throws -> (DesktopBootstrap, Data) {
             let data = try await send("GET", path).body
@@ -54,8 +57,10 @@ extension AgentClient {
         }
         guard cluster else { return try await read(path) }
         var (home, data): (DesktopBootstrap, Data)
-        do { (home, data) = try await read(path + "?view=sidebar") }
+        let selected = agent.map { "&agentId=\(Self.escape($0))" } ?? ""
+        do { (home, data) = try await read(path + "?view=sidebar" + selected) }
         catch AgentClientError.status(400, _, _), AgentClientError.status(404, _, _), AgentClientError.status(422, _, _), AgentClientError.invalidResponse {
+            if agent != nil { return try await desktopBootstrap() }
             return try await read(path)
         }
         guard home.snapshot.sidebarOnly else { return (home, data) }

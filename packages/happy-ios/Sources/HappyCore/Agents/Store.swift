@@ -146,6 +146,39 @@ public actor Store {
     /// A chat opened before its engine first asks for the stream is read
     /// after it, and home's read waits for it (`ChatsFirst`).
     public nonisolated let chatsFirst = ChatsFirst()
+
+    /// A single-use handoff from the first desktop read. A conversation
+    /// claims it *after* subscribing. News received before then, or a gap
+    /// beyond the page's cursor, requires a fresh page instead.
+    private struct Opening {
+        let agent: String
+        let stream: AsyncStream<AgentClient.Chat>
+        let continuation: AsyncStream<AgentClient.Chat>.Continuation
+        var missedBefore: String?
+    }
+    private var opening: Opening?
+
+    func expectOpening(_ agent: String?) -> AsyncStream<AgentClient.Chat>.Continuation? {
+        guard let agent else { return nil }
+        let (stream, continuation) = AsyncStream.makeStream(of: AgentClient.Chat.self)
+        opening = Opening(agent: agent, stream: stream, continuation: continuation)
+        return continuation
+    }
+
+    func takeOpening(_ agent: String) async -> AgentClient.Chat? {
+        guard let opening, opening.agent == agent else { return nil }
+        self.opening = nil
+        for await chat in opening.stream {
+            if let cursor = opening.missedBefore, (chat.bootstrap.cursor ?? "") < cursor { return nil }
+            return chat
+        }
+        return nil
+    }
+
+    private func discardOpening() {
+        opening?.continuation.finish()
+        opening = nil
+    }
     private var placesDirty = false
     /// When the bots and tasks were last read (~0.8 MB on a busy
     /// computer), and what came meanwhile that their read could not follow.
@@ -225,6 +258,7 @@ public actor Store {
     /// `missedBefore`; what came before it, those following read again.
     /// Nil: it picked up where it left off and replays what they missed.
     public func externalOpened(missedBefore cursor: String?) {
+        opening?.missedBefore = cursor
         if let cursor { resync(from: cursor) }
         else {
             // Some feeds also recheck access after a gapless resume.
@@ -260,6 +294,9 @@ public actor Store {
     }
 
     public func externalEvent(_ envelope: JSONValue, sidebarOnly: Bool = false) {
+        if let opening, let type = envelope["type"]?.stringValue,
+           envelope["payload"]?["agentId"]?.stringValue == opening.agent || type.hasPrefix("question.") ||
+           type == "agent.created" || type.hasPrefix("task.") || ServerDocument.movesAccess(type) { discardOpening() }
         hand(envelope)
         // SyncEngine supplies references from the compact sidebar. A
         // retitling outside this store's own places cannot change them.
@@ -312,6 +349,7 @@ public actor Store {
     /// Closes the events stream while the app is in the background; what
     /// shows stays, and `start` resumes from the last cursor.
     public func pause() {
+        discardOpening()
         pausedSinceOpening = true
         following?.cancel(); following = nil
         // Kept now rather than after the app may have been closed.
@@ -328,6 +366,7 @@ public actor Store {
     }
 
     public func stop() async {
+        discardOpening()
         await flush()
         following?.cancel(); following = nil
         loading?.cancel(); loading = nil
