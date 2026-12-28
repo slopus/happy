@@ -252,9 +252,10 @@ final class SidebarTileView: UIView {
         name.isHidden = !large
         name.text = row.label
         name.textColor = UIColor(Palette.rowText)
-        if resized || shownMark != row.mark || glyphTile.isHidden == (RowView.tint(row) != nil) { applyMark(row, images: images) }
         let tint = RowView.tint(row)
-        glyphTile.backgroundColor = tint.map { UIColor($0.fill) }
+        if resized || shownMark != row.mark || glyphTile.isHidden == (tint != nil) { applyMark(row, images: images) }
+        // Labeled shortcuts use the card itself as the backdrop. Keep the glyph's size and ink.
+        glyphTile.backgroundColor = large ? nil : tint.map { UIColor($0.fill) }
         if picture.contentMode == .center { picture.tintColor = tint.map { UIColor($0.ink) } ?? UIColor(Palette.rowText) }
         signal.apply(working: row.status == .working)
         switch row.status {
@@ -325,9 +326,7 @@ final class SidebarTileView: UIView {
         case .placeholder(let seed):
             placeholder.show(seed: seed, side: side) { [weak self] in self?.picture.image = $0 }
         case .icon(let path, let face):
-            // On its tinted tile (`layoutSubviews`).
             glyphTile.isHidden = false
-            glyphTile.backgroundColor = UIColor(MarkTint.tile(face))
             picture.contentMode = .scaleAspectFit
             picture.layer.cornerRadius = 0
             markPicture.loadIcon(path, face: face, points: side, scale: traitCollection.displayScale, images: images, into: picture)
