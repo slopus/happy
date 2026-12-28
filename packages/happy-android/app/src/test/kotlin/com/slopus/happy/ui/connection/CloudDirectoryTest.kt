@@ -189,6 +189,19 @@ class CloudDirectoryTest {
         shot("mixed")
     }
 
+    /** An invite's choice of account: the same cards, each its heading alone and one tap. */
+    @Test fun choosingAnAccountIsTheSameCards() {
+        val lee = CloudProfile(CloudMe("lee", "Lee", "lee@example.org", "lee"), "cloud", null)
+        rule.setHappyContent {
+            CloudAccounts(listOf(ada, lee), busy = false, failed = false, onChoose = { chosen = it.me.id }, onAdd = {}, onRemove = {}, onBack = {})
+        }
+        assertDp("card height", ServerDirectorySpec.headingHeight, rule.node("cloud.section.ada").bounds.height)
+        rule.onNodeWithText("Sign in again").assertIsDisplayed()
+        shot("choose")
+        rule.node("cloud.account.ada").performClick()
+        rule.runOnIdle { assertEquals("ada", chosen) }
+    }
+
     @Test fun groupedDark() { show(dark = true, load = both); assertFixed(); shot("grouped-dark") }
 
     @Test fun emptyDark() { show(dark = true) { emptyList() }; assertFixed(); shot("empty-dark") }
@@ -214,8 +227,10 @@ class CloudDirectoryTest {
     fun emptySmallAndLarge() {
         show(listOf(long, sam), fontScale = 2f) { emptyList() }
         assertReachable()
-        rule.node("cloud.account.menu.sam").performScrollTo().assertIsDisplayed()
+        // Where the code is comes first, in view before anything scrolls.
+        rule.onNodeWithText("Open Happy Desktop and scan the QR code it shows.").assertIsDisplayed()
         shot("empty-small-large-text")
+        rule.node("cloud.account.menu.sam").performScrollTo().assertIsDisplayed()
     }
 
     @Test fun groupedLargeText() {
