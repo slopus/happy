@@ -58,7 +58,9 @@ public enum CloudWebLink {
 
     /// Whether `text` may hold one: a quick test before a scan.
     public static func mayHold(_ text: String) -> Bool {
-        text.contains("." + HappyCloud.web + "/")
+        // Most messages have no link. Don't look up and build the
+        // configured host for each reference scan of plain text.
+        text.utf8.contains(UInt8(ascii: "/")) && text.contains("." + HappyCloud.web + "/")
     }
 
     /// Each web link written out bare in `text`, not as a Markdown link's
