@@ -558,7 +558,7 @@ final class HostedComputerSignInTests: XCTestCase {
         XCTAssertTrue(computer.bodyLabel.string.hasPrefix("Sign in to "), computer.bodyLabel.string)
         XCTAssertTrue(computer.bodyLabel.string.hasSuffix(" on your computer with this phone. You’ll set up AI on your computer."), computer.bodyLabel.string)
         let steps = Strings.ComputerSignIn.steps
-        XCTAssertEqual(steps.count, 3)
+        XCTAssertEqual(steps.count, 2)
         for step in steps {
             XCTAssertNotNil(computer.content.firstDescendant { ($0 as? StyledLabel)?.string == step }, "the numbered step: \(step)")
         }
@@ -611,7 +611,7 @@ final class HostedComputerSignInTests: XCTestCase {
         computer.view.layoutIfNeeded()
         XCTAssertEqual(computer.titleLabel.string, "Set up your computer", "optional: Steve, 2026-12-15")
         XCTAssertTrue(computer.bodyLabel.string.hasSuffix(" on your computer with this phone."), computer.bodyLabel.string)
-        // Three numbered steps fit a current phone; on an iPhone SE the step
+        // Two numbered steps fit a current phone; on an iPhone SE the step
         // scrolls, its anchors staying (full-screen-steps.md §2).
         if UIScreen.main.bounds.height >= 700 { XCTAssertFalse(computer.scroll.alwaysBounceVertical, "everything fits: no rubber band") }
         XCTAssertEqual(computer.secondary?.isHidden, false)
