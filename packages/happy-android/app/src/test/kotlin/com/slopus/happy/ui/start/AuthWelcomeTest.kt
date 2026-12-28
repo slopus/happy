@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onRoot
@@ -250,9 +251,18 @@ class AuthWelcomeTest {
         rule.node("cloud.row.user.private-user").assertIsDisplayed()
         rule.onNodeWithText("Your servers").assertIsDisplayed()
         rule.onNodeWithText("Scan QR code").assertIsDisplayed()
-        rule.onNodeWithText("Set up a server").assertIsDisplayed()
+        rule.node(CloudTags.ADD_ACCOUNT).assertIsDisplayed()
         rule.node(CloudTags.EMAIL_SIGN_IN).assertDoesNotExist()
         assertTrue(tokenOwners.isEmpty())
+    }
+
+    @Test fun theBarsMenuSetsUpAServerOnceThereAreServers() {
+        launch(WelcomeVariant.AuthFirst, existing = true)
+        servers()
+        rule.node(CloudTags.MENU).performClick()
+        rule.onNodeWithText("Get help").assertIsDisplayed()
+        rule.onNodeWithText("Set up a server").performClick()
+        waitFor(StartTags.TOGGLE)
     }
 
     @Test fun emailVerificationShowsAvailableServersImmediately() {
@@ -304,11 +314,11 @@ class AuthWelcomeTest {
     private fun emptyDirectory(adding: Boolean) {
         emptyChat = true
         launch(if (adding) WelcomeVariant.Classic else WelcomeVariant.AuthFirst, existing = true, two = true, adding = adding)
-        waitFor("cloud.empty.user")
-        waitFor("cloud.empty.second")
-        rule.onNodeWithText("Scan QR code").assertIsDisplayed() // Exactly one, shared by all empty groups.
-        rule.onNodeWithText("Add account").assertDoesNotExist()
-        rule.onNodeWithText("Set up a server").assertDoesNotExist()
+        rule.waitUntilAtLeastOneExists(hasText("No servers yet"), 15_000)
+        rule.onNodeWithText("No servers yet").assertIsDisplayed() // Exactly one of each, shared by all empty accounts.
+        rule.onNodeWithText("Open Happy Desktop and scan the QR code it shows.").assertIsDisplayed()
+        rule.onNodeWithText("Scan QR code").assertIsDisplayed()
+        rule.node(CloudTags.ADD_ACCOUNT).assertDoesNotExist()
         rule.node("cloud.create.user").assertDoesNotExist()
         rule.node("cloud.create.second").assertDoesNotExist()
         rule.node(CloudTags.NAME).assertDoesNotExist()
@@ -319,8 +329,15 @@ class AuthWelcomeTest {
             val image = rule.onRoot().captureToImage().asAndroidBitmap()
             file.outputStream().use { image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         }
-        rule.node("cloud.account.menu.second").performClick()
-        rule.onNodeWithText("Sign out").assertIsDisplayed()
+        if (adding) {
+            rule.node(CloudTags.MENU).performClick()
+            rule.onNodeWithText("Get help").assertIsDisplayed()
+            rule.onNodeWithText("Set up a server").assertDoesNotExist()
+            rule.onNodeWithText("Add account").assertDoesNotExist()
+        } else {
+            rule.node("cloud.account.menu.second").performClick()
+            rule.onNodeWithText("Sign out").assertIsDisplayed()
+        }
     }
 
     @Test fun emptySplashOnlyOffersScanningDesktop() = emptyDirectory(adding = false)
@@ -339,7 +356,7 @@ class AuthWelcomeTest {
     @Test fun addingAnotherAccountKeepsTheNormalProviders() {
         launch(WelcomeVariant.AuthMenu, existing = true)
         servers()
-        rule.onNodeWithText("Add account").performClick()
+        rule.node(CloudTags.ADD_ACCOUNT).performClick()
         waitFor(CloudTags.EMAIL_SIGN_IN)
         rule.node(CloudTags.GOOGLE).assertIsDisplayed()
     }

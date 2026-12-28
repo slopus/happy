@@ -227,6 +227,8 @@ object CloudTags {
     const val SLIDES = "cloud.slides"
     /** Your servers' + at the bar's end: Create server. */
     const val CREATE = "cloud.create"
+    /** Your servers' Add account, in the bar. */
+    const val ADD_ACCOUNT = "cloud.addAccount"
     /** The welcome's "Last used" on the way the last sign-in was made. */
     const val LAST_USED = "cloud.lastUsed"
     const val TITLE = "cloud.title"
@@ -385,6 +387,8 @@ internal fun CloudFrame(
     notice: CloudNotice? = null,
     /** The bar's ⋮: what is done rarely, out of the way of the one action. */
     menu: List<CloudAction> = emptyList(),
+    /** The bar's end whole, in [menu]'s place: controls of its own beside the ⋮. */
+    barEnd: (@Composable RowScope.(Color) -> Unit)? = null,
     /** A round ✕ in place of Back, for a step whose only navigation is to close it. */
     leadingClose: CloudAction? = null,
     /** Over the title in [art]'s place: a picture to choose, or one to show (the Chief of Staff's intro). */
@@ -762,7 +766,7 @@ internal fun CloudFrame(
             ink = text,
             onBack = onBack,
             leadingClose = leadingClose,
-            end = if (menu.isEmpty()) null else {
+            end = barEnd ?: if (menu.isEmpty()) null else {
                 { ink -> CloudBarMenu(menu, ink) }
             },
         )
@@ -1337,7 +1341,7 @@ internal fun BarTextControl(action: CloudAction, tint: Color) {
 
 /** A 44 round target in the bar with a 22 glyph, greyed as Material's are when not [enabled]. */
 @Composable
-private fun BarControl(icon: Ionicon, description: String, tint: Color, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+internal fun BarControl(icon: Ionicon, description: String, tint: Color, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     Box(
         modifier = modifier
             .size(CloudServersSpec.barControl)
@@ -1822,9 +1826,18 @@ internal fun ServerRow(
     ink: Color,
     /** What a tap does, as TalkBack says it; null where the screen's own words say it (choosing one). */
     clickLabel: String? = stringResource(if (server.onboardingChatOpen) R.string.cloud_server_continue_label else R.string.cloud_server_open_label, rowTitle(server)),
+    /** Whose server it is, read by TalkBack before it where a list holds several accounts'. */
+    owner: String? = null,
     onOpen: () -> Unit,
 ) {
     val quiet = ink.copy(alpha = StartSpec.SECONDARY_ALPHA)
+    val title = rowTitle(server)
+    // As iOS's: a private server's generated handle means nothing to its person.
+    val subtitle = when {
+        server.onboardingChatOpen -> stringResource(R.string.cloud_server_onboarding_subtitle)
+        server.isPrivate -> stringResource(R.string.cloud_server_private_subtitle)
+        else -> "@${server.name}"
+    }
     val spinning by produceState(false, opening) {
         value = false
         if (opening) {
@@ -1842,18 +1855,12 @@ internal fun ServerRow(
             .clip(RoundedCornerShape(CloudServersSpec.rowRadius))
             .background(HappyTheme.colors.surface.copy(alpha = CloudServersSpec.ROW_ALPHA))
             .clickable(enabled = enabled, role = Role.Button, onClickLabel = clickLabel, onClick = onOpen)
+            .then(if (owner == null) Modifier else Modifier.semantics { contentDescription = "$owner, $title, $subtitle" })
             .padding(CloudServersSpec.rowPadding),
     ) {
         ServerAvatar(server, image, CloudServersSpec.rowPicture)
         Spacer(Modifier.width(CloudServersSpec.rowTextGap))
         Column(Modifier.weight(1f)) {
-            val title = rowTitle(server)
-            // As iOS's: a private server's generated handle means nothing to its person.
-            val subtitle = when {
-                server.onboardingChatOpen -> stringResource(R.string.cloud_server_onboarding_subtitle)
-                server.isPrivate -> stringResource(R.string.cloud_server_private_subtitle)
-                else -> "@${server.name}"
-            }
             Text(title, style = CloudServersSpec.name, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(subtitle, style = CloudServersSpec.handle, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
