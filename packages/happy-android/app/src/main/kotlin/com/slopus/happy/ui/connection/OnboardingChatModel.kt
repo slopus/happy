@@ -172,9 +172,14 @@ interface PendingAnswers {
 }
 
 /** [PendingAnswers] in prefs, one JSON object per server. */
-class PrefsPendingAnswers(private val prefs: SharedPreferences) : PendingAnswers {
+class PrefsPendingAnswers(
+    private val prefs: SharedPreferences,
+    private val membership: com.slopus.happy.connection.CloudMembership? = null,
+) : PendingAnswers {
+    private fun key(server: String) = membership?.let { Json.encodeToString(it) } ?: server
+
     override fun load(server: String): PendingChatMessage? {
-        val kept = prefs.getString(server, null) ?: return null
+        val kept = prefs.getString(key(server), null) ?: return null
         val json = runCatching { Json.parseToJsonElement(kept) as? JsonObject }.getOrNull() ?: return null
         fun text(key: String) = (json[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
         val replyTo = text("reply_to") ?: return null
@@ -193,11 +198,11 @@ class PrefsPendingAnswers(private val prefs: SharedPreferences) : PendingAnswers
             is ChatMessage.Option -> fields["option_id"] = JsonPrimitive(message.id)
             is ChatMessage.Options -> fields["option_ids"] = kotlinx.serialization.json.JsonArray(message.ids.map(::JsonPrimitive))
         }
-        prefs.edit().putString(server, JsonObject(fields).toString()).apply()
+        prefs.edit().putString(key(server), JsonObject(fields).toString()).apply()
     }
 
     override fun clear(server: String) {
-        prefs.edit().remove(server).apply()
+        prefs.edit().remove(key(server)).apply()
     }
 
     companion object {

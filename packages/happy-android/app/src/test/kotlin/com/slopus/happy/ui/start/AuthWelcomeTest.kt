@@ -275,9 +275,10 @@ class AuthWelcomeTest {
             file.outputStream().use { image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         }
         rule.onNode(hasTestTag(CloudTags.server("studio")) and hasAnyAncestor(hasTestTag("cloud.row.second.shared")), useUnmergedTree = true).performClick()
-        rule.waitUntil(10_000) { tokenOwners.isNotEmpty() }
-        assertEquals(listOf("second"), tokenOwners.toList())
+        rule.waitForIdle()
         assertEquals("second", account.selected?.id)
+        rule.waitUntil(10_000) { rule.onRoot().fetchSemanticsNode(); tokenOwners.isNotEmpty() }
+        assertEquals(listOf("second"), tokenOwners.toList())
     }
 
     @Test fun addKeepsTheGoodAccountUsableAndRetriesOnlyTheFailedOne() {

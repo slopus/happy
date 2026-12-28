@@ -185,6 +185,7 @@ object OnboardingChatTags {
 internal fun OnboardingChatPage(
     api: OnboardingChatApi,
     server: CloudServer,
+    membership: com.slopus.happy.connection.CloudMembership? = null,
     onCompleted: (CloudServer) -> Unit,
     onBack: () -> Unit,
     canGoBack: Boolean,
@@ -199,7 +200,7 @@ internal fun OnboardingChatPage(
 ) {
     val context = LocalContext.current.applicationContext
     val model = viewModel(key = "onboarding-chat-${server.id}") {
-        OnboardingChatModel(api, server.id, PrefsPendingAnswers(context.getSharedPreferences(PrefsPendingAnswers.PREFS, android.content.Context.MODE_PRIVATE)), metrics = OnboardingChatMetrics())
+        OnboardingChatModel(api, server.id, PrefsPendingAnswers(context.getSharedPreferences(PrefsPendingAnswers.PREFS, android.content.Context.MODE_PRIVATE), membership), metrics = OnboardingChatMetrics())
     }
     model.metrics?.surface = { surface }
     LifecycleResumeEffect(model) {
