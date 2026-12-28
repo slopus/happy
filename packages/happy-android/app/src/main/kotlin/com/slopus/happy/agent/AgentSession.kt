@@ -198,6 +198,16 @@ class AgentSession internal constructor(
 
     /** Everything home is drawn from; current to [AgentCatalog.cursor]. */
     val catalog: StateFlow<AgentCatalog> = catalogState.asStateFlow()
+    private fun accountOwner() = connection?.takeIf { it.server != null && !it.sessionEnded }?.userId
+    internal val taskDirectory = TaskDirectory(
+        owner = { accountOwner()?.takeIf { it == catalogState.value.userId } },
+        kept = { cachedResource(TaskDirectory.RESOURCE) },
+        keep = { value ->
+            if (value == null) seal.write { resourceFile(TaskDirectory.RESOURCE)?.delete() }
+            else keepResource(TaskDirectory.RESOURCE, value)
+        },
+        get = { path -> client.decode<JsonObject>("GET", path) },
+    )
 
     private val statusState = MutableStateFlow(AgentLinkStatus.Connecting)
     private val redials = MutableStateFlow(0)
@@ -2174,6 +2184,8 @@ class AgentSession internal constructor(
             }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: AgentApiException) {
+            if (e.status == 403 || e.status == 404) withContext(Dispatchers.IO) { taskDirectory.removeAgent(agentId) }
         } catch (_: Exception) {
             // History reports access errors. A lookup alone never joins, restores or deletes a task.
         }
@@ -2191,6 +2203,7 @@ class AgentSession internal constructor(
             val answer = try {
                 client.decode<JsonObject>("GET", "/v0/tasks/${AgentClient.escape(taskId)}")
             } catch (e: AgentApiException) {
+                if (e.status == 403 || e.status == 404) withContext(Dispatchers.IO) { taskDirectory.remove(taskId) }
                 if (!refresh || (e.status != 404 && !(e.status == 403 && e.code == "no_access"))) throw e
                 null
             }
@@ -2398,7 +2411,10 @@ class AgentSession internal constructor(
                     restoreCache()
                 }
                 when {
-                    !signedIn -> statusState.value = AgentLinkStatus.SignInRequired
+                    !signedIn -> {
+                        if (client.cloud) taskDirectory.invalidate()
+                        statusState.value = AgentLinkStatus.SignInRequired
+                    }
                     // Off the collector: Tailcat's reads block their thread, and on the collector's
                     // they would hold up the next value, so a background could not stop the link.
                     on -> try { coroutineScope {
@@ -2593,6 +2609,7 @@ class AgentSession internal constructor(
             } catch (e: AgentConnectionException) {
                 when (e.reason) {
                     AgentConnectionException.Reason.Revoked -> {
+                        if (client.cloud) taskDirectory.invalidate()
                         stopHealth(terminal = true)
                         statusState.value = AgentLinkStatus.Revoked
                         connections.update(connectionId) { it.copy(revoked = true) }
@@ -2736,8 +2753,9 @@ class AgentSession internal constructor(
                 // The Surfaces it still lists for older apps are its vaults, read as themselves ([refreshVaults]).
                 .let { if (client.cloud) it.copy(projects = emptyList(), workspaces = emptyList(), surfaces = null) else it }
             val decoded = Timing.now()
-            val owner = connections.accounts.value.firstOrNull { it.id == connectionId }?.takeIf { it.server != null }?.userId
+            val owner = accountOwner()
             if (owner != null && bootstrap.profile?.string("userId") != owner) {
+                taskDirectory.invalidate()
                 throw AgentConnectionException(AgentConnectionException.Reason.SignInRequired)
             }
             bootstrapIdentity(bootstrap)
@@ -2769,6 +2787,7 @@ class AgentSession internal constructor(
                 ++snapshotGeneration
             }
             recheck?.let { id -> scope.launch { meetTask(id, refresh = true) } }
+            if (client.cloud) taskDirectory.invalidate()
             contents?.settled()
             scope.launch { completeSnapshot(bootstrap, generation) }
             if (client.cloud && vaults) scope.launch { rereadVaults() }
@@ -2864,6 +2883,7 @@ class AgentSession internal constructor(
                         val layout = snapshot.await().takeUnless { wasVerified }
                         val currentLayout = if (replace) readSnapshot() else layout
                         if (client.cloud && sidebarLayoutAvailable.value) sidebarLayout.connected(currentLayout)
+                        if (client.cloud && !replace && (resumed || wasVerified)) taskDirectory.invalidate()
                         // Losing a vault sends no event, so what was missed can't say it.
                         if (!replace && client.cloud && (resumed || wasVerified)) scope.launch { reread(AgentCatalog.Stale(AgentCatalog.Stale.VAULTS, "")) }
                         // A background or path change can revoke the delivery gate during a read.
@@ -3061,6 +3081,7 @@ class AgentSession internal constructor(
     }
 
     private suspend fun apply(event: AgentEvent) {
+        if (catalogState.value.sidebarOnly) taskDirectory.apply(event)
         val stale = catalogLock.withLock {
             snapshotWindows.forEach { it += event }
             val applied = catalogState.value.apply(event, client.cloud)
@@ -3244,6 +3265,9 @@ class AgentSession internal constructor(
         DiskThread.check()
         return try {
             cacheFile?.takeIf { it.exists() }?.readText()?.let { AgentClient.json.decodeFromString(AgentCatalog.serializer(), it) }
+                // Legacy vault-only caches may predate the profile. A scoped catalog or one
+                // with an owner is never restored under someone else's account.
+                ?.takeIf { !client.cloud || (if (it.userId == null) !it.sidebarOnly else accountOwner() == it.userId) }
                 ?.let { if (client.cloud) it.surfacesToVaults() else it }
         } catch (_: Exception) {
             null
