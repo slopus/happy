@@ -1,6 +1,7 @@
 # Happy brand book
 
-How to use the Happy logo. The files are in [`identity`](../README.md).
+How to use the Happy logo and how to describe Happy. The files are in
+[`identity`](../README.md).
 
 ## The mark
 
@@ -117,3 +118,31 @@ Ready-made files: `favicon-16x16.png`, `favicon-32x32.png` and `favicon.ico` in 
 
 Apple icons are full squares, because the system rounds the corners. Favicons
 have rounded corners built in.
+
+## Slogan and voice
+
+> **Computers are fun again**
+
+- **Use it word for word.** Don't add to it, swap words or put an exclamation mark
+  after it.
+- **Use a capital C in text.** In large display type, all lowercase is fine:
+  "computers are fun again".
+- **Say it once** per page, post or profile.
+- **Follow it with what Happy is.** The slogan doesn't explain the product.
+
+| Need | Line |
+| --- | --- |
+| Slogan | Computers are fun again |
+| What it is | A group chat that has a computer |
+| Who it's for | One group chat for your friends, your team, and your agents |
+| For work audiences | One place for you, your team, and your agents |
+
+**How we sound:**
+
+- **Talk about people making things together,** not about productivity. No "10x", "ship
+  faster" or "supercharge your workflow".
+- **Use plain words and real examples.** "Fix the checkout bug", not "agentic
+  workflows".
+- **Be funny when it fits,** but say what Happy does too.
+
+Descriptions for each platform are in [Social descriptions](social.md).

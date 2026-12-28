@@ -6,7 +6,8 @@ These files are for reference and reuse. The apps and the website still ship
 their own, so changing one here changes nothing in a product. When a
 shipped asset changes, update its copy here too.
 
-See the [brand book](brand-book/README.md) for how to use the logo.
+See the [brand book](brand-book/README.md) for how to use the logo, the slogan and our
+voice, and [social descriptions](brand-book/social.md) for ready-made copy.
 
 ## What to use
 
