@@ -334,6 +334,10 @@ public actor SyncEngine {
     /// (`coverStream`), what came before it may be missing from home.
     private var streamDaemon: String?
     private var streamStart: String?
+    /// A late first hello needs no second copy of lists read at exactly
+    /// its cursor. A reconnect or a different journal always rechecks.
+    private var firstListsAt: String?
+    private var initialListsPending: Bool
     private var intentsFollowing: Task<Void, Never>?
     private var noticeClearing: Task<Void, Never>?
     private let url: URL?
@@ -451,6 +455,7 @@ public actor SyncEngine {
         self.heard = heard
         self.cloud = cloud
         self.openingAgent = cloud ? openingAgent : nil
+        initialListsPending = cloud && client.cluster
         timings = cloud ? CloudRecoveryTiming() : nil
         cloudConnection = cloud ? connectionID : nil
         self.streamHold = streamHold
@@ -496,7 +501,7 @@ public actor SyncEngine {
         lookups = FeedLookups(routes: client, keep: keep)
         messaging = MessagingLibrary(routes: client, keep: keep, attachmentDirectory: directory?.appendingPathComponent("messaging-uploads", isDirectory: true))
         calls = HappyCallsStore(routes: client, mediaOpen: HappyCallMediaFactory.open)
-        arrangement = SidebarArrangementStore(routes: client, keep: keep, pictures: offline, vaults: cloud)
+        arrangement = SidebarArrangementStore(routes: client, keep: keep, pictures: offline, vaults: cloud, awaitingHome: cloud && client.cluster)
         widgets = WidgetLibrary(routes: client)
         stickers = StickerLibrary(routes: client, keep: keep)
         forward.engine = self
@@ -657,6 +662,7 @@ public actor SyncEngine {
     private func halt() -> Halted {
         timings = cloud ? CloudRecoveryTiming() : nil
         generation += 1
+        firstListsAt = nil
         clearLinks()
         verified = false
         heldVerification = false
@@ -1014,8 +1020,10 @@ public actor SyncEngine {
                         // Conversations and lists read again only for what they missed.
                         await spaces.externalOpened(missedBefore: continued ? nil : streamStart)
                         recheckOpenedSpaces()
-                        if cloud { await messaging.resync() }
-                        if arrangementFollowing != nil { await arrangement.resync() }
+                        let coveredLists = !gap && firstListsAt != nil && firstListsAt == hello["cursor"]?.stringValue
+                        firstListsAt = nil
+                        if cloud { await messaging.resync(listCovered: coveredLists) }
+                        if arrangementFollowing != nil { await arrangement.resync(layoutCovered: coveredLists) }
                         if widgetsFollowing != nil { await widgets.resync() }
                         if followsStickers { let stickers = stickers; Task { await stickers.resync() } }
                         if cloud { await calls.resync() }
@@ -1358,6 +1366,7 @@ public actor SyncEngine {
                     }
                 } catch {
                     client.servedHealth.missed()
+                    await takeInitialLists(nil)
                     // Signed out: the stream says so.
                     guard current(generation), (error as? AgentClientError) != .revoked else { break }
                     if cloud {
@@ -1384,6 +1393,20 @@ public actor SyncEngine {
         rereadWait = wait
         await withTaskCancellationHandler { await wait.value } onCancel: { wait.cancel() }
         return !Task.isCancelled && rereadUrgent && !wasUrgent
+    }
+
+    /// Only the first, verified Cloud snapshot supplies these reads.
+    /// Absent, malformed, or behind the live stream: use the normal GETs.
+    private func takeInitialLists(_ home: DesktopBootstrap?) async {
+        guard initialListsPending else { return }
+        initialListsPending = false
+        let cursor = home?.snapshot.cursor ?? ""
+        let covers = !cursor.isEmpty && cursor >= (streamStart ?? "")
+        let channels = covers ? home?.channels : nil
+        let layout = covers ? home?.sidebar : nil
+        if channels != nil, layout != nil, connection == nil { firstListsAt = cursor }
+        await messaging.initialList(channels.map { .init(channels: $0, cursor: cursor) })
+        await arrangement.initialLayout(layout)
     }
 
     private func reconcile(_ generation: Int) async throws {
@@ -1469,6 +1492,8 @@ public actor SyncEngine {
         }
         agentIndex = nil
         cursor = desktop.cursor
+        await takeInitialLists(bootstrap)
+        guard current(generation), read == adopted else { return }
         await feed.bootstrap(unread: desktop.feedUnread, highlights: desktop.feedHighlightsUnread, cursor: desktop.cursor, capabilities: FeedCapabilities(health: bootstrap.health ?? .object([:])))
         if !verified {
             verified = true
@@ -2661,7 +2686,7 @@ public actor SyncEngine {
     /// state that changes no row draws nothing.
     private func followMessaging() async {
         guard messagingFollowing == nil else { return }
-        await messaging.start()
+        await messaging.start(awaitingHome: initialListsPending)
         let states = await messaging.states()
         messagingFollowing = Task { [weak self] in
             for await state in states {
