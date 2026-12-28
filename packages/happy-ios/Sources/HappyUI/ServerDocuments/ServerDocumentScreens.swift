@@ -91,6 +91,9 @@ final class ContentSceneMark: UIView {
         art.frame = bounds
     }
 
+    /// Whether frames are moving now. Tests read this.
+    var isAnimating: Bool { art.isAnimating }
+
     /// `current`, kept where it already shows `scene`, so a row that is
     /// only reconfigured does not play again; else made anew in `host`.
     /// Nil, and `current` gone, where the row has none.

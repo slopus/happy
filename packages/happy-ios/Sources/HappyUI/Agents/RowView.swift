@@ -70,6 +70,8 @@ final class RowView: UIView {
     var workingSignalRunning: Bool { signal.animating }
     /// What the row wears as its mark.
     var markImage: UIImage? { picture.isHidden ? nil : picture.image }
+    /// The animated emoji it wears in its mark's place, if any.
+    var markScene: ContentSceneMark? { scene }
     /// What a hold on the row offers, as VoiceOver's actions on it.
     var actions: (() -> [UIAccessibilityCustomAction]?)?
 
