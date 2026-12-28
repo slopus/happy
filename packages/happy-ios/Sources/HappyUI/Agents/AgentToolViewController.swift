@@ -104,6 +104,17 @@ final class AgentToolViewController: UIViewController, UIScrollViewDelegate, UIG
 
     // MARK: Data
 
+    /// A replacement or deletion removed this call. Remove just the call
+    /// and its file from the stack, preserving any unrelated screen above.
+    func callRemoved() {
+        reading?.cancel()
+        fileScreen?.reading?.cancel()
+        guard let navigation = navigationController else { return }
+        let remaining = navigation.viewControllers.filter { $0 !== self && $0 !== fileScreen }
+        guard !remaining.isEmpty else { return }
+        navigation.setViewControllers(remaining, animated: false)
+    }
+
     /// The call as the chat holds it now.
     func update(_ tool: ChatItem.Tool) {
         guard tool != self.tool else { return }
