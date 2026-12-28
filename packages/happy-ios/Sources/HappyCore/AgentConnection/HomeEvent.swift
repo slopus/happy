@@ -101,6 +101,9 @@ enum HomeEvent {
             memberships.removeAll { $0.taskId == id }
         case "task.joined", "task.reordered", "task.membership.updated":
             guard let membership = decode(DesktopSnapshot.Membership.self, payload["membership"]), let key = membership.orderKey else { return .reread }
+            // The sidebar can gain an existing, previously unlisted task
+            // through a mention. Its membership alone can't draw its row.
+            if desktop.sidebarOnly, !tasks.contains(where: { $0.id == membership.taskId }) { return .reread }
             memberships.removeAll { $0.taskId == membership.taskId }
             // The person's list is in its order keys' order.
             let index = memberships.firstIndex { ($0.orderKey ?? "") > key } ?? memberships.endIndex

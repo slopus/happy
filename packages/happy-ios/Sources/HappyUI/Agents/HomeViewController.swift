@@ -78,6 +78,7 @@ final class HomeViewController: UIViewController {
     /// The Surfaces and artifacts the phone keeps, searched as it types.
     private var surfaceCatalog: SurfaceCatalogFeed?
     private var catalogWatches: [Task<Void, Never>] = []
+    private var unjoinedForSearch: [Row]?
     private var surfaces: [AgentWire.Surface] = []
     private var artifacts: [ArtifactSummary] = []
     /// The people search found on a Happy Cloud server, by user ID, read
@@ -531,6 +532,14 @@ final class HomeViewController: UIViewController {
         surfaceCatalog = feed
         let artifacts = session.engine.artifacts
         catalogWatches = [
+            Task { [weak self, engine = session.engine] in
+                for await _ in await engine.taskCatalogUpdates() {
+                    let rows = await engine.unjoinedForSearch()
+                    guard let self, !Task.isCancelled, search != nil else { return }
+                    unjoinedForSearch = rows
+                    showResults()
+                }
+            },
             Task { [weak self] in
                 await feed.start()
                 for await state in await feed.states() {
@@ -553,6 +562,7 @@ final class HomeViewController: UIViewController {
     private func stopCatalogs() {
         catalogWatches.forEach { $0.cancel() }
         catalogWatches = []
+        unjoinedForSearch = nil
         if let feed = surfaceCatalog { Task { await feed.stop() } }
         surfaceCatalog = nil
     }
@@ -668,7 +678,7 @@ final class HomeViewController: UIViewController {
     /// it. A sidebar row opens as the sidebar opens it. `best` is where the
     /// list stands among the other sections (`Search.foundBest`).
     private func foundResults(for query: String, remote answer: [HappyCore.Search.Result]?, scope: HappyCore.Search.Scope = .everything) -> (rows: [Row], runs: [String: () -> Void], best: Int) {
-        let local = Array(HappyCore.Search.local(rows: searchRows + (scope == .channels ? hiddenChannels : []), unjoined: agentHome.unjoinedTasks, surfaces: surfaces, artifacts: artifacts, spaces: servesSpacesNow ? spaceApps : [],
+        let local = Array(HappyCore.Search.local(rows: searchRows + (scope == .channels ? hiddenChannels : []), unjoined: unjoinedForSearch ?? agentHome.unjoinedTasks, surfaces: surfaces, artifacts: artifacts, spaces: servesSpacesNow ? spaceApps : [],
                                                  automata: agentHome.automata.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }, cluster: session?.isCloud == true, query: query, scope: scope).prefix(scope.foundLimit))
         let names = searchNames()
         // A Space found, or the Spaces catalog, opens only where the computer serves Spaces.
