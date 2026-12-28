@@ -118,9 +118,10 @@ split contract (v1, frozen 2026-11-15).
   of the toggle's room as `login-first`, whose buttons are the tallest,
   has room for. On a short phone all take its smaller art.
 
-  ⋯ on all but the toggle offers Set up a server and Get help. Set up a server pushes
-  `.setup` with Back to the intro, whose own ⋯ has link entry, Happy CLI
-  recovery and relay configuration.
+  Every welcome offers ⋯ → Restore Happy CLI account → Use a secret key instead.
+  On all but the toggle, ⋯ also offers Set up a server and Get help. Set up a
+  server pushes `.setup` with Back to the intro. Its ⋯ has link entry,
+  Happy CLI recovery, relay configuration and Get help.
 - **The way out.** Open Happy on your computer always has the text button
   Can’t access a computer?, which sets up on this phone
   (`CloudScreens.setUpHere`): Happy Cloud's sign-in, or its server steps for
