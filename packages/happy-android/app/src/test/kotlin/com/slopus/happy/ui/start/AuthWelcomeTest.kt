@@ -261,6 +261,7 @@ class AuthWelcomeTest {
         servers()
         rule.node(CloudTags.MENU).performClick()
         rule.onNodeWithText("Get help").assertIsDisplayed()
+        rule.onNodeWithText("Add account").assertIsDisplayed()
         rule.onNodeWithText("Set up a server").performClick()
         waitFor(StartTags.TOGGLE)
     }
