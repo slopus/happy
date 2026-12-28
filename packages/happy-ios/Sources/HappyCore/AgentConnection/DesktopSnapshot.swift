@@ -24,8 +24,13 @@ struct DesktopBootstrap: Decodable, Sendable {
     let sidebar: JSONValue?
     let channels: [MessagingWire.JoinedChannel]?
     let config: JSONValue?
+    let permissions: Permissions?
+    let onboarding: Onboarding?
 
-    private enum CodingKeys: CodingKey { case health, config, profile, teammates, conversationMentions, conversationMentionsComplete, chatBootstrap, chat, sidebar, messagingChannels }
+    private enum CodingKeys: CodingKey {
+        case health, config, profile, teammates, conversationMentions, conversationMentionsComplete
+        case chatBootstrap, chat, sidebar, messagingChannels, permissions, onboarding
+    }
 
     init(from decoder: Decoder) throws {
         snapshot = try DesktopSnapshot(from: decoder)
@@ -44,12 +49,16 @@ struct DesktopBootstrap: Decodable, Sendable {
             let layout = try? fields.decode(JSONValue.self, forKey: .sidebar)
             sidebar = layout?["cursor"]?.stringValue == snapshot.cursor ? layout : nil
             channels = try? fields.decode([MessagingWire.JoinedChannel].self, forKey: .messagingChannels)
+            permissions = try? fields.decode(Permissions.self, forKey: .permissions)
+            onboarding = try? fields.decode(Onboarding.self, forKey: .onboarding)
         } else {
             mentionsComplete = true
             chatBootstrap = false
             chat = nil
             sidebar = nil
             channels = nil
+            permissions = nil
+            onboarding = nil
         }
     }
 }

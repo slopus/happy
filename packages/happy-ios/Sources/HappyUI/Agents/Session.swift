@@ -283,7 +283,7 @@ final class Session {
             for await snapshot in updates {
                 guard let self else { return }
                 // Back after a gap: the pictures it couldn't read then.
-                if snapshot.live, !self.snapshot.live { images.retryFailed(); reconnected() }
+                if snapshot.live, !self.snapshot.live { images.retryFailed() }
                 var snapshot = snapshot
                 // Its links name the person's channels and DMs too, as home lists them.
                 snapshot.references.chats = self.channels
@@ -364,10 +364,29 @@ final class Session {
             }
         }
         cloudFollowing = Task { [weak self] in
-            let events = await store.events(matching: Onboarding.refreshEvents + Permissions.refreshEvents + [NotificationConsent.event], onResume: true)
-            self?.read([.onboarding, .permissions])
+            let (events, awaitingOpen) = await store.accountEvents()
+            var covered: String?
+            if let self {
+                let user = connections?.userId(for: accountID)
+                let revision = onboarding.revision
+                let first = await engine.takeOpeningAccount(for: user)
+                guard !Task.isCancelled else { return }
+                // The grant set is authoritative. The settings catalog and
+                // teams are only in the dedicated permissions response.
+                if revision == onboarding.revision, let first {
+                    if awaitingOpen { covered = first.cursor }
+                    if let grants = first.permissions, permissions == nil { adopt(grants) }
+                    read([.permissions, .onboarding], initial: first.onboarding)
+                } else {
+                    read([.permissions, .onboarding])
+                }
+            }
             for await event in events {
                 guard !Task.isCancelled, let self else { return }
+                if let first = covered {
+                    covered = nil
+                    if case .resync(from: first, stale: false, replays: false) = event { continue }
+                }
                 guard case .event(let envelope) = event, let type = envelope["type"]?.stringValue else {
                     read([.onboarding, .permissions])
                     continue
@@ -444,6 +463,7 @@ final class Session {
     /// once more when that lands.
     private var reading: Set<CloudPart> = []
     private var readAgain: Set<CloudPart> = []
+    private var wasLive = false
 
     private func reconnected() {
         renewPush()
@@ -452,7 +472,8 @@ final class Session {
         if registersForPush { NotificationConsentFollow.follow(connection: accountID, client: client) }
         // Back in the foreground, too: a sign-in on another phone moves
         // onboarding (`mobileApp`, `notifications`) without an event.
-        read([.onboarding, .permissions])
+        if wasLive { read([.onboarding, .permissions]) }
+        wasLive = true
     }
 
     /// This phone's push registration on the server, where it takes one
@@ -467,7 +488,7 @@ final class Session {
         Task { _ = try? await push.register(connection: connection, client: client, ask: false, cloud: cloud) }
     }
 
-    private func read(_ parts: Set<CloudPart>) {
+    private func read(_ parts: Set<CloudPart>, initial: Onboarding? = nil) {
         let client = client
         for part in parts {
             guard !reading.contains(part) else { readAgain.insert(part); continue }
@@ -475,12 +496,13 @@ final class Session {
             Task { [weak self] in
                 switch part {
                 case .onboarding:
-                    try? await self?.onboarding.read()
+                    try? await self?.onboarding.read(initial: initial)
                 case .permissions:
                     // A failed read keeps what was read: a dropped link
                     // isn't a permission taken away, and nothing is shown it
                     // never had.
-                    if let read = try? await client.permissions(), read != self?.permissions { self?.adopt(read) }
+                    if let read = try? await client.permissions(), let self, cloudFollowing != nil,
+                       !readAgain.contains(.permissions), read != permissions { adopt(read) }
                 }
                 guard let self else { return }
                 reading.remove(part)
