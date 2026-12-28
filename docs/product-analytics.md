@@ -466,7 +466,7 @@ Definitions:
   members, team invites, teams, computers, model providers, plugins and
   vault. There is no handbook screen on iOS.
 - Getting in: **Scan QR code** on the first screen or Add records
-  `onboarding_way_chosen` with `scan_code`. In `computer-first` and `account-first-then-computer`,
+  `onboarding_way_chosen` with `scan_code`. In every version but `toggle`,
   **⋯ → Set up a server** opens the toggle without committing
   to a way. There, Pair my
   computer records `my_computer`, Happy Cloud records `happy_cloud`, and
@@ -742,7 +742,7 @@ can stay or go:
   are no pages, so they tell as they show. Arrivals are kept only while
   analytics is on, and forgotten as it goes off. Android has no Handbook.
 - Onboarding and accounts: **Scan QR code** on the first screen or Add
-  records `onboarding_way_chosen` with `scan_code`. In `computer-first` and `account-first-then-computer`,
+  records `onboarding_way_chosen` with `scan_code`. In every version but `toggle`,
   **⋮ → Set up a server** opens the toggle. Choosing Happy Cloud records `happy_cloud`,
   Pair my computer records `my_computer`, and Scan QR code or Enter link
   manually records `scan_code`. The app reads the surface as the person
@@ -1158,7 +1158,7 @@ ORDER BY platform, version, event, outcome, duration, surface
 
 ## Mobile welcome experiment
 
-PostHog's multivariate flag `mobile-welcome` gives each installation one of three
+PostHog's multivariate flag `mobile-welcome` gives each installation one of four
 versions. Its variant keys are the `welcome_variant` values below. PostHog sets
 who gets the flag and how the variants are split. The apps contain no split.
 
@@ -1175,8 +1175,8 @@ never asks. Those installs are outside the experiment. An install whose answer
 came late joins it at the next launch if it is still signed out, so its first
 measured entry isn't its first ever. Opting out deletes the kept answer.
 
-Split the flag evenly: `toggle` 34%, `computer-first` 33% and
-`account-first-then-computer` 33%. Changing the split moves some installs to another version, so start a new comparison after a
+Split the flag evenly, 25% each: `toggle`, `computer-first`,
+`account-first-then-computer` and `login-first`. Changing the split moves some installs to another version, so start a new comparison after a
 change.
 
 Catalog version 16 adds `welcome_variant` to `onboarding_step_viewed` when the
@@ -1188,13 +1188,16 @@ following combinations.
 | `toggle` | Slides with the Self Hosted / Cloud toggle | The way chosen |
 | `computer-first` | Slides, **Continue** and **Scan QR code** | Open Happy on your computer |
 | `account-first-then-computer` | The same | Sign-in, then the computer |
+| `login-first` | Slides, the ways to sign in and **Scan QR code** | No **Continue**: signing in opens the computer |
 
 `toggle` against `computer-first` measures replacing the setup choices with a push to
 the computer. `computer-first` against `account-first-then-computer` measures adding
-an account step before it. An install outside the experiment also sees the toggle,
+an account step before it. `account-first-then-computer` against `login-first` measures
+asking for the account on the first screen. An install outside the experiment also sees the toggle,
 without a `welcome_variant`.
 
-All three tag the `welcome` step. Later screens carry no second assignment: the
+All four tag the `welcome` step, `login-first` too: its first screen is no `sign_in`
+step. Later screens carry no second assignment: the
 sign-in, the computer screen, the setup opened from it, a direct link that bypasses
 the entry screen or a saved account that opens its servers. Ignore arrivals without a
 variant when assigning groups. Keep each install in its first measured group
@@ -1221,7 +1224,7 @@ WITH exposed AS (
            min(timestamp) AS shown_at
     FROM events
     WHERE event = 'onboarding_step_viewed'
-      AND properties.step = 'welcome' AND properties.welcome_variant IN ('toggle', 'computer-first', 'account-first-then-computer')
+      AND properties.step = 'welcome' AND properties.welcome_variant IN ('toggle', 'computer-first', 'account-first-then-computer', 'login-first')
       AND properties.surface = 'first_launch'
       AND properties.os IN ('ios', 'android') AND properties.flavor = 'standard'
     GROUP BY distinct_id, properties.os

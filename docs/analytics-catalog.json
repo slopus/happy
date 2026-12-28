@@ -1967,7 +1967,8 @@
           "enum": [
             "toggle",
             "computer-first",
-            "account-first-then-computer"
+            "account-first-then-computer",
+            "login-first"
           ],
           "optional": true,
           "clients": [

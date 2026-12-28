@@ -36,7 +36,7 @@ enum AccountAdding {
             guard let controller else { return }
             enterLink(context: context, from: controller, intent: intent, busy: busy)
         }
-        if (controller as? StartViewController)?.role == .intro { return [link] }
+        if (controller as? any AssignedWelcome)?.isIntro == true { return [link] }
         return [
             link,
             // Restoring and the relay server are Happy CLI's alone; beside
@@ -95,8 +95,8 @@ enum AccountAdding {
             if let navigation { CloudScreens.driver(for: context).leaving(navigation) }
             navigation?.dismiss(animated: true)
         }
-        if let connect = first as? StartViewController {
-            connect.onClose = close
+        if let welcome = first as? any AssignedWelcome, !(first is CloudWelcomeViewController) || welcome.isIntro {
+            welcome.onClose = close
         } else {
             // The flow moves the button to whatever screen is its first
             // (`CloudFlowDriver`): it leaves the step on screen as it is

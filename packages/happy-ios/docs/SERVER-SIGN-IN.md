@@ -104,8 +104,15 @@ split contract (v1, frozen 2026-11-15).
   - `account-first-then-computer` is the same `.intro`, but Continue opens
     sign-in first (`CloudWelcomeViewController`, `beforeComputer`), unless
     an account is already signed in.
+  - `login-first` is that sign-in as the first screen (`isFirst`): the
+    slides over the providers, "or" and Scan QR code. Signing in leaves the
+    intro under what it opens, and an account signed in already starts on
+    the intro.
 
-  The intro's ⋯ offers Set up a server and Get help. Set up a server pushes
+  Pair my computer, Continue and the computer screen's Scan QR code share
+  one place, as do the "or" and Scan QR code of the first screens.
+
+  ⋯ on all but the toggle offers Set up a server and Get help. Set up a server pushes
   `.setup` with Back to the intro, whose own ⋯ has link entry, Happy CLI
   recovery and relay configuration.
 - **The way out.** Open Happy on your computer always has the text button

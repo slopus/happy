@@ -1,6 +1,6 @@
 import Foundation
 
-/// The three welcomes the mobile welcome experiment compares, by the names
+/// The four welcomes the mobile welcome experiment compares, by the names
 /// of `mobile-welcome`'s variants in PostHog and of `welcome_variant`.
 public enum WelcomeVariant: String, CaseIterable, Sendable {
     /// The slides over the Self Hosted / Cloud toggle.
@@ -9,6 +9,8 @@ public enum WelcomeVariant: String, CaseIterable, Sendable {
     case computerFirst = "computer-first"
     /// The same, with an account before the computer.
     case accountFirstThenComputer = "account-first-then-computer"
+    /// The slides over the ways to sign in and Scan QR code, then the computer.
+    case loginFirst = "login-first"
 }
 
 /// The welcome PostHog's `mobile-welcome` flag gives this install, shared
@@ -37,7 +39,7 @@ public final class WelcomeAssignment {
         observation = flag.observe { [weak self] in self?.flagChanged() }
     }
 
-    /// The flag's last answer; nil for none, or none of the three.
+    /// The flag's last answer; nil for none, or none of the four.
     public var kept: WelcomeVariant? { defaults.string(forKey: Self.key).flatMap(WelcomeVariant.init(rawValue:)) }
 
     private func flagChanged() {

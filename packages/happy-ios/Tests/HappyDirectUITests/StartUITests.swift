@@ -114,6 +114,8 @@ final class StartUITests: XCTestCase {
         XCTAssertTrue(next.waitForExistence(timeout: 20))
         XCTAssertEqual(next.label, "Continue")
         XCTAssertFalse(app.buttons["cloud-apple"].exists)
+        XCTAssertTrue(app.staticTexts["start-or"].exists)
+        let primary = next.frame
         swipeThroughTheSlides(over: [next, app.buttons["intro-scan"]], "intro")
         app.buttons["intro-more"].tap()
         XCTAssertTrue(app.buttons["Get help"].waitForExistence(timeout: 5))
@@ -124,6 +126,7 @@ final class StartUITests: XCTestCase {
         pause(0.6)
         next.tap()
         assertComputer("intro-computer")
+        XCTAssertEqual(app.buttons["install-desktop-scan"].frame, primary, "the primary button moved")
         app.buttons["install-desktop-phone"].tap()
         XCTAssertTrue(app.buttons["cloud-apple"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Happy Cloud"].exists)
@@ -160,6 +163,33 @@ final class StartUITests: XCTestCase {
         assertComputer("account-first-computer")
         back()
         XCTAssertTrue(app.buttons["cloud-apple"].waitForExistence(timeout: 5))
+    }
+
+    func testLoginFirstHasTheWaysToSignInOrScan() {
+        app.launchArguments = ["-HappyWelcomeVariant", "login-first"]
+        app.launch()
+        let scan = app.buttons["intro-scan"]
+        XCTAssertTrue(scan.waitForExistence(timeout: 20))
+        let ways = ["cloud-apple", "cloud-google", "cloud-github", "cloud-email"].map { app.buttons[$0] }
+        for way in ways { XCTAssertTrue(way.isHittable) }
+        XCTAssertTrue(app.staticTexts["start-or"].exists)
+        XCTAssertFalse(app.buttons["auth-skip"].exists)
+        swipeThroughTheSlides(over: ways + [scan], "login-first")
+        ways[3].tap()
+        XCTAssertTrue(app.textFields["cloud-email-address"].waitForExistence(timeout: 5))
+        back()
+        XCTAssertTrue(scan.waitForExistence(timeout: 5))
+        pause(0.6)
+        app.buttons["intro-more"].tap()
+        XCTAssertTrue(app.buttons["Set up a server"].waitForExistence(timeout: 5))
+        capture("login-first-menu")
+        app.buttons["Set up a server"].tap()
+        XCTAssertTrue(app.buttons["start-toggle-cloud"].waitForExistence(timeout: 5))
+        back()
+        XCTAssertTrue(scan.waitForExistence(timeout: 5))
+        pause(0.6)
+        scan.tap()
+        XCTAssertTrue(app.buttons["scanner-more"].waitForExistence(timeout: 8), "Scan QR code opened no scanner")
     }
 
     func testTheIntroScansACodeAtOnce() {

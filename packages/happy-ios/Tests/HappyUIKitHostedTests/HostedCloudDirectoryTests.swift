@@ -230,6 +230,23 @@ final class HostedCloudDirectoryTests: XCTestCase {
         }
     }
 
+    /// `login-first`'s welcome signs in itself, and leaves the intro under
+    /// the computer or the servers.
+    func testLoginFirstLeadsToTheComputerOrTheServers() async throws {
+        for empty in [true, false] {
+            let api = DirectoryAPI()
+            if empty { await api.answer("maya", .empty) }
+            let (context, navigation, _) = try await launch(api, saved: [], variant: .loginFirst)
+            let welcome = try XCTUnwrap(navigation.topViewController as? CloudWelcomeViewController)
+            XCTAssertTrue(welcome.isFirst)
+            await welcome.signIn(with: .github) { self.session("maya", api) }
+            try await wait { navigation.transitionCoordinator == nil && (empty ? navigation.topViewController is InstallDesktopViewController : navigation.topViewController is CloudGroupsViewController) }
+            XCTAssertEqual(navigation.viewControllers.count, 2)
+            XCTAssertEqual((navigation.viewControllers.first as? StartViewController)?.role, .intro)
+            XCTAssertTrue(WelcomeEntry.afterIntro(context: context) is InstallDesktopViewController, "signed in already")
+        }
+    }
+
     /// Can't access a computer? sets up here even for an account without
     /// servers, signed in or not: past the list, which offers the computer alone.
     func testCantAccessAComputerSetsUpOnThePhone() async throws {

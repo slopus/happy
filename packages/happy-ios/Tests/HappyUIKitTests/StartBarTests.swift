@@ -18,8 +18,8 @@ final class StartBarTests: XCTestCase {
                                         credentialStore: InMemoryCredentialStore(), storeDirectory: nil)
         let context = AppContext(account: account, variant: .development, version: "test")
         context.welcomeVariant = variant
-        let start = StartViewController(context: context)
-        start.onClose = close
+        let start = WelcomeEntry.first(context: context)
+        (start as? any AssignedWelcome)?.onClose = close
         let navigation = UINavigationController(rootViewController: start)
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
         window.rootViewController = navigation
@@ -98,6 +98,63 @@ final class StartBarTests: XCTestCase {
                        [Strings.Start.enterLink, Strings.AccountKind.restoreCLIAccount, Strings.AccountKind.cliServer])
         navigation.popViewController(animated: false)
         XCTAssertTrue(navigation.topViewController === intro)
+    }
+
+    /// The primary button, the "or" and Scan QR code hold still from one
+    /// first screen to another and on to the computer, the slides' art too.
+    func testTheButtonsHoldStillAcrossTheWelcomes() throws {
+        CloudScreens.account = nil
+        func frame(_ id: String, in window: UIWindow) throws -> CGRect {
+            func find(_ view: UIView) -> UIView? { view.accessibilityIdentifier == id ? view : view.subviews.lazy.compactMap(find).first }
+            let view = try XCTUnwrap(find(window), id)
+            return view.convert(view.bounds, to: window)
+        }
+        func same(_ a: CGRect, _ b: CGRect, _ what: String) {
+            for (x, y) in [(a.minX, b.minX), (a.minY, b.minY), (a.width, b.width), (a.height, b.height)] { XCTAssertEqual(x, y, accuracy: 0.5, what) }
+        }
+        let (toggle, _) = start(variant: .toggle)
+        let primary = try frame("start-button", in: toggle), or = try frame("start-or", in: toggle), scan = try frame("start-scan", in: toggle)
+        let slides = try frame("start-slides", in: toggle)
+        toggle.isHidden = true
+        for variant in [WelcomeVariant.computerFirst, .accountFirstThenComputer] {
+            let (window, navigation) = start(variant: variant)
+            same(try frame("intro-continue", in: window), primary, "Continue")
+            same(try frame("start-or", in: window), or, "or")
+            same(try frame("intro-scan", in: window), scan, "Scan QR code")
+            XCTAssertEqual(try frame("start-slides", in: window).minY, slides.minY, accuracy: 0.5)
+            let context = try XCTUnwrap(navigation.topViewController as? StartViewController).context
+            navigation.setViewControllers([InstallDesktopViewController(context: context)], animated: false)
+            window.layoutIfNeeded()
+            same(try frame("install-desktop-scan", in: window), primary, "the computer's Scan QR code")
+            window.isHidden = true
+        }
+        let (login, _) = start(variant: .loginFirst)
+        same(try frame("intro-scan", in: login), scan, "login-first's Scan QR code")
+        same(try frame("start-or", in: login), or, "login-first's or")
+        login.isHidden = true
+    }
+
+    /// `login-first`: the slides over the ways to sign in, "or" and Scan QR
+    /// code, with the intro's menu and no chosen setup.
+    func testLoginFirstHasTheSlidesTheSignInsAndScan() throws {
+        CloudScreens.account = nil
+        let (window, navigation) = start(variant: .loginFirst)
+        defer { window.isHidden = true }
+        let welcome = try XCTUnwrap(navigation.topViewController as? CloudWelcomeViewController)
+        XCTAssertTrue(welcome.isFirst)
+        XCTAssertEqual(welcome.onboardingStep, .welcome)
+        XCTAssertEqual(welcome.gallery.slides.count, 4)
+        XCTAssertNil(welcome.skip)
+        let scan = try XCTUnwrap(welcome.scan)
+        XCTAssertEqual(scan.title, Strings.Onboarding.scanButton)
+        XCTAssertEqual(scan.glass, .regular)
+        XCTAssertLessThan(welcome.email.frame.maxY, scan.frame.minY)
+        XCTAssertLessThanOrEqual(welcome.gallery.frame.maxY, welcome.appleButton.frame.minY)
+        XCTAssertNil(OnboardingScan.source(welcome, context: welcome.context))
+        XCTAssertEqual(AccountAdding.otherWays(context: welcome.context, from: welcome).map(\.title), [Strings.Start.enterLink])
+        XCTAssertEqual(welcome.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "intro-more")
+        let next = try XCTUnwrap(WelcomeEntry.under(navigation.viewControllers).first as? StartViewController)
+        XCTAssertEqual(next.role, .intro, "Back after signing in offers no sign-in")
     }
 
     /// The slides show once: the intro leads to the computer, or to a

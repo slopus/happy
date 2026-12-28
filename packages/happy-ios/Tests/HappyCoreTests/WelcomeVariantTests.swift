@@ -22,7 +22,7 @@ final class WelcomeVariantTests: XCTestCase {
     }
 
     func testEveryVariantIsKeptForTheNextLaunch() async throws {
-        XCTAssertEqual(WelcomeVariant.allCases.count, 3)
+        XCTAssertEqual(WelcomeVariant.allCases.count, 4)
         for variant in WelcomeVariant.allCases {
             try withDefaults { defaults in
                 XCTAssertNil(WelcomeAssignment(defaults: defaults).kept)

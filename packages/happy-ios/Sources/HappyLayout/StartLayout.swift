@@ -121,10 +121,11 @@ public struct StartLayout: Equatable, Sendable {
     /// out. `toggle` is the toggle's height; zero leaves it out.
     /// `galleryTop` puts the slides' top there rather than centred, as far
     /// as they fit (Happy Cloud's welcome, at the first screen's slides
-    /// over its taller block of buttons); nil centres them.
+    /// over its taller block of buttons); nil centres them. `tucksGallery`
+    /// lets the slides up beside ⋯, whose row the art's square clears.
     public init(size: CGSize, safeArea: LayoutInsets, button buttonSize: CGSize, cloud cloudSize: CGSize = .zero, separator separatorSize: CGSize = .zero,
                 slides: [Slide] = [], dots dotsSize: CGSize = .zero, toggle toggleHeight: CGFloat = 0, galleryTop: CGFloat? = nil,
-                compactGallery: Bool = false) {
+                compactGallery: Bool = false, tucksGallery: Bool = false) {
         typealias M = Metrics
         let left = safeArea.left, width = max(0, size.width - safeArea.left - safeArea.right)
         let viewport = max(0, size.height - safeArea.top - safeArea.bottom)
@@ -145,7 +146,7 @@ public struct StartLayout: Equatable, Sendable {
         let galleryHeight = pagerHeight + dotsGap + dotsSize.height
 
         // Under ⋯'s row, over Start.
-        let top = M.controlsPadding + M.control
+        let top = tucksGallery ? M.controlsPadding : M.controlsPadding + M.control
         // Both buttons as wide as the wider, so neither reads as the lesser.
         let buttonWidth = min(width, max(M.buttonMinWidth, buttonSize.width, cloudSize.width))
         // Between Start and the second action: 12, or the "or" 12 from each.
