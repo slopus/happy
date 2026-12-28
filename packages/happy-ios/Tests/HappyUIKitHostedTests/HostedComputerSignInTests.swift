@@ -206,6 +206,9 @@ final class HostedComputerSignInTests: XCTestCase {
         await account.agentConnections.setForeground(false)
         await account.restore()
         let context = AppContext(account: account, variant: .preview, version: "test")
+        // These scans go straight to computer approval. HostedQRScannerTests
+        // covers the variant that requires provider sign-in before pairing.
+        context.welcomeVariant = .qrFirst
         let scene = try await hostedActiveScene()
         let hostWindow = scene.keyWindow
         let window = UIWindow(windowScene: scene)
