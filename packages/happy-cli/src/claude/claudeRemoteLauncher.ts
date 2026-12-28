@@ -92,7 +92,7 @@ import {
 } from './claudeTransientRetry';
 import { SETUP_TOKEN_BINDING_ENV, SETUP_TOKEN_RESUME_REBOUND_ENV, SETUP_TOKEN_SHARED_ACCOUNT_ENV, sharedMachineSetupTokenAuthority } from '@/daemon/sessionEnv';
 import { orgEndpointLocalModeRefusal } from './utils/orgEndpointLocalMode';
-import { isPromptCommand, clientTurnPromptChange, describeClientPromptChange, launchPromptBlocks, splitTurnOnlyPromptBlocks } from '@/prompt/promptProvenance';
+import { isPromptCommand, clientTurnPromptChange, describeClientPromptChange, launchPromptBlocks, legacyProfileText, splitTurnOnlyPromptBlocks } from '@/prompt/promptProvenance';
 import { AppWarmTurnError } from './appWarm';
 
 /** Sent when the member retries a turn the organization account refused to authenticate (Saycode specs/org-auth-failure-account-switch). */
@@ -2429,6 +2429,7 @@ function describeProfileChange(before: EnhancedMode, after: EnhancedMode): strin
     return [
         `${format(before)}->${format(after)}`,
         `hashChanged=${before.sessionPromptHash !== after.sessionPromptHash}`,
+        `customChanged=${before.customSystemPrompt !== after.customSystemPrompt}`,
         `masterChanged=${before.saycodeSystemPromptEnabled !== after.saycodeSystemPromptEnabled}`,
         `blocks=${changed.join(',') || 'none'}`,
         describeClientPromptChange(providerPromptOf(before), providerPromptOf(after)),
@@ -2437,7 +2438,15 @@ function describeProfileChange(before: EnhancedMode, after: EnhancedMode): strin
 
 function profileChanged(launched: EnhancedMode | null, next: EnhancedMode): boolean {
     if (!launched) return false;
-    if (launched.sessionPromptHash !== next.sessionPromptHash) return true;
+    if (launched.sessionPromptHash !== next.sessionPromptHash) {
+        // Only a late capability announcement can upgrade legacy input in place.
+        // Losing a profile or replacing one session profile with another still needs a restart.
+        if (launched.sessionPromptHash !== undefined || !next.sessionPromptHash) return true;
+        if (launched.customSystemPrompt !== next.customSystemPrompt) return true;
+        const legacy = providerPromptOf(launched) ?? '';
+        const profile = providerPromptOf(next) ?? '';
+        if (legacy !== profile && legacyProfileText(legacy) !== profile) return true;
+    }
     return !!next.sessionPromptHash && (launched.saycodeSystemPromptEnabled !== next.saycodeSystemPromptEnabled
         || !isDeepStrictEqual(launchPromptBlocks(launched.saycodePromptBlocks), launchPromptBlocks(next.saycodePromptBlocks)));
 }
