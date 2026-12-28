@@ -27,24 +27,32 @@ screen or an account that had moved on. Here that cannot be written.
 - It runs the effects `step` returns, and draws `flow.screen`. Screens never navigate each other.
 - Its tests replay [`vectors/cloud_flow.json`](vectors/cloud_flow.json) against its `step`.
 
-## Saved Happy accounts
+## Browsing servers across accounts
 
-Each run of the picker works as one Happy account. The app keeps the saved accounts outside
-`Flow`. Picking one starts a run with `opened(account)`. Adding another starts at sign-in.
-Closing the picker, pressing Back or opening a server leaves saved accounts available.
-The model's `signOut` effect clears the picker selection. A separate, explicit **Sign out**
-action removes that account's session and its own server connections from the device.
+The welcome screen and **Add Server** show the same directory when accounts are saved. After
+regular sign-in, return to that directory with the new account included. With no saved accounts,
+show the usual welcome choices. Invites, scans and pairing requests keep their own destinations.
 
-Identify an account by its directory `account.id` within the deployment. The optional username,
-name and email can change or be absent. Two accounts can join the same server. Keep their
-credentials and local data separate, and leave existing unowned connections alone.
+Each saved account gets a section. Read `GET /v1/servers` with that account's session and show
+all its memberships, including servers this device has never opened. Load sections independently.
+One slow request, failed request or expired session should leave every other section usable.
+Discard an answer if the account was removed, its session replaced or its `account.id` differs
+from the caller's. Browsing alone must never create a server or start an onboarding chat.
+
+A row identifies **deployment, directory account ID and server ID**. For example, if both Work
+and Personal belong to Studio, each section has a Studio row. Tapping Work's row opens Studio
+with the Work membership, even if Personal is currently connected. An account's name, username
+and email can change or be absent. None identifies the session or the row.
+
+The directory sits outside `Flow`. A tap selects the owner and the action together. The
+connection flow below handles one owner's server, creation or waitlist at a time. Back and
+Close leave the saved accounts available. The model's `signOut` effect clears its selection.
+An explicit **Sign out** removes that account's session and its own server connections from
+the device. Connections added independently, including QR-only profiles, stay in place.
 
 The app stores each account's refresh token securely, replaces it on rotation and renews the
 session independently of the picker. A network failure leaves that session saved for retry.
-An expired or revoked refresh grant requires signing in again. Only Desktop offers anonymous
-sign-in and keeps its private key for that explicit sign-in. Removing the key needs its own
-confirmation because losing the only copy means losing access. iOS and Android use regular
-sign-in methods only.
+An expired or revoked refresh grant requires signing in again.
 
 ## Screens
 
@@ -228,7 +236,7 @@ Servers, names and passes are numbers; a client maps them to its own values.
 
 ## Not in the model
 
-- Sign-in (providers, email and code, Desktop's anonymous key), saved sessions, invites and the scanner.
+- Provider sign-in, saved sessions, the grouped directory, invites and the scanner.
   They start or leave this flow but have their own screens.
 - What a screen looks like, and the text typed into the name form, which belongs to the form:
   no late answer replaces the form, so it is never lost.
