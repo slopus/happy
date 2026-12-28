@@ -88,17 +88,18 @@ internal fun PlotView(key: String, e: Element.Plot, modifier: Modifier) {
                 e.legend.forEach { LegendKey(it.label, shared.plot(it.color)) }
             }
         }
-        Capped(key, most, { (it * 9f / 16f).roundToInt() }) { Plot(e, Modifier) }
+        Capped(key, most, GenUiSpec.expandClear, { (it * 9f / 16f).roundToInt() }) { Plot(e, Modifier) }
     }
 }
 
 /**
  * [content] as wide as it is given and [full] of that tall, at most [most]
  * until the person expands it (`GenUiState.expanded`). The control is only
- * there where expanding shows [GenUiSpec.expandMin] more of the chart.
+ * there where expanding shows [GenUiSpec.expandMin] more of the chart, which
+ * then ends [clear] short of the edge: the control covers none of it.
  */
 @Composable
-private fun Capped(key: String, most: Dp?, full: (width: Int) -> Int, content: @Composable () -> Unit) {
+private fun Capped(key: String, most: Dp?, clear: Dp, full: (width: Int) -> Int, content: @Composable () -> Unit) {
     val expanded = LocalGenUi.current?.state?.expanded
     val open = expanded?.get(key) == true
     Layout(content = {
@@ -109,16 +110,16 @@ private fun Capped(key: String, most: Dp?, full: (width: Int) -> Int, content: @
         val natural = full(width)
         val cap = most?.roundToPx() ?: natural
         val height = if (open) natural else minOf(natural, cap)
-        val chart = measurables[0].measure(Constraints.fixed(width, height))
         val control = if (natural - cap >= GenUiSpec.expandMin.roundToPx()) measurables.getOrNull(1)?.measure(Constraints()) else null
+        val chart = measurables[0].measure(Constraints.fixed(if (control == null) width else maxOf(0, width - clear.roundToPx()), height))
         layout(width, height) {
-            chart.place(0, 0)
+            chart.placeRelative(0, 0)
             control?.placeRelative(width - control.width, 0)
         }
     }
 }
 
-/** A capped chart's control: a glyph on a plate of the card's ground, so the lines under it don't run through it. */
+/** A capped chart's control: a glyph on a plate in the plot's top trailing corner. */
 @Composable
 private fun ExpandControl(open: Boolean, onClick: () -> Unit) {
     val colors = HappyTheme.colors
@@ -312,7 +313,7 @@ private fun Donut(key: String, e: Element.Plot, most: Dp?) {
     val muted = shared.muted
     val ring = with(LocalDensity.current) { 196.dp.roundToPx() }
     Box(Modifier.padding(top = 4.dp, bottom = 4.dp)) {
-        Capped(key, most, { minOf(ring, it) }) {
+        Capped(key, most, 0.dp, { minOf(ring, it) }) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Box(Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true), contentAlignment = Alignment.Center) {
                     Canvas(Modifier.matchParentSize()) {

@@ -33,7 +33,8 @@ public struct GenUIPlotLayout: Equatable, Sendable {
     /// `fractions` place the ticks (0 at the foot); `tickLabelWidth` is the
     /// widest tick label; `legend` each legend entry's size. `most` is the
     /// tallest its author lets it be, axis labels included, the legend not.
-    public init(width: CGFloat, fractions: [Double], tickLabelWidth: CGFloat, categories: Int, labelLine: CGFloat, legend: [CGSize], most: CGFloat? = nil) {
+    /// `clear` is what the plot leaves at its trailing edge, its height the same.
+    public init(width: CGFloat, fractions: [Double], tickLabelWidth: CGFloat, categories: Int, labelLine: CGFloat, legend: [CGSize], most: CGFloat? = nil, clear: CGFloat = 0) {
         typealias M = Metrics
         // The legend first, as the other platforms draw it: what the lines
         // are before the lines.
@@ -56,7 +57,7 @@ public struct GenUIPlotLayout: Equatable, Sendable {
         // Half a tick label over the plot, a line of category labels under it.
         let labels = labelLine * 1.5 + M.labelGap
         let plotHeight = most.map { max(1, min(full, $0 - labels)) } ?? full
-        let plot = CGRect(x: axisWidth + M.axisGap, y: top, width: max(0, width - axisWidth - M.axisGap), height: plotHeight)
+        let plot = CGRect(x: axisWidth + M.axisGap, y: top, width: max(0, width - axisWidth - M.axisGap - clear), height: plotHeight)
         self.plot = plot
         tickLabels = fractions.map { fraction in
             let y = top + plotHeight * (1 - CGFloat(fraction))

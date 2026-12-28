@@ -182,6 +182,8 @@ object GenUiSpec {
     val expandPlate = 28.dp
     val expandGlyph = 16.dp
     val expandMin = 24.dp
+    /** What a chart with the control leaves at its trailing edge for it. */
+    val expandClear = expandPlate + 8.dp
 
     /** Clamped text's line count. */
     const val clampLines = 2
