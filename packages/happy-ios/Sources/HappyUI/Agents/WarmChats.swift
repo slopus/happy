@@ -24,6 +24,7 @@ final class WarmChats {
         /// Rows laid out ahead, for these items at this key.
         fileprivate(set) var plans: (items: [ChatItem], key: ChatPlanner.Key, plans: [ChatRowPlan])?
         fileprivate var watchers: [UUID: (ChatSnapshot) -> Void] = [:]
+        fileprivate var starting: Task<Void, Never>?
         fileprivate var following: Task<Void, Never>?
         fileprivate var planning: Task<Void, Never>?
         fileprivate var left: Int?
@@ -354,12 +355,19 @@ final class WarmChats {
         }
         chat.thinking = showsThinking()
         let display: TranscriptDisplay = automaton(agentId) == nil ? .full : .automatonReplies
-        Task { [thinking = chat.thinking] in
+        chat.starting = Self.start(conversation, thinking: chat.thinking, display: display)
+        return chat
+    }
+
+    /// Let the conversation open beside the first layout. A task created
+    /// on the main actor waits for UIKit between each of these calls.
+    private nonisolated static func start(_ conversation: Conversation, thinking: Bool, display: TranscriptDisplay) -> Task<Void, Never> {
+        Task {
             await conversation.showThinking(thinking)
             await conversation.setDisplay(display)
+            guard !Task.isCancelled else { return }
             await conversation.start()
         }
-        return chat
     }
 
     /// Home's automata changed: a conversation read ahead before it was
@@ -376,8 +384,13 @@ final class WarmChats {
         if !chat.snapshot.actionResults.isEmpty { GenUIAnswers.join(client, agentId: chat.agentId, []) }
         chat.following?.cancel()
         chat.planning?.cancel()
+        let starting = chat.starting
+        starting?.cancel()
         let conversation = chat.conversation
-        Task { await conversation.stop() }
+        Task {
+            await starting?.value
+            await conversation.stop()
+        }
     }
 
     // MARK: Laying out ahead
