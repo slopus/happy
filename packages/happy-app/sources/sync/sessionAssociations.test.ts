@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ account: { generation: 'a' }, state: {} as any, rpc: vi.fn(), write: vi.fn(), register: vi.fn(), inspect: vi.fn() }));
+const mocks = vi.hoisted(() => ({ account: { generation: 'a' }, state: {} as any, rpc: vi.fn(), write: vi.fn(), browse: vi.fn(), register: vi.fn(), inspect: vi.fn() }));
 vi.mock('@/auth/accountRuntime', () => ({ assertAccountRuntime: () => {}, getRuntimeAccountSelection: () => mocks.account }));
 vi.mock('./apiSocket', () => ({ apiSocket: { machineRPC: mocks.rpc } }));
 vi.mock('./storage', () => ({ storage: { getState: () => mocks.state } }));
-vi.mock('./ops', () => ({ sessionUpdateMetadata: mocks.write }));
+vi.mock('./ops', () => ({ sessionUpdateMetadata: mocks.write, machineBrowseDirectory: mocks.browse }));
 vi.mock('./motionWorkbench.web', () => ({ motionWorkbenchRequest: mocks.register }));
 vi.mock('./motionAssociationCatalog.web', () => ({ validateMachineFilmAssociation: mocks.inspect }));
 vi.mock('@/components/motionWorkbench/motionArtifactLinks.web', () => ({ loadMotionLinks: (metadata: any, path?: string) => (metadata?.motionProjectLinks ?? []).filter((link: any) => !path || path === link.workspaceRoot) }));
 import { applyPendingSessionAssociations, changeSessionFilmAssociation, changeSessionGoalAssociation, projectGoalAssociationMetadata, readSessionGoalAssociation } from './sessionAssociations.web';
+import { bindGoalSessionAssociation } from './goalSessionAssociation';
 
 const target = { kind: 'project' as const, projectPath: '/goals/a', featurePath: '/goals/a', title: 'A', projectTitle: 'A' };
 const association = (revision = 1, selected: typeof target | null = target) => ({ sessionId: 's', revision, target: selected, source: selected ? 'manual' as const : 'none' as const,
@@ -109,5 +110,60 @@ describe('recoverable session associations', () => {
         await readSessionGoalAssociation('s', 'm', '/workspace');
         expect(mocks.rpc).toHaveBeenCalledTimes(2);
         expect(mocks.write).toHaveBeenCalledTimes(1);
+    });
+
+    it('binds cross-platform Goal associations via RPC on capable daemons and falls back cleanly on older daemons', async () => {
+        // Modern daemon (goalAssociations === 1): calls goalAssociationRead + goalAssociationChange
+        mocks.rpc.mockResolvedValueOnce({ success: true, association: association(0, null) });
+        mocks.rpc.mockResolvedValueOnce({ success: true, association: association(0, null) });
+        mocks.rpc.mockResolvedValueOnce({ success: true, appliedRevision: 1, replayed: false, association: association(1, target) });
+        const bound = await bindGoalSessionAssociation('s', 'm', '/workspace', target);
+        expect(bound).toEqual({ bound: true });
+        expect(mocks.rpc.mock.calls.map(c => c[1])).toEqual(['goalAssociationRead', 'goalAssociationRead', 'goalAssociationChange']);
+
+        // Legacy daemon (active, no goalAssociations capability bit): falls back to metadata projection without failing send
+        mocks.rpc.mockClear();
+        mocks.write.mockClear();
+        mocks.state.machines.m.metadata = {};
+        mocks.state.sessions.s.metadata = { path: '/goals/a', machineId: 'm' };
+        const fallback = await bindGoalSessionAssociation('s', 'm', '/goals/a', target);
+        expect(fallback).toEqual({ bound: false, fallback: 'legacy-daemon' });
+        expect(mocks.rpc).not.toHaveBeenCalled();
+        expect(mocks.state.sessions.s.metadata.goalBoard).toEqual({ featurePath: '/goals/a' });
+
+        // Transiently offline modern daemon MUST throw retryable error rather than silently degrading to legacy-daemon
+        mocks.state.machines.m = { active: false, metadata: { goalAssociations: 1 } };
+        await expect(bindGoalSessionAssociation('s', 'm', '/goals/a', target)).rejects.toThrow('离线');
+
+        // Symlinked workspace canonicalization via resolveFirstSubmissionAssociationWorkspace
+        mocks.rpc.mockClear();
+        mocks.browse.mockClear();
+        mocks.state.machines.m = { active: true, metadata: { goalAssociations: 1 } };
+        mocks.state.sessions.s.metadata = { path: '/real/goals/a', machineId: 'm' };
+        mocks.browse.mockImplementation(async (_m: string, dir: string) => ({
+            success: true,
+            path: dir === '/symlink/goals/a' ? '/real/goals/a' : dir,
+            entries: [],
+        }));
+        mocks.rpc.mockResolvedValueOnce({ success: true, association: association(0, null) });
+        mocks.rpc.mockResolvedValueOnce({ success: true, association: association(0, null) });
+        mocks.rpc.mockResolvedValueOnce({ success: true, appliedRevision: 1, replayed: false, association: association(1, target) });
+        const symlinkBound = await bindGoalSessionAssociation('s', 'm', '/symlink/goals/a', target);
+        expect(symlinkBound).toEqual({ bound: true });
+        expect(mocks.browse).toHaveBeenCalled();
+    });
+
+    it('clears pending journal mutation on UNAVAILABLE/FORBIDDEN/REQUEST_REUSED so subsequent retry gets a fresh requestId', async () => {
+        mocks.rpc
+            .mockImplementationOnce(async () => ({ success: true, association: association(0) }))
+            .mockImplementationOnce(async () => ({ success: false, code: 'UNAVAILABLE', error: 'missing' }))
+            .mockImplementationOnce(async () => ({ success: true, association: association(1) }))
+            .mockImplementationOnce(async () => ({ success: true, association: association(2), appliedRevision: 2, replayed: false }));
+        await expect(changeSessionGoalAssociation('s', 'm', '/workspace', target)).rejects.toThrow('missing');
+        await changeSessionGoalAssociation('s', 'm', '/workspace', target);
+        const changes = mocks.rpc.mock.calls.filter(call => call[1] === 'goalAssociationChange');
+        expect(changes).toHaveLength(2);
+        expect(changes[1][2].requestId).not.toBe(changes[0][2].requestId);
+        expect(changes[1][2].expectedRevision).toBe(1);
     });
 });

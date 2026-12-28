@@ -44,6 +44,9 @@ import { ProjectDetailsPanel } from './ProjectDetailsPanel';
 import { ProjectConversationHeader } from './ProjectConversationHeader';
 import { useProjectConversation } from './useProjectConversation';
 import { ProjectConversationEmptyState } from './ProjectConversationEmptyState';
+import { GoalDraftComposer } from './GoalDraftComposer';
+import { subscribeGoalDraftSessionCreated, type GoalDraftTarget } from './goalDraftEvents';
+import { normalizeArchivePath, treeWorkspaceCopy } from './projectTreeWorkspaceModel';
 import { ProjectTaskSwitcher } from './ProjectTaskSwitcher';
 import { ProjectTaskDetails } from './ProjectTaskDetails';
 import { ProjectTaskProgress } from './ProjectTaskProgress';
@@ -153,7 +156,7 @@ export function ProjectGoalsWorkspace() {
             const state = stack.getState();
             const previous = state?.routes[(state.index ?? 0) - 1];
             if (router.canGoBack() && canPopMobileProjectLocation(params, previous?.name)) router.back();
-            else if (params.project || params.feature || params.task || params.author) router.replace({ pathname: '/projects', params: mobileProjectParent(params, project) });
+            else if (params.project || params.feature || params.task || params.author || params.draft) router.replace({ pathname: '/projects', params: mobileProjectParent(params, project) });
             else router.replace('/');
         },
         forward: () => {}, canBack: true, canForward: false,
@@ -349,7 +352,7 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
     const readingSurface = photo ? (reduced ? theme.colors.desktopSkin.readingSolid : (mobile ? theme.colors.desktopSkin.readingWide : theme.colors.desktopSkin.readingCompact)) : theme.colors.surface;
     const surface = photo && !reduced && !mobile ? 'transparent' : readingSurface;
     const navigationEpoch = React.useRef(0);
-    const location = JSON.stringify([params.project, params.feature, params.task, params.conversation, params.author, params.view, params.file]);
+    const location = JSON.stringify([params.project, params.feature, params.task, params.conversation, params.author, params.draft, params.view, params.file]);
     const latestLocation = React.useRef(location); latestLocation.current = location;
     const go = (values: Record<string, string | undefined>) => {
         const changesScope = ('project' in values && values.project !== params.project)
@@ -357,7 +360,7 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
         const run = () => {
             navigationEpoch.current++;
             setActionError(null);
-            navigate({ conversation: undefined, author: undefined, view: undefined, file: undefined, ...values });
+            navigate({ conversation: undefined, author: undefined, draft: undefined, view: undefined, file: undefined, ...values });
         };
         if (changesScope) {
             guardDesktopStewardLeave(run);
@@ -409,7 +412,7 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
             if (!alive.current || !focused.current || accountKey() !== owner || scopeRef.current !== requestedScope) return;
             storage.getState().updateSessionDraft(result.sessionId,
                 `请使用 goal-first-ops 和 goal-first，帮我整理${!createNewProject && params.feature ? '当前子项目的任务' : !createNewProject && params.project ? '当前项目及子项目' : '一个新的项目'}。先通过对话对齐目标、最终交付与验收标准，给出只读草案让我确认，再更新档案。任务相互独立，不添加自动依赖执行。\n\n${targetScopePath ?? '从已安装的 Goal First 项目资料库开始。'}\n\n我的想法：`);
-            navigate({ author: result.sessionId, conversation: undefined, task: undefined });
+            navigate({ author: result.sessionId, conversation: undefined, task: undefined, draft: undefined });
         } catch (error) { if (alive.current) setActionError(error instanceof Error ? error.message : String(error)); }
         finally { if (alive.current) setBusy(false); }
     };
@@ -427,7 +430,7 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
             if (!alive.current || !focused.current || accountKey() !== owner || scopeRef.current !== requestedScope) return;
             storage.getState().updateSessionDraft(result.sessionId, buildRetrospectivePrompt(scopePath, selected.map(item => item.task)));
             setReviewOpen(false);
-            navigate({ author: result.sessionId, conversation: undefined, task: undefined });
+            navigate({ author: result.sessionId, conversation: undefined, task: undefined, draft: undefined });
         } finally { if (alive.current) setBusy(false); }
     };
     const cardOpening = React.useRef(false);
@@ -453,7 +456,7 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
             if (!alive.current || !focused.current || accountKey() !== owner || scopeRef.current !== requestedScope || navigationEpoch.current !== requestedNavigation || latestLocation.current !== requestedLocation) return;
             cardAttempts.current.delete(target.id);
             writeProjectCache(key, { sessions: [result.session, ...cached.filter(session => session.sessionId !== result.session.sessionId)] });
-            navigate({ task: target.id, conversation: result.session.sessionId, author: undefined });
+            navigate({ task: target.id, conversation: result.session.sessionId, author: undefined, draft: undefined });
         } catch (error) { if (alive.current && scopeRef.current === requestedScope) setActionError(error instanceof Error ? error.message : String(error)); }
         finally { cardOpening.current = false; if (alive.current) setBusy(false); }
     };
@@ -521,10 +524,12 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
                     : undefined,
         readOnly ? t('projectGoals.realArchive') : undefined,
     ].filter(Boolean).join(' · ') || undefined;
-    const mobileRootWorkspace = mobile && !canvasOpen && !params.author && !params.project && !params.feature && !params.task && !task && !feature && !project && !(!machineId && data.status === 'offline');
+    const mobileRootWorkspace = mobile && !canvasOpen && !params.author && !params.draft && !params.project && !params.feature && !params.task && !task && !feature && !project && !(!machineId && data.status === 'offline');
     const mobileStewardEffectivePath = mobileStewardTarget?.scopePath ?? feature?.featurePath ?? project?.projectPath;
     const mobileStewardEffectiveTitle = mobileStewardTarget?.title ?? feature?.title ?? project?.title ?? '';
     const mobileStewardEffectiveEng = mobileStewardTarget?.engineeringPath ?? project?.engineeringPath;
+    const mobileDraftCopy = treeWorkspaceCopy();
+    const isMobileScopeDraft = !scopeDesktop && !canvasOpen && params.draft === '1' && !task && Boolean(project);
     return <ProjectConversationNavigationProvider project={project} machineId={machineId} agent={agent} offline={data.offline} selectedId={params.conversation ?? params.author} locationKey={location}
         revision={JSON.stringify([(selectedMachine?.daemonState as { goalProjectRevision?: string } | null)?.goalProjectRevision, scopeRefresh])}
         onSelect={({ scopePath, taskId, sessionId }) => go({ project: project?.projectPath, feature: !taskId && scopePath === project?.projectPath ? undefined : scopePath, task: taskId, conversation: sessionId })}>
@@ -532,7 +537,8 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
         {mobile && !mobileRootWorkspace && <View style={[styles.mobileHeader, { backgroundColor: surface }]}>
             <Button variant="icon" label={t(canvasOpen ? 'projectCanvas.backToProject' : 'common.back')} onPress={() => { if (canvasOpen) { closeCanvas(); return; } if (taskBackView) { Keyboard.dismiss(); navigate({ view: taskBackView, file: undefined }); } else navigation.back(project); }} testID="project-navigation-back"><Ionicons name="chevron-back" size={22} color={theme.colors.text} /></Button>
             <View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={1} style={styles.mobileTitle}>{task?.title || feature?.title || project?.title || t('projectGoals.allProjects')}</Text>
-                {!!(task || feature) && <Text numberOfLines={1} style={styles.meta}>{[project?.title, task ? feature?.title : undefined].filter(Boolean).join(' / ')}</Text>}</View>
+                {isMobileScopeDraft ? <Text numberOfLines={1} style={[styles.meta, { color: theme.colors.textLink }]}>{mobileDraftCopy.draftSessionChip}</Text>
+                    : !!(task || feature) && <Text numberOfLines={1} style={styles.meta}>{[project?.title, task ? feature?.title : undefined].filter(Boolean).join(' / ')}</Text>}</View>
             {canvasAvailable && !canvasOpen && <Button variant="icon" label={t('projectCanvas.title')} onPress={openCanvas} testID="project-mobile-canvas"><Ionicons name="grid-outline" size={21} color={theme.colors.text} /></Button>}
             <Button variant="icon" label={t('sessionSearch.actions.more')} onPress={() => task ? setTaskMenuOpen(true) : setMoreOpen(true)} testID="project-mobile-more"><Ionicons name="ellipsis-horizontal" size={22} color={theme.colors.text} /></Button>
         </View>}
@@ -573,7 +579,7 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
             <Pressable style={styles.machineBackdrop} accessibilityRole="button" accessibilityLabel={t('common.cancel')} onPress={() => setMachineMenuOpen(false)} />
             <ScrollView style={styles.machineMenu}>
                 {machines.map(machine => <Button variant="toolbar" key={machine.id} selected={machineId === machine.id} label={machine.metadata?.displayName || machine.metadata?.host || machine.id}
-                    onPress={() => { setMachineMenuOpen(false); guardDesktopStewardLeave(() => navigate({ machine: machine.id, project: undefined, feature: undefined, task: undefined, conversation: undefined, author: undefined })); }}>
+                    onPress={() => { setMachineMenuOpen(false); guardDesktopStewardLeave(() => navigate({ machine: machine.id, project: undefined, feature: undefined, task: undefined, conversation: undefined, author: undefined, draft: undefined })); }}>
                     <Text style={styles.meta}>{machine.metadata?.displayName || machine.metadata?.host || machine.id}{!isMachineOnline(machine) ? ` · ${t('projectGoals.offline')}` : ''}</Text>
                 </Button>)}
             </ScrollView>
@@ -593,7 +599,7 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
                         }}><Text style={styles.link}>{t('projectGoals.stewardTemplates')}</Text></Button>}
                         <Button variant="row" label={t(params.feature ? 'projectGoals.createTask' : 'projectGoals.createProject')} disabled={readOnly || busy || data.offline} onPress={() => { setMoreOpen(false); void organize(); }}><Text style={styles.link}>{t(params.feature ? 'projectGoals.createTask' : 'projectGoals.createProject')}</Text></Button>
                         <Text style={[styles.meta, { padding: 12 }]}>{t('projectGoals.chooseMachine')}</Text>
-                        {machines.map(machine => <Button key={machine.id} variant="row" selected={machine.id === machineId} disabled={readOnly} label={machine.metadata?.displayName || machine.id} onPress={() => { setMoreOpen(false); navigate({ machine: machine.id, project: undefined, feature: undefined, task: undefined, conversation: undefined, author: undefined, view: undefined, file: undefined }); }}><Text style={styles.body}>{machine.metadata?.displayName || machine.metadata?.host || machine.id}</Text></Button>)}
+                        {machines.map(machine => <Button key={machine.id} variant="row" selected={machine.id === machineId} disabled={readOnly} label={machine.metadata?.displayName || machine.id} onPress={() => { setMoreOpen(false); navigate({ machine: machine.id, project: undefined, feature: undefined, task: undefined, conversation: undefined, author: undefined, draft: undefined, view: undefined, file: undefined }); }}><Text style={styles.body}>{machine.metadata?.displayName || machine.metadata?.host || machine.id}</Text></Button>)}
                     </ScrollView>
                 </View>
             </View>
@@ -621,19 +627,28 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
                 ...(conversationId ? { conversation: conversationId, view: 'chat' } : {}),
             })}
             onOpenSession={sessionId => router.push(`/session/${encodeURIComponent(sessionId)}` as any)}
+            onNewDraftSession={scope => go({
+                project: scope.projectPath,
+                feature: scope.isDirect ? undefined : scope.featurePath,
+                task: undefined,
+                conversation: undefined,
+                author: undefined,
+                draft: '1',
+            })}
             onOpenStewardTemplates={(scopePath, title) => openMobileStewardTemplates(scopePath, title)}
             onRefreshCatalog={async () => { setScopeRefresh(value => value + 1); await data.refreshCatalog(); }}
             onBoardUpdated={data.syncBoard}
         /> : scopeDesktop && !canvasOpen ? <ProjectTreeWorkspace
             machineId={machineId}
             machines={desktopMachines}
-            onSelectMachine={nextMachineId => guardDesktopStewardLeave(() => navigate({ machine: nextMachineId, project: undefined, feature: undefined, task: undefined, conversation: undefined, author: undefined }))}
+            onSelectMachine={nextMachineId => guardDesktopStewardLeave(() => navigate({ machine: nextMachineId, project: undefined, feature: undefined, task: undefined, conversation: undefined, author: undefined, draft: undefined }))}
             projects={data.projects}
             selectedProjectPath={project?.projectPath ?? params.project}
             selectedFeaturePath={params.feature ?? project?.direct?.featurePath}
             selectedTaskId={params.task}
             selectedConversationId={params.conversation}
             authorSessionId={params.author}
+            draftMode={params.draft === '1'}
             selectedBoard={data.board}
             agent={agent}
             onSelectAgent={setAgent}
@@ -672,12 +687,47 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
             </View>
             <SessionView key={params.author} id={params.author} embedded fullWidth />
         </View>
-            : task && feature ? <TaskWorkspace key={JSON.stringify([machineId, feature.featurePath, task.id])} machineId={machineId} featurePath={feature.featurePath} task={task}
+            : isMobileScopeDraft ? (() => {
+                const scopePath = feature?.featurePath ?? params.feature ?? project!.projectPath;
+                const matchedFeat = project!.features.find(entry => normalizeArchivePath(entry.featurePath) === normalizeArchivePath(scopePath));
+                const isProjectRootScope = normalizeArchivePath(scopePath) === normalizeArchivePath(project!.projectPath);
+                const draftTarget: GoalDraftTarget = !isProjectRootScope
+                    ? {
+                        kind: 'feature',
+                        projectPath: project!.projectPath,
+                        projectTitle: project!.title,
+                        featurePath: matchedFeat?.featurePath ?? scopePath,
+                        featureTitle: matchedFeat?.title ?? feature?.title ?? scopePath.split('/').filter(Boolean).pop() ?? '',
+                        directory: matchedFeat?.featurePath ?? scopePath,
+                    }
+                    : {
+                        kind: 'project',
+                        projectPath: project!.projectPath,
+                        projectTitle: project!.title,
+                        featurePath: project!.projectPath,
+                        directory: project!.projectPath,
+                    };
+                return <View style={[styles.author, { backgroundColor: photo && !reduced ? 'transparent' : surface }]} testID="mobile-project-draft-screen">
+                    <SafeAreaInsetsContext.Provider value={{ ...safeArea, top: 0, bottom: 0 }}>
+                        <GoalDraftComposer
+                            machineId={machineId}
+                            target={draftTarget}
+                            scopeOverviewGoal={matchedFeat?.summary ?? project?.summary ?? ''}
+                            offline={data.offline}
+                            readOnly={readOnly}
+                            compact
+                            onOpenStewardTemplates={!readOnly && !data.offline && canCreateProjectConversation() ? () => openMobileStewardTemplates(draftTarget.featurePath, draftTarget.featureTitle ?? draftTarget.projectTitle) : undefined}
+                            onNavigateReady={sessionId => router.replace(`/session/${encodeURIComponent(sessionId)}` as any)}
+                        />
+                    </SafeAreaInsetsContext.Provider>
+                </View>;
+            })()
+            : task && feature ? <TaskWorkspace key={JSON.stringify([machineId, feature.featurePath, task.id])} machineId={machineId} projectPath={project?.projectPath ?? feature.featurePath} projectTitle={project?.title ?? feature.title} featurePath={feature.featurePath} task={task}
                 mobileMenuOpen={taskMenuOpen} closeMobileMenu={() => setTaskMenuOpen(false)} openProjectMenu={() => setMoreOpen(true)} editDelivery={setDeliveryTasks} openCardConversation={openCardConversation} featureTitle={feature.title} githubUrl={project?.githubUrl} catalogScrollPosition={scrollPosition} onCatalogScroll={offset => { scrollPosition.current = offset; catalogStates.set(scope, { query, status: statusFilter, scroll: offset }); }} query={query} setQuery={setQuery} statusFilter={statusFilter} setStatusFilter={setStatusFilter}
-                deselectTask={() => go({ task: undefined, view: 'files' })} openGlobalConversation={() => { void openGlobalConversation(); }} globalBusy={busy} allTasks={tasks} conversationId={params.conversation} agent={agent} offline={data.offline}
+                deselectTask={() => go({ task: undefined, view: 'files' })} openGlobalConversation={() => { void openGlobalConversation(); }} globalBusy={busy} allTasks={tasks} conversationId={params.conversation} draftMode={params.draft === '1'} onStartDraft={() => navigate({ conversation: undefined, draft: '1', ...(mobile ? { view: 'chat' } : {}) })} agent={agent} offline={data.offline}
                 mobileView={params.view} readerPath={params.file} changeView={view => { Keyboard.dismiss(); navigate({ view, file: undefined }); }} openReader={file => { Keyboard.dismiss(); navigate({ file, view: 'reader' }); }} closeReader={() => navigate({ view: 'files', file: undefined })}
-                refresh={data.refresh} selectTask={selectTaskCard} selectConversation={id => navigate({ conversation: id, ...(mobile ? { view: id ? 'chat' : 'details' } : {}) })} />
-            : <ScopeCatalog enabled={scopeDesktop || canvasOpen} canvasOpen={canvasOpen} initialTab={params.view === 'files' ? 'files' : undefined} scopePath={params.feature ?? project?.projectPath} projectPath={project?.projectPath} machineId={machineId} title={feature?.title ?? project?.title ?? ''} connecting={data.status === 'connecting'} conversationId={params.conversation ?? params.author} agent={agent} offline={data.offline} revision={JSON.stringify([feature?.revision, (selectedMachine?.daemonState as { goalProjectRevision?: string } | null)?.goalProjectRevision, scopeRefresh])} surface={surface} selectConversation={id => navigate({ conversation: id, author: undefined })}><ScrollView ref={catalogScroll} onContentSizeChange={() => catalogScroll.current?.scrollTo({ y: scrollPosition.current, animated: false })} onScroll={event => { scrollPosition.current = event.nativeEvent.contentOffset.y; catalogStates.set(scope, { query, status: statusFilter, scroll: scrollPosition.current }); }} scrollEventThrottle={100} style={[styles.catalog, { backgroundColor: surface }]} contentContainerStyle={[styles.catalogContent, mobile && styles.mobileCatalog]}>
+                refresh={data.refresh} selectTask={selectTaskCard} selectConversation={id => navigate({ conversation: id, draft: undefined, ...(mobile ? { view: id ? 'chat' : 'details' } : {}) })} />
+            : <ScopeCatalog enabled={scopeDesktop || canvasOpen} canvasOpen={canvasOpen} initialTab={params.view === 'files' ? 'files' : undefined} scopePath={params.feature ?? project?.projectPath} projectPath={project?.projectPath} machineId={machineId} title={feature?.title ?? project?.title ?? ''} connecting={data.status === 'connecting'} conversationId={params.conversation ?? params.author} agent={agent} offline={data.offline} revision={JSON.stringify([feature?.revision, (selectedMachine?.daemonState as { goalProjectRevision?: string } | null)?.goalProjectRevision, scopeRefresh])} surface={surface} selectConversation={id => navigate({ conversation: id, author: undefined, draft: undefined })}><ScrollView ref={catalogScroll} onContentSizeChange={() => catalogScroll.current?.scrollTo({ y: scrollPosition.current, animated: false })} onScroll={event => { scrollPosition.current = event.nativeEvent.contentOffset.y; catalogStates.set(scope, { query, status: statusFilter, scroll: scrollPosition.current }); }} scrollEventThrottle={100} style={[styles.catalog, { backgroundColor: surface }]} contentContainerStyle={[styles.catalogContent, mobile && styles.mobileCatalog]}>
                 <CatalogHeading githubUrl={project?.githubUrl} title={feature ? feature.title : params.feature ? t('projectGoals.loadingTasks') : project ? project.title : t('projectGoals.allProjects')} subtitle={feature ? `${tasks.length} ${t('projectGoals.tasks')}` : project ? project.summary || t('projectGoals.subprojects') : t('projectGoals.galleryDescription')} query={query} setQuery={setQuery} />
                 {params.task && feature && !task && <Text style={styles.error}>{t('projectGoals.taskMissing')}</Text>}
                 {!data.contentLoaded && (data.status === 'loading' || data.status === 'connecting') ? <ProjectLoading kind={scopeDesktop ? params.feature ? 'tasks' : params.project ? 'features' : 'projects' : 'projects'} /> : feature ? <TaskCards globalCard={!mobile ? <GlobalConversationCard selected={!!params.conversation || !!params.author} busy={busy} onPress={() => { void openGlobalConversation(); }} /> : undefined} machineId={machineId} featurePath={feature.featurePath} onRefresh={data.refresh} onDelivery={target => setDeliveryTasks([target])} tasks={tasks} query={query} status={statusFilter} setStatus={setStatusFilter} onSelect={selectTaskCard} mobile={mobile} actionLabel={target => { const cached = readProjectCache(projectCacheKey('history', machineId, feature!.featurePath, target.id), projectHistorySchema); const known = data.board?.sessions[target.id] ?? cached?.value.sessions; return t(known ? known.length ? 'projectGoals.continueChat' : 'projectGoals.openChat' : 'projectGoals.chooseChat'); }} onAction={target => { if (mobile) void cardAction.continueTask(target); else void openCardConversation(target); }} offline={data.offline} busy={busy || cardAction.busy} hideExecution />
@@ -764,7 +814,7 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
                         ) {
                             return;
                         }
-                        navigate({ ...(mobileStewardTarget ? { project: mobileStewardTarget.scopePath } : {}), author: result.sessionId, conversation: undefined, task: undefined });
+                        navigate({ ...(mobileStewardTarget ? { project: mobileStewardTarget.scopePath } : {}), author: result.sessionId, conversation: undefined, task: undefined, draft: undefined });
                     } catch (err) {
                         if (!settled) {
                             settleStewardAttempt(attemptKey, activeAttempt, 'uncertain');
@@ -881,7 +931,7 @@ export function TaskCards({ globalCard, machineId, featurePath, onRefresh, onDel
     </View>;
 }
 
-type TaskWorkspaceProps = { mobileMenuOpen?: boolean; closeMobileMenu: () => void; openProjectMenu: () => void; deselectTask: () => void; openGlobalConversation: () => void; globalBusy: boolean; catalogScrollPosition: React.MutableRefObject<number>; onCatalogScroll: (offset: number) => void; editDelivery: (tasks: GoalTask[]) => void; openCardConversation: (task: GoalTask) => Promise<void>; mobileView?: string; readerPath?: string; changeView: (view: string) => void; openReader: (file: string) => void; closeReader: () => void; featureTitle: string; githubUrl?: string; query: string; setQuery: (value: string) => void; statusFilter: TaskStatusFilter; setStatusFilter: (value: TaskStatusFilter) => void; machineId: string; featurePath: string; task: GoalTask; allTasks: GoalTask[]; conversationId?: string; agent: GoalAuthorAgent; offline: boolean; refresh: () => Promise<void>; selectTask: (id: string) => void; selectConversation: (id?: string) => void; };
+type TaskWorkspaceProps = { mobileMenuOpen?: boolean; closeMobileMenu: () => void; openProjectMenu: () => void; deselectTask: () => void; openGlobalConversation: () => void; globalBusy: boolean; catalogScrollPosition: React.MutableRefObject<number>; onCatalogScroll: (offset: number) => void; editDelivery: (tasks: GoalTask[]) => void; openCardConversation: (task: GoalTask) => Promise<void>; mobileView?: string; readerPath?: string; changeView: (view: string) => void; openReader: (file: string) => void; closeReader: () => void; projectPath: string; projectTitle: string; featureTitle: string; githubUrl?: string; query: string; setQuery: (value: string) => void; statusFilter: TaskStatusFilter; setStatusFilter: (value: TaskStatusFilter) => void; machineId: string; featurePath: string; task: GoalTask; allTasks: GoalTask[]; conversationId?: string; draftMode?: boolean; onStartDraft: () => void; agent: GoalAuthorAgent; offline: boolean; refresh: () => Promise<void>; selectTask: (id: string) => void; selectConversation: (id?: string) => void; };
 function TaskWorkspace(props: TaskWorkspaceProps) {
     const { machineId, featurePath, task } = props;
     const binding = React.useMemo(() => projectTaskFiles(machineId, featurePath, task), [machineId, featurePath, task.id, task.indexPath]);
@@ -902,7 +952,7 @@ function TaskWorkspaceContent(props: TaskWorkspaceProps) {
     const { width: windowWidth, height: windowHeight } = useWindowDimensions();
     const mobile = Platform.OS !== 'web' || windowWidth < 1100;
     const surface = photo ? reduced ? theme.colors.desktopSkin.readingSolid : mobile ? theme.colors.desktopSkin.readingCompact : 'transparent' : theme.colors.surface;
-    const mobileView = props.mobileView === 'files' ? 'files' : props.mobileView === 'chat' || (!props.mobileView && props.conversationId) ? 'chat' : 'details';
+    const mobileView = props.mobileView === 'files' ? 'files' : props.mobileView === 'chat' || (!props.mobileView && (props.conversationId || props.draftMode)) ? 'chat' : 'details';
     const { rightExpandedWidth } = useDesktopWorkspaceLayout();
     const fileRequest = React.useRef(workspace.openRequestId);
     React.useEffect(() => {
@@ -915,8 +965,10 @@ function TaskWorkspaceContent(props: TaskWorkspaceProps) {
     const [busy, setBusy] = React.useState(false);
     const [executionAttempted, setExecutionAttempted] = React.useState(() => projectTaskExecutionAttempted(machineId, task));
     const [error, setError] = React.useState<string | null>(null);
-    const [compactTab, setCompactTab] = React.useState(props.conversationId ? 'chat' : 'details');
-    React.useEffect(() => { setCompactTab(current => props.conversationId ? 'chat' : current === 'chat' ? 'tasks' : current); }, [props.conversationId]);
+    const [compactTab, setCompactTab] = React.useState(props.conversationId || props.draftMode ? 'chat' : 'details');
+    React.useEffect(() => {
+        setCompactTab(current => (props.conversationId || props.draftMode) ? 'chat' : current === 'chat' ? 'tasks' : current);
+    }, [props.conversationId, props.draftMode]);
     const [localHistory, setLocalHistory] = React.useState<GoalTaskSession[]>([]);
     const lifetime = React.useRef({ alive: true });
     const focused = React.useRef(true);
@@ -1005,19 +1057,45 @@ function TaskWorkspaceContent(props: TaskWorkspaceProps) {
     const fileOpen = workspace.enabled && workspace.snapshot.open;
     const maximized = fileOpen && workspace.maximized;
     React.useEffect(() => { if (!fileOpen && workspace.maximized) workspace.setMaximized(false); }, [fileOpen, workspace.maximized, workspace.setMaximized]);
+    React.useEffect(() => {
+        return subscribeGoalDraftSessionCreated(event => {
+            if (event.machineId !== machineId || event.target.kind !== 'task' || event.target.taskId !== task.id) return;
+            if (normalizeArchivePath(event.target.featurePath) !== normalizeArchivePath(featurePath)) return;
+            setLocalHistory(values => [...values.filter(session => session.sessionId !== event.session.sessionId), event.session]);
+        });
+    }, [machineId, featurePath, task.id]);
+    const taskDraftTarget = React.useMemo<GoalDraftTarget>(() => ({
+        kind: 'task',
+        projectPath: props.projectPath,
+        projectTitle: props.projectTitle,
+        featurePath,
+        featureTitle: normalizeArchivePath(featurePath) === normalizeArchivePath(props.projectPath) ? undefined : props.featureTitle,
+        taskId: task.id,
+        taskTitle: task.title,
+        directory: workspace.root,
+    }), [props.projectPath, props.projectTitle, featurePath, props.featureTitle, task.id, task.title, workspace.root]);
+    const showTaskDraft = !conversationId && !readOnly && canCreateProjectConversation() && (Boolean(props.draftMode) || history.length === 0);
     // Keep the header mounted while a deleted route advances to its successor.
-    const showChat = !!props.conversationId;
+    const showChat = !!props.conversationId || Boolean(props.draftMode);
     const centerOpen = showChat || fileOpen;
     const catalogWidth = getProjectCatalogWidth(rowWidth, rightWidth ?? 0, preferredCatalogWidth);
     const showTaskFiles = () => { if (mobile) props.changeView('files'); else { setTab('files'); if (fileOpen) setCompactTab('file'); } };
-    const emptyConversation = <ProjectConversationEmptyState task={task} compact={mobile} onStart={() => { void start(task, 'chat'); }} startLabel={t(history.length ? 'projectGoals.continueChat' : 'projectGoals.openChat')} disabled={busy || (!history.length && (offline || !canCreateProjectConversation()))} onFiles={showTaskFiles} />;
+    const openOrStartTaskChat = () => {
+        if (!history.length && !readOnly && canCreateProjectConversation()) {
+            if (!mobile) setCompactTab('chat');
+            props.onStartDraft();
+            return;
+        }
+        void start(task, 'chat');
+    };
+    const emptyConversation = <ProjectConversationEmptyState task={task} compact={mobile} onStart={openOrStartTaskChat} startLabel={t(history.length ? 'projectGoals.continueChat' : 'projectGoals.openChat')} disabled={busy || (!history.length && (offline || !canCreateProjectConversation()))} onFiles={showTaskFiles} />;
     const changeTab = (value: string) => { setTab(value); if (value === 'details' && showChat) setCompactTab('chat'); else if (value === 'files' && fileOpen) setCompactTab('file'); };
     const canExecute = !readOnly && taskCanExecute(task) && !executionAttempted && !history.some(session => session.executed);
     const details = <ProjectDetailsPanel style={[{ backgroundColor: surface }, wide ? { width: rightWidth, marginLeft: projectPanelGap } : { flex: 1 }]} testID="project-task-panel" tab={tab} onTab={changeTab} showTabs={!mobile}
-        header={mobile ? <><ProjectTaskProgress machineId={machineId} featurePath={featurePath} task={task} disabled={offline || busy} onSaved={props.refresh} /><ApprovalTag task={task} /></> : <><ProjectTaskSwitcher tasks={allTasks} selectedId={task.id} onSelect={selectTask} /><View style={{ flex: 1 }} /><ProjectTaskProgress machineId={machineId} featurePath={featurePath} task={task} disabled={offline || busy} onSaved={props.refresh} /></>} footer={<>{readOnly && <Text style={styles.meta}>{t(canCreateProjectConversation() ? 'projectGoals.previewChatHint' : 'projectGoals.readOnlyArchive')}</Text>}<Button variant="primary" label={t(history.length ? 'projectGoals.continueChat' : 'projectGoals.openChat')} disabled={busy || (!history.length && (offline || !canCreateProjectConversation()))} onPress={() => { void start(task, 'chat'); }} testID="project-task-open-chat"><Ionicons name="chatbubble-outline" size={16} color={theme.colors.text} /><Text style={styles.body}>{t(history.length ? 'projectGoals.continueChat' : 'projectGoals.openChat')}</Text></Button>
+        header={mobile ? <><ProjectTaskProgress machineId={machineId} featurePath={featurePath} task={task} disabled={offline || busy} onSaved={props.refresh} /><ApprovalTag task={task} /></> : <><ProjectTaskSwitcher tasks={allTasks} selectedId={task.id} onSelect={selectTask} /><View style={{ flex: 1 }} /><ProjectTaskProgress machineId={machineId} featurePath={featurePath} task={task} disabled={offline || busy} onSaved={props.refresh} /></>} footer={<>{readOnly && <Text style={styles.meta}>{t(canCreateProjectConversation() ? 'projectGoals.previewChatHint' : 'projectGoals.readOnlyArchive')}</Text>}<Button variant="primary" label={t(history.length ? 'projectGoals.continueChat' : 'projectGoals.openChat')} disabled={busy || (!history.length && (offline || !canCreateProjectConversation()))} onPress={openOrStartTaskChat} testID="project-task-open-chat"><Ionicons name="chatbubble-outline" size={16} color={theme.colors.text} /><Text style={styles.body}>{t(history.length ? 'projectGoals.continueChat' : 'projectGoals.openChat')}</Text></Button>
             {!mobile && canExecute && <Button variant="primary" label={t('projectGoals.execute')} disabled={busy || offline} onPress={() => { void start(task, 'execute'); }} testID="project-task-execute"><Ionicons name="play" size={16} color={theme.colors.textLink} /><Text style={styles.link}>{t('projectGoals.execute')}</Text></Button>}{busy && <ActivityIndicator size="small" color={theme.colors.textSecondary} />}</>}>
         {!mobile && tab === 'files' ? <ProjectArchiveTree machineId={machineId} scopePath={featurePath} taskId={task.id} sessionId={conversationId ?? ''} rootPath={workspace.root} listDirectory={listDirectory} cacheKey={directoryCacheKey} revision={directoryRevision} onOpenFile={path => { void openFile(path); }} />
-            : <ScrollView style={styles.detailScroll}><ProjectTaskDetails task={task} number={allTasks.indexOf(task) + 1} approval={<ApprovalTag task={task} />} editDisabled={busy || (!history.length && (!canCreateProjectConversation() || offline))} onEdit={() => { void start(task, 'chat'); }} onDelivery={() => props.editDelivery([task])} deliveryDisabled={readOnly || offline || busy}>
+            : <ScrollView style={styles.detailScroll}><ProjectTaskDetails task={task} number={allTasks.indexOf(task) + 1} approval={<ApprovalTag task={task} />} editDisabled={busy || (!history.length && (!canCreateProjectConversation() || offline))} onEdit={openOrStartTaskChat} onDelivery={() => props.editDelivery([task])} deliveryDisabled={readOnly || offline || busy}>
                 {task.artifacts.filter(artifact => artifact.relation === 'output').map(artifact => <Deliverable key={artifact.id} {...{ artifact, task, machineId, featurePath, refresh }} openFile={openFile} offline={offline} />)}
             </ProjectTaskDetails></ScrollView>}
         {error && <Text accessibilityRole="alert" style={[styles.error, { padding: 12 }]}>{error}</Text>}
@@ -1025,10 +1103,10 @@ function TaskWorkspaceContent(props: TaskWorkspaceProps) {
     </ProjectDetailsPanel>;
     const conversationHeader = <ProjectConversationHeader mobileMenu={mobile ? { open: !!props.mobileMenuOpen, onClose: props.closeMobileMenu, onView: props.changeView,
             onInfo: () => { if (conversationId) taskRouter.push(`/session/${conversationId}/info`); },
-            onOrdinary: () => { if (conversationId) taskRouter.push(`/session/${conversationId}`); }, onProjectMenu: props.openProjectMenu, bottomInset: safeArea.bottom } : undefined} onGlobal={mobile ? undefined : props.openGlobalConversation} onClose={() => { setError(null); selectConversation(undefined); }} manage={!readOnly && conversationVerified} testIDPrefix="project-task" onResolveNext={resolveNextConversation} sessions={history} selectedId={props.conversationId} onSelect={id => { setError(null); selectConversation(id); }} onNew={canCreateProjectConversation() ? () => { void start(task, 'chat', false, true); } : undefined} onRefresh={() => { void taskHistory.read(); }} loading={taskHistory.loading} error={taskHistory.error} onRetry={() => { void taskHistory.read(); }} onMore={taskHistory.nextCursor ? () => { void taskHistory.read(taskHistory.nextCursor); } : undefined} busy={busy || props.globalBusy} offline={offline} mobile={mobile} />;
+            onOrdinary: () => { if (conversationId) taskRouter.push(`/session/${conversationId}`); }, onProjectMenu: props.openProjectMenu, bottomInset: safeArea.bottom } : undefined} onGlobal={mobile ? undefined : props.openGlobalConversation} onClose={() => { setError(null); selectConversation(undefined); }} manage={!readOnly && conversationVerified} testIDPrefix="project-task" onResolveNext={resolveNextConversation} sessions={history} selectedId={props.conversationId} onSelect={id => { setError(null); selectConversation(id); }} onNew={canCreateProjectConversation() ? () => { if (readOnly) void start(task, 'chat', false, true); else { if (!mobile) setCompactTab('chat'); props.onStartDraft(); } } : undefined} onRefresh={() => { void taskHistory.read(); }} loading={taskHistory.loading} error={taskHistory.error} onRetry={() => { void taskHistory.read(); }} onMore={taskHistory.nextCursor ? () => { void taskHistory.read(taskHistory.nextCursor); } : undefined} busy={busy || props.globalBusy} offline={offline} mobile={mobile} />;
     const chat = <View testID="project-task-chat" style={[styles.chat, mobile && { borderWidth: 0, borderRadius: 0 }, { backgroundColor: surface }, wide && fileOpen && compactTab === 'file' && { display: 'none' }]}>
         {!mobile && conversationHeader}
-        {conversationId && !conversationVerified ? <View style={styles.empty} testID="project-conversation-loading">{!conversationState.error && !conversationRejected && !offline && <ActivityIndicator color={theme.colors.textSecondary} />}<Text style={styles.meta}>{conversationState.error || t(conversationRejected ? 'projectGoals.sessionUnavailable' : offline ? 'projectGoals.offlineArchive' : 'common.loading')}</Text>{conversationState.error && <Button label={t('common.retry')} onPress={conversationState.retry}><Text style={styles.link}>{t('common.retry')}</Text></Button>}</View> : conversationId ? <SafeAreaInsetsContext.Provider value={mobile ? { ...safeArea, top: 0, bottom: 0 } : safeArea}><SessionView key={conversationId} id={conversationId} embedded fullWidth projectTaskContext={mobile} emptyState={desktop || mobile ? appendDraft => <ProjectConversationEmptyState task={task} compact={mobile} scrollable={false} onDraft={appendDraft} onFiles={showTaskFiles} /> : undefined} /></SafeAreaInsetsContext.Provider> : desktop || mobile ? emptyConversation : <View style={styles.empty}><Text style={styles.cardTitle}>{t('projectGoals.emptyChat')}</Text><Text style={styles.meta}>{t('projectGoals.emptyChatHint')}</Text><Button label={t('projectGoals.openChat')} disabled={busy || offline || !canCreateProjectConversation()} onPress={() => { void start(task, 'chat'); }}><Text style={styles.link}>{t('projectGoals.openChat')}</Text></Button></View>}
+        {conversationId && !conversationVerified ? <View style={styles.empty} testID="project-conversation-loading">{!conversationState.error && !conversationRejected && !offline && <ActivityIndicator color={theme.colors.textSecondary} />}<Text style={styles.meta}>{conversationState.error || t(conversationRejected ? 'projectGoals.sessionUnavailable' : offline ? 'projectGoals.offlineArchive' : 'common.loading')}</Text>{conversationState.error && <Button label={t('common.retry')} onPress={conversationState.retry}><Text style={styles.link}>{t('common.retry')}</Text></Button>}</View> : conversationId ? <SafeAreaInsetsContext.Provider value={mobile ? { ...safeArea, top: 0, bottom: 0 } : safeArea}><SessionView key={conversationId} id={conversationId} embedded fullWidth projectTaskContext={mobile} emptyState={desktop || mobile ? appendDraft => <ProjectConversationEmptyState task={task} compact={mobile} scrollable={false} onDraft={appendDraft} onFiles={showTaskFiles} /> : undefined} /></SafeAreaInsetsContext.Provider> : showTaskDraft ? <SafeAreaInsetsContext.Provider value={mobile ? { ...safeArea, top: 0, bottom: 0 } : safeArea}><GoalDraftComposer machineId={machineId} target={taskDraftTarget} task={task} offline={offline} readOnly={readOnly} compact={mobile} onFiles={showTaskFiles} onNavigateReady={sessionId => { if (!mobile) setCompactTab('chat'); selectConversation(sessionId); }} /></SafeAreaInsetsContext.Provider> : desktop || mobile ? emptyConversation : <View style={styles.empty}><Text style={styles.cardTitle}>{t('projectGoals.emptyChat')}</Text><Text style={styles.meta}>{t('projectGoals.emptyChatHint')}</Text><Button label={t('projectGoals.openChat')} disabled={busy || offline || !canCreateProjectConversation()} onPress={openOrStartTaskChat}><Text style={styles.link}>{t('projectGoals.openChat')}</Text></Button></View>}
     </View>;
     const catalogScroll = React.useRef<ScrollView>(null);
     const catalog = <ScrollView ref={catalogScroll} onContentSizeChange={() => catalogScroll.current?.scrollTo({ y: props.catalogScrollPosition.current, animated: false })} onScroll={event => props.onCatalogScroll(event.nativeEvent.contentOffset.y)} scrollEventThrottle={100} style={[styles.catalog, { backgroundColor: surface, borderRadius: 13 }]} contentContainerStyle={styles.taskCatalogContent}>

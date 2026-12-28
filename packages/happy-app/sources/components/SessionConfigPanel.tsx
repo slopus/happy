@@ -818,6 +818,15 @@ export interface SessionConfigPanelProps {
     collapsible?: boolean;
     /** Fired (in an effect) whenever a picker opens/closes — for host backdrops. */
     onPickerOpenChange?: (open: boolean) => void;
+    /**
+     * Lock machine and working directory to an external workspace (such as a Goal First
+     * project or task draft) without mutating global `/new` machine/path/worktree state.
+     * Live model catalogs and CLI availability strictly scope to this locked workspace.
+     */
+    lockedWorkspace?: {
+        machineId: string;
+        directory: string;
+    };
     renderComposer?: (controls: { leading: React.ReactNode; trailing: React.ReactNode; below: React.ReactNode }) => React.ReactNode;
 }
 
@@ -831,7 +840,7 @@ export interface SessionConfigPanelProps {
  * handle.
  */
 export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, SessionConfigPanelProps>(
-    function SessionConfigPanel({ layout = 'inline', collapsible = true, onPickerOpenChange, renderComposer }, ref) {
+    function SessionConfigPanel({ layout = 'inline', collapsible = true, onPickerOpenChange, lockedWorkspace, renderComposer }, ref) {
         const { theme } = useUnistyles();
         const viewport = useWindowDimensions();
         const router = useRouter();
@@ -875,27 +884,39 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
             draft.reconcileCodexDefaults();
         }, [agentDefaultOverrides, draft.reconcileCodexDefaults]);
         const hasText = useNewSessionDraft((s) => s.input.trim().length > 0);
+        const hasLockedWorkspace = Boolean(lockedWorkspace);
         const selectedAgent = draft.agentType;
         const setSelectedAgent = draft.setAgentType;
-        const selectedMachineId = draft.selectedMachineId;
-        const setSelectedMachineId = draft.setMachineId;
-        const selectedPath = draft.selectedPath;
-        const setSelectedPath = draft.setPath;
+        const selectedMachineId = lockedWorkspace ? lockedWorkspace.machineId : draft.selectedMachineId;
+        const setSelectedMachineId = React.useCallback((id: string | null) => {
+            if (hasLockedWorkspace) return;
+            draft.setMachineId(id);
+        }, [hasLockedWorkspace, draft.setMachineId]);
+        const selectedPath = lockedWorkspace ? lockedWorkspace.directory : draft.selectedPath;
+        const setSelectedPath = React.useCallback((path: string | null) => {
+            if (hasLockedWorkspace) return;
+            draft.setPath(path);
+        }, [hasLockedWorkspace, draft.setPath]);
         const [worktreeKey, setWorktreeKey] = React.useState<string>(
-            isScratchWorkspaceSelection(draft.selectedPath)
+            hasLockedWorkspace || isScratchWorkspaceSelection(draft.selectedPath)
                 ? '__none__'
                 : draft.worktreeKey ?? (draft.sessionType === 'worktree' ? '__new__' : '__none__')
         );
         React.useEffect(() => {
+            if (hasLockedWorkspace) {
+                setWorktreeKey((current) => (current === '__none__' ? current : '__none__'));
+                return;
+            }
             if (isScratchWorkspaceSelection(draft.selectedPath) || (draft.worktreeKey === null && draft.sessionType !== 'worktree')) {
                 setWorktreeKey((current) => (current === '__none__' ? current : '__none__'));
             }
-        }, [draft.selectedPath, draft.worktreeKey, draft.sessionType]);
+        }, [hasLockedWorkspace, draft.selectedPath, draft.worktreeKey, draft.sessionType]);
         React.useEffect(() => {
+            if (hasLockedWorkspace) return;
             const nextWorktreeKey = isScratchWorkspaceSelection(draft.selectedPath) ? '__none__' : worktreeKey;
             draft.setSessionType(nextWorktreeKey !== '__none__' ? 'worktree' : 'simple');
             draft.setWorktreeKey(nextWorktreeKey === '__none__' ? null : nextWorktreeKey);
-        }, [worktreeKey, draft.selectedPath]);
+        }, [hasLockedWorkspace, worktreeKey, draft.selectedPath]);
 
         // Picker selections are local UI state; selected values that affect sends
         // are persisted through the shared new-session draft store.
@@ -935,11 +956,11 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
 
         // Auto-select first machine when none selected (first-ever use, no draft)
         React.useEffect(() => {
-            if (selectedMachineId) return;
+            if (hasLockedWorkspace || selectedMachineId) return;
             if (allMachines.length > 0) {
                 setSelectedMachineId(allMachines[0].id);
             }
-        }, [allMachines, selectedMachineId]);
+        }, [allMachines, hasLockedWorkspace, selectedMachineId, setSelectedMachineId]);
 
         const selectedMachine = React.useMemo(
             () => allMachines.find(m => m.id === selectedMachineId) ?? null,
@@ -992,12 +1013,12 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
 
         // Auto-select first path when machine changes
         React.useEffect(() => {
-            if (!selectedMachineId || selectedPath !== null) {
+            if (hasLockedWorkspace || !selectedMachineId || selectedPath !== null) {
                 return;
             }
 
             setSelectedPath(pathItems[0]?.label ?? '~');
-        }, [selectedMachineId, pathItems, selectedPath, setSelectedPath]);
+        }, [hasLockedWorkspace, selectedMachineId, pathItems, selectedPath, setSelectedPath]);
 
         const resolvedSelectedPath = React.useMemo(() => {
             if (isNoProject) {
@@ -1025,7 +1046,7 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
                 setDebouncedPathState({ machineId: selectedMachineId, path: null });
                 return;
             }
-            if (debouncedPathState.machineId !== selectedMachineId) {
+            if (hasLockedWorkspace || debouncedPathState.machineId !== selectedMachineId) {
                 setDebouncedPathState({ machineId: selectedMachineId, path: resolvedSelectedPath });
                 return;
             }
@@ -1035,16 +1056,18 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
             }, WORKTREE_PATH_DEBOUNCE_MS);
 
             return () => clearTimeout(timeout);
-        }, [debouncedPathState.machineId, resolvedSelectedPath, selectedMachineId]);
+        }, [hasLockedWorkspace, debouncedPathState.machineId, resolvedSelectedPath, selectedMachineId]);
 
-        const debouncedResolvedSelectedPath = debouncedPathState.machineId === selectedMachineId
-            ? (resolvedSelectedPath ? debouncedPathState.path : null)
-            : resolvedSelectedPath;
+        const debouncedResolvedSelectedPath = hasLockedWorkspace
+            ? resolvedSelectedPath
+            : debouncedPathState.machineId === selectedMachineId
+                ? (resolvedSelectedPath ? debouncedPathState.path : null)
+                : resolvedSelectedPath;
 
         // Fetch existing worktrees from the selected machine/path
         const [worktreeItems, setWorktreeItems] = React.useState<PickerItem[] | null>(null);
         React.useEffect(() => {
-            if (!selectedMachineId || !debouncedResolvedSelectedPath) {
+            if (hasLockedWorkspace || !selectedMachineId || !debouncedResolvedSelectedPath) {
                 setWorktreeItems(null);
                 return;
             }
@@ -1066,7 +1089,7 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
                 })));
             });
             return () => { cancelled = true; };
-        }, [activePicker, debouncedResolvedSelectedPath, selectedMachineId, selectedMachine, worktreeKey]);
+        }, [activePicker, debouncedResolvedSelectedPath, hasLockedWorkspace, selectedMachineId, selectedMachine, worktreeKey]);
 
         React.useEffect(() => {
             if (worktreeKey === '__none__' || worktreeKey === '__new__') {
@@ -1105,7 +1128,7 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
             agent === 'codex' && (codexAccountProfileId === undefined || !metadata?.models?.length)
                 ? [{ key: 'default', name: t('agentInput.model.cliAutomatic'), description: null }]
                 : getSuggestedModelModes(agent, metadata, t), [codexAccountProfileId]);
-        const effectiveWorktreeKey = isNoProject ? '__none__' : worktreeKey;
+        const effectiveWorktreeKey = hasLockedWorkspace || isNoProject ? '__none__' : worktreeKey;
         const scratchFallbackCatalogDir = isNoProject ? (selectedHomeDir ?? selectedHappyHomeDir ?? null) : null;
         const catalogDirectory = effectiveWorktreeKey && !['__none__', '__new__'].includes(effectiveWorktreeKey)
             ? effectiveWorktreeKey
@@ -2023,13 +2046,13 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
                             ))
             }</>;
             const pickers = <>
-                {renderActivePickerPopover('machine')}
-                {configExperience.showPath && renderActivePickerPopover('path')}
+                {!hasLockedWorkspace && renderActivePickerPopover('machine')}
+                {!hasLockedWorkspace && configExperience.showPath && renderActivePickerPopover('path')}
                 {renderActivePickerPopover('permission')}
                 {modalPicker}
             </>;
             if (renderComposer) {
-                return <>{renderComposer({ leading: permissionControl, trailing: modelControl, below: machineControls })}{pickers}</>;
+                return <>{renderComposer({ leading: permissionControl, trailing: modelControl, below: hasLockedWorkspace ? null : machineControls })}{pickers}</>;
             }
             return <>
                 <View testID="new-session-composer-config" style={[styles.composerConfigBox, activePicker && isWeb && styles.configBoxWithPopover]}>

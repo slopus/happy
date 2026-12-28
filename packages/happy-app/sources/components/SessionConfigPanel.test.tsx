@@ -1572,6 +1572,65 @@ describe('SessionConfigPanel composer layout', () => {
         expect(resolveRowStyle({ pressed: true, hovered: false }).backgroundColor).toBe(appThemes.ginghamDark.colors.surfacePressed);
     });
 
+    it('scopes live model catalogs to lockedWorkspace, omits below controls, and never mutates global /new machine/path/worktree state', async () => {
+        mocks.discoverCodex = true;
+        mocks.readCodexModels.mockResolvedValue({
+            source: 'codex-native',
+            observedAt: 1700000010000,
+            models: [{
+                code: 'gpt-6.3-astra',
+                value: 'GPT-6.3 Astra',
+                isDefault: true,
+                supportedEffortLevels: ['low', 'high'],
+            }],
+        });
+        mocks.draftStore.setState({
+            selectedMachineId: 'mac',
+            selectedPath: '/Users/test/original-home-repo',
+            worktreeKey: '/Users/test/original-wt',
+            sessionType: 'worktree',
+            agentType: 'codex',
+            modelMode: 'default',
+            modelSelection: undefined,
+            effortSelection: undefined,
+        });
+        mocks.setPath.mockClear();
+        mocks.setWorktreeKey.mockClear();
+        mocks.setSessionType.mockClear();
+        mocks.readCodexModels.mockClear();
+
+        let capturedBelow: any = 'not-rendered';
+        const ref = React.createRef<any>();
+        await act(async () => {
+            renderer = TestRenderer.create(
+                <SessionConfigPanel
+                    ref={ref}
+                    layout="composer"
+                    collapsible={false}
+                    lockedWorkspace={{ machineId: 'mac', directory: '/Users/test/goals/visual-ops' }}
+                    renderComposer={controls => {
+                        capturedBelow = controls.below;
+                        return React.createElement('View', { testID: 'locked-composer-host' }, controls.leading, controls.trailing);
+                    }}
+                />,
+            );
+            await Promise.resolve();
+        });
+
+        expect(capturedBelow).toBeNull();
+        expect(mocks.readCodexModels).toHaveBeenCalledWith('mac', '/Users/test/goals/visual-ops', { expectedCodexAccountProfileId: null });
+        expect(ref.current.getSelection()).toMatchObject({
+            modelKey: 'gpt-6.3-astra',
+            worktreeKey: '__none__',
+        });
+        // Must NEVER overwrite global /new machine/path/worktree preferences!
+        expect(mocks.draftStore.getState().selectedMachineId).toBe('mac');
+        expect(mocks.draftStore.getState().selectedPath).toBe('/Users/test/original-home-repo');
+        expect(mocks.setPath).not.toHaveBeenCalled();
+        expect(mocks.setWorktreeKey).not.toHaveBeenCalled();
+        expect(mocks.setSessionType).not.toHaveBeenCalled();
+    });
+
     it('immediately drops stale worktree selection when selectedPath transitions externally to No project', async () => {
         mocks.cliAvailability.claude = true;
         mocks.listWorktrees.mockResolvedValueOnce([

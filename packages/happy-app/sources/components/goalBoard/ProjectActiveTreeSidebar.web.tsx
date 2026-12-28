@@ -73,6 +73,7 @@ type TreeSidebarProps = {
     selectedFeaturePath?: string;
     selectedTaskId?: string;
     selectedConversationId?: string;
+    draftMode?: boolean;
     expandedProjects: Record<string, boolean>;
     expandedFeatures: Record<string, boolean>;
     onToggleProject: (projectPath: string) => void;
@@ -1085,24 +1086,49 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
 
                 {isProjectOpen && (
                     <View style={styles.childrenIndent}>
-                        {!props.readOnly && (
-                            <InteractivePressable
-                                accessibilityRole="button"
-                                accessibilityLabel={`${copy.newSessionInProject} · ${group.title}`}
-                                disabled={props.busy || props.offline}
-                                hoverBg={hoverBg}
-                                pressedBg={pressedBg}
-                                focusColor={theme.colors.textLink}
-                                onPress={() => props.onNewGlobalSession(group.projectScope)}
-                                testID={`tree-project-new-session-${group.projectPath}`}
-                                style={styles.newSessionRow}
-                            >
-                                <Ionicons name="add" size={15} color={theme.colors.textSecondary} />
-                                <Text numberOfLines={1} style={styles.newSessionText}>
-                                    {copy.newSessionInProject}
-                                </Text>
-                            </InteractivePressable>
-                        )}
+                        {!props.readOnly && (() => {
+                            const draftActive = Boolean(
+                                props.draftMode
+                                && !props.selectedTaskId
+                                && props.selectedProjectPath
+                                && normalizeArchivePath(props.selectedProjectPath) === normalizeArchivePath(group.projectPath)
+                                && (
+                                    !props.selectedFeaturePath
+                                    || normalizeArchivePath(props.selectedFeaturePath) === normalizeArchivePath(group.projectScope.featurePath)
+                                ),
+                            );
+                            return (
+                                <InteractivePressable
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`${copy.newSessionInProject} · ${group.title}`}
+                                    accessibilityState={{ selected: draftActive }}
+                                    disabled={props.busy || props.offline}
+                                    hoverBg={hoverBg}
+                                    pressedBg={pressedBg}
+                                    focusColor={theme.colors.textLink}
+                                    onPress={() => props.onNewGlobalSession(group.projectScope)}
+                                    testID={`tree-project-new-session-${group.projectPath}`}
+                                    style={[
+                                        styles.newSessionRow,
+                                        draftActive && {
+                                            backgroundColor: selectedBg,
+                                            borderColor: theme.colors.textLink,
+                                        },
+                                    ]}
+                                >
+                                    <Ionicons name="add" size={15} color={draftActive ? theme.colors.textLink : theme.colors.textSecondary} />
+                                    <Text
+                                        numberOfLines={1}
+                                        style={[
+                                            styles.newSessionText,
+                                            draftActive && { color: theme.colors.textLink },
+                                        ]}
+                                    >
+                                        {copy.newSessionInProject}
+                                    </Text>
+                                </InteractivePressable>
+                            );
+                        })()}
 
                         {showGoalSection && (
                             <View

@@ -51,3 +51,14 @@ it('returns Android Back from a reader to files and from auxiliary views to the 
     expect(mobileProjectBackView(task)).toBeUndefined();
     expect(mobileProjectBackView({ view: 'files' })).toBeUndefined();
 });
+
+it('pushes project draft screens cleanly, returns back to root workspace, and replaces draft inside the same task', () => {
+    const projectDraft = { machine: 'm', project: 'p', draft: '1' };
+    expect(canPopMobileProjectLocation(projectDraft, 'index')).toBe(false);
+    expect(canPopMobileProjectLocation(projectDraft, 'projects')).toBe(true);
+    expect(replaceMobileProjectLocation({ machine: 'm' }, projectDraft)).toBe(false);
+    expect(mobileProjectParent(projectDraft, { projectPath: 'p', features: [{ featurePath: 'f', title: 'F' }] })).toEqual({ machine: 'm' });
+    const taskDraft = mergeMobileProjectLocation(task, { conversation: undefined, draft: '1', view: 'chat' });
+    expect(replaceMobileProjectLocation(task, taskDraft)).toBe(true);
+    expect(taskDraft.draft).toBe('1');
+});

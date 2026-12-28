@@ -214,6 +214,9 @@ vi.mock('@/sync/ops', () => ({
 vi.mock('@/components/fileWorkspace/directoryCache', () => ({
     getDirectoryCache: () => ({ load: vi.fn().mockResolvedValue(undefined) }),
 }));
+vi.mock('./GoalDraftComposer', () => ({
+    GoalDraftComposer: (props: any) => React.createElement('GoalDraftComposerMock', props),
+}));
 vi.mock('@/components/fileWorkspace/SessionFileWorkspaceProvider', () => ({
     SessionFileWorkspaceProvider: ({ children }: any) => children,
 }));
@@ -759,11 +762,22 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
             expect(row('original').props.accessibilityState.selected).toBe(true);
             act(() => renderer.root.findByProps({ 'data-testid': 'project-tree-right-tab-files' }).props.onClick());
             expect(renderer.root.findByType('ProjectArchiveTreeMock').props.rootPath).toBe('/book');
-            // One-click "+ 在此项目中新建会话" launches directly at project root /book.
+            // One-click "+ 在此项目中新建会话" opens instant draft mode at project root /book with zero backend spawn.
             await act(async () => {
-                await button('tree-project-new-session-/book').props.onPress();
+                button('tree-project-new-session-/book').props.onPress();
             });
-            expect(ops.machineStartGoalAuthor).toHaveBeenCalledWith('m1', expect.objectContaining({ scopePath: '/book', agent: 'codex' }));
+            expect(ops.machineStartGoalAuthor).not.toHaveBeenCalled();
+            expect(onNavigate).toHaveBeenLastCalledWith(expect.objectContaining({ project: '/book', feature: undefined, task: undefined, conversation: undefined, draft: '1' }));
+            renderWorkspace({ ...initial, onNavigate, draftMode: true });
+            await act(async () => {});
+            expect(renderer.root.findByType('GoalDraftComposerMock').props.target).toMatchObject({
+                kind: 'project',
+                projectPath: '/book',
+                featurePath: '/book',
+                directory: '/book',
+            });
+            expect(button('tree-project-new-session-/book').props.accessibilityState).toEqual({ selected: true });
+            expect(renderer.root.findByProps({ testID: 'tree-draft-session-chip' })).toBeTruthy();
         });
 
         it('finds history-only project chats from a child without loading a root task board', async () => {
@@ -3235,5 +3249,91 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
         // User can still manually collapse after selection settles without getting locked open.
         act(() => findHost('tree-session-children-toggle-parent-ops').props.onPress({ stopPropagation() {} }));
         expect(findHostAll('tree-session-child-session:child-board-only')).toHaveLength(0);
+    });
+
+    it('does not mount GoalDraftComposer against parent feature while a selected task board is still loading', async () => {
+        const findHostAll = (testID: string) =>
+            renderer.root.findAll((n: any) => typeof n.type === 'string' && n.props?.testID === testID);
+
+        mock.loadProjectGoalBoard = vi.fn(() => new Promise(() => {}));
+        renderWorkspace({
+            selectedProjectPath: '/p1',
+            selectedFeaturePath: '/p1',
+            selectedTaskId: 't1',
+            selectedConversationId: undefined,
+            selectedBoard: null,
+            draftMode: true,
+        });
+        await act(async () => {});
+        expect(findHostAll('project-task-loading')).toHaveLength(1);
+        expect(renderer.root.findAllByType('GoalDraftComposerMock')).toHaveLength(0);
+    });
+
+    it('waits for history load before auto-opening empty draft, opens immediately on explicit draftMode, and avoids false highlight on sub-feature draft', async () => {
+        const findHostAll = (testID: string) =>
+            renderer.root.findAll((n: any) => typeof n.type === 'string' && n.props?.testID === testID);
+
+        // 1) While global history is still loading and draftMode is false, GoalDraftComposer must NOT prematurely mount.
+        const globalResolvers: Record<string, (rows: any[]) => void> = {};
+        mock.loadProjectGoalBoard = vi.fn(async (_m: string, fp: string) => mock.boardsByFeature[fp]);
+        mock.loadProjectScopeHistory = vi.fn((_m: string, fp: string) => new Promise(resolve => { globalResolvers[fp] = resolve; }));
+        renderWorkspace({
+            selectedProjectPath: '/p1',
+            selectedFeaturePath: '/p1',
+            selectedTaskId: undefined,
+            selectedConversationId: undefined,
+            draftMode: false,
+        });
+        await act(async () => {});
+        expect(renderer.root.findAllByType('GoalDraftComposerMock')).toHaveLength(0);
+
+        // 2) Explicit draftMode=true mounts GoalDraftComposer immediately even while global history is still in flight.
+        renderWorkspace({
+            selectedProjectPath: '/p1',
+            selectedFeaturePath: '/p1',
+            selectedTaskId: undefined,
+            selectedConversationId: undefined,
+            draftMode: true,
+        });
+        await act(async () => {});
+        expect(renderer.root.findAllByType('GoalDraftComposerMock')).toHaveLength(1);
+        expect(findHostAll('tree-project-new-session-/p1')[0].props.accessibilityState?.selected).toBe(true);
+
+        // 3) Resolving global history for /p1 to empty allows passive empty-scope draft composer when draftMode=false.
+        await act(async () => {
+            globalResolvers['/p1']?.([]);
+        });
+        renderWorkspace({
+            selectedProjectPath: '/p1',
+            selectedFeaturePath: '/p1',
+            selectedTaskId: undefined,
+            selectedConversationId: undefined,
+            draftMode: false,
+        });
+        await act(async () => {});
+        expect(renderer.root.findAllByType('GoalDraftComposerMock')).toHaveLength(1);
+
+        // 4) Drafting a sub-feature must NOT falsely highlight the parent project's "+ 在此项目中新建会话" row.
+        const subProj = {
+            projectPath: '/multi',
+            title: 'Multi Project',
+            features: [{ featurePath: '/multi/features/sub-a', title: 'Sub A' }],
+        };
+        mock.boardsByFeature['/multi/features/sub-a'] = {
+            snapshot: { featurePath: '/multi/features/sub-a', title: 'Sub A', revision: 'r1', updatedAt: 1, tasks: [], warnings: [] },
+            sessions: {},
+        };
+        mock.loadProjectScopeHistory = vi.fn().mockResolvedValue([]);
+        renderWorkspace({
+            projects: [subProj],
+            selectedProjectPath: '/multi',
+            selectedFeaturePath: '/multi/features/sub-a',
+            selectedTaskId: undefined,
+            selectedConversationId: undefined,
+            selectedBoard: mock.boardsByFeature['/multi/features/sub-a'],
+            draftMode: true,
+        });
+        await act(async () => {});
+        expect(findHostAll('tree-project-new-session-/multi')[0].props.accessibilityState?.selected).toBe(false);
     });
 });

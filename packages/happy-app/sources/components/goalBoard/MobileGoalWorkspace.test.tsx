@@ -543,4 +543,43 @@ describe('MobileGoalWorkspace', () => {
         expect(textContent(dialog)).toContain('彻底删除子目标？');
         expect(textContent(dialog)).not.toContain('彻底删除项目？');
     });
+
+    it('opens instant draft session on tap with zero backend spawn and updates list when background draft completes', async () => {
+        const onNewDraftSession = vi.fn();
+        const { tree } = await renderWorkspace({ onNewDraftSession });
+        const root = tree.root;
+
+        await act(async () => {
+            findByTestID(root, 'mobile-tree-new-session-/projects/paws').props.onPress();
+        });
+        expect(onNewDraftSession).toHaveBeenCalledWith(expect.objectContaining({
+            projectPath: '/projects/paws',
+            featurePath: '/projects/paws',
+        }));
+        expect(mock.machineStartGoalAuthor).not.toHaveBeenCalled();
+
+        // Background draft completion immediately adds the new session row into Mobile workspace
+        const { emitGoalDraftSessionCreated } = await import('./goalDraftEvents');
+        await act(async () => {
+            emitGoalDraftSessionCreated({
+                scopeKey: 'k1',
+                machineId: 'm1',
+                target: {
+                    kind: 'project',
+                    projectPath: '/projects/paws',
+                    projectTitle: 'Happy / Paws',
+                    featurePath: '/projects/paws',
+                    directory: '/projects/paws',
+                },
+                session: {
+                    sessionId: 'sess-mobile-draft-ready',
+                    title: '移动端草稿首条消息',
+                    directory: '/projects/paws',
+                    updatedAt: Date.now(),
+                    executed: true,
+                },
+            });
+        });
+        expect(findByTestID(root, 'mobile-tree-session-sess-mobile-draft-ready')).toBeDefined();
+    });
 });

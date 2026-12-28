@@ -59,6 +59,7 @@ import {
 } from '@/sync/projectWorkspaceCache';
 import { GoalBoardButton as Button } from './GoalBoardButton';
 import { MobileProjectLibraryModal } from './MobileProjectLibraryModal';
+import { subscribeGoalDraftSessionCreated } from './goalDraftEvents';
 import { taskHistoryKey, useActiveWorkspaceBoards } from './useActiveWorkspaceBoards';
 import {
     buildChildrenByParent,
@@ -187,6 +188,7 @@ export type MobileGoalWorkspaceProps = {
     onOpenTopMenu: () => void;
     onOpenTask: (target: { projectPath: string; featurePath: string; taskId: string; conversationId?: string }) => void;
     onOpenSession: (sessionId: string) => void;
+    onNewDraftSession?: (scope: ActiveWorkspaceFeature) => void;
     onOpenStewardTemplates: (scopePath: string, projectTitle: string) => void;
     onRefreshCatalog: () => Promise<void>;
     onBoardUpdated?: (featurePath: string, board: ProjectBoardData) => void;
@@ -213,6 +215,7 @@ export function MobileGoalWorkspace(props: MobileGoalWorkspaceProps) {
         onOpenTopMenu,
         onOpenTask,
         onOpenSession,
+        onNewDraftSession,
         onOpenStewardTemplates,
         onRefreshCatalog,
         onBoardUpdated,
@@ -574,9 +577,27 @@ export function MobileGoalWorkspace(props: MobileGoalWorkspaceProps) {
         [machineId, libraryOwner],
     );
 
+    React.useEffect(() => {
+        return subscribeGoalDraftSessionCreated(event => {
+            if (event.machineId !== machineId) return;
+            if (event.target.kind === 'task' && event.target.taskId) {
+                activeBoards.addLocalTaskSession(event.target.featurePath, event.target.taskId, event.session);
+            } else {
+                activeBoards.addLocalGlobalSession(event.target.featurePath, event.session);
+            }
+        });
+    }, [machineId, activeBoards.addLocalGlobalSession, activeBoards.addLocalTaskSession]);
+
     const handleNewGlobalSession = React.useCallback(
         async (scope: ActiveWorkspaceFeature) => {
-            if (busyLockRef.current || actionBusy || offline || readOnly || !canCreateProjectConversation()) return;
+            if (offline || readOnly || !canCreateProjectConversation()) return;
+            if (onNewDraftSession) {
+                setActionError(null);
+                setExpandedProjects(v => ({ ...v, [scope.projectPath]: true }));
+                onNewDraftSession(scope);
+                return;
+            }
+            if (busyLockRef.current || actionBusy) return;
             busyLockRef.current = true;
             setActionBusy(true);
             setActionError(null);
@@ -614,7 +635,7 @@ export function MobileGoalWorkspace(props: MobileGoalWorkspaceProps) {
                 if (aliveRef.current) setActionBusy(false);
             }
         },
-        [actionBusy, offline, readOnly, machineId, agent, activeBoards.addLocalGlobalSession, onOpenSession],
+        [actionBusy, offline, readOnly, machineId, agent, activeBoards.addLocalGlobalSession, onOpenSession, onNewDraftSession],
     );
 
     const clearLibraryFavoritesForPaths = React.useCallback((paths: string[]) => {

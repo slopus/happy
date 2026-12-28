@@ -18,6 +18,7 @@ export type ProjectTreeWorkspaceProps = {
     selectedTaskId?: string;
     selectedConversationId?: string;
     authorSessionId?: string;
+    draftMode?: boolean;
     selectedBoard: ProjectBoardData | null;
     agent: 'codex' | 'claude' | 'antigravity';
     onSelectAgent?: (agent: 'codex' | 'claude' | 'antigravity') => void;
@@ -31,7 +32,7 @@ export type ProjectTreeWorkspaceProps = {
     dataStatusLabel?: string;
     libraryOpen: boolean;
     onLibraryOpenChange: (open: boolean) => void;
-    onNavigate: (patch: { project?: string; feature?: string; task?: string; conversation?: string; author?: string; view?: string; file?: string }) => void;
+    onNavigate: (patch: { project?: string; feature?: string; task?: string; conversation?: string; author?: string; draft?: string; view?: string; file?: string }) => void;
     onOpenSession?: (sessionId: string) => void;
     onRefresh: () => Promise<void>;
     onRefreshCatalog?: () => Promise<void>;

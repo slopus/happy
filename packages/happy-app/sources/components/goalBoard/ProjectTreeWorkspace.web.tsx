@@ -88,6 +88,8 @@ import { openExternalUrl } from '@/utils/openExternalUrl';
 import { isArchivedLifecycleState, isSessionArchived } from '@/utils/sessionLifecycle';
 import { getSessionName } from '@/utils/sessionUtils';
 import { GoalBoardButton as Button } from './GoalBoardButton';
+import { GoalDraftComposer } from './GoalDraftComposer';
+import { subscribeGoalDraftSessionCreated, type GoalDraftTarget } from './goalDraftEvents';
 import { ProjectArchiveTree } from './ProjectArchiveTree';
 import { ProjectConversationActions } from './ProjectConversationActions';
 import { ProjectConversationEmptyState } from './ProjectConversationEmptyState';
@@ -361,6 +363,7 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         selectedTaskId,
         selectedConversationId,
         authorSessionId,
+        draftMode = false,
         selectedBoard,
         offline,
         readOnly,
@@ -502,7 +505,7 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         return treeScopes.find(item => normalizeArchivePath(item.featurePath) === scope);
     }, [selectedFeaturePath, selectedProjectPath, activeFeatures, treeScopes]);
     const selectedSessionId = selectedConversationId ?? authorSessionId;
-    const locationKey = JSON.stringify([machineId, selectedProjectPath, selectedFeaturePath, selectedTaskId, selectedSessionId]);
+    const locationKey = JSON.stringify([machineId, selectedProjectPath, selectedFeaturePath, selectedTaskId, selectedSessionId, draftMode]);
     const latestLocationKeyRef = React.useRef(locationKey);
     latestLocationKeyRef.current = locationKey;
 
@@ -840,46 +843,48 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         [machineId, libraryOwner],
     );
 
-    const handleNewGlobalSession = React.useCallback(
-        async (feature: ActiveWorkspaceFeature) => {
-            if (launchLockRef.current || actionBusy || offline || readOnly || !canCreateProjectConversation()) return;
-            launchLockRef.current = true;
-            setActionBusy(true);
-            setActionError(null);
-            const owner = accountKey();
-            const epoch = navEpochRef.current;
-            try {
-                const res = await machineStartGoalAuthor(machineId, {
-                    scopePath: feature.featurePath,
-                    requestId: requestId(),
-                    agent: props.agent,
-                });
-                if (!aliveRef.current || accountKey() !== owner) return;
-                if (res.type !== 'success') throw new Error(res.type === 'error' ? res.errorMessage : t('projectGoals.sessionUnavailable'));
-                const linked: GoalTaskSession = {
-                    sessionId: res.sessionId,
-                    title: feature.title,
-                    directory: feature.featurePath,
-                    updatedAt: Date.now(),
-                    executed: false,
-                };
-                activeBoards.addLocalGlobalSession(feature.featurePath, linked);
-                const cacheKey = projectCacheKey('history', machineId, feature.featurePath);
-                const prev = readProjectCache(cacheKey, projectHistorySchema)?.value.sessions ?? [];
-                writeProjectCache(cacheKey, { sessions: [linked, ...prev.filter(s => s.sessionId !== linked.sessionId)] });
-                if (navEpochRef.current !== epoch) return;
-                setExpandedProjects(v => ({ ...v, [feature.projectPath]: true }));
-                setExpandedFeatures(v => ({ ...v, [feature.featurePath]: true }));
-                setActiveCenterTab('chat');
-                navigateSafe(globalChatLocation(feature, res.sessionId));
-            } catch (err) {
-                if (aliveRef.current && accountKey() === owner) setActionError(err instanceof Error ? err.message : String(err));
-            } finally {
-                launchLockRef.current = false;
-                if (aliveRef.current) setActionBusy(false);
+    React.useEffect(() => {
+        return subscribeGoalDraftSessionCreated(event => {
+            if (event.machineId !== machineId) return;
+            if (event.target.kind === 'task' && event.target.taskId) {
+                activeBoards.addLocalTaskSession(event.target.featurePath, event.target.taskId, event.session);
+            } else {
+                activeBoards.addLocalGlobalSession(event.target.featurePath, event.session);
             }
+        });
+    }, [machineId, activeBoards.addLocalGlobalSession, activeBoards.addLocalTaskSession]);
+
+    const handleNewGlobalSession = React.useCallback(
+        (feature: ActiveWorkspaceFeature) => {
+            if (offline || readOnly || !canCreateProjectConversation()) return;
+            pendingGlobal.current = null;
+            setActionError(null);
+            setExpandedProjects(v => ({ ...v, [feature.projectPath]: true }));
+            setExpandedFeatures(v => ({ ...v, [feature.featurePath]: true }));
+            setActiveCenterTab('chat');
+            navigateSafe({ ...globalChatLocation(feature, undefined), draft: '1' });
         },
-        [actionBusy, offline, readOnly, machineId, props.agent, activeBoards.addLocalGlobalSession, navigateSafe],
+        [offline, readOnly, navigateSafe],
+    );
+
+    const handleNewTaskDraftSession = React.useCallback(
+        (feature: ActiveWorkspaceFeature, task: GoalTask) => {
+            if (offline || readOnly || !canCreateProjectConversation()) return;
+            pendingGlobal.current = null;
+            setActionError(null);
+            setExpandedProjects(v => ({ ...v, [feature.projectPath]: true }));
+            setExpandedFeatures(v => ({ ...v, [feature.featurePath]: true }));
+            setActiveCenterTab('chat');
+            navigateSafe({
+                project: feature.projectPath,
+                feature: feature.featurePath,
+                task: task.id,
+                conversation: undefined,
+                author: undefined,
+                draft: '1',
+            });
+        },
+        [offline, readOnly, navigateSafe],
     );
 
     const stewardModalLoadSeqRef = React.useRef(0);
@@ -1175,8 +1180,11 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         onLibraryOpenChange(true);
     }, [onLibraryOpenChange]);
     const handleCollapseLeft = React.useCallback(() => handleManualLeftOpen(false), [handleManualLeftOpen]);
-    const handleNewGlobalFromTree = React.useCallback((feature: ActiveWorkspaceFeature) => { void handleNewGlobalSession(feature); }, [handleNewGlobalSession]);
-    const handleNewTaskFromTree = React.useCallback((feature: ActiveWorkspaceFeature, task: GoalTask) => { void handleStartTaskSession(feature, task, 'chat', true); }, [handleStartTaskSession]);
+    const handleNewGlobalFromTree = React.useCallback((feature: ActiveWorkspaceFeature) => { handleNewGlobalSession(feature); }, [handleNewGlobalSession]);
+    const handleNewTaskFromTree = React.useCallback((feature: ActiveWorkspaceFeature, task: GoalTask) => {
+        if (readOnly) void handleStartTaskSession(feature, task, 'chat', true);
+        else handleNewTaskDraftSession(feature, task);
+    }, [readOnly, handleStartTaskSession, handleNewTaskDraftSession]);
     const handleExecTaskFromTree = React.useCallback((feature: ActiveWorkspaceFeature, task: GoalTask) => { void handleStartTaskSession(feature, task, 'execute', true); }, [handleStartTaskSession]);
 
     const menuDismissedAtRef = React.useRef(0);
@@ -1598,7 +1606,10 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                     label: copy.newSession,
                     icon: 'chatbubble-outline',
                     testID: 'menu-action-new-task-session',
-                    onPress: () => { void handleStartTaskSession(feature, task, 'chat', true); },
+                    onPress: () => {
+                        if (readOnly) void handleStartTaskSession(feature, task, 'chat', true);
+                        else handleNewTaskDraftSession(feature, task);
+                    },
                 },
                 { type: 'divider', id: 'div-1' },
                 {
@@ -1692,7 +1703,7 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                 items,
             });
         },
-        [projects, activeBoards.boards, copy, handleStartTaskSession, openOrToggleMenu],
+        [projects, activeBoards.boards, copy, readOnly, handleStartTaskSession, handleNewTaskDraftSession, openOrToggleMenu],
     );
 
     const handleOpenSessionMenu = React.useCallback(
@@ -2451,8 +2462,8 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         if (!pending) return;
         // Router params may lag the expansion render. Only wait at the source
         // until the destination arrives; Back or another selection cancels it.
-        if (pending.from === locationKey && (activeFeature?.featurePath !== pending.path || selectedSessionId || selectedTaskId)) return;
-        if (navEpochRef.current !== pending.epoch || activeFeature?.featurePath !== pending.path || selectedSessionId || selectedTaskId) {
+        if (pending.from === locationKey && (activeFeature?.featurePath !== pending.path || selectedSessionId || selectedTaskId || draftMode)) return;
+        if (navEpochRef.current !== pending.epoch || activeFeature?.featurePath !== pending.path || selectedSessionId || selectedTaskId || draftMode) {
             pendingGlobal.current = null;
             return;
         }
@@ -2461,7 +2472,7 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         if (!first && activeBoards.loadingGlobal[pending.path] !== false) return;
         pendingGlobal.current = null;
         if (first) navigateSafe(globalChatLocation(activeFeature, first.sessionId));
-    }, [locationKey, activeFeature, selectedSessionId, selectedTaskId, currentGlobalSessions, activeBoards.loadingGlobal, navigateSafe]);
+    }, [locationKey, activeFeature, selectedSessionId, selectedTaskId, draftMode, currentGlobalSessions, activeBoards.loadingGlobal, navigateSafe]);
 
     const currentTaskSessions = React.useMemo(() => {
         if (!activeFeature) return [];
@@ -2870,7 +2881,8 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             selectedProjectPath={activeFeature?.projectPath ?? selectedProjectPath}
             selectedFeaturePath={activeFeature?.featurePath}
             selectedTaskId={currentTask?.id}
-            selectedConversationId={selectedSessionId}
+            selectedConversationId={draftMode ? undefined : selectedSessionId}
+            draftMode={draftMode}
             expandedProjects={expandedProjects}
             expandedFeatures={expandedFeatures}
             onToggleProject={handleToggleProject}
@@ -2911,6 +2923,16 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         />
     );
 
+    const currentHistoryLoaded = React.useMemo(() => {
+        if (!activeFeature) return false;
+        if (offline) return true;
+        if (selectedTaskId) {
+            const key = taskHistoryKey(activeFeature.featurePath, selectedTaskId);
+            return activeBoards.loadingTasks[key] === false;
+        }
+        return readOnly || activeBoards.loadingGlobal[activeFeature.featurePath] === false;
+    }, [activeFeature, offline, readOnly, selectedTaskId, activeBoards.loadingTasks, activeBoards.loadingGlobal]);
+
     const showLeftSidebar = leftOpen && !(activeFeature && fileMaximized);
     React.useEffect(() => {
         if (!showLeftSidebar) setRevealTarget(null);
@@ -2950,9 +2972,11 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                             task={currentTask}
                             selectedTaskId={selectedTaskId}
                             boardLoaded={!!currentBoard}
+                            historyLoaded={currentHistoryLoaded}
                             allTasks={currentTasks}
                             conversationId={selectedConversationId}
                             authorSessionId={authorSessionId}
+                            draftMode={draftMode}
                             globalSessions={currentGlobalSessions}
                             taskSessions={currentTaskSessions}
                             offline={offline}
@@ -2984,20 +3008,50 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                             }}
                             onOpenStewardTemplates={handleOpenStewardTemplates}
                             onNewConversation={() => {
-                                if (currentTask) void handleStartTaskSession(activeFeature, currentTask, 'chat', true);
-                                else void handleNewGlobalSession(activeFeature);
+                                if (currentTask) {
+                                    if (readOnly) void handleStartTaskSession(activeFeature, currentTask, 'chat', true);
+                                    else handleNewTaskDraftSession(activeFeature, currentTask);
+                                } else {
+                                    handleNewGlobalSession(activeFeature);
+                                }
                             }}
                             onOpenConversation={() => {
                                 if (currentTask) {
                                     if (currentTaskSessions[0]?.sessionId) {
                                         handleSelectSession(activeFeature, currentTask, currentTaskSessions[0].sessionId);
-                                    } else {
+                                    } else if (readOnly) {
                                         void handleStartTaskSession(activeFeature, currentTask, 'chat', false);
+                                    } else {
+                                        handleNewTaskDraftSession(activeFeature, currentTask);
                                     }
                                 } else if (currentGlobalSessions[0]?.sessionId) {
                                     handleSelectGlobal(activeFeature, currentGlobalSessions[0].sessionId);
                                 } else {
-                                    void handleNewGlobalSession(activeFeature);
+                                    handleNewGlobalSession(activeFeature);
+                                }
+                            }}
+                            onDraftReady={(sessionId, target) => {
+                                setExpandedProjects(v => ({ ...v, [target.projectPath]: true }));
+                                setExpandedFeatures(v => ({ ...v, [target.featurePath]: true }));
+                                setActiveCenterTab('chat');
+                                if (target.kind === 'task' && target.taskId) {
+                                    navigateSafe({
+                                        project: target.projectPath,
+                                        feature: target.featurePath,
+                                        task: target.taskId,
+                                        conversation: sessionId,
+                                        author: undefined,
+                                        draft: undefined,
+                                    });
+                                } else {
+                                    navigateSafe({
+                                        project: target.projectPath,
+                                        feature: target.kind === 'project' ? undefined : target.featurePath,
+                                        task: undefined,
+                                        author: undefined,
+                                        conversation: sessionId,
+                                        draft: undefined,
+                                    });
                                 }
                             }}
                             onExecuteTask={() => {
@@ -3166,9 +3220,11 @@ type ActiveFeatureStageProps = {
     task?: GoalTask;
     selectedTaskId?: string;
     boardLoaded?: boolean;
+    historyLoaded?: boolean;
     allTasks: GoalTask[];
     conversationId?: string;
     authorSessionId?: string;
+    draftMode?: boolean;
     globalSessions: ReturnType<typeof buildGlobalTreeSessions>;
     taskSessions: ReturnType<typeof buildTaskTreeSessions>;
     offline: boolean;
@@ -3197,6 +3253,7 @@ type ActiveFeatureStageProps = {
     onOpenStewardTemplates: (feature: ActiveWorkspaceFeature) => void;
     onNewConversation: () => void;
     onOpenConversation: () => void;
+    onDraftReady: (sessionId: string, target: GoalDraftTarget) => void;
     onExecuteTask: () => void;
     onEditDelivery: (tasks: GoalTask[]) => void;
     onOpenRetrospective?: () => void;
@@ -3418,6 +3475,36 @@ function ActiveFeatureStage(props: ActiveFeatureStageProps) {
         action();
     }, [props.rightTab, stewardPanelDirtyRef]);
 
+    const draftTarget = React.useMemo<GoalDraftTarget>(() => {
+        if (task && taskDir) {
+            return {
+                kind: 'task',
+                projectPath: feature.projectPath,
+                projectTitle: feature.projectTitle,
+                featurePath: feature.featurePath,
+                featureTitle: feature.isDirect ? undefined : feature.title,
+                taskId: task.id,
+                taskTitle: task.title,
+                directory: taskDir,
+            };
+        }
+        return {
+            kind: feature.isDirect ? 'project' : 'feature',
+            projectPath: feature.projectPath,
+            projectTitle: feature.projectTitle,
+            featurePath: feature.featurePath,
+            featureTitle: feature.isDirect ? undefined : feature.title,
+            directory: feature.featurePath,
+        };
+    }, [task, taskDir, feature]);
+
+    const taskMissingOrLoading = !activeConversationId && Boolean(props.selectedTaskId) && (!task || !taskDir);
+    const showDraftComposer = !activeConversationId
+        && !readOnly
+        && canCreateProjectConversation()
+        && !taskMissingOrLoading
+        && (Boolean(props.draftMode) || (Boolean(props.historyLoaded) && knownSessions.length === 0));
+
     const chatSection = (
         <View
             testID="project-tree-chat-pane"
@@ -3497,6 +3584,32 @@ function ActiveFeatureStage(props: ActiveFeatureStageProps) {
                             }}
                         />
                     )}
+                />
+            ) : taskMissingOrLoading ? (
+                <View style={styles.emptyCenter} testID={!props.boardLoaded && !offline ? 'project-task-loading' : 'project-task-missing'}>
+                    {!props.boardLoaded && !offline && (
+                        <ActivityIndicator color={theme.colors.textSecondary} />
+                    )}
+                    <Text style={styles.meta}>
+                        {t(!props.boardLoaded && !offline ? 'projectGoals.loadingTasks' : props.boardLoaded ? 'projectGoals.taskMissing' : 'projectGoals.offlineArchive')}
+                    </Text>
+                </View>
+            ) : showDraftComposer ? (
+                <GoalDraftComposer
+                    machineId={machineId}
+                    target={draftTarget}
+                    task={task}
+                    scopeOverviewGoal={overview.value?.goal}
+                    offline={offline}
+                    readOnly={readOnly}
+                    onOpenStewardTemplates={!task && !readOnly && !offline && canCreateProjectConversation() ? () => props.onOpenStewardTemplates(feature) : undefined}
+                    onFiles={() => {
+                        void guardLeaveStewardPanel(() => {
+                            props.setRightOpen(true);
+                            props.setRightTab('files');
+                        });
+                    }}
+                    onNavigateReady={(sessionId, event) => props.onDraftReady(sessionId, event.target)}
                 />
             ) : (
                 <ProjectConversationEmptyState
@@ -3857,11 +3970,15 @@ function ActiveFeatureStage(props: ActiveFeatureStageProps) {
                                   })()
                                 : feature.isDirect ? copy.projectChat : copy.featureChat}
                         </Text>
-                        {!layout.splitActive && !!currentSessionTitle && (
+                        {!layout.splitActive && (showDraftComposer ? (
+                            <View style={[styles.sessionChip, { backgroundColor: selectedBg }]} testID="tree-draft-session-chip">
+                                <Text numberOfLines={1} style={[styles.sessionChipText, { color: theme.colors.textLink }]}>{copy.draftSessionChip}</Text>
+                            </View>
+                        ) : !!currentSessionTitle && (
                             <View style={[styles.sessionChip, { backgroundColor: selectedBg }]}>
                                 <Text numberOfLines={1} style={styles.sessionChipText}>{currentSessionTitle}</Text>
                             </View>
-                        )}
+                        ))}
                     </View>
 
                     <View style={styles.centerActions}>
@@ -3961,7 +4078,7 @@ function ActiveFeatureStage(props: ActiveFeatureStageProps) {
                         <Button
                             variant="toolbar"
                             label={copy.newSession}
-                            disabled={busy || offline || !canCreateProjectConversation()}
+                            disabled={busy || offline || !canCreateProjectConversation() || Boolean(props.draftMode)}
                             onPress={props.onNewConversation}
                             testID="tree-center-new-session"
                         >
