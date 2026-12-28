@@ -24,6 +24,7 @@ import { BotTemplateGalleryModal } from './BotTemplateGalleryModal';
 import { handoffSessionToStewardBot, matchGoalProjectForDirectory } from './stewardBotHandoff';
 import { deleteStewardBot } from './stewardBotDeletion';
 import { resetStewardBotThreadContextCacheForTest } from './useStewardBotThreadContext';
+import { clearStewardBotsListCache, resetStewardBotsListCacheForTest } from './useStewardBotsList';
 
 const mocks = vi.hoisted(() => ({
     pathname: '/',
@@ -35,6 +36,16 @@ const mocks = vi.hoisted(() => ({
     navigateToSession: vi.fn(),
     machines: [] as any[],
     sessions: {} as Record<string, Session>,
+    profileId: 'acct-1' as string,
+    platformOS: 'web' as 'web' | 'ios' | 'android',
+    appStateListeners: new Set<(state: string) => void>(),
+    appStateRemove: vi.fn(),
+    socketStatus: 'connected' as 'disconnected' | 'connecting' | 'connected' | 'error',
+    socketLastConnectedAt: 1000 as number | null,
+    storageListeners: new Set<() => void>(),
+    notifyStorage: () => {
+        for (const fn of mocks.storageListeners) fn();
+    },
     listBots: vi.fn(),
     createBot: vi.fn(),
     launchBot: vi.fn(),
@@ -55,7 +66,21 @@ const mocks = vi.hoisted(() => ({
 vi.mock('react-native', async () => {
     const R = await import('react');
     return {
-        Platform: { OS: 'web', select: (values: any) => values.web ?? values.default },
+        Platform: {
+            get OS() { return mocks.platformOS; },
+            select: (values: any) => values[mocks.platformOS] ?? values.default,
+        },
+        AppState: {
+            addEventListener: (_event: string, listener: (state: string) => void) => {
+                mocks.appStateListeners.add(listener);
+                return {
+                    remove: () => {
+                        mocks.appStateListeners.delete(listener);
+                        mocks.appStateRemove();
+                    },
+                };
+            },
+        },
         View: 'View',
         KeyboardAvoidingView: 'KeyboardAvoidingView',
         Image: 'Image',
@@ -127,7 +152,20 @@ vi.mock('@/sync/storage', () => ({
             setExpansion(mocks.expansion);
         };
     },
-    storage: (selector: any) => selector({ sessions: mocks.sessions }),
+    storage: (selector: any) => {
+        const [, forceRender] = React.useState(0);
+        React.useEffect(() => {
+            const listener = () => forceRender(v => v + 1);
+            mocks.storageListeners.add(listener);
+            return () => { mocks.storageListeners.delete(listener); };
+        }, []);
+        return selector({
+            sessions: mocks.sessions,
+            profile: { id: mocks.profileId },
+            socketStatus: mocks.socketStatus,
+            socketLastConnectedAt: mocks.socketLastConnectedAt,
+        });
+    },
     useAllMachines: () => mocks.machines,
 }));
 vi.mock('@/sync/ops', () => ({
@@ -246,6 +284,13 @@ describe('Steward Bot UI & utilities (M1)', () => {
     beforeEach(() => {
         (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
         resetStewardBotThreadContextCacheForTest();
+        resetStewardBotsListCacheForTest();
+        mocks.profileId = 'acct-1';
+        mocks.platformOS = 'web';
+        mocks.appStateListeners.clear();
+        mocks.appStateRemove.mockReset();
+        mocks.socketStatus = 'connected';
+        mocks.socketLastConnectedAt = 1000;
         mocks.pathname = '/';
         mocks.expansion = {};
         mocks.unread.clear();
@@ -1246,8 +1291,10 @@ describe('Steward Bot UI & utilities (M1)', () => {
         await act(async () => {
             await tree.root.findByProps({ testID: 'steward-bot-save-btn' }).props.onPress();
         });
-        // Both mounted SidebarBotsSection and StewardBotsHubScreen refresh immediately.
-        expect(mocks.listBots.mock.calls.length).toBe(listCountBeforeHubSave + 2);
+        // Both mounted SidebarBotsSection and StewardBotsHubScreen share 1 coalesced refresh and update together.
+        expect(mocks.listBots.mock.calls.length).toBe(listCountBeforeHubSave + 1);
+        expect(tree.root.findByProps({ testID: 'sidebar-bot-row-custom-qa-bot' })).toBeTruthy();
+        expect(hubTree.root.findByProps({ testID: 'steward-hub-card-custom-qa-bot' })).toBeTruthy();
 
         const hubLaunchBtn = hubTree.root.findByProps({ testID: 'steward-hub-launch-custom-qa-bot' });
         await act(async () => { await hubLaunchBtn.props.onPress(); });
@@ -1490,5 +1537,315 @@ describe('Steward Bot UI & utilities (M1)', () => {
         const afterTexts = memoryRowAfter.findAllByType('Text').map((node: any) => node.props.children);
         expect(afterTexts).toContain('stewardBot.emptyCheckLayer1Stateless');
         expect(afterTexts).not.toContain('stewardBot.emptyCheckLayer1');
+    });
+
+    it('waits for socket connected, retries transient list failures, hydrates across route remounts, and refreshes on window focus', async () => {
+        const globalBot = {
+            botId: GLOBAL_STEWARD_BOT_ID,
+            scope: 'global' as const,
+            name: '大总管',
+            avatar: 'steward' as const,
+            mascot: 'steward' as const,
+            templateId: 'multi-model-dev' as const,
+            defaultAgent: 'antigravity' as const,
+            scopePath: '/tmp/bots/global-steward',
+            proactivePush: true,
+            initialized: true,
+            updatedAt: 1000,
+        };
+        const videoBot = {
+            botId: 'visual-creator',
+            scope: 'global' as const,
+            name: 'Jacky 视频工作室',
+            avatar: 'project' as const,
+            mascot: 'creator' as const,
+            templateId: 'staged-creation' as const,
+            defaultAgent: 'antigravity' as const,
+            scopePath: '/tmp/bots/visual-creator',
+            proactivePush: true,
+            initialized: true,
+            updatedAt: 2000,
+        };
+        const opsBot = {
+            botId: 'infra-ops',
+            scope: 'global' as const,
+            name: '运维 & 资产管家',
+            avatar: 'release' as const,
+            mascot: 'ops' as const,
+            templateId: 'multi-model-dev' as const,
+            defaultAgent: 'codex' as const,
+            scopePath: '/tmp/bots/infra-ops',
+            proactivePush: true,
+            initialized: true,
+            updatedAt: 3000,
+        };
+
+        vi.useFakeTimers();
+        try {
+            // 1. Pre-connect mount must NOT fire a doomed RPC while socket is disconnected.
+            mocks.socketStatus = 'disconnected';
+            mocks.socketLastConnectedAt = null;
+            mocks.listBots
+                .mockResolvedValueOnce({ success: false, error: 'Daemon RPC not ready' })
+                .mockResolvedValueOnce({ success: true, botsRoot: '/tmp/bots', bots: [globalBot, videoBot] });
+
+            await act(async () => {
+                tree = TestRenderer.create(<SidebarBotsSection />);
+            });
+            expect(mocks.listBots).not.toHaveBeenCalled();
+
+            // 2. Socket connects -> first RPC transiently fails -> backoff retry recovers visual-creator automatically.
+            mocks.socketStatus = 'connected';
+            mocks.socketLastConnectedAt = 2000;
+            await act(async () => {
+                mocks.notifyStorage();
+            });
+            expect(mocks.listBots).toHaveBeenCalledTimes(1);
+            expect(tree.root.findAllByProps({ testID: 'sidebar-bot-row-visual-creator' })).toHaveLength(0);
+
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(1_500);
+            });
+            expect(mocks.listBots).toHaveBeenCalledTimes(2);
+            expect(tree.root.findByProps({ testID: 'sidebar-bot-row-visual-creator' })).toBeTruthy();
+
+            // 3. Remounting SidebarBotsSection (e.g., route change `/` -> `/new`) renders cached Bots on Frame 0 before RPC resolves.
+            let resolveRemount!: (value: any) => void;
+            mocks.listBots.mockImplementationOnce(() => new Promise(resolve => { resolveRemount = resolve; }));
+            await act(async () => {
+                tree.unmount();
+            });
+            await act(async () => {
+                tree = TestRenderer.create(<SidebarBotsSection />);
+            });
+            expect(tree.root.findByProps({ testID: 'sidebar-bot-row-visual-creator' })).toBeTruthy();
+            await act(async () => {
+                resolveRemount({ success: true, botsRoot: '/tmp/bots', bots: [globalBot, videoBot] });
+            });
+
+            // 4. Returning to the window after cooldown silently refreshes and surfaces Bots created in the background.
+            const focusListeners: Array<() => void> = [];
+            const prevWindow = (globalThis as any).window;
+            (globalThis as any).window = {
+                addEventListener: (event: string, fn: () => void) => {
+                    if (event === 'focus') focusListeners.push(fn);
+                },
+                removeEventListener: vi.fn(),
+            };
+            try {
+                await act(async () => {
+                    tree.unmount();
+                });
+                mocks.listBots
+                    .mockResolvedValueOnce({ success: true, botsRoot: '/tmp/bots', bots: [globalBot, videoBot] })
+                    .mockResolvedValueOnce({ success: true, botsRoot: '/tmp/bots', bots: [globalBot, videoBot, opsBot] });
+                await act(async () => {
+                    tree = TestRenderer.create(<SidebarBotsSection />);
+                });
+                expect(tree.root.findAllByProps({ testID: 'sidebar-bot-row-infra-ops' })).toHaveLength(0);
+
+                // Within cooldown -> ignored.
+                vi.advanceTimersByTime(1_000);
+                await act(async () => {
+                    for (const fn of focusListeners) fn();
+                });
+                expect(tree.root.findAllByProps({ testID: 'sidebar-bot-row-infra-ops' })).toHaveLength(0);
+
+                // Past 3s cooldown -> focus triggers silent refresh and surfaces newly added Bot.
+                vi.advanceTimersByTime(3_000);
+                await act(async () => {
+                    for (const fn of focusListeners) fn();
+                });
+                expect(tree.root.findByProps({ testID: 'sidebar-bot-row-infra-ops' })).toBeTruthy();
+
+                // Unmount cleans up window focus listener.
+                const removeSpy = (globalThis as any).window.removeEventListener;
+                await act(async () => {
+                    tree.unmount();
+                });
+                expect(removeSpy).toHaveBeenCalledWith('focus', expect.any(Function));
+            } finally {
+                if (prevWindow === undefined) {
+                    delete (globalThis as any).window;
+                } else {
+                    (globalThis as any).window = prevWindow;
+                }
+            }
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('covers visibilitychange, native AppState resume, disconnect invalidation, full backoff + catch, out-of-order rejection, mid-delete machine isolation, and account logout reset', async () => {
+        const makeBot = (botId: string, name: string, updatedAt = 1000) => ({
+            botId,
+            scope: 'global' as const,
+            name,
+            avatar: 'project' as const,
+            mascot: 'creator' as const,
+            templateId: 'staged-creation' as const,
+            defaultAgent: 'antigravity' as const,
+            scopePath: `/tmp/bots/${botId}`,
+            proactivePush: true,
+            initialized: true,
+            updatedAt,
+        });
+        const globalBot = makeBot(GLOBAL_STEWARD_BOT_ID, '大总管', 1000);
+        const videoBot = makeBot('visual-creator', 'Jacky 视频工作室', 2000);
+        const opsBot = makeBot('infra-ops', '运维 & 资产管家', 3000);
+
+        vi.useFakeTimers();
+        try {
+            // A. Full backoff [1500, 3000, 6000] + catch branch + disconnect cancelling retry & dropping stale pre-disconnect RPC.
+            let resolveStalePreDisconnect!: (value: any) => void;
+            mocks.listBots
+                .mockRejectedValueOnce(new Error('network blip'))
+                .mockResolvedValueOnce({ success: false, error: 'rpc-fail-1' })
+                .mockResolvedValueOnce({ success: false, error: 'rpc-fail-2' })
+                .mockResolvedValueOnce({ success: false, error: 'rpc-fail-3' })
+                .mockImplementationOnce(() => new Promise(resolve => { resolveStalePreDisconnect = resolve; }))
+                .mockResolvedValueOnce({ success: true, botsRoot: '/tmp/bots', bots: [globalBot, videoBot] });
+
+            await act(async () => {
+                tree = TestRenderer.create(<StewardBotsHubScreen />);
+            });
+            expect(mocks.listBots).toHaveBeenCalledTimes(1);
+            await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+            expect(mocks.listBots).toHaveBeenCalledTimes(2);
+            await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+            expect(mocks.listBots).toHaveBeenCalledTimes(3);
+            await act(async () => { await vi.advanceTimersByTimeAsync(6_000); });
+            expect(mocks.listBots).toHaveBeenCalledTimes(4);
+            // Exhausted retries -> no further automatic retries.
+            await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+            expect(mocks.listBots).toHaveBeenCalledTimes(4);
+
+            // Manual refresh starts RPC #5, then socket disconnects before RPC #5 settles -> late response must be ignored!
+            const refreshBtn = tree.root.findByProps({ testID: 'steward-bots-hub-refresh' });
+            await act(async () => { void refreshBtn.props.onPress(); });
+            expect(mocks.listBots).toHaveBeenCalledTimes(5);
+            mocks.socketStatus = 'disconnected';
+            await act(async () => { mocks.notifyStorage(); });
+            await act(async () => {
+                resolveStalePreDisconnect({ success: true, botsRoot: '/tmp/bots', bots: [globalBot, opsBot] });
+            });
+            expect(tree.root.findAllByProps({ testID: 'steward-hub-card-infra-ops' })).toHaveLength(0);
+
+            // Reconnect with new socketLastConnectedAt triggers clean fetch #6 and clears prior error.
+            mocks.socketStatus = 'connected';
+            mocks.socketLastConnectedAt = 5000;
+            await act(async () => { mocks.notifyStorage(); });
+            expect(mocks.listBots).toHaveBeenCalledTimes(6);
+            expect(tree.root.findByProps({ testID: 'steward-hub-card-visual-creator' })).toBeTruthy();
+
+            // B. Concurrent Sidebar + Hub out-of-order response rejection: forced refresh #8 finishes before slower #7.
+            let resolveSlowOld!: (value: any) => void;
+            let resolveFastNew!: (value: any) => void;
+            mocks.listBots.mockResolvedValueOnce({ success: true, botsRoot: '/tmp/bots', bots: [globalBot, videoBot] });
+
+            let sidebarTree!: TestRenderer.ReactTestRenderer;
+            await act(async () => {
+                sidebarTree = TestRenderer.create(<SidebarBotsSection />);
+            });
+            mocks.listBots
+                .mockImplementationOnce(() => new Promise(resolve => { resolveSlowOld = resolve; }))
+                .mockImplementationOnce(() => new Promise(resolve => { resolveFastNew = resolve; }));
+            // Hub refresh starts slow #7, then another refresh starts forced #8.
+            await act(async () => { void tree.root.findByProps({ testID: 'steward-bots-hub-refresh' }).props.onPress(); });
+            await act(async () => { void tree.root.findByProps({ testID: 'steward-bots-hub-refresh' }).props.onPress(); });
+            await act(async () => {
+                resolveFastNew({ success: true, botsRoot: '/tmp/bots', bots: [globalBot, videoBot, opsBot] });
+            });
+            expect(sidebarTree.root.findByProps({ testID: 'sidebar-bot-row-infra-ops' })).toBeTruthy();
+            expect(tree.root.findByProps({ testID: 'steward-hub-card-infra-ops' })).toBeTruthy();
+
+            // Older #7 resolves later with stale subset -> MUST NOT revert Sidebar or Hub!
+            await act(async () => {
+                resolveSlowOld({ success: true, botsRoot: '/tmp/bots', bots: [globalBot] });
+            });
+            expect(sidebarTree.root.findByProps({ testID: 'sidebar-bot-row-infra-ops' })).toBeTruthy();
+            expect(tree.root.findByProps({ testID: 'steward-hub-card-infra-ops' })).toBeTruthy();
+
+            // C. Multi-account isolation & production clearStewardBotsListCache() without breaking mounted listeners.
+            await act(async () => { clearStewardBotsListCache(); });
+            expect(sidebarTree.root.findAllByProps({ testID: 'sidebar-bot-row-visual-creator' })).toHaveLength(0);
+            expect(tree.root.findAllByProps({ testID: 'steward-hub-card-visual-creator' })).toHaveLength(0);
+
+            // Switch to Account B -> Account A's bots never bleed; Account B loads its own bots cleanly.
+            mocks.profileId = 'acct-2';
+            mocks.listBots.mockResolvedValueOnce({ success: true, botsRoot: '/tmp/bots', bots: [globalBot, videoBot] });
+            await act(async () => { mocks.notifyStorage(); });
+            expect(sidebarTree.root.findByProps({ testID: 'sidebar-bot-row-visual-creator' })).toBeTruthy();
+            expect(sidebarTree.root.findAllByProps({ testID: 'sidebar-bot-row-infra-ops' })).toHaveLength(0);
+            await act(async () => { sidebarTree.unmount(); });
+
+            // D. Mid-delete machine switch: deleting visual-creator on machine-1 while switching to machine-2 must NOT corrupt machine-2!
+            let resolveDelete!: (value: any) => void;
+            mocks.deleteBot.mockImplementationOnce(() => new Promise(resolve => { resolveDelete = resolve; }));
+            mocks.listBots.mockResolvedValue({ success: true, botsRoot: '/tmp/bots', bots: [globalBot, videoBot] });
+            await act(async () => {
+                tree.root.findByProps({ testID: 'steward-hub-delete-visual-creator' }).props.onPress({ stopPropagation: vi.fn() });
+            });
+            const confirmBtn = tree.root.findByProps({ testID: 'steward-bot-delete-confirm' });
+            await act(async () => { void confirmBtn.props.onPress(); });
+            // Switch active online machine from machine-1 -> machine-2 while delete on machine-1 is still in flight.
+            mocks.machines = [{ id: 'machine-2', active: true, metadata: { stewardBots: 1 } }];
+            await act(async () => { tree.update(<StewardBotsHubScreen />); });
+            expect(tree.root.findByProps({ testID: 'steward-hub-card-visual-creator' })).toBeTruthy();
+            await act(async () => {
+                resolveDelete({ success: true, botId: 'visual-creator' });
+            });
+            // machine-2's visual-creator must still remain intact!
+            expect(tree.root.findByProps({ testID: 'steward-hub-card-visual-creator' })).toBeTruthy();
+
+            // E. Web document.visibilitychange ('hidden' ignored, 'visible' refreshes after cooldown) + cleanup.
+            const docListeners: Array<() => void> = [];
+            const docRemove = vi.fn();
+            const prevWin = (globalThis as any).window;
+            const prevDoc = (globalThis as any).document;
+            (globalThis as any).window = { addEventListener: vi.fn(), removeEventListener: vi.fn() };
+            (globalThis as any).document = {
+                visibilityState: 'hidden',
+                addEventListener: (ev: string, fn: () => void) => { if (ev === 'visibilitychange') docListeners.push(fn); },
+                removeEventListener: docRemove,
+            };
+            try {
+                await act(async () => { tree.unmount(); });
+                mocks.listBots
+                    .mockResolvedValueOnce({ success: true, botsRoot: '/tmp/bots', bots: [globalBot] })
+                    .mockResolvedValueOnce({ success: true, botsRoot: '/tmp/bots', bots: [globalBot, opsBot] });
+                await act(async () => { tree = TestRenderer.create(<SidebarBotsSection />); });
+                vi.advanceTimersByTime(4_000);
+                // Hidden -> ignored
+                await act(async () => { for (const fn of docListeners) fn(); });
+                expect(tree.root.findAllByProps({ testID: 'sidebar-bot-row-infra-ops' })).toHaveLength(0);
+                // Visible -> refreshes silently
+                (globalThis as any).document.visibilityState = 'visible';
+                await act(async () => { for (const fn of docListeners) fn(); });
+                expect(tree.root.findByProps({ testID: 'sidebar-bot-row-infra-ops' })).toBeTruthy();
+                await act(async () => { tree.unmount(); });
+                expect(docRemove).toHaveBeenCalledWith('visibilitychange', expect.any(Function));
+            } finally {
+                if (prevWin === undefined) delete (globalThis as any).window; else (globalThis as any).window = prevWin;
+                if (prevDoc === undefined) delete (globalThis as any).document; else (globalThis as any).document = prevDoc;
+            }
+
+            // F. React Native AppState 'active' foreground refresh + sub.remove() cleanup on unmount.
+            mocks.platformOS = 'android';
+            mocks.listBots
+                .mockResolvedValueOnce({ success: true, botsRoot: '/tmp/bots', bots: [globalBot] })
+                .mockResolvedValueOnce({ success: true, botsRoot: '/tmp/bots', bots: [globalBot, videoBot] });
+            await act(async () => { tree = TestRenderer.create(<SidebarBotsSection />); });
+            vi.advanceTimersByTime(4_000);
+            await act(async () => { for (const fn of mocks.appStateListeners) fn('background'); });
+            expect(tree.root.findAllByProps({ testID: 'sidebar-bot-row-visual-creator' })).toHaveLength(0);
+            await act(async () => { for (const fn of mocks.appStateListeners) fn('active'); });
+            expect(tree.root.findByProps({ testID: 'sidebar-bot-row-visual-creator' })).toBeTruthy();
+            await act(async () => { tree.unmount(); });
+            expect(mocks.appStateRemove).toHaveBeenCalled();
+            tree = null;
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

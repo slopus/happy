@@ -9,7 +9,7 @@ import { Text } from '@/components/StyledText';
 import { Typography } from '@/constants/Typography';
 import { storage, useAllMachines, useLocalSetting, useLocalSettingUpdater, useUnreadSessionIds } from '@/sync/storage';
 import { isSidebarGroupExpanded, setSidebarGroupExpanded } from '@/utils/sidebarGroupExpansion';
-import { machineLaunchStewardBot, machineListStewardBots } from '@/sync/ops';
+import { machineLaunchStewardBot } from '@/sync/ops';
 import { useNavigateToSession } from '@/hooks/useNavigateToSession';
 import { isMachineOnline } from '@/utils/machineUtils';
 import { getCurrentLanguage, t } from '@/text';
@@ -18,8 +18,8 @@ import {
     collectProjectBotsFromSessions,
     collectSessionsForBot,
     getBotThreadTitle,
-    subscribeStewardBotsChanged,
 } from './stewardBotUtils';
+import { useStewardBotsList } from './useStewardBotsList';
 import { StewardBotAvatar } from './StewardBotAvatar';
 import { BotTemplateGalleryModal } from './BotTemplateGalleryModal';
 import { StewardBotDeleteConfirmation } from './StewardBotDeleteConfirmation';
@@ -68,7 +68,6 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
         return online.find(m => m.metadata?.stewardBots === 1) ?? online[0] ?? null;
     }, [machines]);
 
-    const [bots, setBots] = React.useState<StewardBotSummary[]>([]);
     const [expandedBotIds, setExpandedBotIds] = React.useState<Record<string, boolean>>({});
     const [launchingBotId, setLaunchingBotId] = React.useState<string | null>(null);
     const [launchError, setLaunchError] = React.useState<string | null>(null);
@@ -76,7 +75,6 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
     const [deleteBot, setDeleteBot] = React.useState<StewardBotSummary | null>(null);
     const [deleteBusy, setDeleteBusy] = React.useState(false);
     const [deleteError, setDeleteError] = React.useState<string | null>(null);
-    const [botsRevision, setBotsRevision] = React.useState(0);
     const launchLockRef = React.useRef<string | null>(null);
     const aliveRef = React.useRef(true);
     const machineIdRef = React.useRef<string | null>(null);
@@ -85,6 +83,11 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
     const supportsStewardBots = botMachine?.metadata?.stewardBots === 1;
     machineIdRef.current = machineId;
 
+    const { bots, setBots, removeBot } = useStewardBotsList({
+        machineId,
+        supportsStewardBots,
+    });
+
     React.useEffect(() => {
         aliveRef.current = true;
         return () => {
@@ -92,31 +95,9 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
         };
     }, []);
 
-    React.useEffect(() => subscribeStewardBotsChanged(() => {
-        setBotsRevision(value => value + 1);
-    }), []);
-
-    const prevMachineIdRef = React.useRef<string | null>(machineId);
     React.useEffect(() => {
-        let cancelled = false;
         setLaunchError(null);
-        if (prevMachineIdRef.current !== machineId) {
-            prevMachineIdRef.current = machineId;
-            setBots([]);
-        }
-        if (!machineId || !supportsStewardBots) {
-            setBots([]);
-            return;
-        }
-        void machineListStewardBots(machineId, { language: getCurrentLanguage() }).then(res => {
-            if (!cancelled && res.success) {
-                setBots(res.bots);
-            }
-        });
-        return () => {
-            cancelled = true;
-        };
-    }, [machineId, supportsStewardBots, botsRevision]);
+    }, [machineId, supportsStewardBots]);
 
     const displayBots = React.useMemo<StewardBotSummary[]>(() => {
         const globalBots: StewardBotSummary[] = bots.length > 0
@@ -210,14 +191,17 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
 
     const confirmDeleteBot = React.useCallback(async () => {
         if (!deleteBot || !botMachine || deleteBusy) return;
+        const targetMachineId = botMachine.id;
+        const targetBotId = deleteBot.botId;
         setDeleteBusy(true);
         setDeleteError(null);
         try {
             const result = await deleteStewardBot({ machine: botMachine, bot: deleteBot, sessions });
+            removeBot(targetMachineId, targetBotId);
             if (!aliveRef.current) return;
             const activeSession = activeSessionIdFromPath ? sessions[activeSessionIdFromPath] : undefined;
             const activeDeletedBotThread = activeSession?.metadata?.stewardBot?.scope === 'global'
-                && activeSession.metadata.stewardBot.botId === deleteBot.botId;
+                && activeSession.metadata.stewardBot.botId === targetBotId;
             if (activeSessionIdFromPath && (activeDeletedBotThread || result.archivedSessionIds.includes(activeSessionIdFromPath))) {
                 router.replace('/bots' as any);
             }
@@ -229,7 +213,7 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
         } finally {
             if (aliveRef.current) setDeleteBusy(false);
         }
-    }, [activeSessionIdFromPath, botMachine, deleteBot, deleteBusy, router, sessions]);
+    }, [activeSessionIdFromPath, botMachine, deleteBot, deleteBusy, removeBot, router, sessions]);
 
     const deleteThreads = React.useMemo(
         () => deleteBot ? collectSessionsForBot(sessions, machineId, deleteBot, { includeArchiveRequested: true }) : [],

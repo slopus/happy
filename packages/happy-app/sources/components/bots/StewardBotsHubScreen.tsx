@@ -10,7 +10,7 @@ import { GLOBAL_STEWARD_BOT_ID, type StewardBotSummary } from '@slopus/happy-wir
 import { Text } from '@/components/StyledText';
 import { Typography } from '@/constants/Typography';
 import { storage, useAllMachines } from '@/sync/storage';
-import { machineLaunchStewardBot, machineListStewardBots } from '@/sync/ops';
+import { machineLaunchStewardBot } from '@/sync/ops';
 import { useNavigateToSession } from '@/hooks/useNavigateToSession';
 import { isMachineOnline } from '@/utils/machineUtils';
 import { useIsTablet } from '@/utils/responsive';
@@ -20,8 +20,8 @@ import {
     collectSessionsForBot,
     findActiveSessionForBot,
     getStewardBotDriverLabel,
-    subscribeStewardBotsChanged,
 } from './stewardBotUtils';
+import { useStewardBotsList } from './useStewardBotsList';
 import { StewardBotAvatar } from './StewardBotAvatar';
 import { BotTemplateGalleryModal } from './BotTemplateGalleryModal';
 import { StewardBotDeleteConfirmation } from './StewardBotDeleteConfirmation';
@@ -48,16 +48,26 @@ export function StewardBotsHubScreen() {
     const machineId = botMachine?.id ?? null;
     const supportsStewardBots = botMachine?.metadata?.stewardBots === 1;
 
-    const [bots, setBots] = React.useState<StewardBotSummary[]>([]);
-    const [loading, setLoading] = React.useState(false);
+    const {
+        bots,
+        loading,
+        error: listError,
+        refresh,
+        setBots,
+        removeBot,
+    } = useStewardBotsList({
+        machineId,
+        supportsStewardBots,
+    });
     const [launchingBotId, setLaunchingBotId] = React.useState<string | null>(null);
-    const [error, setError] = React.useState<string | null>(null);
+    const [launchError, setLaunchError] = React.useState<string | null>(null);
+    const error = launchError ?? listError;
+    const setError = setLaunchError;
     const [templateModalOpen, setTemplateModalOpen] = React.useState(false);
     const [deleteBot, setDeleteBot] = React.useState<StewardBotSummary | null>(null);
     const [deleteBusy, setDeleteBusy] = React.useState(false);
     const [deleteError, setDeleteError] = React.useState<string | null>(null);
     const aliveRef = React.useRef(true);
-    const refreshSeqRef = React.useRef(0);
     const launchLockRef = React.useRef<string | null>(null);
     const machineIdRef = React.useRef<string | null>(null);
     machineIdRef.current = machineId;
@@ -69,39 +79,9 @@ export function StewardBotsHubScreen() {
         };
     }, []);
 
-    const prevMachineIdRef = React.useRef<string | null>(machineId);
-    const refresh = React.useCallback(async () => {
-        const seq = ++refreshSeqRef.current;
-        if (prevMachineIdRef.current !== machineId) {
-            prevMachineIdRef.current = machineId;
-            setBots([]);
-        }
-        if (!machineId || !supportsStewardBots) {
-            setBots([]);
-            setLoading(false);
-            return;
-        }
-        setLoading(true);
-        setError(null);
-        try {
-            const res = await machineListStewardBots(machineId, { language: getCurrentLanguage() });
-            if (!aliveRef.current || refreshSeqRef.current !== seq) return;
-            if (res.success) setBots(res.bots);
-            else setError(res.error);
-        } finally {
-            if (aliveRef.current && refreshSeqRef.current === seq) {
-                setLoading(false);
-            }
-        }
-    }, [machineId, supportsStewardBots]);
-
     React.useEffect(() => {
-        void refresh();
-    }, [refresh]);
-
-    React.useEffect(() => subscribeStewardBotsChanged(() => {
-        void refresh();
-    }), [refresh]);
+        setLaunchError(null);
+    }, [machineId, supportsStewardBots]);
 
     const visibleBots = React.useMemo<StewardBotSummary[]>(() => {
         if (bots.length > 0) return bots;
@@ -162,12 +142,14 @@ export function StewardBotsHubScreen() {
 
     const confirmDeleteBot = React.useCallback(async () => {
         if (!deleteBot || !botMachine || deleteBusy) return;
+        const targetMachineId = botMachine.id;
+        const targetBotId = deleteBot.botId;
         setDeleteBusy(true);
         setDeleteError(null);
         try {
             await deleteStewardBot({ machine: botMachine, bot: deleteBot, sessions });
+            removeBot(targetMachineId, targetBotId);
             if (!aliveRef.current) return;
-            setBots(prev => prev.filter(item => item.botId !== deleteBot.botId));
             setDeleteBot(null);
         } catch (deleteFailure) {
             if (aliveRef.current) {
@@ -176,7 +158,7 @@ export function StewardBotsHubScreen() {
         } finally {
             if (aliveRef.current) setDeleteBusy(false);
         }
-    }, [botMachine, deleteBot, deleteBusy, sessions]);
+    }, [botMachine, deleteBot, deleteBusy, removeBot, sessions]);
 
     const deleteThreads = React.useMemo(
         () => deleteBot ? collectSessionsForBot(sessions, machineId, deleteBot, { includeArchiveRequested: true }) : [],
@@ -222,7 +204,10 @@ export function StewardBotsHubScreen() {
                 <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={t('stewardBot.refreshBots')}
-                    onPress={() => { void refresh(); }}
+                    onPress={() => {
+                        setLaunchError(null);
+                        void refresh();
+                    }}
                     testID="steward-bots-hub-refresh"
                     style={({ pressed }) => [styles.iconBtn, pressed && { backgroundColor: theme.colors.surfacePressed }]}
                 >

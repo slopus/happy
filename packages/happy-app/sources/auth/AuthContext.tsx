@@ -19,6 +19,7 @@ import { trackLogout } from '@/track';
 import { clearPublicSessionShareJobs } from '@/sync/publicSessionShareQueueRuntime';
 import { clearMessageStagingQueue } from '@/sync/messageStagingQueueRuntime';
 import { clearSessionWarmCache } from '@/sync/sessionWarmCache';
+import { clearStewardBotsListCache } from '@/components/bots/stewardBotsListStore';
 import { clearLocalHistoryCaches } from '@/sync/localHistoryStore';
 import { clearFirstSubmissionScope, getFirstSubmissionScope } from '@/sync/firstSubmissionScope';
 import { resetPortableForkRuntime } from '@/sync/portableForkRuntime';
@@ -49,6 +50,7 @@ export function AuthProvider({ children, initialCredentials }: { children: React
         freezeAccountRuntime();
         sessionTextStream.activate(null);
         clearFirstSubmissionScope();
+        clearStewardBotsListCache();
         resetPortableForkRuntime();
         useSideChatNavigationIntentStore.getState().resetAll();
         useSessionActivityNavigationIntentStore.getState().resetAll();
@@ -161,6 +163,7 @@ export function AuthProvider({ children, initialCredentials }: { children: React
                     await clearMessageStagingQueue();
                     clearPersistence();
                     clearSessionWarmCache();
+                    clearStewardBotsListCache();
                     await flushDeviceStorageWrites();
                     await purgeAccountDeviceStorage(getRuntimeAccountSelection()?.scope ?? 'legacy');
                     await clearingHistory;
