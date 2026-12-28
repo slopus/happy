@@ -230,7 +230,7 @@ import { CUA_DRIVER_SERVER, CUA_SHADOW_TOOL_TIMEOUT_SECONDS, codexCuaShadowConfi
 import { REMOTE_GRANT_TTL_MS } from '@/toolPolicy/grants';
 import { toolPolicyAdapterEnv } from '@/toolPolicy/policyClient';
 import { createToolPolicyRuntime, type ToolPolicyRuntime } from '@/toolPolicy/runtime';
-import { consumeDelegatedAttendance, delegatedAttendanceFor, initialPromptAttendance, inputAttendanceFromMeta, liftsToolRefusal, TurnAttendanceState } from '@/api/turnAttendance';
+import { consumeDelegatedAttendance, delegatedAttendanceFor, initialPromptAttendance, inputAttendanceFromMeta, liftsToolRefusal, acceptsDesktopInput, TurnAttendanceState } from '@/api/turnAttendance';
 import { isDelegatedDifficultyRoutingMessage } from '@/difficultyRouting';
 import { blockedLaunchMcpServers, hostMcpEntryAllowed, launchMcpServerLabel } from '@/integrationPolicy/identity';
 import { currentIntegrationRule } from '@/integrationPolicy/rule';
@@ -751,12 +751,20 @@ export async function runCodex(opts: {
 
     let activeLatency: ReturnType<typeof createCodexTurnLatency> = null;
     let inputEpoch = 0;
+    const canReceiveDesktop = (meta: unknown) => {
+        if (!meta || typeof meta !== 'object' || !Object.hasOwn(meta, 'desktopInputMode')) return true;
+        const effective = currentPermissionMode && orgGate ? orgGate.displayPermissionMode(currentPermissionMode) : currentPermissionMode;
+        const allowed = acceptsDesktopInput(meta, effective, !toolPolicy || toolPolicy.grants.list().length > 0 || additionalDirectories.length > 0);
+        if (!allowed) logger.warn('[desktop-action] input refused: permission scope changed or additional access active');
+        return allowed;
+    };
     const handleUserMessage = createSerialAsyncHandler<ClaimedUserMessage>(async ({ inputEpoch: admittedAt, message, attachmentsPromise, latencyTrace }) => {
         const delegatedDifficultyRoutingMessage = isDelegatedDifficultyRoutingMessage(message);
 
         const attachmentsForThisMessage = await attachmentsPromise;
         const profile = message.meta?.sessionPrompt !== undefined ? await session.resolveSessionPrompt(message) : undefined;
         if (admittedAt !== inputEpoch) return; // Stop while waiting for attachments or cold profile recovery.
+        if (!canReceiveDesktop(message.meta)) return;
         if (profile === null) {
             messageQueue.pushIsolated(message.content.text, { permissionMode: currentPermissionMode || 'default', promptError: SESSION_PROMPT_ERROR },
                 undefined, undefined, undefined, undefined, session.queueInput(message));
@@ -1047,6 +1055,7 @@ export async function runCodex(opts: {
             logger.debug('[managed] Refusing a user turn that did not come from an admitted run');
             return;
         }
+        if (!canReceiveDesktop(message.meta)) return;
         if (liftsToolRefusal(message.meta)) toolPolicy?.grants.onUserMessage();
         // A person writing lifts the running turn's unattended waits; automatic input does not (R10).
         turnAttendance?.inputArrived(inputAttendanceFromMeta(message.meta, session.getMetadata()?.source));
@@ -1055,7 +1064,7 @@ export async function runCodex(opts: {
             preemptLessonReview();
             cancelCapacityRetry();
             capacityRetry.reset();
-            const attachmentsPromise = session.drainAttachmentsForUserMessage();
+            const attachmentsPromise = message.meta?.desktopInputMode !== undefined ? Promise.resolve([]) : session.drainAttachmentsForUserMessage();
             return handleUserMessage({ message, attachmentsPromise, latencyTrace, inputEpoch });
         };
         return runtimeGate ? runtimeGate.admit(accept).catch(error => {

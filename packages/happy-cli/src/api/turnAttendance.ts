@@ -266,3 +266,13 @@ export function liftsToolRefusal(meta: unknown): boolean {
     if (sender === undefined || sender === 'desktop') return trigger === 'user';
     return sender === 'ios' || sender === 'android' || sender === 'web' || sender === 'mac';
 }
+
+/** HubInputGate checks the live runtime, epoch and target. Recheck the receiver's mode after async attachment recovery. */
+export function acceptsDesktopInput(meta: unknown, mode: string | undefined, extraAuthority = false): boolean {
+    if (!meta || typeof meta !== 'object' || !Object.hasOwn(meta, 'desktopInputMode')) return true;
+    const row = meta as Record<string, unknown>;
+    if (extraAuthority || process.env.HAPPY_WRITE_SCOPE_SESSION === '1'
+        || (process.env.HAPPY_ADDITIONAL_DIRECTORIES && process.env.HAPPY_ADDITIONAL_DIRECTORIES !== '[]')) return false;
+    return !!mode && row.desktopInputMode === mode && !!row.hubPrompt && row.turnTrigger === 'agent'
+        && row.delegatedAttendance === 'unattended' && row.permissionMode === undefined;
+}

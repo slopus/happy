@@ -31,7 +31,7 @@ import { resolveSessionSandboxConfig } from '@/sandbox/resolveSessionSandboxConf
 import { resolveSessionSandboxPolicyMode } from '@/sandbox/sandboxPolicy';
 import { EnhancedMode, PermissionMode } from './loop';
 import { MessageQueue2, type PendingAttachment, type QueueLatencyTrace } from '@/utils/MessageQueue2';
-import { consumeDelegatedAttendance, delegatedAttendanceFor, describeInputSender, initialPromptAttendance, inputAttendanceFromMeta, liftsToolRefusal, TurnAttendanceState } from '@/api/turnAttendance';
+import { consumeDelegatedAttendance, delegatedAttendanceFor, describeInputSender, initialPromptAttendance, inputAttendanceFromMeta, liftsToolRefusal, acceptsDesktopInput, TurnAttendanceState } from '@/api/turnAttendance';
 import { hashObject } from '@/utils/deterministicJson';
 import { specialCommandResponse } from '@/claude/specialCommandResponse';
 import { getEnvironmentInfo } from '@/ui/doctor';
@@ -1514,6 +1514,13 @@ export async function runClaude(principal: RunnerPrincipal, options: StartOption
     });
 
     let inputEpoch = 0;
+    const canReceiveDesktop = (meta: unknown) => {
+        if (!meta || typeof meta !== 'object' || !Object.hasOwn(meta, 'desktopInputMode')) return true;
+        const effective = currentPermissionMode && orgGate ? orgGate.displayPermissionMode(currentPermissionMode) : currentPermissionMode;
+        const allowed = acceptsDesktopInput(meta, effective, !toolPolicy || toolPolicy.grants.list().length > 0 || !!currentAllowedTools?.length);
+        if (!allowed) logger.warn('[desktop-action] input refused: permission scope changed or additional access active');
+        return allowed;
+    };
     const handleUserMessage = createSerialAsyncHandler<ClaimedUserMessage>(async ({ inputEpoch: admittedAt, message, attachmentsPromise }) => {
         const capacityActor = readSetupTokenCapacityActor(message.meta?.setupTokenCapacityActor, message.content.text);
         const accountUse: Pick<EnhancedMode, 'setupTokenCapacityActor' | 'personalClaude'> = {
@@ -1534,6 +1541,7 @@ export async function runClaude(principal: RunnerPrincipal, options: StartOption
         const attachmentsForThisMessage = await attachmentsPromise;
         const profile = message.meta?.sessionPrompt !== undefined ? await session.resolveSessionPrompt(message) : undefined;
         if (admittedAt !== inputEpoch) return; // Stop while waiting for attachments or cold profile recovery.
+        if (!canReceiveDesktop(message.meta)) return;
         if (profile === null) {
             messageQueue.pushIsolated(message.content.text, { permissionMode: currentPermissionMode || 'default', promptError: SESSION_PROMPT_ERROR },
                 undefined, undefined, undefined, undefined, session.queueInput(message));
@@ -2048,11 +2056,12 @@ export async function runClaude(principal: RunnerPrincipal, options: StartOption
             logger.debug('[managed] Refusing a user turn that did not come from an admitted run');
             return;
         }
+        if (!canReceiveDesktop(message.meta)) return;
         if (liftsToolRefusal(message.meta)) toolPolicy?.grants.onUserMessage();
         // A person writing lifts the running turn's unattended waits; automatic input does not (R10).
         turnAttendance.inputArrived(inputAttendanceFromMeta(message.meta, session.getMetadata()?.source));
         currentSession?.cancelLessonReview();
-        const attachmentsPromise = session.drainAttachmentsForUserMessage();
+        const attachmentsPromise = message.meta?.desktopInputMode !== undefined ? Promise.resolve([]) : session.drainAttachmentsForUserMessage();
         const claimed = { message, attachmentsPromise, inputEpoch };
         if (!runtimeGate) return handleUserMessage(claimed);
         // Accepting a message is input work a drain must wait for; after a freeze it is refused.
