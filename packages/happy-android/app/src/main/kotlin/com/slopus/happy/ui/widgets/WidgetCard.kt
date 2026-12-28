@@ -86,10 +86,10 @@ object WidgetTags {
  * [widget]'s live card, the whole document in one card frame, as wide as
  * it is given ([inset] in from each side): its page, the sidebar and a
  * chat draw it through this. Its pictures are the widget's own, read at
- * their digest.
+ * their digest. [place] is where it stands, for a card drawn differently there.
  */
 @Composable
-fun WidgetCard(widget: Widget, modifier: Modifier = Modifier, inset: Dp = 0.dp, host: WidgetHost? = LocalWidgetHost.current) {
+fun WidgetCard(widget: Widget, modifier: Modifier = Modifier, inset: Dp = 0.dp, place: Widget.Place? = null, host: WidgetHost? = LocalWidgetHost.current) {
     val context = LocalContext.current
     val plugins = host?.plugins?.collectAsState()?.value == true
     // Another version is another document, but the charts opened in it stay open.
@@ -123,7 +123,7 @@ fun WidgetCard(widget: Widget, modifier: Modifier = Modifier, inset: Dp = 0.dp, 
             key = { file -> if (host == null) null else widget.pictures[file]?.let { "widget/${widget.id}/${it.index}/${widget.digests[file].orEmpty()}" } },
         )
     }
-    GenUiView(widget.document, modifier.testTag(WidgetTags.card(widget.id)), genUi, state, inset = inset, framed = true)
+    GenUiView(widget.document(place), modifier.testTag(WidgetTags.card(widget.id)), genUi, state, inset = inset, framed = true)
 }
 
 /** A presented widget that is gone: a small note named as it was presented. */
