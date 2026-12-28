@@ -41,6 +41,8 @@ class SidebarFixtureServer(
     var offline = false
     /** The next change is refused with this code (409), as a full widget refuses a pin (`too_many_pinned`). */
     var refuseNext: String? = null
+    /** The items a visit places nowhere, as a widget, or a subtask whose task stands in the sidebar. */
+    var visitsIgnored: Set<String> = emptySet()
     /** Every change asked, in order: method, path and body. */
     val asked = ArrayList<Triple<String, String, JsonObject?>>()
     /** How many times the sidebar was read. */
@@ -126,7 +128,8 @@ class SidebarFixtureServer(
             // A visit: every space, and nothing refused for a key that can't be an item.
             method == "POST" && parts == listOf("entries", "open") && o?.containsKey("spaceId") != true -> {
                 if (o?.get("item")?.str.isNullOrEmpty()) refuse(400, "invalid_request")
-                layout = layout.apply(SidebarOp.VisitItem(o["item"]!!.str!!))
+                val item = SidebarItem.read(o["item"]?.str)
+                if (item != null && item !in visitsIgnored) layout = layout.spaces.fold(layout) { held, space -> held.apply(SidebarOp.OpenItem(space.id, item)) }
             }
             method == "POST" && parts.size == 2 && parts[0] == "entries" -> {
                 val spaceId = space(o?.get("spaceId")?.str ?: refuse(400, "invalid_request"))

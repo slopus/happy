@@ -135,6 +135,25 @@ class SidebarLayoutTest {
         assertEquals(setOf("item", "mutationId"), request.body.keys)
     }
 
+    /** Only the server knows whether a conversation stands under something shown, and it never places a widget: drawn early, the row would come and go. */
+    @Test fun aSubtaskOrWidgetOpenedIsDrawnOnlyOnceTheServerPlacesIt() = runTest {
+        for ((item, places) in listOf("agent:sub" to false, "agent:sub" to true, "widget:w" to false, "nav:widgets" to false)) {
+            val server = SidebarFixtureServer(listOf("bot:a", "task:1"))
+            if (!places) server.visitsIgnored = setOf(item)
+            val store = SidebarLayoutStore(server::call, server.events, backgroundScope, retryAfter = 100)
+            backgroundScope.launch { store.follow() }
+            runCurrent()
+            server.latency = 500
+            val before = store.state.value.space
+            store.visited(item)
+            runCurrent()
+            assertEquals("$item waits for the server", before, store.state.value.space)
+            settle()
+            assertEquals(1, server.asked.size)
+            assertEquals(if (places) listOf(item) + before.recents else before.recents, store.state.value.space.recents)
+        }
+    }
+
     @Test fun artifactsVaultsAndSubtasksAreEntriesWhereTheirDataIs() {
         val artifact = com.slopus.happy.artifacts.ArtifactSummary("x", "markdown", "Plan", 1, null, createdAt = 0, updatedAt = 0)
         val vaults = com.slopus.happy.agent.VaultList(listOf(com.slopus.happy.agent.Vault("v", "Files")), loaded = true)
