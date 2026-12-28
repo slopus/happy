@@ -43,8 +43,9 @@ private struct ClusterNoSocket: WebSocketConnector {
 /// installations, as the server does a member without `mcp.manage`.
 actor ClusterServer: AgentTransport {
     private let servesMessaging = ProcessInfo.processInfo.arguments.contains("-messaging")
-    /// `-calls` with `-messaging`: Happy Calls offered (`voice_calls`), #humans with a call going on
-    /// to join, a call that ran and its recording, and a missed one. The recording's tracks are
+    /// `-calls` with `-messaging`: Happy Calls offered (`voice_calls`), #humans with call messages
+    /// for a call that ran and its recording, a missed one, one whose call is gone, and a call
+    /// going on to join, each read by its ID. The recording's tracks are
     /// the files in `HAPPY_CALLS_FIXTURES` (`ios.mp4`, AAC, and `p1.mp4`, Opus), as the recorder
     /// wrote them in the interop check.
     private let servesCalls = ProcessInfo.processInfo.arguments.contains("-calls")
@@ -105,7 +106,8 @@ actor ClusterServer: AgentTransport {
         let design = MessagingWire.Channel(id: "design", kind: .channel, name: "design", visibility: .private, createdBy: "steve", memberCount: 2, version: "preview")
         let launch = MessagingWire.Channel(id: "launch", kind: .channel, name: "launch", topic: "Friday’s release", visibility: .public, createdBy: "olga", lastSeq: 5, memberCount: 3, version: "preview")
         let direct = MessagingWire.Channel(id: "olga", kind: .dm, name: nil, visibility: .private, dmUserIds: ["olga", "steve"], createdBy: "steve", memberCount: 2, version: "preview")
-        let humans = MessagingWire.Channel(id: "humans", kind: .channel, name: "humans", visibility: .public, createdBy: "steve", lastSeq: 16, memberCount: 4, version: "preview")
+        let humansLast = Self.humansCalls ? 20 : 16
+        let humans = MessagingWire.Channel(id: "humans", kind: .channel, name: "humans", visibility: .public, createdBy: "steve", lastSeq: humansLast, memberCount: 4, version: "preview")
         let spec = MessagingWire.Channel(id: "spec", kind: .dm, name: nil, visibility: .private, dmUserIds: ["olga", "steve"], createdBy: "steve", lastSeq: 18, memberCount: 2, version: "preview")
         let seven = MessagingWire.Channel(id: "seven", kind: .channel, name: "colours", visibility: .public, createdBy: "steve", lastSeq: 7, memberCount: 8, version: "preview")
         let specn = MessagingWire.Channel(id: "specn", kind: .channel, name: "names", visibility: .public, createdBy: "steve", lastSeq: 2, memberCount: 3, version: "preview")
@@ -125,7 +127,7 @@ actor ClusterServer: AgentTransport {
             .init(channel: design, membership: .init(role: .admin, notify: .mentions), read: .init(readSeq: 0, lastSeq: 0, markedUnread: true)),
             .init(channel: launch, membership: .init(notify: .all), read: .init(readSeq: 1, lastSeq: 5, unread: 4)),
             .init(channel: direct, membership: .init(notify: .all), read: .init(readSeq: 0, lastSeq: 0)),
-            .init(channel: humans, membership: .init(notify: .all), read: .init(readSeq: 16, lastSeq: 16)),
+            .init(channel: humans, membership: .init(notify: .all), read: .init(readSeq: humansLast, lastSeq: humansLast)),
             .init(channel: trio, membership: .init(notify: .all), read: .init(readSeq: 4, lastSeq: 4)),
             .init(channel: spec, membership: .init(notify: .all), read: .init(readSeq: 18, lastSeq: 18)),
             .init(channel: seven, membership: .init(notify: .all), read: .init(readSeq: 7, lastSeq: 7)),
@@ -482,12 +484,18 @@ actor ClusterServer: AgentTransport {
     /// lines: the owner joining first; then someone joining (their live
     /// name over the server's words) and writing, someone the phone
     /// doesn't know leaving (the server's words), and a generic one.
+    private static let humansCalls = ProcessInfo.processInfo.arguments.contains("-calls")
+
     private static func humans(_ channelId: String) -> [MessagingWire.Message] {
         let start: Double = 1_796_413_500_000
         func at(_ minutes: Double) -> Double { start + minutes * 60_000 }
         func service(_ seq: Int, _ type: String, _ userId: String?, _ text: String, at time: Double) -> MessagingWire.Message {
             .init(id: "hservice\(seq)", channelId: channelId, seq: seq, authorUserId: userId ?? "system", kind: .service, service: .init(type: type, userId: userId),
                   text: text, createdAt: time, version: "preview")
+        }
+        func call(_ seq: Int, _ callId: String, by author: String, at time: Double) -> MessagingWire.Message {
+            .init(id: "hcall\(seq)", channelId: channelId, seq: seq, authorUserId: author, kind: .call, text: "Voice call", createdAt: time, version: "preview",
+                  call: .init(callId: callId))
         }
         return [
             service(0, "member.joined", "steve", "Steve joined the server.", at: at(-1441)),
@@ -507,7 +515,11 @@ actor ClusterServer: AgentTransport {
             .init(id: "hfourteen", channelId: channelId, seq: 14, authorUserId: "member1", text: "Hi all, glad to be here!", createdAt: at(45.5), version: "preview"),
             service(15, "member.left", "jordan", "Jordan Lee left the server.", at: at(50)),
             service(16, "server.renamed", nil, "The server is now called Happy Team.", at: at(51)),
-        ]
+        ] + (humansCalls ? [
+            // `-calls`: each call where its message is; `call-gone` the server no longer has.
+            call(17, "call-ran", by: "steve", at: at(52)), call(18, "call-missed", by: "olga", at: at(53)),
+            call(19, "call-gone", by: "kirill", at: at(54)), call(20, "call-live", by: "olga", at: at(55)),
+        ] : [])
     }
 
     /// A DM whose every message is a bubble alone, theirs then the
@@ -689,10 +701,13 @@ actor ClusterServer: AgentTransport {
         case ("GET", "/v0/config"):
             return json(#"{"config":{},"featureFlags":["voice_calls"]}"#)
         case ("GET", let path) where path.hasPrefix("/v0/messaging/channels/humans/calls"):
-            return json(#"{"calls":[\#(live),\#(missed),\#(ran)],"next":null}"#)
+            return json(#"{"calls":[\#(live)],"next":null}"#)
         case ("GET", let path) where path.hasPrefix("/v0/messaging/channels/") && path.contains("/calls"):
             return json(#"{"calls":[],"next":null}"#)
         case ("GET", "/v0/calls/call-live"): return json(#"{"call":\#(live)}"#)
+        case ("GET", "/v0/calls/call-missed"): return json(#"{"call":\#(missed)}"#)
+        case ("GET", "/v0/calls/call-gone"):
+            return HTTP1Response(status: 404, headers: ["content-type": "application/json"], body: Data(#"{"error":"not_found"}"#.utf8))
         case ("GET", "/v0/calls/call-ran"): return json(#"{"call":\#(ran)}"#)
         case ("GET", "/v0/calls/call-ran/recording"):
             return json(#"{"recording":{"callId":"call-ran","status":"ready","durationMs":null,"tracks":[{"participantId":"ios","userId":"steve","track":"audio","codec":"mp4a.40.2","mime":"audio/mp4","startOffsetMs":0,"durationMs":24875,"size":\#(size("ios.mp4")),"finished":true},{"participantId":"p1","userId":"olga","track":"audio","codec":"opus","mime":"audio/mp4","startOffsetMs":3000,"durationMs":2133,"size":\#(size("p1.mp4")),"finished":true}]}}"#)
@@ -2179,11 +2194,11 @@ final class ClusterHarness {
             if people.indices.contains(index), let action = plan.action(at: people[index]) { channel.transcriptTapped(action) }
         }
         if let id = value("-opencall", in: arguments) {
-            // Call `id`'s card tapped where its band is drawn, as a finger's
+            // Call message `id`'s card tapped where its band is drawn, as a finger's
             // tap is told: a live call joins, an ended one opens its recording.
             try? await Task.sleep(for: .seconds(3))
             func canvas(in view: UIView) -> ChatPlanView? { view as? ChatPlanView ?? view.subviews.lazy.compactMap { canvas(in: $0) }.first }
-            guard let row = channel.transcript.list.loadedItemViews.compactMap({ $0 as? AgentChatRowView }).first(where: { $0.row.plan.id == "call:" + id }),
+            guard let row = channel.transcript.list.loadedItemViews.compactMap({ $0 as? AgentChatRowView }).first(where: { $0.row.plan.id == id }),
                   let plan = canvas(in: row), let hit = plan.plan?.hits.first(where: { if case .openCall = $0.action { true } else { false } }),
                   let action = plan.action(at: CGPoint(x: hit.frame.midX, y: hit.frame.midY)) else { return print("OPENCALL none") }
             channel.transcriptTapped(action)

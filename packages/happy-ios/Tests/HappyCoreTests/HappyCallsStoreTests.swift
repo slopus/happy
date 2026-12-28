@@ -58,6 +58,10 @@ final class HappyCallsStoreTests: XCTestCase {
             guard let call = lock.withLock({ calls[callId] }) else { throw AgentClientError.status(404, code: nil, message: nil) }
             return call
         }
+        func channelCalls(_ channelId: String, limit: Int) async throws -> [HappyCallWire.Call] {
+            record("calls \(channelId)")
+            return Array(lock.withLock { calls.values.filter { $0.channelId == channelId } }.sorted { $0.startedAt > $1.startedAt }.prefix(limit))
+        }
         func callRecording(_ callId: String) async throws -> HappyCallWire.Recording { .init(callId: callId, status: .ready, durationMs: 1000) }
         func callRecordingTrack(_ callId: String, participantId: String, track: String) async throws -> Data { Data() }
     }
@@ -177,6 +181,7 @@ final class HappyCallsStoreTests: XCTestCase {
         func callLeave(_ callId: String) async throws -> HappyCallWire.Call? { try await server.callLeave(callId) }
         func callDecline(_ callId: String) async throws -> HappyCallWire.Call? { try await server.callDecline(callId) }
         func call(_ callId: String) async throws -> HappyCallWire.Call { try await server.call(callId) }
+        func channelCalls(_ channelId: String, limit: Int) async throws -> [HappyCallWire.Call] { [] }
         func callRecording(_ callId: String) async throws -> HappyCallWire.Recording { try await server.callRecording(callId) }
         func callRecordingTrack(_ callId: String, participantId: String, track: String) async throws -> Data { Data() }
     }
@@ -355,6 +360,29 @@ final class HappyCallsStoreTests: XCTestCase {
         XCTAssertNil(closed.recordings["c5"])
     }
 
+    func testOpeningAChannelHoldsTheCallGoingOnThere() async throws {
+        let (store, server, _) = await make()
+        server.lock.withLock {
+            server.calls["c7"] = HappyCallWire.Call(id: "c7", channelId: "ch1", status: .active, startedBy: "you", startedAt: 9_000,
+                                                    participants: [.init(participantId: "pyou", userId: "you", broadcast: "calls/c7/pyou", joinedAt: 9_000)])
+        }
+        await store.channelOpen("ch1")
+        try await eventually("live") { await store.current.live(in: "ch1")?.id == "c7" }
+        XCTAssertEqual(server.log, ["calls ch1"])
+    }
+
+    func testAnEndedNewestCallIsntHeldFromTheListing() async throws {
+        let (store, server, _) = await make()
+        server.lock.withLock {
+            server.calls["c7"] = HappyCallWire.Call(id: "c7", channelId: "ch1", status: .ended, startedBy: "you", startedAt: 9_000)
+        }
+        await store.channelOpen("ch1")
+        try await eventually("read") { server.log == ["calls ch1"] }
+        try await Task.sleep(for: .milliseconds(50))
+        let held = await store.current.held
+        XCTAssertEqual(held, [:])
+    }
+
     func testACallTheServerDoesntHaveIsGone() async throws {
         let (store, server, _) = await make()
         await store.channelOpen("ch1")
@@ -363,7 +391,7 @@ final class HappyCallsStoreTests: XCTestCase {
         // Never asked for again.
         await store.want(["nope"])
         try await Task.sleep(for: .milliseconds(50))
-        XCTAssertEqual(server.log, [])
+        XCTAssertEqual(server.log, ["calls ch1"])
     }
 
     func testADeletedCallEndsHereAndGoes() async throws {

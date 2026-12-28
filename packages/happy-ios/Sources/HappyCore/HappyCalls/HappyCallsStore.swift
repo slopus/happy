@@ -283,6 +283,7 @@ public actor HappyCallsStore {
         if let id = attempt?.callId { ids.insert(id) }
         ids.formUnion(state.held.keys)
         for id in ids { callRead(id) }
+        for channelId in watching { liveRead(channelId) }
     }
 
     private func callRead(_ callId: String) {
@@ -666,6 +667,19 @@ public actor HappyCallsStore {
     /// messages ask for (`want`), and any the server says changed there.
     public func channelOpen(_ channelId: String) {
         watching.insert(channelId)
+        liveRead(channelId)
+    }
+
+    /// Reads the channel's newest call, so a call already going on there
+    /// shows its strip and Join before its message is on screen. A channel
+    /// has at most one; the history stays its messages'.
+    private func liveRead(_ channelId: String) {
+        let routes = routes
+        Task {
+            guard let newest = try? await routes.channelCalls(channelId, limit: 1).first, newest.status != .ended,
+                  newest.channelId == channelId, self.watching.contains(channelId) else { return }
+            self.take(newest)
+        }
     }
 
     public func channelClose(_ channelId: String) {
