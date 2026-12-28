@@ -93,10 +93,10 @@ class CloudDirectoryTest {
         val first = rule.node("cloud.row.ada.home-ada").bounds
         val second = rule.node("cloud.row.ada.shared").bounds
         val next = rule.node("cloud.account.sam").bounds
-        assertDp("heading to rows", CloudAccountsSpec.headingGap, first.top - heading.bottom)
+        assertDp("heading to rows", ServerDirectorySpec.headingGap, first.top - heading.bottom)
         assertDp("row height", CloudServersSpec.rowHeight, first.height)
         assertDp("row to row", CloudServersSpec.rowGap, second.top - first.bottom)
-        assertDp("account to account", CloudAccountsSpec.sectionGap, next.top - second.bottom)
+        assertDp("account to account", ServerDirectorySpec.sectionGap, next.top - second.bottom)
         assertDp("words on the pictures' edge", first.left + CloudServersSpec.rowPadding, rule.onNodeWithText("ada@example.org", useUnmergedTree = true).bounds.left)
         val menu = rule.node("cloud.account.menu.ada").bounds
         assertDp("menu target", 48, menu.height)
