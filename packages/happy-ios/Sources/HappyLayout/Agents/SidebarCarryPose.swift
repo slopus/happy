@@ -136,12 +136,14 @@ public struct SidebarCarryPose: Equatable, Sendable {
 
 /// The picture in motion: it follows the finger exactly, and glides from
 /// one form to the next while it does, whatever the finger does meanwhile.
-/// What it still has to go fades from the way, so nothing it does cuts.
+/// What it still has to go closes as a spring without a bounce, which starts
+/// and ends softly and keeps its speed when it is sent elsewhere on the way.
 public struct SidebarCarryMotion: Equatable, Sendable {
     public private(set) var pose: SidebarCarryPose
     private var lag: SidebarCarryPose?
-    /// How long until about a third of the way is left.
-    public static let pace: CGFloat = 0.05
+    private var speed: SidebarCarryPose?
+    /// The spring's rate: it is nearly there after about 0.2 s.
+    public static let rate: CGFloat = 28
 
     public init(_ pose: SidebarCarryPose) { self.pose = pose }
 
@@ -158,8 +160,16 @@ public struct SidebarCarryMotion: Equatable, Sendable {
     /// `elapsed` seconds on.
     public mutating func step(_ elapsed: CGFloat) {
         guard let held = lag else { return }
-        let left = held * exp(-max(0, elapsed) / Self.pace)
-        let far = max(abs(left.center.x), abs(left.center.y), abs(left.size.width), abs(left.size.height), abs(left.whole) * 20, abs(left.title) * 20, abs(left.name) * 20)
-        lag = far < 0.1 ? nil : left
+        let time = max(0, elapsed), rate = Self.rate, fades = exp(-rate * time)
+        let still = held * 0
+        let push = (speed ?? still) + held * rate
+        let left = (held + push * time) * fades
+        let next = ((speed ?? still) - push * (rate * time)) * fades
+        func far(_ pose: SidebarCarryPose) -> CGFloat {
+            max(abs(pose.center.x), abs(pose.center.y), abs(pose.size.width), abs(pose.size.height), abs(pose.whole) * 20, abs(pose.title) * 20, abs(pose.name) * 20)
+        }
+        let there = far(left) < 0.2 && far(next) < 10
+        lag = there ? nil : left
+        speed = there ? nil : next
     }
 }

@@ -45,6 +45,24 @@ extension UIViewPropertyAnimator {
     }
 }
 
+extension UIView {
+    /// A row that becomes the first of its card, or stops being it, has the
+    /// room above the card in its own slot or not: what it draws moves in the
+    /// slot at once, while the list glides the slot. This glides it the other
+    /// way, `far` to nothing on the list's curve, so on screen it goes
+    /// straight to its place.
+    func glideInSlot(_ far: CGFloat, transition: ListTransition) {
+        guard abs(far) > 0.01, !transition.isImmediate, window != nil else { return }
+        let glide = CABasicAnimation(keyPath: "position.y")
+        glide.isAdditive = true
+        glide.fromValue = far
+        glide.toValue = 0
+        glide.duration = transition.duration
+        glide.timingFunction = CAMediaTimingFunction(controlPoints: 0.42, 0, 0.58, 1)
+        layer.add(glide, forKey: nil)
+    }
+}
+
 @MainActor
 final class SidebarTilesView: ListRowView {
     private(set) var item: SidebarTilesItem

@@ -168,7 +168,7 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
     func apply(_ next: SidebarItem, transition: ListTransition) {
-        let previous = item.entry.row
+        let previous = item.entry.row, stood = entry.box.minY
         if previous.id != next.entry.row.id, reveal > 0 { item.owner?.recycled(self) }
         // The view was made from `item`'s node: only another one draws
         // anew. A row that changed only what isn't drawn keeps it.
@@ -197,6 +197,9 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         applyAccessibility()
         SidebarHandleView.place(&handle, at: next.entry.handle, in: self)
         handle?.alpha = isLifted ? 0 : 1
+        if previous.id == row.id {
+            for view in [clip, handle].compactMap({ $0 }) { view.glideInSlot(stood - next.entry.box.minY, transition: transition) }
+        }
         if row.isNew, !previous.isNew || previous.id != row.id, window != nil { pulse() }
         setNeedsLayout()
     }
