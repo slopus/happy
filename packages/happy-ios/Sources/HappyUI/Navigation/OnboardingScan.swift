@@ -8,7 +8,7 @@ enum OnboardingScan: Equatable {
     case local, cloud, computer, phone, invite, team, newCLI, connectCLI, device, sharedLink
 
     @MainActor static func source(_ controller: UIViewController, context: AppContext) -> Self? {
-        if WelcomeEntry.signIn(for: controller) != nil { return nil }
+        if WelcomeEntry.isNeutral(controller) { return nil }
         switch controller {
         case let start as StartViewController:
             guard case .setup(let way) = start.role else { return nil }

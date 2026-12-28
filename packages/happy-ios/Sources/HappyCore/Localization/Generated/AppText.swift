@@ -9669,12 +9669,15 @@ public protocol AppText: Sendable {
     /// native.start.or: or
     /// - Note: The tag on the toggle's Cloud. Happy Cloud's tag while a server of this phone's waits on the waitlist. Between Start and Scan QR code, faint: either way in will
     var native_start_or: String { get }
-    /// native.start.noComputer: No computer handy?
-    /// - Note: Happy Cloud's tag while a server of this phone's waits on the waitlist. Between Start and Scan QR code, faint: either way in will do. Open Happy on your compute
+    /// native.start.noComputer: Can’t access a computer?
+    /// - Note: A quiet text button under Scan QR code on Open Happy on your computer: sets Happy up on this phone instead.
     var native_start_noComputer: String { get }
-    /// native.start.onThisPhone: Continue on this phone
-    /// - Note: Happy Cloud's tag while a server of this phone's waits on the waitlist. Between Start and Scan QR code, faint: either way in will do. Open Happy on your compute
-    var native_start_onThisPhone: String { get }
+    /// native.start.signUpTitle: Create your account
+    /// - Note: The sign-in screen between the intro and Open Happy on your computer.
+    var native_start_signUpTitle: String { get }
+    /// native.start.signUpBody: Sign in or sign up. Next, you’ll link your computer.
+    /// - Note: Under Create your account. The next screen links the computer by QR code.
+    var native_start_signUpBody: String { get }
     /// native.start.stepDownloadPrefix: Download Happy on your computer from 
     /// - Note: Open Happy on your computer's two steps, for Local and Happy Cloud alike: both end in a code this phone scans. The first ends in the site, a link.
     var native_start_stepDownloadPrefix: String { get }
@@ -12468,7 +12471,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5414)
+        index.reserveCapacity(5415)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -17247,15 +17250,16 @@ extension TranslationCatalog {
         index["native.start.computerAction"] = { text, _ in text.native_start_computerAction }
         index["native.start.or"] = { text, _ in text.native_start_or }
         index["native.start.noComputer"] = { text, _ in text.native_start_noComputer }
-        index["native.start.onThisPhone"] = { text, _ in text.native_start_onThisPhone }
+        index["native.start.signUpTitle"] = { text, _ in text.native_start_signUpTitle }
+        index["native.start.signUpBody"] = { text, _ in text.native_start_signUpBody }
         index["native.start.stepDownloadPrefix"] = { text, _ in text.native_start_stepDownloadPrefix }
         index["native.start.stepFollow"] = { text, _ in text.native_start_stepFollow }
         index["native.start.text"] = { text, _ in text.native_start_text }
         index["native.start.text_2"] = { text, _ in text.native_start_text_2 }
-        index["native.start.text_3"] = { text, _ in text.native_start_text_3 }
     }
 
     private static func fill21(_ index: inout [String: Lookup]) {
+        index["native.start.text_3"] = { text, _ in text.native_start_text_3 }
         index["native.start.text_4"] = { text, _ in text.native_start_text_4 }
         index["native.start.text_5"] = { text, _ in text.native_start_text_5 }
         index["native.start.text_6"] = { text, _ in text.native_start_text_6 }
@@ -17473,10 +17477,10 @@ extension TranslationCatalog {
         index["native.vaults.share"] = { text, _ in text.native_vaults_share }
         index["native.vaults.downloadZip"] = { text, _ in text.native_vaults_downloadZip }
         index["native.vaults.history"] = { text, _ in text.native_vaults_history }
-        index["native.vaults.uploadNewVersion"] = { text, _ in text.native_vaults_uploadNewVersion }
     }
 
     private static func fill22(_ index: inout [String: Lookup]) {
+        index["native.vaults.uploadNewVersion"] = { text, _ in text.native_vaults_uploadNewVersion }
         index["native.vaults.delete"] = { text, _ in text.native_vaults_delete }
         index["native.vaults.restore"] = { text, _ in text.native_vaults_restore }
         index["native.vaults.restoreTo"] = { text, _ in text.native_vaults_restoreTo }
@@ -17754,13 +17758,13 @@ extension TranslationCatalog {
             guard let count = values.number("count") else { return nil }
             return text.native_teams_permissionCount(count: count)
         }
+    }
+
+    private static func fill23(_ index: inout [String: Lookup]) {
         index["native.workspaceChanges.files"] = { text, values in
             guard let count = values.number("count") else { return nil }
             return text.native_workspaceChanges_files(count: count)
         }
-    }
-
-    private static func fill23(_ index: inout [String: Lookup]) {
         index["native.teamActivity.tokens"] = { text, values in
             guard let value = values.number("value") else { return nil }
             return text.native_teamActivity_tokens(value: value, amount: values.text("amount"))
@@ -17975,10 +17979,10 @@ extension TranslationCatalog {
         index["native.agentDefaults.read"] = { text, _ in text.native_agentDefaults_read }
         index["native.agentDefaults.noWrites"] = { text, _ in text.native_agentDefaults_noWrites }
         index["native.agentDefaults.fullAccess"] = { text, _ in text.native_agentDefaults_fullAccess }
-        index["native.agentDefaults.notApplied"] = { text, _ in text.native_agentDefaults_notApplied }
     }
 
     private static func fill24(_ index: inout [String: Lookup]) {
+        index["native.agentDefaults.notApplied"] = { text, _ in text.native_agentDefaults_notApplied }
         index["native.agentDefaults.agySandbox"] = { text, _ in text.native_agentDefaults_agySandbox }
         index["native.agentDefaults.mostCapable"] = { text, _ in text.native_agentDefaults_mostCapable }
         index["native.agentDefaults.latestMostCapable"] = { text, _ in text.native_agentDefaults_latestMostCapable }
@@ -18178,10 +18182,10 @@ extension TranslationCatalog {
         index["native.toolTitle.renameWorkspace"] = { text, _ in text.native_toolTitle_renameWorkspace }
         index["native.toolTitle.archiveWorkspace"] = { text, _ in text.native_toolTitle_archiveWorkspace }
         index["native.toolTitle.readBranchMetadata"] = { text, _ in text.native_toolTitle_readBranchMetadata }
-        index["native.toolTitle.listProjects"] = { text, _ in text.native_toolTitle_listProjects }
     }
 
     private static func fill25(_ index: inout [String: Lookup]) {
+        index["native.toolTitle.listProjects"] = { text, _ in text.native_toolTitle_listProjects }
         index["native.toolTitle.setProjectAvatar"] = { text, _ in text.native_toolTitle_setProjectAvatar }
         index["native.toolTitle.runWorkflow"] = { text, _ in text.native_toolTitle_runWorkflow }
         index["native.toolTitle.listWorkflows"] = { text, _ in text.native_toolTitle_listWorkflows }
@@ -18429,10 +18433,10 @@ extension TranslationCatalog {
             guard let count = values.number("count") else { return nil }
             return text.native_chat_queued(count: count)
         }
-        index["native.pipelines.readWrite"] = { text, _ in text.native_pipelines_readWrite }
     }
 
     private static func fill26(_ index: inout [String: Lookup]) {
+        index["native.pipelines.readWrite"] = { text, _ in text.native_pipelines_readWrite }
         index["native.pipelines.readOnly"] = { text, _ in text.native_pipelines_readOnly }
         index["native.pipelines.startedByAgent"] = { text, _ in text.native_pipelines_startedByAgent }
         index["native.entityIcons.change"] = { text, _ in text.native_entityIcons_change }
@@ -18647,10 +18651,10 @@ extension TranslationCatalog {
         index["native.serverDocuments.chatListRead"] = { text, _ in text.native_serverDocuments_chatListRead }
         index["native.serverDocuments.askSummarize"] = { text, _ in text.native_serverDocuments_askSummarize }
         index["native.serverDocuments.askKeyPoints"] = { text, _ in text.native_serverDocuments_askKeyPoints }
-        index["native.serverDocuments.askProofread"] = { text, _ in text.native_serverDocuments_askProofread }
     }
 
     private static func fill27(_ index: inout [String: Lookup]) {
+        index["native.serverDocuments.askProofread"] = { text, _ in text.native_serverDocuments_askProofread }
         index["native.serverDocuments.askContinue"] = { text, _ in text.native_serverDocuments_askContinue }
         index["native.serverDocuments.askFirst"] = { text, _ in text.native_serverDocuments_askFirst }
         index["native.serverDocuments.askLeft"] = { text, _ in text.native_serverDocuments_askLeft }

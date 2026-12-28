@@ -5268,8 +5268,9 @@ extension FrenchText {
     public var native_start_cloudAction: String { "Continuer" }
     public var native_start_computerAction: String { "Associer mon ordinateur" }
     public var native_start_or: String { "ou" }
-    public var native_start_noComputer: String { "Pas d’ordinateur à portée de main ?" }
-    public var native_start_onThisPhone: String { "Continuer sur ce téléphone" }
+    public var native_start_noComputer: String { "Pas d’accès à un ordinateur ?" }
+    public var native_start_signUpTitle: String { "Créez votre compte" }
+    public var native_start_signUpBody: String { "Connectez-vous ou inscrivez-vous. Vous associerez ensuite votre ordinateur." }
     public var native_start_stepDownloadPrefix: String { "Téléchargez Happy sur votre ordinateur depuis " }
     public var native_start_stepFollow: String { "Suivez la configuration jusqu’à l’affichage d’un code QR." }
     public var native_start_text: String { "Tous les modèles. Votre équipe. Une seule app." }

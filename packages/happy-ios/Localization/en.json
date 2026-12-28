@@ -7676,12 +7676,16 @@
     "note": "The tag on the toggle's Cloud. Happy Cloud's tag while a server of this phone's waits on the waitlist. Between Start and Scan QR code, faint: either way in will do."
   },
   "native.start.noComputer": {
-    "t": "No computer handy?",
-    "note": "Happy Cloud's tag while a server of this phone's waits on the waitlist. Between Start and Scan QR code, faint: either way in will do. Open Happy on your computer's way on without one: Happy Cloud's sign-in."
+    "t": "Can’t access a computer?",
+    "note": "A quiet text button under Scan QR code on Open Happy on your computer: sets Happy up on this phone instead."
   },
-  "native.start.onThisPhone": {
-    "t": "Continue on this phone",
-    "note": "Happy Cloud's tag while a server of this phone's waits on the waitlist. Between Start and Scan QR code, faint: either way in will do. Open Happy on your computer's way on without one: Happy Cloud's sign-in."
+  "native.start.signUpTitle": {
+    "t": "Create your account",
+    "note": "The sign-in screen between the intro and Open Happy on your computer."
+  },
+  "native.start.signUpBody": {
+    "t": "Sign in or sign up. Next, you’ll link your computer.",
+    "note": "Under Create your account. The next screen links the computer by QR code."
   },
   "native.start.stepDownloadPrefix": {
     "t": "Download Happy on your computer from ",

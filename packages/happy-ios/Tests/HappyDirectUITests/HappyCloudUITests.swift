@@ -13,7 +13,7 @@ final class HappyCloudUITests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = false
-        app.launchArguments = ["-HappyWelcomeVariant", "qr_first"]
+        app.launchArguments = ["-HappyWelcomeVariant", "toggle"]
     }
 
     private func element(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id] }
@@ -43,7 +43,7 @@ final class HappyCloudUITests: XCTestCase {
     /// Cloud, or home's switcher, its Connect and the same screen's.
     private func openCloud(capturing name: String) {
         let switcher = element("account-switcher")
-        let start = app.buttons["connect-scan"]
+        let start = app.buttons["start-scan"]
         guard let entry = first([switcher, start], timeout: 30) else { return require(false, "neither home nor Start") }
         capture(name)
         guard entry === switcher else { return signInFromStart() }
@@ -61,9 +61,6 @@ final class HappyCloudUITests: XCTestCase {
 
     /// Open server setup and choose Happy Cloud.
     private func signInFromStart() {
-        require(app.buttons["connect-more"].waitForExistence(timeout: 5), "no Connect menu")
-        app.buttons["connect-more"].tap()
-        app.buttons["Set up a server"].tap()
         let cloud = element("start-toggle-cloud")
         require(cloud.waitForExistence(timeout: 5), "no Happy Cloud on the first screen's toggle")
         cloud.tap()
@@ -702,7 +699,7 @@ final class HappyCloudUITests: XCTestCase {
         app.launchArguments += ["-HappyCloudAccounts", accounts, "-HappyCloudAPI", env["CLOUD_API"] ?? "https://api.\(base)", "-HappyCloudBase", base,
                                "-HappyCloudWeb", web]
         app.launch()
-        require(first([element("account-switcher"), app.buttons["connect-scan"]], timeout: 30) != nil, "the app didn't start")
+        require(first([element("account-switcher"), app.buttons["start-scan"]], timeout: 30) != nil, "the app didn't start")
         app.terminate()
 
         openFromNotes(link)
@@ -779,7 +776,7 @@ final class HappyCloudUITests: XCTestCase {
     func testAnInviteLinkOpensItsInviteWithNoSignIn() throws {
         guard let link = env["INVITE_LOOK"].flatMap(URL.init(string:)) else { throw XCTSkip("no invite look") }
         app.launch()
-        require(first([element("account-switcher"), app.buttons["connect-scan"]], timeout: 30) != nil, "the app didn't start")
+        require(first([element("account-switcher"), app.buttons["start-scan"]], timeout: 30) != nil, "the app didn't start")
         capture("l1-before")
         if env["INVITE_LOOK_FROM"] != "outside" { XCUIDevice.shared.system.open(link) }
         let ask = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"]

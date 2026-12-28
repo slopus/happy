@@ -34,9 +34,11 @@ extension Strings {
         public static var computerAction: String { L.native_start_computerAction }
         /// Between Start and Scan QR code, faint: either way in will do.
         public static var or: String { L.native_start_or }
-        /// Open Happy on your computer's way on without one: Happy Cloud's sign-in.
+        /// Open Happy on your computer's way on without one: setup on this phone.
         public static var noComputer: String { L.native_start_noComputer }
-        public static var onThisPhone: String { L.native_start_onThisPhone }
+        /// The sign-in between the intro and the computer.
+        public static var signUpTitle: String { L.native_start_signUpTitle }
+        public static var signUpBody: String { L.native_start_signUpBody }
         /// Open Happy on your computer's two steps, for Local and Happy
         /// Cloud alike: both end in a code this phone scans. The first ends
         /// in the site, a link.

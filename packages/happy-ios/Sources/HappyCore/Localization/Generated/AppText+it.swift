@@ -5268,8 +5268,9 @@ extension ItalianText {
     public var native_start_cloudAction: String { "Continua" }
     public var native_start_computerAction: String { "Associa il mio computer" }
     public var native_start_or: String { "oppure" }
-    public var native_start_noComputer: String { "Nessun computer a portata di mano?" }
-    public var native_start_onThisPhone: String { "Continua su questo telefono" }
+    public var native_start_noComputer: String { "Non hai accesso a un computer?" }
+    public var native_start_signUpTitle: String { "Crea il tuo account" }
+    public var native_start_signUpBody: String { "Accedi o registrati. Poi collegherai il tuo computer." }
     public var native_start_stepDownloadPrefix: String { "Scarica Happy sul tuo computer da " }
     public var native_start_stepFollow: String { "Segui la configurazione finché non vedi un codice QR." }
     public var native_start_text: String { "Qualsiasi modello. Il tuo team. Una sola app." }

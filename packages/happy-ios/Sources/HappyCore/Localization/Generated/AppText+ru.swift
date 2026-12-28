@@ -5268,8 +5268,9 @@ extension RussianText {
     public var native_start_cloudAction: String { "Продолжить" }
     public var native_start_computerAction: String { "Связать мой компьютер" }
     public var native_start_or: String { "или" }
-    public var native_start_noComputer: String { "Нет компьютера под рукой?" }
-    public var native_start_onThisPhone: String { "Продолжить на этом телефоне" }
+    public var native_start_noComputer: String { "Нет доступа к компьютеру?" }
+    public var native_start_signUpTitle: String { "Создайте аккаунт" }
+    public var native_start_signUpBody: String { "Войдите или зарегистрируйтесь. Затем вы подключите компьютер." }
     public var native_start_stepDownloadPrefix: String { "Скачайте Happy на компьютер с " }
     public var native_start_stepFollow: String { "Следуйте настройке, пока не появится QR-код." }
     public var native_start_text: String { "Любая модель. Ваша команда. Одно приложение." }

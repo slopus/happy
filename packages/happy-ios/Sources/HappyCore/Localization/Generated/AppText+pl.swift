@@ -5268,8 +5268,9 @@ extension PolishText {
     public var native_start_cloudAction: String { "Kontynuuj" }
     public var native_start_computerAction: String { "Sparuj mój komputer" }
     public var native_start_or: String { "lub" }
-    public var native_start_noComputer: String { "Nie masz pod ręką komputera?" }
-    public var native_start_onThisPhone: String { "Kontynuuj na tym telefonie" }
+    public var native_start_noComputer: String { "Nie masz dostępu do komputera?" }
+    public var native_start_signUpTitle: String { "Utwórz konto" }
+    public var native_start_signUpBody: String { "Zaloguj się lub zarejestruj. Następnie połączysz swój komputer." }
     public var native_start_stepDownloadPrefix: String { "Pobierz Happy na komputer z " }
     public var native_start_stepFollow: String { "Postępuj zgodnie z konfiguracją, aż zobaczysz kod QR." }
     public var native_start_text: String { "Dowolny model. Twój zespół. Jedna aplikacja." }

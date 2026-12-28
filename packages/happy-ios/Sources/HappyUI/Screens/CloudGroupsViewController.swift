@@ -116,7 +116,7 @@ final class CloudGroupsViewController: CloudStageViewController {
                 if navigation.viewControllers.first !== self { navigation.popViewController(animated: true); return }
                 let welcome = WelcomeEntry.first(context: context)
                 if let close = navigationItem.leftBarButtonItem {
-                    if let start = welcome as? StartViewController {
+                    if let start = welcome as? any AssignedWelcome {
                         start.onClose = { [weak navigation, context] in
                             context.account.cancelAddingAccount()
                             navigation?.dismiss(animated: true)
@@ -177,7 +177,7 @@ final class CloudGroupsViewController: CloudStageViewController {
                 return
             }
             let group = CloudGroupsViewController(context: context)
-            var base = Array(old.prefix { !($0 is CloudFlowScreen) })
+            var base = WelcomeEntry.under(old)
             if base.isEmpty { group.navigationItem.leftBarButtonItem = old.first?.navigationItem.leftBarButtonItem }
             base.append(group)
             navigation.setViewControllers(base, animated: true)

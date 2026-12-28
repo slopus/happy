@@ -13,7 +13,7 @@ final class CloudLayoutTests: XCTestCase {
         let action = CGSize(width: 280, height: 50)
         let safe = LayoutInsets(top: 20, left: 0, bottom: 0, right: 0)
         let welcome = CloudWelcomeLayout(size: size, safeArea: safe, button: action, google: action, secondary: action,
-                                        tertiary: action, slides: slides(), dots: CGSize(width: 150, height: 26), skip: action)
+                                        tertiary: action, slides: slides(), dots: CGSize(width: 150, height: 26), skip: CGSize(width: 220, height: 40))
         XCTAssertEqual(welcome.skip.maxY, size.height - 24)
         XCTAssertEqual(welcome.skip.minY, welcome.tertiary.maxY + 12)
         XCTAssertLessThan(welcome.start.gallery.maxY, welcome.button.minY)
@@ -104,6 +104,16 @@ final class CloudLayoutTests: XCTestCase {
         let small = CGSize(width: 375, height: 667), smallSafe = LayoutInsets(top: 20, left: 0, bottom: 0, right: 0)
         let smallFirst = StartLayout(size: small, safeArea: smallSafe, button: button, cloud: button, separator: CGSize(width: 14, height: 20),
                                      slides: slides(), dots: dots, toggle: 36)
+        // `login-first`: the "or" in, all of it still fits an iPhone SE.
+        let se = CGSize(width: 375, height: 667), seSafe = LayoutInsets(top: 20, left: 0, bottom: 0, right: 0)
+        let login = CloudWelcomeLayout(size: se, safeArea: seSafe, button: button, google: button, secondary: button, tertiary: button,
+                                       slides: slides(), dots: CGSize(width: 150, height: 26), skip: button, separator: CGSize(width: 16, height: 21))
+        XCTAssertEqual(login.start.contentHeight, 647)
+        XCTAssertEqual(login.skip.maxY, 667 - 24)
+        XCTAssertEqual(login.skip.minY - login.separator.maxY, 12)
+        XCTAssertEqual(login.separator.minY - login.tertiary.maxY, 12)
+        XCTAssertGreaterThanOrEqual(login.start.gallery.minY, 20)
+        XCTAssertLessThanOrEqual(login.start.gallery.maxY, login.button.minY)
         let squeezed = CloudWelcomeLayout(size: small, safeArea: smallSafe, button: button, google: button, secondary: button, tertiary: button,
                                           slides: slides(), dots: dots, startGallery: smallFirst.gallery.minY)
         XCTAssertLessThan(squeezed.start.gallery.minY, smallFirst.gallery.minY, "too tall to line up: they rise")

@@ -5268,8 +5268,9 @@ extension KoreanText {
     public var native_start_cloudAction: String { "계속" }
     public var native_start_computerAction: String { "내 컴퓨터 페어링" }
     public var native_start_or: String { "또는" }
-    public var native_start_noComputer: String { "근처에 컴퓨터가 없습니까?" }
-    public var native_start_onThisPhone: String { "이 휴대폰에서 계속" }
+    public var native_start_noComputer: String { "컴퓨터를 사용할 수 없나요?" }
+    public var native_start_signUpTitle: String { "계정 만들기" }
+    public var native_start_signUpBody: String { "로그인하거나 가입하세요. 다음으로 컴퓨터를 연결합니다." }
     public var native_start_stepDownloadPrefix: String { "컴퓨터에서 Happy를 다운로드하십시오: " }
     public var native_start_stepFollow: String { "QR 코드가 표시될 때까지 설정을 진행하십시오." }
     public var native_start_text: String { "모든 모델. 나의 팀. 하나의 앱." }

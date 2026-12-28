@@ -5268,8 +5268,9 @@ extension TraditionalChineseText {
     public var native_start_cloudAction: String { "繼續" }
     public var native_start_computerAction: String { "配對我的電腦" }
     public var native_start_or: String { "或" }
-    public var native_start_noComputer: String { "手邊沒有電腦？" }
-    public var native_start_onThisPhone: String { "在這支手機上繼續" }
+    public var native_start_noComputer: String { "無法使用電腦？" }
+    public var native_start_signUpTitle: String { "建立帳號" }
+    public var native_start_signUpBody: String { "登入或註冊。接著將連結你的電腦。" }
     public var native_start_stepDownloadPrefix: String { "在電腦上下載 Happy，網址： " }
     public var native_start_stepFollow: String { "依照設定步驟操作，直到看見 QR 碼。" }
     public var native_start_text: String { "任何模型。你的團隊。一個 App。" }
