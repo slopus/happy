@@ -323,8 +323,9 @@ data class SidebarLayout(
                 if (it.places(op.item) || SidebarItem.isSplit(op.item) || folderOf(it, op.item) != null) null
                 else it.copy(recents = listOf(op.item) + it.recents, hidden = it.hidden - op.item)
             }
-            // Every space, as the server will; what this app can't draw waits for its answer.
-            is SidebarOp.VisitItem -> if (SidebarItem.read(op.item) == null) this
+            // Every space, as the server will. What this app can't draw waits for its answer, and so does what only the
+            // server can place: a conversation stands only where nothing above it does, and a visit places no widget.
+            is SidebarOp.VisitItem -> if (SidebarItem.read(op.item) == null || op.item == SidebarItem.WIDGETS || op.item.startsWith("agent:") || op.item.startsWith("widget:")) this
             else spaces.fold(this) { layout, space -> layout.apply(SidebarOp.OpenItem(space.id, op.item)) }
             is SidebarOp.CreateSplit -> change(op.spaceId) { before ->
                 if (op.item == op.onto || SidebarItem.isGroup(op.item) || SidebarItem.isGroup(op.onto)) return@change null
