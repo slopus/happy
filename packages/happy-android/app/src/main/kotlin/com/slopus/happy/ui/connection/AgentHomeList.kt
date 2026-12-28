@@ -770,18 +770,9 @@ internal fun AgentHomeCardRow(
             LaunchedEffect(layout, layout.carried) { held = false }
             ActionMenu(held, layout.menuOf(item.row.key, held)) { held = false }
         }
-        // In the new sidebar a swipe only takes an entry out of it, as iOS's does: nothing is left or archived.
-        val entry = layout?.keyOf(item.row.key)
-        val removeEntry: (() -> Unit)? = if (layout != null && entry != null) ({ layout.remove(entry) }) else null
         // An open folder's item stands a level in under it.
-        Box(if (item.nested) Modifier.fillMaxSize().padding(start = AgentHomeSpec.indent) else Modifier.fillMaxSize()) { when (val row = item.row) {
-            is AgentFeedRow.Conversation -> if (layout != null) SwipeToArchive(
-                enabled = removeEntry != null,
-                onArchive = { removeEntry?.invoke() },
-                modifier = Modifier.fillMaxSize(),
-                remove = true,
-                card = true,
-            ) { ConversationRow(row, onOpen, onHold) }
+        Box(if (item.nested) Modifier.fillMaxSize().padding(start = AgentHomeSpec.indent) else Modifier.fillMaxSize()) { LayoutEntrySwipe(layout, item.row.key) { when (val row = item.row) {
+            is AgentFeedRow.Conversation -> if (layout != null) ConversationRow(row, onOpen, onHold)
             // Swiped left from the card's edge, as iOS's home does: a task uncovers Leave task, anything else Archive.
             else SwipeToArchive(
                 enabled = onArchive != null && row.archive != null,
@@ -790,22 +781,15 @@ internal fun AgentHomeCardRow(
                 leave = row.archive?.leaves == true,
                 card = true,
             ) { ConversationRow(row, onOpen, onHold) }
-            is AgentFeedRow.Folder -> if (layout != null) SwipeToArchive(
-                enabled = removeEntry != null,
-                onArchive = { removeEntry?.invoke() },
-                modifier = Modifier.fillMaxSize(),
-                remove = true,
-                card = true,
-            ) { FolderRow(row) }
             // Swiped left, a worktree's workspace uncovers Archive workspace, which asks before it archives (AgentHome).
-            else if (row.archive == null) FolderRow(row) else SwipeToArchive(
+            is AgentFeedRow.Folder -> if (layout != null || row.archive == null) FolderRow(row) else SwipeToArchive(
                 enabled = onArchiveWorkspace != null,
                 onArchive = { onArchiveWorkspace?.invoke(row) },
                 modifier = Modifier.fillMaxSize(),
                 workspace = true,
                 card = true,
             ) { FolderRow(row) }
-            // In the layout a Space's entry leaves as any other does, from its hold.
+            // In the layout a Space's entry leaves as any other does, from its hold or a swipe.
             is AgentFeedRow.OpenSpace -> if (layout != null) PlaceRow(row.title, { PlaceMark(row) }, { onOpenSpace(row.id, row.preview) }, onLongClick = hold)
             else com.slopus.happy.ui.spaces.SpaceShortcut(row, { onOpenSpace(row.id, row.preview) }) { modifier, tap ->
                 PlaceRow(row.title, { PlaceMark(row) }, tap, modifier = modifier)
@@ -878,8 +862,27 @@ internal fun AgentHomeCardRow(
                 dropTarget = layout?.dropInto == row.key,
             )
             is AgentFeedRow.Section -> Unit
-        } }
+        } } }
     }
+}
+
+/**
+ * In the new sidebar ([layout]) every entry swipes out of it, whatever it is,
+ * as iOS's does (SidebarList.swipes): the same Remove from sidebar as its
+ * hold's, with its undo, so nothing is left or archived. A row nested under an
+ * entry ([HomeLayout.keyOf] null) has no swipe. Without a layout, [content] alone.
+ */
+@Composable
+private fun LayoutEntrySwipe(layout: HomeLayout?, rowKey: String, content: @Composable () -> Unit) {
+    if (layout == null) return content()
+    val entry = layout.keyOf(rowKey)
+    SwipeToArchive(
+        enabled = entry != null,
+        onArchive = { entry?.let(layout::remove) },
+        modifier = Modifier.fillMaxSize(),
+        remove = true,
+        card = true,
+    ) { content() }
 }
 
 /** What a shared row does: opens it, and its hold's Share and Share link where it has them. */
