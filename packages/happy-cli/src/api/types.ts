@@ -326,7 +326,7 @@ export const MachineMetadataSchema = z.object({
   /** This daemon serves `listFilesPage` (aplus-dev-studio specs/remote-file-list-pages). */
   listFilesPage: z.object({ version: z.literal(1) }).optional(),
   /** This daemon serves the fixed status reads of daemon/fixedReadRpcsCapability (aplus-dev-studio specs/work-machine-migration). */
-  fixedReadRpcs: z.object({ version: z.literal(1) }).optional(),
+  fixedReadRpcs: z.object({ version: z.literal(1), personalAiPolicy: z.literal(1).optional() }).optional(),
   /**
    * Availability hint for newly launched Claude sessions. Detached sessions can outlive daemon
    * upgrades: clients must check the target session's runtimeCapabilities.permissionGrants before

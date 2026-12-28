@@ -1,3 +1,4 @@
+import { checkPersonalAiPolicy } from '@/daemon/personalAiPolicy';
 import { isDeepStrictEqual } from 'node:util';
 import { testPersonalEndpoint } from '@/daemon/personalEndpointProbe';
 import { assertTerminalAttachSpawn, TERMINAL_ATTACH_RESUME_CAPABILITY } from '@/daemon/terminalAttachSpawn';
@@ -1251,6 +1252,7 @@ export class ApiMachineClient {
         };
         this.rpcHandlerManager.registerHandler(WORKSPACE_GIT_STATUS_METHOD, createWorkspaceGitStatusHandler(workspaceGitDeps));
         this.rpcHandlerManager.registerHandler(WORKSPACE_CURRENT_PR_METHOD, createWorkspaceCurrentPrHandler(workspaceGitDeps));
+        this.rpcHandlerManager.registerHandler('personal-ai-policy', params => checkPersonalAiPolicy(params, this.machine.id));
         this.rpcHandlerManager.registerHandler(MACHINE_AI_USAGE_METHOD, createMachineAiUsageHandler({
             runFile: runFileWithoutShell,
             nodePath: process.execPath,

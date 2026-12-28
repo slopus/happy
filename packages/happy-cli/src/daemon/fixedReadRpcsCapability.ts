@@ -6,4 +6,4 @@
  * calling, since a daemon without the handlers answers only after
  * happy-server's reconnect grace.
  */
-export const FIXED_READ_RPCS_CAPABILITY = { version: 1 as const };
+export const FIXED_READ_RPCS_CAPABILITY = { version: 1 as const, personalAiPolicy: 1 as const };
