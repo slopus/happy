@@ -1830,6 +1830,8 @@ internal fun ServerRow(
     clickLabel: String? = stringResource(if (server.onboardingChatOpen) R.string.cloud_server_continue_label else R.string.cloud_server_open_label, rowTitle(server)),
     /** Whose server it is, read by TalkBack before it where a list holds several accounts'. */
     owner: String? = null,
+    /** The name in two lines at most and the handle whole, so servers whose names start alike are told apart; else a line each. */
+    wraps: Boolean = false,
     onOpen: () -> Unit,
 ) {
     val quiet = ink.copy(alpha = StartSpec.SECONDARY_ALPHA)
@@ -1863,8 +1865,8 @@ internal fun ServerRow(
         ServerAvatar(server, image, CloudServersSpec.rowPicture)
         Spacer(Modifier.width(CloudServersSpec.rowTextGap))
         Column(Modifier.weight(1f)) {
-            Text(title, style = CloudServersSpec.name, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, style = CloudServersSpec.handle, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = CloudServersSpec.name, color = ink, maxLines = if (wraps) 2 else 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = CloudServersSpec.handle, color = quiet, maxLines = if (wraps) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(CloudServersSpec.rowTextGap))
         // As iOS's: picking a server whose onboarding is open continues it, and its button says so.
