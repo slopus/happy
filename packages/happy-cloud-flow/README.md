@@ -39,6 +39,12 @@ One slow request, failed request or expired session should leave every other sec
 Discard an answer if the account was removed, its session replaced or its `account.id` differs
 from the caller's. Browsing alone must never create a server or start an onboarding chat.
 
+On a signed-in phone, an account with no servers has no creation action. If all accounts are
+empty, the only setup action is to scan the pairing QR shown by Happy Desktop. Keep recovery
+actions for failed or expired sessions. A pending or failed read cannot establish that a
+directory is empty. Desktop can create a server and show the code that links a phone to it.
+Pairing does not transfer an in-progress onboarding session between devices.
+
 A row identifies **deployment, directory account ID and server ID**. For example, if both Work
 and Personal belong to Studio, each section has a Studio row. Tapping Work's row opens Studio
 with the Work membership, even if Personal is currently connected. An account's name, username
