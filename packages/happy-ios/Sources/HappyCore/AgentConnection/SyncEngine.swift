@@ -630,6 +630,9 @@ public actor SyncEngine {
         readFeatures()
         readShares()
         readAutomata()
+        // At launch the first hello and home already ask for these.
+        // A real wake must still check even a connection we kept open.
+        if initialListsPending, !wasBackgrounded { return }
         readServerProjects()
         readVaults()
         readDocumentsOffer()
@@ -1006,9 +1009,13 @@ public actor SyncEngine {
                         publish()
                         profileChanged()
                         readFeatures()
-                        readServerProjects()
+                        let coveredLists = !gap && firstListsAt != nil && firstListsAt == hello["cursor"]?.stringValue
+                        firstListsAt = nil
+                        if !initialListsPending, !coveredLists {
+                            readServerProjects()
+                            readDocumentsOffer()
+                        }
                         readVaults()
-                        readDocumentsOffer()
                         await feed.opened()
                         await lookups.opened()
                         // The documents on screen, as the chat on screen.
@@ -1020,8 +1027,6 @@ public actor SyncEngine {
                         // Conversations and lists read again only for what they missed.
                         await spaces.externalOpened(missedBefore: continued ? nil : streamStart)
                         recheckOpenedSpaces()
-                        let coveredLists = !gap && firstListsAt != nil && firstListsAt == hello["cursor"]?.stringValue
-                        firstListsAt = nil
                         if cloud { await messaging.resync(listCovered: coveredLists) }
                         if arrangementFollowing != nil { await arrangement.resync(layoutCovered: coveredLists) }
                         if widgetsFollowing != nil { await widgets.resync() }
@@ -1405,6 +1410,16 @@ public actor SyncEngine {
         let channels = covers ? home?.channels : nil
         let layout = covers ? home?.sidebar : nil
         if channels != nil, layout != nil, connection == nil { firstListsAt = cursor }
+        // Keep the separate model picker read: its ordering comes from
+        // the original bytes. These two switches use the decoded config.
+        let config = covers && home?.snapshot.sidebarOnly == true ? home?.config : nil
+        if !serverProjectsRead.done, !serverProjectsRead.reading {
+            readServerProjects(offered: config.map { ServerProject.flagOn(config: $0) })
+        }
+        if !documentsRead.done, !documentsRead.reading {
+            if let config { landDocumentsOffer(.init(config: config)) }
+            else { readDocumentsOffer() }
+        }
         await messaging.initialList(channels.map { .init(channels: $0, cursor: cursor) })
         await arrangement.initialLayout(layout)
     }
@@ -1514,9 +1529,9 @@ public actor SyncEngine {
         deriveDirectory()
         readShares()
         if !automataRead.done { readAutomata() }
-        if !serverProjectsRead.done { readServerProjects() }
-        if !vaultsRead.done || client.servesVaults != (vaultsHeld != nil) { readVaults() }
-        if !documentsRead.done { readDocumentsOffer() }
+        if !serverProjectsRead.done, !serverProjectsRead.reading { readServerProjects() }
+        if !vaultsRead.reading, !vaultsRead.done || client.servesVaults != (vaultsHeld != nil) { readVaults() }
+        if !documentsRead.done, !documentsRead.reading { readDocumentsOffer() }
         checkKeptContent()
         // The Feed's names wait for a bootstrap to know the rest by.
         await wantReferences()
@@ -1574,7 +1589,7 @@ public actor SyncEngine {
     /// Reads whether the server has projects on (`GET /v0/config`) and, if
     /// it does, every project (`GET /v0/projects`). A read that fails keeps
     /// what was read; a flag found off takes them all away.
-    private func readServerProjects() {
+    private func readServerProjects(offered: Bool? = nil) {
         guard cloud, !stopped else { return }
         guard !serverProjectsRead.reading else { serverProjectsRead.again = true; return }
         serverProjectsRead.reading = true
@@ -1583,8 +1598,9 @@ public actor SyncEngine {
         Task {
             var read: [ServerProject]?? = nil
             do {
-                let offered = try await client.serverProjectsOffered()
-                read = .some(offered ? try await client.serverProjects() : nil)
+                let enabled: Bool
+                if let offered { enabled = offered } else { enabled = try await client.serverProjectsOffered() }
+                read = .some(enabled ? try await client.serverProjects() : nil)
             } catch {}
             await self.landServerProjects(read)
         }
@@ -1659,7 +1675,7 @@ public actor SyncEngine {
         let (stream, continuation) = AsyncStream.makeStream(of: [AgentWire.Vault]?.self, bufferingPolicy: .bufferingNewest(1))
         vaultFollowers[id] = continuation
         continuation.onTermination = { [weak self] _ in Task { await self?.unfollowVaults(id) } }
-        if vaultsRead.done { continuation.yield(vaultsHeld) } else { readVaults() }
+        if vaultsRead.done { continuation.yield(vaultsHeld) } else if !vaultsRead.reading { readVaults() }
         return stream
     }
 
