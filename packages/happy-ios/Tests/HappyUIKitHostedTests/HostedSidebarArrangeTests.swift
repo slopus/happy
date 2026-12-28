@@ -127,7 +127,11 @@ final class HostedSidebarArrangeTests: XCTestCase {
 
     private static func rows(_ home: Home) -> [String: CGRect] {
         var rows: [String: CGRect] = [:]
-        for view in home.list.mountedViews where !view.isCarried && view.window != nil { rows[view.row.id] = place(view, view.box, in: home.window) }
+        for view in home.list.mountedViews where !view.isCarried && view.window != nil {
+            // Its card, which glides in the slot the list glides.
+            let card = view.subviews[0]
+            rows[view.row.id] = place(card, card.bounds, in: home.window)
+        }
         for view in home.list.tilesViews where view.window != nil {
             for (tile, row) in zip(view.tileViews, view.rows) where row.arranged?.item != view.carried || view.carried == nil {
                 rows["tile:\(row.id)"] = place(tile, tile.bounds, in: home.window)
