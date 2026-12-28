@@ -517,6 +517,45 @@ public final class AgentClient: Sendable {
         return try await decode(Response.self, "GET", "/v0/agents/\(Self.escape(agentId))").agent
     }
 
+    struct Chat: Decodable, Sendable {
+        let bootstrap: AgentWire.Bootstrap
+        let history: AgentWire.MessagesResponse
+    }
+
+    /// Load the opening window together where the server offered it.
+    /// An older server can ignore `history` and give just the bootstrap.
+    func chat(_ agentId: String, after: String?, store: Store) async throws -> Chat {
+        if after == nil {
+            if let chat = await store.takeOpening(agentId) {
+                carriedLinkPreviews.carried(chat.history.linkPreviews)
+                return chat
+            }
+            try Task.checkCancellation()
+            if servedHealth.chatBootstrap {
+                struct Combined: Decodable, Sendable {
+                    let bootstrap: AgentWire.Bootstrap
+                    let history: AgentWire.MessagesResponse?
+                    enum CodingKeys: CodingKey { case history }
+                    init(from decoder: Decoder) throws {
+                        bootstrap = try AgentWire.Bootstrap(from: decoder)
+                        history = try? decoder.container(keyedBy: CodingKeys.self).decode(AgentWire.MessagesResponse.self, forKey: .history)
+                    }
+                }
+                do {
+                    let page = try await decode(Combined.self, "GET", "/v0/agents/\(Self.escape(agentId))/bootstrap?history=true")
+                    if let history = page.history {
+                        carriedLinkPreviews.carried(history.linkPreviews)
+                        return Chat(bootstrap: page.bootstrap, history: history)
+                    }
+                    return try await Chat(bootstrap: page.bootstrap, history: messages(agentId))
+                } catch AgentClientError.status(400, _, _), AgentClientError.status(422, _, _) {}
+            }
+        }
+        async let start = bootstrap(agentId)
+        async let page = messages(agentId, after: after)
+        return try await Chat(bootstrap: start, history: page)
+    }
+
     public func bootstrap(_ agentId: String) async throws -> AgentWire.Bootstrap {
         try await decode(AgentWire.Bootstrap.self, "GET", "/v0/agents/\(Self.escape(agentId))/bootstrap")
     }

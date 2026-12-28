@@ -178,6 +178,7 @@ public actor SyncEngine {
     /// The Feed's row as home lists it: nil while there is no feed.
     private var feedRow: SidebarRows.FeedRow?
     public nonisolated let cloud: Bool
+    private let openingAgent: String?
     nonisolated let cloudConnection: String?
     /// Only an original admission under consent can start a measurement.
     /// Keep refusals through manual retries, but never persist analytics.
@@ -444,11 +445,12 @@ public actor SyncEngine {
 
     /// `cloud`: a Happy Cloud server, which lists its plugins under
     /// Artifacts once its health says it serves them.
-    public init(client: AgentClient, directory: URL?, cloud: Bool = false, connectionID: String? = nil, streamHold: @escaping StreamHold = { _ in nil }, streamHoldDuration: Duration = .seconds(25),
+    public init(client: AgentClient, directory: URL?, cloud: Bool = false, connectionID: String? = nil, openingAgent: String? = nil, streamHold: @escaping StreamHold = { _ in nil }, streamHoldDuration: Duration = .seconds(25),
                 resumeWindow: Duration = .seconds(30), rereadInterval: Duration = .seconds(10), heard: (@Sendable (Heard) async -> Void)? = nil) {
         self.client = client
         self.heard = heard
         self.cloud = cloud
+        self.openingAgent = cloud ? openingAgent : nil
         timings = cloud ? CloudRecoveryTiming() : nil
         cloudConnection = cloud ? connectionID : nil
         self.streamHold = streamHold
@@ -1390,7 +1392,10 @@ public actor SyncEngine {
         let read = reads
         let database = try database()
         let settingRevision = await database.confirmedSettingsRevision()
-        let (bootstrap, data) = try await client.desktopBootstrap()
+        let agent = read == 1 ? openingAgent : nil
+        let opening = await spaces.expectOpening(agent)
+        defer { opening?.finish() }
+        let (bootstrap, data) = try await client.desktopBootstrap(opening: agent)
         var desktop = bootstrap.snapshot
         // On Cloud, vaults are read on their own, rather than as Surfaces.
         if cloud { desktop.surfaces = nil }
@@ -1446,6 +1451,11 @@ public actor SyncEngine {
         try await database.commitData(data, cursor: desktop.cursor, named: "desktop", settings: desktop.userSettings ?? [], expectedSettingsRevision: settingRevision)
         guard current(generation), read > adopted else { return }
         adopted = read
+        if let chat = bootstrap.chat, chat.bootstrap.agent.id == agent,
+           chat.bootstrap.cursor == desktop.cursor, chat.history.cursor == desktop.cursor {
+            opening?.yield(chat)
+        }
+        opening?.finish()
         clearLinks()
         covered = max(covered, asOf)
         self.desktop = self.desktop.map { AgentUpdate.keepingNewer(desktop, than: $0) } ?? desktop
