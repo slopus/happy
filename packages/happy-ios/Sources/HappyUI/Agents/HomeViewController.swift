@@ -533,8 +533,7 @@ final class HomeViewController: UIViewController {
         let artifacts = session.engine.artifacts
         catalogWatches = [
             Task { [weak self, engine = session.engine] in
-                for await _ in await engine.taskCatalogUpdates() {
-                    let rows = await engine.unjoinedForSearch()
+                for await rows in await engine.taskCatalogUpdates() {
                     guard let self, !Task.isCancelled, search != nil else { return }
                     unjoinedForSearch = rows
                     showResults()

@@ -340,8 +340,12 @@ public actor SyncEngine {
     private var desktop: DesktopSnapshot?
     private var linkedTasks: [String: Task<LinkedTask?, Error>] = [:]
     private var checkedLinks: Set<String> = []
-    private var catalogListeners: [UUID: AsyncStream<Void>.Continuation] = [:]
-    private var catalogRevision = 0
+    private var catalogListeners: [UUID: AsyncStream<[Row]?>.Continuation] = [:]
+    private var catalogRead: Task<Void, Never>?
+    private var catalogRows: [Row]?
+    private var catalogNames: [String: String] = [:]
+    private var catalogActivity: [String: Double] = [:]
+    private var catalogBatch: Task<Void, Never>?
     /// Task events laid over `desktop` (`HomeEvent`), by event: laid again
     /// over a read that began before them, which has none of them.
     private var appliedNews: [(id: String, event: JSONValue)] = []
@@ -753,6 +757,7 @@ public actor SyncEngine {
         stopped = true
         for listener in catalogListeners.values { listener.finish() }
         catalogListeners.removeAll()
+        clearCatalog()
         vaultsReadSoon?.cancel()
         for follower in vaultFollowers.values { follower.finish() }
         vaultFollowers = [:]
@@ -1041,7 +1046,7 @@ public actor SyncEngine {
                         await confirmMessage(id, for: agentID)
                         guard current(generation) else { return }
                     }
-                    await spaces.externalEvent(event)
+                    await spaces.externalEvent(event, sidebarOnly: desktop?.sidebarOnly == true)
                     guard current(generation) else { return }
                     if let type = event["type"]?.stringValue, SpaceApp.refreshEvents.contains(where: type.hasPrefix) {
                         recheckOpenedSpaces()
@@ -1075,9 +1080,8 @@ public actor SyncEngine {
                     }
                     if cloud, let type = event["type"]?.stringValue, type == ServerProject.event || type == AccountFeatures.updated { readServerProjects() }
                     if cloud, let type = event["type"]?.stringValue {
-                        if ServerDocument.movesAccess(type) || ["task.created", "task.updated", "task.removed", "task.deleted", "task.joined", "task.left"].contains(type) {
-                            clearLinks()
-                            catalogChanged()
+                        if type.hasPrefix("task.") || type == "agent.updated" || ServerDocument.movesAccess(type) {
+                            catalogNews(type, event["payload"] ?? .null)
                         }
                         if type == AccountFeatures.updated { readDocumentsOffer() }
                         contentNews(type, event["payload"] ?? .null, generation: generation, cursor: frame.id)
@@ -1896,39 +1900,116 @@ public actor SyncEngine {
     /// The team's members as the newest bootstrap named them, by ID.
     public func teammates() -> [String: TeamUser] { users }
 
-    /// One pending invalidation, even when many tasks change during a read.
-    public func taskCatalogUpdates() -> AsyncStream<Void> {
+    /// Keep the unjoined directory only while Search is open. A nil
+    /// result drops the previous rows immediately on a change of access.
+    public func taskCatalogUpdates() -> AsyncStream<[Row]?> {
         let id = UUID()
-        let (stream, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        let (stream, continuation) = AsyncStream.makeStream(of: [Row]?.self, bufferingPolicy: .bufferingNewest(1))
         guard cloud, !stopped else { continuation.finish(); return stream }
         catalogListeners[id] = continuation
-        continuation.yield()
         continuation.onTermination = { [weak self] _ in Task { await self?.removeCatalogListener(id) } }
+        if let catalogRows { continuation.yield(catalogRows) }
+        else if catalogRead == nil { readCatalog() }
         return stream
     }
 
-    private func removeCatalogListener(_ id: UUID) { catalogListeners[id] = nil }
-
-    private func catalogChanged() {
-        catalogRevision += 1
-        for listener in catalogListeners.values { listener.yield() }
+    private func removeCatalogListener(_ id: UUID) {
+        catalogListeners[id] = nil
+        if catalogListeners.isEmpty { clearCatalog() }
     }
 
-    /// Only Search needs a catalog of tasks the person hasn't joined.
-    /// Keep its rows separate from the visible, event-backed sidebar.
-    public func unjoinedForSearch() async -> [Row]? {
-        struct Catalog: Decodable {
+    private func clearCatalog() {
+        catalogRead?.cancel()
+        catalogRead = nil
+        catalogRows = nil
+        catalogNames.removeAll()
+        catalogActivity.removeAll()
+        catalogBatch?.cancel()
+        catalogBatch = nil
+    }
+
+    private func catalogChanged() {
+        guard !catalogListeners.isEmpty else { return }
+        clearCatalog()
+        for listener in catalogListeners.values { listener.yield(nil) }
+        readCatalog(afterChanges: true)
+    }
+
+    private func readCatalog(afterChanges: Bool = false) {
+        struct Catalog: Decodable, Sendable {
             let tasks: [DesktopSnapshot.Owner]
             let memberships: [DesktopSnapshot.Membership]
         }
-        guard cloud, verified, !stopped, desktop?.sidebarOnly == true else { return nil }
+        guard verified, !stopped, desktop?.sidebarOnly == true else { return }
         let generation = generation
-        let revision = catalogRevision
-        guard let catalog = try? await client.decode(Catalog.self, "GET", "/v0/tasks?scope=all"),
-              current(generation), revision == catalogRevision, var browse = desktop, browse.sidebarOnly else { return nil }
-        browse.tasks = catalog.tasks
-        browse.taskMemberships = catalog.memberships
-        return SidebarRows.unjoinedTasks(browse, documents: documentsOffer?.on == true)
+        catalogRead = Task {
+            if afterChanges {
+                do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+            }
+            let catalog = try? await client.decode(Catalog.self, "GET", "/v0/tasks?scope=all&view=unjoined")
+            guard !Task.isCancelled else { return }
+            catalogRead = nil
+            guard let catalog, current(generation), var browse = desktop, browse.sidebarOnly else { return }
+            browse.tasks = catalog.tasks
+            browse.taskMemberships = catalog.memberships
+            catalogRows = SidebarRows.unjoinedTasks(browse, documents: documentsOffer?.on == true)
+            publishCatalog(initial: true)
+        }
+    }
+
+    /// Apply the common edits even during a read. An event alone can
+    /// never add a row. Membership or structural changes check access again.
+    private func catalogNews(_ type: String, _ payload: JSONValue) {
+        guard desktop?.sidebarOnly == true else { return }
+        let changes = payload["changes"]?.objectValue
+        if type == "agent.updated" {
+            guard !catalogListeners.isEmpty, let changes else { return }
+            if changes["archivedAt"] != nil || changes["archivingAt"] != nil || !AgentUpdate.structural.isDisjoint(with: changes.keys) {
+                catalogChanged()
+                return
+            }
+            guard let id = payload["agentId"]?.stringValue, let time = changes["lastActivityAt"]?.numberValue else { return }
+            catalogActivity[id] = time
+        } else if type == "task.updated", let changes, changes.keys.allSatisfy(HomeEvent.presentationFields.contains) {
+            guard !catalogListeners.isEmpty else { return }
+            if changes["avatar"] != nil || changes["about"] != nil {
+                catalogChanged()
+                return
+            }
+            guard let id = payload["taskId"]?.stringValue, let name = changes["name"]?.stringValue else { return }
+            catalogNames[id] = name
+        } else {
+            guard type != "task.reordered" else { return }
+            clearLinks()
+            catalogChanged()
+            return
+        }
+        guard catalogRows != nil, catalogBatch == nil else { return }
+        catalogBatch = Task {
+            do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+            catalogBatch = nil
+            publishCatalog(initial: false)
+        }
+    }
+
+    private func publishCatalog(initial: Bool) {
+        guard var rows = catalogRows else { return }
+        var changed = initial
+        for index in rows.indices {
+            if let id = rows[index].targetId, let name = catalogNames[id], rows[index].label != name {
+                rows[index].label = name
+                changed = true
+            }
+            if let id = rows[index].agentId, let time = catalogActivity[id], time > (rows[index].activityTime ?? 0) {
+                rows[index].activityTime = time
+                changed = true
+            }
+        }
+        catalogNames.removeAll()
+        catalogActivity.removeAll()
+        guard changed else { return }
+        catalogRows = rows
+        for listener in catalogListeners.values { listener.yield(rows) }
     }
 
     /// `teammates()`, or the ones kept from the last time where this engine
