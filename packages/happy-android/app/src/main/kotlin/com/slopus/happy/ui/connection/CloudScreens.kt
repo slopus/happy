@@ -1590,8 +1590,6 @@ private fun CloudDeck(
                             art = art,
                             compact = compact,
                             slides = if (onSkip != null) listOf(SignUpSlide) else if (still) CloudSlides.take(1) else CloudSlides,
-                            // One slide stands where the slides it was among do.
-                            room = if (still) CloudSlides.drop(1) else emptyList(),
                             onArtPress = onArtPress.takeIf { onSkip == null },
                             advanceMillis = CloudSpec.ADVANCE_MILLIS,
                             modifier = if (onSkip == null) Modifier.testTag(CloudTags.SLIDES) else Modifier,

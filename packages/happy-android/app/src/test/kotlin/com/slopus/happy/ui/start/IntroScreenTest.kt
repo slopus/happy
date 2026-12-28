@@ -136,6 +136,17 @@ class IntroScreenTest {
         assertTrue("the words over the pills", rule.node(StartGalleryTags.body(0)).bounds.bottom <= rule.node(CloudTags.GOOGLE).bounds.top)
     }
 
+    /** Happy Cloud's still page, for a phone alone, keeps no room for slides it doesn't show: it fits a small phone too. */
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun thePhoneAlonesSignInFitsASmallPhone() {
+        rule.setHappyContent {
+            CloudWelcome(CloudAccountState.SignedOut(), {}, {}, {}, { _, _ -> error("unused") }, onBack = {}, still = true)
+        }
+        rule.node(StartGalleryTags.dot(0)).assertDoesNotExist()
+        rule.node(CloudTags.SKIP_ACCOUNT).assertDoesNotExist()
+        assertDp("24 above the bottom", 640.dp - 24.dp, rule.node(CloudTags.EMAIL_SIGN_IN).bounds.bottom)
+    }
+
     @Test @Config(qualifiers = "w360dp-h640dp-xhdpi")
     fun everyWayOfTheSignInIsReachedAtLargeText() {
         atTextScale(2f) { SignIn() }

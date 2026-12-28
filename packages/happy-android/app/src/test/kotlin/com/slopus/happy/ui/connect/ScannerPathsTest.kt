@@ -241,6 +241,12 @@ class ScannerPathsTest {
             rule.waitUntilAtLeastOneExists(hasTestTag(InstallDesktopTags.SCAN), 5_000)
         }
         assertEquals(listOf(ScannerWay.EnterLink, ScannerWay.Help), camera.lastRequest?.ways)
+        assertTrue(nothingOfTheRelay)
+        assertNull(graph.agentPairing.value)
+    }
+
+    @Test fun afterTheIntroTheComputerScreenPairsAnAgent() {
+        openNeutral()
         scan(direct())
         assertPairing()
     }
