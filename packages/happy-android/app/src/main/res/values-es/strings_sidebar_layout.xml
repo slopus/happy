@@ -21,8 +21,6 @@
     <string name="sidebar_layout_spaces">Espacios</string>
     <string name="sidebar_layout_pin_avatar">Fijar como avatar grande</string>
     <string name="sidebar_layout_add_avatars">Añadir avatares grandes de bots</string>
-    <string name="sidebar_layout_remove_avatars">Quitar avatares grandes de bots</string>
-    <string name="sidebar_layout_empty_avatars">Arrastra aquí un bot para fijarlo como avatar grande</string>
     <string name="sidebar_layout_separate_tabs">Separar pestañas</string>
     <string name="sidebar_layout_add_to_folder">Añadir a carpeta</string>
     <string name="sidebar_layout_remove_from_folder">Quitar de la carpeta</string>
