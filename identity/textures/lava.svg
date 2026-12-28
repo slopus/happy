@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="lava" viewBox="0 0 987 987" role="img" aria-label="Happy icon, Lava">
+<style>
+#lava .a{animation:lava-a 12s ease-in-out 0s infinite}
+@keyframes lava-a{50%{transform:translateY(-520px)}}
+#lava .b{animation:lava-b 12s ease-in-out -3s infinite}
+@keyframes lava-b{50%{transform:translateY(480px)}}
+#lava .a2{animation:lava-a2 12s ease-in-out -6s infinite}
+@keyframes lava-a2{50%{transform:translateY(-430px)}}
+#lava .c{animation:lava-c 12s ease-in-out -9s infinite}
+@keyframes lava-c{50%{transform:translateY(420px)}}
+#lava .d{animation:lava-d 12s ease-in-out -5s infinite}
+@keyframes lava-d{50%{transform:translateY(300px)}}
+@media (prefers-reduced-motion:reduce){#lava *{animation:none!important}}
+</style>
+<defs><clipPath id="lava-tile"><rect width="987" height="987" rx="222"/></clipPath><clipPath id="lava-m"><path transform="translate(190 190)" d="M64 0H190V190H0V64A64 64 0 0 1 64 0ZM417 0H543A64 64 0 0 1 607 64V190H417ZM0 208.5H190V398.5H0ZM208.5 208.5H398.5V398.5H208.5ZM417 208.5H607V398.5H417ZM0 417H190V607H64A64 64 0 0 1 0 543ZM417 417H607V543A64 64 0 0 1 543 607H417Z"/></clipPath><filter id="lava-f" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="20"/><feColorMatrix values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 22 -9"/></filter><linearGradient id="lava-a" x2="0" y2="1"><stop stop-color="#ff5c8a"/><stop offset="1" stop-color="#ff5a36"/></linearGradient></defs>
+<g clip-path="url(#lava-tile)">
+<rect width="987" height="987" fill="#25103a"/><g clip-path="url(#lava-m)"><rect width="987" height="987" fill="url(#lava-a)"/><g filter="url(#lava-f)" fill="#ffc24b" transform="translate(190 190)"><circle class="a" cx="90" cy="700" r="120"/><circle class="b" cx="300" cy="120" r="105"/><circle class="a2" cx="520" cy="650" r="140"/><circle class="c" cx="470" cy="180" r="80"/><circle class="d" cx="150" cy="330" r="85"/></g></g>
+</g>
+</svg>

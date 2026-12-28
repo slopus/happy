@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="water" viewBox="0 0 987 987" role="img" aria-label="Happy icon, Water">
+<style>
+#water .x{animation:water-l 12s linear infinite}
+#water .y{animation:water-m 12s linear infinite reverse}
+#water .z{animation:water-l 6s linear infinite}
+@keyframes water-l{to{transform:translateX(-658px)}}
+@keyframes water-m{to{transform:translateX(-494px)}}
+@media (prefers-reduced-motion:reduce){#water *{animation:none!important}}
+</style>
+<defs><clipPath id="water-tile"><rect width="987" height="987" rx="222"/></clipPath><clipPath id="water-m"><path transform="translate(190 190)" d="M64 0H190V190H0V64A64 64 0 0 1 64 0ZM417 0H543A64 64 0 0 1 607 64V190H417ZM0 208.5H190V398.5H0ZM208.5 208.5H398.5V398.5H208.5ZM417 208.5H607V398.5H417ZM0 417H190V607H64A64 64 0 0 1 0 543ZM417 417H607V543A64 64 0 0 1 543 607H417Z"/></clipPath><linearGradient id="water-a" x2="0" y2="1"><stop stop-color="#bdeef5"/><stop offset="1" stop-color="#5cc9e4"/></linearGradient></defs>
+<g clip-path="url(#water-tile)">
+<rect width="987" height="987" fill="url(#water-a)"/><path class="x" d="M-658 380q164.5 -36 329 0t329 0q164.5 -36 329 0t329 0q164.5 -36 329 0t329 0q164.5 -36 329 0t329 0V1007H-658Z" fill="#2fb0d6"/><path class="y" d="M-494 520q123.5 -30 247 0t247 0q123.5 -30 247 0t247 0q123.5 -30 247 0t247 0q123.5 -30 247 0t247 0V1007H-494Z" fill="#1590c4"/><path class="z" d="M-658 680q164.5 -34 329 0t329 0q164.5 -34 329 0t329 0q164.5 -34 329 0t329 0q164.5 -34 329 0t329 0V1007H-658Z" fill="#0b6ba6"/><path transform="translate(190 190)" d="M64 0H190V190H0V64A64 64 0 0 1 64 0ZM417 0H543A64 64 0 0 1 607 64V190H417ZM0 208.5H190V398.5H0ZM208.5 208.5H398.5V398.5H208.5ZM417 208.5H607V398.5H417ZM0 417H190V607H64A64 64 0 0 1 0 543ZM417 417H607V543A64 64 0 0 1 543 607H417Z" fill="#fff"/><g clip-path="url(#water-m)" fill="#5cc9e4"><path class="y" d="M-494 520q123.5 -30 247 0t247 0q123.5 -30 247 0t247 0q123.5 -30 247 0t247 0q123.5 -30 247 0t247 0V1007H-494Z" opacity=".28"/><path class="z" d="M-658 680q164.5 -34 329 0t329 0q164.5 -34 329 0t329 0q164.5 -34 329 0t329 0q164.5 -34 329 0t329 0V1007H-658Z" opacity=".34"/></g>
+</g>
+</svg>

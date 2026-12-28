@@ -119,6 +119,46 @@ Ready-made files: `favicon-16x16.png`, `favicon-32x32.png` and `favicon.ico` in 
 Apple icons are full squares, because the system rounds the corners. Favicons
 have rounded corners built in.
 
+## Textures and motion
+
+**The shape is fixed. The surface is free.** The icon can take any texture and any
+animation, as long as it is still clearly our H.
+
+| <img src="../textures/lavender.svg" width="140" alt="Happy icon, Lavender"> | <img src="../textures/stars.svg" width="140" alt="Happy icon, Stars"> | <img src="../textures/chrome.svg" width="140" alt="Happy icon, Chrome"> | <img src="../textures/boot.svg" width="140" alt="Happy icon, Boot"> | <img src="../textures/water.svg" width="140" alt="Happy icon, Water"> |
+| :---: | :---: | :---: | :---: | :---: |
+| **Lavender**<br>Our website gradient, drifting | **Stars**<br>Twinkling, with a shooting star | **Chrome**<br>Light sliding across metal | **Boot**<br>The blocks switch on one by one | **Water**<br>Slow waves, half over the mark |
+| <img src="../textures/halftone.svg" width="140" alt="Happy icon, Halftone"> | <img src="../textures/contours.svg" width="140" alt="Happy icon, Contours"> | <img src="../textures/lava.svg" width="140" alt="Happy icon, Lava"> | <img src="../textures/foil.svg" width="140" alt="Happy icon, Foil"> | <img src="../textures/phosphor.svg" width="140" alt="Happy icon, Phosphor"> |
+| **Halftone**<br>Print dots swelling in a wave | **Contours**<br>Map lines spreading outward | **Lava**<br>Warm blobs rising inside the mark | **Foil**<br>Holographic color shifting | **Phosphor**<br>An old screen, scanlines and all |
+
+Use these ten or make your own. Each is in [`textures`](../textures) as an animated SVG
+with rounded corners and a square 1024 px PNG for places that can't animate.
+
+### What never changes
+
+- **The mark's shape:** seven blocks, the seams and the corner radius.
+- **One stem of padding.** Texture may fill the background there. Nothing else may.
+- **The mark stays put.** It doesn't move, spin, stretch or change size. Light, color
+  and texture move across it or behind it.
+
+### Making a new one
+
+- **Give the texture one home,** the mark or the background. Keep the other plain or
+  nearly plain, so the H reads at a glance.
+- **Keep the contrast high.** Squint at it. If the H gets lost in the texture, change the
+  colors. Blocks may dim briefly, as in Boot, but the full H shows for most of the loop.
+- **Move slowly and loop without a jump.** Ours loop in 6 or 12 seconds. Never flash or
+  strobe.
+- **Make the still good on its own.** Many places show only one frame, and people who
+  turn on reduced motion see the still.
+- **Match the moment.** Pick a texture that fits the event, feature or place.
+
+### When to use the plain icon
+
+- **At 32 px and below.** Texture turns to noise there. See [Small sizes](#small-sizes).
+- **When several animated icons would be on screen.** Animate one and keep the rest
+  still.
+- **When you aren't sure.** [Light, dark and stars](#icon-styles) are the defaults.
+
 ## Slogan and voice
 
 > **Computers are fun again**
