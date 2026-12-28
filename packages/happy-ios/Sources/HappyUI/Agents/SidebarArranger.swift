@@ -175,30 +175,38 @@ final class SidebarArranger: NSObject, UIGestureRecognizerDelegate {
     func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 
     @objc private func followed(_ gesture: UILongPressGestureRecognizer) {
+        follow(gesture.state, at: gesture.location(in: list))
+    }
+
+    /// The finger that holds an item, at `point` in the list's view.
+    func follow(_ state: UIGestureRecognizer.State, at point: CGPoint) {
         guard list.onArrange != nil else { return }
-        let point = gesture.location(in: list)
-        switch gesture.state {
+        switch state {
         case .changed:
             if carry == nil { lift(at: point) }
-            move(to: point)
+            if carry?.kind != .widget { move(to: point) }
         case .ended, .cancelled, .failed:
             held = nil
-            letGo(cancelled: gesture.state != .ended)
+            if carry?.kind != .widget { letGo(cancelled: state != .ended) }
         default:
             break
         }
     }
 
     @objc private func handled(_ gesture: UILongPressGestureRecognizer) {
+        followHandle(gesture.state, at: gesture.location(in: list))
+    }
+
+    /// The finger that holds a widget by its handle.
+    func followHandle(_ state: UIGestureRecognizer.State, at point: CGPoint) {
         guard list.onArrange != nil else { return }
-        let point = gesture.location(in: list)
-        switch gesture.state {
+        switch state {
         case .began:
             if let id = widget(at: point) { lift(widget: id, at: point) }
         case .changed:
             if carry?.kind == .widget { move(to: point) }
         case .ended, .cancelled, .failed:
-            if carry?.kind == .widget { letGo(cancelled: gesture.state != .ended) }
+            if carry?.kind == .widget { letGo(cancelled: state != .ended) }
         default:
             break
         }
@@ -209,6 +217,12 @@ final class SidebarArranger: NSObject, UIGestureRecognizerDelegate {
         carry.finger = point
         follow()
     }
+
+    // MARK: Tests
+
+    /// The picture in the hand, and what says where it lands.
+    var picture: UIView? { carry?.picture }
+    var aimed: SidebarLandingLayout.Aimed? { carry?.aimed }
 
     // MARK: Lifting
 
