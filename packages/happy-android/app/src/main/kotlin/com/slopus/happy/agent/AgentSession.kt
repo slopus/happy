@@ -2186,19 +2186,43 @@ class AgentSession internal constructor(
         .distinctUntilChanged()
         .flowOn(Dispatchers.Default)
 
+    private data class FocusedRead(val path: String, val account: SignIn?, val snapshot: Long)
+    private val focusedReads = HashMap<FocusedRead, Deferred<Unit>>()
+
+    /** The content, conversation, details and feed routes may open the same link together.
+     * Keep only the in-flight work. One route closing must not cancel another route's read. */
+    private suspend fun focused(path: String, read: suspend (FocusedRead) -> Unit) {
+        val key = FocusedRead(path, signIn(), catalogLock.withLock { snapshotGeneration })
+        val shared = synchronized(focusedReads) {
+            focusedReads[key] ?: scope.async(start = CoroutineStart.LAZY) { read(key) }.also { work ->
+                focusedReads[key] = work
+                work.invokeOnCompletion { synchronized(focusedReads) { focusedReads.remove(key, work) } }
+            }
+        }
+        shared.await()
+    }
+
     /** Opening an agent from a link can name a subtask, a task outside the layout, or no task at all. */
     internal suspend fun meetOwner(agentId: String) {
         val catalog = catalogState.value
         if (!catalog.sidebarOnly) return
         val root = catalog.agents[agentId]?.string("rootAgentId") ?: agentId
         if (root in catalog.rootOwners()) return
+        focused("/v0/agents/${AgentClient.escape(agentId)}") { readOwner(agentId, it) }
+    }
+
+    private suspend fun readOwner(agentId: String, read: FocusedRead) {
         try {
-            val answer = client.decode<JsonObject>("GET", "/v0/agents/${AgentClient.escape(agentId)}")
+            val answer = client.decode<JsonObject>("GET", read.path)
+            checkSignIn(read.account)
             val agent = (answer["agent"] as? JsonObject)?.takeIf { it.string("id") == agentId } ?: return
             val taskId = answer.string("taskId")
             if (taskId != null) meetTask(taskId)
             catalogLock.withLock {
-                if (taskId == null || taskId in catalogState.value.tasks) catalogState.update { it.withAgent(agent) }
+                checkSignIn(read.account)
+                if (read.snapshot == snapshotGeneration && (taskId == null || taskId in catalogState.value.tasks)) {
+                    catalogState.update { it.withAgent(agent) }
+                }
             }
         } catch (e: CancellationException) {
             throw e
@@ -2211,22 +2235,28 @@ class AgentSession internal constructor(
 
     /** Feed and direct links need a single task, including an explicitly absent membership. */
     internal suspend fun meetTask(taskId: String, refresh: Boolean = false) {
+        val catalog = catalogState.value
+        if (!catalog.sidebarOnly || (!refresh && taskId in catalog.tasks)) return
+        focused("/v0/tasks/${AgentClient.escape(taskId)}") { readTask(taskId, refresh, it) }
+    }
+
+    private suspend fun readTask(taskId: String, refresh: Boolean, request: FocusedRead) {
         val window = ArrayList<AgentEvent>()
-        val generation = catalogLock.withLock {
-            if (!catalogState.value.sidebarOnly || (!refresh && taskId in catalogState.value.tasks)) return
+        catalogLock.withLock {
+            if (request.snapshot != snapshotGeneration || (!refresh && taskId in catalogState.value.tasks)) return
             snapshotWindows += window
-            snapshotGeneration
         }
         try {
             val answer = try {
-                client.decode<JsonObject>("GET", "/v0/tasks/${AgentClient.escape(taskId)}")
+                client.decode<JsonObject>("GET", request.path)
             } catch (e: AgentApiException) {
                 if (e.status == 403 || e.status == 404) withContext(Dispatchers.IO) { taskDirectory.remove(taskId) }
                 if (!refresh || (e.status != 404 && !(e.status == 403 && e.code == "no_access"))) throw e
                 null
             }
             catalogLock.withLock {
-                if (generation != snapshotGeneration || (!refresh && taskId in catalogState.value.tasks)) return
+                checkSignIn(request.account)
+                if (request.snapshot != snapshotGeneration || (!refresh && taskId in catalogState.value.tasks)) return
                 // The server may have answered just before a leave, deletion or membership change.
                 catalogState.update { current ->
                     val read = if (answer == null) current.withoutTask(taskId) else current.withTaskRead(taskId, answer)
