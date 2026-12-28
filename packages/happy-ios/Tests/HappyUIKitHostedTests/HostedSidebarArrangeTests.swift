@@ -117,6 +117,8 @@ final class HostedSidebarArrangeTests: XCTestCase {
         /// Each row and tile the list draws, where it is on the display.
         var rows: [String: CGRect]
         var released: Bool
+        /// The row the empty place of what is carried hides, and how much of it.
+        var covered: (id: String, by: CGFloat)?
     }
 
     /// Where `box`, in `view`, is on the display now.
@@ -138,6 +140,23 @@ final class HostedSidebarArrangeTests: XCTestCase {
             }
         }
         return rows
+    }
+
+    /// How much of a row's height the carried one's empty place is drawn over.
+    private static func covered(_ home: Home) -> (id: String, by: CGFloat)? {
+        let views = home.list.mountedViews.filter { $0.window != nil }
+        var most: (id: String, by: CGFloat)?
+        for empty in views where empty.isCarried && empty.drawsPlace {
+            let box = place(empty.subviews[0], empty.subviews[0].bounds, in: home.window)
+            guard !box.isNull, let above = empty.superview?.subviews.firstIndex(of: empty) else { continue }
+            for view in views where !view.isCarried && view.superview === empty.superview {
+                let under = empty.layer.zPosition > view.layer.zPosition || empty.layer.zPosition == view.layer.zPosition && above > view.superview!.subviews.firstIndex(of: view)!
+                guard under else { continue }
+                let shared = box.intersection(place(view.subviews[0], view.subviews[0].bounds, in: home.window))
+                if !shared.isNull, shared.height > most?.by ?? 0 { most = (view.row.id, shared.height) }
+            }
+        }
+        return most
     }
 
     /// Plays a finger down `legs` (a point, and how long it takes to reach
@@ -179,7 +198,7 @@ final class HostedSidebarArrangeTests: XCTestCase {
             let uncommitted = home.list.list.loadedItemViews.contains { hostedUncommitted($0.layer) }
             if !uncommitted {
                 let picture = home.list.arranger.picture.map { HostedSidebarArrangeTests.place($0, $0.bounds, in: home.window) }
-                frames.append(Frame(time: link.timestamp, finger: point, picture: picture, rows: HostedSidebarArrangeTests.rows(home), released: released != nil))
+                frames.append(Frame(time: link.timestamp, finger: point, picture: picture, rows: HostedSidebarArrangeTests.rows(home), released: released != nil, covered: HostedSidebarArrangeTests.covered(home)))
             }
             if let released {
                 if link.timestamp - released > watches {
@@ -265,6 +284,8 @@ final class HostedSidebarArrangeTests: XCTestCase {
             }
             print("ARRANGE \(name) SERIES \(row.id) \(series.joined(separator: " "))")
         }
+        let hidden = frames.filter { $0.covered?.by ?? 0 > 1.5 }
+        XCTAssertTrue(hidden.isEmpty, "\(name): \(hidden.count) frames with a row hidden by the empty place: \(hidden.prefix(4).map { ($0.time - first.time, $0.covered!) })", file: file, line: line)
         // The list's curve over one row's height, and a picture's whole change of form, stay under these.
         XCTAssertLessThan(row.far, 13, "\(name): \(row.id) jumped at \(row.at)", file: file, line: line)
         XCTAssertLessThan(picture.far, 45, "\(name): the picture jumped at \(picture.at)", file: file, line: line)

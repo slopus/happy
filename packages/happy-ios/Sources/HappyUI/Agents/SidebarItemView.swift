@@ -74,6 +74,8 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
             for view in [drawingView, tile, seedling, picture, scene, signal, titleBand, divider].compactMap({ $0 }) + halves { view.alpha = isCarried ? 0 : 1 }
         }
     }
+    /// Whether its empty place in the card is drawn.
+    var drawsPlace: Bool { fill.alpha > 0 }
     /// Its whole widget is in a finger's hand: its part of the card goes too.
     var isLifted = false {
         didSet {
