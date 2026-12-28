@@ -21,7 +21,7 @@ final class GenUIRenderDocumentTests: XCTestCase {
     private func count(_ node: GenUINode?) -> Int {
         guard let node else { return 0 }
         switch node.kind {
-        case .box(_, let children), .grid(_, let children), .scroll(_, let children), .press(_, let children):
+        case .box(_, let children), .grid(_, let children), .scroll(_, _, let children), .press(_, let children):
             return 1 + children.map(count).reduce(0, +)
         case .switcher(let compact, let regular):
             return 1 + count(compact) + count(regular)
@@ -170,7 +170,7 @@ final class GenUIRenderDocumentTests: XCTestCase {
             "i": element("image", ["file": .string("a.jpg"), "width": .number(1), "height": .number(1), "thumbhash": .string(""), "alt": .string("")]),
         ])
         guard case .box(_, let children) = doc.tree()?.kind, children.count == 5 else { return XCTFail("five children") }
-        guard case .button(let button) = children[0].kind, case .scroll(let shape, _) = children[1].kind, case .marker(let marker) = children[2].kind,
+        guard case .button(let button) = children[0].kind, case .scroll(let shape, _, _) = children[1].kind, case .marker(let marker) = children[2].kind,
               case .plot(let plot) = children[3].kind, case .image(let image) = children[4].kind else { return XCTFail("kinds") }
         XCTAssertEqual(button.variant, .secondary)
         XCTAssertEqual(shape, .landscape)
