@@ -3416,6 +3416,9 @@ extension SpanishText {
     public var native_happyCalls_saving: String { "Guardando grabación…" }
     public var native_happyCalls_preparing: String { "Preparando grabación…" }
     public var native_happyCalls_recordingUnavailable: String { "Grabación no disponible" }
+    public var native_happyCalls_callUnavailable: String { "Llamada no disponible" }
+    public var native_happyCalls_deleteCall: String { "¿Eliminar la llamada?" }
+    public var native_happyCalls_deleteCallBody: String { "La llamada y su grabación se eliminan para todos. Si sigue en curso, termina." }
     public var native_happyCalls_play: String { "Reproducir grabación" }
     public var native_happyCalls_pause: String { "Pausar grabación" }
     public var native_happyCalls_position: String { "Posición de la grabación" }

@@ -3416,6 +3416,9 @@ extension EnglishText {
     public var native_happyCalls_saving: String { "Saving recording…" }
     public var native_happyCalls_preparing: String { "Preparing recording…" }
     public var native_happyCalls_recordingUnavailable: String { "Recording unavailable" }
+    public var native_happyCalls_callUnavailable: String { "Call unavailable" }
+    public var native_happyCalls_deleteCall: String { "Delete call?" }
+    public var native_happyCalls_deleteCallBody: String { "The call and its recording are deleted for everyone. If it’s still going on, it ends." }
     public var native_happyCalls_play: String { "Play recording" }
     public var native_happyCalls_pause: String { "Pause recording" }
     public var native_happyCalls_position: String { "Recording position" }

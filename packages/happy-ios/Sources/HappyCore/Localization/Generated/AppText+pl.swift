@@ -3416,6 +3416,9 @@ extension PolishText {
     public var native_happyCalls_saving: String { "Zapisywanie nagrania…" }
     public var native_happyCalls_preparing: String { "Przygotowywanie nagrania…" }
     public var native_happyCalls_recordingUnavailable: String { "Nagranie niedostępne" }
+    public var native_happyCalls_callUnavailable: String { "Połączenie niedostępne" }
+    public var native_happyCalls_deleteCall: String { "Usunąć połączenie?" }
+    public var native_happyCalls_deleteCallBody: String { "Połączenie i jego nagranie zostaną usunięte dla wszystkich. Jeśli wciąż trwa, zostanie zakończone." }
     public var native_happyCalls_play: String { "Odtwórz nagranie" }
     public var native_happyCalls_pause: String { "Wstrzymaj nagranie" }
     public var native_happyCalls_position: String { "Pozycja nagrania" }

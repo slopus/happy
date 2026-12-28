@@ -3416,6 +3416,9 @@ extension JapaneseText {
     public var native_happyCalls_saving: String { "録音を保存中…" }
     public var native_happyCalls_preparing: String { "録音を準備中…" }
     public var native_happyCalls_recordingUnavailable: String { "録音を利用できません" }
+    public var native_happyCalls_callUnavailable: String { "通話を利用できません" }
+    public var native_happyCalls_deleteCall: String { "通話を削除しますか？" }
+    public var native_happyCalls_deleteCallBody: String { "通話とその録音は全員に対して削除されます。通話中の場合は終了します。" }
     public var native_happyCalls_play: String { "録音を再生" }
     public var native_happyCalls_pause: String { "録音を一時停止" }
     public var native_happyCalls_position: String { "録音の位置" }

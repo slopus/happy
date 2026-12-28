@@ -3416,6 +3416,9 @@ extension CatalanText {
     public var native_happyCalls_saving: String { "Desant l’enregistrament…" }
     public var native_happyCalls_preparing: String { "Preparant l’enregistrament…" }
     public var native_happyCalls_recordingUnavailable: String { "Enregistrament no disponible" }
+    public var native_happyCalls_callUnavailable: String { "Trucada no disponible" }
+    public var native_happyCalls_deleteCall: String { "Vols suprimir la trucada?" }
+    public var native_happyCalls_deleteCallBody: String { "La trucada i el seu enregistrament se suprimeixen per a tothom. Si encara està en curs, s'acaba." }
     public var native_happyCalls_play: String { "Reprodueix l’enregistrament" }
     public var native_happyCalls_pause: String { "Posa en pausa l’enregistrament" }
     public var native_happyCalls_position: String { "Posició de l’enregistrament" }

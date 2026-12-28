@@ -3416,6 +3416,9 @@ extension PortugueseText {
     public var native_happyCalls_saving: String { "Salvando gravação…" }
     public var native_happyCalls_preparing: String { "Preparando gravação…" }
     public var native_happyCalls_recordingUnavailable: String { "Gravação indisponível" }
+    public var native_happyCalls_callUnavailable: String { "Chamada indisponível" }
+    public var native_happyCalls_deleteCall: String { "Apagar a chamada?" }
+    public var native_happyCalls_deleteCallBody: String { "A chamada e a gravação são apagadas para todos. Se ainda estiver em curso, termina." }
     public var native_happyCalls_play: String { "Reproduzir gravação" }
     public var native_happyCalls_pause: String { "Pausar gravação" }
     public var native_happyCalls_position: String { "Posição da gravação" }

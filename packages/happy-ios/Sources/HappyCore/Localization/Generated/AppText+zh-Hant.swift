@@ -3416,6 +3416,9 @@ extension TraditionalChineseText {
     public var native_happyCalls_saving: String { "正在儲存錄音…" }
     public var native_happyCalls_preparing: String { "正在準備錄音…" }
     public var native_happyCalls_recordingUnavailable: String { "錄音無法使用" }
+    public var native_happyCalls_callUnavailable: String { "通話無法使用" }
+    public var native_happyCalls_deleteCall: String { "刪除通話？" }
+    public var native_happyCalls_deleteCallBody: String { "將為所有人刪除此通話及其錄音。若通話仍在進行，將會結束。" }
     public var native_happyCalls_play: String { "播放錄音" }
     public var native_happyCalls_pause: String { "暫停錄音" }
     public var native_happyCalls_position: String { "錄音位置" }

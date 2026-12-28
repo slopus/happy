@@ -3416,6 +3416,9 @@ extension RussianText {
     public var native_happyCalls_saving: String { "Сохранение записи…" }
     public var native_happyCalls_preparing: String { "Подготовка записи…" }
     public var native_happyCalls_recordingUnavailable: String { "Запись недоступна" }
+    public var native_happyCalls_callUnavailable: String { "Звонок недоступен" }
+    public var native_happyCalls_deleteCall: String { "Удалить звонок?" }
+    public var native_happyCalls_deleteCallBody: String { "Звонок и его запись будут удалены для всех. Если он ещё идёт, он завершится." }
     public var native_happyCalls_play: String { "Воспроизвести запись" }
     public var native_happyCalls_pause: String { "Приостановить запись" }
     public var native_happyCalls_position: String { "Позиция записи" }

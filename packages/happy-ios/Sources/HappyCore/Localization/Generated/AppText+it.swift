@@ -3416,6 +3416,9 @@ extension ItalianText {
     public var native_happyCalls_saving: String { "Salvataggio della registrazione…" }
     public var native_happyCalls_preparing: String { "Preparazione della registrazione…" }
     public var native_happyCalls_recordingUnavailable: String { "Registrazione non disponibile" }
+    public var native_happyCalls_callUnavailable: String { "Chiamata non disponibile" }
+    public var native_happyCalls_deleteCall: String { "Eliminare la chiamata?" }
+    public var native_happyCalls_deleteCallBody: String { "La chiamata e la sua registrazione vengono eliminate per tutti. Se è ancora in corso, termina." }
     public var native_happyCalls_play: String { "Riproduci registrazione" }
     public var native_happyCalls_pause: String { "Metti in pausa registrazione" }
     public var native_happyCalls_position: String { "Posizione della registrazione" }
