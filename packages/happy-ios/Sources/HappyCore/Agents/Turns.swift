@@ -14,6 +14,9 @@ extension ChatItem {
         public var presentation: AgentWire.Presentation?
         /// The call's own ID, which its screen fetches the whole call by.
         public var callId: String
+        /// Only a summary needs a round trip for an otherwise complete
+        /// presentation. An update to its message invalidates the answer.
+        var summaryRevision: UInt64?
         /// The raw data a call without a complete presentation keeps
         /// (`ToolRaw`), and what the automatic reviewer decided.
         public var arguments: JSONValue?

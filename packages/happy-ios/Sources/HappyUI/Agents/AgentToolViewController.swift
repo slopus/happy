@@ -32,10 +32,8 @@ final class AgentToolViewController: UIViewController, UIScrollViewDelegate, UIG
     private weak var fileScreen: AgentToolViewController?
 
     private(set) var tool: ChatItem.Tool
-    private var full: (arguments: JSONValue?, result: JSONValue?)?
+    private var full: ToolDetail?
     private var reading: Task<Void, Never>?
-    /// The status the whole call was read at, once.
-    private var readAt: String?
     private var diffExpanded: [Int: Set<Int>] = [:]
     private var measuring = false
     private var needsMeasure = false
@@ -109,6 +107,9 @@ final class AgentToolViewController: UIViewController, UIScrollViewDelegate, UIG
     /// The call as the chat holds it now.
     func update(_ tool: ChatItem.Tool) {
         guard tool != self.tool else { return }
+        reading?.cancel()
+        reading = nil
+        full = nil
         self.tool = tool
         fileScreen?.update(tool)
         updateTitle()
@@ -116,20 +117,18 @@ final class AgentToolViewController: UIViewController, UIScrollViewDelegate, UIG
         scheduleMeasure()
     }
 
-    private var detail: ToolDetail { ToolDetail(tool, full: full) }
+    private var detail: ToolDetail { full ?? ToolDetail(tool) }
 
     /// Once the call has finished, read it whole when the transcript
     /// left its data out or cut it.
     private func readWholeIfNeeded() {
-        guard reading == nil, readAt == nil, ToolDetail(tool).wantsFullData else { return }
-        readAt = tool.status
+        guard reading == nil, full == nil, ToolDetail(tool).wantsFullData else { return }
         let conversation = conversation
-        let callId = tool.callId
-        reading = Task { [weak self] in
-            let whole = await conversation.fullToolCall(callId)
+        reading = Task { [weak self, tool] in
+            let whole = await conversation.fullToolCall(tool)
             guard let self, !Task.isCancelled else { return }
             reading = nil
-            if let whole { full = whole }
+            full = whole
             scheduleMeasure()
         }
         scheduleMeasure()
@@ -178,6 +177,7 @@ final class AgentToolViewController: UIViewController, UIScrollViewDelegate, UIG
             if needsMeasure {
                 needsMeasure = false
                 scheduleMeasure()
+                return
             }
             guard width == contentFrame.width, input.text.environment == view.traitCollection.textEnvironment, !input.render.isClosed else { return }
             show(plan)
@@ -232,6 +232,7 @@ final class AgentToolViewController: UIViewController, UIScrollViewDelegate, UIG
             scheduleMeasure()
         case .openMessageFile(_, let file):
             let screen = AgentToolViewController(session: session, conversation: conversation, agentId: agentId, tool: tool, focusFile: file)
+            screen.full = full
             fileScreen = screen
             navigationController?.pushViewController(screen, animated: true)
         case .openURL(let link):

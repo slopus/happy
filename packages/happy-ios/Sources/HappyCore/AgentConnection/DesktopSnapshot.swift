@@ -19,8 +19,9 @@ struct DesktopBootstrap: Decodable, Sendable {
     let owner: JSONValue?
     let teammates: [TeamUser]
     let mentionsComplete: Bool
+    let chatBootstrap: Bool
 
-    private enum CodingKeys: CodingKey { case health, config, profile, teammates, conversationMentions, conversationMentionsComplete }
+    private enum CodingKeys: CodingKey { case health, config, profile, teammates, conversationMentions, conversationMentionsComplete, chatBootstrap }
 
     init(from decoder: Decoder) throws {
         snapshot = try DesktopSnapshot(from: decoder)
@@ -33,8 +34,10 @@ struct DesktopBootstrap: Decodable, Sendable {
         if snapshot.sidebarOnly {
             snapshot.conversationReads = try fields.decode([Lossy<ConversationRead>].self, forKey: .conversationMentions).compactMap(\.value)
             mentionsComplete = try fields.decode(Bool.self, forKey: .conversationMentionsComplete)
+            chatBootstrap = (try? fields.decode(Bool.self, forKey: .chatBootstrap)) == true
         } else {
             mentionsComplete = true
+            chatBootstrap = false
         }
     }
 }
