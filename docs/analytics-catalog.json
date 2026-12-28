@@ -1965,9 +1965,9 @@
         },
         "welcome_variant": {
           "enum": [
-            "classic",
-            "pitch",
-            "pitch_account"
+            "toggle",
+            "computer-first",
+            "account-first-then-computer"
           ],
           "optional": true,
           "clients": [

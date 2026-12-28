@@ -2,21 +2,21 @@
 
 On your computer, get Happy Desktop at [happy.engineering](https://happy.engineering/) and choose **Link Mobile App** during setup. If you received an invitation by email, open its link on the phone to review it directly.
 
-The [mobile welcome experiment](product-analytics.md#mobile-welcome-experiment) uses a PostHog flag to choose the version for first launch and Add. Without an answer it shows Classic. The pitch is the original four-slide gallery, shown once.
+The [mobile welcome experiment](product-analytics.md#mobile-welcome-experiment) uses a PostHog flag to choose the version for first launch and Add. Without an answer it shows `toggle`. The slides are the original four, shown once.
 
 | Version | First screen | After **Continue** |
 | --- | --- | --- |
-| Classic | Pitch with the existing setup choices | The way chosen |
-| Pitch | Pitch, **Continue** and **Scan QR code** | Open Happy on your computer |
-| Pitch, then account | The same | Sign-in, then Open Happy on your computer |
+| `toggle` | Slides with the original Self Hosted / Cloud toggle | The way chosen |
+| `computer-first` | Slides, **Continue** and **Scan QR code** | Open Happy on your computer |
+| `account-first-then-computer` | The same | Sign-in, then Open Happy on your computer |
 
-On the pitch, **Continue** is the primary button. **Scan QR code** is secondary, for people who already have a code, and goes wherever the code leads.
+In the last two, **Continue** is the primary button. **Scan QR code** is secondary, for people who already have a code, and goes wherever the code leads.
 
 **Open Happy on your computer** says where to download Happy and to follow setup until a QR code appears. **Scan QR code** is its primary button. **Can’t access a computer?** is a quiet text button under it that sets Happy up on the phone: sign-in if needed, then the onboarding that creates a server. This is the only route by which an account with no servers sets one up on the phone.
 
-The sign-in after the pitch is optional. **Continue without an account** is a quiet text button that opens the computer screen and creates no session. After sign-in, an account with servers opens **Your servers**. An account with none opens the computer screen. If its servers can't be read, **Your servers** opens with a retry. A valid saved session skips the sign-in. Signing in by itself never creates, selects or joins a server.
+The sign-in in `account-first-then-computer` is optional. **Continue without an account** is a quiet text button that opens the computer screen and creates no session. After sign-in, an account with servers opens **Your servers**. An account with none opens the computer screen. If its servers can't be read, **Your servers** opens with a retry. A valid saved session skips the sign-in. Signing in by itself never creates, selects or joins a server.
 
-On the pitch, **⋯ → Set up a server** opens Classic's choices, including Happy CLI recovery and server settings. The camera opens only after a tap.
+Under the slides' **⋯**, **Set up a server** opens the toggle, including Happy CLI recovery and server settings. The camera opens only after a tap.
 
 ## Scanner compatibility on iOS and Android
 
@@ -35,8 +35,8 @@ The URL fragment stays out of requests to the link page. Never send full links t
 
 Use a scratch Cloud server and a test account. Run these checks on both platforms with the candidate native desktop build.
 
-1. Try each version with no accounts and then from Add. Swipe through all four slides and check that the actions stay in place. Check that no later screen repeats them after the pitch, that the same version appears after relaunch and that the camera waits for a tap. From the pitch, check that the server setup menu opens Classic's full setup flow. Dismissing Add should leave the current account unchanged.
-2. In the version with an account, check provider and email success, cancellation, retry and an existing session. A new account should reach the computer screen without creating a server, and an account with servers should reach its list. Continue without an account and go back. In every version, check that **Can’t access a computer?** sets up a server on the phone, signed in or not.
+1. Try each version with no accounts and then from Add. Swipe through all four slides and check that the actions stay in place. Check that no later screen repeats them after **Continue**, that the same version appears after relaunch and that the camera waits for a tap. From `computer-first`, check that **Set up a server** opens the full setup flow. Dismissing Add should leave the current account unchanged.
+2. In `account-first-then-computer`, check provider and email success, cancellation, retry and an existing session. A new account should reach the computer screen without creating a server, and an account with servers should reach its list. Continue without an account and go back. In every version, check that **Can’t access a computer?** sets up a server on the phone, signed in or not.
 3. Try each row above through the in-app scanner. Check that a malformed or expired code and a look-alike domain cannot authorize access. Verify existing account recovery, team server and share links retain their routes.
 4. Open an email invitation with Happy running and after quitting. Check the invitation appears directly. Try an expired invitation and reject a valid one. Neither should add a server.
 5. Check both directions of Cloud pairing. Confirm the right server when several are available. Cancel on the phone, then leave the QR screen on desktop during a separate attempt. Neither action should silently install a session. Check that reusing an approved code fails.
