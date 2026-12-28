@@ -338,6 +338,42 @@ public actor SyncEngine {
     /// its cursor. A reconnect or a different journal always rechecks.
     private var firstListsAt: String?
     private var initialListsPending: Bool
+    /// One handoff to the signed-in session, never read from disk. News
+    /// about the account, a pause or a new stream invalidate the offer.
+    public struct OpeningAccount: Sendable {
+        public let userId: String
+        public let cursor: String
+        public let permissions: Permissions?
+        public let onboarding: Onboarding?
+    }
+    private var openingAccount: OpeningAccount?
+    private var accountInvalidated = false
+    private var accountWaiter: AsyncStream<Void>.Continuation?
+
+    public func takeOpeningAccount(for userId: String?) async -> OpeningAccount? {
+        guard let userId, running, !accountInvalidated, accountWaiter == nil else { return nil }
+        defer { invalidateOpeningAccount() }
+        if initialListsPending || (openingAccount != nil && !verified) {
+            // The session may subscribe before home lands. Don't hold up
+            // the dedicated account routes behind a stalled bootstrap.
+            let (signal, waiter) = AsyncStream<Void>.makeStream()
+            accountWaiter = waiter
+            let timeout = Task { try await Task.sleep(for: .seconds(1)); waiter.finish() }
+            defer { timeout.cancel() }
+            var iterator = signal.makeAsyncIterator()
+            _ = await iterator.next()
+        }
+        guard verified, snapshot.live, !backgrounded, !stopped, !Task.isCancelled,
+              let openingAccount, openingAccount.userId == userId else { return nil }
+        return openingAccount
+    }
+
+    private func invalidateOpeningAccount() {
+        openingAccount = nil
+        accountInvalidated = true
+        accountWaiter?.finish()
+        accountWaiter = nil
+    }
     private var intentsFollowing: Task<Void, Never>?
     private var noticeClearing: Task<Void, Never>?
     private let url: URL?
@@ -570,6 +606,7 @@ public actor SyncEngine {
     /// before iOS freezes us; a sleeping Swift timer alone is not a bound.
     public func background() async {
         guard !backgrounded else { return }
+        invalidateOpeningAccount()
         backgrounded = true
         if cloud { await messaging.setOnline(false) }
         await arrangement.setOnline(false)
@@ -666,6 +703,7 @@ public actor SyncEngine {
         timings = cloud ? CloudRecoveryTiming() : nil
         generation += 1
         firstListsAt = nil
+        invalidateOpeningAccount()
         clearLinks()
         verified = false
         heldVerification = false
@@ -1010,6 +1048,7 @@ public actor SyncEngine {
                         profileChanged()
                         readFeatures()
                         let coveredLists = !gap && firstListsAt != nil && firstListsAt == hello["cursor"]?.stringValue
+                        if gap || (!initialListsPending && !coveredLists) { invalidateOpeningAccount() }
                         firstListsAt = nil
                         if !initialListsPending, !coveredLists {
                             readServerProjects()
@@ -1050,6 +1089,10 @@ public actor SyncEngine {
                     // Taken as it arrived (`EventStreamRace.direct`).
                     if ClientToolWire.isFrame(frame.event) { continue }
                     guard let event = try? JSONValue.decode(Data(frame.data.utf8)) else { continue }
+                    if !accountInvalidated, let type = event["type"]?.stringValue,
+                       Onboarding.refreshEvents.contains(type) || Permissions.refreshEvents.contains(where: { type == $0 || ($0.hasSuffix(".") && type.hasPrefix($0)) }) {
+                        invalidateOpeningAccount()
+                    }
                     if let id = frame.id {
                         guard !eventIDs.contains(id) else { continue }
                     }
@@ -1410,6 +1453,11 @@ public actor SyncEngine {
         let channels = covers ? home?.channels : nil
         let layout = covers ? home?.sidebar : nil
         if channels != nil, layout != nil, connection == nil { firstListsAt = cursor }
+        if covers, !accountInvalidated, let home, home.snapshot.sidebarOnly, let user = home.owner?.stringValue {
+            openingAccount = OpeningAccount(userId: user, cursor: cursor, permissions: home.permissions, onboarding: home.onboarding)
+        } else {
+            invalidateOpeningAccount()
+        }
         // Keep the separate model picker read: its ordering comes from
         // the original bytes. These two switches use the decoded config.
         let config = covers && home?.snapshot.sidebarOnly == true ? home?.config : nil
@@ -1516,6 +1564,7 @@ public actor SyncEngine {
                 verifiedJournal = journal(streamDaemon)
                 if !cloud { snapshot.syncing = false }
             }
+            accountWaiter?.finish()
             await allowDelivery(generation)
         }
         coverStream(generation)
@@ -1675,7 +1724,13 @@ public actor SyncEngine {
         let (stream, continuation) = AsyncStream.makeStream(of: [AgentWire.Vault]?.self, bufferingPolicy: .bufferingNewest(1))
         vaultFollowers[id] = continuation
         continuation.onTermination = { [weak self] _ in Task { await self?.unfollowVaults(id) } }
-        if vaultsRead.done { continuation.yield(vaultsHeld) } else if !vaultsRead.reading { readVaults() }
+        if vaultsRead.done {
+            continuation.yield(vaultsHeld)
+        } else if !vaultsRead.reading, !(initialListsPending && running) {
+            // The first hello asks as well. Until then a read would wait
+            // for home's health and be invalidated before it even starts.
+            readVaults()
+        }
         return stream
     }
 

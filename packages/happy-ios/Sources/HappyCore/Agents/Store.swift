@@ -469,6 +469,13 @@ public actor Store {
         return stream
     }
 
+    /// Subscribe and learn in the same actor turn whether the opening
+    /// hello will yield a resync. A later reconnect always needs a read.
+    public func accountEvents() -> (events: AsyncStream<ConversationEvent>, awaitingOpen: Bool) {
+        let changes = Onboarding.refreshEvents + Permissions.refreshEvents + [NotificationConsent.event]
+        return (events(matching: changes, onResume: true), !snapshot.live)
+    }
+
     /// Subscription ownership diagnostics: one listener may name several prefixes.
     func eventListenerCount(matching prefixes: [String]) -> Int {
         Set(prefixes.flatMap { prefixed[$0] ?? [] }).count
