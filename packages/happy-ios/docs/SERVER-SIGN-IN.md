@@ -95,27 +95,43 @@ split contract (v1, frozen 2026-11-15).
 
 - **Where.** First launch, the account switcher's Add and Settings' Connect
   share the welcome PostHog's `mobile-welcome` flag chose (`WelcomeEntry`,
-  `WelcomeAssignment`), Classic without an answer.
-  Classic opens the original `.setup` directly. QR first (`.connect`)
-  shows a hint above one filled Scan QR code button, which opens the Add
-  scanner. Its ⋯ keeps Enter link manually available without a camera.
-  The screen's own ⋯ offers Set up a server and Get help. Set up a server
-  pushes `.setup` with Back to Connect, the same welcome slides,
-  Self Hosted / Happy Cloud choices, Scan QR code, and the full menu for
-  link entry, Happy CLI recovery and relay configuration. Choosing Happy Cloud
-  and continuing opens sign-in. Pair my computer opens desktop setup, whose
-  Continue on this phone opens the same sign-in.
-- **Happy welcome.** With no saved accounts, the assigned welcome still
-  offers QR or the regular providers with its assigned Skip policy. A
-  successful sign-in replaces the provider steps with the grouped server
-  list. An outstanding invitation or pairing request takes precedence. A
-  pairing URL on required sign-in waits in memory on that screen and
-  resumes through the usual approval checks. Closing Add discards it.
-- **Routing.** Connect is outside `CloudFlowScreen` and has no selected
-  setup. A scan or link here needs no setup-switch prompt. Existing steps
-  still ask before switching. CLI and device handoffs from Connect or an
-  opened link require explicit confirmation. A scan adds a new CLI account
-  while an opened terminal link follows the existing account rules.
+  `WelcomeAssignment`), `toggle` without an answer.
+  - `toggle` is `StartViewController`'s `.setup`: the slides over Self
+    Hosted / Happy Cloud, Start and Scan QR code. Happy Cloud opens sign-in,
+    Self Hosted opens Open Happy on your computer.
+  - `computer-first` is its `.intro`: the slides over Continue and Scan QR
+    code. Continue opens Open Happy on your computer.
+  - `account-first-then-computer` is the same `.intro`, but Continue opens
+    sign-in first (`CloudWelcomeViewController`, `beforeComputer`), unless
+    an account is already signed in.
+  - `login-first` is that sign-in as the first screen (`isFirst`): the
+    slides over the providers, "or" and Scan QR code. Signing in leaves the
+    intro under what it opens, and an account signed in already starts on
+    the intro.
+
+  Pair my computer, Continue and the computer screen's Scan QR code share
+  one place, as do the "or" and Scan QR code of the first screens.
+
+  ⋯ on all but the toggle offers Set up a server and Get help. Set up a server pushes
+  `.setup` with Back to the intro, whose own ⋯ has link entry, Happy CLI
+  recovery and relay configuration.
+- **The way out.** Open Happy on your computer always has the text button
+  Can’t access a computer?, which sets up on this phone
+  (`CloudScreens.setUpHere`): Happy Cloud's sign-in, or its server steps for
+  an account already signed in. It never repeats the intro's slides.
+- **Sign-in before the computer.** One still picture, not the slides again,
+  over the regular providers and Continue without an account, which opens the
+  computer screen. So does a sign-in whose account has no servers, with Back
+  to the intro. An account with servers, or whose list can't be read, gets
+  the grouped server list. An outstanding invitation or pairing request takes
+  precedence.
+- **Routing.** On the intro, its sign-in and the computer screen after them
+  nobody has chosen where their agents run (`WelcomeEntry.isNeutral`), so a
+  scan or link needs no setup-switch prompt. Steps of a chosen setup still
+  ask before switching, the computer screen opened from the picker among them
+  (`picked`). CLI and device handoffs from the intro or an opened link
+  require explicit confirmation. A scan adds a new CLI account while an
+  opened terminal link follows the existing account rules.
   A Cloud invite opens its preview before sign-in or joining. Desktop's
   phone code requires confirmation on the computer. A team-server code
   works only through the camera, never a pasted or opened link.

@@ -271,7 +271,7 @@ final class HostedOnboardingLaunchTests: XCTestCase {
             XCTAssertEqual(app.account.accounts.count, 1 + others.count)
             let home = try XCTUnwrap(home(app))
             let context = AppContext(account: app.account, variant: .preview, version: "test")
-            context.welcomeVariant = .qrFirst
+            context.welcomeVariant = .computerFirst
             AccountAdding.connect(context: context, from: home)
             try await until("Connect") { (home.presentedViewController as? CloudNavigationController)?.isBeingPresented == false }
             let flow = try XCTUnwrap(home.presentedViewController as? CloudNavigationController)
@@ -280,7 +280,7 @@ final class HostedOnboardingLaunchTests: XCTestCase {
             XCTAssertNil(start.navigationItem.titleView, "\(others)")
             XCTAssertNil(flow.navigationBar.viewWithAccessibilityIdentifier("account-switcher"), "\(others)")
             XCTAssertEqual(start.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "start-close")
-            XCTAssertEqual(start.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "connect-more")
+            XCTAssertEqual(start.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "intro-more")
             XCTAssertTrue(app.account.isAddingAccount)
             XCTAssertNil(OnboardingScan.source(start, context: context))
             let steps: [UIViewController] = [

@@ -5268,8 +5268,9 @@ extension SpanishText {
     public var native_start_cloudAction: String { "Continuar" }
     public var native_start_computerAction: String { "Vincular mi ordenador" }
     public var native_start_or: String { "o" }
-    public var native_start_noComputer: String { "¿No tienes un ordenador a mano?" }
-    public var native_start_onThisPhone: String { "Continuar en este teléfono" }
+    public var native_start_noComputer: String { "¿No tienes acceso a un ordenador?" }
+    public var native_start_signUpTitle: String { "Crea tu cuenta" }
+    public var native_start_signUpBody: String { "Inicia sesión o regístrate. Después vincularás tu ordenador." }
     public var native_start_stepDownloadPrefix: String { "Descarga Happy en tu ordenador desde " }
     public var native_start_stepFollow: String { "Sigue la configuración hasta que veas un código QR." }
     public var native_start_text: String { "Cualquier modelo. Tu equipo. Una sola app." }

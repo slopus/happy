@@ -1,24 +1,16 @@
 import Foundation
 
-/// The five welcomes the mobile welcome experiment compares, by the names
+/// The four welcomes the mobile welcome experiment compares, by the names
 /// of `mobile-welcome`'s variants in PostHog and of `welcome_variant`.
 public enum WelcomeVariant: String, CaseIterable, Sendable {
-    case classic
-    case qrFirst = "qr_first"
-    case authFirst = "auth_first"
-    case authMenu = "auth_menu"
-    case authRequired = "auth_required"
-
-    public enum SkipPolicy: Sendable { case button, menu, required }
-
-    public var signIn: SkipPolicy? {
-        switch self {
-        case .classic, .qrFirst: nil
-        case .authFirst: .button
-        case .authMenu: .menu
-        case .authRequired: .required
-        }
-    }
+    /// The slides over the Self Hosted / Cloud toggle.
+    case toggle
+    /// The slides over Continue and Scan QR code, then the computer.
+    case computerFirst = "computer-first"
+    /// The same, with an account before the computer.
+    case accountFirstThenComputer = "account-first-then-computer"
+    /// The slides over the ways to sign in and Scan QR code, then the computer.
+    case loginFirst = "login-first"
 }
 
 /// The welcome PostHog's `mobile-welcome` flag gives this install, shared
@@ -27,11 +19,11 @@ public enum WelcomeVariant: String, CaseIterable, Sendable {
 /// new answer replaces it for the next one. The flag off, a variant this
 /// build doesn't know, and an opt-out leave nothing kept.
 ///
-/// With none, the welcome is the classic one and the install isn't in the
+/// With none, the welcome is the toggle and the install isn't in the
 /// experiment: its arrival carries no `welcome_variant`.
 @MainActor
 public final class WelcomeAssignment {
-    /// Also a launch argument (`-HappyWelcomeVariant qr_first`), which
+    /// Also a launch argument (`-HappyWelcomeVariant computer-first`), which
     /// outranks what is kept.
     static let key = "HappyWelcomeVariant"
     /// How long a first launch waits for the flag before it goes on without.
@@ -47,7 +39,7 @@ public final class WelcomeAssignment {
         observation = flag.observe { [weak self] in self?.flagChanged() }
     }
 
-    /// The flag's last answer; nil for none, or none of the five.
+    /// The flag's last answer; nil for none, or none of the four.
     public var kept: WelcomeVariant? { defaults.string(forKey: Self.key).flatMap(WelcomeVariant.init(rawValue:)) }
 
     private func flagChanged() {

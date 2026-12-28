@@ -5268,8 +5268,9 @@ extension SimplifiedChineseText {
     public var native_start_cloudAction: String { "继续" }
     public var native_start_computerAction: String { "配对我的电脑" }
     public var native_start_or: String { "或" }
-    public var native_start_noComputer: String { "手边没有电脑？" }
-    public var native_start_onThisPhone: String { "在这部手机上继续" }
+    public var native_start_noComputer: String { "无法使用电脑？" }
+    public var native_start_signUpTitle: String { "创建账号" }
+    public var native_start_signUpBody: String { "登录或注册。接下来将连接你的电脑。" }
     public var native_start_stepDownloadPrefix: String { "在电脑上从以下网址下载 Happy " }
     public var native_start_stepFollow: String { "按照设置步骤操作，直到看到二维码。" }
     public var native_start_text: String { "任意模型。你的团队。一个应用。" }

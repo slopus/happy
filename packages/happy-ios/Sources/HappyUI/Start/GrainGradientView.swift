@@ -44,7 +44,7 @@ struct GrainPalette: Equatable {
 }
 
 /// Paper's Grain Gradient, "corners" shape, filling the view. It moves at
-/// Paper's default speed, at the display's rate (120 frames a second on
+/// half Paper's default speed, at the display's rate (120 frames a second on
 /// ProMotion, 60 elsewhere), while on screen and the app is active, and holds
 /// still on Paper's frame 0 where `ShaderMotion` says (Reduce Motion, Low
 /// Power Mode, a hot phone). The first frame is drawn as the view goes on
@@ -167,9 +167,12 @@ final class GrainGradientView: UIView {
         self.link = link
     }
 
+    /// Half of Paper's: calm behind words (Kirill).
+    private static let speed = 0.5
+
     fileprivate func tick(_ link: CADisplayLink) {
         // Time stands still while paused; it picks up where it stopped.
-        if let last { time += link.timestamp - last }
+        if let last { time += (link.timestamp - last) * Self.speed }
         last = link.timestamp
         render(skippable: true)
     }

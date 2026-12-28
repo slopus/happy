@@ -133,8 +133,12 @@ final class CloudFlowDriver {
         send(server.map(Model.Event.serverTapped) ?? .createTapped)
     }
 
-    func begin() -> UIViewController {
+    /// Its sign-in is Can’t access a computer?'s (`CloudScreens.setUpHere`).
+    private var setsUpHere = false
+
+    func begin(setsUpHere: Bool = false) -> UIViewController {
         offScreen()
+        self.setsUpHere = setsUpHere
         send(.opened(account: CloudScreens.account != nil))
         placed = shown
         return shown.last ?? welcomeScreen()
@@ -160,6 +164,7 @@ final class CloudFlowDriver {
 
     func offScreen() {
         groups = nil
+        setsUpHere = false
         entered = [:]
         invited = nil
         if screen != .closed { send(.dismissed) }
@@ -319,7 +324,7 @@ final class CloudFlowDriver {
     }
 
     private func welcomeScreen() -> CloudWelcomeViewController {
-        shown.lazy.compactMap { $0 as? CloudWelcomeViewController }.first ?? made(CloudWelcomeViewController(context: context))
+        shown.lazy.compactMap { $0 as? CloudWelcomeViewController }.first ?? made(CloudWelcomeViewController(context: context, setsUpHere: setsUpHere))
     }
 
     private func listScreen() -> CloudServersViewController {
@@ -443,7 +448,7 @@ final class CloudFlowDriver {
     private func arrangeNow() {
         guard let navigation = attached, !shown.isEmpty, !popping else { return }
         let old = navigation.viewControllers
-        var base = Array(old.prefix { !($0 is CloudFlowScreen) || ($0 as? CloudWelcomeViewController)?.entry != nil })
+        var base = Array(old.prefix { !($0 is CloudFlowScreen) || ($0 as? CloudWelcomeViewController)?.beforeComputer == true })
         var over: [UIViewController] = []
         if let first = old.firstIndex(where: { placed.contains($0) }), let last = old.lastIndex(where: { placed.contains($0) }) {
             base = Array(old[..<first])
