@@ -43,7 +43,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
@@ -173,16 +172,22 @@ internal fun CloudAccounts(
             else CloudAction(stringResource(R.string.onboarding_scan_button), directory.scan, enabled = enabled, loading = !enabled),
         barEnd = directory?.takeUnless { scanOnly }?.let {
             { ink ->
+                // Add account in words too, as iOS's menu has it.
+                val named = CloudAction(add, { if (enabled) onAdd() }, icon = Ionicon.PersonAddOutline)
                 val setup = CloudAction(stringResource(R.string.onboarding_set_up_server), { if (enabled) it.setup() }, icon = Ionicon.ServerOutline)
                 BarControl(Ionicon.PersonAddOutline, add, ink, onClick = onAdd, enabled = enabled, modifier = Modifier.testTag(CloudTags.ADD_ACCOUNT))
-                GetHelpMenu(ink, beforeHelp = listOf(setup))
+                GetHelpMenu(ink, beforeHelp = listOf(named, setup))
             }
         },
         pinActions = true,
         raised = true,
+        yieldsHeader = true,
         notice = if (error) CloudNotice(stringResource(R.string.errors_try_again), { error = false }) else null,
     ) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (directory == null) CloudServersSpec.rowGap else ServerDirectorySpec.sectionGap)) {
+        Column(
+            Modifier.fillMaxWidth().padding(top = ServerDirectorySpec.sectionGap - CloudSpec.gap),
+            verticalArrangement = Arrangement.spacedBy(if (directory == null) CloudServersSpec.rowGap else ServerDirectorySpec.sectionGap),
+        ) {
             profiles.forEach { profile -> key(profile.deployment, profile.me.id, profile.revision) {
                 val title = label(profile)
                 val section = sections.getValue(profile)
@@ -245,7 +250,7 @@ internal fun CloudAccounts(
 @Composable
 private fun cloudInk() = if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText
 
-/** An account over its servers, or with [onChoose] a card that picks it. Its + and ⋮ are quieter than the rows under them. */
+/** An account, whole however long (it says whose servers these are), over its servers, or with [onChoose] a card that picks it. Its + and ⋮ are quieter than the rows under them. */
 @Composable
 private fun AccountHeading(profile: CloudProfile, title: String, enabled: Boolean, onChoose: (() -> Unit)?, onCreate: (() -> Unit)?, onSignOut: () -> Unit) {
     val ink = cloudInk()
@@ -263,9 +268,9 @@ private fun AccountHeading(profile: CloudProfile, title: String, enabled: Boolea
                 .padding(horizontal = CloudServersSpec.rowPadding, vertical = if (onChoose != null) 10.dp else 0.dp),
             verticalArrangement = Arrangement.Center,
         ) {
-            Text(title, color = ink, style = ServerDirectorySpec.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, color = ink, style = ServerDirectorySpec.title)
             val detail = if (onChoose != null && !profile.signedIn) stringResource(R.string.team_server_sign_in_again) else profile.me.email?.takeUnless { it == title }
-            if (detail != null) Text(detail, color = quiet, style = ServerDirectorySpec.detail, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+            if (detail != null) Text(detail, color = quiet, style = ServerDirectorySpec.detail)
         }
         if (onCreate != null) {
             HeadingControl(Ionicon.Add, ServerDirectorySpec.addIcon, "${stringResource(R.string.cloud_create_server)}, $title", quiet, enabled, Modifier.testTag("cloud.create.${profile.me.id}"), onCreate)

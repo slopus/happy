@@ -448,6 +448,8 @@ internal fun CloudFrame(
      * [StartGallerySpec.margin] over the actions.
      */
     scrollsHeader: Boolean = false,
+    /** With [raised], the header scrolls with [content] wherever that has less than [CloudSpec.raisedListRoom], not only over the keyboard. */
+    yieldsHeader: Boolean = false,
     /** The most frames a second the gradient moves at ([GrainGradient]'s maxRate): a step whose list is composited over it on each one. */
     skyRate: Int? = null,
     content: @Composable ColumnScope.() -> Unit = {},
@@ -671,7 +673,7 @@ internal fun CloudFrame(
                 val headerScrolls = scrollsHeader || with(LocalDensity.current) { headerHeight.toDp() } > room * CloudSpec.RAISED_HEADER_SHARE ||
                     // A small phone's keyboard leaves the list no room under a still header: it scrolls with the list, and a
                     // field in it comes into sight over the actions once, as the keyboard settles ([clearOfFades]).
-                    ime && listRoom < CloudSpec.raisedListRoom
+                    (ime || yieldsHeader) && listRoom < CloudSpec.raisedListRoom
                 val raisedHeader: @Composable (Modifier) -> Unit = { modifier ->
                     Column(
                         column.then(modifier).onSizeChanged { headerHeight = it.height },
