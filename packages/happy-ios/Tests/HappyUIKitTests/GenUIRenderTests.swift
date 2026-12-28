@@ -101,6 +101,42 @@ final class GenUIRenderTests: XCTestCase {
         XCTAssertEqual(again.choices["choices.0"]?.node.children.last?.style.opacity, 0.4)
     }
 
+    /// Every node of `node`'s tree something can press.
+    private func pressable(_ node: UltraNode) -> [UltraNode] { (node.onPress == nil ? [] : [node]) + node.children.flatMap(pressable) }
+
+    func testACappedChartsControlExpandsItInPlaceAndFoldsItBack() throws {
+        let json = #"""
+        {"genuiRender":1,"compiler":"test","fallback":"x","root":"p","elements":{"p":{"type":"plot","props":{"kind":"line","legend":[],"summary":"A chart",
+        "x":["a","b","c"],"maxHeight":"short","series":[{"color":1,"name":"A","labels":["1","3","2"],"values":[1,3,2]}],
+        "y":{"min":0,"max":4,"ticks":[{"label":"0","value":0},{"label":"4","value":4}]}}}}}
+        """#
+        let document = try XCTUnwrap(GenUIRenderDocument.parse(Data(json.utf8)))
+        let planner = GenUIPlanner(document: document, traits: GenUITraits(text: nil, displayScale: 3))
+        let block = GenUIBlockView(frame: CGRect(x: 0, y: 0, width: 358, height: 300))
+        var heights: [CGFloat] = []
+        block.onHeight = { heights.append($0) }
+        func shown(_ count: Int) {
+            wait(for: [expectation(for: NSPredicate { _, _ in heights.count == count }, evaluatedWith: nil)], timeout: 5)
+        }
+        block.show(planner, width: 358, identity: "chart", files: nil, runs: .reporting)
+        shown(1)
+        XCTAssertEqual(heights, [120])
+        for (count, height) in [(2, planner.height(width: 358, expanded: ["p"])), (3, 120)] {
+            let control = pressable(try XCTUnwrap(block.built).root)
+            XCTAssertEqual(control.count, 1)
+            control.first?.onPress?()
+            shown(count)
+            XCTAssertEqual(heights.last, height)
+        }
+        // A screen that keeps the state is told instead, and sizes the block itself.
+        var kept: Set<String>?
+        block.onExpand = { kept = $0 }
+        pressable(try XCTUnwrap(block.built).root).first?.onPress?()
+        XCTAssertEqual(kept, ["p"])
+        XCTAssertEqual(heights.count, 3)
+    }
+
+
     /// The render catalog's `icons`, as `catalog.json` lists them.
     static let catalogIcons = [
         "check", "x", "alert", "info", "clock", "calendar", "user", "users", "file", "folder", "code", "terminal", "git-branch",

@@ -184,8 +184,9 @@ final class GenUILayoutTests: XCTestCase {
                         XCTAssertLessThanOrEqual(capped.size.height, most, name)
                         XCTAssertGreaterThan(capped.size.height, most - 6, name)
                         XCTAssertLessThanOrEqual(capped.size.width, width, name)
-                        // The first tile's shape, give or take a rounded point.
-                        let shape = free.tiles[0].height / free.tiles[0].width
+                        // The first tile's shape, give or take a rounded point. A lone one's is its
+                        // picture's: uncapped it may be cropped at the platform's own height.
+                        let shape = count == 1 ? ratio : free.tiles[0].height / free.tiles[0].width
                         XCTAssertEqual(capped.tiles[0].height, capped.tiles[0].width * shape, accuracy: 1.5, name)
                     }
                 }
