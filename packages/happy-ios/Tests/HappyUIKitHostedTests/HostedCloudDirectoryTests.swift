@@ -1,5 +1,6 @@
 #if canImport(UIKit)
 import Foundation
+import HappyWire
 @testable import HappyCore
 @testable import HappyUI
 import UIKit
@@ -202,20 +203,78 @@ final class HostedCloudDirectoryTests: XCTestCase {
         }
     }
 
-    func testAnEmptyAccountDoesNotCreateAnOnboardingChatAndWaitlistCreationUsesOnlyItsOwner() async throws {
+    func testEmptyAccountsOfferOnlyTheDesktopScannerOnSplashAndAdd() async throws {
         let api = DirectoryAPI()
         await api.answer("maya", .empty)
         await api.answer("river", .waitlisted)
-        let (context, navigation, _) = try await launch(api)
+        let (context, navigation, window) = try await launch(api)
         let groups = try XCTUnwrap(navigation.topViewController as? CloudGroupsViewController)
-        try await wait { groups.sections.allSatisfy { $0.status.accessibilityIdentifier == "cloud-group-empty" } }
+        func check(_ list: CloudGroupsViewController) async throws {
+            try await wait { list.sections.count == 2 && list.sections.allSatisfy { $0.status.accessibilityIdentifier == "cloud-group-empty" } }
+            XCTAssertTrue(list.navigationItem.rightBarButtonItems?.isEmpty ?? true)
+            XCTAssertTrue(list.sections.allSatisfy { !$0.status.isEnabled && $0.rows.isEmpty })
+            XCTAssertFalse(list.primary.isHidden)
+            XCTAssertEqual(list.primary.title, Strings.Onboarding.scanButton)
+            XCTAssertEqual(list.bodyLabel.string, Strings.CloudDirectory.scanDesktop)
+        }
+        try await check(groups)
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(300))
+        let attachment = XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        })
+        attachment.name = "Scan desktop"
+        attachment.lifetime = .keepAlways
+        add(attachment)
         let unexpected = await api.unexpected
         XCTAssertTrue(unexpected.isEmpty)
-        groups.sections[1].status.sendActions(for: .touchUpInside)
-        try await wait { navigation.topViewController is CloudWaitlistViewController && navigation.transitionCoordinator == nil }
-        XCTAssertTrue(CloudScreens.account === context.account.cloudDirectory?.entries[1].session)
-        navigation.popViewController(animated: false)
-        try await wait { navigation.topViewController === groups }
+        XCTAssertNil(CloudScreens.account)
+        AccountAdding.connect(context: context, from: groups)
+        try await wait { groups.presentedViewController != nil && groups.presentedViewController?.transitionCoordinator == nil }
+        let sheet = try XCTUnwrap(groups.presentedViewController as? UINavigationController)
+        let added = try XCTUnwrap(sheet.topViewController as? CloudGroupsViewController)
+        try await check(added)
+        added.primary.tapped()
+        try await wait { added.presentedViewController is QRScannerViewController && added.presentedViewController?.transitionCoordinator == nil }
+        let scanner = try XCTUnwrap(added.presentedViewController as? QRScannerViewController)
+        XCTAssertTrue(scanner.otherWays.isEmpty)
+        scanner.cancelRead()
+        try await wait { added.presentedViewController == nil }
+        let code = PhonePairingLink.prefix + CanonicalBase64URL.encode(Data(repeating: 3, count: 32))
+        let result = await HappyScan.open(code, intent: .connect, context: context, on: added, start: .scan)
+        XCTAssertEqual(result, .signingIn)
+        try await wait { (added.presentedViewController as? UINavigationController)?.topViewController is PhonePairingViewController }
+    }
+
+    func testMixedGroupsDoNotOfferSetupForTheEmptyMember() async throws {
+        let api = DirectoryAPI()
+        await api.answer("maya", .empty)
+        let (_, navigation, _) = try await launch(api)
+        let group = try XCTUnwrap(navigation.topViewController as? CloudGroupsViewController)
+        try await wait { group.sections.first?.home != nil && group.sections.last?.rows.count == 2 }
+        let empty = try XCTUnwrap(group.sections.first)
+        XCTAssertFalse(empty.status.isEnabled)
+        XCTAssertTrue(empty.subviews.filter { $0.accessibilityIdentifier == "cloud-group-create" }.allSatisfy(\.isHidden))
+        XCTAssertTrue(group.navigationItem.rightBarButtonItems?.isEmpty == false)
+        XCTAssertNotNil(group.sections.last?.rows["shared"])
+    }
+
+    func testLegacyComputerCardOnlyContinuesOnThisPhone() throws {
+        var card = SetupStepCard(item: "0", step: "computer")
+        card.custom = StepCopy(title: "Old title", body: "Old prompt", primaryLabel: "Old action")
+        let view = SetupStepCardView()
+        view.apply(card)
+        var actions: [SetupStepAction] = []
+        view.onAction = { actions.append($1) }
+        let words = Strings.SetupSteps.words(card)
+        XCTAssertEqual(words.primary, "Continue here")
+        XCTAssertNil(words.secondary)
+        func button(in root: UIView) -> RoundButton? {
+            if root.accessibilityIdentifier == "setup-step-primary" { return root as? RoundButton }
+            return root.subviews.compactMap { button(in: $0) }.first
+        }
+        try XCTUnwrap(button(in: view)).tapped()
+        XCTAssertEqual(actions, [.skip])
     }
 }
 #endif

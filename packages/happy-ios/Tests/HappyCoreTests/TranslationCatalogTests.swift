@@ -61,7 +61,7 @@ final class TranslationCatalogTests: XCTestCase {
 
     func testEveryCatalogHasEnglishsKeys() {
         let english = Set(TranslationCatalog.english.keys)
-        XCTAssertEqual(english.filter { !$0.hasPrefix("native.") }.count, 961)
+        XCTAssertEqual(english.filter { !$0.hasPrefix("native.") }.count, 959)
         for language in AppLanguage.supported.map(\.code) {
             XCTAssertEqual(Set(TranslationCatalog.catalog(for: language).keys), english, language)
         }

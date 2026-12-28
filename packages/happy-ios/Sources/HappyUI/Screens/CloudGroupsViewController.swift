@@ -11,6 +11,7 @@ final class CloudGroupsViewController: CloudStageViewController {
     override var onboardingStep: AnalyticsEvent.OnboardingStep? { .servers }
     private(set) var sections: [CloudAccountSection] = []
     private var appeared = false
+    private var serverActions: [UIBarButtonItem] = []
     private var busy = false {
         didSet { primary.isLoading = busy }
     }
@@ -28,7 +29,9 @@ final class CloudGroupsViewController: CloudStageViewController {
         primary.accessibilityIdentifier = "cloud-groups-scan"
         primary.onTap = { [weak self] in
             guard let self, !busy else { return }
-            AccountAdding.begin(context: context, from: self, intent: .connect) { [weak self] in self?.busy = $0 }
+            // A Desktop-issued pairing code is usable without a Cloud
+            // membership. No account creation or server setup alternatives.
+            Task { await HappyScan.scan(intent: .connect, context: context, on: self, busy: { [weak self] in self?.busy = $0 }) }
         }
         let add = UIBarButtonItem(image: UIImage(systemName: "person.badge.plus"), primaryAction: UIAction { [weak self] _ in self?.signIn() })
         add.accessibilityLabel = Strings.CloudDirectory.addAccount
@@ -41,13 +44,13 @@ final class CloudGroupsViewController: CloudStageViewController {
                 guard let self else { return done([]) }
                 let setup = UIAction(title: L.onboarding_setUpServer, image: UIImage(systemName: "server.rack")) { [weak self] _ in
                     guard let self else { return }
-                    navigationController?.pushViewController(StartViewController(context: context, role: .setup(.computer)), animated: true)
+                    self.navigationController?.pushViewController(StartViewController(context: self.context, role: .setup(.computer)), animated: true)
                 }
                 let add = UIAction(title: Strings.CloudDirectory.addAccount, image: UIImage(systemName: "person.badge.plus")) { [weak self] _ in self?.signIn() }
-                done([add, setup] + StartMenu.items(context: context, from: self, busy: busy) { [weak self] in self?.busy = $0 })
+                done([add, setup] + StartMenu.items(context: self.context, from: self, busy: self.busy) { [weak self] in self?.busy = $0 })
             }
         }])
-        navigationItem.rightBarButtonItems = [more, add]
+        serverActions = [more, add]
         NotificationCenter.default.addObserver(self, selector: #selector(directoryChanged(_:)), name: CloudDirectory.didChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: UIApplication.willEnterForegroundNotification, object: nil)
         reconcile()
@@ -89,7 +92,7 @@ final class CloudGroupsViewController: CloudStageViewController {
             return section
         }
         content.accessibilityElements = sections
-        relayout()
+        sectionChanged()
         if sections.isEmpty, let navigation = navigationController, navigation.topViewController === self {
             // Explicit sign-out of the last account returns to the assigned
             // welcome, with the same dismissal control when presented by Add.
@@ -110,6 +113,18 @@ final class CloudGroupsViewController: CloudStageViewController {
                 navigation.setViewControllers([welcome], animated: true)
             }
         }
+    }
+
+    /// No setup menu, Add Account, create or reserve when no membership
+    /// is available. Reauthentication and sign-out stay on their own rows.
+    func sectionChanged() {
+        let hasServer = sections.contains { !$0.rows.isEmpty }
+        let empty = !sections.isEmpty && sections.allSatisfy { $0.home?.servers.isEmpty == true }
+        let actions = hasServer ? serverActions : []
+        if navigationItem.rightBarButtonItems ?? [] != actions { navigationItem.rightBarButtonItems = actions }
+        let copy = empty ? Strings.CloudDirectory.scanDesktop : Strings.CloudConnect.serversMessage
+        if bodyLabel.string != copy { bodyLabel.string = copy }
+        relayout()
     }
 
     func signIn() {
@@ -172,30 +187,29 @@ final class CloudAccountSection: UIView {
         self.entry = entry
         super.init(frame: .zero)
         heading.text = entry.label
-        heading.textColor = Palette.startText
+        heading.textColor = StartViewController.Colors.text
         heading.font = .preferredFont(forTextStyle: .headline)
         heading.adjustsFontForContentSizeCategory = true
         heading.accessibilityTraits = .header
         heading.lineBreakMode = .byTruncatingMiddle
         heading.accessibilityIdentifier = "cloud-account-heading"
-        create.tintColor = Palette.startText
+        create.tintColor = StartViewController.Colors.text
         create.setImage(UIImage(systemName: "plus"), for: .normal)
         create.accessibilityIdentifier = "cloud-group-create"
         create.accessibilityLabel = "\(Strings.CloudConnect.createServer), \(entry.label)"
         create.addAction(UIAction { [weak self] _ in self?.choose(nil) }, for: .touchUpInside)
-        more.tintColor = Palette.startTextSecondary
+        more.tintColor = StartViewController.Colors.text.withAlphaComponent(0.72)
         more.setImage(UIImage(systemName: "ellipsis.circle"), for: .normal)
         more.accessibilityLabel = "\(Strings.Start.more), \(entry.label)"
         more.accessibilityIdentifier = "cloud-group-actions"
         more.showsMenuAsPrimaryAction = true
         more.menu = UIMenu(title: entry.label, children: [CloudAccountMenu.removal(entry, context: host.context, from: host)])
-        status.tintColor = Palette.startText
+        status.tintColor = StartViewController.Colors.text
         status.titleLabel?.font = .preferredFont(forTextStyle: .body)
         status.addAction(UIAction { [weak self] _ in
             guard let self else { return }
             if self.entry.session == nil { self.host?.signIn() }
             else if home == nil { read() }
-            else { choose(nil) }
         }, for: .touchUpInside)
         for item in [heading, create, more, status] { addSubview(item) }
     }
@@ -218,7 +232,7 @@ final class CloudAccountSection: UIView {
                 let home = CloudFlowDriver.Model.Home(waitlist: result.serverWaitlist ?? false, servers: list,
                     chat: result.onboardingChat ?? false, chats: list.filter { $0.server.onboardingChatOpen == true }, account: result.account)
                 request = nil
-                present(home, message: Strings.CloudConnect.createServer, id: "cloud-group-empty")
+                present(home, message: Strings.CloudDirectory.noServers, id: "cloud-group-empty", enabled: false)
             } catch {
                 guard let self, !Task.isCancelled, host?.context.account.cloudDirectory?.contains(entry) == true else { return }
                 request = nil
@@ -230,7 +244,7 @@ final class CloudAccountSection: UIView {
     }
 
     private func choose(_ server: CloudFlowServer?) {
-        guard let host, let home, host.context.account.cloudDirectory?.contains(entry) == true else { return }
+        guard let host, let home, !home.servers.isEmpty, host.context.account.cloudDirectory?.contains(entry) == true else { return }
         Analytics.shared.controlUsed(server == nil ? .serversCreate : .serversOpen, on: .servers)
         CloudScreens.driver(for: host.context).begin(from: host, entry: entry, home: home, server: server)
     }
@@ -264,9 +278,10 @@ final class CloudAccountSection: UIView {
         status.accessibilityLabel = "\(message), \(entry.label)"
         status.accessibilityIdentifier = id
         status.isEnabled = enabled
+        status.accessibilityTraits = enabled ? .button : .staticText
         accessibilityElements = [heading, create, more, status] + order.compactMap { rows[$0] as UIView? }
         setNeedsLayout()
-        host.relayout()
+        host.sectionChanged()
     }
 
     private func picture(_ server: CloudServer, row: CloudServerRow) {

@@ -9,10 +9,7 @@ import UIKit
 /// (AI already linked). The approval belongs to this session's
 /// onboarding driver, which either finishes here or follows desktop setup.
 ///
-/// Under the line, three numbered steps (`NumberedStepsLayout`, as Open
-/// Happy on your computer's) name desktop's controls as it labels them, in
-/// bold; Scan QR code is desktop's rainbow pill (`RoundButton.rainbow`), so
-/// the two buttons the steps name look alike.
+/// Two numbered steps lead to the scanner for a Desktop sign-in code.
 final class OnboardingComputerViewController: CloudStageViewController, OnboardingStepScreen {
     private let session: Session
     private let numbers = Strings.ComputerSignIn.steps.indices.map { OnboardingComputerViewController.stepLabel("\($0 + 1).") }
