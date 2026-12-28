@@ -328,8 +328,8 @@ internal fun StartFrame(
                 }
                 val height = maxOf(viewport, y + slides.height + margin + buttons.height)
                 layout(constraints.maxWidth, height) {
-                    slides.place((constraints.maxWidth - slides.width) / 2, y)
-                    buttons.place((constraints.maxWidth - buttons.width) / 2, height - buttons.height)
+                    slides.place(Alignment.CenterHorizontally.align(slides.width, constraints.maxWidth, layoutDirection), y)
+                    buttons.place(Alignment.CenterHorizontally.align(buttons.width, constraints.maxWidth, layoutDirection), height - buttons.height)
                 }
             }
             controls(tint)

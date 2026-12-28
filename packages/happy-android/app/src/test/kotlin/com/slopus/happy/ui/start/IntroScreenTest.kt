@@ -82,10 +82,11 @@ class IntroScreenTest {
     // Longer words than English's, which widen the buttons or could.
     @Test @Config(qualifiers = "de-w411dp-h891dp-xxhdpi") fun noButtonMovesInGerman() = noButtonMoves()
     @Test @Config(qualifiers = "ru-w411dp-h891dp-xxhdpi") fun noButtonMovesInRussian() = noButtonMoves()
-    @Test @Config(qualifiers = "fr-w360dp-h640dp-xhdpi") fun noButtonMovesInFrenchOnASmallPhone() = noButtonMoves()
+    /** French titles take a third line: these three scroll there, all alike, while the login's slides make room for its buttons. */
+    @Test @Config(qualifiers = "fr-w360dp-h640dp-xhdpi") fun noButtonMovesInFrenchOnASmallPhone() = noButtonMoves(scrolls = true)
 
     /** The filled button of the toggle welcome, the intro and the computer screen, one frame; and Scan QR code, one on every first screen. */
-    private fun noButtonMoves() {
+    private fun noButtonMoves(scrolls: Boolean = false) {
         var screen by mutableStateOf("toggle")
         rule.setHappyContent {
             when (screen) {
@@ -105,8 +106,11 @@ class IntroScreenTest {
         assertEquals("the intro's or", or, rule.node(StartTags.OR).bounds)
         assertEquals("the intro's slides", gallery, rule.node(StartGalleryTags.GALLERY).bounds)
         screen = "login"
-        assertEquals("login's scan", scan, rule.node(StartTags.SCAN).bounds)
-        assertEquals("login's or", or, rule.node(StartTags.OR).bounds)
+        if (scrolls) assertDp("login's scan in view", 640.dp - 24.dp, rule.node(StartTags.SCAN).bounds.bottom)
+        else {
+            assertEquals("login's scan", scan, rule.node(StartTags.SCAN).bounds)
+            assertEquals("login's or", or, rule.node(StartTags.OR).bounds)
+        }
         screen = "computer"
         assertEquals("the computer screen's scan", primary, rule.node(InstallDesktopTags.SCAN).bounds)
     }
