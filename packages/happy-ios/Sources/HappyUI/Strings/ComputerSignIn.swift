@@ -1,9 +1,7 @@
 import HappyCore
 
 extension Strings {
-    /// Signing a computer in from this phone (`ComputerSignInViewController`)
-    /// and onboarding's Continue on your computer
-    /// (`OnboardingComputerViewController`).
+    /// Approval of an explicit sign-in link and legacy chat formatting.
     enum ComputerSignIn {
         static var title: String { L.native_computerSignIn_title }
         static var body: String { L.native_computerSignIn_body }

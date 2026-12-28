@@ -166,7 +166,10 @@ final class OnboardingPresenter {
         if session.isCloud, !inference(gate), plan.gates.contains(where: inference) { OnboardingInferenceViewController.prefetch(session) }
         // And the card bonus, for what Add a card and Add credit say credit buys.
         if plan.gates.contains(where: \.isPayment) { OnboardingCardViewController.prefetch(session) }
-        let next = Shown(gate: gate.id, stance: stance, optional: gate.requirement == .optional, done: plan.currentDone)
+        // An in-flight handoff keeps the same gate ID when the server
+        // releases its requirement. Replace the notice to update its exit.
+        let mayExit = gate.id == Onboarding.setupGate && onboarding.desktopHandoff?.canExitWait == true
+        let next = Shown(gate: gate.id, stance: stance, optional: gate.requirement == .optional || mayExit, done: plan.currentDone)
         if let navigation, let top = navigation.viewControllers.first, next.gate == shown?.gate, next.stance == shown?.stance,
            next.optional == shown?.optional, next.done || shown?.done == false {
             if let screen = top as? OnboardingNoticeViewController, stance != .act { screen.show(notice(for: gate, plan: plan)) }
@@ -347,34 +350,16 @@ final class OnboardingPresenter {
             step = OnboardingCardViewController(context: context, session: session, optional: optional, skippable: plan.skippable)
         case .payment(let payment):
             step = OnboardingCreditViewController(context: context, session: session, payment: payment, optional: optional, skippable: plan.skippable)
-        case .setup where !session.isCloud:
-            // A pairing's wait, with Open anyway under it.
+        case .setup where !session.isCloud || onboarding.desktopHandoff?.canExitWait == true:
+            // A local pairing or an optional Cloud wait may be left without
+            // approving a device or marking the server setup complete.
             let screen = OnboardingNoticeViewController.setupWait(context: context)
             screen.secondary?.action = { [driver] in driver.send(.exit) }
             return screen
-        case .setup where onboarding.desktopHandoff?.required == false:
-            // Happy Cloud's desktop sign-in the person may leave: Set up your
-            // computer, Scan QR code, and Skip in the bar (Steve, 2026-12-15).
-            let step = OnboardingComputerViewController(context: context, session: session, server: serverName, required: false)
-            step.secondary?.action = { [driver] in
-                Analytics.shared.controlUsed(.gateComputerSkip, on: .gate(.computer))
-                driver.send(.exit)
-            }
-            return step
         case .setup:
-            // Happy Cloud holds the person until the desktop's setup is done:
-            // its words alone, centred, no Skip.
             return OnboardingNoticeViewController.setupHeld(context: context)
-        case .computerSignIn(let linked):
-            let step = OnboardingComputerViewController(context: context, session: session, server: serverName, required: !linked)
-            // Only a required inference handoff prevents Skip for now.
-            step.secondary?.isHidden = !plan.skippable
-            step.secondary?.action = { [driver] in
-                Analytics.shared.controlUsed(.gateComputerSkip, on: .gate(.computer))
-                driver.skipComputer()
-            }
-            if plan.currentDone { step.showDone { [weak self] in self?.continued(gate) } }
-            return step
+        case .computerSignIn:
+            return OnboardingNoticeViewController.setupHeld(context: context, computerSession: session)
         // Passed over on a phone (`OnboardingPlan.passesOver`), or one this app can't show.
         case .computer, .mobileApp, .unknown:
             let screen = OnboardingNoticeViewController(context: context, notice: notice(for: gate, plan: plan))
@@ -559,6 +544,9 @@ final class OnboardingNoticeViewController: CloudStageViewController, Onboarding
         var secondary: String?
     }
 
+    /// An explicit legacy sign-in link at a required wait must still use
+    /// this login's approval and binding checks. No code is requested here.
+    private(set) weak var computerSession: Session?
     var onPrimary: (() async -> Void)?
     /// Where Open Happy on your computer has its TV and title, for a step
     /// that puts its own there (`setupWait`); nil: under the bar.
@@ -615,11 +603,12 @@ final class OnboardingNoticeViewController: CloudStageViewController, Onboarding
     /// Continue setup on your computer, Happy Cloud's: held until the
     /// desktop finishes, so nothing to press and no Skip; the TV and its
     /// words in the middle (Steve, 2026-12-15).
-    static func setupHeld(context: AppContext) -> OnboardingNoticeViewController {
+    static func setupHeld(context: AppContext, computerSession: Session? = nil) -> OnboardingNoticeViewController {
         typealias Text = Strings.SetupWait
         let screen = OnboardingNoticeViewController(context: context, notice: .init(scene: .tv, title: Text.title, body: Text.body, primary: ""), play: .still)
         screen.keepsActionRoom = false
         screen.primary.isHidden = true
+        screen.computerSession = computerSession
         screen.centred = true
         return screen
     }

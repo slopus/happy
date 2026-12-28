@@ -121,6 +121,8 @@ final class HostedCloudDirectoryTests: XCTestCase {
         XCTAssertTrue(CloudScreens.first(context: context) is CloudGroupsViewController)
         XCTAssertTrue(groups.sections[0].rows["shared"] !== groups.sections[1].rows["shared"])
         XCTAssertNotNil(groups.sections[1].rows["personal"])
+        context.welcomeVariant = nil
+        XCTAssertTrue(WelcomeEntry.first(context: context) is CloudGroupsViewController)
         for variant in WelcomeVariant.allCases {
             context.welcomeVariant = variant
             XCTAssertTrue(WelcomeEntry.first(context: context) is CloudGroupsViewController)
