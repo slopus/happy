@@ -190,6 +190,8 @@
   "native.genui.unavailable": "ここでは使用できません",
   "native.genui.saved": "保存済み",
   "native.genui.setUp": "設定済み",
+  "native.genui.expandChart": "グラフを拡大",
+  "native.genui.collapseChart": "グラフを縮小",
   "native.genui.failed": "失敗",
   "native.genui.applied": "適用済み",
   "native.genui.result.setUp": "${title} を設定しました",

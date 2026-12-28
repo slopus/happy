@@ -1383,6 +1383,8 @@ extension FrenchText {
     public var native_genui_unavailable: String { "Indisponible ici" }
     public var native_genui_saved: String { "Enregistré" }
     public var native_genui_setUp: String { "Configuré" }
+    public var native_genui_expandChart: String { "Agrandir le graphique" }
+    public var native_genui_collapseChart: String { "Réduire le graphique" }
     public var native_genui_failed: String { "Échec" }
     public var native_genui_applied: String { "Appliqué" }
     public func native_genui_result_setUp(title: String) -> String {

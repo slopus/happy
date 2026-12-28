@@ -1383,6 +1383,8 @@ extension ItalianText {
     public var native_genui_unavailable: String { "Non disponibile qui" }
     public var native_genui_saved: String { "Salvato" }
     public var native_genui_setUp: String { "Configurato" }
+    public var native_genui_expandChart: String { "Ingrandisci grafico" }
+    public var native_genui_collapseChart: String { "Riduci grafico" }
     public var native_genui_failed: String { "Non riuscito" }
     public var native_genui_applied: String { "Applicato" }
     public func native_genui_result_setUp(title: String) -> String {

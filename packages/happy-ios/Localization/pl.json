@@ -214,6 +214,8 @@
   "native.genui.unavailable": "Niedostępne tutaj",
   "native.genui.saved": "Zapisano",
   "native.genui.setUp": "Skonfigurowano",
+  "native.genui.expandChart": "Powiększ wykres",
+  "native.genui.collapseChart": "Zmniejsz wykres",
   "native.genui.failed": "Niepowodzenie",
   "native.genui.applied": "Zastosowano",
   "native.genui.result.setUp": "${title}: skonfigurowano",

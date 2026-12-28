@@ -47,6 +47,8 @@ struct GenUIPlaced: @unchecked Sendable {
 enum GenUIMark {
     /// Nothing of its own: it only holds its children.
     case group
+    /// A capped chart's control, which expands it in place or folds it back.
+    case expand(GenUIExpandMark)
     case surface(GenUISurface)
     /// One device pixel of the divider colour.
     case hairline
@@ -122,6 +124,14 @@ struct GenUIPressMark {
     var label: String
 }
 
+struct GenUIExpandMark {
+    /// The chart's own key, which the host keeps while it is expanded.
+    var plot: String
+    var expanded: Bool
+    /// What is drawn of it, in the control's space; the rest takes the finger.
+    var plate: CGRect
+}
+
 struct GenUIButtonMark {
     var action: GenUIAction
     var group: String?
@@ -134,10 +144,15 @@ struct GenUIButtonMark {
 final class GenUIPlanner: @unchecked Sendable {
     let traits: GenUITraits
     let document: GenUIRenderDocument
-    private let root: GenUIElement
+    private let tree: GenUINode
+    private let framesForm: Bool
+    private let statusInset: CGFloat
     private let standsAlone: Bool
     private let lock = NSLock()
-    private var plans: [CGFloat: GenUIPlan] = [:]
+    private struct Shown: Hashable { var width: CGFloat; var expanded: Set<String> }
+    private var plans: [Shown: GenUIPlan] = [:]
+    /// The document's elements by which of its charts are expanded.
+    private var roots: [Set<String>: GenUIElement] = [:]
 
     /// `framed`: the whole document in one card, as a direct message draws
     /// it; a root that is a card already is that card, never a second one.
@@ -150,20 +165,33 @@ final class GenUIPlanner: @unchecked Sendable {
         self.standsAlone = standsAlone
         self.traits = traits
         self.document = document
-        let context = GenUIPlanContext(document: document, traits: traits)
-        let place = GenUIPlace(inCard: false, bleed: traits.bleed)
         let drawn = document.tree()
         var tree = drawn ?? GenUINode(key: "fallback", kind: .text(GenUIText([GenUISpan(document.fallback)], role: .body)))
         if framed, !tree.isCard { tree = GenUINode(key: "#frame", kind: .box(GenUIBox(role: .card), [tree])) }
-        let root = GenUIElements.make(tree, context: context, place: place)
-        self.root = framed && drawn != nil && document.isForm ? GenUIFormFrameElement(card: root, context: context, inset: statusInset) : root
+        self.tree = tree
+        framesForm = framed && drawn != nil && document.isForm
+        self.statusInset = statusInset
+        roots[[]] = root([])
     }
 
-    func plan(width: CGFloat) -> GenUIPlan {
+    private func root(_ expanded: Set<String>) -> GenUIElement {
+        if let root = roots[expanded] { return root }
+        let context = GenUIPlanContext(document: document, traits: traits, expanded: expanded)
+        let made = GenUIElements.make(tree, context: context, place: GenUIPlace(inCard: false, bleed: traits.bleed))
+        let root = framesForm ? GenUIFormFrameElement(card: made, context: context, inset: statusInset) : made
+        roots[expanded] = root
+        return root
+    }
+
+    /// `expanded` are the charts the person opened past their `maxHeight`,
+    /// by key: their screen's to keep, and part of what the height follows.
+    func plan(width: CGFloat, expanded: Set<String> = []) -> GenUIPlan {
         let width = max(0, width)
         lock.lock()
         defer { lock.unlock() }
-        if let plan = plans[width] { return plan }
+        let shown = Shown(width: width, expanded: expanded)
+        if let plan = plans[shown] { return plan }
+        let root = root(expanded)
         let size = root.measure(width)
         var placed = root.place(CGRect(x: 0, y: 0, width: width, height: size.height), below: 0)
         if standsAlone, case .surface(var surface) = placed.mark {
@@ -172,21 +200,24 @@ final class GenUIPlanner: @unchecked Sendable {
             placed.mark = .surface(surface)
         }
         let plan = GenUIPlan(width: width, root: placed, viewers: document.viewers)
-        plans[width] = plan
+        plans[shown] = plan
         return plan
     }
 
-    func height(width: CGFloat) -> CGFloat { plan(width: width).size.height }
+    func height(width: CGFloat, expanded: Set<String> = []) -> CGFloat { plan(width: width, expanded: expanded).size.height }
 }
 
 /// What every element of one document shares while it is laid out.
 final class GenUIPlanContext: @unchecked Sendable {
     let document: GenUIRenderDocument
     let traits: GenUITraits
+    /// The charts drawn past their `maxHeight`, by key.
+    let expanded: Set<String>
 
-    init(document: GenUIRenderDocument, traits: GenUITraits) {
+    init(document: GenUIRenderDocument, traits: GenUITraits, expanded: Set<String> = []) {
         self.document = document
         self.traits = traits
+        self.expanded = expanded
     }
 
     var environment: TextEnvironment? { traits.text }
@@ -271,7 +302,7 @@ enum GenUIElements {
         switch node.kind {
         case .box(let box, let children): GenUIBoxElement(key: node.key, box, children, context: context, place: place)
         case .grid(let grid, let children): GenUIGridElement(key: node.key, grid, children, context: context, place: place)
-        case .scroll(let shape, let children): GenUIScrollElement(key: node.key, shape: shape, children, context: context, place: place)
+        case .scroll(let shape, let most, let children): GenUIScrollElement(key: node.key, shape: shape, most: most, children, context: context, place: place)
         case .switcher(let compact, let regular): GenUISwitchElement(key: node.key, compact: compact, regular: regular, context: context, place: place)
         case .press(let press, let children): GenUIPressElement(key: node.key, press, children, context: context, place: place)
         case .text(let text): GenUITextElement(key: node.key, text, place: place, context: context)

@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +43,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.ceil
@@ -76,7 +79,8 @@ private object NoPicture
 /**
  * A stored image in a box of its shape, cropped and centred, its ThumbHash
  * drawn until the file has loaded, so the final size is held from the start.
- * A figure is 12 round and at most 360 high; a tile is square-cornered (the
+ * A figure is 12 round and at most 360 high, or its `maxHeight`, narrowed
+ * at the leading edge to keep its shape; a tile is square-cornered (the
  * mosaic rounds the whole); a thumb is 40, 8 round; a cover is the top of a
  * carousel card, 12 round. A tap opens the host's viewer when the image has one.
  */
@@ -88,7 +92,8 @@ internal fun ImageView(key: String, e: Element.Image, modifier: Modifier) {
     var m = when {
         sized -> modifier.fillMaxSize()
         e.role == ImageRole.Thumb -> modifier.size(40.dp).clip(RoundedCornerShape(8.dp))
-        e.role == ImageRole.Figure -> modifier.fillMaxWidth().heightIn(max = 360.dp).aspectRatio(e.pixelRatio(), matchHeightConstraintsFirst = true).clip(RoundedCornerShape(12.dp))
+        e.role == ImageRole.Figure -> modifier.fillMaxWidth().wrapContentWidth(Alignment.Start)
+            .heightIn(max = minOf(360.dp, e.maxHeight?.let(GenUiSpec::maxHeight) ?: 360.dp)).aspectRatio(e.pixelRatio(), matchHeightConstraintsFirst = true).clip(RoundedCornerShape(12.dp))
         e.role == ImageRole.Tile -> modifier.fillMaxWidth().aspectRatio(e.shape.ratio())
         else -> modifier.fillMaxWidth().aspectRatio(e.shape.ratio()).clip(RoundedCornerShape(12.dp))
     }
@@ -131,10 +136,11 @@ internal fun ImageView(key: String, e: Element.Image, modifier: Modifier) {
 /**
  * A mosaic, arranged by count in one 12-round clip, tiles 2 apart: 1 full
  * width at its shape; 2 side by side; 3 one large beside two stacked; 4 two
- * by two; 5 two over three. Only the first five are drawn.
+ * by two; 5 two over three. Only the first five are drawn. One taller than
+ * [most] narrows at the leading edge until it isn't, its tiles in their shape.
  */
 @Composable
-internal fun Mosaic(children: List<String>, modifier: Modifier) {
+internal fun Mosaic(children: List<String>, modifier: Modifier, most: Dp? = null) {
     val scope = LocalGenUi.current ?: return
     val keys = children.take(5)
     if (keys.isEmpty()) return
@@ -145,7 +151,9 @@ internal fun Mosaic(children: List<String>, modifier: Modifier) {
         Box(modifier) { Draw(keys[index]) }
     }
     CompositionLocalProvider(LocalSized provides true) {
-        Column(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)), verticalArrangement = Arrangement.spacedBy(gap)) {
+        val capped = if (most == null) modifier.fillMaxWidth()
+        else modifier.fillMaxWidth().wrapContentWidth(Alignment.Start).widthIn(max = mosaicWidth(most, keys.size, ratio, gap)).fillMaxWidth()
+        Column(capped.clip(RoundedCornerShape(12.dp)), verticalArrangement = Arrangement.spacedBy(gap)) {
             when (keys.size) {
                 1 -> Tile(0, Modifier.fillMaxWidth().aspectRatio(ratio))
                 2 -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
@@ -179,17 +187,27 @@ internal fun Mosaic(children: List<String>, modifier: Modifier) {
     }
 }
 
+/** How wide a mosaic of [count] tiles of [ratio] (width over height) is when it is [height] tall. */
+internal fun mosaicWidth(height: Dp, count: Int, ratio: Float, gap: Dp): Dp = when (count) {
+    1, 3 -> height * ratio
+    2 -> height * (ratio * 1.5f) + gap
+    4 -> (height - gap) * ratio + gap
+    else -> (height - gap / 3 + gap / (2 * ratio)) / (1 / (2 * ratio) + 1f / 3)
+}
+
 /**
  * Cards in a row that scrolls out to the chat's edges and snaps one card at a
  * time. A landscape card is 72% of the column (at most 280), a square one 60%,
  * a portrait one 48%, so the next one peeks in at the edge and a tall
  * picture doesn't fill the screen. Every card is measured, on screen or not,
  * and the row is as tall as the tallest (RENDER.md M6); scrolling only moves
- * the cards, so it never measures again.
+ * the cards, so it never measures again. A `maxHeight` narrows the cards
+ * until their pictures are no taller.
  */
 @Composable
 internal fun ScrollView(e: Element.Scroll, modifier: Modifier) {
     val bleed = LocalBleed.current
+    val most = e.maxHeight?.let(GenUiSpec::maxHeight)
     val track = remember { CardTrack() }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val scrollable = rememberScrollableState { delta -> track.consume(delta) }
@@ -210,7 +228,7 @@ internal fun ScrollView(e: Element.Scroll, modifier: Modifier) {
             Shape.Square -> 0.6f
             Shape.Portrait -> 0.48f
         }
-        val card = minOf(((width - inset * 2) * share).toInt(), 280.dp.roundToPx())
+        val card = minOf(((width - inset * 2) * share).toInt(), 280.dp.roundToPx(), most?.let { (it * e.shape.ratio()).toPx().toInt() } ?: Int.MAX_VALUE)
         val gap = 12.dp.roundToPx()
         val placeables = measurables.map { it.measure(Constraints.fixedWidth(card)) }
         track.stride = card + gap

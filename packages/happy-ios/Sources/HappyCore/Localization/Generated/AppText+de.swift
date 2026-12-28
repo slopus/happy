@@ -1383,6 +1383,8 @@ extension GermanText {
     public var native_genui_unavailable: String { "Hier nicht verfügbar" }
     public var native_genui_saved: String { "Gespeichert" }
     public var native_genui_setUp: String { "Eingerichtet" }
+    public var native_genui_expandChart: String { "Diagramm vergrößern" }
+    public var native_genui_collapseChart: String { "Diagramm verkleinern" }
     public var native_genui_failed: String { "Fehlgeschlagen" }
     public var native_genui_applied: String { "Angewendet" }
     public func native_genui_result_setUp(title: String) -> String {

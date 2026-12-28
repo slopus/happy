@@ -4,6 +4,8 @@
   AndroidStringsTranslatedTest fails while one is missing here.
 -->
 <resources>
+    <string name="genui_chart_expand">展開圖表</string>
+    <string name="genui_chart_collapse">收起圖表</string>
     <string name="genui_secret_new">新增密鑰</string>
     <string name="genui_secret_change">修改密鑰</string>
     <string name="genui_secret_checking">正在尋找同名密鑰…</string>

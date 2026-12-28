@@ -1383,6 +1383,8 @@ extension RussianText {
     public var native_genui_unavailable: String { "Здесь недоступно" }
     public var native_genui_saved: String { "Сохранено" }
     public var native_genui_setUp: String { "Настроено" }
+    public var native_genui_expandChart: String { "Развернуть график" }
+    public var native_genui_collapseChart: String { "Свернуть график" }
     public var native_genui_failed: String { "Ошибка" }
     public var native_genui_applied: String { "Применено" }
     public func native_genui_result_setUp(title: String) -> String {

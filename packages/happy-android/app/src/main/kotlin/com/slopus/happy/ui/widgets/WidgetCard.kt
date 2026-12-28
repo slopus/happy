@@ -20,6 +20,7 @@ import com.slopus.happy.genui.GenUiMessage
 import com.slopus.happy.ui.genui.GenUiHost
 import com.slopus.happy.ui.genui.GenUiState
 import com.slopus.happy.ui.genui.GenUiView
+import com.slopus.happy.ui.genui.rememberExpandedPlots
 import com.slopus.happy.ui.home.copyToClipboard
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
@@ -91,7 +92,9 @@ object WidgetTags {
 fun WidgetCard(widget: Widget, modifier: Modifier = Modifier, inset: Dp = 0.dp, host: WidgetHost? = LocalWidgetHost.current) {
     val context = LocalContext.current
     val plugins = host?.plugins?.collectAsState()?.value == true
-    val state = remember(widget.id, widget.version) { GenUiState() }
+    // Another version is another document, but the charts opened in it stay open.
+    val expanded = rememberExpandedPlots(widget.id)
+    val state = remember(widget.id, widget.version, expanded) { GenUiState(expanded) }
     val genUi = remember(widget, host, plugins, context) {
         GenUiHost(
             supports = { action ->

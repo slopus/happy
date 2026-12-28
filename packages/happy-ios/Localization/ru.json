@@ -214,6 +214,8 @@
   "native.genui.unavailable": "Здесь недоступно",
   "native.genui.saved": "Сохранено",
   "native.genui.setUp": "Настроено",
+  "native.genui.expandChart": "Развернуть график",
+  "native.genui.collapseChart": "Свернуть график",
   "native.genui.failed": "Ошибка",
   "native.genui.applied": "Применено",
   "native.genui.result.setUp": "${title}: настроено",

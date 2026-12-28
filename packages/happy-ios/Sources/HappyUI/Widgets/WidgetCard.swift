@@ -13,17 +13,25 @@ struct WidgetEmbed: Equatable, Sendable {
     var planner: GenUIPlanner
     /// The server serves plugins: a `plugin` element opens its page.
     var plugins: Bool
+    /// The charts its screen has expanded past their `maxHeight`, by key.
+    var expanded: Set<String>
+    /// The conversation's row it is in, where that keeps them.
+    var row: String?
 
-    init(widget: Widget, width: CGFloat, traits: GenUITraits, plugins: Bool) {
+    init(widget: Widget, width: CGFloat, traits: GenUITraits, plugins: Bool, expanded: Set<String> = [], row: String? = nil) {
+        self.expanded = expanded
+        self.row = row
         self.widget = widget
         self.width = width
         self.plugins = plugins
         planner = WidgetPlanners.planner(widget, traits: traits)
     }
 
-    var height: CGFloat { planner.height(width: width) }
+    var height: CGFloat { planner.height(width: width, expanded: expanded) }
     /// Another version is another document: it starts with no answers.
     var identity: String { "widget/\(widget.id)/\(widget.version)" }
+    /// What its expanded charts are kept by: the same through its versions.
+    static func card(_ widgetId: String) -> String { "widget/\(widgetId)" }
 
     var runs: GenUIRuns {
         var runs = GenUIRuns(host: GenUIHost(server: .cluster, origin: false, secretActions: false, plugins: plugins), sends: false, forms: false)
@@ -32,12 +40,12 @@ struct WidgetEmbed: Equatable, Sendable {
     }
 
     /// Its height at `width`, off the main thread too.
-    static func height(_ widget: Widget, width: CGFloat, traits: GenUITraits) -> CGFloat {
-        WidgetPlanners.planner(widget, traits: traits).height(width: width)
+    static func height(_ widget: Widget, width: CGFloat, traits: GenUITraits, expanded: Set<String> = []) -> CGFloat {
+        WidgetPlanners.planner(widget, traits: traits).height(width: width, expanded: expanded)
     }
 
     static func == (a: Self, b: Self) -> Bool {
-        a.widget == b.widget && a.width == b.width && a.plugins == b.plugins && a.planner === b.planner
+        a.widget == b.widget && a.width == b.width && a.plugins == b.plugins && a.planner === b.planner && a.expanded == b.expanded && a.row == b.row
     }
 }
 
@@ -159,17 +167,19 @@ extension UIView {
 }
 
 extension GenUIBlockView {
-    func apply(_ embed: WidgetEmbed) {
+    /// `onExpand`: where a screen that is no conversation keeps the charts expanded.
+    func apply(_ embed: WidgetEmbed, onExpand: ((Set<String>) -> Void)? = nil) {
         accessibilityIdentifier = "widget-card:\(embed.widget.id)"
         conversationMessage = nil
         form = nil
+        if let onExpand { self.onExpand = onExpand } else { expands(card: WidgetEmbed.card(embed.widget.id), row: embed.row) }
         let runs = embed.runs
         interaction.onAction = { [weak self] _, action in
             guard let self, runs(action), let acting = self.widgetActing as? (UIViewController & WidgetActing) else { return }
             acting.runWidget(action)
         }
         let files = embed.widget.pictures.isEmpty ? nil : WidgetFiles(block: self, widget: embed.widget)
-        show(embed.planner, width: embed.width, identity: embed.identity, files: files, runs: runs)
+        show(embed.planner, width: embed.width, identity: embed.identity, files: files, runs: runs, expanded: embed.expanded)
     }
 }
 #endif

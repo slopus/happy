@@ -69,7 +69,7 @@ final class GenUIBoxElement: GenUIElement {
     private func layout(_ width: CGFloat) -> GenUIBoxLayout {
         if box.role == .mosaic {
             let ratio = GenUIMetrics.ratio(children.lazy.compactMap { ($0 as? GenUIImageElement)?.shape }.first?.rawValue ?? "landscape")
-            let mosaic = GenUIMosaicLayout(width: width, count: children.count, ratio: ratio)
+            let mosaic = GenUIMosaicLayout(width: width, count: children.count, ratio: ratio, most: GenUIMetrics.maxHeight(box.maxHeight?.rawValue))
             var layout = GenUIBoxLayout(width: width, row: false, gaps: [], children: [])
             layout.frames = children.indices.map { mosaic.tiles.indices.contains($0) ? mosaic.tiles[$0] : .zero }
             layout.size = mosaic.size
@@ -141,6 +141,8 @@ final class GenUIBoxElement: GenUIElement {
         let layout = layout(frame.width)
         let width = frame.width
         var placed = GenUIPlaced(key: key, frame: frame, mark: surface)
+        // A capped mosaic is narrower than its column, its corners its own.
+        if box.role == .mosaic { placed.frame.size.width = layout.size.width }
         if rule { placed.children.append(GenUIPlaced(key: "\(key).rule", frame: CGRect(x: 0, y: 0, width: width, height: hairline), mark: .hairline)) }
         if !row, box.divide != .none {
             let insets = children.map { box.divide == .inset ? $0.dividerInset : 0 }
@@ -208,18 +210,20 @@ final class GenUIGridElement: GenUIElement {
 /// card's), the next one peeking, a swipe settling on one card at a time.
 final class GenUIScrollElement: GenUIElement {
     let shape: GenUIShape
+    private let most: CGFloat?
     private let cards: [GenUIElement]
     private let bleed: CGFloat
 
-    init(key: String, shape: GenUIShape, _ nodes: [GenUINode], context: GenUIPlanContext, place: GenUIPlace) {
+    init(key: String, shape: GenUIShape, most: GenUIMaxHeight?, _ nodes: [GenUINode], context: GenUIPlanContext, place: GenUIPlace) {
         self.shape = shape
+        self.most = GenUIMetrics.maxHeight(most?.rawValue)
         bleed = place.bleed
         cards = nodes.map { GenUIElements.make($0, context: context, place: place) }
         super.init(key: key)
     }
 
     private func layout(_ width: CGFloat) -> GenUICarouselLayout {
-        GenUICarouselLayout(viewport: width + 2 * bleed, inset: bleed, shape: shape.rawValue, count: cards.count) { [cards] width in
+        GenUICarouselLayout(viewport: width + 2 * bleed, inset: bleed, shape: shape.rawValue, count: cards.count, most: most) { [cards] width in
             cards.map { $0.measure(width).height }.max() ?? 0
         }
     }

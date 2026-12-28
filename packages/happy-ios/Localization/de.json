@@ -198,6 +198,8 @@
   "native.genui.unavailable": "Hier nicht verfügbar",
   "native.genui.saved": "Gespeichert",
   "native.genui.setUp": "Eingerichtet",
+  "native.genui.expandChart": "Diagramm vergrößern",
+  "native.genui.collapseChart": "Diagramm verkleinern",
   "native.genui.failed": "Fehlgeschlagen",
   "native.genui.applied": "Angewendet",
   "native.genui.result.setUp": "${title} eingerichtet",

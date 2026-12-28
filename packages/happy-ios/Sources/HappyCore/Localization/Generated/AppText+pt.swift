@@ -1383,6 +1383,8 @@ extension PortugueseText {
     public var native_genui_unavailable: String { "Indisponível aqui" }
     public var native_genui_saved: String { "Salvo" }
     public var native_genui_setUp: String { "Configurado" }
+    public var native_genui_expandChart: String { "Ampliar gráfico" }
+    public var native_genui_collapseChart: String { "Reduzir gráfico" }
     public var native_genui_failed: String { "Falhou" }
     public var native_genui_applied: String { "Aplicado" }
     public func native_genui_result_setUp(title: String) -> String {

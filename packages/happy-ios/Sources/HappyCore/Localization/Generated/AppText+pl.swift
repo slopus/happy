@@ -1383,6 +1383,8 @@ extension PolishText {
     public var native_genui_unavailable: String { "Niedostępne tutaj" }
     public var native_genui_saved: String { "Zapisano" }
     public var native_genui_setUp: String { "Skonfigurowano" }
+    public var native_genui_expandChart: String { "Powiększ wykres" }
+    public var native_genui_collapseChart: String { "Zmniejsz wykres" }
     public var native_genui_failed: String { "Niepowodzenie" }
     public var native_genui_applied: String { "Zastosowano" }
     public func native_genui_result_setUp(title: String) -> String {

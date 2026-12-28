@@ -27,6 +27,9 @@ struct GenUIMessageEmbed: Equatable, Sendable {
     var form: GenUIFormState?
     /// A card an agent posted to a channel: pictures can open, actions cannot run.
     var displayOnly = false
+    /// The conversation's row it is in, which keeps its expanded charts.
+    var row: String?
+    var expanded: Set<String> = []
 
     init(agentId: String?, toolCallId: String, document: GenUIRenderDocument, width: CGFloat, environment: TextEnvironment?,
          served: GenUIServed = GenUIServed(), pictures: [String: GenUIPicture] = [:], recorded: GenUIRecordedCard? = nil, form: GenUIFormState? = nil, standsAlone: Bool = false) {
@@ -46,7 +49,7 @@ struct GenUIMessageEmbed: Equatable, Sendable {
         self.init(agentId: agentId, toolCallId: toolCallId, document: document, width: width, environment: environment, served: GenUIServed(plugins: plugins))
     }
 
-    var height: CGFloat { planner.height(width: width) }
+    var height: CGFloat { planner.height(width: width, expanded: expanded) }
     var identity: String { "message/\(agentId ?? "")/\(toolCallId)" }
     var plugins: Bool { served.plugins }
 
@@ -83,6 +86,7 @@ struct GenUIMessageEmbed: Equatable, Sendable {
     static func == (a: Self, b: Self) -> Bool {
         a.agentId == b.agentId && a.toolCallId == b.toolCallId && a.document == b.document && a.width == b.width && a.served == b.served
             && a.pictures == b.pictures && a.recorded == b.recorded && a.form == b.form && a.displayOnly == b.displayOnly && a.planner === b.planner
+            && a.row == b.row && a.expanded == b.expanded
     }
 }
 
@@ -102,6 +106,14 @@ private enum GenUIMessagePlanners {
             return planner
         }
     }
+}
+
+/// The conversation that sizes its rows' Gen UI cards, found up the
+/// responder chain: it keeps which of their charts are expanded.
+@MainActor
+protocol GenUIRowsExpanding: AnyObject {
+    /// `row`'s card `card` has these charts expanded now, by key.
+    func genUIExpanded(_ expanded: Set<String>, card: String, row: String)
 }
 
 /// The conversation a Gen UI tool call sits in, found up the responder
@@ -160,6 +172,7 @@ extension GenUIBlockView {
     func apply(_ embed: GenUIMessageEmbed) {
         accessibilityIdentifier = "chat-gen-ui-message"
         conversationMessage = embed.identity
+        expands(card: embed.identity, row: embed.row)
         let runs = embed.runs
         let card = embed.card
         let ownerOnly = embed.recorded?.ownerOnly ?? false
@@ -186,8 +199,20 @@ extension GenUIBlockView {
             host.genUIMessage(run: action, agentId: agentId)
         }
         let files = embed.pictures.isEmpty ? nil : GenUIMessageFiles(block: self, toolCallId: embed.toolCallId, pictures: embed.pictures)
-        show(embed.planner, width: embed.width, identity: embed.identity, files: files, runs: runs)
+        show(embed.planner, width: embed.width, identity: embed.identity, files: files, runs: runs, expanded: embed.expanded)
         sharesAnswers()
+    }
+
+    /// A conversation's card: its row keeps which charts are expanded.
+    func expands(card: String, row: String?) {
+        onExpand = { [weak self] expanded in
+            guard let row else { return }
+            var responder: UIResponder? = self
+            while let current = responder {
+                if let host = current as? GenUIRowsExpanding { return host.genUIExpanded(expanded, card: card, row: row) }
+                responder = current.next
+            }
+        }
     }
 
     /// A conversation's tool call's answers on its computer, once the view

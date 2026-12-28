@@ -1383,6 +1383,8 @@ extension KoreanText {
     public var native_genui_unavailable: String { "여기서는 사용할 수 없음" }
     public var native_genui_saved: String { "저장됨" }
     public var native_genui_setUp: String { "설정됨" }
+    public var native_genui_expandChart: String { "차트 확대" }
+    public var native_genui_collapseChart: String { "차트 축소" }
     public var native_genui_failed: String { "실패" }
     public var native_genui_applied: String { "적용됨" }
     public func native_genui_result_setUp(title: String) -> String {

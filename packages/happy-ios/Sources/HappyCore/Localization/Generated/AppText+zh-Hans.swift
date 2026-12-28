@@ -1383,6 +1383,8 @@ extension SimplifiedChineseText {
     public var native_genui_unavailable: String { "此处不可用" }
     public var native_genui_saved: String { "已保存" }
     public var native_genui_setUp: String { "已设置" }
+    public var native_genui_expandChart: String { "展开图表" }
+    public var native_genui_collapseChart: String { "收起图表" }
     public var native_genui_failed: String { "失败" }
     public var native_genui_applied: String { "已应用" }
     public func native_genui_result_setUp(title: String) -> String {

@@ -4,6 +4,8 @@
   AndroidStringsTranslatedTest fails while one is missing here.
 -->
 <resources>
+    <string name="genui_chart_expand">グラフを拡大</string>
+    <string name="genui_chart_collapse">グラフを縮小</string>
     <string name="genui_secret_new">新しいシークレット</string>
     <string name="genui_secret_change">シークレットを変更</string>
     <string name="genui_secret_checking">この名前のシークレットを確認しています…</string>

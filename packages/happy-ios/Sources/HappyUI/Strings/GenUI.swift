@@ -16,6 +16,9 @@ extension Strings {
         static var setUp: String { L.native_genui_setUp }
         /// A handbook review whose pages were applied.
         static var applied: String { L.native_genui_applied }
+        /// A capped chart's control: the chart at its full height, and back.
+        static var expandChart: String { L.native_genui_expandChart }
+        static var collapseChart: String { L.native_genui_collapseChart }
         /// An element whose action failed.
         static var failed: String { L.native_genui_failed }
         /// The outcome row a Gen UI action's message is drawn as, by what it
