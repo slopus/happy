@@ -876,8 +876,9 @@ class Conversation(
                     val wait = (previousDelay * 2).coerceIn(1_000L, 30_000L)
                     readRetry = scope.launch(lane) {
                         delay(wait)
+                        deliveryPhase?.first { it == SyncPhase.Verified }
                         readRetry = null
-                        reload(wait)
+                        if (!detached) reload(wait)
                     }
                 }
             }
