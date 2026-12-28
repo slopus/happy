@@ -1383,6 +1383,8 @@ extension CatalanText {
     public var native_genui_unavailable: String { "No disponible aquí" }
     public var native_genui_saved: String { "Desat" }
     public var native_genui_setUp: String { "Configurat" }
+    public var native_genui_expandChart: String { "Amplia el gràfic" }
+    public var native_genui_collapseChart: String { "Redueix el gràfic" }
     public var native_genui_failed: String { "Error" }
     public var native_genui_applied: String { "Aplicat" }
     public func native_genui_result_setUp(title: String) -> String {

@@ -186,6 +186,8 @@ final class GenUIInteraction {
     /// A form's option was tapped: its field's name and the option's
     /// value, nil for "Other" (`GenUIForm.pick`).
     var onPick: ((_ name: String, _ value: String?) -> Void)?
+    /// A capped chart's control was tapped: expand it, or fold it back.
+    var onExpand: ((_ key: String) -> Void)?
     /// Draws the document's glyphs again, a saved one's check among them.
     var redraw: (() -> Void)?
     private(set) var answers = GenUIAnswers()
@@ -335,8 +337,14 @@ final class GenUIBlockView: UIView {
     /// Where the built document's pictures are read from.
     private var pictureFiles: (any GenUIFiles)?
     /// The planner and width shown, or on their way, whose document it is,
-    /// and what its elements may run.
-    private var shown: (planner: GenUIPlanner, width: CGFloat, identity: String?, runs: GenUIRuns)?
+    /// what its elements may run, and which of its charts are expanded.
+    private var shown: (planner: GenUIPlanner, width: CGFloat, identity: String?, runs: GenUIRuns, expanded: Set<String>)?
+    /// Hears which charts the person has expanded, where the screen sized
+    /// this block and keeps them (`show(expanded:)`). Without one the block
+    /// keeps them itself, for its document's `identity`, and says its new
+    /// height (`onHeight`).
+    var onExpand: ((_ expanded: Set<String>) -> Void)?
+    private var expanded: Set<String> = []
     /// Whose document it shows, as `show` was told.
     var identity: String? { shown?.identity }
     /// What its elements may run, as `show` was told.
@@ -354,6 +362,7 @@ final class GenUIBlockView: UIView {
         super.init(frame: frame)
         registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (view: GenUIBlockView, _) in view.redraw() }
         interaction.redraw = { [weak self] in self?.redraw() }
+        interaction.onExpand = { [weak self] key in self?.expand(key) }
         interaction.onViewer = { [weak self] _, group, index in self?.openViewer(group, at: index) }
     }
 
@@ -385,22 +394,34 @@ final class GenUIBlockView: UIView {
     /// (a plan already made, as a conversation's row was sized by, is
     /// reused), then shows them; nothing when that is already shown. Another
     /// `identity`, another document, starts with no answers. Other `runs`
-    /// draw the same plan with other elements enabled.
-    func show(_ planner: GenUIPlanner, width: CGFloat, identity: String?, files: (any GenUIFiles)?, runs: GenUIRuns) {
-        if let shown, shown.planner === planner, shown.width == width, shown.identity == identity, shown.runs == runs { return }
+    /// draw the same plan with other elements enabled. `expanded` are the
+    /// charts its screen keeps open; nil leaves them to the block.
+    func show(_ planner: GenUIPlanner, width: CGFloat, identity: String?, files: (any GenUIFiles)?, runs: GenUIRuns, expanded kept: Set<String>? = nil) {
+        if shown?.identity != identity { expanded = [] }
+        let expanded = kept ?? expanded
+        if let shown, shown.planner === planner, shown.width == width, shown.identity == identity, shown.runs == runs, shown.expanded == expanded { return }
         if shown?.identity != identity { interaction.reset() }
-        shown = (planner, width, identity, runs)
+        shown = (planner, width, identity, runs, expanded)
         loading?.cancel()
         let interaction = interaction
         let dark = dark
         let words = GenUIWords.current
         loading = Task { [weak self] in
             let built = await Task.detached(priority: .userInitiated) {
-                GenUINodeBuilder.build(planner.plan(width: width), interaction: interaction, dark: dark, runs: runs, words: words)
+                GenUINodeBuilder.build(planner.plan(width: width, expanded: expanded), interaction: interaction, dark: dark, runs: runs, words: words)
             }.value
             guard !Task.isCancelled else { return }
             self?.apply(built, files: files)
         }
+    }
+
+    /// Expands the chart `key` past its `maxHeight`, or folds it back.
+    private func expand(_ key: String) {
+        guard let shown else { return }
+        let next = shown.expanded.symmetricDifference([key])
+        if let onExpand { return onExpand(next) }
+        expanded = next
+        show(shown.planner, width: shown.width, identity: shown.identity, files: pictureFiles, runs: shown.runs)
     }
 
     /// Shows nodes built off the main thread.

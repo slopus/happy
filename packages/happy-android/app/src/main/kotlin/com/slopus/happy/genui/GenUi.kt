@@ -54,6 +54,9 @@ enum class PressRole { Plain, Item, Tile }
 
 enum class StepStatus { Done, Active, Pending, Failed }
 
+/** The most height an author gives a chart, a picture, a mosaic or a carousel's pictures; the client owns the numbers. */
+enum class MaxHeight { Short, Medium, Tall }
+
 enum class PlotKind { Line, Area, Bar, Donut }
 
 /** The catalog's icon names. */
@@ -160,13 +163,16 @@ sealed interface Element {
         val leading: Leading = Leading.None,
         val grow: Boolean = false,
         override val children: List<String> = emptyList(),
+        /** A mosaic's. */
+        val maxHeight: MaxHeight? = null,
     ) : Element
 
     data class Grid(
         val columns: List<GridColumn>, val density: Density, val divide: Boolean, val header: Boolean, override val children: List<String>,
     ) : Element
 
-    data class Scroll(val shape: Shape, override val children: List<String>) : Element
+    /** [maxHeight] caps its cards' pictures. */
+    data class Scroll(val shape: Shape, override val children: List<String>, val maxHeight: MaxHeight? = null) : Element
 
     data class Switch(val compact: List<String>, val regular: List<String>) : Element
 
@@ -177,7 +183,7 @@ sealed interface Element {
 
     data class Image(
         val file: String, val width: Int, val height: Int, val thumbhash: String, val alt: String, val shape: Shape,
-        val role: ImageRole, val overlay: String?, val viewer: ViewerRef?,
+        val role: ImageRole, val overlay: String?, val viewer: ViewerRef?, val maxHeight: MaxHeight? = null,
     ) : Element
 
     data class Pill(val text: String, val tone: Tone, val icon: IconName?) : Element
@@ -198,6 +204,8 @@ sealed interface Element {
     data class Plot(
         val kind: PlotKind, val x: List<String>, val y: Axis?, val series: List<PlotSeries>, val stacked: Boolean,
         val slices: List<Slice>, val legend: List<LegendRow>, val center: Center?, val summary: String,
+        /** The plot's, its axis labels included, or the donut's ring's. */
+        val maxHeight: MaxHeight? = null,
     ) : Element
 
     data class Code(val text: String, val language: String?, val title: String?) : Element
@@ -295,13 +303,13 @@ object GenUi {
         "box" -> Element.Box(
             p.enum("direction", Direction.Column), p.enum("role", BoxRole.Plain), p.enum("gap", Gap.None), p.tone(),
             p.enum("align", Align.Stretch), p.enum("justify", Justify.Start), p.bool("equal"), p.bool("wrap"),
-            p.enum("divide", Divide.None), p.enum("leading", Leading.None), p.bool("grow"), children,
+            p.enum("divide", Divide.None), p.enum("leading", Leading.None), p.bool("grow"), children, p.enumOrNull<MaxHeight>("maxHeight"),
         )
         "grid" -> {
             val columns = p.objects("columns").map { GridColumn(it.string("width") == "fill", it.string("align") == "end") }
             if (columns.isEmpty()) null else Element.Grid(columns, p.enum("density", Density.Table), p.bool("divide"), p.bool("header"), children)
         }
-        "scroll" -> Element.Scroll(p.enum("shape", Shape.Landscape), children)
+        "scroll" -> Element.Scroll(p.enum("shape", Shape.Landscape), children, p.enumOrNull<MaxHeight>("maxHeight"))
         "switch" -> Element.Switch(slots.slot("compact"), slots.slot("regular"))
         "text" -> {
             val spans = p.objects("spans").mapNotNull { s ->
@@ -327,6 +335,7 @@ object GenUi {
                     val index = v.number("index")?.takeIf { it >= 0 && it == it.toInt().toDouble() } ?: return@let null
                     ViewerRef(group, index.toInt())
                 },
+                p.enumOrNull<MaxHeight>("maxHeight"),
             )
         }
         "pill" -> p.string("text")?.let { Element.Pill(it, p.enum("tone", Tone.Neutral), IconName.of(p.string("icon"))) }
@@ -426,6 +435,7 @@ object GenUi {
             },
             p.obj("center")?.let { c -> c.string("value")?.let { v -> c.string("label")?.let { Center(v, it) } } },
             p.string("summary") ?: "",
+            p.enumOrNull<MaxHeight>("maxHeight"),
         )
     }
 

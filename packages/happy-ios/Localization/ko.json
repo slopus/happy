@@ -190,6 +190,8 @@
   "native.genui.unavailable": "여기서는 사용할 수 없음",
   "native.genui.saved": "저장됨",
   "native.genui.setUp": "설정됨",
+  "native.genui.expandChart": "차트 확대",
+  "native.genui.collapseChart": "차트 축소",
   "native.genui.failed": "실패",
   "native.genui.applied": "적용됨",
   "native.genui.result.setUp": "${title} 설정됨",

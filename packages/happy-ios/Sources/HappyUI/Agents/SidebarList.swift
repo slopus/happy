@@ -156,6 +156,8 @@ final class SidebarList: UIView {
     private weak var hiddenView: SidebarItemView?
     /// When the last carry ended: the lift that ends it is not a tap.
     private var carriedAt: CFTimeInterval = 0
+    /// Each widget card's charts opened past their `maxHeight`, by widget.
+    private var expandedCharts: [String: Set<String>] = [:]
 
     struct Input: Equatable, Sendable {
         var rows: [Row]
@@ -165,6 +167,8 @@ final class SidebarList: UIView {
         var displayScale: CGFloat
         var selected: String?
         var notice: String?
+        /// Each widget card's charts opened past their `maxHeight`.
+        var expanded: [String: Set<String>] = [:]
     }
 
     /// The notice over the rows, as worked out off the main thread.
@@ -187,6 +191,8 @@ final class SidebarList: UIView {
         var revision: UInt64
         /// How far a shimmering title's words run (`SidebarItemDrawing.shimmers`).
         var titleRun: CGFloat?
+        /// A widget card's charts opened past their `maxHeight`.
+        var expanded: Set<String> = []
     }
 
     struct Prepared: Sendable {
@@ -347,7 +353,7 @@ final class SidebarList: UIView {
         let input = Input(
             rows: rows, width: band.width, dark: traits.userInterfaceStyle == .dark, theme: traits.theme,
             displayScale: traits.displayScale > 0 ? traits.displayScale : 3,
-            selected: selectedRowId, notice: notice
+            selected: selectedRowId, notice: notice, expanded: expandedCharts
         )
         guard input != requested else { return }
         requested = input
@@ -358,7 +364,7 @@ final class SidebarList: UIView {
     /// drawing, and a new revision only for a slot that draws differently.
     nonisolated static func derive(_ input: Input, previous: Prepared?) -> Prepared {
         typealias G = GroupedSidebarMetrics
-        let layoutRows = SidebarView.layoutRows(input.rows, scale: input.displayScale, cardWidth: max(0, input.width - 2 * G.side))
+        let layoutRows = SidebarView.layoutRows(input.rows, scale: input.displayScale, cardWidth: max(0, input.width - 2 * G.side), expanded: input.expanded)
         let result = SidebarLayout.layout(layoutRows, width: input.width, top: G.contentTop, bottom: G.contentBottom, scale: input.displayScale, style: .grouped)
         let slots = SidebarLayout.slots(layoutRows, result, width: input.width)
         var old: [String: Entry] = [:]
@@ -379,7 +385,8 @@ final class SidebarList: UIView {
                 selected: row.id == input.selected, dark: input.dark, theme: input.theme, displayScale: input.displayScale
             )
             var entry = Entry(row: row, size: slot.frame.size, box: slot.box, top: below + slot.frame.minY, drawing: drawing, revision: 0, titleRun: drawing.shimmers ? drawing.titleAdvance() : nil)
-            if let kept = old[row.id], kept.drawing == drawing, kept.size == entry.size, row.kind != .tiles || kept.row.tiles == row.tiles {
+            if let widget = row.widget { entry.expanded = input.expanded[widget.id] ?? [] }
+            if let kept = old[row.id], kept.drawing == drawing, kept.size == entry.size, kept.expanded == entry.expanded, row.kind != .tiles || kept.row.tiles == row.tiles {
                 entry.revision = kept.revision
             } else {
                 sequence += 1
@@ -1299,6 +1306,12 @@ final class SidebarList: UIView {
 
     /// The widget cards the list shows.
     private var cardViews: [SidebarWidgetCardView] { list.loadedItemViews.compactMap { $0 as? SidebarWidgetCardView } }
+
+    /// A widget card's charts, expanded or folded back where it is.
+    func expandCharts(_ expanded: Set<String>, widget id: String) {
+        expandedCharts[id] = expanded.isEmpty ? nil : expanded
+        update()
+    }
 
     /// A widget's card held: its menu over it, as a row's; it lifts once
     /// the finger, at `point` in this view, moves.

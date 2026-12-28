@@ -298,6 +298,8 @@
   "native.genui.unavailable": "Unavailable here",
   "native.genui.saved": "Saved",
   "native.genui.setUp": "Set up",
+  "native.genui.expandChart": "Expand chart",
+  "native.genui.collapseChart": "Collapse chart",
   "native.genui.failed": "Failed",
   "native.genui.applied": "Applied",
   "native.genui.result.setUp": "${title} set up",

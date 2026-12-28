@@ -1383,6 +1383,8 @@ extension JapaneseText {
     public var native_genui_unavailable: String { "ここでは使用できません" }
     public var native_genui_saved: String { "保存済み" }
     public var native_genui_setUp: String { "設定済み" }
+    public var native_genui_expandChart: String { "グラフを拡大" }
+    public var native_genui_collapseChart: String { "グラフを縮小" }
     public var native_genui_failed: String { "失敗" }
     public var native_genui_applied: String { "適用済み" }
     public func native_genui_result_setUp(title: String) -> String {

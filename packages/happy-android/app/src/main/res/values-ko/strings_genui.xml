@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="genui_chart_expand">차트 확대</string>
+    <string name="genui_chart_collapse">차트 축소</string>
     <string name="genui_secret_new">새 시크릿</string>
     <string name="genui_secret_change">시크릿 변경</string>
     <string name="genui_secret_checking">이 이름의 시크릿을 찾는 중…</string>

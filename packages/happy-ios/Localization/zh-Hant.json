@@ -190,6 +190,8 @@
   "native.genui.unavailable": "此處無法使用",
   "native.genui.saved": "已儲存",
   "native.genui.setUp": "已設定",
+  "native.genui.expandChart": "展開圖表",
+  "native.genui.collapseChart": "收起圖表",
   "native.genui.failed": "失敗",
   "native.genui.applied": "已套用",
   "native.genui.result.setUp": "${title} 已設定",

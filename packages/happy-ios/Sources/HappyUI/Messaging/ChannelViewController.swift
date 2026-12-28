@@ -31,7 +31,7 @@ enum MessagingScreens {
 /// from here, and for one's own Edit and Delete; on one not sent, Send
 /// again and Discard. Reply puts the message on a bar over the composer
 /// (`ComposerReplyBar`) until it is sent or closed.
-final class ChannelViewController: UIViewController, AgentInputCardDelegate {
+final class ChannelViewController: UIViewController, AgentInputCardDelegate, GenUIRowsExpanding {
     let session: Session
     let channelId: String
     private let library: MessagingLibrary
@@ -98,7 +98,9 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private var following: [Task<Void, Never>] = []
     /// The latest planning pass: only its rows are shown.
     private var planning: Task<Void, Never>?
-    private var planned: (feed: ChannelFeed.State, key: ChatPlanner.Key, opened: Set<String>, calls: ChannelChat.Calls, receipts: ConversationReceipts.Shown, channels: [String: String])?
+    private var planned: (feed: ChannelFeed.State, key: ChatPlanner.Key, opened: Set<String>, calls: ChannelChat.Calls, receipts: ConversationReceipts.Shown, channels: [String: String], charts: [String: [String: Set<String>]])?
+    /// Gen UI charts opened past their `maxHeight`, by row, then card.
+    private var expandedCharts: [String: [String: Set<String>]] = [:]
     /// Happy Calls here: the header's call button, the strip under the
     /// header, and the calls its call messages refer to.
     private lazy var calls = HappyCallChannel(store: session.engine.calls, channelId: channelId, me: { [weak self] in self?.session.home.userId })
@@ -646,6 +648,14 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         return key
     }
 
+    /// A Gen UI card's charts, expanded or folded where they are.
+    func genUIExpanded(_ expanded: Set<String>, card: String, row: String) {
+        expandedCharts[row, default: [:]][card] = expanded.isEmpty ? nil : expanded
+        if expandedCharts[row]?.isEmpty == true { expandedCharts[row] = nil }
+        transcript.holdPlace()
+        replan()
+    }
+
     /// The transcript as the feed stands, planned off the main thread
     /// once it is loaded and where "New messages" goes is decided, so the
     /// first rows shown place the list.
@@ -654,8 +664,8 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         let key = planKey
         let callEntries = calls.entries
         let shownReceipts = receipts?.shown ?? .init()
-        if let planned, planned.feed == feedState, planned.key == key, planned.opened == opened, planned.calls == callEntries, planned.receipts == shownReceipts, planned.channels == channelNames { return }
-        planned = (feedState, key, opened, callEntries, shownReceipts, channelNames)
+        if let planned, planned.feed == feedState, planned.key == key, planned.opened == opened, planned.calls == callEntries, planned.receipts == shownReceipts, planned.channels == channelNames, planned.charts == expandedCharts { return }
+        planned = (feedState, key, opened, callEntries, shownReceipts, channelNames, expandedCharts)
         wantReceipts()
         var files: [String: MessagingWire.File] = [:]
         var cardPictures: Set<String> = []
@@ -673,13 +683,13 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         let sending = feedState.pending.flatMap { $0.files ?? [] }
         channelMedia.sent = Dictionary(sending.map { ($0.id, $0.poster ?? $0.url) }, uniquingKeysWith: { first, _ in first })
         channelMedia.digests = Dictionary(sending.map { ($0.id, $0.digest) }, uniquingKeysWith: { first, _ in first })
-        let (feed, me, first, opened, planner, channels, references) = (feedState, session.home.userId, firstUnread, opened, planner, channelNames, references)
+        let (feed, me, first, opened, planner, channels, references, expanded) = (feedState, session.home.userId, firstUnread, opened, planner, channelNames, references, expandedCharts)
         planning?.cancel()
         planning = Task { [weak self] in
             let receipt = self?.receipts.map { follower in { (id: String) in follower.receipt(id) } }
             let states = receipt.map { receipt in Dictionary(uniqueKeysWithValues: feed.messages.filter { $0.isOwn(me) && !$0.isCall && $0.status == .active }.map { ($0.id, receipt($0.id)) }) }
             let items = await Task.detached(priority: .userInitiated) { ChannelChat.items(feed, me: me, firstUnread: first, calls: callEntries, receipts: states, channels: channels, references: references) }.value
-            let plans = await planner.plans(items, key: key, copied: nil, opened: opened)
+            let plans = await planner.plans(items, key: key, copied: nil, opened: opened, expanded: expanded)
             guard !Task.isCancelled, let self else { return }
             shownItems = items
             shownAround = feed.windowAround

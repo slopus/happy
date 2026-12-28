@@ -727,6 +727,10 @@
                     "type": "string",
                     "description": "The plugin's ID.",
                     "required": true
+                  },
+                  "installationId": {
+                    "type": "string",
+                    "description": "The one installation to set up, by its ID, for a plugin installed more than once. Without it the host opens the plugin's page. An app from before this field may show the button disabled."
                   }
                 }
               },
@@ -742,6 +746,33 @@
                 "const": "billing"
               },
               "description": "Opens the host's Billing settings page, where a person who may manage payments adds credit. It takes no other fields.",
+              "required": true
+            }
+          }
+        },
+        {
+          "object": {
+            "type": {
+              "type": {
+                "const": "team_computers"
+              },
+              "description": "Shows the host's explanation of private and team computers, and a way to ask for a team computer. It takes no other fields.",
+              "required": true
+            }
+          }
+        },
+        {
+          "object": {
+            "type": {
+              "type": {
+                "const": "compute_approval"
+              },
+              "description": "Approves or denies the agent's request to join a private computer. Only a computer approval card a tool call recorded carries it; the computer and the agent are the card's, never the document's.",
+              "required": true
+            },
+            "approve": {
+              "type": "boolean",
+              "description": "`true` approves, `false` denies.",
               "required": true
             }
           }
@@ -775,15 +806,18 @@
         {
           "object": {
             "type": { "type": { "const": "handbook_apply" }, "required": true },
-            "handbook": {
-              "type": { "object": {
+            "pages": {
+              "type": { "array": { "object": {
                 "itemId": { "type": "string", "required": true },
                 "seq": { "type": "number", "required": true },
+                "baseRevision": { "type": "number" },
                 "title": { "type": "string", "required": true },
                 "description": { "type": "string", "required": true },
-                "alwaysInContext": { "type": "boolean", "required": true }
-              } },
-              "description": "Server-minted handbook approval, bound to the reviewed draft and its metadata.",
+                "alwaysInContext": { "type": "boolean", "required": true },
+                "private": { "type": "boolean" },
+                "security": { "type": "boolean" }
+              } }, "min": 1, "max": 50 },
+              "description": "Server-minted handbook review: every page the card shows, each bound to its reviewed draft and metadata. One press publishes them all together, or none; only someone who may apply every page can.",
               "required": true
             }
           }
@@ -968,6 +1002,16 @@
         "grow": {
           "type": "boolean",
           "description": "Take the remaining space in a parent row."
+        },
+        "maxHeight": {
+          "type": {
+            "enum": [
+              "short",
+              "medium",
+              "tall"
+            ]
+          },
+          "description": "The tallest it is drawn, as a step the platform sizes: about 120, 200 or 360pt. Only for a `mosaic`, which narrows to keep its tiles' shape."
         }
       }
     },
@@ -1042,6 +1086,16 @@
           },
           "description": "Shape of the cards' images. The platform decides card width, how many are visible, peeking and edge bleed from it.",
           "default": "landscape"
+        },
+        "maxHeight": {
+          "type": {
+            "enum": [
+              "short",
+              "medium",
+              "tall"
+            ]
+          },
+          "description": "The tallest it is drawn, as a step the platform sizes: about 120, 200 or 360pt. Caps the cards' images; the cards narrow with them."
         }
       }
     },
@@ -1289,6 +1343,16 @@
             }
           },
           "description": "Tapping opens the host image viewer at this index of the group."
+        },
+        "maxHeight": {
+          "type": {
+            "enum": [
+              "short",
+              "medium",
+              "tall"
+            ]
+          },
+          "description": "The tallest it is drawn, as a step the platform sizes: about 120, 200 or 360pt. Only for a `figure`, which narrows to keep its shape."
         }
       }
     },
@@ -1777,6 +1841,16 @@
           "type": "string",
           "description": "Text alternative for screen readers.",
           "required": true
+        },
+        "maxHeight": {
+          "type": {
+            "enum": [
+              "short",
+              "medium",
+              "tall"
+            ]
+          },
+          "description": "The tallest it is drawn, as a step the platform sizes: about 120, 200 or 360pt. Caps the plot with its axis labels, or a donut's ring. Where it makes the plot noticeably shorter, the client offers to expand it in place."
         }
       }
     },

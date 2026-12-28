@@ -1383,6 +1383,8 @@ extension SpanishText {
     public var native_genui_unavailable: String { "No disponible aquí" }
     public var native_genui_saved: String { "Guardado" }
     public var native_genui_setUp: String { "Configurado" }
+    public var native_genui_expandChart: String { "Ampliar gráfico" }
+    public var native_genui_collapseChart: String { "Reducir gráfico" }
     public var native_genui_failed: String { "Error" }
     public var native_genui_applied: String { "Aplicado" }
     public func native_genui_result_setUp(title: String) -> String {

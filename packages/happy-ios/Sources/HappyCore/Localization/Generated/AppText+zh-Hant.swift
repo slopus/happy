@@ -1383,6 +1383,8 @@ extension TraditionalChineseText {
     public var native_genui_unavailable: String { "此處無法使用" }
     public var native_genui_saved: String { "已儲存" }
     public var native_genui_setUp: String { "已設定" }
+    public var native_genui_expandChart: String { "展開圖表" }
+    public var native_genui_collapseChart: String { "收起圖表" }
     public var native_genui_failed: String { "失敗" }
     public var native_genui_applied: String { "已套用" }
     public func native_genui_result_setUp(title: String) -> String {

@@ -34,6 +34,18 @@ object MaterialSymbols {
                 strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
             ).build()
     }
+    /** [OpenInFull] turned back in: iOS's `arrow.down.right.and.arrow.up.left`. */
+    val CloseFullscreen: ImageVector by lazy {
+        ImageVector.Builder("CloseFullscreen", 24.dp, 24.dp, 24f, 24f)
+            .addPath(
+                addPathNodes("M18.25,10.25H13.75V5.75M13.75,10.25L19,5M5.75,13.75H10.25V18.25M10.25,13.75L5,19"),
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round,
+                strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
+            ).build()
+    }
     val CameraFlashOff: ImageVector by lazy { icon("CameraFlashOff", "M3.27,2L2,3.27 7,8.27V13h3v9l3.58,-6.14L20.73,23 22,21.73 3.27,2zM17,10h-4l4,-8H7v1.18l8.45,8.45L17,10z") }
     val ArrowBack: ImageVector by lazy { icon("ArrowBack", "M20,11H7.83l5.59,-5.59L12,4l-8,8 8,8 1.41,-1.41L7.83,13H20v-2z", mirrored = true) }
     /** iPadOS's `sidebar.left`: a window with its leading column ruled off. */

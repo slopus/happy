@@ -1383,6 +1383,8 @@ extension EnglishText {
     public var native_genui_unavailable: String { "Unavailable here" }
     public var native_genui_saved: String { "Saved" }
     public var native_genui_setUp: String { "Set up" }
+    public var native_genui_expandChart: String { "Expand chart" }
+    public var native_genui_collapseChart: String { "Collapse chart" }
     public var native_genui_failed: String { "Failed" }
     public var native_genui_applied: String { "Applied" }
     public func native_genui_result_setUp(title: String) -> String {

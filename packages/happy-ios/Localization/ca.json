@@ -206,6 +206,8 @@
   "native.genui.unavailable": "No disponible aquí",
   "native.genui.saved": "Desat",
   "native.genui.setUp": "Configurat",
+  "native.genui.expandChart": "Amplia el gràfic",
+  "native.genui.collapseChart": "Redueix el gràfic",
   "native.genui.failed": "Error",
   "native.genui.applied": "Aplicat",
   "native.genui.result.setUp": "${title}: configurat",

@@ -51,6 +51,7 @@ import com.slopus.happy.ui.connection.RowTile
 import com.slopus.happy.ui.genui.GenUiHost
 import com.slopus.happy.ui.genui.GenUiState
 import com.slopus.happy.ui.genui.GenUiView
+import com.slopus.happy.ui.genui.rememberExpandedPlots
 import com.slopus.happy.ui.stickers.LocalStickerArt
 import com.slopus.happy.ui.stickers.StickerPicture
 import com.slopus.happy.ui.stickers.StickerView
@@ -306,7 +307,8 @@ internal fun EmbeddedGenUiCard(card: ConversationRow.EmbeddedCard, ground: Color
             },
         )
     }
-    val state = remember(card.key) { GenUiState() }
+    val expanded = rememberExpandedPlots(card.key)
+    val state = remember(card.key, expanded) { GenUiState(expanded) }
     val shape = RoundedCornerShape(MessageEmbedSpec.genUiRadius)
     Box(
         modifier

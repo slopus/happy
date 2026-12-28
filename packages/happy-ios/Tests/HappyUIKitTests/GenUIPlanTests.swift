@@ -151,6 +151,32 @@ final class GenUIPlanTests: XCTestCase {
         XCTAssertEqual(plan.root.frame, CGRect(x: 0, y: 0, width: 210, height: 420))
     }
 
+    /// `maxHeight`: a capped chart has a control that expands it in place;
+    /// the plan's height follows, and folding it is the plan it was.
+    func testACappedChartExpandsAndFoldsBack() throws {
+        let planner = GenUIPlanner(document: try document("max-height"), traits: Self.traits, framed: true)
+        for width: CGFloat in [272, 358, 700] {
+            let folded = planner.plan(width: width)
+            let controls = folded.root.flattened().compactMap { placed, _ -> GenUIExpandMark? in
+                if case .expand(let mark) = placed.mark { mark } else { nil }
+            }
+            XCTAssertTrue(controls.contains { $0.plot == "chart.plot" && !$0.expanded }, "\(width)")
+            let open = planner.plan(width: width, expanded: ["chart.plot"])
+            XCTAssertGreaterThanOrEqual(open.size.height - folded.size.height, GenUIMetrics.expandMin, "\(width)")
+            XCTAssertTrue(open.root.flattened().contains { placed, _ in
+                if case .expand(let mark) = placed.mark { mark.plot == "chart.plot" && mark.expanded } else { false }
+            }, "it folds back at \(width)")
+            XCTAssertEqual(planner.height(width: width), folded.size.height)
+        }
+    }
+
+    func testAChartWithoutMaxHeightHasNoControl() throws {
+        for name in Self.examples {
+            let plan = GenUIPlanner(document: try document(name), traits: Self.traits).plan(width: 700)
+            XCTAssertFalse(plan.root.flattened().contains { placed, _ in if case .expand = placed.mark { true } else { false } }, name)
+        }
+    }
+
     func testAPlanIsMadeOncePerWidth() throws {
         let planner = GenUIPlanner(document: try document("11-release"), traits: Self.traits)
         let first = planner.plan(width: 358)

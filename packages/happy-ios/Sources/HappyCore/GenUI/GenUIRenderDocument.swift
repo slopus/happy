@@ -88,7 +88,7 @@ public struct GenUIRenderDocument: Equatable, Sendable {
             switch type {
             case "box": kind = .box(GenUIBox(props), children(element, depth))
             case "grid": kind = GenUIGrid(props).map { .grid($0, children(element, depth)) }
-            case "scroll": kind = .scroll(GenUIShape(props["shape"]), children(element, depth))
+            case "scroll": kind = .scroll(GenUIShape(props["shape"]), maxHeight: GenUIMaxHeight(props["maxHeight"]), children(element, depth))
             case "switch":
                 let compact = slot(element, "compact", depth)
                 let regular = slot(element, "regular", depth)
@@ -184,7 +184,7 @@ public struct GenUINode: Equatable, Sendable {
     public indirect enum Kind: Equatable, Sendable {
         case box(GenUIBox, [GenUINode])
         case grid(GenUIGrid, [GenUINode])
-        case scroll(GenUIShape, [GenUINode])
+        case scroll(GenUIShape, maxHeight: GenUIMaxHeight?, [GenUINode])
         case switcher(compact: GenUINode?, regular: GenUINode?)
         case press(GenUIPress, [GenUINode])
         case text(GenUIText)
@@ -245,6 +245,10 @@ public enum GenUIShape: String, Equatable, Sendable {
     }
 }
 
+/// The most height an author gives a chart, a picture, a mosaic or a
+/// carousel's pictures. Each platform owns the numbers (`GenUIMetrics`).
+public enum GenUIMaxHeight: String, Equatable, Sendable, GenUIEnum { case short, medium, tall }
+
 // MARK: - Containers
 
 public struct GenUIBox: Equatable, Sendable {
@@ -267,10 +271,13 @@ public struct GenUIBox: Equatable, Sendable {
     public var divide: Divide
     public var leading: Leading
     public var grow: Bool
+    /// A mosaic's.
+    public var maxHeight: GenUIMaxHeight?
 
     public init(
         direction: Direction = .column, role: Role = .plain, gap: Gap = .none, tone: GenUITone? = nil, align: Align = .stretch,
-        justify: Justify = .start, equal: Bool = false, wrap: Bool = false, divide: Divide = .none, leading: Leading = .none, grow: Bool = false
+        justify: Justify = .start, equal: Bool = false, wrap: Bool = false, divide: Divide = .none, leading: Leading = .none, grow: Bool = false,
+        maxHeight: GenUIMaxHeight? = nil
     ) {
         self.direction = direction
         self.role = role
@@ -283,6 +290,7 @@ public struct GenUIBox: Equatable, Sendable {
         self.divide = divide
         self.leading = leading
         self.grow = grow
+        self.maxHeight = maxHeight
     }
 
     init(_ props: JSONValue) {
@@ -290,7 +298,8 @@ public struct GenUIBox: Equatable, Sendable {
             direction: Direction(props["direction"]) ?? .column, role: Role(props["role"]) ?? .plain, gap: Gap(props["gap"]) ?? .none,
             tone: GenUITone(props["tone"]), align: Align(props["align"]) ?? .stretch, justify: Justify(props["justify"]) ?? .start,
             equal: props["equal"]?.boolValue ?? false, wrap: props["wrap"]?.boolValue ?? false, divide: Divide(props["divide"]) ?? .none,
-            leading: Leading(props["leading"]) ?? .none, grow: props["grow"]?.boolValue ?? false
+            leading: Leading(props["leading"]) ?? .none, grow: props["grow"]?.boolValue ?? false,
+            maxHeight: GenUIMaxHeight(props["maxHeight"])
         )
     }
 }
@@ -441,8 +450,11 @@ public struct GenUIImage: Equatable, Sendable {
     public var role: Role
     public var overlay: String?
     public var viewer: (group: String, index: Int)?
+    /// A figure's.
+    public var maxHeight: GenUIMaxHeight?
 
-    public init(file: String, width: Double, height: Double, thumbhash: String, alt: String, shape: GenUIShape, role: Role = .figure, overlay: String? = nil, viewer: (group: String, index: Int)? = nil) {
+    public init(file: String, width: Double, height: Double, thumbhash: String, alt: String, shape: GenUIShape, role: Role = .figure, overlay: String? = nil, viewer: (group: String, index: Int)? = nil,
+                maxHeight: GenUIMaxHeight? = nil) {
         self.file = file
         self.width = width
         self.height = height
@@ -452,6 +464,7 @@ public struct GenUIImage: Equatable, Sendable {
         self.role = role
         self.overlay = overlay
         self.viewer = viewer
+        self.maxHeight = maxHeight
     }
 
     init?(_ props: JSONValue) {
@@ -461,13 +474,14 @@ public struct GenUIImage: Equatable, Sendable {
         if let group = props["viewer"]?["group"]?.stringValue, let index = props["viewer"]?["index"]?.numberValue.flatMap(Int.init(exactly:)) { viewer = (group, index) }
         self.init(
             file: file, width: width, height: height, thumbhash: thumbhash, alt: alt, shape: GenUIShape(props["shape"]),
-            role: Role(props["role"]) ?? .figure, overlay: props["overlay"]?.stringValue, viewer: viewer
+            role: Role(props["role"]) ?? .figure, overlay: props["overlay"]?.stringValue, viewer: viewer,
+            maxHeight: GenUIMaxHeight(props["maxHeight"])
         )
     }
 
     public static func == (a: GenUIImage, b: GenUIImage) -> Bool {
         a.file == b.file && a.width == b.width && a.height == b.height && a.thumbhash == b.thumbhash && a.alt == b.alt
-            && a.shape == b.shape && a.role == b.role && a.overlay == b.overlay && a.viewer?.group == b.viewer?.group && a.viewer?.index == b.viewer?.index
+            && a.shape == b.shape && a.role == b.role && a.overlay == b.overlay && a.viewer?.group == b.viewer?.group && a.viewer?.index == b.viewer?.index && a.maxHeight == b.maxHeight
     }
 }
 
@@ -653,10 +667,12 @@ public struct GenUIPlot: Equatable, Sendable {
     public var legend: [LegendRow]
     public var center: (value: String, label: String)?
     public var summary: String
+    /// The plot's, its axis labels included, or the donut's ring's.
+    public var maxHeight: GenUIMaxHeight?
 
     public init(
         kind: Kind, x: [String], y: Axis?, series: [Series], stacked: Bool = false, slices: [Slice] = [], legend: [LegendRow] = [],
-        center: (value: String, label: String)? = nil, summary: String
+        center: (value: String, label: String)? = nil, summary: String, maxHeight: GenUIMaxHeight? = nil
     ) {
         self.kind = kind
         self.x = x
@@ -667,6 +683,7 @@ public struct GenUIPlot: Equatable, Sendable {
         self.legend = legend
         self.center = center
         self.summary = summary
+        self.maxHeight = maxHeight
     }
 
     init?(_ props: JSONValue) {
@@ -702,13 +719,14 @@ public struct GenUIPlot: Equatable, Sendable {
                 guard let label = json["label"]?.stringValue else { return nil }
                 return LegendRow(label: label, color: Color(json["color"]), value: json["value"]?.stringValue, share: json["share"]?.stringValue)
             },
-            center: center, summary: summary
+            center: center, summary: summary, maxHeight: GenUIMaxHeight(props["maxHeight"])
         )
     }
 
     public static func == (a: GenUIPlot, b: GenUIPlot) -> Bool {
         a.kind == b.kind && a.x == b.x && a.y == b.y && a.series == b.series && a.stacked == b.stacked && a.slices == b.slices
             && a.legend == b.legend && a.center?.value == b.center?.value && a.center?.label == b.center?.label && a.summary == b.summary
+            && a.maxHeight == b.maxHeight
     }
 }
 
