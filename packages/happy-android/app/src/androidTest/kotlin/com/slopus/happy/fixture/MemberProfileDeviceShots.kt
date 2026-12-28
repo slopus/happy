@@ -144,7 +144,7 @@ class MemberProfileDeviceShots {
                     AgentHomeScreen(
                         "@acme", feed, AgentLinkStatus.Connected, accounts,
                         AgentHomeActions({}, {}, {}, {}, {}, {}, projectsAvailable = false, onOpenPerson = { opened += it }),
-                        search = { q -> answer(q) },
+                        search = { q, _ -> answer(q) },
                         people = people,
                     )
                 }
