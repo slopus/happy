@@ -15,9 +15,11 @@ import androidx.activity.compose.ReportDrawn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
@@ -27,10 +29,6 @@ import com.slopus.happy.ui.connect.ConnectFlow
 import com.slopus.happy.ui.connect.DeepLinks
 import com.slopus.happy.ui.connection.CloudFlowPage
 import com.slopus.happy.ui.connection.CloudSetupRoute
-import com.slopus.happy.ui.connection.CloudStepShown
-import com.slopus.happy.ui.connection.WelcomeSignIn
-import com.slopus.happy.ui.connection.WelcomeSignInAttempt
-import com.slopus.happy.analytics.AnalyticsAccount
 import com.slopus.happy.ui.connect.ScanRequest
 import com.slopus.happy.ui.connect.ScannerWay
 import com.slopus.happy.ui.onboarding.DESKTOP_URL
@@ -41,91 +39,60 @@ import kotlinx.serialization.Serializable
 
 /**
  * [InstallDesktopScreen] with Self Hosted chosen: Pair my computer on
- * classic's picker, and the waitlist's Set up Happy on my machine. A code
+ * the toggle welcome, and the waitlist's Set up Happy on my machine. A code
  * of another setup asks before it switches.
  */
 @Serializable data object InstallDesktopRoute
 
 /**
- * [InstallDesktopScreen] with no setup chosen: after the pitch, a sign-in
+ * [InstallDesktopScreen] with no setup chosen: after the intro, a sign-in
  * or Continue without an account. Its scanner is the welcome's ([scanAny]).
  * A route of its own, not an argument, so back stacks an earlier build
  * saved still restore.
  */
 @Serializable data object InstallDesktopNeutralRoute
 
-/** The sign-in after the pitch ([WelcomeVariant.PitchAccount]). */
+/** The sign-in after the intro ([WelcomeVariant.AccountFirstThenComputer], [com.slopus.happy.ui.connection.WelcomeSignIn]). */
 @Serializable data object WelcomeSignInRoute
-
-/** The sign-in after the pitch: still, the logo where the pitch had it. */
-private val SignUpSlide = StartSlide(StartSlide.Art.Logo, R.string.start_sign_up_title, R.string.start_sign_up_body)
 
 /** Both roots show the install's welcome, decided before the first frame ([com.slopus.happy.WelcomeAssignment]). */
 @Composable
 fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: (() -> Unit)? = null) {
     ReportDrawn()
     val assigned = graph.welcomeVariant
-    val variant = assigned ?: WelcomeVariant.Classic
+    val variant = assigned ?: WelcomeVariant.Toggle
     val account = graph.cloudAccount
     val pending by DeepLinks.pending.collectAsStateWithLifecycle()
+    // The intro stays under what its Continue opened, whatever account signed in there: Back is never a surprise.
+    var continued by rememberSaveable { mutableStateOf(false) }
     if (account != null) {
-        val attempt = viewModel { WelcomeSignInAttempt() }
         val ready by account.ready.collectAsStateWithLifecycle()
         val profiles by account.profiles.collectAsStateWithLifecycle()
         val locked by account.locked.collectAsStateWithLifecycle()
-        // Signed in on this page: it stays, spinning, until the account's servers say where to go.
-        val entering = attempt.pressed != null && profiles.isNotEmpty()
-        if (pending == null && (!ready || locked || profiles.isNotEmpty() && !entering)) {
+        if (pending == null && (!ready || locked || profiles.isNotEmpty() && !continued)) {
             CloudFlowPage(graph, account, nav, onBack = onClose)
-            return
-        }
-        if (variant == WelcomeVariant.AccountOrScan) {
-            OnboardingStepShown(
-                OnboardingStep.SignIn.takeIf { pending == null && !entering }, surface = { graph.signInSurface() },
-                account = { AnalyticsAccount.HappyCloud(null, null, null) }, welcomeVariant = variant,
-            )
-            WelcomeSignIn(
-                graph, account, nav, attempt, entering, slides = StartSlides, onClose = onClose,
-                onEmpty = { nav.navigate(InstallDesktopNeutralRoute) },
-                // The attempt over, this page is Your servers.
-                onServers = {},
-                scanning = add.isLoading,
-                onScan = { graph.welcomeScan(Control.WelcomeScanCode) { add.scanAny(nav) } },
-            )
             return
         }
     }
     if (pending == null) OnboardingStepShown(OnboardingStep.Welcome, surface = { graph.signInSurface() }, welcomeVariant = assigned)
-    if (variant == WelcomeVariant.Classic) {
-        ClassicWelcome(graph, nav, add, onClose = onClose)
+    if (variant == WelcomeVariant.Toggle) {
+        ToggleWelcome(graph, nav, add, onClose = onClose)
         return
     }
-    PitchScreen(
+    IntroScreen(
+        scanning = add.isLoading,
         onContinue = {
             Analytics.control(Control.Continue)
-            val signsIn = variant == WelcomeVariant.PitchAccount && account != null && !account.signedIn()
+            continued = true
+            val signsIn = variant == WelcomeVariant.AccountFirstThenComputer && account != null && !account.signedIn()
             nav.navigate(if (signsIn) WelcomeSignInRoute else InstallDesktopNeutralRoute) { launchSingleTop = true }
         },
+        onScan = { graph.welcomeScan(Control.WelcomeScanCode) { add.scanAny(nav) } },
         onSetUpServer = {
             Analytics.control(Control.Open)
             nav.navigate(ServerSetupRoute)
         },
         onClose = onClose,
-    )
-}
-
-/** [WelcomeSignInRoute]'s page. The welcome under it is Your servers once there is an account. */
-@Composable
-fun WelcomeSignInPage(graph: AppGraph, nav: NavHostController) {
-    val account = graph.cloudAccount ?: return
-    val profiles by account.profiles.collectAsStateWithLifecycle()
-    val entering = profiles.isNotEmpty()
-    CloudStepShown(graph, account, OnboardingStep.SignIn.takeUnless { entering })
-    WelcomeSignIn(
-        graph, account, nav, viewModel { WelcomeSignInAttempt() }, entering,
-        slides = listOf(SignUpSlide), room = StartSlides, onBack = { nav.popBackStack() },
-        onEmpty = { nav.navigate(InstallDesktopNeutralRoute) { popUpTo<WelcomeSignInRoute> { inclusive = true } } },
-        onServers = { nav.popBackStack() },
     )
 }
 
@@ -151,11 +118,11 @@ internal fun AppGraph.welcomeScan(control: Control, open: () -> Unit) {
 @Composable
 fun ServerSetup(graph: AppGraph, nav: NavHostController, add: ConnectFlow) {
     OnboardingStepShown(OnboardingStep.Welcome, surface = { graph.signInSurface() })
-    ClassicWelcome(graph, nav, add, onBack = { nav.popBackStack() })
+    ToggleWelcome(graph, nav, add, onBack = { nav.popBackStack() })
 }
 
 @Composable
-private fun ClassicWelcome(
+private fun ToggleWelcome(
     graph: AppGraph,
     nav: NavHostController,
     add: ConnectFlow,
@@ -195,7 +162,7 @@ private fun ClassicWelcome(
  * Getting Happy for the computer, then scanning its code: Scan QR code is
  * the app's Add flow ([add]); the ⋮ menu is the first screen's. [picked]:
  * the person chose Self Hosted ([InstallDesktopRoute]), so a terminal's
- * code is approved as classic's scanner approves it. Otherwise every code
+ * code is approved as that welcome's scanner approves it. Otherwise every code
  * is taken as the welcome takes it ([scanAny]).
  */
 @Composable

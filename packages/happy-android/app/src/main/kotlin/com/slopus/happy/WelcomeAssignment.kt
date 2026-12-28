@@ -26,7 +26,7 @@ class WelcomeAssignment private constructor(private val file: AtomicFile?, kept:
 
     /**
      * The welcome this process shows, the same from the first time it is
-     * read. Null draws the classic one outside the experiment: its arrival
+     * read. Null draws the toggle one outside the experiment: its arrival
      * carries no `welcome_variant`.
      */
     val variant: WelcomeVariant? by lazy { this.kept }

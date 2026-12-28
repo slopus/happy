@@ -88,20 +88,17 @@ class InstallDesktopScreenTest {
         }
     }
 
-    /** Under Scan QR code, where the first screen's "or" and Scan QR code are: "No computer handy?" over Continue on this phone, Scan's width. */
+    /** Can't access a computer?: a text action 4 under Scan QR code, in the room of the first screen's "or" and Scan. */
     @Test
-    fun noComputerHandyContinuesOnThisPhone() {
+    fun withNoComputerItGoesOnOnThisPhone() {
         show()
         val scan = rule.node(InstallDesktopTags.SCAN).bounds
-        val lead = rule.node(InstallDesktopTags.NO_COMPUTER).bounds
         val phone = rule.node(InstallDesktopTags.ON_PHONE).bounds
-        rule.onNodeWithText("No computer handy?").assertExists()
-        assertDp("lead under scan", scan.bottom, lead.top)
-        assertDp("phone under lead", lead.bottom, phone.top)
-        assertDp("phone 24 above the bottom", PHONE_HEIGHT.dp - 24.dp, phone.bottom)
-        assertEquals(scan.left, phone.left)
-        assertEquals(scan.right, phone.right)
-        rule.onNodeWithText("Continue on this phone").performClick()
+        assertDp("phone 4 under scan", scan.bottom + 4.dp, phone.top)
+        assertDp("phone centred", (PHONE_WIDTH / 2f).dp, (phone.left + phone.right) / 2)
+        assertTrue("phone at least 48 tall", phone.height >= 48.dp - 0.34.dp)
+        assertTrue("phone inside the bottom room", phone.bottom <= PHONE_HEIGHT.dp - 24.dp + 0.34.dp)
+        rule.onNodeWithText("Can’t access a computer?").performClick()
         assertEquals(listOf("phone"), taps)
         rule.onNodeWithText("Paste link", substring = true).assertDoesNotExist()
     }

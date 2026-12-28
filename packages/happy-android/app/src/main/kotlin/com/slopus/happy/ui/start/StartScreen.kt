@@ -74,7 +74,7 @@ object StartTags {
     /** The faint "or" between Start and Scan QR code. */
     const val OR = "start.or"
     const val SCAN = "start.scan"
-    /** The pitch's one button ([PitchScreen]). */
+    /** The intro's filled button ([IntroScreen]). */
     const val CONTINUE = "start.continue"
     /** The ⋮ drop-down ([StartMenu]) and its rows. */
     const val MENU = "start.menu"
@@ -130,7 +130,7 @@ object StartSpec {
 }
 
 /**
- * The original welcome and Add's ✕, also opened from [PitchScreen]'s
+ * The original welcome and Add's ✕, also opened from [IntroScreen]'s
  * Set up a server with Back instead of the original controls.
  *
  *   ⋮ (top right)  [StartMore], a 48 target 4 in
@@ -212,13 +212,14 @@ private fun StartClose(tint: Color, onClose: () -> Unit) {
 }
 
 /**
- * The pitch alone ([com.slopus.happy.analytics.WelcomeVariant.Pitch] and
- * `PitchAccount`): the same four slides over one filled Continue, 24 above
- * the bottom inset. The ⋮ holds Set up a server and Get help. Only Add has
- * Close.
+ * The intro ([com.slopus.happy.analytics.WelcomeVariant.ComputerFirst] and
+ * `AccountFirstThenComputer`): the same four slides over a filled Continue
+ * and, 12 under it, Scan QR code for whoever has a code already, the secondary pill,
+ * 24 above the bottom inset. The ⋮ holds Set up a server and Get help. Only
+ * Add has Close.
  */
 @Composable
-internal fun PitchScreen(onContinue: () -> Unit, onSetUpServer: () -> Unit, onClose: (() -> Unit)? = null) {
+internal fun IntroScreen(scanning: Boolean, onContinue: () -> Unit, onScan: () -> Unit, onSetUpServer: () -> Unit, onClose: (() -> Unit)? = null) {
     StartFrame(
         controls = { tint ->
             TopBar(
@@ -227,21 +228,20 @@ internal fun PitchScreen(onContinue: () -> Unit, onSetUpServer: () -> Unit, onCl
                 },
                 title = {},
             ) {
-                StartMore(tint = tint, modifier = Modifier.testTag(StartTags.MORE), onSetUpServer = onSetUpServer)
+                StartMore(tint = tint, modifier = Modifier.testTag(StartTags.MORE), enabled = !scanning, onSetUpServer = onSetUpServer)
             }
         },
-        actions = {
-            RoundButton(
-                title = stringResource(R.string.common_continue),
-                onClick = onContinue,
-                wraps = true,
-                modifier = Modifier
-                    .padding(horizontal = StartGallerySpec.sidePadding)
-                    .padding(bottom = StartSpec.cloudBottomPadding)
-                    .widthIn(min = StartSpec.connectMinWidth)
-                    .width(IntrinsicSize.Max)
-                    .testTag(StartTags.CONTINUE),
-            )
+        actions = { tint ->
+            Column(Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max).padding(bottom = StartSpec.cloudBottomPadding)) {
+                RoundButton(
+                    title = stringResource(R.string.common_continue),
+                    onClick = onContinue,
+                    enabled = !scanning,
+                    modifier = Modifier.fillMaxWidth().testTag(StartTags.CONTINUE),
+                )
+                Spacer(Modifier.height(StartSpec.buttonGap))
+                SecondaryPill(stringResource(R.string.onboarding_scan_button), tint, onScan, Modifier.testTag(StartTags.SCAN), loading = scanning)
+            }
         },
     )
 }
@@ -408,7 +408,7 @@ internal fun StartControl(icon: Ionicon, description: String, tint: Color, onCli
     }
 }
 
-/** [PitchScreen] offers setup, [StartScreen] and [InstallDesktopScreen] offer recovery. All have help. */
+/** [IntroScreen] offers setup, [StartScreen] and [InstallDesktopScreen] offer recovery. All have help. */
 @Composable
 internal fun StartMore(
     tint: Color,

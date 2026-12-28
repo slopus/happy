@@ -119,8 +119,6 @@ import com.slopus.happy.ui.start.Start
 import com.slopus.happy.ui.start.UnlockAccount
 import com.slopus.happy.ui.start.UnlockAccountRoute
 import com.slopus.happy.ui.start.UnlockFailed
-import com.slopus.happy.ui.start.WelcomeSignInPage
-import com.slopus.happy.ui.start.WelcomeSignInRoute
 import com.slopus.happy.ui.server.ServerScreen
 import com.slopus.happy.ui.settings.LocalizedContent
 import com.slopus.happy.ui.components.avatar.LocalAnimatedAvatars
@@ -368,7 +366,6 @@ fun HappyApp(
                         page<ServerSetupRoute> { ServerSetup(graph, nav, add) }
                         page<InstallDesktopRoute> { InstallDesktop(graph, nav, add, picked = true) }
                         page<InstallDesktopNeutralRoute> { InstallDesktop(graph, nav, add, picked = false) }
-                        page<WelcomeSignInRoute> { WelcomeSignInPage(graph, nav) }
                         page<com.slopus.happy.ui.connection.ConnectRoute> { com.slopus.happy.ui.connection.Connect(graph, nav, add) }
                         // Home itself, or with home in the tablet's sidebar the empty main panel.
                         page<HomeRoute> { if (LocalHomeInSidebar.current) MainPanelPlaceholder() else home(MainPanelOpener.Push) }

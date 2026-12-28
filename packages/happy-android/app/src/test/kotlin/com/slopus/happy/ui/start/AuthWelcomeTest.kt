@@ -2,8 +2,6 @@ package com.slopus.happy.ui.start
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.captureToImage
@@ -15,8 +13,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeLeft
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.AppGraph
@@ -50,7 +46,6 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -79,6 +74,7 @@ class AuthWelcomeTest {
     }
 
     private val tokenOwners = CopyOnWriteArrayList<String>()
+    @Volatile private var failFirst = false
     @Volatile private var failSecond = false
     @Volatile private var emptyChat = false
     @Volatile private var emptySecond = false
@@ -101,7 +97,7 @@ class AuthWelcomeTest {
                     creates += owner
                     422 to "{}"
                 } else if (emptyChat || emptySecond && owner == "second") 200 to """{"account":{"id":"$owner"},"servers":[],"onboarding_chat":true}"""
-                else if (owner == "second" && failSecond) 503 to "{}" else 200 to """{"account":{"id":"$owner"},"servers":[
+                else if (failFirst || owner == "second" && failSecond) 503 to "{}" else 200 to """{"account":{"id":"$owner"},"servers":[
                     {"id":"shared","name":"studio","displayName":"Studio","url":"https://studio.happy-clusters.com"},
                     {"id":"private-$owner","name":"private-$owner","private":true,"url":"https://private-$owner.happy-clusters.com"}]}"""
                 "/v1/servers/shared/token" -> { tokenOwners += owner; 503 to "{}" }
@@ -130,119 +126,164 @@ class AuthWelcomeTest {
 
     private fun waitFor(tag: String) = rule.waitUntilAtLeastOneExists(hasTestTag(tag), 15_000)
 
-    private fun swipeThroughStandardGallery(variant: WelcomeVariant) {
-        launch(variant)
-        waitFor(CloudTags.EMAIL_SIGN_IN)
-        val controls = listOf(CloudTags.GOOGLE, CloudTags.PRIMARY, CloudTags.SECONDARY, CloudTags.EMAIL_SIGN_IN) +
-            if (variant == WelcomeVariant.AuthFirst) listOf(CloudTags.SKIP_ACCOUNT) else emptyList()
-        val bounds = controls.associateWith { rule.node(it).assertIsDisplayed().bounds }
-        val dots = rule.node(StartGalleryTags.DOTS).bounds
-        rule.node(StartGalleryTags.dot(4)).assertDoesNotExist()
-        assertEquals(4, StartSlides.size)
-        StartSlides.forEachIndexed { page, slide ->
-            if (page > 0) rule.node(StartGalleryTags.PAGER).performTouchInput { swipeLeft() }
-            rule.node(StartGalleryTags.dot(page)).assertIsSelected()
-            rule.node(StartGalleryTags.art(page)).assertIsDisplayed()
-            rule.node(StartGalleryTags.title(page)).assertTextEquals(graph.string(slide.title))
-            rule.node(StartGalleryTags.body(page)).assertTextEquals(graph.string(slide.body))
-            assertEquals(dots, rule.node(StartGalleryTags.DOTS).bounds)
-            bounds.forEach { (tag, at) -> assertEquals(at, rule.node(tag).assertIsDisplayed().bounds) }
-        }
-        rule.mainClock.autoAdvance = false
-        rule.mainClock.advanceTimeBy(StartGallerySpec.ADVANCE_MILLIS + 1_000)
-        rule.node(StartGalleryTags.dot(0)).assertIsSelected()
-        rule.mainClock.autoAdvance = true
+    /** The intro of both new welcomes, and its Continue. */
+    private fun intro() {
+        waitFor(StartTags.CONTINUE)
+        rule.node(StartTags.SCAN).assertIsDisplayed()
+        rule.node(StartTags.TOGGLE).assertDoesNotExist()
+        rule.node(CloudTags.EMAIL_SIGN_IN).assertDoesNotExist()
     }
 
-    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi")
-    fun compactWelcomeKeepsVisibleSkipUnderTheStandardSlides() = swipeThroughStandardGallery(WelcomeVariant.AuthFirst)
+    private fun next(tag: String) {
+        intro()
+        rule.node(StartTags.CONTINUE).performClick()
+        waitFor(tag)
+    }
 
-    @Test fun menuWelcomeKeepsTheStandardSlides() = swipeThroughStandardGallery(WelcomeVariant.AuthMenu)
-
-    @Test fun requiredWelcomeKeepsTheStandardSlides() = swipeThroughStandardGallery(WelcomeVariant.AuthRequired)
-
-    private fun signIn() {
-        waitFor(CloudTags.EMAIL_SIGN_IN)
-        rule.node(StartGalleryTags.GALLERY).assertIsDisplayed()
-        rule.node(CloudTags.SLIDES).assertDoesNotExist()
-        rule.onNodeWithText("Happy Cloud", substring = true).assertDoesNotExist()
+    private fun email(introduced: Boolean = true) {
         rule.node(CloudTags.EMAIL_SIGN_IN).performClick()
         waitFor(CloudTags.EMAIL)
-        rule.onNodeWithText("email you a code to continue", substring = true).assertExists()
-        rule.onNodeWithText("Happy Cloud", substring = true).assertDoesNotExist()
+        if (introduced) {
+            rule.onNodeWithText("email you a code to continue", substring = true).assertExists()
+            rule.onNodeWithText("Happy Cloud", substring = true).assertDoesNotExist()
+        }
         rule.node(CloudTags.EMAIL).performTextInput("ada@example.org")
         rule.node(CloudTags.EMAIL).performImeAction()
         waitFor(CloudTags.EMAIL_CODE)
-        rule.onNodeWithText("Happy Cloud", substring = true).assertDoesNotExist()
+        if (introduced) rule.onNodeWithText("Happy Cloud", substring = true).assertDoesNotExist()
         rule.node(CloudTags.EMAIL_CODE).performTextInput("123456")
         rule.waitUntil(10_000) { account.state.value == CloudAccountState.SignedIn }
     }
 
-    private fun qr() {
-        waitFor(StartTags.SCAN)
-        rule.node(StartTags.SCAN_HINT).assertIsDisplayed()
-        rule.node(CloudTags.EMAIL_SIGN_IN).assertDoesNotExist()
-        assertFalse(asked.any { it.startsWith("/v1/servers") })
-        assertNull(graph.agentPairing.value)
+    /** From the intro through the sign-in after it. */
+    private fun signIn() {
+        next(CloudTags.EMAIL_SIGN_IN)
+        email()
     }
 
-    @Test fun visibleSkipMakesNoAccountAndKeepsTheScannerClosed() {
-        launch(WelcomeVariant.AuthFirst)
-        waitFor(CloudTags.SKIP_ACCOUNT)
+    private fun computer() {
+        waitFor(InstallDesktopTags.SCAN)
+        rule.waitUntilDoesNotExist(hasTestTag(CloudTags.EMAIL_SIGN_IN), 5_000)
+        rule.node(StartTags.CONTINUE).assertDoesNotExist()
+        assertNull(graph.agentPairing.value)
+        assertTrue(creates.isEmpty())
+    }
+
+    private fun back() = rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+
+    @Test fun continueOnComputerFirstOpensTheComputerScreenAndAsksForNothing() {
+        launch(WelcomeVariant.ComputerFirst)
+        next(InstallDesktopTags.SCAN)
+        computer()
+        assertTrue(asked.isEmpty())
+        back()
+        intro()
+    }
+
+    @Test fun theAccountStepIsStillAndOptional() {
+        launch(WelcomeVariant.AccountFirstThenComputer)
+        next(CloudTags.EMAIL_SIGN_IN)
+        rule.onNodeWithText("Create your account").assertIsDisplayed()
+        rule.onNodeWithText("Next, you’ll link your computer.", substring = true).assertIsDisplayed()
+        for (provider in listOf(CloudTags.GOOGLE, CloudTags.PRIMARY, CloudTags.SECONDARY, CloudTags.EMAIL_SIGN_IN)) rule.node(provider).assertIsDisplayed()
+        // The slides were seen on the intro: one page here, with no dots and nothing to swipe to.
+        rule.node(StartGalleryTags.dot(0)).assertDoesNotExist()
+        rule.node(StartGalleryTags.art(1)).assertDoesNotExist()
+        rule.node(CloudTags.SLIDES).assertDoesNotExist()
+        rule.node(StartTags.SCAN).assertDoesNotExist()
+        rule.onNodeWithText("Happy Cloud", substring = true).assertDoesNotExist()
         rule.onNodeWithText(skip).performClick()
-        qr()
+        computer()
         assertFalse(account.signedIn())
         assertTrue(asked.isEmpty())
         assertEquals(AuthState.SignedOut, graph.auth.state.value)
+        back()
+        waitFor(CloudTags.SKIP_ACCOUNT)
+        back()
+        intro()
     }
 
-    @Test fun menuOnlySkipAppearsOnceInTheMenu() {
-        launch(WelcomeVariant.AuthMenu)
+    @Test fun aNewAccountGoesToTheComputerAndBackToTheIntro() {
+        emptyChat = true
+        launch(WelcomeVariant.AccountFirstThenComputer)
+        signIn()
+        computer()
+        assertTrue(account.signedIn())
+        back()
+        // Neither the sign-in nor Your servers, which would have nothing to show.
+        intro()
+        // Signed in already, Continue asks for nothing again.
+        next(InstallDesktopTags.SCAN)
+        computer()
+        assertEquals(1, asked.count { it == "/v1/session" })
+    }
+
+    @Test fun anAccountWithServersGoesToThemAndBackToTheIntro() {
+        launch(WelcomeVariant.AccountFirstThenComputer)
+        signIn()
+        servers()
+        assertTrue(creates.isEmpty())
+        back()
+        intro()
+    }
+
+    @Test fun unreadableServersOpenTheListWithItsRetry() {
+        failFirst = true
+        launch(WelcomeVariant.AccountFirstThenComputer)
+        signIn()
+        waitFor("cloud.retry.user")
+        failFirst = false
+        rule.node("cloud.retry.user").performClick()
+        servers()
+    }
+
+    /** Can't access a computer?, signed out: one still page of Happy Cloud's sign-in, then the onboarding that makes a server. */
+    @Test fun aPhoneAloneSignsInAndSetsUpAServer() {
+        emptyChat = true
+        launch(WelcomeVariant.ComputerFirst)
+        next(InstallDesktopTags.SCAN)
+        rule.node(InstallDesktopTags.ON_PHONE).performClick()
         waitFor(CloudTags.EMAIL_SIGN_IN)
-        rule.onNodeWithText(skip).assertDoesNotExist()
-        rule.node(CloudTags.MENU).performClick()
-        rule.onNodeWithText(skip).performClick()
-        qr()
-        assertFalse(account.signedIn())
+        rule.node(CloudTags.SLIDES).assertIsDisplayed()
+        rule.node(StartGalleryTags.dot(0)).assertDoesNotExist()
+        rule.node(CloudTags.SKIP_ACCOUNT).assertDoesNotExist()
+        assertTrue(creates.isEmpty())
+        email(introduced = false)
+        rule.waitUntil(15_000) { rule.onRoot().fetchSemanticsNode(); creates.isNotEmpty() }
+        assertEquals(listOf("user"), creates.toList())
     }
 
-    @Test fun requiredHasOnlyHelpAndCanCloseAddWithoutChangingAccount() {
-        launch(WelcomeVariant.AuthRequired, adding = true)
+    @Test fun aPhoneAloneAlreadySignedInSetsUpAServerAtOnce() {
+        emptyChat = true
+        launch(WelcomeVariant.AccountFirstThenComputer)
+        signIn()
+        computer()
+        rule.node(InstallDesktopTags.ON_PHONE).performClick()
+        rule.waitUntil(15_000) { rule.onRoot().fetchSemanticsNode(); creates.isNotEmpty() }
+        rule.node(CloudTags.EMAIL_SIGN_IN).assertDoesNotExist()
+        assertEquals(1, asked.count { it == "/v1/session" })
+    }
+
+    @Test fun thePhoneSetupOpensTheServersOfAnAccountThatHasSome() {
+        launch(WelcomeVariant.ComputerFirst)
+        next(InstallDesktopTags.SCAN)
+        rule.node(InstallDesktopTags.ON_PHONE).performClick()
+        waitFor(CloudTags.EMAIL_SIGN_IN)
+        email(introduced = false)
+        servers()
+        assertTrue(creates.isEmpty())
+        back()
+        computer()
+    }
+
+    @Test fun addKeepsItsCloseAndLeavesTheAccount() {
+        launch(WelcomeVariant.AccountFirstThenComputer, adding = true)
         val before = graph.auth.state.value
-        waitFor(CloudTags.EMAIL_SIGN_IN)
-        rule.node(CloudTags.MENU).performClick()
-        rule.onNodeWithText(skip).assertDoesNotExist()
-        rule.onNodeWithText("Get help").assertIsDisplayed()
+        intro()
         rule.onNodeWithTag(StartTags.CLOSE).performClick()
         waitFor(AccountMenuTags.BUTTON)
         assertEquals(before, graph.auth.state.value)
         assertFalse(account.signedIn())
-    }
-
-    @Test fun closingRequiredAddDiscardsItsPendingTerminal() {
-        launch(WelcomeVariant.AuthRequired, adding = true)
-        waitFor(CloudTags.EMAIL_SIGN_IN)
-        val before = graph.auth.state.value
-        DeepLinks.offer(checkNotNull(parseDeepLink(terminal)))
-        rule.waitForIdle()
-        assertNotNull(DeepLinks.pending.value)
-        rule.node(TerminalScreenTags.ACCEPT).assertDoesNotExist()
-        rule.node(StartTags.CLOSE).performClick()
-        waitFor(AccountMenuTags.BUTTON)
-        rule.waitUntil(10_000) { DeepLinks.pending.value == null }
-        rule.node(TerminalScreenTags.ACCEPT).assertDoesNotExist()
-        assertEquals(before, graph.auth.state.value)
-    }
-
-    @Test fun onlyTheOptionalAssignmentThatRecordedASkipCanRestoreIt() {
-        for (variant in WelcomeVariant.entries) {
-            for (previous in WelcomeVariant.entries) {
-                val optional = variant == WelcomeVariant.AuthFirst || variant == WelcomeVariant.AuthMenu
-                assertEquals(optional && previous == variant, canSkipWelcome(variant, previous))
-            }
-            val direct = variant == WelcomeVariant.Classic || variant == WelcomeVariant.QrFirst
-            assertEquals(if (direct) variant else null, variant.welcomeExposure())
-        }
     }
 
     private fun servers() {
@@ -255,23 +296,15 @@ class AuthWelcomeTest {
         assertTrue(tokenOwners.isEmpty())
     }
 
-    @Test fun emailVerificationShowsAvailableServersImmediately() {
-        launch(WelcomeVariant.AuthFirst)
-        signIn()
-        servers()
-        assertTrue(account.signedIn())
-        assertEquals(1, asked.count { it == "/v1/session" })
-    }
-
-    @Test fun aValidSessionNeedsNoSecondSignIn() {
-        launch(WelcomeVariant.AuthRequired, existing = true)
+    @Test fun aValidSessionOpensItsServersWithNoSecondSignIn() {
+        launch(WelcomeVariant.AccountFirstThenComputer, existing = true)
         servers()
         assertTrue(account.signedIn())
         assertEquals(1, asked.count { it == "/v1/session" })
     }
 
     @Test fun splashHasBothMembershipsAndTapsUseTheRowOwner() {
-        launch(WelcomeVariant.QrFirst, existing = true, two = true)
+        launch(WelcomeVariant.ComputerFirst, existing = true, two = true)
         servers()
         waitFor("cloud.row.second.shared")
         rule.node("cloud.row.second.private-second").assertIsDisplayed()
@@ -290,7 +323,7 @@ class AuthWelcomeTest {
 
     @Test fun addKeepsTheGoodAccountUsableAndRetriesOnlyTheFailedOne() {
         failSecond = true
-        launch(WelcomeVariant.Classic, existing = true, two = true, adding = true)
+        launch(WelcomeVariant.Toggle, existing = true, two = true, adding = true)
         servers()
         waitFor("cloud.retry.second")
         val before = asked.count { it == "/v1/servers" }
@@ -303,7 +336,7 @@ class AuthWelcomeTest {
 
     private fun emptyDirectory(adding: Boolean) {
         emptyChat = true
-        launch(if (adding) WelcomeVariant.Classic else WelcomeVariant.AuthFirst, existing = true, two = true, adding = adding)
+        launch(if (adding) WelcomeVariant.Toggle else WelcomeVariant.AccountFirstThenComputer, existing = true, two = true, adding = adding)
         waitFor("cloud.empty.user")
         waitFor("cloud.empty.second")
         rule.onNodeWithText("Scan QR code").assertIsDisplayed() // Exactly one, shared by all empty groups.
@@ -328,7 +361,7 @@ class AuthWelcomeTest {
 
     @Test fun emptyGroupsCannotCreateAlongsideAWorkingAccount() {
         emptySecond = true
-        launch(WelcomeVariant.AuthMenu, existing = true, two = true)
+        launch(WelcomeVariant.AccountFirstThenComputer, existing = true, two = true)
         servers()
         waitFor("cloud.empty.second")
         rule.node("cloud.create.second").assertDoesNotExist()
@@ -337,43 +370,36 @@ class AuthWelcomeTest {
     }
 
     @Test fun addingAnotherAccountKeepsTheNormalProviders() {
-        launch(WelcomeVariant.AuthMenu, existing = true)
+        launch(WelcomeVariant.AccountFirstThenComputer, existing = true)
         servers()
         rule.onNodeWithText("Add account").performClick()
         waitFor(CloudTags.EMAIL_SIGN_IN)
         rule.node(CloudTags.GOOGLE).assertIsDisplayed()
     }
 
-    @Test fun requiredDefersColdTerminalUntilEmailSignInThenWaitsForApproval() {
+    /** No account is asked for first: a link goes straight to its own confirmation. */
+    @Test fun aColdTerminalWaitsOnlyForItsOwnApproval() {
         DeepLinks.offer(checkNotNull(parseDeepLink(terminal)))
-        launch(WelcomeVariant.AuthRequired)
-        waitFor(CloudTags.EMAIL_SIGN_IN)
-        assertNotNull(DeepLinks.pending.value)
-        rule.node(TerminalScreenTags.ACCEPT).assertDoesNotExist()
-        signIn()
+        launch(WelcomeVariant.AccountFirstThenComputer)
         waitFor(TerminalScreenTags.REJECT)
         assertNull(DeepLinks.pending.value)
         assertTrue(server.requestsTo("/v1/auth").isEmpty())
         rule.node(TerminalScreenTags.REJECT).performClick()
-        servers()
+        intro()
     }
 
-    @Test fun requiredDefersWarmAgentLinkUntilSignIn() {
-        launch(WelcomeVariant.AuthRequired)
-        waitFor(CloudTags.EMAIL_SIGN_IN)
+    @Test fun aLinkOverTheAccountStepPairsAtOnce() {
+        launch(WelcomeVariant.AccountFirstThenComputer)
+        next(CloudTags.EMAIL_SIGN_IN)
         DeepLinks.offer(checkNotNull(parseDeepLink(pairingCode(n = "Lab Mac", e = System.currentTimeMillis() + 300_000))))
-        rule.waitForIdle()
-        assertNull(graph.agentPairing.value)
-        assertNotNull(DeepLinks.pending.value)
-        signIn()
         rule.waitUntil(10_000) { graph.agentPairing.value?.state?.value?.agentName == "Lab Mac" }
         assertNull(DeepLinks.pending.value)
+        assertFalse(account.signedIn())
     }
 
-    @Test fun newerInviteSupersedesHeldTerminalAndKeepsConsent() {
-        DeepLinks.offer(checkNotNull(parseDeepLink(terminal)))
-        launch(WelcomeVariant.AuthRequired)
-        waitFor(CloudTags.EMAIL_SIGN_IN)
+    @Test fun anInviteOverTheAccountStepKeepsItsConsent() {
+        launch(WelcomeVariant.AccountFirstThenComputer)
+        next(CloudTags.EMAIL_SIGN_IN)
         DeepLinks.offer(checkNotNull(parseDeepLink("https://join.happy.engineering/#AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde")))
         rule.waitUntil(10_000) { "/v1/invites/preview" in asked }
         assertFalse("/v1/invites/accept" in asked)

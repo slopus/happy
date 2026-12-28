@@ -36,7 +36,7 @@
     <string name="start_or">or</string>
     <!-- A computer signing this phone in (ui/connection/PhoneSignIn.kt), the first run's welcome and desktop step, and the retired code the phone once approved. -->
     <string name="start_no_computer">Can’t access a computer?</string>
-    <!-- The sign-in after the pitch (WelcomeSignInPage). -->
+    <!-- The sign-in after the intro (ui/connection/CloudConnect.kt, WelcomeSignIn). -->
     <string name="start_sign_up_title">Create your account</string>
     <string name="start_sign_up_body">Sign in or sign up. Next, you’ll link your computer.</string>
     <string name="scan_retired_sign_in">This code is from an older version of Happy. Update Happy on your computer and scan its new code.</string>

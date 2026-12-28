@@ -42,18 +42,18 @@ class WelcomeAssignmentTest {
 
     @Test fun aNewAnswerIsTheNextLaunchs() {
         val install = files.newFolder()
-        WelcomeAssignment.kept(install).heard(on("auth_required"))
+        WelcomeAssignment.kept(install).heard(on("account-first-then-computer"))
         val shown = WelcomeAssignment.kept(install)
-        assertEquals(WelcomeVariant.AuthRequired, shown.variant)
-        shown.heard(on("qr_first"))
-        assertEquals("never changes under the person", WelcomeVariant.AuthRequired, shown.variant)
-        assertEquals(WelcomeVariant.QrFirst, WelcomeAssignment.kept(install).variant)
+        assertEquals(WelcomeVariant.AccountFirstThenComputer, shown.variant)
+        shown.heard(on("computer-first"))
+        assertEquals("never changes under the person", WelcomeVariant.AccountFirstThenComputer, shown.variant)
+        assertEquals(WelcomeVariant.ComputerFirst, WelcomeAssignment.kept(install).variant)
     }
 
     @Test fun offUnknownAndOptedOutKeepNothing() {
         for (news in listOf(FlagsNews.Answer(emptyMap()), on(null), on("a_later_builds"), FlagsNews.Off)) {
             val install = files.newFolder()
-            WelcomeAssignment.kept(install).heard(on("auth_menu"))
+            WelcomeAssignment.kept(install).heard(on("account-first-then-computer"))
             WelcomeAssignment.kept(install).heard(news)
             assertNull("$news", WelcomeAssignment.kept(install).variant)
         }
@@ -62,9 +62,9 @@ class WelcomeAssignmentTest {
     @Test fun aFailureOrAnAnswerWithoutItKeepsTheLast() {
         for (news in listOf(FlagsNews.Failed, FlagsNews.Answer(emptyMap(), whole = false))) {
             val install = files.newFolder()
-            WelcomeAssignment.kept(install).heard(on("auth_menu"))
+            WelcomeAssignment.kept(install).heard(on("account-first-then-computer"))
             WelcomeAssignment.kept(install).heard(news)
-            assertEquals("$news", WelcomeVariant.AuthMenu, WelcomeAssignment.kept(install).variant)
+            assertEquals("$news", WelcomeVariant.AccountFirstThenComputer, WelcomeAssignment.kept(install).variant)
         }
     }
 
@@ -73,10 +73,10 @@ class WelcomeAssignmentTest {
         val waiting = launch { answered.awaitDecision() }
         runCurrent()
         assertTrue(waiting.isActive)
-        answered.heard(on("qr_first"))
+        answered.heard(on("computer-first"))
         waiting.join()
         assertEquals(0, currentTime)
-        assertEquals(WelcomeVariant.QrFirst, answered.variant)
+        assertEquals(WelcomeVariant.ComputerFirst, answered.variant)
 
         val silent = WelcomeAssignment.kept(files.newFolder())
         silent.awaitDecision()

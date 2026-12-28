@@ -654,8 +654,8 @@ class AnalyticsClientTest {
         assertEquals(FlagsNews.Answer(emptyMap(), whole = false), parsed("""{"errorsWhileComputingFlags":true}"""))
         assertEquals(FlagsNews.Answer(mapOf("direct-connection-migration-note" to null)), parsed(flagsOn))
         assertEquals(
-            FlagsNews.Answer(mapOf("mobile-welcome" to "auth_menu", "plain" to null), whole = false),
-            parsed("""{"flags":{"mobile-welcome":{"enabled":true,"variant":"auth_menu"},"plain":{"enabled":true,"variant":null},"off":{"enabled":false,"variant":"x"}},"errorsWhileComputingFlags":true}"""),
+            FlagsNews.Answer(mapOf("mobile-welcome" to "computer-first", "plain" to null), whole = false),
+            parsed("""{"flags":{"mobile-welcome":{"enabled":true,"variant":"computer-first"},"plain":{"enabled":true,"variant":null},"off":{"enabled":false,"variant":"x"}},"errorsWhileComputingFlags":true}"""),
         )
     }
 

@@ -59,9 +59,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import com.slopus.happy.ui.components.MaterialSymbols
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import com.slopus.happy.ui.start.SecondaryPill
 import com.slopus.happy.ui.start.StartControl
-import com.slopus.happy.ui.start.StartTags
 import com.slopus.happy.ui.start.TextAction
 import com.slopus.happy.ui.components.HappyMenuItem
 import com.slopus.happy.ui.components.HappyMenuSection
@@ -1357,19 +1355,8 @@ private fun BarControl(icon: Ionicon, description: String, tint: Color, onClick:
     }
 }
 
-/**
- * What the welcome's own sign-in has around the four ways in: its [slides]
- * (one is still, keeping [room]'s words' room), Scan QR code under them
- * where the first screen offers it ([onScan]), and Continue without an
- * account, a text action, last.
- */
-internal class WelcomeWays(
-    val slides: List<StartSlide>,
-    val room: List<StartSlide>,
-    val scanning: Boolean,
-    val onScan: (() -> Unit)?,
-    val onSkip: () -> Unit,
-)
+/** The sign-in after the intro: one still page, its logo alone. */
+private val SignUpSlide = StartSlide(StartSlide.Art.Logo, R.string.start_sign_up_title, R.string.start_sign_up_body)
 
 /**
  * Signed out: the welcome, desktop's, with the sign-in in it (Steve): Happy
@@ -1404,13 +1391,11 @@ internal fun CloudWelcome(
     signInWithPassword: suspend (login: String, password: String) -> PasswordSignIn,
     onBack: (() -> Unit)?,
     remembered: CloudLastSignIn.Label? = null,
-    onClose: (() -> Unit)? = null,
     /** Signed in this way and going on: it spins, and nothing else can be pressed. */
     entering: CloudLastSignIn.Method? = null,
-    onPress: (CloudLastSignIn.Method) -> Unit = {},
-    /** The welcome's own sign-in, to a Happy account; null for Happy Cloud's. */
-    ways: WelcomeWays? = null,
-    /** Happy Cloud's first slide alone, where its slides or the pitch were already seen. */
+    /** Continue without an account, on the sign-in after the intro ([SignUpSlide]), to a Happy account; null on Happy Cloud's. */
+    onSkip: (() -> Unit)? = null,
+    /** Happy Cloud's first slide alone, where its slides or the intro were already seen. */
     still: Boolean = false,
 ) {
     var unlocked by remember { mutableStateOf(false) }
@@ -1419,9 +1404,9 @@ internal fun CloudWelcome(
     var pressed by rememberSaveable { mutableStateOf<CloudProvider?>(null) }
     // An attempt is out, from the press (the browser opening, Google's sheet) until it lands or ends.
     val out = state == CloudAccountState.InBrowser || state == CloudAccountState.Finishing || entering != null
-    fun action(provider: CloudProvider, title: String, press: () -> Unit) = CloudAction(
+    fun action(provider: CloudProvider, title: String, onPress: () -> Unit) = CloudAction(
         title,
-        { pressed = provider; onPress(CloudLastSignIn.Method.of(provider)); press() },
+        { pressed = provider; onPress() },
         enabled = !out,
         loading = if (entering != null) entering == CloudLastSignIn.Method.of(provider) else out && pressed == provider,
         control = when (provider) {
@@ -1434,10 +1419,10 @@ internal fun CloudWelcome(
     val github = action(CloudProvider.GitHub, stringResource(R.string.cloud_sign_in_github)) { onSignIn(CloudProvider.GitHub) }
     val google = action(CloudProvider.Google, stringResource(R.string.cloud_sign_in_google), onSignInWithGoogle)
     // Its own screens, straight away: no spinner until it comes back signed in, but not while another attempt is out.
-    val email = CloudAction(stringResource(R.string.cloud_sign_in_email), { onPress(CloudLastSignIn.Method.Email); onEmail() }, enabled = !out, loading = entering == CloudLastSignIn.Method.Email, control = com.slopus.happy.analytics.Control.SignInEmail)
+    val email = CloudAction(stringResource(R.string.cloud_sign_in_email), onEmail, enabled = !out, loading = entering == CloudLastSignIn.Method.Email, control = com.slopus.happy.analytics.Control.SignInEmail)
     if (!unlocked) {
         val colors = HappyTheme.colors
-        val note = if (ways != null) when (state) {
+        val note = if (onSkip != null) when (state) {
             is CloudAccountState.SignedOut -> if (state.expired) stringResource(R.string.provider_accounts_sign_in_again) to null else null
             is CloudAccountState.Failed -> when (state.reason) {
                 ServerAuthException.Reason.Unreachable, ServerAuthException.Reason.TimedOut -> networkProblem(R.string.network_unknown, state.failure)
@@ -1452,8 +1437,7 @@ internal fun CloudWelcome(
         }
         CloudDeck(
             note = note,
-            onClose = onClose,
-            ways = ways,
+            onSkip = onSkip,
             out = out,
             still = still,
             buttons = listOf(
@@ -1581,8 +1565,7 @@ private fun CloudDeck(
     buttons: List<CloudProviderButton>,
     onArtPress: (Long) -> Unit,
     onBack: (() -> Unit)?,
-    onClose: (() -> Unit)?,
-    ways: WelcomeWays?,
+    onSkip: (() -> Unit)?,
     out: Boolean,
     still: Boolean,
 ) {
@@ -1592,9 +1575,9 @@ private fun CloudDeck(
         GrainGradient(palette = if (dark) StartSpec.darkPalette else StartSpec.lightPalette, modifier = Modifier.fillMaxSize())
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
             val viewport = constraints.maxHeight
-            // The welcome's extra ways stay in view even on short phones. The ordinary Cloud flow
+            // The way out stays in view even on short phones. The ordinary Cloud flow
             // retains its existing measurements, and larger type can still scroll.
-            val short = ways != null && maxHeight < (if (ways.onScan != null) 800.dp else 736.dp)
+            val short = onSkip != null && maxHeight < 736.dp
             val art = if (short) StartGallerySpec.artCompact else StartGallerySpec.artFor(maxWidth, maxHeight)
             val compact = short || maxHeight < StartGallerySpec.compactHeight
             Layout(
@@ -1606,16 +1589,16 @@ private fun CloudDeck(
                             dotColor = if (dark) StartSpec.darkDot else StartSpec.lightDot,
                             art = art,
                             compact = compact,
-                            slides = ways?.slides ?: if (still) CloudSlides.take(1) else CloudSlides,
+                            slides = if (onSkip != null) listOf(SignUpSlide) else if (still) CloudSlides.take(1) else CloudSlides,
                             // One slide stands where the slides it was among do.
-                            room = ways?.room ?: if (still) CloudSlides.drop(1) else emptyList(),
-                            onArtPress = onArtPress.takeIf { ways == null },
-                            advanceMillis = if (ways == null) CloudSpec.ADVANCE_MILLIS else StartGallerySpec.ADVANCE_MILLIS,
-                            modifier = if (ways == null) Modifier.testTag(CloudTags.SLIDES) else Modifier,
+                            room = if (still) CloudSlides.drop(1) else emptyList(),
+                            onArtPress = onArtPress.takeIf { onSkip == null },
+                            advanceMillis = CloudSpec.ADVANCE_MILLIS,
+                            modifier = if (onSkip == null) Modifier.testTag(CloudTags.SLIDES) else Modifier,
                         )
                     },
                     // Measured, never placed: the first screen's group, for where its slides are.
-                    { Box(Modifier.clearAndSetSemantics {}) { if (ways == null) StartActions(StartWay.SelfHosted, {}, false, {}, {}, text, tagged = false) } },
+                    { Box(Modifier.clearAndSetSemantics {}) { if (onSkip == null) StartActions(StartWay.SelfHosted, {}, false, {}, {}, text, tagged = false) } },
                     {
                         // Across the window, so a note over the buttons never moves them.
                         Column(Modifier.fillMaxWidth().padding(bottom = StartSpec.cloudBottomPadding), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1623,20 +1606,13 @@ private fun CloudDeck(
                                 Box(Modifier.padding(horizontal = CloudSpec.sidePadding).widthIn(max = CloudSpec.columnMaxWidth)) { NotePill(note.first, note.second) }
                                 Spacer(Modifier.height(CloudSpec.noteGap))
                             }
-                            CloudProviderButtons(buttons, if (short) 8.dp else CloudProviderSpec.gap) {
-                                if (ways?.onScan != null) {
-                                    SecondaryPill(
-                                        stringResource(R.string.onboarding_scan_button), text, ways.onScan,
-                                        Modifier.testTag(StartTags.SCAN), enabled = !out, loading = ways.scanning,
-                                    )
-                                }
-                            }
-                            if (ways != null) {
+                            CloudProviderButtons(buttons, if (short) 8.dp else CloudProviderSpec.gap)
+                            if (onSkip != null) {
                                 Spacer(Modifier.height(StartSpec.textActionGap))
                                 TextAction(
-                                    stringResource(R.string.onboarding_continue_without_account), text, ways.onSkip,
+                                    stringResource(R.string.onboarding_continue_without_account), text, onSkip,
                                     Modifier.padding(horizontal = CloudSpec.sidePadding).widthIn(max = CloudSpec.columnMaxWidth).testTag(CloudTags.SKIP_ACCOUNT),
-                                    enabled = !out && !ways.scanning,
+                                    enabled = !out,
                                 )
                             }
                         }
@@ -1651,7 +1627,7 @@ private fun CloudDeck(
                 val actions = group.single().measure(loose)
                 val top = (StartSpec.controlsPadding + StartSpec.control + StartGallerySpec.margin).roundToPx()
                 val margin = StartGallerySpec.margin.roundToPx()
-                val first = welcomeSlidesTop(viewport, slides.height, if (ways == null) reference.height else actions.height)
+                val first = welcomeSlidesTop(viewport, slides.height, if (onSkip == null) reference.height else actions.height)
                 val height = maxOf(viewport, top + slides.height + margin + actions.height)
                 val y = first.coerceIn(top, height - actions.height - margin - slides.height)
                 layout(width, height) {
@@ -1660,8 +1636,7 @@ private fun CloudDeck(
                 }
             }
         }
-        val close = onClose?.let { CloudAction(stringResource(R.string.start_close), it, tag = StartTags.CLOSE) }
-        CloudStepBar(ink = text, onBack = onBack, leadingClose = close) { ink -> GetHelpMenu(ink) }
+        CloudStepBar(ink = text, onBack = onBack, end = null)
     }
 }
 
@@ -1725,7 +1700,7 @@ object CloudProviderSpec {
  * takes its mark's place, in its ink, and the words stay where they are.
  */
 @Composable
-private fun CloudProviderButtons(buttons: List<CloudProviderButton>, gap: Dp, after: @Composable () -> Unit) {
+private fun CloudProviderButtons(buttons: List<CloudProviderButton>, gap: Dp) {
     val style = happyTextStyle(fontSize = RoundButtonSize.Large.fontSize, lineHeight = RoundButtonSize.Large.lineHeight, weight = FontWeight.SemiBold)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -1736,7 +1711,6 @@ private fun CloudProviderButtons(buttons: List<CloudProviderButton>, gap: Dp, af
     val start = with(density) { ((width - content) / 2).roundToPx().toDp() }
     Column(Modifier.widthIn(max = width).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
         buttons.forEach { CloudProviderPill(it, start, style) }
-        after()
     }
 }
 

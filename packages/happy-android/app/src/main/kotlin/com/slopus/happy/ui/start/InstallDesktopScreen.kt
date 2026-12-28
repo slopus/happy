@@ -84,7 +84,7 @@ object InstallDesktopTags {
     const val SCAN = "installDesktop.scan"
     const val SITE = "installDesktop.site"
     const val MORE = "installDesktop.more"
-    /** "No computer handy?" over Continue on this phone: Happy Cloud's sign-in, on the phone alone. */
+    /** Can't access a computer?: Happy set up on this phone alone. */
     const val ON_PHONE = "installDesktop.onPhone"
     /** The still robot in the room over the TV, and the still sparkles in the room under the steps ([InstallFillers]). */
     const val ROBOT = "installDesktop.robot"

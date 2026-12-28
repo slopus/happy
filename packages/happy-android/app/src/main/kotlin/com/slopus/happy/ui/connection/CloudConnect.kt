@@ -44,7 +44,8 @@ import com.slopus.happy.analytics.OnboardingStep
 import com.slopus.happy.analytics.OnboardingStepShown
 import com.slopus.happy.analytics.metric
 import com.slopus.happy.AppGraph
-import com.slopus.happy.ui.start.StartSlide
+import com.slopus.happy.ui.start.InstallDesktopNeutralRoute
+import com.slopus.happy.ui.start.WelcomeSignInRoute
 import com.slopus.happy.ui.start.welcomeScan
 import com.slopus.happy.R
 import com.slopus.happy.agent.PolicyDocument
@@ -195,6 +196,7 @@ fun NavGraphBuilder.cloudRoutes(graph: AppGraph, nav: NavHostController) {
         CloudFlowPage(graph, account, nav, onBack = { nav.popBackStack() }, consent = consent)
     }
     page<CloudSetupRoute> { CloudFlowPage(graph, account, nav, onBack = { nav.popBackStack() }, setup = true) }
+    page<WelcomeSignInRoute> { WelcomeSignIn(graph, account, nav) }
     cloudCreateRedirect(nav)
     page<PhoneSignInRoute> { entry -> PhoneSignInEntry(graph, nav, entry) }
     page<ComputerSignInRoute> { entry -> ComputerSignInEntry(graph, nav, entry) }
@@ -204,7 +206,7 @@ fun NavGraphBuilder.cloudRoutes(graph: AppGraph, nav: NavHostController) {
         val fromWelcome = rememberSaveable {
             val from = nav.previousBackStackEntry?.destination
             from?.hasRoute<com.slopus.happy.ui.StartRoute>() == true || from?.hasRoute<ConnectRoute>() == true ||
-                from?.hasRoute<com.slopus.happy.ui.start.WelcomeSignInRoute>() == true
+                from?.hasRoute<WelcomeSignInRoute>() == true
         }
         CloudEmailStart(account, nav, graph.cloudLastSignIn.label.value?.email, fromWelcome)
     }
@@ -1131,69 +1133,38 @@ private fun providerActions(graph: AppGraph, account: CloudAccount, nav: NavHost
     )
 }
 
-/** The way last pressed on a welcome's sign-in page: what it signed in goes on from there ([WelcomeSignIn]). */
-internal class WelcomeSignInAttempt : ViewModel() {
-    var pressed by mutableStateOf<CloudLastSignIn.Method?>(null)
-}
-
 /**
- * The welcome's own sign-in ([com.slopus.happy.analytics.WelcomeVariant.AccountOrScan]'s
- * first screen, `PitchAccount`'s second), to a Happy account and optional:
- * Continue without an account opens the computer screen. Nothing here makes,
- * picks or joins a server.
+ * The sign-in after the intro ([WelcomeSignInRoute]), to a Happy account and
+ * optional: Continue without an account opens the computer screen. Nothing
+ * here makes, picks or joins a server.
  *
- * [entering]: signed in. The way pressed spins while the account's servers
- * are read: with none, [onEmpty]; with any, or where they can't be read,
- * [onServers], Your servers having its own retry.
+ * Signed in, the way it was made spins while the account's servers are
+ * read: with none, the computer screen; with any, or where they can't be
+ * read, Your servers, which has its own retry. Either takes this page's
+ * place, the intro still under it.
  */
 @Composable
-internal fun WelcomeSignIn(
-    graph: AppGraph,
-    account: CloudAccount,
-    nav: NavHostController,
-    attempt: WelcomeSignInAttempt,
-    entering: Boolean,
-    slides: List<StartSlide>,
-    onEmpty: () -> Unit,
-    onServers: () -> Unit,
-    room: List<StartSlide> = emptyList(),
-    onBack: (() -> Unit)? = null,
-    onClose: (() -> Unit)? = null,
-    scanning: Boolean = false,
-    onScan: (() -> Unit)? = null,
-) {
+internal fun WelcomeSignIn(graph: AppGraph, account: CloudAccount, nav: NavHostController) {
     val state by account.state.collectAsStateWithLifecycle()
     val remembered by graph.cloudLastSignIn.label.collectAsStateWithLifecycle()
     val actions = providerActions(graph, account, nav)
+    val signedIn = state == CloudAccountState.SignedIn
+    CloudStepShown(graph, account, OnboardingStep.SignIn.takeUnless { signedIn })
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(lifecycle, entering, state) {
-        if (!entering || state == CloudAccountState.Finishing) return@LaunchedEffect
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            if (account.hasNoServers()) {
-                onEmpty()
-                // As it was until it is covered, so the page slides away unchanged.
-                attempt.viewModelScope.launch {
-                    lifecycle.currentStateFlow.first { !it.isAtLeast(Lifecycle.State.STARTED) }
-                    attempt.pressed = null
-                }
-            } else {
-                onServers()
-                attempt.pressed = null
-            }
+    LaunchedEffect(lifecycle, signedIn) {
+        if (signedIn) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            val next: Any = if (account.hasNoServers()) InstallDesktopNeutralRoute else CloudRoute
+            nav.navigate(next) { popUpTo<WelcomeSignInRoute> { inclusive = true } }
         }
     }
     CloudWelcome(
         state, actions.browser, actions.google, actions.email, account::signInWithPassword,
-        onBack = onBack, remembered = remembered, onClose = onClose,
-        entering = if (entering) attempt.pressed ?: account.signInMethod ?: CloudLastSignIn.Method.Email else null,
-        onPress = { attempt.pressed = it },
-        ways = WelcomeWays(
-            slides, room, scanning, onScan,
-            onSkip = {
-                Analytics.control(com.slopus.happy.analytics.Control.Skip)
-                nav.navigate(com.slopus.happy.ui.start.InstallDesktopNeutralRoute) { launchSingleTop = true }
-            },
-        ),
+        onBack = { nav.popBackStack() }, remembered = remembered,
+        entering = if (signedIn) account.signInMethod ?: CloudLastSignIn.Method.Email else null,
+        onSkip = {
+            Analytics.control(com.slopus.happy.analytics.Control.Skip)
+            nav.navigate(InstallDesktopNeutralRoute) { launchSingleTop = true }
+        },
     )
 }
 

@@ -58,7 +58,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * First launch, Add and the scanner under Pair my computer, plus Enter
+ * First launch, Add and the scanner on the computer screen, with a setup
+ * chosen (Pair my computer) and without (the intro's Continue), plus Enter
  * link manually, in the whole app with nothing on the phone, reading each
  * code Happy shows: a Happy CLI terminal's and account's (the relay), an
  * agent's `happy://direct?` and the same bundle on `link.happy.page`, and
@@ -92,7 +93,7 @@ class ScannerPathsTest {
         graph = AppGraph(
             ApplicationProvider.getApplicationContext(), "android/test", server.url, SoftwareKeys(), databaseName = null,
             cloudHttp = phoneCloud(cloudAsked), agentTransport = { offlineTransport },
-            welcome = WelcomeAssignment.fixed(WelcomeVariant.QrFirst),
+            welcome = WelcomeAssignment.fixed(WelcomeVariant.ComputerFirst),
         )
     }
 
@@ -221,12 +222,51 @@ class ScannerPathsTest {
         rule.onNodeWithText("Switch setup?").assertDoesNotExist()
     }
 
+    /** The intro's Continue: the computer screen with no setup chosen. */
+    private fun openNeutral() {
+        launch()
+        rule.waitUntilAtLeastOneExists(hasTestTag(StartTags.CONTINUE), 5_000)
+        rule.onNodeWithTag(StartTags.CONTINUE).performClick()
+        rule.waitUntilAtLeastOneExists(hasTestTag(InstallDesktopTags.SCAN), 5_000)
+    }
+
+    /** Nothing was chosen before the computer screen, so no code is a switch: scanned or pasted, each opens its own page at once. */
+    @Test fun afterTheIntroTheComputerScreenTakesAnyCodeWithoutASwitch() {
+        openNeutral()
+        for (read in listOf<(String) -> Unit>(::scan, ::paste)) {
+            read(phoneLink)
+            await("Confirm on your computer")
+            rule.onNodeWithText("Switch setup?").assertDoesNotExist()
+            rule.onNodeWithText("Cancel").performClick()
+            rule.waitUntilAtLeastOneExists(hasTestTag(InstallDesktopTags.SCAN), 5_000)
+        }
+        assertEquals(listOf(ScannerWay.EnterLink, ScannerWay.Help), camera.lastRequest?.ways)
+        scan(direct())
+        assertPairing()
+    }
+
+    /** Nor does a Happy CLI code there make or share an account before its own approval. */
+    @Test fun afterTheIntroATerminalStillWaitsForConsent() {
+        openNeutral()
+        val url = TERMINAL_URL_PREFIX + encodeBase64(Sodium.boxKeypair().publicKey, Base64Variant.Url)
+        for ((read, start) in listOf<Pair<(String) -> Unit, PairingStart>>(::scan to PairingStart.Scan, ::paste to PairingStart.PasteLink)) {
+            read(url)
+            await("New Happy CLI account")
+            rule.onNodeWithText("Switch setup?").assertDoesNotExist()
+            assertEquals(start, nav.currentBackStackEntry!!.toRoute<TerminalRoute>().start)
+            assertTrue(nothingOfTheRelay)
+            rule.onNodeWithTag(TerminalScreenTags.REJECT).performClick()
+            rule.waitUntilAtLeastOneExists(hasTestTag(InstallDesktopTags.SCAN), 5_000)
+        }
+        assertTrue(nothingOfTheRelay)
+    }
+
     private fun offer(url: String) = assertTrue(DeepLinks.offer(Intent(Intent.ACTION_VIEW, Uri.parse(url))))
 
     @Test fun serverSetupIsOnePushAndRetainsItsScanner() {
         launch()
         rule.openServerSetup()
-        rule.onNodeWithTag(StartTags.SCAN_HINT).assertDoesNotExist()
+        rule.onNodeWithTag(StartTags.CONTINUE).assertDoesNotExist()
         rule.onNodeWithTag(StartTags.TOGGLE_CLOUD).performClick()
         camera.next = ScanResult.Cancelled
         rule.onNodeWithTag(StartTags.SCAN).performClick()
