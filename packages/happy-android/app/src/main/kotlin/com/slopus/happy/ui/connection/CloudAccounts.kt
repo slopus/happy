@@ -85,7 +85,7 @@ private sealed interface Section {
  * them, [CloudServersSpec.rowGap] between rows and [sectionGap] before the next account. The heading's
  * words start on the rows' pictures' edge and its ⋮ is centred over their chevrons.
  */
-internal object CloudAccountsSpec {
+internal object ServerDirectorySpec {
     val sectionGap = 24.dp
     val headingGap = 4.dp
     val control = 48.dp
@@ -182,12 +182,12 @@ internal fun CloudAccounts(
         raised = true,
         notice = if (error) CloudNotice(stringResource(R.string.errors_try_again), { error = false }) else null,
     ) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (directory == null) CloudServersSpec.rowGap else CloudAccountsSpec.sectionGap)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (directory == null) CloudServersSpec.rowGap else ServerDirectorySpec.sectionGap)) {
             profiles.forEach { profile -> key(profile.deployment, profile.me.id, profile.revision) {
                 val title = label(profile)
                 val section = sections.getValue(profile)
                 val home = (section.state as? Section.Loaded)?.home
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(CloudAccountsSpec.headingGap)) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(ServerDirectorySpec.headingGap)) {
                     AccountHeading(
                         profile, title, enabled,
                         onChoose = if (directory == null) ({ error = false; onChoose(profile) }) else null,
@@ -252,7 +252,7 @@ private fun AccountHeading(profile: CloudProfile, title: String, enabled: Boolea
     val quiet = ink.copy(alpha = StartSpec.SECONDARY_ALPHA)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(
-            Modifier.weight(1f).heightIn(min = if (onChoose != null) 64.dp else CloudAccountsSpec.control)
+            Modifier.weight(1f).heightIn(min = if (onChoose != null) 64.dp else ServerDirectorySpec.control)
                 .then(
                     if (onChoose != null) Modifier.clip(RoundedCornerShape(CloudServersSpec.rowRadius))
                         .background(HappyTheme.colors.surface.copy(alpha = CloudServersSpec.ROW_ALPHA))
@@ -263,16 +263,16 @@ private fun AccountHeading(profile: CloudProfile, title: String, enabled: Boolea
                 .padding(horizontal = CloudServersSpec.rowPadding, vertical = if (onChoose != null) 10.dp else 0.dp),
             verticalArrangement = Arrangement.Center,
         ) {
-            Text(title, color = ink, style = CloudAccountsSpec.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, color = ink, style = ServerDirectorySpec.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val detail = if (onChoose != null && !profile.signedIn) stringResource(R.string.team_server_sign_in_again) else profile.me.email?.takeUnless { it == title }
-            if (detail != null) Text(detail, color = quiet, style = CloudAccountsSpec.detail, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+            if (detail != null) Text(detail, color = quiet, style = ServerDirectorySpec.detail, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
         }
         if (onCreate != null) {
-            HeadingControl(Ionicon.Add, CloudAccountsSpec.addIcon, "${stringResource(R.string.cloud_create_server)}, $title", quiet, enabled, Modifier.testTag("cloud.create.${profile.me.id}"), onCreate)
+            HeadingControl(Ionicon.Add, ServerDirectorySpec.addIcon, "${stringResource(R.string.cloud_create_server)}, $title", quiet, enabled, Modifier.testTag("cloud.create.${profile.me.id}"), onCreate)
         }
-        Box(Modifier.offset(x = CloudAccountsSpec.menuShift)) {
+        Box(Modifier.offset(x = ServerDirectorySpec.menuShift)) {
             var open by remember { mutableStateOf(false) }
-            HeadingControl(Ionicon.EllipsisVertical, CloudAccountsSpec.controlIcon, "${stringResource(R.string.start_more)}, $title", quiet, enabled, Modifier.testTag("cloud.account.menu.${profile.me.id}")) { open = true }
+            HeadingControl(Ionicon.EllipsisVertical, ServerDirectorySpec.controlIcon, "${stringResource(R.string.start_more)}, $title", quiet, enabled, Modifier.testTag("cloud.account.menu.${profile.me.id}")) { open = true }
             HappyDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 HappyMenuSection(title)
                 HappyMenuItem(label = stringResource(R.string.cloud_account_sign_out), onClick = { open = false; onSignOut() })
@@ -284,7 +284,7 @@ private fun AccountHeading(profile: CloudProfile, title: String, enabled: Boolea
 @Composable
 private fun HeadingControl(icon: Ionicon, size: Dp, description: String, tint: Color, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Box(
-        modifier.size(CloudAccountsSpec.control).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        modifier.size(ServerDirectorySpec.control).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) { Icon(icon, size, tint) }
