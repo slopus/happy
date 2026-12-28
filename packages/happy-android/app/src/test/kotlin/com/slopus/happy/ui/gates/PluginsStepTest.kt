@@ -437,7 +437,6 @@ class PluginsStepTest {
                 0 -> PluginsStep(gate.kind as Kind.Plugins, open)
                 1 -> InferenceStep(OnboardingGate("inference", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Inference(emptyList(), false)), open, "@acme")
                 2 -> NotificationsStep(done)
-                else -> ContinueOnComputerStep(OnboardingGate(OnboardingGate.CONTINUE_ON_COMPUTER, Scope.Member, Requirement.Optional, Status.Done, kind = Kind.ContinueOnComputer(true)), "@acme", done)
             }
         }
         rule.waitForIdle()
@@ -449,11 +448,6 @@ class PluginsStepTest {
             rule.waitForIdle()
             assertEquals("step $other", here, box(CloudTags.PRIMARY))
         }
-        // A step with two actions has its second one there, the first a pill's gap over it: a done Set up your desktop's Scan QR code under Continue.
-        rule.runOnIdle { which.value = 3 }
-        rule.waitForIdle()
-        assertEquals(here, box(CloudTags.SECONDARY))
-        assertDp("pill gap", CloudSpec.pillGap, here.top - box(CloudTags.PRIMARY).bottom)
     }
 
     // ---- The action at the bottom -----------------------------------------------------------------

@@ -182,13 +182,6 @@ class DesktopHandoffTest {
             val answer = CloudOnboarding.parse(Json.parseToJsonElement("""{"gates":[],"desktopHandoff":{"state":"${state.wire}","required":true,"expiresAt":23456,"handoffId":"one"}}""").jsonObject)
             assertEquals(DesktopHandoff(state, true, 23456L, "one"), answer.desktopHandoff)
         }
-        for (mark in ComputerStepMark.entries) {
-            val last = required.withComputerStep(mark).gates.last()
-            assertEquals(CONTINUE_ON_COMPUTER, last.id)
-            assertEquals(Status.Open, last.status)
-            assertEquals(Requirement.Required, last.requirement)
-        }
-        assertEquals(Requirement.Optional, optional.withComputerStep(null).gates.last().requirement)
     }
 
     @Test fun deferWalkSkipAndWaitNeverCompleteOnThePhone() = runTest {

@@ -1120,10 +1120,6 @@
     "newWork.botFailed": {
       "t": "无法启动机器人。${reason}你的文字和附件仍保留在这里。"
     },
-    "computerStep.desktopButton": "继续手机端引导",
-    "computerStep.switch": {
-      "t": "在顶部切换到 ${cloud}，然后点击彩虹色的“${desktopButton}”按钮。"
-    },
     "cloudInvites.revoke": "撤销",
     "cloudInvites.revokeTitle": "撤销此邀请？",
     "cloudInvites.revokeMessage": {

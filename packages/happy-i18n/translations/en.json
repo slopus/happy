@@ -1190,10 +1190,6 @@
     "newWork.botFailed": {
       "t": "The bot could not be started. ${reason} Your text and attachments are still here."
     },
-    "computerStep.desktopButton": "Continue mobile onboarding",
-    "computerStep.switch": {
-      "t": "Switch to ${cloud} at the top, then click the rainbow ${desktopButton} button."
-    },
     "cloudInvites.revoke": "Revoke",
     "cloudInvites.revokeTitle": "Revoke this invite?",
     "cloudInvites.revokeMessage": {

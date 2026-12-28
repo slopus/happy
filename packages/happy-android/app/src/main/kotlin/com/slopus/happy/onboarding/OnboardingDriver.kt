@@ -171,7 +171,7 @@ class OnboardingDriver(
         if (paymentsOff == null && onboarding.asksPayments) {
             paymentsOff = try { !paymentsEnabled() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { false }
         }
-        val answer = onboarding.withNotificationsInChat().withPaymentsOff(paymentsOff == true).withComputerStep(mark())
+        val answer = onboarding.withNotificationsInChat().withPaymentsOff(paymentsOff == true)
         synchronized(this) {
             grantChanged()
             if (current != grant) return

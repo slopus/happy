@@ -7,7 +7,6 @@ import com.slopus.happy.onboarding.CloudOnboarding
 import com.slopus.happy.onboarding.OnboardingApi
 import com.slopus.happy.onboarding.OnboardingDriver
 import com.slopus.happy.onboarding.notificationConsent
-import com.slopus.happy.onboarding.withComputerStep
 import com.slopus.happy.onboarding.withNotificationsInChat
 import com.slopus.happy.artifacts.ArtifactClient
 import com.slopus.happy.connection.AgentConnectionException
@@ -986,7 +985,7 @@ class AgentSession internal constructor(
                 generation = { connections.grant(connectionId) },
                 received = ::cloudSetupSaid,
                 waiting = ::awaitsSetup,
-                initial = onboardingKey?.let { onboardingCache?.onboarding(it)?.withNotificationsInChat()?.withComputerStep(onboardingCache.computerStep(it)) },
+                initial = onboardingKey?.let { onboardingCache?.onboarding(it)?.withNotificationsInChat() },
                 // A walk is kept across launches, so the next one covers home before the gates are read.
                 keepWalking = { walks -> onboardingKey?.let { onboardingCache?.keepWalking(it, walks) } },
             )

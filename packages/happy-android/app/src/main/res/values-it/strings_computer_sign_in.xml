@@ -22,11 +22,5 @@
     <string name="computer_sign_in_error_forbidden">Non puoi far accedere computer a questo server.</string>
     <string name="computer_sign_in_error_ineligible">Questo telefono ha effettuato l\'accesso da un altro dispositivo, quindi non può far accedere altri dispositivi.</string>
     <string name="computer_sign_in_error_no_server">Prima accedi a un server Happy Cloud su questo telefono, poi scansiona di nuovo il codice.</string>
-    <string name="computer_step_title">Continua sul computer</string>
-    <string name="computer_step_title_optional">Configura il computer</string>
-    <string name="computer_step_body">Accedi a %1$s sul computer con questo telefono.</string>
-    <string name="computer_step_body_ai">Accedi a %1$s sul computer con questo telefono. Configurerai l\'IA sul computer.</string>
-    <string name="computer_step_download">Scarica Happy da %1$s sul computer e aprilo.</string>
-    <string name="computer_step_scan">Tocca il pulsante arcobaleno %1$s qui sotto e scansiona il codice mostrato dal computer.</string>
     <string name="computer_step_not_code">Questo non è un codice di accesso. Scansiona il codice QR che Happy mostra sul computer.</string>
 </resources>
