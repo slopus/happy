@@ -1,5 +1,5 @@
 {
-  "version": 16,
+  "version": 17,
   "about": "Happy product analytics catalog shared by Happy Desktop, happy-ios and happy-android. Every event and property a client may send. Values are closed enums, counts, booleans, versions, the model rule, app_crashed's code identifiers (class_name, frame_list, signal), or the identity values the identity section defines (happy_identity, connection_hash); nothing else may leave a client. Clients send only the events listed for them. Optional properties may be omitted; nullable properties may be null.",
   "types": {
     "count": "integer 0..1000000",
@@ -1176,6 +1176,43 @@
             "home",
             "chat"
           ]
+        }
+      }
+    },
+    "sign_in_lost": {
+      "tier": "error",
+      "clients": [
+        "desktop"
+      ],
+      "fires": "A sign-in this device held to a Happy Cloud account, a Happy Cloud server or a team server ended without the person asking for it. Once per sign-in, as it ends. Signing out, removing a server or an account, a sign-in that ends with the app by design, and a team server moved or removed in the host's list send nothing; nor does a failed refresh that keeps the sign-in. reason: refused is the token endpoint's invalid_grant, server_refused a server's 401 to a refreshed token, refresh_unavailable a sign-in issued without a refresh token, address_changed and server_unlisted a Happy Cloud server listed elsewhere or no longer. http_status is that answer's, null when no answer ended it. recent_count is how many sign-ins this device lost in the minute up to this one, itself included: above 1, several went together. shell_version is the native app's, which holds the sign-ins; app_version is the window's.",
+      "properties": {
+        "reason": {
+          "enum": [
+            "refused",
+            "server_refused",
+            "refresh_unavailable",
+            "address_changed",
+            "server_unlisted"
+          ]
+        },
+        "http_status": {
+          "type": "count",
+          "nullable": true
+        },
+        "error_code": {
+          "enum": [
+            "invalid_grant",
+            "refresh_unavailable",
+            "other"
+          ],
+          "nullable": true
+        },
+        "recent_count": {
+          "type": "count"
+        },
+        "shell_version": {
+          "type": "version",
+          "nullable": true
         }
       }
     },
