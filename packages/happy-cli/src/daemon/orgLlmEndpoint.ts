@@ -125,6 +125,38 @@ export function parseOrgLlmEndpointSync(params: unknown): OrgLlmEndpointEntry {
     return { ...parseEndpoint(params.endpoint, PAYLOAD_INVALID), companyId: params.companyId, userId: params.userId }
 }
 
+const SEALED_SYNC_KIND = 'org-llm-endpoint-sync'
+
+/** A strict PC refuses the server's own delivery, so the member's client relays the same params as an envelope only this daemon opens. */
+export function isSealedOrgLlmEndpointSync(params: unknown): params is Record<string, unknown> {
+    return isRecord(params) && 'sealed' in params
+}
+
+/**
+ * Sealed params → the entry the daemon stores. The relaying client sees only the endpoint's id and generation; the token
+ * travels with its addresses inside the envelope, so nobody on the way can point the token somewhere else.
+ */
+export function openOrgLlmEndpointSync(params: Record<string, unknown>, context: {
+    machineId: string | undefined
+    now: number
+    open: (sealed: unknown) => unknown
+}): OrgLlmEndpointEntry {
+    closedKeys(params, ['version', 'endpoint', 'sealed'], PAYLOAD_INVALID)
+    if (params.version !== 1 || !isRecord(params.endpoint)) throw new OrgLlmEndpointError(PAYLOAD_INVALID)
+    closedKeys(params.endpoint, ['id', 'generation'], PAYLOAD_INVALID)
+    let opened: unknown
+    try { opened = context.open(params.sealed) } catch { throw new OrgLlmEndpointError(PAYLOAD_INVALID) }
+    if (!isRecord(opened)) throw new OrgLlmEndpointError(PAYLOAD_INVALID)
+    closedKeys(opened, ['version', 'kind', 'machineId', 'expiresAt', 'params'], PAYLOAD_INVALID)
+    if (opened.version !== 1 || opened.kind !== SEALED_SYNC_KIND) throw new OrgLlmEndpointError(PAYLOAD_INVALID)
+    const expiresAt = integerInRange(opened.expiresAt, 1, Number.MAX_SAFE_INTEGER, PAYLOAD_INVALID)
+    if (!context.machineId || opened.machineId !== context.machineId) throw new OrgLlmEndpointError('ORG_LLM_ENDPOINT_BINDING_MISMATCH')
+    if (context.now >= expiresAt) throw new OrgLlmEndpointError('ORG_LLM_ENDPOINT_PAYLOAD_EXPIRED')
+    const entry = parseOrgLlmEndpointSync(opened.params)
+    if (params.endpoint.id !== entry.id || params.endpoint.generation !== entry.generation) throw new OrgLlmEndpointError('ORG_LLM_ENDPOINT_BINDING_MISMATCH')
+    return entry
+}
+
 /** The file's text → store. Anything off is refused as a whole: a half-read store would hide an endpoint. */
 export function parseOrgLlmEndpointStore(raw: string): OrgLlmEndpointStore {
     let parsed: unknown

@@ -66,12 +66,13 @@ export function setupTokenRecipientCapability(recipient: SetupTokenAssignmentRec
   return { keyId: recipient.keyId, publicKey: recipient.publicKey }
 }
 
-export function sealSetupTokenAssignment(context: SetupTokenAssignmentContext, recipientPublicKey: string): SetupTokenSealedPayload {
+/** Seals one JSON value to a daemon recipient key; only that daemon can open it. */
+export function sealJsonToRecipient(value: unknown, recipientPublicKey: string): SetupTokenSealedPayload {
   const publicKey = canonicalBase64(recipientPublicKey)
   if (!publicKey || publicKey.length !== tweetnacl.box.publicKeyLength) throw new Error('SETUP_TOKEN_RECIPIENT_INVALID')
   const ephemeral = tweetnacl.box.keyPair()
   const nonce = tweetnacl.randomBytes(NONCE_BYTES)
-  const plaintext = new TextEncoder().encode(JSON.stringify(context))
+  const plaintext = new TextEncoder().encode(JSON.stringify(value))
   const ciphertext = tweetnacl.box(plaintext, nonce, publicKey, ephemeral.secretKey)
   const bundle = new Uint8Array(EPHEMERAL_BYTES + NONCE_BYTES + ciphertext.length)
   bundle.set(ephemeral.publicKey, 0)
@@ -80,11 +81,12 @@ export function sealSetupTokenAssignment(context: SetupTokenAssignmentContext, r
   return { version: 1, keyId: keyId(publicKey), ciphertext: Buffer.from(bundle).toString('base64') }
 }
 
-export function openSetupTokenAssignment(
-  sealed: unknown,
-  recipient: Pick<SetupTokenAssignmentRecipient, 'keyId' | 'secretKey'>,
-  now: number,
-): SetupTokenAssignmentContext {
+export function sealSetupTokenAssignment(context: SetupTokenAssignmentContext, recipientPublicKey: string): SetupTokenSealedPayload {
+  return sealJsonToRecipient(context, recipientPublicKey)
+}
+
+/** Opens a value sealed with {@link sealJsonToRecipient}. The box names no sender: the caller checks what the value says. */
+export function openSealedJson(sealed: unknown, recipient: Pick<SetupTokenAssignmentRecipient, 'keyId' | 'secretKey'>): unknown {
   if (!sealed || typeof sealed !== 'object' || Array.isArray(sealed)) throw new Error('SETUP_TOKEN_SEALED_PAYLOAD_INVALID')
   const envelope = sealed as Record<string, unknown>
   if (!exactKeys(envelope, ['version', 'keyId', 'ciphertext']) || envelope.version !== 1
@@ -98,8 +100,15 @@ export function openSetupTokenAssignment(
   const ciphertext = bundle.slice(EPHEMERAL_BYTES + NONCE_BYTES)
   const plaintext = tweetnacl.box.open(ciphertext, nonce, ephemeral, recipient.secretKey)
   if (!plaintext || plaintext.length > MAX_TEXT_BYTES) throw new Error('SETUP_TOKEN_SEALED_PAYLOAD_INVALID')
-  let value: unknown
-  try { value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plaintext)) } catch { throw new Error('SETUP_TOKEN_SEALED_PAYLOAD_INVALID') }
+  try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plaintext)) } catch { throw new Error('SETUP_TOKEN_SEALED_PAYLOAD_INVALID') }
+}
+
+export function openSetupTokenAssignment(
+  sealed: unknown,
+  recipient: Pick<SetupTokenAssignmentRecipient, 'keyId' | 'secretKey'>,
+  now: number,
+): SetupTokenAssignmentContext {
+  const value = openSealedJson(sealed, recipient)
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('SETUP_TOKEN_SEALED_CONTEXT_INVALID')
   const context = value as Record<string, unknown>
   const keys = ['version', 'scope', 'userId', 'machineId', 'provider', 'generation', 'fingerprint', 'leaseId', 'expiresAt', 'payload']

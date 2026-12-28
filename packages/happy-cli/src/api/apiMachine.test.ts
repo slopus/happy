@@ -1481,7 +1481,8 @@ describe('ApiMachineClient socket reconnection', () => {
         expect(registration[2]).toBeUndefined();
         const params = { version: 1, companyId: 'c', userId: 'u', endpoint: {} };
         expect(await registration[1](params)).toEqual({ ok: true, generation: 4 });
-        expect(runtime.orgLlmEndpointSync).toHaveBeenCalledWith(params);
+        // The recipient opens an envelope relayed to a strict PC; it is the key the capability below advertises.
+        expect(runtime.orgLlmEndpointSync).toHaveBeenCalledWith(params, expect.objectContaining({ keyId: expect.any(String), secretKey: expect.any(Uint8Array) }));
     });
 
     it('routes machine-scoped group receipts without changing the legacy status request', async () => {
@@ -1551,7 +1552,8 @@ describe('ApiMachineClient socket reconnection', () => {
         });
         const handler = (client as any).rpcHandlerManager.registerHandler.mock.calls
             .find(([method]: [string]) => method === 'ai-credential:capabilities')?.[1];
-        await expect(handler({})).resolves.toEqual({ version: 1, applyModes: ['merge', 'replace'], orgEndpointSubagentReason: 'ORG_LLM_ENDPOINT_MACHINE_KEY_REQUIRED' });
+        await expect(handler({})).resolves.toEqual({ version: 1, applyModes: ['merge', 'replace'], orgEndpointSubagentReason: 'ORG_LLM_ENDPOINT_MACHINE_KEY_REQUIRED',
+            orgLlmEndpointSealedSync: { version: 1, keyId: expect.any(String), publicKey: expect.any(String) } });
         // The handler passes this machine's id so collector capability can be machine-scoped.
         expect(capabilities).toHaveBeenCalledWith(expect.any(String));
     });
@@ -1586,6 +1588,17 @@ describe('ApiMachineClient socket reconnection', () => {
         expect(first).toMatchObject({ setupTokenAssignmentVersion: 1, setupTokenSealedPayloadVersion: 1, sharedMachineSetupTokenVersion: 1, setupTokenRecipient: { keyId: expect.any(String), publicKey: expect.any(String) } });
         expect(second).toMatchObject({ setupTokenRecipient: { keyId: expect.any(String), publicKey: expect.any(String) } });
         expect((first.setupTokenRecipient as { keyId: string }).keyId).not.toBe((second.setupTokenRecipient as { keyId: string }).keyId);
+    });
+
+    it('offers its key for a sealed organization endpoint even where setup-tokens are unsupported', async () => {
+        const deviceKeys = { signing: nacl.sign.keyPair(), recipient: nacl.box.keyPair() };
+        const client = new ApiMachineClient('fake-token', makeMachine(), deviceKeys);
+        client.setRPCHandlers({ spawnSession: vi.fn(), stopSession: vi.fn(), requestShutdown: vi.fn(), portRegistry: {} as any,
+            aiCredentialRuntime: { capabilities: vi.fn(async () => ({ version: 1, orgLlmEndpointVersion: 1 })) } as any });
+        const handler = (client as any).rpcHandlerManager.registerHandler.mock.calls.find(([method]: [string]) => method === 'ai-credential:capabilities')[1];
+        const answer = await handler();
+        expect(answer.orgLlmEndpointSealedSync).toEqual({ version: 1, keyId: expect.stringMatching(/^[a-f0-9]{64}$/), publicKey: Buffer.from(deviceKeys.recipient.publicKey).toString('base64') });
+        expect(answer).not.toHaveProperty('setupTokenRecipient');
     });
 
     it('keeps the persistent recipient and publishes only public device keys across client restarts', async () => {

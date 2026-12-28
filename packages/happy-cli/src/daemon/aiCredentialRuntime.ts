@@ -47,10 +47,12 @@ import { formatOrgEndpointBinding, ORG_ENDPOINT_BINDING_ENV, parseOrgEndpointBin
 import { readTrustedStudioOrigin, setupTokenCredentialMatches, type SetupTokenBindingVerifier } from './setupTokenBindingProof'
 import { CLAUDE_AUTH_OVERRIDE_ENV_KEYS } from '@/claude/utils/claudeAuthOverrideEnv'
 import { setupTokenWindowUsedUp } from '@/claude/setupTokenUsageTracker'
-import { openSetupTokenAssignment, type SetupTokenAssignmentRecipient } from './setupTokenAssignmentWire'
+import { openSealedJson, openSetupTokenAssignment, type SetupTokenAssignmentRecipient } from './setupTokenAssignmentWire'
 import { HAPPY_AI_AUTH_SOURCE_ENV } from '@/usage/aiAuthSource'
 import {
   isOrgLlmEndpointSyncConflict,
+  isSealedOrgLlmEndpointSync,
+  openOrgLlmEndpointSync,
   OrgLlmEndpointError,
   parseOrgLlmEndpointStore,
   parseOrgLlmEndpointSync,
@@ -3054,9 +3056,15 @@ export function createAiCredentialRuntime(deps: AiCredentialRuntimeDependencies)
     })
   }
 
-  function orgLlmEndpointSync(params: unknown) {
+  /** `recipient` opens an envelope the member's client relayed (a strict PC); params in the open need no key. */
+  function orgLlmEndpointSync(params: unknown, recipient?: SetupTokenAssignmentRecipient) {
     return withOrgLlmEndpointErrors('ORG_LLM_ENDPOINT_SYNC_FAILED', async () => {
-      const entry = parseOrgLlmEndpointSync(params)
+      const entry = isSealedOrgLlmEndpointSync(params)
+        ? openOrgLlmEndpointSync(params, { machineId: deps.machineId, now: deps.now(), open: (sealed) => {
+          if (!recipient) throw new OrgLlmEndpointError('ORG_LLM_ENDPOINT_PAYLOAD_INVALID')
+          return openSealedJson(sealed, recipient)
+        } })
+        : parseOrgLlmEndpointSync(params)
       return serialize(async () => {
         let current: OrgLlmEndpointStore | undefined
         try {
