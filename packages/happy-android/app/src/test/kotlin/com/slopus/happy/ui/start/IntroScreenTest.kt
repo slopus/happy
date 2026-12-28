@@ -119,9 +119,9 @@ class IntroScreenTest {
             assertEquals("login's scan", scan, rule.node(StartTags.SCAN).bounds)
             assertEquals("login's or", or, rule.node(StartTags.OR).bounds)
         }
-        // The last way to sign in is in the first row, its own words' width.
+        // The last way to sign in is in the first row, its own words' width; Japanese glyphs make its pill a little taller, upwards.
         val email = rule.node(CloudTags.EMAIL_SIGN_IN).bounds
-        if (!scrolls) assertEquals("login's email", primary.top to primary.bottom, email.top to email.bottom)
+        if (!scrolls) assertEquals("login's email", primary.bottom, email.bottom)
         val second = rule.node(StartTags.SCAN).bounds
         screen = "account"
         assertEquals("the account step's skip", second, rule.node(CloudTags.SKIP_ACCOUNT).bounds)
