@@ -73,17 +73,13 @@ final class StartUITests: XCTestCase {
         XCTAssertTrue(app.buttons["start-button"].waitForExistence(timeout: 5))
     }
 
-    func testInstalledWelcomeSurvivesRelaunch() {
+    /// A test build never asks PostHog, so no flag chooses: Classic.
+    func testClassicIsTheWelcomeNoFlagChose() {
         app.launchArguments = []
-        let roots = ["connect-scan", "start-button", "cloud-apple"]
         app.launch()
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier IN %@", roots)).firstMatch.waitForExistence(timeout: 20))
-        let first = roots.filter { app.buttons[$0].exists }
-        XCTAssertEqual(first.count, 1)
-        app.terminate()
-        app.launch()
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier IN %@", roots)).firstMatch.waitForExistence(timeout: 20))
-        XCTAssertEqual(roots.filter { app.buttons[$0].exists }, first)
+        XCTAssertTrue(app.buttons["start-button"].waitForExistence(timeout: 20))
+        XCTAssertFalse(app.buttons["cloud-apple"].exists)
+        XCTAssertFalse(app.buttons["connect-scan"].exists)
     }
 
     private let welcomeTitles = ["Any\u{00A0}model. Your\u{00A0}team. One\u{00A0}app.", "Natively multiplayer",

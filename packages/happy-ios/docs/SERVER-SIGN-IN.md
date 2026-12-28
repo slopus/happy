@@ -94,7 +94,8 @@ The contract shared with Android, desktop and the backend is the accounts
 split contract (v1, frozen 2026-11-15).
 
 - **Where.** First launch, the account switcher's Add and Settings' Connect
-  share a local choice of welcome (`WelcomeEntry`).
+  share the welcome PostHog's `mobile-welcome` flag chose (`WelcomeEntry`,
+  `WelcomeAssignment`), Classic without an answer.
   Classic opens the original `.setup` directly. QR first (`.connect`)
   shows a hint above one filled Scan QR code button, which opens the Add
   scanner. Its ⋯ keeps Enter link manually available without a camera.

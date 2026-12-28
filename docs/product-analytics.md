@@ -383,17 +383,20 @@ Definitions:
   deletes the queue, the throttle, the dedupe set and the install id at
   once, without waiting for a request on its way. If the switch can't be
   written down, Settings says so.
-- PostHog's flags, today the migration card's alone
-  (`direct-connection-migration-note`; Happy Cloud's
+- PostHog's flags, today the migration card's
+  (`direct-connection-migration-note`) and the first launch's welcome
+  (`mobile-welcome`, [below](#mobile-welcome-experiment)); Happy Cloud's
   `happy-cloud-onboarding` is no longer asked, as Happy Cloud is always
-  offered), are asked for by HappyAnalytics alone, in one `/flags` request
+  offered. They are asked for by HappyAnalytics alone, in one `/flags` request
   naming them (`flag_keys_to_evaluate`), with the same install UUID as `distinct_id`
   and the same rules: a release build with a key, every account allowing
   analytics. It asks once that allows it (before any account, on the
   first screen, too) and each time the app comes back. Flag targeting is
   per install, not per account. The answers are kept in memory for the
   launch and dropped on an opt-out; HappyCore's `FeatureFlag` only holds
-  them, and without HappyAnalytics every flag reads as off.
+  them, and without HappyAnalytics every flag reads as off. The welcome's
+  variant alone is also kept on the phone (`WelcomeAssignment`), until an
+  answer replaces it or an opt-out deletes it.
 - Crashes and hangs come from MetricKit at the next launch. Of each, the
   exception type and signal (mapped to `reason`) and the build that
   crashed are read. Of a crash, also its signature (`CrashSignature`):
@@ -905,11 +908,14 @@ can stay or go:
 - PostHog's flags are asked for by `:analytics` alone, with the same
   install UUID as `distinct_id` and the same consent, each time the app
   comes to the front (the first screen included, before any account).
-  The app reads one: the migration card's
-  (`direct-connection-migration-note`); Happy Cloud is always offered and
-  reads no flag. The answer is kept in memory for the launch; the app's
-  `FeatureFlags` only holds it, and without the module every flag reads as
-  off: the card never shows.
+  The app reads two: the migration card's
+  (`direct-connection-migration-note`) and the first launch's welcome
+  (`mobile-welcome`, [below](#mobile-welcome-experiment)); Happy Cloud is
+  always offered and reads no flag. The answer is kept in memory for the
+  launch; the app's `FeatureFlags` only holds it, and without the module
+  every flag reads as off: the card never shows. The welcome's variant alone
+  is also kept on the phone (`WelcomeAssignment`), until an answer replaces
+  it or an opt-out deletes it.
 - Crashes, native crashes, hangs and failed starts come from the system's
   `ApplicationExitInfo` at the next start. Only the reason, the importance,
   the status (a native crash's `signal`) and the version that crashed are
@@ -1152,10 +1158,25 @@ ORDER BY platform, version, event, outcome, duration, surface
 
 ## Mobile welcome experiment
 
-Each new installation gets one of five versions with equal probability (20% each).
-The app stores the choice locally, independent of the analytics switch and install
-ID. Relaunching and adding an account keep that choice. Opting out still stops
-measurement.
+PostHog's multivariate flag `mobile-welcome` gives each installation one of five
+versions. Its variant keys are the `welcome_variant` values below. PostHog sets
+who gets the flag and how the variants are split. The apps contain no split.
+
+A first launch waits up to 2 seconds for the answer behind the plain launch screen
+(`WelcomeAssignment.wait`, `WAIT_MS`). The app keeps the last answer on the phone,
+so later launches and Add use it at once, even offline. Each launch asks again,
+and a changed answer applies from the next launch. To stop a version, move its
+share to another variant or turn the flag off.
+
+The classic screen appears without `welcome_variant` when no variant applies.
+This happens when the flag is off or missing, the variant is unknown to the build,
+the answer is late or fails on a first launch, analytics is off, or the build
+never asks. Those installs are outside the experiment. An install whose answer
+came late joins it at the next launch if it is still signed out, so its first
+measured entry isn't its first ever. Opting out deletes the kept answer.
+
+Set the variants to 20% each for an equal split. Changing the split moves some
+installs to another version, so start a new comparison after a change.
 
 Catalog version 16 adds `welcome_variant` to `onboarding_step_viewed` when the
 assigned entry screen appears. The [five versions](desktop-pairing.md) use the

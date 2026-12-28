@@ -2,7 +2,7 @@
 
 On your computer, get Happy Desktop at [happy.engineering](https://happy.engineering/) and choose **Link Mobile App** during setup. If you received an invitation by email, open its link on the phone to review it directly.
 
-The [mobile welcome experiment](product-analytics.md#mobile-welcome-experiment) assigns a version on first launch and keeps it for Add. Each version shows the original four-slide gallery with the same artwork, text, page dots and swipe behavior. The controls below the gallery and in the menu vary.
+The [mobile welcome experiment](product-analytics.md#mobile-welcome-experiment) uses a PostHog flag to choose the version for first launch and Add. Without an answer it shows A. Each version shows the original four-slide gallery with the same artwork, text, page dots and swipe behavior. The controls below the gallery and in the menu vary.
 
 | Version | Controls | How to reach the scanner |
 | --- | --- | --- |

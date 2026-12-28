@@ -614,9 +614,15 @@ public final class AppCoordinator {
         // Read here, on main; the account's settings are read off it.
         let deviceLanguages = Locale.preferredLanguages
         let deviceChoice = AppLanguage.deviceChoice()
+        // A first launch's welcome is PostHog's to choose: the launch
+        // screen's plain colour stays while it answers, briefly.
+        let choosesWelcome = session == nil && pending == nil && context.account.agentConnections.active == nil && context.welcome.kept == nil
         language.request(
             for: session,
-            resolve: { await Self.resolvedLanguage(for: session, deviceChoice: deviceChoice, deviceLanguages: deviceLanguages) },
+            resolve: {
+                if choosesWelcome { await Analytics.shared.flagsAnswered(within: WelcomeAssignment.wait) }
+                return await Self.resolvedLanguage(for: session, deviceChoice: deviceChoice, deviceLanguages: deviceLanguages)
+            },
             install: { [weak self] in self?.install(session: session, pending: pending, animated: animated) }
         )
     }

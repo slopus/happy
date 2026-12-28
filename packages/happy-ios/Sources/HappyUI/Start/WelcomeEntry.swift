@@ -3,13 +3,12 @@ import HappyAnalytics
 import HappyCore
 import UIKit
 
-/// The two places that show the assigned landing page: a signed-out
+/// The two places that show the install's landing page: a signed-out
 /// window and the root of Add. Explicit Cloud destinations never enter here.
 @MainActor
 enum WelcomeEntry {
     static func first(context: AppContext, bypassedByLink: Bool = false) -> UIViewController {
-        let variant = context.welcomeVariant
-        guard variant.signIn != nil else {
+        guard let variant = context.welcomeVariant, variant.signIn != nil else {
             let start = StartViewController(context: context)
             start.bypassedByLink = bypassedByLink
             return start
