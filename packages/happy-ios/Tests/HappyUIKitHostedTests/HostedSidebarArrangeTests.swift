@@ -249,13 +249,16 @@ final class HostedSidebarArrangeTests: XCTestCase {
                 if far > row.far { row = (far, id, now.time - first.time) }
             }
             for id in was.rows.keys where now.rows[id] == nil && !now.released { gone.insert(id) }
-            if let before = was.picture, let box = now.picture {
+            if let before = was.picture, let box = now.picture, !before.isNull, !box.isNull {
                 let far = max(abs(box.midX - before.midX) - abs(now.finger.x - was.finger.x), abs(box.midY - before.midY) - abs(now.finger.y - was.finger.y),
                               abs(box.width - before.width) * 0.6, abs(box.height - before.height)) / steps
                 if far > picture.far { picture = (far, now.time - first.time) }
             }
         }
-        print("ARRANGE \(name): frames \(frames.count), a row's most \(row), the picture's most \(picture), gone \(gone)")
+        // Only the frame a picture appears in, before it is ever drawn, has no place.
+        let unplaced = frames.indices.filter { frames[$0].picture?.isNull == true }
+        XCTAssertLessThan(unplaced.count, 3, "\(name): the picture had no place at \(unplaced)", file: file, line: line)
+        print("ARRANGE \(name): frames \(frames.count), unplaced \(unplaced), a row's most \(row), the picture's most \(picture), gone \(gone)")
         if row.far > 13 {
             let series = frames.filter { abs($0.time - first.time - row.at) < 0.15 }.map { frame in
                 String(format: "%.3f:%.1f", frame.time - first.time, frame.rows[row.id].map { Double(id(row.id) ? $0.minX : $0.minY) } ?? -1)
