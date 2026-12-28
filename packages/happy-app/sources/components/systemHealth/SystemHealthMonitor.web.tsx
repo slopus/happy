@@ -6,7 +6,8 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Text } from '@/components/StyledText';
 import { Typography } from '@/constants/Typography';
 import { t } from '@/text';
-import { useSystemHealth } from '@/hooks/useSystemHealth';
+import type { MachineHealthInspectResponse } from '@slopus/happy-wire';
+import { useSystemHealth, type MachineHealthRow } from '@/hooks/useSystemHealth';
 import { SystemHealthPanel } from './SystemHealthPanel';
 import { getHealthLevelColor, getHealthLevelLabel } from './systemHealthFormat';
 
@@ -16,6 +17,11 @@ export interface SystemHealthRailEntryProps {
     open: boolean;
     onOpenChange: (open: boolean, reason?: HealthPopoverCloseReason) => void;
     onOpenMachine?: (machineId: string) => void;
+    onOpenOpsBot?: (
+        row: MachineHealthRow,
+        inspection?: MachineHealthInspectResponse,
+        options?: { shouldContinue?: () => boolean },
+    ) => Promise<void> | void;
     triggerRef: React.RefObject<any>;
     popoverRef: React.RefObject<any>;
     restoreFocusOnClose?: boolean;
@@ -94,6 +100,7 @@ export const SystemHealthRailEntry = React.memo(function SystemHealthRailEntry({
     open,
     onOpenChange,
     onOpenMachine,
+    onOpenOpsBot,
     triggerRef,
     popoverRef,
     restoreFocusOnClose = true,
@@ -102,13 +109,34 @@ export const SystemHealthRailEntry = React.memo(function SystemHealthRailEntry({
     const controller = useSystemHealth({ enabled: true, panelOpen: open });
     const firstFocusableRef = React.useRef<any>(null);
     const wasOpenRef = React.useRef(false);
+    const aliveRef = React.useRef(true);
+    const openRef = React.useRef(open);
+    openRef.current = open;
+    const openGenerationRef = React.useRef(0);
+    const openingOpsBotRef = React.useRef(false);
     const localCloseReasonRef = React.useRef<HealthPopoverCloseReason>('trigger');
     const pendingCloseKeyUpRef = React.useRef<((event: KeyboardEvent) => void) | null>(null);
     const pendingCloseRepeatKeyDownRef = React.useRef<((event: KeyboardEvent) => void) | null>(null);
     const pendingCloseBlurRef = React.useRef<(() => void) | null>(null);
     const [hovered, setHovered] = React.useState(false);
     const [focused, setFocused] = React.useState(false);
+    const [openingOpsBotMachineId, setOpeningOpsBotMachineId] = React.useState<string | null>(null);
+    const [opsBotError, setOpsBotError] = React.useState<{ machineId: string; message: string } | null>(null);
     const [position, setPosition] = React.useState({ left: 64, bottom: 52, width: POPOVER_WIDTH, maxHeight: 560 });
+
+    React.useEffect(() => {
+        aliveRef.current = true;
+        return () => {
+            aliveRef.current = false;
+        };
+    }, []);
+
+    React.useEffect(() => {
+        openGenerationRef.current += 1;
+        if (!open) {
+            setOpsBotError(null);
+        }
+    }, [open]);
 
     const clearPendingCloseKeyUp = React.useCallback(() => {
         if (typeof window === 'undefined') return;
@@ -329,6 +357,33 @@ export const SystemHealthRailEntry = React.memo(function SystemHealthRailEntry({
         onOpenMachine?.(machineId);
     }, [onOpenChange, onOpenMachine]);
 
+    const handleOpenOpsBot = React.useCallback(async (row: MachineHealthRow, inspection?: MachineHealthInspectResponse) => {
+        if (!onOpenOpsBot || openingOpsBotRef.current) return;
+        const launchGen = openGenerationRef.current;
+        const shouldContinue = () => aliveRef.current && openRef.current && openGenerationRef.current === launchGen;
+        openingOpsBotRef.current = true;
+        setOpeningOpsBotMachineId(row.machine.id);
+        setOpsBotError(null);
+        try {
+            localCloseReasonRef.current = 'handoff';
+            await onOpenOpsBot(row, inspection, { shouldContinue });
+            if (!shouldContinue()) return;
+            onOpenChange(false, 'handoff');
+        } catch {
+            if (!shouldContinue()) return;
+            localCloseReasonRef.current = 'trigger';
+            setOpsBotError({
+                machineId: row.machine.id,
+                message: t('systemHealth.openOpsBotFailed'),
+            });
+        } finally {
+            openingOpsBotRef.current = false;
+            if (aliveRef.current) {
+                setOpeningOpsBotMachineId(null);
+            }
+        }
+    }, [onOpenChange, onOpenOpsBot]);
+
     const handleCloseFromPanel = React.useCallback(() => {
         localCloseReasonRef.current = 'trigger';
         onOpenChange(false, 'trigger');
@@ -399,6 +454,9 @@ export const SystemHealthRailEntry = React.memo(function SystemHealthRailEntry({
                             controller={controller}
                             onClose={handleCloseFromPanel}
                             onOpenMachine={onOpenMachine ? handleOpenMachine : undefined}
+                            onOpenOpsBot={onOpenOpsBot ? handleOpenOpsBot : undefined}
+                            openingOpsBotMachineId={openingOpsBotMachineId}
+                            opsBotError={opsBotError}
                             firstFocusableRef={firstFocusableRef}
                         />
                     </div>,

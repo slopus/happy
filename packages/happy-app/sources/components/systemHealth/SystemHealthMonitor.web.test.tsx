@@ -373,4 +373,93 @@ describe('SystemHealthMonitor.web overlay & focus contract', () => {
 
         act(() => { tree.unmount(); });
     });
+
+    it('invokes onOpenOpsBot with handoff close on success and displays an inline error on failure', async () => {
+        mocks.controller.machineRows[0].machine.metadata = {
+            ...mocks.controller.machineRows[0].machine.metadata,
+            stewardBots: 1,
+        };
+        const onOpenChange = vi.fn();
+        const onOpenOpsBot = vi.fn()
+            .mockRejectedValueOnce(new Error('rpc timeout'))
+            .mockResolvedValueOnce(undefined);
+        const triggerNode = { focus: vi.fn(), isConnected: true, getBoundingClientRect: () => ({ left: 0, right: 52, top: 400, bottom: 444 }) };
+        const triggerRef = { current: triggerNode };
+        const popoverRef = { current: { contains: () => false } };
+
+        let tree!: TestRenderer.ReactTestRenderer;
+        act(() => {
+            tree = TestRenderer.create(
+                <SystemHealthRailEntry
+                    open
+                    onOpenChange={onOpenChange}
+                    onOpenOpsBot={onOpenOpsBot}
+                    triggerRef={triggerRef}
+                    popoverRef={popoverRef}
+                />,
+                { createNodeMock: (el: any) => (el.props?.testID === 'sidebar-system-health-button' ? triggerNode : null) },
+            );
+        });
+
+        const opsBtn = tree.root.findByProps({ testID: 'system-health-ops-bot-mac-mini' });
+        await act(async () => {
+            await opsBtn.props.onPress();
+        });
+        expect(onOpenOpsBot).toHaveBeenCalledTimes(1);
+        expect(onOpenChange).not.toHaveBeenCalled();
+
+        // Retry succeeds -> closes popover with reason='handoff'
+        const retryOpsBtn = tree.root.findByProps({ testID: 'system-health-ops-bot-mac-mini' });
+        await act(async () => {
+            await retryOpsBtn.props.onPress();
+        });
+        expect(onOpenOpsBot).toHaveBeenCalledTimes(2);
+        expect(onOpenChange).toHaveBeenCalledWith(false, 'handoff');
+
+        // Dismissing popover while Ops Bot launch is in flight invalidates shouldContinue and skips stale close
+        onOpenChange.mockClear();
+        let resolvePending!: () => void;
+        let capturedShouldContinue: (() => boolean) | undefined;
+        onOpenOpsBot.mockImplementationOnce((_row: any, _insp: any, opts?: { shouldContinue?: () => boolean }) => {
+            capturedShouldContinue = opts?.shouldContinue;
+            return new Promise<void>((resolve) => { resolvePending = resolve; });
+        });
+        act(() => {
+            tree.update(
+                <SystemHealthRailEntry
+                    open
+                    onOpenChange={onOpenChange}
+                    onOpenOpsBot={onOpenOpsBot}
+                    triggerRef={triggerRef}
+                    popoverRef={popoverRef}
+                />,
+            );
+        });
+        const pendingBtn = tree.root.findByProps({ testID: 'system-health-ops-bot-mac-mini' });
+        let launchPromise!: Promise<void>;
+        act(() => {
+            launchPromise = pendingBtn.props.onPress();
+        });
+        expect(capturedShouldContinue?.()).toBe(true);
+        // Close popover before promise settles
+        act(() => {
+            tree.update(
+                <SystemHealthRailEntry
+                    open={false}
+                    onOpenChange={onOpenChange}
+                    onOpenOpsBot={onOpenOpsBot}
+                    triggerRef={triggerRef}
+                    popoverRef={popoverRef}
+                />,
+            );
+        });
+        expect(capturedShouldContinue?.()).toBe(false);
+        await act(async () => {
+            resolvePending();
+            await launchPromise;
+        });
+        expect(onOpenChange).not.toHaveBeenCalled();
+
+        act(() => { tree.unmount(); });
+    });
 });

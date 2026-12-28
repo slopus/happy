@@ -223,6 +223,18 @@ vi.mock('./DesktopSidebarSessionsNavigation', () => ({
     DesktopSidebarSessionsNavigation: 'DesktopSidebarSessionsNavigation',
     DesktopSidebarHeader: 'DesktopSidebarHeader',
 }));
+vi.mock('./systemHealth/openMachineOpsBot', () => ({
+    openMachineOpsBot: vi.fn(async () => ({
+        sessionId: 'ops-session-1',
+        botId: 'infra-ops',
+        createdBot: false,
+        reusedSession: true,
+        promptDelivered: true,
+    })),
+}));
+vi.mock('@/hooks/useNavigateToSession', () => ({
+    useNavigateToSession: () => vi.fn(),
+}));
 
 describe('SidebarView Agent space exit', () => {
     const originalConsoleError = console.error;

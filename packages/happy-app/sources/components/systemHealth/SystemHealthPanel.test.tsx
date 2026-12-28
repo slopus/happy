@@ -281,4 +281,83 @@ describe('SystemHealthPanel (ginghamDark theme)', () => {
         act(() => { closeBtn.props.onPress(); });
         expect(onClose).toHaveBeenCalledTimes(1);
     });
+
+    it('renders the direct Ops Bot button only on online Steward-Bot-capable machines and invokes onOpenOpsBot', () => {
+        const controller = makeController();
+        controller.machineRows[0].machine.metadata = {
+            ...controller.machineRows[0].machine.metadata!,
+            stewardBots: 1,
+        };
+        const onOpenOpsBot = vi.fn();
+        let tree!: TestRenderer.ReactTestRenderer;
+        act(() => {
+            tree = TestRenderer.create(
+                <SystemHealthPanel
+                    controller={controller}
+                    onOpenOpsBot={onOpenOpsBot}
+                    openingOpsBotMachineId={null}
+                    opsBotError={null}
+                />,
+            );
+        });
+
+        const opsBtn = tree.root.findByProps({ testID: 'system-health-ops-bot-mac-mini' });
+        act(() => { opsBtn.props.onPress(); });
+        expect(onOpenOpsBot).toHaveBeenCalledTimes(1);
+        expect(onOpenOpsBot).toHaveBeenCalledWith(
+            controller.machineRows[0],
+            controller.inspectionsByMachineId['mac-mini'],
+        );
+
+        // Switching to a machine without stewardBots hides the Ops Bot button
+        const macAirPill = tree.root.findByProps({ testID: 'system-health-machine-pill-mac-air' });
+        act(() => { macAirPill.props.onPress(); });
+        expect(tree.root.findAllByProps({ testID: 'system-health-ops-bot-mac-air' })).toHaveLength(0);
+
+        // Switch back to Mac mini to test offline hide and busy disable
+        const macMiniPill = tree.root.findByProps({ testID: 'system-health-machine-pill-mac-mini' });
+        act(() => { macMiniPill.props.onPress(); });
+
+        // Offline machine with stewardBots also hides the Ops Bot button
+        const offlineController = makeController();
+        offlineController.machineRows[0].online = false;
+        offlineController.machineRows[0].machine.metadata = {
+            ...offlineController.machineRows[0].machine.metadata!,
+            stewardBots: 1,
+        };
+        act(() => {
+            tree.update(<SystemHealthPanel controller={offlineController} onOpenOpsBot={onOpenOpsBot} />);
+        });
+        expect(tree.root.findAllByProps({ testID: 'system-health-ops-bot-mac-mini' })).toHaveLength(0);
+
+        // Busy launch on another machine disables the active machine's Ops Bot button
+        const busyController = makeController();
+        busyController.machineRows[0].machine.metadata = {
+            ...busyController.machineRows[0].machine.metadata!,
+            stewardBots: 1,
+        };
+        act(() => {
+            tree.update(
+                <SystemHealthPanel
+                    controller={busyController}
+                    onOpenOpsBot={onOpenOpsBot}
+                    openingOpsBotMachineId="mac-air"
+                />,
+            );
+        });
+        const disabledOpsBtn = tree.root.findByProps({ testID: 'system-health-ops-bot-mac-mini' });
+        expect(disabledOpsBtn.props.disabled).toBe(true);
+    });
+
+    it('hides Ops Bot button when machine does not advertise stewardBots capability', () => {
+        const controller = makeController();
+        const onOpenOpsBot = vi.fn();
+        let tree!: TestRenderer.ReactTestRenderer;
+        act(() => {
+            tree = TestRenderer.create(
+                <SystemHealthPanel controller={controller} onOpenOpsBot={onOpenOpsBot} />,
+            );
+        });
+        expect(tree.root.findAllByProps({ testID: 'system-health-ops-bot-mac-mini' })).toHaveLength(0);
+    });
 });

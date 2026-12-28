@@ -23,6 +23,7 @@ import {
     getHealthLevelColor,
     getHealthLevelLabel,
 } from './systemHealthFormat';
+import { canOpenMachineOpsBot } from './machineOpsBotHelpers';
 
 export type SystemHealthTab = 'overview' | 'machines' | 'runtime';
 
@@ -30,6 +31,9 @@ export interface SystemHealthPanelProps {
     controller: SystemHealthController;
     onClose?: () => void;
     onOpenMachine?: (machineId: string) => void;
+    onOpenOpsBot?: (row: MachineHealthRow, inspection?: MachineHealthInspectResponse) => void | Promise<void>;
+    openingOpsBotMachineId?: string | null;
+    opsBotError?: { machineId: string; message: string } | null;
     firstFocusableRef?: React.RefObject<any>;
 }
 
@@ -164,6 +168,10 @@ function MachineHealthCard({
     inspectError,
     onInspect,
     onOpenMachine,
+    onOpenOpsBot,
+    isOpeningOpsBot,
+    isOpsBotBusy,
+    opsBotError,
 }: {
     row: MachineHealthRow;
     inspection?: MachineHealthInspectResponse;
@@ -171,6 +179,10 @@ function MachineHealthCard({
     inspectError?: string;
     onInspect: () => void;
     onOpenMachine?: () => void;
+    onOpenOpsBot?: () => void;
+    isOpeningOpsBot?: boolean;
+    isOpsBotBusy?: boolean;
+    opsBotError?: string | null;
 }) {
     const { theme } = useUnistyles();
     const statusColor = row.online
@@ -342,6 +354,60 @@ function MachineHealthCard({
                     ) : null}
                 </View>
             ) : null}
+            {canOpenMachineOpsBot(row) && onOpenOpsBot ? (
+                <View style={styles.opsBotFooter}>
+                    <InteractiveButton
+                        accessibilityLabel={row.alerts.length > 0
+                            ? t('systemHealth.openOpsBotAlerts', { count: row.alerts.length })
+                            : t('systemHealth.openOpsBotHealthy')}
+                        disabled={Boolean(isOpeningOpsBot || isOpsBotBusy)}
+                        onPress={onOpenOpsBot}
+                        style={[
+                            styles.opsBotButton,
+                            row.alerts.length > 0 && {
+                                borderColor: statusColor,
+                                backgroundColor: theme.colors.surfaceHigh,
+                            },
+                        ]}
+                        testID={`system-health-ops-bot-${row.machine.id}`}
+                    >
+                        <View style={styles.opsBotButtonLeft}>
+                            {isOpeningOpsBot ? (
+                                <ActivityIndicator size="small" color={row.alerts.length > 0 ? statusColor : theme.colors.textSecondary} />
+                            ) : (
+                                <Ionicons
+                                    name={row.alerts.length > 0 ? 'flash-outline' : 'server-outline'}
+                                    size={14}
+                                    color={row.alerts.length > 0 ? statusColor : theme.colors.textSecondary}
+                                />
+                            )}
+                            <Text
+                                style={[
+                                    styles.opsBotButtonText,
+                                    row.alerts.length > 0 && { color: statusColor },
+                                ]}
+                                numberOfLines={1}
+                            >
+                                {isOpeningOpsBot
+                                    ? t('systemHealth.openingOpsBot')
+                                    : row.alerts.length > 0
+                                        ? t('systemHealth.openOpsBotAlerts', { count: row.alerts.length })
+                                        : t('systemHealth.openOpsBotHealthy')}
+                            </Text>
+                        </View>
+                        <Ionicons
+                            name="chevron-forward"
+                            size={14}
+                            color={row.alerts.length > 0 ? statusColor : theme.colors.textSecondary}
+                        />
+                    </InteractiveButton>
+                    {opsBotError ? (
+                        <Text style={[styles.inspectNotice, { color: theme.colors.status.error }]}>
+                            {opsBotError}
+                        </Text>
+                    ) : null}
+                </View>
+            ) : null}
         </View>
     );
 }
@@ -350,6 +416,9 @@ export const SystemHealthPanel = React.memo(function SystemHealthPanel({
     controller,
     onClose,
     onOpenMachine,
+    onOpenOpsBot,
+    openingOpsBotMachineId,
+    opsBotError,
     firstFocusableRef,
 }: SystemHealthPanelProps) {
     const { theme } = useUnistyles();
@@ -545,6 +614,21 @@ export const SystemHealthPanel = React.memo(function SystemHealthPanel({
                                         inspectError={controller.inspectErrorsByMachineId[activeMachineRow.machine.id]}
                                         onInspect={() => { void controller.inspectMachine(activeMachineRow.machine.id); }}
                                         onOpenMachine={onOpenMachine ? () => onOpenMachine(activeMachineRow.machine.id) : undefined}
+                                        onOpenOpsBot={onOpenOpsBot
+                                            ? () => {
+                                                void onOpenOpsBot(
+                                                    activeMachineRow,
+                                                    controller.inspectionsByMachineId[activeMachineRow.machine.id],
+                                                );
+                                            }
+                                            : undefined}
+                                        isOpeningOpsBot={openingOpsBotMachineId === activeMachineRow.machine.id}
+                                        isOpsBotBusy={Boolean(openingOpsBotMachineId)}
+                                        opsBotError={
+                                            !openingOpsBotMachineId && opsBotError?.machineId === activeMachineRow.machine.id
+                                                ? opsBotError.message
+                                                : null
+                                        }
                                     />
                                 ) : null}
                             </>
@@ -1027,6 +1111,38 @@ const styles = StyleSheet.create((theme) => ({
         color: theme.colors.textSecondary,
         flexShrink: 1,
         ...Typography.mono(),
+    },
+    opsBotFooter: {
+        marginTop: 4,
+        paddingTop: 8,
+        borderTopWidth: StyleSheet.hairlineWidth,
+        borderTopColor: theme.colors.divider,
+        gap: 5,
+    },
+    opsBotButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 8,
+        paddingHorizontal: 10,
+        paddingVertical: 8,
+        borderRadius: 9,
+        borderWidth: 1,
+        borderColor: theme.colors.divider,
+        backgroundColor: theme.colors.surface,
+    },
+    opsBotButtonLeft: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 7,
+        flex: 1,
+        minWidth: 0,
+    },
+    opsBotButtonText: {
+        fontSize: 12,
+        color: theme.colors.text,
+        flex: 1,
+        ...Typography.default('semiBold'),
     },
     surfacePressed: {
         backgroundColor: theme.colors.surfacePressed,

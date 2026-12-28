@@ -20,6 +20,10 @@ import { useDrawerHaptics } from './useDrawerHaptics';
 import { SidebarAccountMenu } from './SidebarAccountMenu';
 import { SidebarHelpMenu } from './SidebarHelpMenu';
 import { SystemHealthRailEntry, type HealthPopoverCloseReason } from './systemHealth/SystemHealthMonitor';
+import { openMachineOpsBot } from './systemHealth/openMachineOpsBot';
+import type { MachineHealthRow } from '@/hooks/useSystemHealth';
+import type { MachineHealthInspectResponse } from '@slopus/happy-wire';
+import { useNavigateToSession } from '@/hooks/useNavigateToSession';
 import { SidebarUsageProvider, SidebarUsageStrip, type UsagePopoverCloseReason } from './usage/SidebarUsageStrip';
 import { UsageDialog } from './usage/UsageDialog';
 import type { UsagePanelTab } from './usage/UsagePanel';
@@ -648,10 +652,15 @@ export const SidebarView = React.memo(({
             return;
         }
         const closeReason = reason ?? 'trigger';
-        healthCloseReasonRef.current = closeReason;
-        footerDismissedOutside.current = closeReason === 'outside';
-        setFooterMenu((current) => (current === 'health' ? null : current));
+        setFooterMenu((current) => {
+            if (current !== 'health') return current;
+            healthCloseReasonRef.current = closeReason;
+            footerDismissedOutside.current = closeReason === 'outside';
+            return null;
+        });
     }, []);
+
+    const navigateToSession = useNavigateToSession();
 
     const openMachineFromHealth = React.useCallback((machineId: string) => {
         healthCloseReasonRef.current = 'handoff';
@@ -661,6 +670,23 @@ export const SidebarView = React.memo(({
         }
         go(`/machine/${encodeURIComponent(machineId)}`);
     }, [go, isDesktop, openRoute]);
+
+    const openOpsBotFromHealth = React.useCallback(async (
+        row: MachineHealthRow,
+        inspection?: MachineHealthInspectResponse,
+        options?: { shouldContinue?: () => boolean },
+    ) => {
+        await openMachineOpsBot({
+            row,
+            inspection,
+            shouldNavigate: options?.shouldContinue,
+            navigateToSession: (sessionId) => {
+                if (options?.shouldContinue && !options.shouldContinue()) return;
+                healthCloseReasonRef.current = 'handoff';
+                navigateToSession(sessionId);
+            },
+        });
+    }, [navigateToSession]);
 
     const openUsageDialogFromStrip = React.useCallback((options: {
         initialTab: UsagePanelTab;
@@ -887,6 +913,7 @@ export const SidebarView = React.memo(({
                         open={footerMenu === 'health'}
                         onOpenChange={setHealthMenuOpen}
                         onOpenMachine={openMachineFromHealth}
+                        onOpenOpsBot={openOpsBotFromHealth}
                         triggerRef={healthTriggerRef}
                         popoverRef={healthPopoverRef}
                         restoreFocusOnClose={healthRestoreFocusOnClose}

@@ -23,6 +23,8 @@ import {
     getHealthLevelColor,
     getHealthLevelLabel,
 } from '@/components/systemHealth/systemHealthFormat';
+import { openMachineOpsBot } from '@/components/systemHealth/openMachineOpsBot';
+import { useNavigateToSession } from '@/hooks/useNavigateToSession';
 
 export const MachineHealthSection = React.memo(function MachineHealthSection({
     machine,
@@ -35,27 +37,39 @@ export const MachineHealthSection = React.memo(function MachineHealthSection({
     const [inspecting, setInspecting] = React.useState(false);
     const [inspection, setInspection] = React.useState<MachineHealthInspectResponse | null>(null);
     const [inspectError, setInspectError] = React.useState<string | null>(null);
+    const [openingOpsBot, setOpeningOpsBot] = React.useState(false);
+    const [opsBotError, setOpsBotError] = React.useState<string | null>(null);
+    const navigateToSession = useNavigateToSession();
 
     const mountedRef = React.useRef(true);
     const machineIdRef = React.useRef(machine.id);
     machineIdRef.current = machine.id;
+    const openingOpsBotRef = React.useRef(false);
+    const launchSeqRef = React.useRef(0);
     React.useEffect(() => {
         mountedRef.current = true;
         return () => {
             mountedRef.current = false;
+            launchSeqRef.current += 1;
+            openingOpsBotRef.current = false;
         };
     }, []);
 
-    // Clear stale inspect state when navigating between different machines.
+    // Clear stale inspect and launch state when navigating between different machines.
     React.useEffect(() => {
+        launchSeqRef.current += 1;
+        openingOpsBotRef.current = false;
         setInspection(null);
         setInspectError(null);
         setInspecting(false);
+        setOpeningOpsBot(false);
+        setOpsBotError(null);
     }, [machine.id]);
 
+    const machineName = machine.metadata?.displayName || machine.metadata?.host || machine.id.slice(0, 8);
     const evaluated = React.useMemo(
-        () => (online && health ? evaluateMachineHealth(health, { id: machine.id }) : null),
-        [online, health, machine.id],
+        () => (online && health ? evaluateMachineHealth(health, { id: machine.id, name: machineName }) : null),
+        [online, health, machine.id, machineName],
     );
 
     const handleInspect = React.useCallback(async () => {
@@ -77,6 +91,47 @@ export const MachineHealthSection = React.memo(function MachineHealthSection({
             }
         }
     }, [inspecting, machine.id, online]);
+
+    const supportsOpsBot = online && machine.metadata?.stewardBots === 1;
+    const alertCount = evaluated?.alerts.length ?? 0;
+
+    const handleOpenOpsBot = React.useCallback(async () => {
+        if (!supportsOpsBot || openingOpsBotRef.current) return;
+        const targetId = machine.id;
+        const seq = ++launchSeqRef.current;
+        const isCurrentLaunch = () => mountedRef.current && machineIdRef.current === targetId && launchSeqRef.current === seq;
+        openingOpsBotRef.current = true;
+        setOpeningOpsBot(true);
+        setOpsBotError(null);
+        try {
+            await openMachineOpsBot({
+                row: {
+                    machine,
+                    name: machineName,
+                    online,
+                    health: health ?? null,
+                    level: evaluated?.level ?? 'healthy',
+                    alerts: evaluated?.alerts ?? [],
+                },
+                inspection: inspection ?? undefined,
+                shouldNavigate: isCurrentLaunch,
+                navigateToSession: (sessionId) => {
+                    if (!isCurrentLaunch()) return;
+                    navigateToSession(sessionId);
+                },
+            });
+        } catch {
+            if (!isCurrentLaunch()) return;
+            setOpsBotError(t('systemHealth.openOpsBotFailed'));
+        } finally {
+            if (launchSeqRef.current === seq) {
+                openingOpsBotRef.current = false;
+            }
+            if (isCurrentLaunch()) {
+                setOpeningOpsBot(false);
+            }
+        }
+    }, [evaluated, health, inspection, machine, machineName, navigateToSession, online, supportsOpsBot]);
 
     const levelColor = online && evaluated
         ? getHealthLevelColor(evaluated.level, theme.colors)
@@ -173,6 +228,29 @@ export const MachineHealthSection = React.memo(function MachineHealthSection({
                     onPress={handleInspect}
                     disabled={inspecting}
                     showChevron={false}
+                />
+            ) : null}
+
+            {supportsOpsBot ? (
+                <Item
+                    title={openingOpsBot
+                        ? t('systemHealth.openingOpsBot')
+                        : alertCount > 0
+                            ? t('systemHealth.openOpsBotAlerts', { count: alertCount })
+                            : t('systemHealth.openOpsBotHealthy')}
+                    subtitle={opsBotError ?? t('systemHealth.openOpsBotSubtitle')}
+                    icon={
+                        openingOpsBot
+                            ? <ActivityIndicator size="small" color={theme.colors.textSecondary} />
+                            : <Ionicons
+                                name={alertCount > 0 ? 'flash-outline' : 'server-outline'}
+                                size={20}
+                                color={alertCount > 0 ? levelColor : theme.colors.textLink}
+                            />
+                    }
+                    onPress={handleOpenOpsBot}
+                    disabled={openingOpsBot}
+                    testID="machine-health-ops-bot-item"
                 />
             ) : null}
 
