@@ -182,6 +182,7 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
     val receiptPolicy by receiptBoard.policy.collectAsStateWithLifecycle()
     val receiptScope = rememberCoroutineScope()
     // A private task: only its owner ever reads it, so its card is theirs.
+    LaunchedEffect(session, route.agentId, catalog.sidebarOnly) { session.meetOwner(route.agentId) }
     val task = remember(catalog, route.agentId) { catalog.taskOf(route.agentId) }
     val privateTaskId = task?.takeIf { catalog.isPrivate(it) }?.string("id")
     // An automation's conversation, which home lists no row for: named and pictured by the automation itself.

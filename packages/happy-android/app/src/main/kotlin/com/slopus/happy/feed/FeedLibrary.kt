@@ -175,16 +175,15 @@ class FeedLibrary(
     }
 
     /**
-     * The bootstrap was read: its `feedUnread` (null from a daemon without a
-     * feed). It counts every entry, never the highlights, so it only says
-     * there is a feed; the badge comes from the feed's own reads.
+     * A full bootstrap counts all entries. A sidebar bootstrap gives only the
+     * highlight badge. The first Feed page confirms both counts.
      */
-    fun bootstrap(unread: Int?, cursor: String?, capabilities: FeedCapabilities? = null): Job =
+    fun bootstrap(unread: Int?, cursor: String?, capabilities: FeedCapabilities? = null, highlights: Int? = null): Job =
         scope.launch {
             lock.withLock {
                 if (capabilities != null) adopt(capabilities)
-                counted = unread != null
-                if (unread != null) setUnread(FeedUnread(unread), cursor)
+                counted = unread != null || highlights != null
+                if (unread != null || highlights != null) setUnread(FeedUnread(unread ?: serverUnread, highlights), cursor)
                 settle()
                 commit()
                 readInitialLocked()
