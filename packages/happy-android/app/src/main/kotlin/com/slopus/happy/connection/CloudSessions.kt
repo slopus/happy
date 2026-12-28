@@ -23,10 +23,16 @@ import java.util.Base64
 data class CloudMembership(val deployment: String, val accountId: String, val serverId: String)
 
 /** All that the picker gets to see of a stored login. */
-data class CloudProfile(val me: CloudMe, val signedIn: Boolean)
+data class CloudProfile(val me: CloudMe, val deployment: String, internal val revision: Long?) {
+    val signedIn get() = revision != null
+    fun membership(serverId: String) = CloudMembership(deployment, me.id, serverId)
+}
+
+private val revisions = java.util.concurrent.atomic.AtomicLong()
 
 /** A process's session. A new sign-in gets a new object, even for the same account. */
 internal class CloudSession(val me: CloudMe?, val method: CloudLastSignIn.Method?, access: AccessToken?, refresh: String?) {
+    val revision = revisions.incrementAndGet()
     @Volatile var access = access
     @Volatile var refresh = refresh
     @Volatile var renewedAt: Long? = null
@@ -39,8 +45,11 @@ internal class CloudSession(val me: CloudMe?, val method: CloudLastSignIn.Method
  */
 @Serializable
 private class Directory(val deployment: String, val logins: List<Login> = emptyList()) {
-    fun replacing(id: String, login: Login?) =
-        Directory(deployment, logins.filterNot { it.me.id == id } + listOfNotNull(login))
+    fun replacing(id: String, login: Login?) = Directory(deployment, when {
+        login == null -> logins.filterNot { it.me.id == id }
+        logins.none { it.me.id == id } -> logins + login
+        else -> logins.map { if (it.me.id == id) login else it }
+    })
 }
 
 @Serializable
@@ -76,6 +85,9 @@ internal class CloudSessions(
     val locked = failed.asStateFlow()
 
     fun session(id: String): CloudSession? = live[id]
+    fun session(profile: CloudProfile): CloudSession? = live[profile.me.id]?.takeIf {
+        profile.deployment == deployment && profile.revision == it.revision
+    }
     fun owns(binding: CloudMembership?) = binding != null && binding.deployment == deployment
 
     suspend fun restore() = withContext(Dispatchers.IO) {
@@ -102,7 +114,7 @@ internal class CloudSessions(
     }
 
     private fun publish() {
-        rows.value = directory.logins.map { CloudProfile(it.me, live.containsKey(it.me.id)) }
+        rows.value = directory.logins.map { CloudProfile(it.me, deployment, live[it.me.id]?.revision) }
     }
 
     private fun save(next: Directory) {
