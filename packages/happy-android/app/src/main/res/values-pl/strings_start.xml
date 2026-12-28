@@ -29,7 +29,9 @@
     <string name="start_close">Zamknij</string>
     <string name="start_or">lub</string>
     <string name="phone_sign_in_gone">Ten kod wygasł lub został już użyty. Pobierz nowy kod na komputerze.</string>
-    <string name="start_no_computer">Nie masz komputera pod ręką?</string>
+    <string name="start_no_computer">Nie masz dostępu do komputera?</string>
+    <string name="start_sign_up_title">Utwórz konto</string>
+    <string name="start_sign_up_body">Zaloguj się lub zarejestruj. Następnie połączysz swój komputer.</string>
     <string name="scan_retired_sign_in">Ten kod pochodzi ze starszej wersji Happy. Zaktualizuj Happy na komputerze i zeskanuj nowy kod.</string>
     <string name="phone_sign_in_title">Potwierdź na komputerze</string>
     <string name="phone_sign_in_body">Sprawdź, czy komputer pokazuje te same cztery emoji.</string>

@@ -893,10 +893,9 @@ enum class InterviewAvatar(override val wire: String) : Wire { Founder("founder"
 /** Only the assigned welcome at the root of first launch or Add. */
 enum class WelcomeVariant(override val wire: String, val entryStep: OnboardingStep) : Wire {
     Classic("classic", OnboardingStep.Welcome),
-    QrFirst("qr_first", OnboardingStep.Welcome),
-    AuthFirst("auth_first", OnboardingStep.SignIn),
-    AuthMenu("auth_menu", OnboardingStep.SignIn),
-    AuthRequired("auth_required", OnboardingStep.SignIn),
+    Pitch("pitch", OnboardingStep.Welcome),
+    PitchAccount("pitch_account", OnboardingStep.Welcome),
+    AccountOrScan("account_or_scan", OnboardingStep.SignIn),
 }
 
 /** What the signup chat asked with. */

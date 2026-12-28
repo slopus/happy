@@ -111,6 +111,7 @@ import com.slopus.happy.ui.share.takesShares
 import com.slopus.happy.ui.conversation.openConversation
 import com.slopus.happy.ui.session.SessionInfoRoute
 import com.slopus.happy.ui.start.InstallDesktop
+import com.slopus.happy.ui.start.InstallDesktopNeutralRoute
 import com.slopus.happy.ui.start.InstallDesktopRoute
 import com.slopus.happy.ui.start.ServerSetup
 import com.slopus.happy.ui.start.ServerSetupRoute
@@ -118,6 +119,8 @@ import com.slopus.happy.ui.start.Start
 import com.slopus.happy.ui.start.UnlockAccount
 import com.slopus.happy.ui.start.UnlockAccountRoute
 import com.slopus.happy.ui.start.UnlockFailed
+import com.slopus.happy.ui.start.WelcomeSignInPage
+import com.slopus.happy.ui.start.WelcomeSignInRoute
 import com.slopus.happy.ui.server.ServerScreen
 import com.slopus.happy.ui.settings.LocalizedContent
 import com.slopus.happy.ui.components.avatar.LocalAnimatedAvatars
@@ -363,7 +366,9 @@ fun HappyApp(
                         }
                         page<UnlockAccountRoute> { entry -> UnlockAccount(graph, nav, entry.toRoute<UnlockAccountRoute>().id) }
                         page<ServerSetupRoute> { ServerSetup(graph, nav, add) }
-                        page<InstallDesktopRoute> { InstallDesktop(graph, nav, add) }
+                        page<InstallDesktopRoute> { InstallDesktop(graph, nav, add, picked = true) }
+                        page<InstallDesktopNeutralRoute> { InstallDesktop(graph, nav, add, picked = false) }
+                        page<WelcomeSignInRoute> { WelcomeSignInPage(graph, nav) }
                         page<com.slopus.happy.ui.connection.ConnectRoute> { com.slopus.happy.ui.connection.Connect(graph, nav, add) }
                         // Home itself, or with home in the tablet's sidebar the empty main panel.
                         page<HomeRoute> { if (LocalHomeInSidebar.current) MainPanelPlaceholder() else home(MainPanelOpener.Push) }
@@ -397,9 +402,6 @@ fun HappyApp(
                 DeepLinkEffect(
                     nav, signedIn = signedIn, onOpenSession = { id -> nav.navigate(SessionRoute(id)) }, openConnection = agent, onHappyLink = happyLinks::take,
                     cloudInvites = graph.cloudAccount != null,
-                    requiredAccount = {
-                        graph.cloudAccount?.takeIf { graph.welcomeVariant == com.slopus.happy.analytics.WelcomeVariant.AuthRequired }
-                    },
                     onCloudServers = graph.cloudAccount?.let { account -> { nav.openCloudServers(account) } },
                     onCloudServer = { name -> nav.openNamedCloudServer(graph, name) },
                     // A terminal link while no Happy account is open: the one it goes to opens, as from home's account menu.

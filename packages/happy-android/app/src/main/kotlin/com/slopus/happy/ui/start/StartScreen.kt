@@ -43,7 +43,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
@@ -74,8 +73,9 @@ object StartTags {
     const val TOGGLE_SELF_HOSTED = "start.toggle.selfHosted"
     /** The faint "or" between Start and Scan QR code. */
     const val OR = "start.or"
-    const val SCAN_HINT = "start.scanHint"
     const val SCAN = "start.scan"
+    /** The pitch's one button ([PitchScreen]). */
+    const val CONTINUE = "start.continue"
     /** The ⋮ drop-down ([StartMenu]) and its rows. */
     const val MENU = "start.menu"
     const val SET_UP_SERVER = "start.setUpServer"
@@ -119,6 +119,8 @@ object StartSpec {
     val orGap = 12.dp
     /** Between two buttons of the group stacked with no "or" (Happy Cloud's sign-in's four). */
     val buttonGap = 12.dp
+    /** Over a text action under a button (docs/full-screen-steps.md). */
+    val textActionGap = 4.dp
     val or = happyTextStyle(fontSize = 15, lineHeight = 20)
     val controlsPadding = 4.dp
     val control = 48.dp
@@ -128,7 +130,7 @@ object StartSpec {
 }
 
 /**
- * The original welcome and Add's ✕, also opened from [ConnectScreen]'s
+ * The original welcome and Add's ✕, also opened from [PitchScreen]'s
  * Set up a server with Back instead of the original controls.
  *
  *   ⋮ (top right)  [StartMore], a 48 target 4 in
@@ -210,16 +212,13 @@ private fun StartClose(tint: Color, onClose: () -> Unit) {
 }
 
 /**
- * First launch and Add keep the original four slides. The instruction stays
- * above one filled Scan QR code pill on every slide. Only Add has Close.
+ * The pitch alone ([com.slopus.happy.analytics.WelcomeVariant.Pitch] and
+ * `PitchAccount`): the same four slides over one filled Continue, 24 above
+ * the bottom inset. The ⋮ holds Set up a server and Get help. Only Add has
+ * Close.
  */
 @Composable
-internal fun ConnectScreen(
-    scanning: Boolean,
-    onScan: () -> Unit,
-    onSetUpServer: () -> Unit,
-    onClose: (() -> Unit)? = null,
-) {
+internal fun PitchScreen(onContinue: () -> Unit, onSetUpServer: () -> Unit, onClose: (() -> Unit)? = null) {
     StartFrame(
         controls = { tint ->
             TopBar(
@@ -228,40 +227,20 @@ internal fun ConnectScreen(
                 },
                 title = {},
             ) {
-                StartMore(
-                    tint = tint,
-                    modifier = Modifier.testTag(StartTags.MORE),
-                    enabled = !scanning,
-                    onSetUpServer = onSetUpServer,
-                )
+                StartMore(tint = tint, modifier = Modifier.testTag(StartTags.MORE), onSetUpServer = onSetUpServer)
             }
         },
-        actions = { tint ->
-            Text(
-                text = emphasized(
-                    stringResource(R.string.onboarding_scan_hint), tint,
-                    stringResource(R.string.onboarding_install_body_link),
-                ),
-                style = happyTextStyle(fontSize = 15, lineHeight = 20).copy(lineBreak = LineBreak.Heading),
-                color = tint.copy(alpha = StartSpec.SECONDARY_ALPHA),
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .padding(horizontal = StartGallerySpec.sidePadding)
-                    .widthIn(max = 320.dp)
-                    .testTag(StartTags.SCAN_HINT),
-            )
-            Spacer(Modifier.height(16.dp))
+        actions = {
             RoundButton(
-                title = stringResource(R.string.onboarding_scan_button),
-                onClick = onScan,
-                loading = scanning,
+                title = stringResource(R.string.common_continue),
+                onClick = onContinue,
                 wraps = true,
                 modifier = Modifier
                     .padding(horizontal = StartGallerySpec.sidePadding)
                     .padding(bottom = StartSpec.cloudBottomPadding)
                     .widthIn(min = StartSpec.connectMinWidth)
                     .width(IntrinsicSize.Max)
-                    .testTag(StartTags.SCAN),
+                    .testTag(StartTags.CONTINUE),
             )
         },
     )
@@ -361,41 +340,54 @@ internal fun StartActions(
     }
 }
 
-/**
- * Under Start, the faint "or" ([lead]) and Scan QR code ([label]), a
- * secondary pill of Start's size (Happy Cloud's steps' secondary,
- * [CloudSpec.SURFACE_ALPHA]): the first screen's. [InstallDesktopScreen]
- * has its own, "No computer handy?" over Continue on this phone, in the
- * same room, so its Scan falls where Start is.
- */
+/** Under Start, the faint "or" and Scan QR code, a secondary pill of Start's size ([SecondaryPill]): the first screen's. */
 @Composable
-internal fun SecondaryWay(
-    tint: Color, onClick: () -> Unit, enabled: Boolean, modifier: Modifier = Modifier, tagged: Boolean = true,
-    label: Int = R.string.onboarding_scan_button, tag: String = StartTags.SCAN,
-    lead: Int = R.string.start_or, leadTag: String = StartTags.OR,
-) {
-    Column(modifier) {
+internal fun SecondaryWay(tint: Color, onClick: () -> Unit, enabled: Boolean, tagged: Boolean = true) {
+    Column {
         // Quiet, so either way in reads as fine.
         Text(
-            text = stringResource(lead),
+            text = stringResource(R.string.start_or),
             style = StartSpec.or,
             color = tint.copy(alpha = StartSpec.OR_ALPHA),
             textAlign = TextAlign.Center,
-            modifier = Modifier.then(if (tagged) Modifier.testTag(leadTag) else Modifier).fillMaxWidth().padding(vertical = StartSpec.orGap),
+            modifier = Modifier.then(if (tagged) Modifier.testTag(StartTags.OR) else Modifier).fillMaxWidth().padding(vertical = StartSpec.orGap),
         )
-        RoundButton(
-            title = stringResource(label),
-            onClick = onClick,
-            enabled = enabled,
-            display = RoundButtonDisplay.Inverted,
-            contentColor = tint,
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (tagged) Modifier.testTag(tag) else Modifier)
-                .clip(RoundedCornerShape(percent = 50))
-                .background(HappyTheme.colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA)),
+        SecondaryPill(
+            stringResource(R.string.onboarding_scan_button), tint, onClick, enabled = enabled,
+            modifier = if (tagged) Modifier.testTag(StartTags.SCAN) else Modifier,
         )
     }
+}
+
+/** A second way on: Happy Cloud's steps' secondary, the see-through surface ([CloudSpec.SURFACE_ALPHA]) under the ink. */
+@Composable
+internal fun SecondaryPill(title: String, tint: Color, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, loading: Boolean = false) {
+    RoundButton(
+        title = title,
+        onClick = onClick,
+        enabled = enabled,
+        loading = loading,
+        display = RoundButtonDisplay.Inverted,
+        contentColor = tint,
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(modifier)
+            .clip(RoundedCornerShape(percent = 50))
+            .background(HappyTheme.colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA)),
+    )
+}
+
+/** A third-preference way out, [StartSpec.textActionGap] under the button before it: words alone, no outline and no fill. */
+@Composable
+internal fun TextAction(title: String, tint: Color, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    RoundButton(
+        title = title,
+        onClick = onClick,
+        enabled = enabled,
+        display = RoundButtonDisplay.Inverted,
+        contentColor = tint.copy(alpha = StartSpec.SECONDARY_ALPHA),
+        modifier = modifier,
+    )
 }
 
 /** A 48 round touch target with a 24 glyph in the palette's text colour, straight on the gradient. */
@@ -416,7 +408,7 @@ internal fun StartControl(icon: Ionicon, description: String, tint: Color, onCli
     }
 }
 
-/** [ConnectScreen] offers setup, [StartScreen] and [InstallDesktopScreen] offer recovery. All have help. */
+/** [PitchScreen] offers setup, [StartScreen] and [InstallDesktopScreen] offer recovery. All have help. */
 @Composable
 internal fun StartMore(
     tint: Color,
