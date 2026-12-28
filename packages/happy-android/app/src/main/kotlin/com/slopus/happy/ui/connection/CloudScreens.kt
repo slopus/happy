@@ -1255,6 +1255,17 @@ internal fun CloudStepBar(ink: Color, onBack: (() -> Unit)?, leadingClose: Cloud
     }
 }
 
+/** A step not known yet: the gradient and the bar, with no words to change as it comes. */
+@Composable
+internal fun CloudWait(onBack: (() -> Unit)?) {
+    val dark = HappyTheme.colors.dark
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        GrainGradient(palette = if (dark) StartSpec.darkPalette else StartSpec.lightPalette, modifier = Modifier.fillMaxSize())
+        Spinner()
+        Box(Modifier.align(Alignment.TopCenter)) { CloudStepBar(ink = if (dark) StartSpec.darkText else StartSpec.lightText, onBack = onBack, end = null) }
+    }
+}
+
 /** A step's ⋮ holding Get help alone, its alert with it. */
 @Composable
 internal fun GetHelpMenu(ink: Color, beforeHelp: List<CloudAction> = emptyList()) {
@@ -1395,12 +1406,14 @@ internal fun CloudWelcome(
     signInWithPassword: suspend (login: String, password: String) -> PasswordSignIn,
     onBack: (() -> Unit)?,
     remembered: CloudLastSignIn.Label? = null,
+    /** Signed in this way and going on: it spins, and nothing else can be pressed. */
+    entering: CloudLastSignIn.Method? = null,
     /** Happy Cloud's first slide alone, where its slides or the intro were already seen. */
     still: Boolean = false,
 ) {
     var unlocked by remember { mutableStateOf(false) }
     val presses = remember { ArrayDeque<Long>() }
-    val buttons = cloudProviderButtons(state, onSignIn, onSignInWithGoogle, onEmail, remembered)
+    val buttons = cloudProviderButtons(state, onSignIn, onSignInWithGoogle, onEmail, remembered, entering)
     if (!unlocked) {
         val colors = HappyTheme.colors
         val note = when (state) {
@@ -1429,7 +1442,8 @@ internal fun CloudWelcome(
     var busy by remember { mutableStateOf(false) }
     var outcome by remember { mutableStateOf<PasswordSignIn?>(null) }
     val scope = rememberCoroutineScope()
-    val canSignIn = login.isNotBlank() && password.isNotEmpty() && !busy
+    val waiting = busy || entering != null
+    val canSignIn = login.isNotBlank() && password.isNotEmpty() && !waiting
     fun signIn() {
         busy = true
         outcome = null
@@ -1449,7 +1463,7 @@ internal fun CloudWelcome(
             stringResource(R.string.cloud_test_sign_in),
             ::signIn,
             enabled = canSignIn,
-            loading = busy,
+            loading = waiting,
             control = com.slopus.happy.analytics.Control.SignInTestAccount,
         ),
         secondary = buttons.first { it.mark == CloudMark.GitHub }.action,

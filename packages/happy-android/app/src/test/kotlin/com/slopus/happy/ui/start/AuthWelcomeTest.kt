@@ -3,6 +3,7 @@ package com.slopus.happy.ui.start
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onRoot
@@ -79,6 +80,13 @@ class AuthWelcomeTest {
     @Volatile private var emptyChat = false
     @Volatile private var emptySecond = false
     private val creates = CopyOnWriteArrayList<String>()
+    /** An account with no servers, whose list says whether a new one gets the onboarding chat; null: the accounts above. */
+    @Volatile private var chatOffered: Boolean? = null
+    @Volatile private var chatOpen = false
+    @Volatile private var chatCreate: () -> Pair<Int, String> = { chatOpen = true; 200 to """{"server":$chatServer}""" }
+    /** The list isn't answered until this is down. */
+    private var listing = java.util.concurrent.CountDownLatch(0)
+    private val chatServer = """{"id":"chat","name":"tmp-1","url":"https://tmp-1.happy-clusters.com","onboarding_chat_open":true}"""
     @Volatile private var member = "user"
 
     private fun launch(variant: WelcomeVariant, existing: Boolean = false, adding: Boolean = false, two: Boolean = false) {
@@ -95,12 +103,21 @@ class AuthWelcomeTest {
                     else """{"account":{"id":"user","email":"ada@example.org","username":"ada"}}"""
                 "/v1/servers" -> if (request.method == "POST") {
                     creates += owner
-                    422 to "{}"
+                    val sent = okio.Buffer().also { request.body!!.writeTo(it) }.readUtf8()
+                    if ("\"onboarding_chat\":true" in sent) chatCreate() else 422 to "{}"
+                } else if (chatOffered != null) {
+                    listing.await()
+                    200 to """{"account":{"id":"$owner"},"servers":[${if (chatOpen) chatServer else ""}],"onboarding_chat":$chatOffered}"""
                 } else if (emptyChat || emptySecond && owner == "second") 200 to """{"account":{"id":"$owner"},"servers":[],"onboarding_chat":true}"""
                 else if (failFirst || owner == "second" && failSecond) 503 to "{}" else 200 to """{"account":{"id":"$owner"},"servers":[
                     {"id":"shared","name":"studio","displayName":"Studio","url":"https://studio.happy-clusters.com"},
                     {"id":"private-$owner","name":"private-$owner","private":true,"url":"https://private-$owner.happy-clusters.com"}]}"""
                 "/v1/servers/shared/token" -> { tokenOwners += owner; 503 to "{}" }
+                "/v1/servers/chat/onboarding-chat" -> {
+                    if (request.url.queryParameter("wait") != "0") Thread.sleep(50)
+                    200 to """{"status":"waiting","items":[{"id":"a1","role":"agent","text":"What are you building?","created_at":"2026-12-21T00:00:00Z"}],
+                        "cursor":"c1","awaiting":"a1","input":{"kind":"text"},"server":$chatServer}"""
+                }
                 "/v1/invites/preview" -> 200 to """{"server":{"name":"acme","displayName":"Acme","image":null},"inviter":null,"roleName":"Member","expiresAt":"2030-12-05T10:00:00Z"}"""
                 else -> 404 to "{}"
             }
@@ -353,6 +370,110 @@ class AuthWelcomeTest {
         rule.node(InstallDesktopTags.ON_PHONE).performClick()
         rule.waitUntil(15_000) { rule.onRoot().fetchSemanticsNode(); creates.isNotEmpty() }
         rule.node(CloudTags.EMAIL_SIGN_IN).assertDoesNotExist()
+        assertEquals(1, asked.count { it == "/v1/session" })
+    }
+
+    private fun has(tag: String) = rule.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    /** Can't access a computer?, up to its sign-in where there is one. */
+    private fun phoneAlone() {
+        next(InstallDesktopTags.SCAN)
+        rule.node(InstallDesktopTags.ON_PHONE).performClick()
+    }
+
+    /** The onboarding chat, its agent's first words on screen, and no page but [via] on the way there. */
+    private fun chat(via: String? = null) {
+        val between = mutableSetOf<String>()
+        rule.waitUntil(15_000) {
+            between += listOf(CloudTags.TITLE, CloudTags.NAME, "cloud.empty.user", StartTags.CONTINUE, CloudTags.EMAIL_SIGN_IN).filter { it != via && has(it) }
+            rule.onAllNodes(hasText("What are you building?", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals("between", emptySet<String>(), between)
+        assertTrue(has(com.slopus.happy.ui.connection.OnboardingChatTags.LIST))
+        for (tag in listOf(CloudTags.EMAIL_SIGN_IN, InstallDesktopTags.SCAN, CloudTags.NAME)) assertFalse(tag, has(tag))
+    }
+
+    @Test fun aPhoneAloneGoesFromTheSignInStraightToTheChat() {
+        chatOffered = true
+        listing = java.util.concurrent.CountDownLatch(1)
+        launch(WelcomeVariant.ComputerFirst)
+        phoneAlone()
+        waitFor(CloudTags.EMAIL_SIGN_IN)
+        email(introduced = false)
+        // The sign-in stays, its way spinning, while the account is read.
+        rule.waitUntil(10_000) { "/v1/servers" in asked && !has(CloudTags.EMAIL_CODE) && has(CloudTags.EMAIL_SIGN_IN) }
+        rule.waitUntilDoesNotExist(hasTestTag(CloudTags.TITLE), 5_000)
+        rule.node(CloudTags.SLIDES).assertIsDisplayed()
+        assertTrue(has(CloudTags.BUSY))
+        assertTrue(creates.isEmpty())
+        listing.countDown()
+        chat(via = CloudTags.EMAIL_SIGN_IN)
+        assertEquals(listOf("user"), creates.toList())
+    }
+
+    @Test fun aPhoneAloneSignedInAlreadyGoesStraightToTheChat() {
+        chatOffered = true
+        launch(WelcomeVariant.AccountFirstThenComputer)
+        signIn()
+        computer()
+        rule.node(InstallDesktopTags.ON_PHONE).performClick()
+        rule.waitUntilDoesNotExist(hasTestTag(InstallDesktopTags.SCAN), 5_000)
+        chat()
+        assertEquals(listOf("user"), creates.toList())
+        assertEquals(1, asked.count { it == "/v1/session" })
+    }
+
+    @Test fun aChatLeftOpenGoesOnWithNothingMade() {
+        chatOffered = true
+        launch(WelcomeVariant.AccountFirstThenComputer)
+        signIn()
+        computer()
+        chatOpen = true
+        rule.node(InstallDesktopTags.ON_PHONE).performClick()
+        rule.waitUntilDoesNotExist(hasTestTag(InstallDesktopTags.SCAN), 5_000)
+        chat()
+        assertTrue(creates.isEmpty())
+    }
+
+    private fun nameForm(tries: Int) {
+        launch(WelcomeVariant.ComputerFirst)
+        phoneAlone()
+        waitFor(CloudTags.EMAIL_SIGN_IN)
+        email(introduced = false)
+        waitFor(CloudTags.NAME)
+        assertFalse(has(com.slopus.happy.ui.connection.OnboardingChatTags.LIST))
+        assertEquals(tries, creates.size)
+    }
+
+    @Test fun theNameFormIsForAnAccountTheChatIsOffFor() {
+        chatOffered = false
+        nameForm(tries = 0)
+    }
+
+    @Test fun theNameFormIsForAChatTheServiceRefuses() {
+        chatOffered = true
+        chatCreate = { 409 to """{"error":"unavailable"}""" }
+        nameForm(tries = 1)
+    }
+
+    /** No answer is no refusal: it says so, and Try again opens the chat. */
+    @Test fun aChatThatCantBeReachedIsTriedAgainAndNeverTheNameForm() {
+        chatOffered = true
+        val open = chatCreate
+        chatCreate = { 503 to "{}" }
+        launch(WelcomeVariant.ComputerFirst)
+        phoneAlone()
+        waitFor(CloudTags.EMAIL_SIGN_IN)
+        email(introduced = false)
+        rule.waitUntilAtLeastOneExists(hasText("Try again"), 15_000)
+        rule.node(CloudTags.NAME).assertDoesNotExist()
+        assertEquals(1, creates.size)
+        chatCreate = open
+        rule.onNodeWithText("Try again").performClick()
+        rule.waitUntilDoesNotExist(hasText("Try again"), 5_000)
+        rule.waitUntilAtLeastOneExists(hasText("What are you building?", substring = true), 15_000)
+        rule.node(CloudTags.NAME).assertDoesNotExist()
+        assertEquals(2, creates.size)
         assertEquals(1, asked.count { it == "/v1/session" })
     }
 

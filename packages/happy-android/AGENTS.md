@@ -322,10 +322,15 @@ win:
   required: a link or a code goes straight to its own page in every version.
 - **Can't access a computer?**, the computer screen's second
   action, opens `CloudSetupRoute` (`CloudSetup`): the sign-in if
-  needed (Happy Cloud's first slide, still), then the onboarding that makes
-  a server, the chat or the name form. It is the only way an account with no
-  servers makes one here. Your servers only offers that account Scan QR code.
-  An account that has servers goes to them.
+  needed (Happy Cloud's first slide, still), then the onboarding chat, with
+  nothing between: the way used spins until the account is read. Signed in
+  already, the chat at once. The name form is only for an account the
+  service gives no chat (`onboarding_chat` false, or its create refused);
+  a chat that couldn't be reached says so, with Try again
+  (`CloudFlowDriver`'s `onChatUnreached`). It is the only way an account
+  with no servers makes one here. Your servers only offers that account
+  Scan QR code. An account that has servers goes to them, and nothing is
+  made. With several accounts and none open, which one is asked first.
 - **No setup is chosen** on the intro, on `login-first`'s screen or on the computer screen after them
   (`ConnectFlow.scanAny`): no code asks "Switch setup?" (`ScanSwitch`), the
   scanner offers Enter link manually and Get help, and without a camera it

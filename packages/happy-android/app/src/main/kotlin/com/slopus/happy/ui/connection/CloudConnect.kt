@@ -666,6 +666,8 @@ class CloudFlowDriver(
     private val limit: Long = 30_000,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
     home: CloudHome? = null,
+    /** The onboarding chat couldn't be started for now (offline, no answer): told instead of showing the name form, which is for a service that has no chat. */
+    private val onChatUnreached: (() -> Unit)? = null,
 ) : ViewModel() {
     private val grouped = home != null
     val flow = MutableStateFlow<Flow<CloudServer, NewServer, Unit>>(home?.let { Flow(Screen.List(it, null), 0) } ?: Flow.start)
@@ -685,6 +687,7 @@ class CloudFlowDriver(
     fun send(event: Event<CloudServer, NewServer, CloudPass, Unit>, answer: CloudAnswer? = null) {
         val before = flow.value
         val (after, effects) = step(before, event)
+        if (onChatUnreached != null && before.screen is Screen.CreatingChat && after.screen is Screen.Naming && answer?.cloud == CloudException.Reason.Unreachable) return onChatUnreached()
         // At the boundary of a grouped action the directory owns every reload. Letting the single-account
         // load run here could create a chat just because the last server disappeared while going Back.
         if (grouped && (after.screen is Screen.List || after.screen == Screen.SignedOut)) {
@@ -969,9 +972,12 @@ private class DirectoryAction : ViewModel(), androidx.lifecycle.ViewModelStoreOw
     var driver by mutableStateOf<CloudFlowDriver?>(null)
         private set
 
-    fun start(network: AppCloudFlowNetwork, home: CloudHome, server: CloudServer?) {
+    /** [CloudSetup] couldn't read the account or start its chat: why, until Try again. */
+    var failed by mutableStateOf<CloudException.Reason?>(null)
+
+    fun start(network: AppCloudFlowNetwork, home: CloudHome, server: CloudServer?, onChatUnreached: (() -> Unit)? = null) {
         if (driver != null) return
-        driver = CloudFlowDriver(network, home = home).also {
+        driver = CloudFlowDriver(network, home = home, onChatUnreached = onChatUnreached).also {
             it.send(if (server == null) Event.CreateTapped else Event.ServerTapped(server))
         }
     }
@@ -1234,53 +1240,79 @@ private suspend fun CloudAccount.hasNoServers(): Boolean {
 }
 
 /**
- * [CloudSetupRoute] until its server's own page: signed out, the sign-in,
- * Happy Cloud's first slide still (the carousel was seen), or which of
- * several accounts; then, for an account with no servers, the onboarding
- * that makes one ([DirectoryAction]), the chat or the name form. A chat left
- * open goes on. An account that has servers opens Your servers.
+ * [CloudSetupRoute] until its server's own page. Signed out, the sign-in
+ * (Happy Cloud's first slide still, the carousel was seen), which stays,
+ * its way in spinning, until what comes next is known: nothing shows
+ * between the two. An account with no servers, or none but a chat left
+ * open, then gets the onboarding chat ([DirectoryAction]); the name form
+ * is only for one the service gives no chat. An account that has servers
+ * opens Your servers. Signed in already, the same without the sign-in;
+ * several accounts here, which of them is asked first.
  */
 @Composable
 private fun CloudSetup(graph: AppGraph, account: CloudAccount, nav: NavHostController, action: DirectoryAction, onBack: (() -> Unit)?) {
     val state by account.state.collectAsStateWithLifecycle()
     val signIn by account.signIn.collectAsStateWithLifecycle()
+    val profiles by account.profiles.collectAsStateWithLifecycle()
     LifecycleResumeEffect(account) {
         account.signedIn() // Expire a stale session when returning to this page.
         onPauseOrDispose {}
     }
-    if (signIn == null || state != CloudAccountState.SignedIn) {
-        DirectoryPage(graph, account, nav, action, onBack, onChosen = {}, still = true)
-        return
+    val signedIn = signIn != null && state == CloudAccountState.SignedIn
+    // The sign-in was asked for here.
+    var asked by rememberSaveable { mutableStateOf(!signedIn && profiles.none { it.signedIn }) }
+    if (!signedIn && !asked) {
+        val saved = profiles.filter { it.signedIn }
+        when {
+            saved.isEmpty() || state != CloudAccountState.SignedOut() -> LaunchedEffect(Unit) { asked = true }
+            saved.size == 1 -> LaunchedEffect(Unit) { if (account.choose(saved.single()) == null) asked = true }
+            else -> return DirectoryPage(graph, account, nav, action, onBack, onChosen = {}, still = true)
+        }
     }
     val context = LocalContext.current.applicationContext
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var failed by remember { mutableStateOf<CloudException.Reason?>(null) }
     var tries by remember { mutableIntStateOf(0) }
-    LaunchedEffect(lifecycle, signIn, tries) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            failed = null
+    LaunchedEffect(lifecycle, signedIn, signIn, tries) {
+        if (!signedIn) action.failed = null
+        else lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             val selection = signIn ?: return@repeatOnLifecycle
-            val home = try {
+            if (action.failed != null) return@repeatOnLifecycle
+            val (owner, servers) = try {
                 val owner = account.current ?: throw CloudException(CloudException.Reason.SignInRequired)
                 owner to (withTimeoutOrNull(30_000) { account.home(owner) } ?: throw CloudException(CloudException.Reason.Unreachable))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                failed = (e as? CloudException)?.reason ?: CloudException.Reason.Failed
+                action.failed = (e as? CloudException)?.reason ?: CloudException.Reason.Failed
                 return@repeatOnLifecycle
             }
-            val (owner, servers) = home
             // onlyChats is true of no servers too: a new one, or the chat left open.
-            if (servers.onlyChats) action.start(AppCloudFlowNetwork(graph, account, context, selection, owner), servers, servers.servers.firstOrNull())
+            if (servers.onlyChats) action.start(AppCloudFlowNetwork(graph, account, context, selection, owner), servers, servers.servers.firstOrNull()) {
+                action.finish()
+                action.failed = CloudException.Reason.Unreachable
+            }
             else nav.navigate(CloudRoute) { popUpTo<CloudSetupRoute> { inclusive = true } }
         }
     }
-    CloudFrame(
-        title = stringResource(R.string.cloud_title),
-        onBack = onBack,
-        body = failed?.let { cloudFailureMessage(it) },
-        primary = failed?.let { CloudAction(stringResource(R.string.common_retry), { tries++ }) },
-    ) { if (failed == null) Spinner() }
+    val failed = action.failed
+    CloudStepShown(graph, account, OnboardingStep.SignIn.takeIf { asked && !signedIn })
+    when {
+        signedIn && failed != null -> CloudFrame(
+            title = stringResource(R.string.cloud_title),
+            onBack = onBack,
+            body = cloudFailureMessage(failed),
+            primary = CloudAction(stringResource(R.string.common_retry), { action.failed = null; tries++ }),
+        ) {}
+        asked -> {
+            val remembered by graph.cloudLastSignIn.label.collectAsStateWithLifecycle()
+            val actions = providerActions(graph, account, nav)
+            CloudWelcome(
+                state, actions.browser, actions.google, actions.email, account::signInWithPassword, onBack, remembered,
+                entering = if (signedIn) account.signInMethod ?: CloudLastSignIn.Method.Email else null, still = true,
+            )
+        }
+        else -> CloudWait(onBack)
+    }
 }
 
 @Composable
