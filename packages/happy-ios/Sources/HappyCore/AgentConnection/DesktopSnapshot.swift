@@ -10,6 +10,28 @@ public struct UserSetting: Codable, Equatable, Sendable {
     public var version: String?
 }
 
+/// Decode home directly from the HTTP body. Only the small parts shared
+/// with other readers need their wire representation alongside the rows.
+struct DesktopBootstrap: Decodable, Sendable {
+    var snapshot: DesktopSnapshot
+    let health: JSONValue?
+    let node: JSONValue?
+    let owner: JSONValue?
+    let teammates: [TeamUser]
+
+    private enum CodingKeys: CodingKey { case health, config, profile, teammates }
+
+    init(from decoder: Decoder) throws {
+        snapshot = try DesktopSnapshot(from: decoder)
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        health = try fields.decodeIfPresent(JSONValue.self, forKey: .health)
+        node = try fields.decodeIfPresent(JSONValue.self, forKey: .config)?["node"]
+        // Explicit null is a standalone computer. Absence doesn't bind an owner.
+        owner = try fields.decodeIfPresent(JSONValue.self, forKey: .profile)?["userId"]
+        teammates = (try? fields.decode([Lossy<TeamUser>].self, forKey: .teammates))?.compactMap(\.value) ?? []
+    }
+}
+
 /// GET /v0/bootstrap/desktop, shared with desktop. Extra fields remain on the
 /// wire; these are the explicitly typed fields the phone actually renders.
 public struct DesktopSnapshot: Codable, Equatable, Sendable {

@@ -811,10 +811,11 @@ public actor SyncEngine {
         await intents.setOnline(false)
         do {
             let database = try database()
-            if desktop == nil, let cached = try await database.checkpoint("desktop") {
-                desktop = try bootstrap(cached.value)
+            if desktop == nil, let data = try await database.checkpointData("desktop") {
+                desktop = try JSONDecoder().decode(DesktopSnapshot.self, from: data)
+                if cloud { desktop?.surfaces = nil }
                 agentIndex = nil
-                cursor = cached.cursor
+                cursor = desktop?.cursor
             }
             if let kept = try await database.checkpoint("capabilities") {
                 servesSpaces = kept.value["spaces"]?.boolValue == true
@@ -1369,14 +1370,17 @@ public actor SyncEngine {
         let read = reads
         let database = try database()
         let settingRevision = await database.confirmedSettingsRevision()
-        let value = try await client.decode(JSONValue.self, "GET", "/v0/bootstrap/desktop")
-        let desktop = try bootstrap(value)
+        let data = try await client.send("GET", "/v0/bootstrap/desktop").body
+        guard let bootstrap = try? JSONDecoder().decode(DesktopBootstrap.self, from: data) else { throw AgentClientError.invalidResponse }
+        var desktop = bootstrap.snapshot
+        // On Cloud, vaults are read on their own, rather than as Surfaces.
+        if cloud { desktop.surfaces = nil }
         // What the server serves is the bootstrap's `health`, exactly
         // `GET /v0/health`: no read of its own beside it. The store hears
         // it at once: what Gen UI's actions may run.
-        client.servedHealth.take(value["health"])
-        computer = Computer(health: value["health"], node: value["config"]?["node"], owner: value["profile"]?["userId"])
-        try await takeTeammates(value["teammates"])
+        client.servedHealth.take(bootstrap.health)
+        computer = Computer(health: bootstrap.health, node: bootstrap.node, owner: bootstrap.owner)
+        try await takeTeammates(bootstrap.teammates)
         let served = try await client.health()
         await spaces.externalCapabilities(served.capabilities)
         let servesSpaces = served.capabilities?.spaces == true
@@ -1397,7 +1401,7 @@ public actor SyncEngine {
         guard current(generation) else { throw CancellationError() }
         // A device token is paired to one owner. A replacement daemon must
         // never receive the previous owner's pending writes or cached state.
-        if let owner = value["profile"]?["userId"], owner == .null || owner.stringValue != nil {
+        if let owner = bootstrap.owner, owner == .null || owner.stringValue != nil {
             let bound = try await database.checkpoint("owner")?.value
             if let bound, bound != owner {
                 let message = L.native_syncEngine_thisConnectionBelongsTo
@@ -1420,7 +1424,7 @@ public actor SyncEngine {
         // news came with every word. Only a read begun before the one
         // last taken is older in every part (Proofs/: `Refresh`).
         guard read > adopted else { return }
-        try await database.commit(.init(value: value, cursor: desktop.cursor), named: "desktop", settings: desktop.userSettings ?? [], expectedSettingsRevision: settingRevision)
+        try await database.commitData(data, cursor: desktop.cursor, named: "desktop", settings: desktop.userSettings ?? [], expectedSettingsRevision: settingRevision)
         guard current(generation), read > adopted else { return }
         adopted = read
         covered = max(covered, asOf)
@@ -1431,7 +1435,7 @@ public actor SyncEngine {
         }
         agentIndex = nil
         cursor = desktop.cursor
-        await feed.bootstrap(unread: desktop.feedUnread, cursor: desktop.cursor, capabilities: FeedCapabilities(health: value["health"] ?? .object([:])))
+        await feed.bootstrap(unread: desktop.feedUnread, cursor: desktop.cursor, capabilities: FeedCapabilities(health: bootstrap.health ?? .object([:])))
         if !verified {
             verified = true
             if snapshot.live {
@@ -1550,20 +1554,14 @@ public actor SyncEngine {
     /// are for older apps.
     private nonisolated var homeEvents: [String] { ["project.", "workspace.", "bot.", "task."] + (cloud ? [] : ["surface."]) }
 
-    /// A bootstrap, read or kept. The Surfaces in a cluster's are for older
-    /// apps: its vaults are read on their own (`readVaults`).
-    private nonisolated func bootstrap(_ value: JSONValue) throws -> DesktopSnapshot {
-        var desktop = try JSONDecoder().decode(DesktopSnapshot.self, from: JSONEncoder().encode(value))
-        if cloud { desktop.surfaces = nil }
-        return desktop
-    }
-
     /// The vaults of last time. A phone that kept them as Surfaces, before
     /// it read them on their own, still has them in its kept bootstrap:
     /// they are there offline until the first read.
     private func keptVaults(_ database: SyncStorage) async throws -> [AgentWire.Vault]? {
         if let kept = try await database.checkpoint(Vaults.resource) { return AgentWire.Vault.list(kept.value) }
-        guard let surfaces = try await database.checkpoint("desktop")?.value["surfaces"]?.arrayValue else { return nil }
+        struct Kept: Decodable { let surfaces: [JSONValue]? }
+        guard let data = try await database.checkpointData("desktop"),
+              let surfaces = try JSONDecoder().decode(Kept.self, from: data).surfaces else { return nil }
         let vaults = JSONValue.array(surfaces.filter { $0["type"]?.stringValue == "vault" })
         try await database.commit(.init(value: vaults, cursor: nil), named: Vaults.resource)
         return AgentWire.Vault.list(vaults)
@@ -1889,8 +1887,7 @@ public actor SyncEngine {
 
     /// The bootstrap's `teammates`, kept for the next launch: names and
     /// pictures for the tasks' authors. Standalone, it sends none.
-    private func takeTeammates(_ teammates: JSONValue?) async throws {
-        let list = (teammates.flatMap { try? JSONDecoder().decode([Lossy<TeamUser>].self, from: JSONEncoder().encode($0)) } ?? []).compactMap(\.value)
+    private func takeTeammates(_ list: [TeamUser]) async throws {
         let next = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
         guard next != users else { return }
         users = next
