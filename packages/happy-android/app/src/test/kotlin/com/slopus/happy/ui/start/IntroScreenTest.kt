@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.start
 
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -78,22 +79,32 @@ class IntroScreenTest {
         assertEquals(listOf("continue", "scan", "setup"), taps)
     }
 
-    @Test fun noButtonMovesBetweenTheScreens() = noButtonMoves()
-    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun noButtonMovesOnASmallPhone() = noButtonMoves()
+    @Test fun nothingMovesBetweenTheScreens() = nothingMoves()
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun nothingMovesOnASmallPhone() = nothingMoves()
     // Longer words than English's, on the narrowest phones: they widen the buttons alike and wrap nowhere.
-    @Test @Config(qualifiers = "de-w360dp-h800dp-xhdpi") fun noButtonMovesInGerman() = noButtonMoves()
-    @Test @Config(qualifiers = "ru-w360dp-h800dp-xhdpi") fun noButtonMovesInRussian() = noButtonMoves()
-    @Test @Config(qualifiers = "es-w360dp-h800dp-xhdpi") fun noButtonMovesInSpanish() = noButtonMoves()
-    @Test @Config(qualifiers = "pl-w360dp-h800dp-xhdpi") fun noButtonMovesInPolish() = noButtonMoves()
-    @Test @Config(qualifiers = "it-w360dp-h800dp-xhdpi") fun noButtonMovesInItalian() = noButtonMoves()
-    @Test @Config(qualifiers = "ca-w360dp-h800dp-xhdpi") fun noButtonMovesInCatalan() = noButtonMoves()
-    @Test @Config(qualifiers = "pt-w360dp-h800dp-xhdpi") fun noButtonMovesInPortuguese() = noButtonMoves()
-    @Test @Config(qualifiers = "ja-w360dp-h800dp-xhdpi") fun noButtonMovesInJapanese() = noButtonMoves()
-    /** French titles take a third line: these three scroll there, all alike, while the login's slides make room for its buttons. */
-    @Test @Config(qualifiers = "fr-w360dp-h640dp-xhdpi") fun noButtonMovesInFrenchOnASmallPhone() = noButtonMoves(scrolls = true)
+    @Test @Config(qualifiers = "de-w360dp-h800dp-xhdpi") fun nothingMovesInGerman() = nothingMoves()
+    @Test @Config(qualifiers = "ru-w360dp-h800dp-xhdpi") fun nothingMovesInRussian() = nothingMoves()
+    @Test @Config(qualifiers = "es-w360dp-h800dp-xhdpi") fun nothingMovesInSpanish() = nothingMoves()
+    @Test @Config(qualifiers = "pl-w360dp-h800dp-xhdpi") fun nothingMovesInPolish() = nothingMoves()
+    @Test @Config(qualifiers = "it-w360dp-h800dp-xhdpi") fun nothingMovesInItalian() = nothingMoves()
+    @Test @Config(qualifiers = "ca-w360dp-h800dp-xhdpi") fun nothingMovesInCatalan() = nothingMoves()
+    @Test @Config(qualifiers = "pt-w360dp-h800dp-xhdpi") fun nothingMovesInPortuguese() = nothingMoves()
+    @Test @Config(qualifiers = "ja-w360dp-h800dp-xhdpi") fun nothingMovesInJapanese() = nothingMoves()
+    /** French titles take a third line. */
+    @Test @Config(qualifiers = "fr-w360dp-h640dp-xhdpi") fun nothingMovesInFrenchOnASmallPhone() = nothingMoves()
+    /** 360 by 640 with its status and navigation bars. */
+    @Test @Config(qualifiers = "w360dp-h568dp-xhdpi") fun nothingMovesOnASmallPhoneWithBars() = nothingMoves()
+    @Test @Config(qualifiers = "w1280dp-h800dp-xhdpi") fun nothingMovesOnATablet() = nothingMoves()
 
-    /** Two frames on every screen: the filled button's, and the second action's, Scan QR code or the words alone. */
-    private fun noButtonMoves(scrolls: Boolean = false) {
+    /** The art's frame and the title's top, which every screen shares. */
+    private fun hero(art: String, title: String) = rule.node(art).assertIsDisplayed().bounds to rule.node(title).assertIsDisplayed().bounds.top
+    private val slide get() = hero(StartGalleryTags.art(0), StartGalleryTags.title(0))
+
+    /**
+     * Two button frames on every screen, the filled button's and the second
+     * action's, Scan QR code or the words alone; and one art and title.
+     */
+    private fun nothingMoves() {
         var screen by mutableStateOf("toggle")
         rule.setHappyContent {
             when (screen) {
@@ -101,6 +112,7 @@ class IntroScreenTest {
                 "intro" -> IntroScreen(false, {}, {}, {})
                 "login" -> Login()
                 "account" -> SignIn()
+                "phone" -> CloudWelcome(CloudAccountState.SignedOut(), {}, {}, {}, { _, _ -> error("unused") }, onBack = {}, still = true)
                 else -> InstallDesktopScreen(false, null, {}, {}, {}, {}, {}, {}, onPhone = {})
             }
         }
@@ -108,28 +120,57 @@ class IntroScreenTest {
         val scan = rule.node(StartTags.SCAN).bounds
         val or = rule.node(StartTags.OR).bounds
         val gallery = rule.node(StartGalleryTags.GALLERY).bounds
+        val hero = slide
+        assertTrue("the slides over the toggle", gallery.bottom <= rule.node(StartTags.TOGGLE).bounds.top)
         screen = "intro"
         assertEquals("Continue", primary, rule.node(StartTags.CONTINUE).bounds)
         assertEquals("the intro's scan", scan, rule.node(StartTags.SCAN).bounds)
         assertEquals("the intro's or", or, rule.node(StartTags.OR).bounds)
         assertEquals("the intro's slides", gallery, rule.node(StartGalleryTags.GALLERY).bounds)
+        assertEquals("the intro's art and title", hero, slide)
         screen = "login"
-        if (scrolls) assertDp("login's scan in view", 640.dp - 24.dp, rule.node(StartTags.SCAN).bounds.bottom)
-        else {
-            assertEquals("login's scan", scan, rule.node(StartTags.SCAN).bounds)
-            assertEquals("login's or", or, rule.node(StartTags.OR).bounds)
-        }
+        assertEquals("login's scan", scan, rule.node(StartTags.SCAN).bounds)
+        assertEquals("login's or", or, rule.node(StartTags.OR).bounds)
+        assertEquals("login's art and title", hero, slide)
+        assertTrue("login's slides over its buttons", rule.node(StartGalleryTags.GALLERY).bounds.bottom <= rule.node(CloudTags.GOOGLE).bounds.top)
         // The last way to sign in is in the first row, its own words' width; Japanese glyphs make its pill a little taller, upwards.
         val email = rule.node(CloudTags.EMAIL_SIGN_IN).bounds
-        if (!scrolls) assertEquals("login's email", primary.bottom, email.bottom)
-        val second = rule.node(StartTags.SCAN).bounds
+        assertEquals("login's email", primary.bottom, email.bottom)
         screen = "account"
-        assertEquals("the account step's skip", second, rule.node(CloudTags.SKIP_ACCOUNT).bounds)
+        assertEquals("the account step's skip", scan, rule.node(CloudTags.SKIP_ACCOUNT).bounds)
         assertEquals("the account step's email", email, rule.node(CloudTags.EMAIL_SIGN_IN).bounds)
         rule.node(StartTags.OR).assertDoesNotExist()
+        assertEquals("the account step's art and title", hero, slide)
+        assertTrue("the account step's words over its buttons", rule.node(StartGalleryTags.body(0)).bounds.bottom <= rule.node(CloudTags.GOOGLE).bounds.top)
         screen = "computer"
         assertEquals("the computer screen's scan", primary, rule.node(InstallDesktopTags.SCAN).bounds)
         assertEquals("Can't access a computer?", scan, rule.node(InstallDesktopTags.ON_PHONE).bounds)
+        assertEquals("the computer screen's art and title", hero, hero(InstallDesktopTags.ART, InstallDesktopTags.TITLE))
+        assertTrue("the steps over its buttons", rule.node(InstallDesktopTags.DESCRIPTION).bounds.bottom <= rule.node(InstallDesktopTags.SCAN).bounds.top)
+        screen = "phone"
+        assertEquals("the phone alone's sign-in's art and title", hero, slide)
+        assertTrue("its words over its buttons", rule.node(StartGalleryTags.body(0)).bounds.bottom <= rule.node(CloudTags.GOOGLE).bounds.top)
+    }
+
+    @Test fun theStepsAfterKeepTheArtAndTitle() = stepsAfter()
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun theStepsAfterKeepTheArtAndTitleOnASmallPhone() = stepsAfter()
+
+    /** A title and words of any length grow down from where the first screen's title is: no art or title moves for them. */
+    private fun stepsAfter() {
+        var words by mutableStateOf<Pair<String, String>?>(null)
+        rule.setHappyContent {
+            when (val step = words) {
+                null -> IntroScreen(false, {}, {}, {})
+                else -> HeroStep(words = { HeroTitle(step.first); Text(step.second) }, actions = {})
+            }
+        }
+        val first = slide
+        for (lines in 1..3) {
+            words = List(lines) { "Title" }.joinToString("\n") to List(lines) { "Words" }.joinToString("\n")
+            assertEquals("$lines lines", first, hero(HeroStepTags.ART, HeroStepTags.TITLE))
+        }
+        words = null
+        assertEquals(first, slide)
     }
 
     private val providers = listOf(CloudTags.GOOGLE, CloudTags.PRIMARY, CloudTags.SECONDARY, CloudTags.EMAIL_SIGN_IN)

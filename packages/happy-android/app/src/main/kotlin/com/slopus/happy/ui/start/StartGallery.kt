@@ -126,15 +126,18 @@ object StartGallerySpec {
     val margin = 16.dp
     /**
      * Under this, the login buttons on a first screen
-     * ([com.slopus.happy.ui.connection.LoginScreen]) leave the slides little:
-     * they are a short window's, and in a short window smaller still. The
-     * tightest art and its gap clear the ⋮'s row, so slides that rise beside
-     * the ⋮ put no word under it.
+     * ([com.slopus.happy.ui.connection.LoginScreen]) leave the art little: it
+     * is a short window's, and in a short window smaller still, on every
+     * screen alike ([HeroFrame]). The tightest art and its gap clear the ⋮'s
+     * row, so art that rises beside the ⋮ puts no word under it.
      */
     val tightHeight = 736.dp
     val artTight = 40.dp
     val artGapTight = 8.dp
+    /** The dots' own row is clear of the words. */
+    val dotsGapTight = 0.dp
     val marginTight = 4.dp
+    val waysGapTight = 8.dp
     val sidePadding = 24.dp
     val columnMaxWidth = 440.dp
     val compactHeight = 600.dp
@@ -177,15 +180,14 @@ object StartGallerySpec {
  * dots change slides without the slide; with animations removed the scenes
  * only show their last frame.
  *
- * [art] is the square for the window ([StartGallerySpec.artFor]).
+ * [frame] is the window's art and gaps.
  */
 @Composable
-fun StartGallery(
+internal fun StartGallery(
     textColor: Color,
     secondaryColor: Color,
     dotColor: Color,
-    art: Dp,
-    compact: Boolean,
+    frame: HeroFrame,
     modifier: Modifier = Modifier,
     slides: List<StartSlide> = StartSlides,
     /** Slides that take turns with these in the same place (the toggle's other side's): their words keep their room, unseen. */
@@ -193,8 +195,6 @@ fun StartGallery(
     /** Every press on a slide's art, with its time, watched and never consumed (Happy Cloud's welcome counts them). */
     /** How long a slide holds before the next: Happy Cloud's longer lines hold 12 s, as iOS's. */
     advanceMillis: Long = StartGallerySpec.ADVANCE_MILLIS,
-    /** A short window with the login buttons in it ([StartFrame]): the gaps close up, the dots' own row clear of the words. */
-    tightest: Boolean = false,
     onArtPress: ((Long) -> Unit)? = null,
 ) {
     val pager = rememberPagerState { slides.size }
@@ -241,8 +241,6 @@ fun StartGallery(
         }
     }
 
-    val artGap = if (tightest) StartGallerySpec.artGapTight else if (compact) StartGallerySpec.artGapCompact else StartGallerySpec.artGap
-    val dotsGap = if (tightest) 0.dp else if (compact) StartGallerySpec.dotsGapCompact else StartGallerySpec.dotsGap
     Column(modifier.fillMaxWidth().testTag(StartGalleryTags.GALLERY), horizontalAlignment = Alignment.CenterHorizontally) {
         HorizontalPager(
             state = pager,
@@ -252,7 +250,7 @@ fun StartGallery(
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 SlideArt(
                     art = slides[page].art,
-                    side = art,
+                    side = frame.art,
                     tint = textColor,
                     plays = arrivals[page],
                     showing = page == pager.settledPage,
@@ -263,11 +261,11 @@ fun StartGallery(
                         },
                     ),
                 )
-                Spacer(Modifier.height(artGap))
+                Spacer(Modifier.height(frame.artGap))
                 SlideWordsRoom(slides + room, own = page, textColor = textColor, secondaryColor = secondaryColor)
             }
         }
-        Spacer(Modifier.height(dotsGap))
+        Spacer(Modifier.height(frame.dotsGap))
         // One slide has no dots, but keeps their row.
         Row(Modifier.height(StartGallerySpec.dotTarget).testTag(StartGalleryTags.DOTS), horizontalArrangement = Arrangement.Center) {
             if (slides.size > 1) slides.forEachIndexed { index, slide ->
