@@ -301,15 +301,18 @@ data class LocatedCall(
     val startedAt: Long? = null,
     /** Once over, how long it took, where this phone saw it end. */
     val tookMs: Long? = null,
+    /** The containing message, when the server offers the focused detail endpoint. */
+    val detailMessageId: String? = null,
 )
 
 /**
- * Reads one tool call whole from history (`omitToolData=false`): the run
+ * Reads one summary by its message and call IDs. For older history (`omitToolData=false`): the run
  * it is in when known (the page just before the run after it, or the
  * newest), else back from the newest a page at a time.
  */
 class ToolCallReader(private val api: ConversationApi, private val agentId: String) {
-    suspend fun read(callId: String, located: LocatedCall? = null): Block.ToolCall? {
+    suspend fun read(callId: String, located: LocatedCall? = null, detailMessageId: String? = located?.detailMessageId): Block.ToolCall? {
+        if (detailMessageId != null) return api.tool(agentId, detailMessageId, callId)
         if (located?.runId != null) {
             val page = api.messages(agentId, before = located.nextRunId, limit = 1, omitToolData = false)
             page.runs.firstOrNull { it.id == located.runId }?.let { run -> find(run, callId)?.let { return it } }

@@ -354,6 +354,8 @@ sealed interface Block {
         val form: JsonObject? = null,
         /** The GenUI form the call raised (`formRef`): with the server's forms on, its record line stands in for the card. */
         val formRef: JsonObject? = null,
+        /** A server summary. Even a call with arguments and a result needs a focused read on open. */
+        val detailsOmitted: Boolean = false,
     ) : Block {
         val running: Boolean get() = status == "running"
         val failed: Boolean get() = status == "failed"
@@ -452,6 +454,33 @@ sealed interface Block {
     data class Unknown(val type: String) : Block
 
     companion object {
+        /** Only the open detail screen holds unabridged arguments and results. */
+        internal fun toolCall(o: JsonObject, whole: Boolean = false): ToolCall {
+            val name = o["name"].str.orEmpty()
+            fun data(value: JsonElement?): ToolData.Bounded? = when {
+                value == null || value is JsonNull -> null
+                whole -> ToolData.Bounded(value, cut = false)
+                else -> ToolData.bound(value)
+            }
+            val arguments = data(o["arguments"]?.takeIf { whole || it is JsonObject })
+            val result = data(DevPreview.safeResult(name, o["result"]))
+            return ToolCall(
+                id = o["id"].str,
+                name = name,
+                status = o["status"].str ?: "running",
+                presentation = Presentation.parse(o["presentation"]),
+                arguments = arguments?.value,
+                output = if (name == Question.TOOL_NAME) o["result"].obj?.get("output").str else null,
+                result = result?.value,
+                review = ToolReview.parse(o["review"]),
+                elevated = o["elevated"].bool,
+                cut = arguments?.cut == true || result?.cut == true,
+                form = o["form"].obj,
+                formRef = o["formRef"].obj,
+                detailsOmitted = o["detailsOmitted"].bool == true,
+            )
+        }
+
         fun parse(value: JsonElement?): Block? {
             val o = value.obj ?: return null
             return when (val type = o["type"].str ?: return null) {
@@ -468,25 +497,7 @@ sealed interface Block {
                         else -> Unknown(type)
                     }
                 }
-                "tool_call" -> {
-                    val name = o["name"].str.orEmpty()
-                    val arguments = o["arguments"]?.takeIf { it is JsonObject }?.let(ToolData::bound)
-                    val result = DevPreview.safeResult(name, o["result"])?.takeIf { it !is JsonNull }?.let(ToolData::bound)
-                    ToolCall(
-                        id = o["id"].str,
-                        name = name,
-                        status = o["status"].str ?: "running",
-                        presentation = Presentation.parse(o["presentation"]),
-                        arguments = arguments?.value,
-                        output = if (name == Question.TOOL_NAME) o["result"].obj?.get("output").str else null,
-                        result = result?.value,
-                        review = ToolReview.parse(o["review"]),
-                        elevated = o["elevated"].bool,
-                        cut = arguments?.cut == true || result?.cut == true,
-                        form = o["form"].obj,
-                        formRef = o["formRef"].obj,
-                    )
-                }
+                "tool_call" -> toolCall(o)
                 "file" -> {
                     val attachment = o["attachment"].str
                     val name = o["name"].str
