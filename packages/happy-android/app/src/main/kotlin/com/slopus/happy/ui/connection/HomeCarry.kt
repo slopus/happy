@@ -205,7 +205,12 @@ internal fun BoxScope.CarriedEntry(layout: HomeLayout, selected: String?, render
                             shape = RoundedCornerShape(minOf(pose().radius, pose().size.height / 2).dp)
                             clip = true
                         }
-                        .then(if (carry.widget == null) Modifier.background(colors.surfaceHigh) else Modifier),
+                        .then(if (carry.widget == null) Modifier.background(colors.surfaceHigh) else Modifier)
+                        // It comes up with the light the hold gave it, which goes as it rises.
+                        .drawWithContent {
+                            drawContent()
+                            if (carry.widget == null && carry.landing == null && !layout.reduced) drawRect(colors.text.copy(alpha = HELD * (1f - layout.lifted.value)))
+                        },
                 ) {
                     // As it was lifted, its mark where the picture's is.
                     val grip = carry.grip
@@ -238,6 +243,8 @@ internal fun BoxScope.CarriedEntry(layout: HomeLayout, selected: String?, render
 private val BASE = AgentHomeSpec.mark.value
 /** How much larger the picture is while it is held. */
 private const val LIFT = 0.03f
+/** How much ink a held row's light is. */
+private const val HELD = 0.08f
 
 /** What was lifted, as it stood in the list: a tile, a row, or the top of a widget's card or of a whole widget. */
 @Composable
