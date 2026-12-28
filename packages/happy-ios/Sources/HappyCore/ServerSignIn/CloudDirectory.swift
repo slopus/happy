@@ -11,7 +11,16 @@ public final class CloudDirectory {
         public internal(set) var session: CloudAccount?
     }
 
-    public private(set) var entries: [Entry] = []
+    /// A provider sign-in, expiry or removal changes the membership of a
+    /// live picker. A normal refresh keeps the session and its rows intact.
+    public static let didChange = Notification.Name("CloudDirectory.didChange")
+    public private(set) var entries: [Entry] = [] {
+        didSet { NotificationCenter.default.post(name: Self.didChange, object: self) }
+    }
+
+    public func contains(_ entry: Entry) -> Bool {
+        entries.contains { $0.version == entry.version && $0.session === entry.session }
+    }
     private let store: CloudAccountStore
     private let http: any HTTPTransport
     private var loaded = false

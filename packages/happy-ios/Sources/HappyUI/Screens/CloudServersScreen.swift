@@ -107,6 +107,11 @@ enum CloudScreens {
     /// not the account is signed in; else the servers while the account's
     /// pass lasts, or the welcome.
     static func first(context: AppContext, invite: CloudInviteLink? = nil, selected: Bool = false) -> UIViewController {
+        if invite == nil, (!selected || account != nil), context.account.cloudDirectory?.entries.isEmpty == false {
+            pendingJoin = nil
+            driver(for: context).offScreen()
+            return CloudGroupsViewController(context: context)
+        }
         if !selected, let directory = context.account.cloudDirectory {
             let connections = context.account.agentConnections
             let owner = connections.activeID.flatMap { connections.membership(for: $0)?.accountID }
@@ -178,7 +183,13 @@ enum CloudScreens {
             Task { CloudLastSignIn.remember(email: try? await account.me().email, method: method) }
             return replace(from: controller, with: CloudInviteViewController(context: context, link: .invite(join.invite), joining: join.offer))
         }
-        if let welcome = WelcomeEntry.signIn(for: controller) {
+        let welcome = WelcomeEntry.signIn(for: controller)
+        if let saved = directory?.entry(for: account), welcome?.deferredCode == nil {
+            CloudLastSignIn.remember(email: saved.me.email, method: method)
+            Analytics.shared.cloudSignedIn(listed: nil, provider: method)
+            return CloudGroupsViewController.afterSignIn(context: context, from: controller)
+        }
+        if let welcome {
             Analytics.shared.cloudSignedIn(listed: nil, provider: method)
             Task { CloudLastSignIn.remember(email: try? await account.me().email, method: method) }
             return welcome.showQR(after: controller)
@@ -269,9 +280,12 @@ enum CloudScreens {
 
     /// A saved connection only counts as joined under its own account.
     static func connection(to server: CloudServer, context: AppContext) -> String? {
+        connection(to: server, context: context, owner: context.account.cloudDirectory?.entry(for: account))
+    }
+
+    static func connection(to server: CloudServer, context: AppContext, owner: CloudDirectory.Entry?) -> String? {
         let connections = context.account.agentConnections
         guard let origin = server.origin else { return nil }
-        let owner = context.account.cloudDirectory?.entry(for: account)
         let membership = owner.map { CloudMembership(accountID: $0.id, serverID: server.id) }
         return connections.usable.first {
             !$0.revoked && $0.server == origin && connections.membership(for: $0.id) == membership
@@ -2112,27 +2126,12 @@ final class CloudServersViewController: CloudStageViewController {
             let chatting = server.onboardingChatOpen == true
             // A private server's generated `@handle` means nothing to its person.
             let isPrivate = server.isPrivate == true
-            row.title.string = chatting ? Strings.CloudOnboardingChat.listedTitle
-                : server.shownTitle
-            row.subtitle.string = chatting ? Strings.CloudOnboardingChat.listedSubtitle
-                : isPrivate ? Strings.CloudConnect.privateServerSubtitle : HappyCloud.handle(server.name)
             row.picture.image = picture(server)
-            // Its id says whether it is here already; a tap opens it either way.
-            row.accessibilityIdentifier = isHere ? "cloud-open-\(server.name)" : "cloud-server-\(server.name)"
-            row.accessibilityLabel = chatting ? Strings.CloudConnect.continueSetup(row.title.string) : "\(row.title.string), \(row.subtitle.string)"
-            let open = { [weak self] in
+            row.configure(server, isHere: isHere) { [weak self] in
                 Analytics.shared.controlUsed(.serversOpen, on: .servers)
                 self?.warn(nil)
                 self?.driver?.send(.serverTapped(listed))
             }
-            row.onTap = open
-            // Picking it continues its onboarding, and its button says so; the rest open with a chevron.
-            if chatting {
-                if row.join.title != Strings.CloudConnect.continueAction { row.join.title = Strings.CloudConnect.continueAction }
-                row.join.onTap = open
-                row.compactButton = true
-                if row.state != .join { row.state = .join }
-            } else if row.state != .opens { row.state = .opens }
             if row.superview == nil { content.addSubview(row) }
             rows[server.id] = row
             if chatting { onboarding.append(server.id) } else if isPrivate { mine.append(server.id) }
@@ -2481,6 +2480,22 @@ final class CloudServerRow: UIView {
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    func configure(_ server: CloudServer, isHere: Bool, open: @escaping () -> Void) {
+        let chatting = server.onboardingChatOpen == true
+        title.string = chatting ? Strings.CloudOnboardingChat.listedTitle : server.shownTitle
+        subtitle.string = chatting ? Strings.CloudOnboardingChat.listedSubtitle
+            : server.isPrivate == true ? Strings.CloudConnect.privateServerSubtitle : HappyCloud.handle(server.name)
+        accessibilityIdentifier = isHere ? "cloud-open-\(server.name)" : "cloud-server-\(server.name)"
+        accessibilityLabel = chatting ? Strings.CloudConnect.continueSetup(title.string) : "\(title.string), \(subtitle.string)"
+        onTap = open
+        if chatting {
+            if join.title != Strings.CloudConnect.continueAction { join.title = Strings.CloudConnect.continueAction }
+            join.onTap = open
+            compactButton = true
+            if state != .join { state = .join }
+        } else if state != .opens { state = .opens }
+    }
 
     @objc func tapped() {
         onTap?()
