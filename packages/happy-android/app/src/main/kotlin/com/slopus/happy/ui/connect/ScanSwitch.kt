@@ -78,19 +78,10 @@ internal class ScanSwitch(private val graph: AppGraph, private val nav: NavHostC
     }
     private var question by mutableStateOf<Question?>(null)
 
-    /** Only the active computer step may request an onboarding grant, including via the system camera. */
-    fun computerStep(): String? {
-        val entry = nav.currentBackStackEntry ?: return null
-        if (!entry.destination.hasRoute<CloudOnboardingRoute>()) return null
-        val id = entry.toRoute<CloudOnboardingRoute>().connectionId
-        val flow = graph.agentSessions.running(id)?.onboarding?.flow?.value ?: return null
-        return id.takeIf { flow.screen == Screen.Walking && flow.plan?.current?.kind is OnboardingGate.Kind.ContinueOnComputer }
-    }
-
     private fun context(): ScanContext? = nav.currentDestination?.run {
         when {
             hasRoute<InstallDesktopRoute>() || hasRoute<PairingRoute>() -> ScanContext.Local
-            hasRoute<ComputerSignInRoute>() || computerStep() != null -> ScanContext.Computer
+            hasRoute<ComputerSignInRoute>() -> ScanContext.Computer
             hasRoute<PhoneSignInRoute>() -> ScanContext.Phone
             hasRoute<CloudOnboardingRoute>() || hasRoute<CloudRoute>() || hasRoute<CloudCreateRoute>() ||
                 hasRoute<CloudEmailRoute>() || hasRoute<CloudEmailCodeRoute>() || hasRoute<CloudInviteRoute>() ||

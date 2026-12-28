@@ -311,7 +311,8 @@ split contract (v1, frozen 2026-11-15).
   expired grant offers sign-in. The other sections remain usable.
 
   The header gives each account its own create and sign-out controls.
-  An empty section offers creation explicitly. Reading the list never
+  An empty section offers no creation. With no available servers, the
+  only setup action scans a Desktop QR code. Reading the list never
   creates a chat or server. A tap passes the chosen session and its home
   snapshot to `CloudFlowDriver` in the shared list state. The usual tap
   event then asks for admission, opens the onboarding chat, or starts

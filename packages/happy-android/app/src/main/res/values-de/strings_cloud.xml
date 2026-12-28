@@ -139,4 +139,5 @@
     <string name="cloud_accounts">Happy-Konten</string>
     <string name="cloud_account_sign_out">Abmelden</string>
     <string name="cloud_account_sign_out_warning">Die Server dieses Kontos werden von diesem Gerät entfernt. Andere Konten bleiben unverändert.</string>
+    <string name="cloud_no_servers_yet">Noch keine Server</string>
 </resources>

@@ -183,10 +183,6 @@ extension ItalianText {
     public var components_emptyMainScreen_runIt: String { "Avviala" }
     public var components_emptyMainScreen_scanQrCode: String { "Scansiona il codice QR" }
     public var components_emptyMainScreen_terminalAlternative: String { "Preferisci il terminale? Configura Happy CLI" }
-    public var computerStep_desktopButton: String { "Continua la configurazione mobile" }
-    public func computerStep_switch(cloud: String, desktopButton: String) -> String {
-        "In alto, passa a \(cloud) e fai clic sul pulsante arcobaleno «\(desktopButton)»."
-    }
     public var connect_enterSecretKey: String { "Inserisci la chiave segreta" }
     public var connect_enterUrlManually: String { "Inserisci URL manualmente" }
     public var connect_invalidSecretKey: String { "Chiave segreta non valida. Controlla e riprova." }
@@ -2618,6 +2614,8 @@ extension ItalianText {
     public var native_chat_label_processes: String { "processi" }
     public var native_chat_label_tasks: String { "attività" }
     public var native_tools_commandNoOutput: String { "[Comando completato senza output]" }
+    public var native_cloudConnect_noServers: String { "Nessun server" }
+    public var native_cloudConnect_scanDesktop: String { "Apri Happy Desktop e scansiona il codice QR visualizzato." }
     public var native_cloudConnect_accounts: String { "Account Happy" }
     public var native_cloudConnect_addAccount: String { "Aggiungi account" }
     public var native_cloudConnect_signOut: String { "Esci" }
@@ -6641,18 +6639,10 @@ extension ItalianText {
     public var native_newTab_handbookDetail: String { "Leggi come si lavora qui" }
     public var native_newTab_memoryDetail: String { "Guarda cosa ricorda il tuo team" }
     public var native_newTab_filesDetail: String { "Sfoglia i vault del tuo team" }
-    public var native_computerHandoff_cardTitle: String { "Happy sul tuo computer" }
-    public var native_computerHandoff_cardBody: String { "I tuoi progetti sono sul tuo computer. Collegalo e i tuoi agenti potranno aprirli, eseguire codice e lavorare davvero." }
-    public var native_computerHandoff_continue: String { "Continua sul computer" }
-    public var native_computerHandoff_mobile: String { "Continua qui" }
-    public var native_computerHandoff_mobileResult: String { "Si continua qui" }
-    public var native_computerHandoff_done: String { "Continuato sul tuo computer" }
-    public func native_computerHandoff_doneNamed(computer: String) -> String {
-        "Continuato su \(computer)"
-    }
-    public var native_computerHandoff_screenTitle: String { "Continua sul tuo computer" }
-    public var native_computerHandoff_waitingTitle: String { "Si continua sul tuo computer" }
-    public var native_computerHandoff_waitingBody: String { "Completa la configurazione sul computer. Questa schermata andrà avanti da sola." }
+    public var native_setupSteps_phoneTitle: String { "Configura Happy" }
+    public var native_setupSteps_phoneBody: String { "Completa la configurazione su questo telefono." }
+    public var native_setupSteps_stayHere: String { "Continua qui" }
+    public var native_setupSteps_stayingHere: String { "Si continua qui" }
     public var native_messaging_reply: String { "Rispondi" }
     public var native_messaging_forward: String { "Inoltra" }
     public func native_messaging_replyingTo(name: String) -> String {

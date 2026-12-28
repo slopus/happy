@@ -139,4 +139,5 @@
     <string name="cloud_accounts">Аккаунты Happy</string>
     <string name="cloud_account_sign_out">Выйти</string>
     <string name="cloud_account_sign_out_warning">Серверы этого аккаунта будут удалены с устройства. Другие аккаунты не изменятся.</string>
+    <string name="cloud_no_servers_yet">Пока нет серверов</string>
 </resources>

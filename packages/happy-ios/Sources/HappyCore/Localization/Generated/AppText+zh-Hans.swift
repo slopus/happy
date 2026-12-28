@@ -183,10 +183,6 @@ extension SimplifiedChineseText {
     public var components_emptyMainScreen_runIt: String { "运行它" }
     public var components_emptyMainScreen_scanQrCode: String { "扫描二维码" }
     public var components_emptyMainScreen_terminalAlternative: String { "更喜欢终端？设置 Happy CLI" }
-    public var computerStep_desktopButton: String { "继续手机端引导" }
-    public func computerStep_switch(cloud: String, desktopButton: String) -> String {
-        "在顶部切换到 \(cloud)，然后点击彩虹色的“\(desktopButton)”按钮。"
-    }
     public var connect_enterSecretKey: String { "请输入密钥" }
     public var connect_enterUrlManually: String { "手动输入 URL" }
     public var connect_invalidSecretKey: String { "无效的密钥，请检查后重试。" }
@@ -2618,6 +2614,8 @@ extension SimplifiedChineseText {
     public var native_chat_label_processes: String { "进程" }
     public var native_chat_label_tasks: String { "任务" }
     public var native_tools_commandNoOutput: String { "[命令已完成，无输出]" }
+    public var native_cloudConnect_noServers: String { "暂无服务器" }
+    public var native_cloudConnect_scanDesktop: String { "打开 Happy Desktop，扫描显示的二维码。" }
     public var native_cloudConnect_accounts: String { "Happy 账号" }
     public var native_cloudConnect_addAccount: String { "添加账号" }
     public var native_cloudConnect_signOut: String { "退出登录" }
@@ -6641,18 +6639,10 @@ extension SimplifiedChineseText {
     public var native_newTab_handbookDetail: String { "了解这里的工作方式" }
     public var native_newTab_memoryDetail: String { "查看团队记住的内容" }
     public var native_newTab_filesDetail: String { "浏览团队的保管库" }
-    public var native_computerHandoff_cardTitle: String { "在电脑上使用 Happy" }
-    public var native_computerHandoff_cardBody: String { "你的项目都在电脑上。连接电脑后，智能体就能打开项目、运行代码，真正动手干活。" }
-    public var native_computerHandoff_continue: String { "在电脑上继续" }
-    public var native_computerHandoff_mobile: String { "在此继续" }
-    public var native_computerHandoff_mobileResult: String { "正在此处继续" }
-    public var native_computerHandoff_done: String { "已在电脑上继续" }
-    public func native_computerHandoff_doneNamed(computer: String) -> String {
-        "已在 \(computer) 上继续"
-    }
-    public var native_computerHandoff_screenTitle: String { "在你的电脑上继续" }
-    public var native_computerHandoff_waitingTitle: String { "正在电脑上继续" }
-    public var native_computerHandoff_waitingBody: String { "在电脑上完成设置。完成后此页面会自动继续。" }
+    public var native_setupSteps_phoneTitle: String { "设置 Happy" }
+    public var native_setupSteps_phoneBody: String { "在此手机上完成设置。" }
+    public var native_setupSteps_stayHere: String { "在此继续" }
+    public var native_setupSteps_stayingHere: String { "正在此处继续" }
     public var native_messaging_reply: String { "回复" }
     public var native_messaging_forward: String { "转发" }
     public func native_messaging_replyingTo(name: String) -> String {

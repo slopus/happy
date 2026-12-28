@@ -1170,7 +1170,7 @@ private fun DirectoryPage(
             image = account::image,
             here = remember(connections) { connections.filterNot { it.signInRequired }.mapNotNull { it.membership }.toSet() },
             open = open@{ owner, home, server ->
-                if (action.driver != null) return@open
+                if (action.driver != null || home.servers.isEmpty()) return@open
                 val selection = account.choose(owner) ?: return@open
                 Analytics.control(if (server == null) com.slopus.happy.analytics.Control.ServersCreate else com.slopus.happy.analytics.Control.ServersOpen)
                 action.start(AppCloudFlowNetwork(graph, account, context, selection, owner), home, server)

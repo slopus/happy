@@ -1120,10 +1120,6 @@
     "newWork.botFailed": {
       "t": "無法啟動機器人。${reason}你的文字和附件仍保留在這裡。"
     },
-    "computerStep.desktopButton": "繼續手機端初始設定",
-    "computerStep.switch": {
-      "t": "在頂端切換到 ${cloud}，然後按一下彩虹色的「${desktopButton}」按鈕。"
-    },
     "cloudInvites.revoke": "撤銷",
     "cloudInvites.revokeTitle": "要撤銷此邀請嗎？",
     "cloudInvites.revokeMessage": {

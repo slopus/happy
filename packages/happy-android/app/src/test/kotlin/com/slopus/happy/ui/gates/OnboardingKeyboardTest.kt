@@ -74,10 +74,6 @@ class OnboardingKeyboardTest {
 
     private val profileDone = OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile)
     private val teammates = OnboardingGate("teammates", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Teammates(invited = false, members = 1))
-    private val computer = OnboardingGate(
-        OnboardingGate.CONTINUE_ON_COMPUTER, Scope.Member, Requirement.Optional, Status.Open,
-        blocking = false, canComplete = true, kind = Kind.ContinueOnComputer(aiLinked = true),
-    )
 
     /** Every scroll a step hands its overscroll, whatever it is. */
     private val stretched = mutableListOf<Offset>()
@@ -309,30 +305,6 @@ class OnboardingKeyboardTest {
         rule.mainClock.advanceTimeBy(2_000)
         rule.waitForIdle()
         assertEquals(settled, rule.node(OnboardingStepTags.INVITE_EMAIL).bounds)
-    }
-
-    /** Set up your desktop fits a phone: a finger on its steps moves nothing, at either end. */
-    @Test
-    @Config(qualifiers = PHONE)
-    fun aStepThatFitsDoesntStretch() {
-        show(computer, 0)
-        val line = rule.onNodeWithText("Tap the rainbow Scan QR code button below and scan the code your computer shows.", useUnmergedTree = true)
-        line.performTouchInput { swipeDown() }
-        line.performTouchInput { swipeUp() }
-        rule.waitForIdle()
-        assertEquals(0f, scrollRange())
-        assertEquals(emptyList<Offset>(), stretched)
-    }
-
-    /** At twice the text on a small phone it scrolls, and stretches at its ends. */
-    @Test
-    @Config(qualifiers = SMALL, fontScale = 2f)
-    fun aStepThatScrollsStretchesAtItsEnds() {
-        show(computer, 0)
-        assertTrue(scrollRange() > 0f)
-        rule.node(CloudTags.TITLE).performTouchInput { swipeDown() }
-        rule.waitForIdle()
-        assertTrue(stretched.isNotEmpty())
     }
 
     @Test

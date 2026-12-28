@@ -183,10 +183,6 @@ extension JapaneseText {
     public var components_emptyMainScreen_runIt: String { "実行する" }
     public var components_emptyMainScreen_scanQrCode: String { "QRコードをスキャン" }
     public var components_emptyMainScreen_terminalAlternative: String { "ターミナル派の方は Happy CLI をセットアップ" }
-    public var computerStep_desktopButton: String { "モバイルのオンボーディングを続ける" }
-    public func computerStep_switch(cloud: String, desktopButton: String) -> String {
-        "上部で \(cloud) に切り替え、虹色の「\(desktopButton)」ボタンをクリックしてください。"
-    }
     public var connect_enterSecretKey: String { "シークレットキーを入力してください" }
     public var connect_enterUrlManually: String { "URLを手動で入力" }
     public var connect_invalidSecretKey: String { "シークレットキーが無効です。確認して再試行してください。" }
@@ -2618,6 +2614,8 @@ extension JapaneseText {
     public var native_chat_label_processes: String { "プロセス" }
     public var native_chat_label_tasks: String { "タスク" }
     public var native_tools_commandNoOutput: String { "［コマンドは出力なしで完了しました］" }
+    public var native_cloudConnect_noServers: String { "サーバーはありません" }
+    public var native_cloudConnect_scanDesktop: String { "Happy Desktop を開き、表示された QR コードをスキャンしてください。" }
     public var native_cloudConnect_accounts: String { "Happy アカウント" }
     public var native_cloudConnect_addAccount: String { "アカウントを追加" }
     public var native_cloudConnect_signOut: String { "サインアウト" }
@@ -6641,18 +6639,10 @@ extension JapaneseText {
     public var native_newTab_handbookDetail: String { "ここでの仕事の進め方を読む" }
     public var native_newTab_memoryDetail: String { "チームが覚えていることを見る" }
     public var native_newTab_filesDetail: String { "チームのボールトを見る" }
-    public var native_computerHandoff_cardTitle: String { "コンピューターで Happy を使う" }
-    public var native_computerHandoff_cardBody: String { "プロジェクトはコンピューターにあります。接続すると、エージェントがプロジェクトを開き、コードを実行して、本格的に作業できます。" }
-    public var native_computerHandoff_continue: String { "デスクトップで続ける" }
-    public var native_computerHandoff_mobile: String { "ここで続ける" }
-    public var native_computerHandoff_mobileResult: String { "ここで続行中" }
-    public var native_computerHandoff_done: String { "コンピューターで続行しました" }
-    public func native_computerHandoff_doneNamed(computer: String) -> String {
-        "\(computer) で続行しました"
-    }
-    public var native_computerHandoff_screenTitle: String { "コンピューターで続ける" }
-    public var native_computerHandoff_waitingTitle: String { "コンピューターで続行中" }
-    public var native_computerHandoff_waitingBody: String { "コンピューターで設定を完了してください。完了すると、この画面は自動的に進みます。" }
+    public var native_setupSteps_phoneTitle: String { "Happy を設定" }
+    public var native_setupSteps_phoneBody: String { "このスマートフォンで設定を完了します。" }
+    public var native_setupSteps_stayHere: String { "ここで続ける" }
+    public var native_setupSteps_stayingHere: String { "ここで続行中" }
     public var native_messaging_reply: String { "返信" }
     public var native_messaging_forward: String { "転送" }
     public func native_messaging_replyingTo(name: String) -> String {

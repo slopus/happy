@@ -1249,10 +1249,6 @@
     "newWork.botFailed": {
       "t": "Не удалось запустить бота. ${reason} Ваш текст и вложения на месте."
     },
-    "computerStep.desktopButton": "Продолжить настройку на телефоне",
-    "computerStep.switch": {
-      "t": "Вверху переключитесь на ${cloud}, затем нажмите радужную кнопку «${desktopButton}»."
-    },
     "cloudInvites.revoke": "Отозвать",
     "cloudInvites.revokeTitle": "Отозвать это приглашение?",
     "cloudInvites.revokeMessage": {

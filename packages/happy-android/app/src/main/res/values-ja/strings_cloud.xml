@@ -139,4 +139,5 @@
     <string name="cloud_accounts">Happy アカウント</string>
     <string name="cloud_account_sign_out">サインアウト</string>
     <string name="cloud_account_sign_out_warning">このアカウントのサーバーをこのデバイスから削除します。他のアカウントには影響しません。</string>
+    <string name="cloud_no_servers_yet">まだサーバーがありません</string>
 </resources>

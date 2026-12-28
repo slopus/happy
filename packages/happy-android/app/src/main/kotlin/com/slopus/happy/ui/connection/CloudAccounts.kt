@@ -61,6 +61,11 @@ internal class ServerDirectory(
     val setup: () -> Unit,
 )
 
+private class DirectorySection {
+    var retry by mutableIntStateOf(0)
+    var state by mutableStateOf<Section>(Section.Loading)
+}
+
 private sealed interface Section {
     data object Loading : Section
     data class Loaded(val home: CloudHome) : Section
@@ -95,12 +100,38 @@ internal fun CloudAccounts(
             else -> label
         }
     }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val sections = profiles.associateWith { profile -> key(profile.deployment, profile.me.id, profile.revision) {
+        val section = remember { DirectorySection() }
+        if (directory != null && profile.signedIn) {
+            LaunchedEffect(lifecycle, section.retry) {
+                lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    section.state = try {
+                        Section.Loaded(directory.load(profile))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: CloudException) {
+                        Section.Failed(e.reason)
+                    } catch (_: Exception) {
+                        Section.Failed(CloudException.Reason.Failed)
+                    }
+                }
+            }
+        }
+        section
+    } }
+    // Until at least one server is available, scanning Desktop is the only setup action. An unread or
+    // expired sibling still has its own retry or sign-in, and a failed load never masquerades as empty.
+    val scanOnly = directory != null && profiles.any { it.signedIn } && sections.values.none {
+        (it.state as? Section.Loaded)?.home?.servers?.isNotEmpty() == true
+    }
+    val scan = directory?.let { CloudAction(stringResource(R.string.onboarding_scan_button), it.scan, enabled = enabled) }
     CloudFrame(
         title = stringResource(if (directory == null) R.string.cloud_accounts else R.string.cloud_servers_title),
         onBack = onBack,
-        primary = CloudAction(stringResource(R.string.account_unlock_failed_add), onAdd, enabled = enabled),
-        secondary = directory?.let { CloudAction(stringResource(R.string.onboarding_scan_button), it.scan, enabled = enabled) },
-        tertiary = directory?.let { CloudAction(stringResource(R.string.onboarding_set_up_server), it.setup, enabled = enabled) },
+        primary = if (scanOnly) scan else CloudAction(stringResource(R.string.account_unlock_failed_add), onAdd, enabled = enabled),
+        secondary = scan.takeUnless { scanOnly },
+        tertiary = directory?.takeUnless { scanOnly }?.let { CloudAction(stringResource(R.string.onboarding_set_up_server), it.setup, enabled = enabled) },
         pinActions = directory != null,
         notice = if (error) CloudNotice(stringResource(R.string.errors_try_again), { error = false }) else null,
     ) {
@@ -108,25 +139,8 @@ internal fun CloudAccounts(
             val description = stringResource(R.string.start_more)
             val title = label(profile)
             val chooses = directory == null || !profile.signedIn
-            val lifecycle = LocalLifecycleOwner.current.lifecycle
-            var retry by remember { mutableIntStateOf(0) }
-            var section by remember { mutableStateOf<Section>(Section.Loading) }
-            if (directory != null && profile.signedIn) {
-                LaunchedEffect(lifecycle, retry) {
-                    lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                        section = try {
-                            Section.Loaded(directory.load(profile))
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: CloudException) {
-                            Section.Failed(e.reason)
-                        } catch (_: Exception) {
-                            Section.Failed(CloudException.Reason.Failed)
-                        }
-                    }
-                }
-            }
-            val loaded = (section as? Section.Loaded)?.home
+            val section = sections.getValue(profile)
+            val loaded = (section.state as? Section.Loaded)?.home
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(
                     Modifier.weight(1f).heightIn(min = 64.dp)
@@ -164,20 +178,22 @@ internal fun CloudAccounts(
                     }
                 }
             }
-            if (directory != null && profile.signedIn) when (val result = section) {
+            if (directory != null && profile.signedIn) when (val result = section.state) {
                 Section.Loading -> Spinner()
                 is Section.Failed -> {
                     Text(cloudFailureMessage(result.reason), color = colors.text, style = happyTextStyle(fontSize = 14, lineHeight = 20))
-                    TextButton(onClick = { section = Section.Loading; retry++ }, enabled = enabled, modifier = Modifier.testTag("cloud.retry.${profile.me.id}")) {
+                    TextButton(onClick = { section.state = Section.Loading; section.retry++ }, enabled = enabled, modifier = Modifier.testTag("cloud.retry.${profile.me.id}")) {
                         Text(stringResource(R.string.common_retry))
                     }
                 }
                 is Section.Loaded -> {
                     val home = result.home
                     if (home.servers.isEmpty()) {
-                        TextButton(onClick = { directory.open(profile, home, null) }, enabled = enabled, modifier = Modifier.testTag("cloud.create.${profile.me.id}")) {
-                            Text(stringResource(R.string.cloud_create))
-                        }
+                        Text(
+                            stringResource(R.string.cloud_no_servers_yet), color = colors.text.copy(alpha = 0.7f),
+                            style = happyTextStyle(fontSize = 15, lineHeight = 22),
+                            modifier = Modifier.fillMaxWidth().testTag("cloud.empty.${profile.me.id}").padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
                     }
                     val rows = remember(home, directory.here) {
                         home.servers.sortedWith(compareBy({ !it.onboardingChatOpen }, { !it.isPrivate }, { profile.membership(it.id) !in directory.here }))
