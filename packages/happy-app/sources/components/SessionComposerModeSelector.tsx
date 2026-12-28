@@ -28,6 +28,7 @@ import { NativeComposerSelectorSheet } from './NativeComposerSelectorSheet';
 
 export type SessionComposerModeSelectorConfig = {
     online: boolean;
+    agentId?: string;
     unifiedCodex?: boolean;
     preferModelList?: boolean;
     ownerScope?: string;
@@ -98,6 +99,8 @@ export const SessionComposerModeSelector = React.memo(function SessionComposerMo
     const { theme } = useUnistyles();
     const { width, height } = useWindowDimensions();
     const isWeb = Platform.OS === 'web';
+    const isNative = !isWeb;
+    const triggerAgentIconId = props.agentSwitcher?.id ?? props.agentId;
     const compactModelList = isWeb && width >= 768;
     const openModelsDirectly = !isWeb && (props.preferModelList || props.modelsLoading || props.modelsError || props.selectionUnavailable || props.effortOptions.length === 0);
     const modelAgentLabel = props.agentSwitcher?.current === 'Magpie' ? undefined : props.agentSwitcher?.current;
@@ -423,7 +426,7 @@ export const SessionComposerModeSelector = React.memo(function SessionComposerMo
             ref={triggerRef}
             collapsable={false}
             testID="session-composer-mode-selector"
-            style={styles.container}
+            style={[styles.container, isNative && styles.nativeContainer]}
         >
             <Pressable
                 ref={triggerButton}
@@ -444,26 +447,46 @@ export const SessionComposerModeSelector = React.memo(function SessionComposerMo
                 onPress={toggle}
                 onHoverIn={() => setTriggerHovered(true)}
                 onHoverOut={() => setTriggerHovered(false)}
+                hitSlop={isNative ? { top: 5, bottom: 5, left: 2, right: 2 } : undefined}
                 style={({ pressed }) => [
                     styles.trigger,
                     props.compact && styles.compactTrigger,
+                    isNative && styles.nativeTrigger,
                     !enabled && styles.disabled,
                     (open || pressed || triggerHovered) && styles.selected,
                     hoverTransition,
                 ]}
             >
-                {props.supportsFast ? (
-                    <Ionicons
-                        name={props.fastMode ? 'flash' : 'flash-outline'}
-                        size={14}
-                        color={props.fastMode ? theme.colors.accent : theme.colors.textSecondary}
-                    />
-                ) : null}
-                <Text style={styles.triggerText} numberOfLines={1}>
-                    {modelAgentLabel ? `${modelAgentLabel} · ` : ''}
-                    {formatComposerModelName(props.model?.name ?? t('agentInput.model.title'))}
-                    {effectiveEffort ? <Text style={isUltra ? styles.ultraTitle : styles.triggerEffort}> {effectiveEffort.name}</Text> : null}
-                </Text>
+                {isNative ? (
+                    <>
+                        {triggerAgentIconId ? <CodingAgentIcon agent={triggerAgentIconId} size={15} /> : null}
+                        {props.supportsFast && props.fastMode ? (
+                            <Ionicons
+                                name="flash"
+                                size={13}
+                                color={theme.colors.accent}
+                            />
+                        ) : null}
+                        <Text style={styles.triggerText} numberOfLines={1}>
+                            {formatComposerModelName(props.model?.name ?? t('agentInput.model.title'))}
+                        </Text>
+                    </>
+                ) : (
+                    <>
+                        {props.supportsFast ? (
+                            <Ionicons
+                                name={props.fastMode ? 'flash' : 'flash-outline'}
+                                size={14}
+                                color={props.fastMode ? theme.colors.accent : theme.colors.textSecondary}
+                            />
+                        ) : null}
+                        <Text style={styles.triggerText} numberOfLines={1}>
+                            {modelAgentLabel ? `${modelAgentLabel} · ` : ''}
+                            {formatComposerModelName(props.model?.name ?? t('agentInput.model.title'))}
+                            {effectiveEffort ? <Text style={isUltra ? styles.ultraTitle : styles.triggerEffort}> {effectiveEffort.name}</Text> : null}
+                        </Text>
+                    </>
+                )}
                 {enabled ? (
                     <Ionicons
                         name={open ? 'chevron-up' : 'chevron-down'}
@@ -865,6 +888,7 @@ function ModePanelHost({ open, webPortal, onClose, children }: React.PropsWithCh
 
 const styles = StyleSheet.create((theme) => ({
     container: { minWidth: 0, maxWidth: 280, flexShrink: 1, alignItems: 'flex-end' },
+    nativeContainer: { maxWidth: '100%', alignItems: 'flex-start' },
     trigger: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -884,6 +908,15 @@ const styles = StyleSheet.create((theme) => ({
         ...Typography.default('semiBold'),
     },
     compactTrigger: { paddingHorizontal: 6, gap: 4 },
+    nativeTrigger: {
+        height: 34,
+        borderRadius: 17,
+        paddingHorizontal: 10,
+        gap: 5,
+        backgroundColor: theme.colors.surface,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: theme.colors.modal.border,
+    },
     triggerEffort: { color: theme.colors.text, ...Typography.default() },
     disabled: { opacity: 0.58 },
     pressed: { backgroundColor: theme.colors.surfacePressed },

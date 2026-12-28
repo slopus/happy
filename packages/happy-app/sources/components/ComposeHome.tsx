@@ -331,7 +331,7 @@ export const ComposeHome = React.memo(({ variant = 'home', roleConfigurationId }
             path: draft.selectedPath,
             agent: spawnAgent,
             ...spawnSettings,
-            discussing: discussing && (spawnAgent === 'codex' || spawnAgent === 'claude'),
+            discussing: Platform.OS === 'web' && discussing && (spawnAgent === 'codex' || spawnAgent === 'claude'),
             prompt: configuration ? `${buildRoleConfigurationContext(configuration)}\n\nCurrent user request:\n${prompt}` : prompt,
             images,
             sidebarListId,
@@ -367,7 +367,7 @@ export const ComposeHome = React.memo(({ variant = 'home', roleConfigurationId }
                 return images.filter(image => !omittedIds.has(image.id));
             });
         }
-        setDiscussing(pending.discussing === true);
+        setDiscussing(Platform.OS === 'web' && pending.discussing === true);
         setText(restored);
         composerInputRef.current?.setTextAndSelection(restored, { start: restored.length, end: restored.length });
     }, [pending, restore, setText, setDiscussing, imageAttachmentsOnly, pickImages, pickAttachment]);
@@ -582,7 +582,7 @@ export const ComposeHome = React.memo(({ variant = 'home', roleConfigurationId }
                         ref={composerInputRef}
                         mode="home"
                         associationMenuSection={Platform.OS === 'web' ? associationControls.menuSection : undefined}
-                        discussionMode={agentType === 'codex' || agentType === 'claude' ? {
+                        discussionMode={Platform.OS === 'web' && (agentType === 'codex' || agentType === 'claude') ? {
                             active: discussing, disabled: sending,
                             onToggle: () => setDiscussing(!discussing),
                         } : undefined}
@@ -599,7 +599,7 @@ export const ComposeHome = React.memo(({ variant = 'home', roleConfigurationId }
                         onAddImages={canAttach ? addImages : undefined}
                         onPrepareAddImages={canAttach ? prepareAddImages : undefined}
                         imageAttachmentsOnly={imageAttachmentsOnly}
-                        leadingControls={discussing && (agentType === 'codex' || agentType === 'claude') ? undefined : controls.leading}
+                        leadingControls={Platform.OS === 'web' && discussing && (agentType === 'codex' || agentType === 'claude') ? undefined : controls.leading}
                         trailingControls={controls.trailing}
                         belowComposer={controls.below}
                     />

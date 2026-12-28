@@ -282,13 +282,52 @@ describe('MessageComposer unified context entry', () => {
         type('@ab'); expect(renderer.root.findAllByType('ComposerContextPicker')).toHaveLength(1);
         type('@a'); expect(renderer.root.findAllByType('ComposerContextPicker')).toHaveLength(1);
     });
-    it.each(['home', 'session'])('places the discussion icon beside content selection inside the %s input panel', mode => {
-        mount({ mode, discussionMode: { active: true, onToggle: vi.fn() }, permissionSelector: {} });
+    it.each(['home', 'session'])('places the discussion icon beside content selection inside the %s input panel on web', mode => {
+        mocks.platformOS = 'web';
+        mount({
+            mode,
+            discussionMode: { active: true, onToggle: vi.fn() },
+            permissionSelector: {},
+            ...(mode === 'home'
+                ? { trailingControls: React.createElement('ModelPillStub', { testID: 'web-model-pill' }) }
+                : { modeSelector: { online: true, model: null, modelOptions: [], effort: null, effortOptions: [], onModelChange: vi.fn(), onEffortChange: vi.fn() } }),
+        });
         const panel = renderer.root.findByProps({ testID: 'composer-input-panel' });
         const button = renderer.root.findByType('DiscussionModeButton');
         expect(panel.findByType('DiscussionModeButton')).toBe(button);
         expect(button.parent.findByProps({ testID: 'composer-context-trigger' })).toBeTruthy();
         expect(renderer.root.findAllByType('SessionComposerPermissionSelector')).toHaveLength(0);
+        const row = renderer.root.findByProps({ testID: 'composer-actions-row' });
+        const rightGroup = row.children[1];
+        if (mode === 'home') {
+            expect(rightGroup.findByProps({ testID: 'web-model-pill' })).toBeTruthy();
+        } else {
+            expect(rightGroup.findByType('SessionComposerModeSelector')).toBeTruthy();
+        }
+    });
+    it.each(['ios', 'android'] as const)('hides the discussion button and places the model selector beside + in home and session on %s', platform => {
+        mocks.platformOS = platform;
+        mount({
+            mode: 'home',
+            discussionMode: { active: false, onToggle: vi.fn() },
+            trailingControls: React.createElement('ModelPillStub', { testID: 'native-model-pill' }),
+        });
+        expect(renderer.root.findAllByType('DiscussionModeButton')).toHaveLength(0);
+        let row = renderer.root.findByProps({ testID: 'composer-actions-row' });
+        expect(row.children[0].findByProps({ testID: 'composer-context-trigger' })).toBeTruthy();
+        expect(row.children[0].findByProps({ testID: 'native-model-pill' })).toBeTruthy();
+        expect(row.children[1].findAllByProps({ testID: 'native-model-pill' })).toHaveLength(0);
+
+        act(() => renderer.unmount());
+        mount({
+            mode: 'session',
+            discussionMode: { active: false, onToggle: vi.fn() },
+            modeSelector: { online: true, model: null, modelOptions: [], effort: null, effortOptions: [], onModelChange: vi.fn(), onEffortChange: vi.fn() },
+        });
+        expect(renderer.root.findAllByType('DiscussionModeButton')).toHaveLength(0);
+        row = renderer.root.findByProps({ testID: 'composer-actions-row' });
+        expect(row.children[0].findByType('SessionComposerModeSelector')).toBeTruthy();
+        expect(row.children[1].findAllByType('SessionComposerModeSelector')).toHaveLength(0);
     });
     it.each([390, 900])('omits the Git action from the composer at width %s', width => {
         mocks.width = width;

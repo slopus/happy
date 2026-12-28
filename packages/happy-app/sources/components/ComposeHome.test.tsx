@@ -411,6 +411,24 @@ describe('ComposeHome session hydration recovery', () => {
         act(() => renderer.unmount());
     });
 
+    it('hides discussion mode and ignores persisted discussing state on native mobile', async () => {
+        mocks.platformOS = 'android';
+        mocks.draft.agentType = 'codex';
+        mocks.codingAgents = { 'machine-1': ['codex', 'claude'] };
+        mocks.ensureSessionHydrated.mockResolvedValue(true);
+        useComposeDraft.getState().setDiscussing(true);
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(<ComposeHome />); });
+        expect(renderer.root.findByType('MessageComposer').props.discussionMode).toBeUndefined();
+        act(() => renderer.root.findByType('MessageComposer').props.onChangeText('Ship mobile fix'));
+        await act(async () => { renderer.root.findByType('MessageComposer').props.onSend(); });
+        expect(mocks.applyLocalSettings).not.toHaveBeenCalled();
+        expect(mocks.sendMessage).toHaveBeenCalledWith('session-1', 'Ship mobile fix', expect.not.objectContaining({
+            modeMeta: expect.objectContaining({ permissionMode: 'read-only' }),
+        }));
+        act(() => renderer.unmount());
+    });
+
     it.each([true, false])('restores saved discussion=%s with the recovered text', async (discussing) => {
         const scope = getFirstSubmissionScope()!;
         globalThis.localStorage.setItem(`first-submission-v1:${scope.key}`, JSON.stringify({

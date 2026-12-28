@@ -4,6 +4,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Modal, Platform } from 'react-native';
 import { resolveRunningSessionTurnModes } from '@/utils/runningSessionTurnModes';
+import { appThemes } from '@/themePacks';
 import { SessionComposerModeSelector, getModePanelPlacement, formatComposerModelName } from './SessionComposerModeSelector';
 
 // @ts-expect-error react-test-renderer has no declarations in this workspace.
@@ -11,10 +12,15 @@ import TestRenderer from 'react-test-renderer';
 
 vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 24, bottom: 16, left: 0, right: 0 }) }));
 
-vi.mock('react-native', () => ({
+vi.mock('react-native', () => {
+    const Platform = {
+        OS: 'web',
+        select: (values: Record<string, unknown>) => values[Platform.OS] ?? values.default,
+    };
+    return {
     Animated: { Value: class { setValue() {} interpolate() { return 1; } }, View: 'AnimatedView', loop: () => ({ start() {}, stop() {} }), sequence: () => ({}), timing: () => ({}) },
     Easing: { linear: () => ({}) },
-    Platform: { OS: 'web' },
+    Platform,
     Modal: ({ visible, children }: any) => (visible ? children : null),
     KeyboardAvoidingView: 'KeyboardAvoidingView',
     Keyboard: { addListener: () => ({ remove() {} }) },
@@ -25,7 +31,8 @@ vi.mock('react-native', () => ({
     Text: 'Text',
     View: 'View',
     useWindowDimensions: () => ({ width: 390, height: 844 }),
-}));
+    };
+});
 vi.mock('expo-linear-gradient', () => ({ LinearGradient: 'LinearGradient' }));
 vi.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 vi.mock('@/constants/Typography', () => ({ Typography: { default: () => ({}) } }));
@@ -54,16 +61,19 @@ vi.mock('react-native-unistyles', () => ({
                           surfacePressed: '#272727',
                           surfaceRipple: 'rgba(255, 255, 255, 0.08)',
                           divider: '#444',
+                          modal: { border: 'rgba(255, 255, 255, 0.1)' },
                           input: { background: '#111' },
                           shadow: { color: '#000', opacity: 0.2 },
+                          surface: '#191919',
                           surfaceHigh: '#222',
+                          accent: '#f59e0b',
                           text: '#fff',
                           textSecondary: '#aaa',
                       },
                   })
                 : factory,
     },
-    useUnistyles: () => ({ theme: { colors: { textSecondary: '#aaa' } } }),
+    useUnistyles: () => ({ theme: { colors: { accent: '#f59e0b', textSecondary: '#aaa' } } }),
 }));
 
 const modelOptions = [
@@ -805,6 +815,61 @@ describe('SessionComposerModeSelector', () => {
         expect(renderer.root.findAllByProps({ testID: 'session-composer-fast-toggle' })).toHaveLength(0);
         expect(renderer.root.findAllByProps({ testID: 'session-composer-effort-xhigh' })).toHaveLength(0);
         act(() => renderer.unmount());
+    });
+
+    it.each(['android', 'ios'] as const)('renders icon + model name only on %s trigger and hides inactive fast bolt', (platform) => {
+        Platform.OS = platform;
+        let renderer: any;
+        const baseProps = {
+            online: true,
+            compact: true,
+            model: modelOptions[0],
+            modelOptions,
+            effort: effortOptions[1],
+            effortOptions,
+            supportsFast: true,
+            fastMode: false,
+            onModelChange: vi.fn(),
+            onEffortChange: vi.fn(),
+            onFastModeChange: vi.fn(),
+            agentSwitcher: { id: 'codex', current: 'Codex', options: [{ key: 'codex', label: 'Codex' }, { key: 'antigravity', label: 'Antigravity' }], onSelect: vi.fn() },
+        };
+        act(() => { renderer = TestRenderer.create(<SessionComposerModeSelector {...baseProps} />); });
+        const trigger = () => renderer.root.findByProps({ testID: 'session-composer-mode-trigger' });
+        expect(trigger().findByType('CodingAgentIcon').props.agent).toBe('codex');
+        const triggerText = trigger().findByType('Text');
+        expect(triggerText.props.children).toBe('GPT-5.5');
+        expect(trigger().findAllByType('Ionicons').some((icon: any) => icon.props.name === 'flash-outline' || icon.props.name === 'flash')).toBe(false);
+        expect(trigger().props.accessibilityLabel).toContain('Xhigh');
+        const idleStyle = Object.assign({}, ...trigger().props.style({ pressed: false }).filter(Boolean));
+        const pressedStyle = Object.assign({}, ...trigger().props.style({ pressed: true }).filter(Boolean));
+        expect(idleStyle.backgroundColor).toBe('#191919');
+        expect(idleStyle.borderColor).toBe('rgba(255, 255, 255, 0.1)');
+        expect(pressedStyle.backgroundColor).toBe('#333');
+        expect(trigger().props.hitSlop).toEqual({ top: 5, bottom: 5, left: 2, right: 2 });
+
+        // Active fast mode surfaces the solid bolt with theme accent tint on the trigger.
+        act(() => renderer.update(<SessionComposerModeSelector {...baseProps} fastMode />));
+        const flashIcon = trigger().findAllByType('Ionicons').find((icon: any) => icon.props.name === 'flash');
+        expect(flashIcon).toBeTruthy();
+        expect(flashIcon.props.color).toBe('#f59e0b');
+
+        // Active sessions without agentSwitcher still render the agent icon via agentId fallback.
+        act(() => renderer.update(<SessionComposerModeSelector {...baseProps} agentSwitcher={undefined} agentId="antigravity" />));
+        expect(trigger().findByType('CodingAgentIcon').props.agent).toBe('antigravity');
+
+        // Tapping still opens the original starfield effort panel unchanged.
+        act(() => trigger().props.onPress());
+        expect(renderer.root.findByProps({ testID: 'session-composer-effort-track' })).toBeTruthy();
+        act(() => renderer.unmount());
+    });
+
+    it('keeps native trigger pill surface and border distinct from composer input across light and dark theme packs', () => {
+        for (const theme of [appThemes.caramelLight, appThemes.caramelDark, appThemes.ginghamDark]) {
+            expect(theme.colors.surface).not.toBe(theme.colors.input.background);
+            expect(theme.colors.surface).not.toBe(theme.colors.surfaceSelected);
+            expect(theme.colors.modal.border).toBeTruthy();
+        }
     });
 });
 

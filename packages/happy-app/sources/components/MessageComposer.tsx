@@ -284,8 +284,10 @@ const stylesheet = StyleSheet.create((theme, runtime) => ({
         minWidth: 0,
         maxWidth: '100%',
     },
-    nativeActionsLeft: { flex: 0, flexBasis: 'auto', flexShrink: 0, overflow: 'visible' },
-    nativeActionsRight: { flex: 1, minWidth: 0, flexShrink: 1, justifyContent: 'flex-end' },
+    // Native keeps + and the model selector on the left (flex: 1 so the model pill
+    // takes the remaining width and truncates cleanly) while voice + send stay fixed on the right.
+    nativeActionsLeft: { flex: 1, minWidth: 0, flexShrink: 1, gap: 6, overflow: 'visible' },
+    nativeActionsRight: { flex: 0, flexBasis: 'auto', flexShrink: 0, justifyContent: 'flex-end', marginLeft: 4 },
     compactActionsLeft: { flex: 0, flexBasis: 'auto', flexShrink: 0, overflow: 'visible' },
     compactActionsRight: { flex: 1, minWidth: 0, flexShrink: 1, justifyContent: 'flex-end', marginLeft: 4 },
     // Yoga gives positive `flex` an implicit zero basis, even with flexBasis:auto.
@@ -1394,7 +1396,12 @@ export const MessageComposer = React.memo(React.forwardRef<MessageComposerHandle
                         <View style={{ flexDirection: 'column', flex: 1, minWidth: 0, gap: 2 }}>
                             {/* Composer actions stay on one row. */}
                             <View testID="composer-actions-row" style={styles.actionButtonsRow}>
-                                <View style={[styles.actionButtonsLeft, Platform.OS !== 'web' && styles.nativeActionsLeft, effectiveCompact && styles.compactActionsLeft, props.discussionMode && styles.discussionActionsLeft]}>
+                                <View style={[
+                                    styles.actionButtonsLeft,
+                                    Platform.OS !== 'web' && styles.nativeActionsLeft,
+                                    Platform.OS === 'web' && effectiveCompact && styles.compactActionsLeft,
+                                    Platform.OS === 'web' && props.discussionMode && styles.discussionActionsLeft,
+                                ]}>
 
                                 {/* The same content chooser as typing @, or direct attachment picker when context picker is disabled. */}
                                 {(props.disableContextPicker ? Boolean(props.onPickImages) : (props.onPickImages || !props.imageAttachmentsOnly)) && (
@@ -1448,7 +1455,7 @@ export const MessageComposer = React.memo(React.forwardRef<MessageComposerHandle
 
 
                                 <ThinkingModeControl sessionId={isSession && !props.newSessionAgent ? props.sessionId : undefined} />
-                                {props.discussionMode && <DiscussionModeButton {...props.discussionMode} />}
+                                {Platform.OS === 'web' && props.discussionMode && <DiscussionModeButton {...props.discussionMode} />}
 
                                 {isSession && !props.discussionMode?.active && props.permissionSelector && supportsDesktopComposerModeSelector({
                                     isWeb: Platform.OS === 'web',
@@ -1459,15 +1466,24 @@ export const MessageComposer = React.memo(React.forwardRef<MessageComposerHandle
 
 
                                 {props.leadingControls}
+                                {Platform.OS !== 'web' && props.trailingControls}
+                                {Platform.OS !== 'web' && isSession && props.modeSelector ? (
+                                    <SessionComposerModeSelector {...props.modeSelector} compact={effectiveCompact} />
+                                ) : null}
 
                                 </View>
 
                                 {/* Model selection and primary action. */}
-                                <View style={[styles.actionButtonsRight, Platform.OS !== 'web' && styles.nativeActionsRight, effectiveCompact && styles.compactActionsRight, props.discussionMode && styles.discussionActionsRight]}>
+                                <View style={[
+                                    styles.actionButtonsRight,
+                                    Platform.OS !== 'web' && styles.nativeActionsRight,
+                                    Platform.OS === 'web' && effectiveCompact && styles.compactActionsRight,
+                                    Platform.OS === 'web' && props.discussionMode && styles.discussionActionsRight,
+                                ]}>
                                 {/* Inline execution controls are desktop affordances. Narrow Web and native
                                     layouts keep the compact composer and use the existing session menu. */}
-                                {props.trailingControls}
-                                {isSession && props.modeSelector ? (
+                                {Platform.OS === 'web' && props.trailingControls}
+                                {Platform.OS === 'web' && isSession && props.modeSelector ? (
                                     <SessionComposerModeSelector {...props.modeSelector} compact={effectiveCompact} />
                                 ) : null}
 

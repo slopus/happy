@@ -1151,6 +1151,55 @@ describe('SessionConfigPanel composer layout', () => {
         expect(renderer.root.findAllByProps({ testID: 'session-config-picker-path' })).toHaveLength(0);
     });
 
+    it.each(['android', 'ios'] as const)('hides the static full-access permission badge from the %s composer bar while keeping full-access default', async (platform) => {
+        (Platform as { OS: string }).OS = platform;
+        mocks.viewport.width = 390;
+        const ref = React.createRef<any>();
+        let capturedLeading: React.ReactNode = 'unset';
+        let capturedTrailing: React.ReactNode = null;
+        await act(async () => {
+            renderer = TestRenderer.create(
+                <SessionConfigPanel
+                    ref={ref}
+                    layout="composer"
+                    collapsible={false}
+                    renderComposer={({ leading, trailing, below }) => {
+                        capturedLeading = leading;
+                        capturedTrailing = trailing;
+                        return <>{leading}{trailing}{below}</>;
+                    }}
+                />,
+            );
+            await Promise.resolve();
+        });
+        expect(capturedLeading).toBeNull();
+        expect(capturedTrailing).toBeTruthy();
+        expect(renderer.root.findAllByProps({ testID: 'session-composer-permission-selector' })).toHaveLength(0);
+        expect(renderer.root.findByProps({ testID: 'session-composer-mode-trigger' })).toBeTruthy();
+        expect(ref.current.getSelection().permissionKey).toBe('yolo');
+    });
+
+    it('keeps the composer permission selector on web', async () => {
+        (Platform as { OS: string }).OS = 'web';
+        mocks.viewport.width = 1024;
+        let capturedLeading: React.ReactNode = null;
+        await act(async () => {
+            renderer = TestRenderer.create(
+                <SessionConfigPanel
+                    layout="composer"
+                    collapsible={false}
+                    renderComposer={({ leading, trailing, below }) => {
+                        capturedLeading = leading;
+                        return <>{leading}{trailing}{below}</>;
+                    }}
+                />,
+            );
+            await Promise.resolve();
+        });
+        expect(capturedLeading).toBeTruthy();
+        expect(renderer.root.findByProps({ testID: 'session-composer-permission-selector' })).toBeTruthy();
+    });
+
 
     it.each(['web', 'android'])('selects an external project from the location picker on %s', async (platform) => {
         (Platform as { OS: string }).OS = platform;

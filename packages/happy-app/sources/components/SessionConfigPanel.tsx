@@ -1889,7 +1889,7 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
                             )}
 
             </View>;
-            const permissionControl = <>{
+            const permissionControl = isWeb ? <>{
 !isOffline && showPermission && (selectedAgent === 'claude' || selectedAgent === 'codex' || selectedAgent === 'antigravity' ? (
                                 <SessionComposerPermissionSelector
                                     online supported supportsAutomatic={supportsTaskPermissionLevel(selectedAgent, 'automatic')}
@@ -1931,7 +1931,7 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
                                 <ComposerTooltip testID="composer-permission-tooltip" label={t('agentInput.taskPermission.title')} visible={isWeb && hoveredComposerControl === 'permission' && activePicker !== 'permission'} />
                                 </Pressable>
                             ))
-            }</>;
+            }</> : null;
             const modelControl = <>{
 !isOffline && (availableAgents.length === 0 ? (
                                 <Pressable testID="session-composer-configure-agents" accessibilityRole="button"
@@ -1939,10 +1939,11 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
                                     onPress={() => openSettingsRoute('/settings/coding-agents', { machineId: selectedMachineId ?? '' })}
                                     style={({ pressed }) => [styles.composerConfigCompactTrigger, pressed && styles.composerConfigCompactPressed]}>
                                     <Ionicons name="settings-outline" size={16} color={theme.colors.textSecondary} />
-                                    <Text style={styles.composerConfigCompactText}>{t('settings.codingAgents')}</Text>
+                                    <Text style={styles.composerConfigCompactText} numberOfLines={1}>{t('settings.codingAgents')}</Text>
                                 </Pressable>
                             ) : (
                                 <SessionComposerModeSelector
+                                    compact={!isWeb || viewport.width < 600}
                                     unifiedCodex={selectedAgent === 'codex'}
                                     online={!isOffline}
                                     preferModelList={canDiscoverMagpie}
@@ -2475,6 +2476,8 @@ const styles = StyleSheet.create((theme) => ({
     },
     composerConfigCompactTrigger: {
         height: 32,
+        minWidth: 0,
+        flexShrink: 1,
         maxWidth: 168,
         flexDirection: 'row',
         alignItems: 'center',

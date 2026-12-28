@@ -4004,6 +4004,9 @@ function SessionViewLoaded({
     }, [sessionId]);
     const handleRefreshModels = React.useCallback(() => sessionRefreshModels(sessionId), [sessionId]);
     const modeSelector = React.useMemo(() => ({
+        agentId: session.metadata?.flavor === 'gpt' || session.metadata?.flavor === 'openai'
+            ? 'codex'
+            : (session.metadata?.flavor ?? 'claude'),
         preferModelList: nextTurnModes.availableModels.length > 1,
         unifiedCodex: session.metadata?.flavor === 'codex',
         refreshScope: sessionId,
@@ -4175,8 +4178,8 @@ function SessionViewLoaded({
     const sendInFlight = React.useRef(false);
     const stagedSnapshot = React.useSyncExternalStore(messageStagingQueue.subscribe, messageStagingQueue.getSnapshot, messageStagingQueue.getSnapshot);
     const discussionModes = useLocalSetting('sessionDiscussionModes');
-    const discussing = discussionModes[sessionId] === true;
-    const supportsDiscussion = session.metadata?.flavor === 'codex' || session.metadata?.flavor === 'claude';
+    const discussing = Platform.OS === 'web' && discussionModes[sessionId] === true;
+    const supportsDiscussion = Platform.OS === 'web' && (session.metadata?.flavor === 'codex' || session.metadata?.flavor === 'claude');
     const [continuingFailedTurn, setContinuingFailedTurn] = React.useState(false);
     const continuedFailedTurnKey = React.useRef<string | null>(null);
     const [renderedContinuedFailedTurnKey, setRenderedContinuedFailedTurnKey] = React.useState<string | null>(null);

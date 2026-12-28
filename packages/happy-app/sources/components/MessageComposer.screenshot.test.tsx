@@ -134,9 +134,9 @@ describe('MessageComposer capture controls', () => {
         consoleErrorSpy.mockRestore();
     });
 
-    it.each([320, 360, 390, 430])('keeps fixed actions reachable with a long model at %sdp', (width) => {
+    it.each([320, 360, 390, 430])('keeps fixed voice/send actions reachable with generous model width at %sdp', (width) => {
         act(() => { renderer = TestRenderer.create(<MessageComposer mode="home" initialValue="draft" placeholder="Message" onSend={vi.fn()}
-            leadingControls={<View testID="test-permission" />} trailingControls={<View testID="test-model" />} />); });
+            trailingControls={<View testID="test-model" />} />); });
         const row = renderer.root.findByProps({ testID: 'composer-actions-row' });
         const flatten = (style: any): any => Array.isArray(style) ? Object.assign({}, ...style.filter(Boolean).map(flatten)) : style ?? {};
         function nodeFor(style: any): YogaNode {
@@ -146,23 +146,26 @@ describe('MessageComposer capture controls', () => {
             if (value.flexBasis === 'auto') node.setFlexBasisAuto();
             if (value.flexShrink !== undefined) node.setFlexShrink(value.flexShrink);
             if (value.minWidth !== undefined) node.setMinWidth(value.minWidth);
+            if (value.marginLeft !== undefined) node.setMargin(Yoga.EDGE_LEFT, value.marginLeft);
+            if (value.gap !== undefined) node.setGap(Yoga.GUTTER_COLUMN, value.gap);
             node.setFlexDirection(Yoga.FLEX_DIRECTION_ROW);
             return node;
         }
-        const root = nodeFor(row.props.style);
-        root.setWidth(width - 46); // Home side insets, panel padding and borders.
-        const left = nodeFor(row.children[0].props.style);
-        const right = nodeFor(row.children[1].props.style);
-        root.insertChild(left, 0); root.insertChild(right, 1);
-        const add = Yoga.Node.create(); add.setWidth(36); add.setFlexShrink(0); left.insertChild(add, 0);
-        const permission = Yoga.Node.create(); permission.setWidth(112); permission.setFlexShrink(0); left.insertChild(permission, 1);
-        const model = Yoga.Node.create(); model.setWidth(280); model.setMinWidth(0); model.setFlexShrink(1); right.insertChild(model, 0);
-        const send = Yoga.Node.create(); send.setWidth(40); send.setMargin(Yoga.EDGE_LEFT, 8); send.setFlexShrink(0); right.insertChild(send, 1);
-        root.calculateLayout(undefined, undefined, Yoga.DIRECTION_LTR);
-        expect(left.getComputedWidth()).toBeGreaterThanOrEqual(148);
-        expect(right.getComputedLeft() + send.getComputedLeft() + send.getComputedWidth()).toBeLessThanOrEqual(width - 46);
-        expect(model.getComputedWidth()).toBeGreaterThan(0);
-        root.freeRecursive();
+        for (const voiceWidth of [36, 86]) {
+            const root = nodeFor(row.props.style);
+            root.setWidth(width - 46); // Home side insets, panel padding and borders.
+            const left = nodeFor(row.children[0].props.style);
+            const right = nodeFor(row.children[1].props.style);
+            root.insertChild(left, 0); root.insertChild(right, 1);
+            const add = Yoga.Node.create(); add.setWidth(36); add.setFlexShrink(0); left.insertChild(add, 0);
+            const model = Yoga.Node.create(); model.setWidth(240); model.setMinWidth(0); model.setFlexShrink(1); left.insertChild(model, 1);
+            const voice = Yoga.Node.create(); voice.setWidth(voiceWidth); voice.setMargin(Yoga.EDGE_LEFT, 6); voice.setFlexShrink(0); right.insertChild(voice, 0);
+            const send = Yoga.Node.create(); send.setWidth(40); send.setMargin(Yoga.EDGE_LEFT, 8); send.setFlexShrink(0); right.insertChild(send, 1);
+            root.calculateLayout(undefined, undefined, Yoga.DIRECTION_LTR);
+            expect(right.getComputedLeft() + send.getComputedLeft() + send.getComputedWidth()).toBeLessThanOrEqual(width - 46);
+            expect(model.getComputedWidth()).toBeGreaterThanOrEqual(voiceWidth === 36 ? 130 : 80);
+            root.freeRecursive();
+        }
     });
 
     it('does not render the removed screenshot button', () => {

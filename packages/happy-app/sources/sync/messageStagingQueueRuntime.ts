@@ -338,14 +338,15 @@ export async function stageSessionMessage(
         }
     }
     const slashCommand = !context?.literalAnnotationPrefix && !context?.bringBackSnippets?.length && text.trimStart().startsWith('/');
-    const discussing = state.localSettings?.sessionDiscussionModes?.[sessionId] === true;
+    const isNativeRuntime = typeof navigator !== 'undefined' && navigator.product === 'ReactNative';
+    const discussing = !isNativeRuntime && state.localSettings?.sessionDiscussionModes?.[sessionId] === true;
     const resolvedModes = resolveMessageModeMeta(session, state.settings);
     const modeMeta = discussing ? discussionModeMeta(resolvedModes, session.metadata?.flavor) : resolvedModes;
     if (discussing) {
         context = { ...context, draftText: context?.draftText ?? text, displayText: context?.displayText ?? text };
         text = discussionMessage(text, session.metadata?.goalBoard);
     }
-    if (!discussing && state.localSettings?.sessionDiscussionModes?.[sessionId] === false && !text.trimStart().startsWith('/')) {
+    if (!isNativeRuntime && !discussing && state.localSettings?.sessionDiscussionModes?.[sessionId] === false && !text.trimStart().startsWith('/')) {
         context = { ...context, draftText: context?.draftText ?? text, displayText: context?.displayText ?? text };
         text = `Discussion mode is now off. Follow the user's current request and normal authorization rules. Prior consensus alone does not authorize implementation.\n\n${text}`;
     }
