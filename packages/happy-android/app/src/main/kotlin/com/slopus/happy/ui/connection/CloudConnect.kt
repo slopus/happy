@@ -945,7 +945,9 @@ internal fun createFormShows(screen: CloudFlowScreen, held: Boolean): Boolean = 
 }
 
 /** One action at a time, retained across rotation and scoped to the page that owns the directory. */
-private class DirectoryAction : ViewModel() {
+private class DirectoryAction : ViewModel(), androidx.lifecycle.ViewModelStoreOwner {
+    // The setup host and chat retain an API scoped to one sign-in. Release both on return to the list.
+    override val viewModelStore = androidx.lifecycle.ViewModelStore()
     var driver by mutableStateOf<CloudFlowDriver?>(null)
         private set
 
@@ -957,6 +959,7 @@ private class DirectoryAction : ViewModel() {
     }
 
     fun finish() {
+        viewModelStore.clear()
         driver?.onCleared()
         driver = null
     }
@@ -992,6 +995,13 @@ internal fun CloudFlowPage(
         DirectoryPage(graph, account, nav, action, consent, onBack)
         return
     }
+    androidx.compose.runtime.CompositionLocalProvider(androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner provides action) {
+        ServerActionPage(graph, account, nav, action, driver, signIn)
+    }
+}
+
+@Composable
+private fun ServerActionPage(graph: AppGraph, account: CloudAccount, nav: NavHostController, action: DirectoryAction, driver: CloudFlowDriver, signIn: Long?) {
     val network = driver.network as AppCloudFlowNetwork
     val switcher = com.slopus.happy.ui.LocalAccountSwitcher.current
     SideEffect { network.switcher = switcher }
@@ -1004,7 +1014,7 @@ internal fun CloudFlowPage(
     LaunchedEffect(flow.screen, signIn) {
         if (flow.screen is Screen.Entered) {
             if (driver.openedHere) nav.popBackStack<HomeRoute>(inclusive = false)
-        } else if (!flow.screen.shown || signIn != network.signIn) action.finish()
+        } else if (!flow.screen.shown || account.signIn.value != network.signIn) action.finish()
     }
     val shown = rememberLast(flow.screen.takeIf { it.shown }) ?: return
     val back = { driver.send(Event.Back) }
@@ -1037,6 +1047,7 @@ internal fun CloudFlowPage(
             val surface = rememberSaveable { graph.signInSurface() }
             OnboardingChatPage(
                 api = network.chat,
+                membership = network.owner.membership(chatting.id),
                 server = chatting,
                 onCompleted = { named ->
                     network.chatOver(named)
