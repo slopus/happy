@@ -300,11 +300,19 @@ win:
   width. It measures all their words, unseen, so a longer language widens
   them alike. New words for either row go in it. With sign-in buttons
   (`LoginActions`), the last is in the first row.
+- **Nor do the art and the title.** `HeroLead` places them once for all of
+  those screens, every `HeroStep` and Happy Cloud's sign-in: where
+  `login-first`'s slides clear its buttons, measured off its own
+  (`LoginActionsRoom`). `HeroFrame` gives a window's art and gaps, smaller
+  on every screen alike where `login-first` needs it. Words only grow down
+  from the title. Only words that would meet the buttons (large text, a
+  note) rise, and past the window it scrolls (`HeroColumn`). No screen has
+  a number of its own.
 - **`login-first`** (`LoginScreen`, `WelcomeLogin`) is the intro with the
   account step's four providers where the toggle and Continue are, and no
   way to continue without an account but Scan QR code and the ⋮. Under
   `tightHeight` the art and gaps shrink first, then the slides rise beside
-  the ⋮ (`StartFrame`'s `tall`), so no button leaves a small phone. Signing
+  the ⋮, so no button leaves a small phone. Signing
   in goes on as the account step does (`OnceSignedIn`). Once what it opened
   covers it, this screen is the intro with Continue, as it is for anyone
   already signed in: Back never offers a sign-in again. It tells the
@@ -369,7 +377,7 @@ win:
   back (beside the TV, a little higher, where there is no room over it), and
   the sparkles under the steps to the right, tilted 11 on. They take no
   room (nothing else moves for them), shrink to the room they have
-  (62, or 48 on a short window, down to 44) and are left out below that;
+  (62, or 48 on a short window, down to 44; 34 on the shortest) and are left out below that;
   they never play, can't be tapped and say nothing to a screen reader.
   The steps after it stand in its frame (`HeroStep`, Kirill's visual
   continuity): the pairing ("Link your computer" in its title type, the
@@ -378,11 +386,9 @@ win:
   pill, width and weight, neither a default: Kirill) and "Continue setup on your computer", Local and
   Cloud (the same still TV, not a monitor glyph; home's bar clear over it
   for the account menu; Open anyway or Continue on this phone where Scan
-  QR code is). `HeroStep` keeps this screen's words and actions' room,
-  unseen (`InstallWordsRoom`, `InstallActionsRoom`), so the TV, the title's
-  top and the first action fall at the same place on each of them; only
-  words that need more (the emoji) move it up, and past the window it
-  scrolls. The code is routed
+  QR code is). `HeroStep` keeps this screen's actions' room, unseen
+  (`InstallActionsRoom`), so the first action falls at the same place on
+  each of them, as the TV and the title's top do (`HeroLead`). The code is routed
   (`ConnectKind.Add`): `happy://terminal?` creates a Happy account and
   approves that terminal in one step (`AuthRepository.createAccount`'s
   `prepare`; a failed approval keeps no account; a code whose key isn't
