@@ -70,13 +70,15 @@ enum CloudAccountMenu {
     private static func show(_ session: CloudAccount?, context: AppContext, from controller: UIViewController) {
         CloudScreens.account = session
         if controller is CloudFlowScreen {
-            CloudScreens.driver(for: context).begin(inPlaceOf: controller)
+            if session != nil, context.account.cloudDirectory?.entries.isEmpty == false {
+                CloudGroupsViewController.afterSignIn(context: context, from: controller)
+            } else { CloudScreens.driver(for: context).begin(inPlaceOf: controller) }
         } else {
             AccountAdding.connectToCloud(context: context, from: controller, selected: true)
         }
     }
 
-    private static func removal(_ entry: CloudDirectory.Entry, context: AppContext, from controller: UIViewController) -> UIAction {
+    static func removal(_ entry: CloudDirectory.Entry, context: AppContext, from controller: UIViewController) -> UIAction {
         let title = Strings.CloudDirectory.signOut
         let action = UIAction(title: title, image: UIImage(systemName: "rectangle.portrait.and.arrow.right"),
                               attributes: .destructive) { [weak controller] _ in
@@ -91,7 +93,7 @@ enum CloudAccountMenu {
                         try await context.account.signOutCloud(entry)
                         if current, CloudScreens.account === entry.session {
                             CloudScreens.account = nil
-                            if controller is CloudFlowScreen, CloudScreens.isShown(controller) {
+                            if controller is CloudFlowScreen, !(controller is CloudGroupsViewController), CloudScreens.isShown(controller) {
                                 CloudScreens.driver(for: context).begin(inPlaceOf: controller)
                             }
                         }

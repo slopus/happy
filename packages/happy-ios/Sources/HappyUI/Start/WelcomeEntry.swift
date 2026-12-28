@@ -8,6 +8,9 @@ import UIKit
 @MainActor
 enum WelcomeEntry {
     static func first(context: AppContext, bypassedByLink: Bool = false) -> UIViewController {
+        if !bypassedByLink, context.account.cloudDirectory?.entries.isEmpty == false {
+            return CloudGroupsViewController(context: context)
+        }
         guard let variant = context.welcomeVariant, variant.signIn != nil else {
             let start = StartViewController(context: context)
             start.bypassedByLink = bypassedByLink
@@ -37,7 +40,8 @@ enum WelcomeEntry {
     /// The Cloud phone handoff signs in on the computer. Invalid input
     /// keeps the normal error path. Only pairing destinations wait.
     static func needsSignIn(_ route: ScanRoute, context: AppContext) -> Bool {
-        guard context.welcomeVariant == .authRequired, CloudScreens.account?.isLive() != true else { return false }
+        guard context.welcomeVariant == .authRequired, CloudScreens.account?.isLive() != true,
+              context.account.cloudDirectory?.entries.contains(where: { $0.session != nil }) != true else { return false }
         switch route {
         case .phonePairing, .problem: return false
         case .connectAgent, .newAccountForComputer, .connectComputer, .confirmConnectComputer,
@@ -51,11 +55,16 @@ enum WelcomeEntry {
         guard let navigation = host.navigationController else { return false }
         let first = navigation.viewControllers.first
         let welcome = first as? CloudWelcomeViewController
-        guard welcome?.entry == .authRequired || first is StartViewController,
+        guard welcome?.entry == .authRequired || first is StartViewController || first is CloudGroupsViewController,
               needsSignIn(route, context: context) else { return false }
         if let welcome {
             welcome.deferredCode = code
             if signIn(for: host) == nil { navigation.popToRootViewController(animated: true) }
+        } else if first is CloudGroupsViewController {
+            let next = CloudWelcomeViewController(context: context, entry: .authRequired)
+            next.deferredCode = code
+            next.navigationItem.leftBarButtonItem = first?.navigationItem.leftBarButtonItem
+            navigation.setViewControllers([next], animated: true)
         } else if let start = first as? StartViewController {
             // An in-memory session may have expired since QR appeared.
             let next = CloudWelcomeViewController(context: context, entry: .authRequired)
