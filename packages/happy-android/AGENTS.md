@@ -2186,7 +2186,9 @@ change its wire behaviour on Android alone.
   account confirmed empty that is said once under the title, and the line
   over Scan QR code says to open Happy Desktop: scanning is the only setup.
   Loading, failed (Retry) and signed out (Sign in again) stand in one
-  account's rows' place and are never called empty (`CloudDirectoryTest`,
+  account's rows' place and are never called empty. A row's name takes two
+  lines and its handle as many as it needs: names may start alike, a handle
+  is never another server's (`CloudDirectoryTest`,
   whose pictures `HAPPY_SHOTS_DIR` writes).
   There is no join with a code: an invite is a private link, in exactly four
   forms: a server's own `https://<name>.WEB/join#<token>` (Steve, 2026-12-13:

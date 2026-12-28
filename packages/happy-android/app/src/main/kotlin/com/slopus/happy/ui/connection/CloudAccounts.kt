@@ -327,7 +327,7 @@ private fun ServerRows(profile: CloudProfile, owner: String, home: CloudHome, di
     Column(verticalArrangement = Arrangement.spacedBy(CloudServersSpec.rowGap)) {
         rows.forEach { server -> key(profile.membership(server.id)) {
             Box(Modifier.testTag("cloud.row.${profile.me.id}.${server.id}")) {
-                ServerRow(server, opening = false, enabled, image = { directory.image(profile, it) }, ink = cloudInk(), owner = owner) {
+                ServerRow(server, opening = false, enabled, image = { directory.image(profile, it) }, ink = cloudInk(), owner = owner, wraps = true) {
                     directory.open(profile, home, server)
                 }
             }
