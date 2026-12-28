@@ -21,7 +21,7 @@ final class HostedSidebarArrangeTests: XCTestCase {
 
     /// The list with a layout under it that answers a change as home does:
     /// at once with the change laid over it, and again once the server has it.
-    private final class Home {
+    @MainActor private final class Home {
         let window: UIWindow
         let list: SidebarList
         var layout: SidebarArrangement
@@ -138,7 +138,7 @@ final class HostedSidebarArrangeTests: XCTestCase {
 
     /// Plays a finger down `legs` (a point, and how long it takes to reach
     /// it), lets go at the end and watches a while; every display frame.
-    private final class Finger: NSObject {
+    @MainActor private final class Finger: NSObject {
         let home: Home
         let legs: [(to: CGPoint, takes: Double)]
         let handle: Bool
