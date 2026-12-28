@@ -120,21 +120,26 @@ class GenUiMaxHeightTest {
         assertDp("folded", 120, height())
     }
 
-    /** Every visible node of the view: what it says and its box, from the first one's corner. */
+    /**
+     * Every visible node of the view: what it says and its box, from the first
+     * one's corner. A picture's own layers, unnamed in its very box, come and go
+     * as it loads and are left out.
+     */
     private fun boxes(): List<String> {
-        val out = ArrayList<String>()
+        val out = ArrayList<Pair<String, String>>()
         var corner: Offset? = null
         val view = rule.onNodeWithTag(GenUiTags.VIEW, useUnmergedTree = true).fetchSemanticsNode()
         fun walk(node: SemanticsNode) {
             if (node !== view && node.layoutInfo.isPlaced) {
                 val at = node.positionInRoot - (corner ?: node.positionInRoot.also { corner = it })
                 val name = node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text } ?: node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?: ""
-                out += "$name ${at.x},${at.y} ${node.size.width}x${node.size.height}"
+                out += name to "${at.x},${at.y} ${node.size.width}x${node.size.height}"
             }
             node.children.forEach(::walk)
         }
         walk(view)
-        return out
+        val named = out.filter { it.first.isNotEmpty() }.mapTo(HashSet()) { it.second }
+        return out.filter { it.first.isNotEmpty() || it.second !in named }.map { (name, box) -> "$name $box" }
     }
 
     @Test fun `a card is laid out the same in a widget and in the chat at one width`() {

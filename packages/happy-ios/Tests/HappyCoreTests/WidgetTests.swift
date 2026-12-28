@@ -42,6 +42,28 @@ final class WidgetTests: XCTestCase {
         XCTAssertNil(Widget.read(.object(["id": .string("x")])), "no name, no version: nothing")
     }
 
+    func testTheSidebarDrawsItsOwnCardWhereTheServerSendsOne() throws {
+        let whole = try XCTUnwrap(Widget.read(Self.served()))
+        XCTAssertEqual(whole.document(in: .sidebar), whole.document, "one card everywhere")
+        func with(_ sidebar: JSONValue) throws -> Widget {
+            guard case .object(var served) = Self.served() else { throw XCTSkip() }
+            served["renders"] = .object(["sidebar": sidebar, "watch": .object([:])])
+            return try XCTUnwrap(Widget.read(.object(served)))
+        }
+        let hidden = try with(.object([
+            "genuiRender": .number(1), "root": .string("card"),
+            "elements": .object([
+                "card": .object(["type": .string("box"), "props": .object(["gap": .string("blocks"), "role": .string("card")]), "children": .array([.string("text")])]),
+                "text": .object(["type": .string("text"), "props": .object(["spans": .array([.object(["text": .string("3 deploys")])])])]),
+            ]),
+        ]))
+        XCTAssertEqual(Set(hidden.document(in: .sidebar).elements.keys), ["card", "text"])
+        XCTAssertEqual(hidden.document(in: nil), whole.document, "everywhere else it is whole")
+        for strange in [JSONValue.null, .number(7), .object([:]), .object(["genuiRender": .number(1), "root": .string("gone"), "elements": .object([:])])] {
+            XCTAssertEqual(try with(strange).document(in: .sidebar), whole.document)
+        }
+    }
+
     func testAListIsNewestUpdatedFirst() {
         let list = Widget.list(.object(["widgets": .array([Self.served(id: "old", updatedAt: 1), Self.served(id: "new", updatedAt: 2), .string("junk")])]))
         XCTAssertEqual(list.map(\.id), ["new", "old"])
