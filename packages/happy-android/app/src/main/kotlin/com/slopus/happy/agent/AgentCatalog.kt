@@ -2,6 +2,7 @@ package com.slopus.happy.agent
 
 import com.slopus.happy.content.ContentKind
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -651,8 +652,12 @@ data class AgentCatalog(
             return WorkspaceFiles.At.Agent(root.string("id") ?: return null, compute.string("computerId") ?: return null)
         }
 
+        // The feed decodes every visible agent, including its children. WireAgent has no
+        // @JsonNames, so skip the per-field alias lookup here (vaults and search need it).
+        private val agentJson = Json(AgentClient.json) { useAlternativeNames = false }
+
         fun decodeAgent(agent: JsonObject): WireAgent? = try {
-            AgentClient.json.decodeFromJsonElement(WireAgent.serializer(), agent)
+            agentJson.decodeFromJsonElement(WireAgent.serializer(), agent)
         } catch (_: Exception) {
             null
         }
