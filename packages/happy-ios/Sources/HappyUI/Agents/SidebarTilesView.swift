@@ -32,6 +32,19 @@ final class SidebarTilesItem: ListRow {
     func apply(to view: ListRowView, transition: ListTransition) { (view as? SidebarTilesView)?.apply(self, transition: transition) }
 }
 
+extension UIViewPropertyAnimator {
+    /// Starts it from a row's `apply`: UltraList's pass turns Core
+    /// Animation's actions off, and with them every UIKit animation that
+    /// would start in it, which then only cuts to its end.
+    @MainActor
+    func startInListPass() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(false)
+        startAnimation()
+        CATransaction.commit()
+    }
+}
+
 @MainActor
 final class SidebarTilesView: ListRowView {
     private(set) var item: SidebarTilesItem
@@ -133,7 +146,7 @@ final class SidebarTilesView: ListRowView {
                 if !self.tiles.contains(where: { $0 === tile }) { tile.removeFromSuperview() }
             }
         }
-        animator.startAnimation()
+        animator.startInListPass()
     }
 
     /// Tiles fading out where they stood.

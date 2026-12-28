@@ -387,6 +387,8 @@ final class SidebarArranger: NSObject, UIGestureRecognizerDelegate {
         let elapsed = CGFloat(carry.ticked == 0 ? 0 : min(link.timestamp - carry.ticked, 0.05))
         carry.ticked = link.timestamp
         if carry.landing != nil {
+            // The list takes rows once they are measured, which it doesn't tell.
+            shown()
             carry.motion.step(elapsed)
             return settle(carry)
         }

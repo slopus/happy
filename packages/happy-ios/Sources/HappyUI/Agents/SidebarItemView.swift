@@ -305,7 +305,7 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
             fill.layer.cornerRadius = radius
             fill.layer.maskedCorners = corners
         }
-        animator.startAnimation()
+        animator.startInListPass()
     }
     private var fillTurn = 0
 

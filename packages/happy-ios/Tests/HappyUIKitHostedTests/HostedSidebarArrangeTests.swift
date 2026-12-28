@@ -252,10 +252,18 @@ final class HostedSidebarArrangeTests: XCTestCase {
             }
         }
         print("ARRANGE \(name): frames \(frames.count), a row's most \(row), the picture's most \(picture), gone \(gone)")
+        if row.far > 14 {
+            let series = frames.filter { abs($0.time - first.time - row.at) < 0.15 }.map { frame in
+                String(format: "%.3f:%.1f", frame.time - first.time, frame.rows[row.id].map { Double(id(row.id) ? $0.minX : $0.minY) } ?? -1)
+            }
+            print("ARRANGE \(name) SERIES \(row.id) \(series.joined(separator: " "))")
+        }
         // The list's curve over one row's height, and a picture's whole change of form, stay under these.
         XCTAssertLessThan(row.far, 26, "\(name): \(row.id) jumped at \(row.at)", file: file, line: line)
         XCTAssertLessThan(picture.far, 80, "\(name): the picture jumped at \(picture.at)", file: file, line: line)
     }
+
+    private func id(_ id: String) -> Bool { id.hasPrefix("tile:") }
 
     /// Every row stands where it stood, in the frames the finger is down.
     private func assertStill(_ frames: [Frame], _ name: String, file: StaticString = #filePath, line: UInt = #line) {
