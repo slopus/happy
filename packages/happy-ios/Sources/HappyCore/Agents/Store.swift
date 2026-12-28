@@ -259,8 +259,14 @@ public actor Store {
         publish()
     }
 
-    public func externalEvent(_ envelope: JSONValue) {
+    public func externalEvent(_ envelope: JSONValue, sidebarOnly: Bool = false) {
         hand(envelope)
+        // SyncEngine supplies references from the compact sidebar. A
+        // retitling outside this store's own places cannot change them.
+        if sidebarOnly, envelope["type"] == .string("task.updated"), let payload = envelope["payload"],
+           let id = payload["taskId"]?.stringValue, let changes = payload["changes"]?.objectValue,
+           changes.keys.allSatisfy(HomeEvent.presentationFields.contains), heldEvents == nil, placesHeld == nil,
+           !tasks.contains(where: { $0["id"]?.stringValue == id }) { return }
         receive(envelope)
     }
 
