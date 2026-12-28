@@ -3,20 +3,32 @@ package com.slopus.happy.ui.connection
 import android.provider.Settings
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.DrawerState
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.AgentFeed
@@ -109,6 +121,7 @@ class HomeCarryTest {
         more: Int = 0,
         rtl: Boolean = false,
         fontScale: Float = 1f,
+        around: @androidx.compose.runtime.Composable (@androidx.compose.runtime.Composable () -> Unit) -> Unit = { it() },
     ) {
         server.seed(listOf(SidebarSpace("home", "Home", widgets, recents.map(::key) + (1..more).map { "task:m$it" })), folders)
         scope.launch { store.follow() }
@@ -122,7 +135,7 @@ class HomeCarryTest {
             CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr, LocalDensity provides Density(own.density, fontScale)) {
                 list = rememberLazyListState()
                 layout = rememberHomeLayout(store, true, list, remember { HomeLayoutBlocks.of(feed) }, folders = true)!!
-                AgentHomeScreen("Studio", feed, AgentLinkStatus.Connected, accounts, actions, listState = list, layout = layout)
+                around { AgentHomeScreen("Studio", feed, AgentLinkStatus.Connected, accounts, actions, listState = list, layout = layout) }
             }
         }
         rule.waitUntil(5_000) { server.reads > 0 && store.state.value.loaded }
@@ -224,7 +237,8 @@ class HomeCarryTest {
                 val before = was.rows[tag] ?: continue
                 for (side in sides) {
                     val far = abs(side(box) - side(before))
-                    if (far < 5) continue
+                    // No faster than a row on its way over one other; and a grid's box is nothing to see, its tiles are.
+                    if (far < 10 || (tag.startsWith(ROW + "layout-tiles") && side(box) != box.left && side(box) != box.top)) continue
                     val share = far / way(index, { it.rows[tag] }, side)
                     if (share > row.first) row = Triple(share, tag, index)
                 }
@@ -533,6 +547,71 @@ class HomeCarryTest {
         val frames = carry(spot("h"), above to 42, above to 24)
         assertEquals(listOf("a", "h", "b"), widgets[0])
         assertRests(frames, "reduced", within = 3)
+    }
+
+    /** A row or a tile carried to the right, a widget by its handle too, never pulls the drawer around home open; a swipe there still does. */
+    @Test fun aDragToTheRightNeverOpensTheDrawer() {
+        val drawer = DrawerState(DrawerValue.Closed)
+        home { content -> ModalNavigationDrawer({ ModalDrawerSheet(Modifier.width(300.dp)) { } }, drawerState = drawer, content = content) }
+        val shut = drawer.currentOffset
+        val handle = box("c").let { Offset(PHONE_WIDTH / 2f, it.top - 3) }
+        for ((name, start) in listOf("row" to spot("h", dx = 0.1f), "tile" to spot("c", dx = 0.3f), "handle" to handle)) {
+            carry(start, start + Offset(180f, 0f) to 20, start + Offset(190f, -8f) to 10, hold = if (name == "handle") 16 else 40, cancel = true, watch = 60) { assertEquals("$name: the drawer moved at $it", shut, drawer.currentOffset) }
+            assertNull(layout.carry)
+        }
+        val start = spot("h", dx = 0.1f)
+        touch({ down(it) }, start)
+        for (step in 1..20) {
+            touch({ moveTo(it, delayMillis = 0) }, start + Offset(9f * step, 0f))
+            rule.mainClock.advanceTimeByFrame()
+        }
+        assertTrue("a swipe opens it", drawer.currentOffset > shut + 100)
+        touch({ up() }, start + Offset(180f, 0f))
+    }
+
+    /** What is carried is said once to a screen reader in every frame: where the list has it, never its picture, nor a tile on its way out. */
+    @Test fun whatIsCarriedIsSaidOnce() {
+        home(listOf(list("pins", "a", "b"), icons("icons", "c")))
+        val to = spot("h", dy = 0.02f)
+        fun said(name: String) = rule.onAllNodes(hasText(name, substring = true) or hasContentDescription(name, substring = true)).fetchSemanticsNodes().size
+        val counts = ArrayList<Int>()
+        carry(spot("c"), to to 30, to to 12) { counts += said("Research") }
+        assertEquals("tile to row: $counts", listOf(1), counts.distinct())
+        counts.clear()
+        carry(spot("h"), spot("a", dy = 0.05f) to 30, spot("a", dy = 0.05f) to 12) { counts += said("Landing page copy") }
+        assertEquals("row to row: $counts", listOf(1), counts.distinct())
+    }
+
+    /** The frame the picture goes, the list draws the very same thing: a row, a small icon and a large avatar. */
+    @Test fun handingOverChangesNotAPixel() {
+        home()
+        fun shot() = rule.onNode(hasTestTag(AgentHomeTags.LIST)).captureToImage().toPixelMap()
+        fun check(name: String, start: Offset, vararg legs: Pair<Offset, Int>) {
+            var with: PixelMap? = null
+            var after: PixelMap? = null
+            carry(start, *legs) {
+                val landing = layout.carry?.landing
+                if (landing != null && landing.since > 0.2f) with = shot() else if (landing == null && with != null && after == null) after = shot()
+            }
+            val one = with!!
+            val other = after!!
+            var differ = 0
+            var most = 0f
+            for (y in 0 until one.height step 2) for (x in 0 until one.width step 2) {
+                val a = one[x, y]
+                val b = other[x, y]
+                val far = maxOf(abs(a.red - b.red), abs(a.green - b.green), abs(a.blue - b.blue))
+                if (far > 0.02f) differ++
+                most = maxOf(most, far)
+            }
+            println("CARRY $name hands over: $differ of ${one.width * one.height / 4} pixels differ, by $most at most")
+            assertTrue("$name: $differ pixels change by up to $most as it hands over", differ == 0)
+        }
+        val line = spot("b", dy = 0.05f)
+        check("row", spot("h"), line to 24, line to 12)
+        check("icon", spot("g"), spot("d", dx = 0.9f) to 24, spot("d", dx = 0.9f) to 12)
+        check("avatar", spot("k"), spot("f", dx = 0.9f) to 24, spot("f", dx = 0.9f) to 12)
+        check("tile to row", spot("c"), spot("j", dy = 0.05f) to 24, spot("j", dy = 0.05f) to 12)
     }
 
     /** The list's rows stand exactly where a carry reckons them, at any text size, or it would land beside them. */
