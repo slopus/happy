@@ -282,11 +282,14 @@ class AgentSession internal constructor(
         val account = signIn()
         val bootstrapAsked = CompletableDeferred<Unit>()
         val messagesAsked = CompletableDeferred<Unit>()
-        val asked = listOf(bootstrapAsked, messagesAsked)
+        // The capability may already be on disk. An unknown server gets the two parallel
+        // reads immediately, without waiting for home to announce support.
+        val combined = client.cloud && catalogState.value.chatBootstrap
+        val asked = if (combined) listOf(bootstrapAsked) else listOf(bootstrapAsked, messagesAsked)
         val result = owner.async {
             try {
                 val request: com.slopus.happy.conversation.AgentRequest = { method, path, body, category ->
-                    val signal = if (path.endsWith("/bootstrap")) bootstrapAsked else messagesAsked
+                    val signal = if (path.substringBefore('?').endsWith("/bootstrap")) bootstrapAsked else messagesAsked
                     try {
                         client.send(method, path, body, category = category, onAsked = { signal.complete(Unit) })
                     } catch (e: AgentApiException) {
@@ -298,6 +301,7 @@ class AgentSession internal constructor(
                 val api = com.slopus.happy.conversation.ConversationApi(null, request, cloud = client.cloud)
                 val span = Timing.begin("chat.read")
                 Result.success(coroutineScope {
+                    if (combined) api.bootstrapWithHistory(agentId)?.let { return@coroutineScope it }
                     val bootstrap = async { api.bootstrap(agentId) }
                     val messages = async { api.messages(agentId) }
                     bootstrap.await() to messages.await()
