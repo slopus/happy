@@ -14,7 +14,12 @@ import { getUserMessageDisplayText } from '@/components/messageDisplayText';
 import { getConversationMessageTime } from './sessionConversationTime';
 import { getUserMessageTime } from './sessionUserActivity';
 import { updateEncryptedSessionMetadata } from './sessionMetadata';
-import { withMessageOptionResponse, type MessageOptionResponse } from './messageOptionResponses';
+import {
+    withMessageOptionResponse,
+    withStewardBotOnboardingReceipt,
+    type MessageOptionResponse,
+    type StewardBotOnboardingReceipt,
+} from './messageOptionResponses';
 import { mergeLastMessageAt } from '@/utils/sessionActivity';
 import { removeProjectSessionsFromCache } from './projectWorkspaceCache';
 import { accountRuntimeCurrent } from '@/auth/accountRuntime';
@@ -981,6 +986,16 @@ class Sync {
 
     public recordMessageOptionResponse = async (id: string, key: string, response: MessageOptionResponse): Promise<void> => {
         return this.editSessionMetadata(id, metadata => withMessageOptionResponse(metadata, key, response));
+    };
+
+    public recordStewardBotOnboarding = async (id: string, receipt: StewardBotOnboardingReceipt): Promise<boolean> => {
+        let claimed = false;
+        await this.editSessionMetadata(id, metadata => {
+            const next = withStewardBotOnboardingReceipt(metadata, receipt);
+            claimed = next !== metadata;
+            return next;
+        });
+        return claimed;
     };
 
     public setSessionSnooze = async (id: string, expected: SessionSnooze | undefined, until: number | null | undefined): Promise<void> => {

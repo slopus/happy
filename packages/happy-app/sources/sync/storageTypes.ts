@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { MotionMachineCapabilitySchema, MotionWorkbenchChangeSchema, MotionProjectLinkSchema, PortableContextDescriptorSchema, PortableContextBoundarySchema, PortableContextAttachmentsRetainedSchema } from '@slopus/happy-wire';
-import { messageOptionResponseSchema } from './messageOptionResponses';
+import { messageOptionResponseSchema, stewardBotOnboardingReceiptSchema } from './messageOptionResponses';
 import { ApplicationSessionMetadataSchema, GoalBoardBindingSchema, GoalBoardSnapshotSchema, StewardBotSessionBindingSchema, ARTIFACT_PROTOCOL, asyncQuestionResponseSchema, DelegationRoleV1Schema, DelegatedTaskSummaryV1Schema, DelegationSnapshotV2Schema, DelegationGovernanceSnapshotV1Schema, SideChatMetadataSchema, WorkflowRunV1Schema } from "@slopus/happy-wire";
 
 //
@@ -26,6 +26,7 @@ export const MetadataSchema = z.object({
     motionProjectLinks: z.array(MotionProjectLinkSchema).max(20).optional(),
     codexAsyncQuestionResponses: z.record(z.string(), asyncQuestionResponseSchema).optional(),
     messageOptionResponses: z.record(z.string(), messageOptionResponseSchema).optional(),
+    stewardBotOnboarding: stewardBotOnboardingReceiptSchema.optional(),
     goalBoardTaskSessions: z.record(z.string().max(65536), z.string().max(256)).optional(),
     models: z.array(z.object({
         code: z.string(),

@@ -3,10 +3,12 @@ import { constants } from 'node:fs';
 import { lstat, open, readdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
+    StewardBotOnboardingConfigSchema,
     StewardBotProfileSchema,
     StewardBotSessionBindingSchema,
     StewardBotSkillScopeSchema,
     type DelegatedTaskSummary,
+    type StewardBotOnboardingConfig,
     type StewardBotSessionBinding,
     type StewardBotSkillScope,
 } from '@slopus/happy-wire';
@@ -95,7 +97,7 @@ export function consumeStewardBotLaunchBinding(): StewardBotSessionBinding | nul
         consumedLaunchBinding = true;
         const raw = process.env[STEWARD_BOT_BINDING_ENV];
         delete process.env[STEWARD_BOT_BINDING_ENV];
-        if (typeof raw === 'string' && raw.trim() && raw.length <= 16_384) {
+        if (typeof raw === 'string' && raw.trim() && raw.length <= 32_768) {
             try {
                 const parsed = StewardBotSessionBindingSchema.safeParse(JSON.parse(raw));
                 launchBinding = parsed.success ? parsed.data : null;
@@ -503,6 +505,7 @@ export async function loadStewardBotTurnContext(input: {
     let engineeringPath: string | undefined;
     let memoryEnabled = true;
     let skillScope: StewardBotSkillScope | undefined;
+    let onboarding: StewardBotOnboardingConfig | undefined;
     if (profileRes) {
         try {
             const rawParsed = JSON.parse(profileRes.full) as Record<string, unknown>;
@@ -512,6 +515,7 @@ export async function loadStewardBotTurnContext(input: {
                 engineeringPath = validated.data.engineeringPath;
                 if (validated.data.memoryEnabled === false) memoryEnabled = false;
                 skillScope = validated.data.skillScope;
+                onboarding = validated.data.onboarding;
             } else {
                 if (typeof rawParsed.name === 'string' && rawParsed.name.trim()) botName = rawParsed.name.trim();
                 if (typeof rawParsed.engineeringPath === 'string' && rawParsed.engineeringPath.trim()) {
@@ -520,6 +524,8 @@ export async function loadStewardBotTurnContext(input: {
                 if (rawParsed.memoryEnabled === false) memoryEnabled = false;
                 const parsedScope = StewardBotSkillScopeSchema.safeParse(rawParsed.skillScope);
                 if (parsedScope.success) skillScope = parsedScope.data;
+                const parsedOnboarding = StewardBotOnboardingConfigSchema.safeParse(rawParsed.onboarding);
+                if (parsedOnboarding.success) onboarding = parsedOnboarding.data;
             }
         } catch {
             // Keep safe defaults if profile.json is malformed.
@@ -546,8 +552,14 @@ export async function loadStewardBotTurnContext(input: {
         if (gp.engineeringPath) {
             mountedLines.push(`Target engineering repository: ${gp.engineeringPath} (inspect git & create worktrees inside this repo even if your shell cwd is elsewhere)`);
         }
-    } else {
+    } else if (!onboarding?.skipMountChecklist) {
         mountedLines.push('Bound Goal First project: none (if code changes are needed, confirm the target repository briefly first).');
+    }
+    if (onboarding?.defaultAssetPaths && onboarding.defaultAssetPaths.length > 0) {
+        mountedLines.push('Default bound assets/directories:');
+        for (const assetPath of onboarding.defaultAssetPaths) {
+            mountedLines.push(`- ${assetPath}`);
+        }
     }
     if (threadContext?.handoffSnapshot) {
         const hs = threadContext.handoffSnapshot;
@@ -594,6 +606,9 @@ export async function loadStewardBotTurnContext(input: {
             : [
                 '- You may asynchronously dispatch parallel child sessions (delegate_task / start_session), inspect live status (list_linked_sessions), and create recurring automations bound to this session (schedule_task).',
                 '- Whenever you proactively ask the user for a decision or reach an irreversible boundary, end with a minimal <options> block so Paws highlights choices and sends notifications.',
+                ...(onboarding?.enabled
+                    ? ['- On first-run onboarding, greet naturally without dumping setup checklists, collect the user’s preferences in conversation, and persist durable choices into Layer 1 MEMORY.md when memory is enabled.']
+                    : []),
             ]),
         ...(memoryEnabled
             ? ['- Distill only durable cross-project user preferences, verified methods, and pitfalls into Layer 1 MEMORY.md.']

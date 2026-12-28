@@ -4741,7 +4741,14 @@ function SessionViewLoaded({
                 typeof emptyState === 'function'
                     ? emptyState(appendEmptyStateDraft)
                     : emptyState ?? (isStewardBotSession(session)
-                        ? <StewardBotEmptyState session={session} onPickStarter={appendEmptyStateDraft} />
+                        ? (
+                            <StewardBotEmptyState
+                                session={session}
+                                onPickStarter={appendEmptyStateDraft}
+                                autoOnboard={isFocused && paneActive && !hideEmbeddedComposer && !isSessionArchived(session)}
+                                readOnly={isRetiredAgentFlavor(session.metadata?.flavor) || isSessionArchived(session) || hideEmbeddedComposer}
+                            />
+                        )
                         : <EmptyMessages session={session} />)
             ) : (
                 <ActivityIndicator size="small" color={theme.colors.textSecondary} />

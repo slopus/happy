@@ -3,6 +3,15 @@ import type { SessionOtaPreview } from '@/utils/sessionOtaPreviews';
 
 export type MarkdownAlertKind = 'note' | 'tip' | 'important' | 'warning' | 'caution';
 
+export type MarkdownOptionRisk = 'safe' | 'warn';
+
+export type MarkdownOptionItemMeta = {
+    text: string;
+    defaultChecked?: boolean;
+    risk?: MarkdownOptionRisk;
+    group?: string;
+};
+
 export type MarkdownBlock = { type: 'session-link'; link: import('@/utils/sessionLinks').SessionLink } | {
     type: 'text'
     content: MarkdownSpan[]
@@ -32,7 +41,10 @@ export type MarkdownBlock = { type: 'session-link'; link: import('@/utils/sessio
     type: 'horizontal-rule'
 } | {
     type: 'options',
-    items: string[]
+    items: string[],
+    mode?: 'single' | 'multi',
+    confirmLabel?: string,
+    itemMeta?: MarkdownOptionItemMeta[],
 } | {
     type: 'table',
     headers: MarkdownSpan[][],

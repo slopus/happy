@@ -1,5 +1,5 @@
 import { parseSessionLink } from '@/utils/sessionLinks';
-import type { MarkdownAlertKind, MarkdownBlock, MarkdownSpan } from "./parseMarkdown";
+import type { MarkdownAlertKind, MarkdownBlock, MarkdownOptionItemMeta, MarkdownOptionRisk, MarkdownSpan } from "./parseMarkdown";
 import { parseMarkdownSpans } from "./parseMarkdownSpans";
 import {
     isHappyOtaPreviewBlock,
@@ -11,7 +11,37 @@ const OTA_BLOCK_CLOSE = '</happy-ota-preview>';
 const BLOCKQUOTE_LINE = /^ {0,3}> ?([^\r]*)\r?$/;
 // Accept marker-only alerts and optional titles separated from the marker by whitespace.
 const ALERT_MARKER = /^ {0,3}\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:[ \t]+(.+?))?[ \t]*$/i;
+const OPTIONS_OPEN_START = /^<options(?:\s+((?:"[^"]*"|'[^']*'|[^>"'])*))?>/i;
+const OPTIONS_CLOSE_TAG = /<\/options>/i;
+const OPTION_ITEM_TAG = /<option(?:\s+((?:"[^"]*"|'[^']*'|[^>"'])*))?>([\s\S]*?)<\/option>/gi;
 const MAX_BLOCKQUOTE_DEPTH = 8;
+
+function parseXmlTagAttributes(raw: string | undefined): Record<string, string | true> {
+    const attrs: Record<string, string | true> = {};
+    if (!raw) return attrs;
+    // Support double-quoted, single-quoted, unquoted values (e.g. checked=false, risk=warn), and standalone boolean flags.
+    const pattern = /([a-zA-Z][\w-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+    let match: RegExpExecArray | null;
+    while ((match = pattern.exec(raw)) !== null) {
+        const key = match[1].toLowerCase();
+        attrs[key] = match[2] ?? match[3] ?? match[4] ?? true;
+    }
+    return attrs;
+}
+
+function isTruthyTagAttr(value: string | true | undefined): boolean {
+    if (value === true) return true;
+    if (typeof value !== 'string') return false;
+    const normalized = value.trim().toLowerCase();
+    return normalized === 'true' || normalized === '1' || normalized === 'yes' || normalized === 'checked';
+}
+
+function parseOptionRisk(value: string | true | undefined): MarkdownOptionRisk | undefined {
+    if (typeof value !== 'string') return undefined;
+    const normalized = value.trim().toLowerCase();
+    if (normalized === 'safe' || normalized === 'warn') return normalized;
+    return undefined;
+}
 
 // Split a pipe-delimited table row into cells, stripping only the leading/trailing
 // empty strings caused by outer pipes while preserving interior empty cells.
@@ -96,7 +126,7 @@ function isMarkdownBlockStart(lines: string[], index: number, depth: number): bo
     if (trimmed === '---') {
         return true;
     }
-    if (trimmed.startsWith('<options>')) {
+    if (OPTIONS_OPEN_START.test(trimmed)) {
         return true;
     }
     if (isHappyOtaPreviewBlock(trimmed)) {
@@ -195,24 +225,75 @@ export function parseMarkdownBlock(markdown: string, depth = 0): MarkdownBlock[]
             continue;
         }
 
-        // Options block
-        if (trimmed.startsWith('<options>')) {
-            let items: string[] = [];
-            while (index < lines.length) {
-                const nextLine = lines[index];
-                if (nextLine.trim() === '</options>') {
+        // Options block (supports both legacy <options> and <options mode="multi" confirm="...">, single-line or multi-line)
+        const optionsOpenMatch = OPTIONS_OPEN_START.exec(trimmed);
+        if (optionsOpenMatch) {
+            const openAttrs = parseXmlTagAttributes(optionsOpenMatch[1]);
+            const isMulti = typeof openAttrs.mode === 'string' && openAttrs.mode.trim().toLowerCase() === 'multi';
+            const rawConfirm = typeof openAttrs.confirm === 'string'
+                ? openAttrs.confirm.trim()
+                : typeof openAttrs.confirmlabel === 'string'
+                    ? openAttrs.confirmlabel.trim()
+                    : '';
+            const items: string[] = [];
+            const itemMeta: MarkdownOptionItemMeta[] = [];
+
+            const extractOptionMatches = (sourceLine: string) => {
+                const optionPattern = new RegExp(OPTION_ITEM_TAG.source, 'gi');
+                let optionMatch: RegExpExecArray | null;
+                while ((optionMatch = optionPattern.exec(sourceLine)) !== null) {
+                    const itemAttrs = parseXmlTagAttributes(optionMatch[1]);
+                    const text = optionMatch[2].trim();
+                    if (!text) continue;
+                    items.push(text);
+                    if (isMulti) {
+                        const defaultChecked = isTruthyTagAttr(itemAttrs.checked) || isTruthyTagAttr(itemAttrs.defaultchecked);
+                        const risk = parseOptionRisk(itemAttrs.risk);
+                        const group = typeof itemAttrs.group === 'string' && itemAttrs.group.trim()
+                            ? itemAttrs.group.trim()
+                            : undefined;
+                        itemMeta.push({
+                            text,
+                            ...(defaultChecked ? { defaultChecked: true } : {}),
+                            ...(risk ? { risk } : {}),
+                            ...(group ? { group } : {}),
+                        });
+                    }
+                }
+            };
+
+            const afterOpen = trimmed.slice(optionsOpenMatch[0].length);
+            const openLineClose = OPTIONS_CLOSE_TAG.exec(afterOpen);
+            if (openLineClose) {
+                extractOptionMatches(afterOpen.slice(0, openLineClose.index));
+            } else {
+                if (afterOpen) {
+                    extractOptionMatches(afterOpen);
+                }
+                while (index < lines.length) {
+                    const nextLine = lines[index];
+                    const closeMatch = OPTIONS_CLOSE_TAG.exec(nextLine);
+                    if (closeMatch) {
+                        extractOptionMatches(nextLine.slice(0, closeMatch.index));
+                        index++;
+                        break;
+                    }
+                    extractOptionMatches(nextLine);
                     index++;
-                    break;
                 }
-                // Extract content from <option> tags
-                const optionMatch = nextLine.match(/<option>(.*?)<\/option>/);
-                if (optionMatch) {
-                    items.push(optionMatch[1]);
-                }
-                index++;
             }
             if (items.length > 0) {
-                blocks.push({ type: 'options', items });
+                if (isMulti) {
+                    blocks.push({
+                        type: 'options',
+                        items,
+                        mode: 'multi',
+                        ...(rawConfirm ? { confirmLabel: rawConfirm } : {}),
+                        itemMeta,
+                    });
+                } else {
+                    blocks.push({ type: 'options', items });
+                }
             }
             continue;
         }

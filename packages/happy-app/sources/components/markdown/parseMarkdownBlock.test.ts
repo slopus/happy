@@ -435,3 +435,75 @@ describe('parseMarkdownBlock - blockquotes and GitHub alerts', () => {
         expect(cursor).toEqual({ type: 'text', content: spans('> deep') });
     });
 });
+
+describe('parseMarkdownBlock - multi-select options block', () => {
+    it('parses <options mode="multi"> with defaultChecked, risk, group, and confirm label', () => {
+        const md = [
+            '请选择需要清理的目录：',
+            '<options mode="multi" confirm="确认清理">',
+            '  <option checked risk="safe" group="可安全回收">已合并旧 worktree (2.4 GB)</option>',
+            '  <option defaultChecked="true" risk="safe" group="可安全回收">pnpm 孤立缓存 (1.1 GB)</option>',
+            '  <option risk="warn" group="需人工确认">运行中容器镜像 (3.8 GB)</option>',
+            '</options>',
+        ].join('\n');
+
+        const blocks = parseMarkdown(md);
+        expect(blocks).toEqual([
+            { type: 'text', content: spans('请选择需要清理的目录：') },
+            {
+                type: 'options',
+                mode: 'multi',
+                confirmLabel: '确认清理',
+                items: [
+                    '已合并旧 worktree (2.4 GB)',
+                    'pnpm 孤立缓存 (1.1 GB)',
+                    '运行中容器镜像 (3.8 GB)',
+                ],
+                itemMeta: [
+                    { text: '已合并旧 worktree (2.4 GB)', defaultChecked: true, risk: 'safe', group: '可安全回收' },
+                    { text: 'pnpm 孤立缓存 (1.1 GB)', defaultChecked: true, risk: 'safe', group: '可安全回收' },
+                    { text: '运行中容器镜像 (3.8 GB)', risk: 'warn', group: '需人工确认' },
+                ],
+            },
+        ]);
+    });
+
+    it('preserves legacy single-select <options> shape byte-for-byte and sanitizes multi-select in read-only mode', () => {
+        const single = parseMarkdown('<options>\n<option>A</option>\n<option>B</option>\n</options>');
+        expect(single).toEqual([{ type: 'options', items: ['A', 'B'] }]);
+
+        const readOnly = parseReadOnlyMarkdown('<options mode="multi">\n<option checked>Keep</option>\n</options>');
+        expect(readOnly).toEqual([{ type: 'text', content: spans('Keep') }]);
+    });
+
+    it('handles single-line multi-select, unquoted attrs (checked=false), > inside quotes, inline </options>, and blank options', () => {
+        const singleLine = parseMarkdown('<options mode=multi confirm="Next ->"><option checked=false risk=warn group="> 1 GB">Cache</option><option checked>   </option></options>');
+        expect(singleLine).toEqual([
+            {
+                type: 'options',
+                mode: 'multi',
+                confirmLabel: 'Next ->',
+                items: ['Cache'],
+                itemMeta: [{ text: 'Cache', risk: 'warn', group: '> 1 GB' }],
+            },
+        ]);
+
+        const inlineClose = parseMarkdown([
+            '<options mode="multi">',
+            '<option checked>Step A</option><option>Step B</option></OPTIONS>',
+            'Trailing paragraph stays intact.',
+        ].join('\n'));
+        expect(inlineClose).toEqual([
+            {
+                type: 'options',
+                mode: 'multi',
+                items: ['Step A', 'Step B'],
+                itemMeta: [
+                    { text: 'Step A', defaultChecked: true },
+                    { text: 'Step B' },
+                ],
+            },
+            { type: 'text', content: spans('Trailing paragraph stays intact.') },
+        ]);
+    });
+});

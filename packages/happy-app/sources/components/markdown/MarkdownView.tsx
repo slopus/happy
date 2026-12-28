@@ -1,7 +1,7 @@
 import { useFileWorkspace } from '@/components/fileWorkspace/context';
 import { splitSessionFileText, parseSessionFileLink, decodeSessionFileHref } from '@/utils/sessionFileLinks';
 import { IndependentSessionCard } from '@/components/IndependentSessionCard';
-import { MarkdownAlertKind, MarkdownBlock, MarkdownSpan, parseMarkdown, parseReadOnlyMarkdown } from './parseMarkdown';
+import { MarkdownAlertKind, MarkdownBlock, MarkdownOptionItemMeta, MarkdownSpan, parseMarkdown, parseReadOnlyMarkdown } from './parseMarkdown';
 import * as React from 'react';
 import { Image, Pressable, View, Platform, TextInput } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -40,6 +40,7 @@ export type Option = {
     title: string;
     responseKey?: string;
     optionIndex?: number;
+    selectedItems?: string[];
 };
 
 export type MarkdownViewVariant = 'default' | 'foldedPrompt';
@@ -162,7 +163,7 @@ export const MarkdownView = React.memo((props: {
                     return <MermaidRenderer content={block.content} key={index} typography={props.typography} />;
                 } else if (block.type === 'options') {
                     const responseKey = props.optionKey ? `${props.optionKey}:${keyPrefix}${index}` : undefined;
-                    return <RenderOptionsBlock items={block.items} key={index} first={first} last={last} selectable={selectable} onOptionPress={props.onOptionPress} variant={variant} question={isQuestion(previousBlock) && previousBlock.type === 'text' ? previousBlock.content : undefined} onLinkPress={handleLinkPress}
+                    return <RenderOptionsBlock items={block.items} mode={block.mode} confirmLabel={block.confirmLabel} itemMeta={block.itemMeta} key={index} first={first} last={last} selectable={selectable} onOptionPress={props.onOptionPress} variant={variant} question={isQuestion(previousBlock) && previousBlock.type === 'text' ? previousBlock.content : undefined} onLinkPress={handleLinkPress}
                         responseKey={responseKey} response={(responseKey && props.optionResponses?.[responseKey]) || props.optionResponse}
                         optionRecommendation={props.optionRecommendation}
                         inactive={props.optionsInactive} onDismiss={props.onOptionDismiss} />;
@@ -441,6 +442,9 @@ function RenderOtaPreviewBlock(props: { preview: import('@/utils/sessionOtaPrevi
 
 function RenderOptionsBlock(props: {
     items: string[],
+    mode?: 'single' | 'multi',
+    confirmLabel?: string,
+    itemMeta?: MarkdownOptionItemMeta[],
     first: boolean,
     last: boolean,
     selectable: boolean,
@@ -493,8 +497,52 @@ function RenderOptionsBlock(props: {
     return <RenderQuestionOptions {...props} />;
 }
 
+function buildInitialCheckedIndices(itemMeta?: MarkdownOptionItemMeta[]): number[] {
+    if (!itemMeta) return [];
+    const indices: number[] = [];
+    for (let i = 0; i < itemMeta.length; i++) {
+        if (itemMeta[i]?.defaultChecked) indices.push(i);
+    }
+    return indices;
+}
+
+function isMultiOptionChosenInResponse(
+    item: string,
+    response: MessageOptionResponse | undefined,
+): boolean {
+    if (!response || response.status !== 'answered') return false;
+    const trimmed = item.trim();
+    if (!trimmed) return false;
+    if (Array.isArray(response.selectedAnswers) && response.selectedAnswers.length > 0) {
+        return response.selectedAnswers.some(ans => ans.trim() === trimmed);
+    }
+    const normalizedAnswer = response.answer?.trim();
+    if (!normalizedAnswer) return false;
+    if (normalizedAnswer === trimmed) return true;
+    return normalizedAnswer
+        .split('\n')
+        .map(line => line.trim().replace(/^[-*•]\s+/, '').trim())
+        .some(line => line === trimmed);
+}
+
+function formatMultiSelectSubmission(selectedItems: readonly string[], customNote: string): string {
+    const trimmedNote = customNote.trim();
+    if (selectedItems.length === 0) return trimmedNote;
+    const lines = [
+        t('agentInput.multiSelectSummaryHeader', { count: selectedItems.length }),
+        ...selectedItems.map(item => `- ${item}`),
+    ];
+    if (trimmedNote) {
+        lines.push(`${t('agentInput.multiSelectNotePrefix')} ${trimmedNote}`);
+    }
+    return lines.join('\n');
+}
+
 function RenderQuestionOptions(props: {
     items: string[];
+    mode?: 'single' | 'multi';
+    confirmLabel?: string;
+    itemMeta?: MarkdownOptionItemMeta[];
     first: boolean;
     last: boolean;
     selectable: boolean;
@@ -510,7 +558,12 @@ function RenderQuestionOptions(props: {
 }) {
     const { theme } = useUnistyles();
     const typography = useMarkdownTypography();
+    const isMulti = props.mode === 'multi';
     const [selected, setSelected] = React.useState<number | null>(null);
+    const [checkedIndices, setCheckedIndices] = React.useState<number[]>(() => buildInitialCheckedIndices(props.itemMeta));
+    const touchedIndicesRef = React.useRef<Set<number>>(new Set());
+    const initializedCountRef = React.useRef<number>(props.itemMeta?.length ?? 0);
+    const prevResponseKeyRef = React.useRef<string | undefined>(props.responseKey);
     const [hovered, setHovered] = React.useState<number | null>(null);
     const [customText, setCustomText] = React.useState('');
     const [inputHeight, setInputHeight] = React.useState(32);
@@ -520,21 +573,68 @@ function RenderQuestionOptions(props: {
     const [submitted, setSubmitted] = React.useState<MessageOptionResponse | null>(null);
     const [sending, setSending] = React.useState(false);
     const sendingRef = React.useRef(false);
-    const answer = customText.trim() || (selected === null ? '' : props.items[selected]);
+
+    React.useEffect(() => {
+        if (!isMulti) return;
+        const meta = props.itemMeta ?? [];
+        if (prevResponseKeyRef.current !== props.responseKey) {
+            prevResponseKeyRef.current = props.responseKey;
+            touchedIndicesRef.current.clear();
+            initializedCountRef.current = meta.length;
+            setCheckedIndices(buildInitialCheckedIndices(meta));
+            return;
+        }
+        if (meta.length > initializedCountRef.current) {
+            const newlyChecked: number[] = [];
+            for (let i = initializedCountRef.current; i < meta.length; i++) {
+                if (meta[i]?.defaultChecked && !touchedIndicesRef.current.has(i)) {
+                    newlyChecked.push(i);
+                }
+            }
+            initializedCountRef.current = meta.length;
+            if (newlyChecked.length > 0) {
+                setCheckedIndices(prev => Array.from(new Set([...prev, ...newlyChecked])).sort((a, b) => a - b));
+            }
+        }
+    }, [isMulti, props.itemMeta, props.responseKey]);
+
+    const toggleMultiIndex = React.useCallback((index: number) => {
+        touchedIndicesRef.current.add(index);
+        setCheckedIndices(prev => (
+            prev.includes(index)
+                ? prev.filter(item => item !== index)
+                : [...prev, index].sort((a, b) => a - b)
+        ));
+    }, []);
+
+    const selectedMultiItems = React.useMemo(
+        () => checkedIndices.filter(idx => idx >= 0 && idx < props.items.length).map(idx => props.items[idx]),
+        [checkedIndices, props.items],
+    );
+    const answer = isMulti
+        ? formatMultiSelectSubmission(selectedMultiItems, customText)
+        : (customText.trim() || (selected === null ? '' : props.items[selected]));
+
     const submit = async () => {
         if (!answer || !props.onOptionPress || sendingRef.current) return;
         sendingRef.current = true;
         setSending(true);
         try {
-            const selectedIndex = customText.trim() ? undefined : (selected ?? undefined);
+            const selectedIndex = !isMulti && !customText.trim() ? (selected ?? undefined) : undefined;
             await props.onOptionPress({
                 title: answer,
                 ...(props.responseKey ? {
                     responseKey: props.responseKey,
                     ...(selectedIndex !== undefined ? { optionIndex: selectedIndex } : {}),
                 } : {}),
+                ...(isMulti && selectedMultiItems.length > 0 ? { selectedItems: selectedMultiItems } : {}),
             });
-            setSubmitted({ status: 'answered', answer, updatedAt: Date.now() });
+            setSubmitted({
+                status: 'answered',
+                answer,
+                ...(isMulti && selectedMultiItems.length > 0 ? { selectedAnswers: selectedMultiItems } : {}),
+                updatedAt: Date.now(),
+            });
         } catch (error) {
             // Keep the draft and selection available for retry.
             if ((error as { deliveryUncertain?: boolean } | null)?.deliveryUncertain) {
@@ -560,7 +660,7 @@ function RenderQuestionOptions(props: {
     if (response || props.inactive) {
         const isAnswered = response?.status === 'answered';
         const normalizedAnswer = isAnswered ? response.answer?.trim() : undefined;
-        const matchedOptionIndex = normalizedAnswer
+        const matchedOptionIndex = !isMulti && normalizedAnswer
             ? props.items.findIndex(item => item.trim() === normalizedAnswer)
             : -1;
         const statusLabel = response
@@ -581,10 +681,10 @@ function RenderQuestionOptions(props: {
         const statusTextColorStyle = {
             color: isAnswered ? answeredTintColor : theme.colors.textSecondary,
         };
-        const chosenNumberColorStyle = matchedOptionIndex >= 0 ? {
+        const chosenNumberColorStyle = {
             backgroundColor: multiplyColorOpacity(theme.colors.accent, 0.16),
             borderColor: multiplyColorOpacity(theme.colors.accent, 0.45),
-        } : undefined;
+        };
         const unselectedNumberColorStyle = {
             backgroundColor: 'transparent',
             borderColor: theme.colors.divider,
@@ -603,11 +703,13 @@ function RenderQuestionOptions(props: {
             >
                 <View style={[style.questionHeader, style.questionHeaderResolved]}>
                     <Ionicons
-                        name={isAnswered ? 'checkmark-circle-outline' : 'help-circle-outline'}
+                        name={isAnswered ? 'checkmark-circle-outline' : (isMulti ? 'checkbox-outline' : 'help-circle-outline')}
                         size={16}
                         color={isAnswered ? answeredTintColor : theme.colors.textSecondary}
                     />
-                    <Text style={[style.questionLabel, style.questionLabelResolved]}>{t('tools.names.question')}</Text>
+                    <Text style={[style.questionLabel, style.questionLabelResolved]}>
+                        {isMulti ? t('agentInput.multiSelectLabel') : t('tools.names.question')}
+                    </Text>
                     <View
                         testID="question-response-status-badge"
                         style={[style.questionStatusBadge, statusBadgeColorStyle]}
@@ -634,7 +736,9 @@ function RenderQuestionOptions(props: {
                 )}
                 <View style={style.resolvedOptionsList}>
                     {props.items.map((item, index) => {
-                        const isChosen = index === matchedOptionIndex;
+                        const isChosen = isMulti
+                            ? isMultiOptionChosenInResponse(item, response ?? undefined)
+                            : index === matchedOptionIndex;
                         return (
                             <View
                                 key={index}
@@ -645,10 +749,17 @@ function RenderQuestionOptions(props: {
                                     isChosen && style.optionItemSelected,
                                 ]}
                             >
-                                <View style={[style.optionNumberResolved, isChosen ? chosenNumberColorStyle : unselectedNumberColorStyle]}>
-                                    <Text style={[style.optionNumberText, style.optionNumberTextResolved, isChosen && style.optionNumberTextResolvedSelected]}>
-                                        {index + 1}
-                                    </Text>
+                                <View style={[
+                                    isMulti ? style.multiCheckboxResolved : style.optionNumberResolved,
+                                    isChosen ? chosenNumberColorStyle : unselectedNumberColorStyle,
+                                ]}>
+                                    {isMulti ? (
+                                        isChosen ? <Ionicons name="checkmark" size={14} color={theme.colors.text} /> : null
+                                    ) : (
+                                        <Text style={[style.optionNumberText, style.optionNumberTextResolved, isChosen && style.optionNumberTextResolvedSelected]}>
+                                            {index + 1}
+                                        </Text>
+                                    )}
                                 </View>
                                 <Text
                                     selectable={props.selectable}
@@ -661,7 +772,7 @@ function RenderQuestionOptions(props: {
                                 >
                                     {item}
                                 </Text>
-                                {isChosen && <Ionicons name="checkmark" size={16} color={theme.colors.text} />}
+                                {!isMulti && isChosen && <Ionicons name="checkmark" size={16} color={theme.colors.text} />}
                             </View>
                         );
                     })}
@@ -669,12 +780,62 @@ function RenderQuestionOptions(props: {
             </View>
         );
     }
+
+    const renderRiskBadge = (risk: MarkdownOptionItemMeta['risk'], index: number) => {
+        if (!risk) return null;
+        const isSafe = risk === 'safe';
+        const pillBg = isSafe
+            ? multiplyColorOpacity(theme.colors.success, theme.dark ? 0.18 : 0.12)
+            : multiplyColorOpacity(theme.colors.box.warning.border, theme.dark ? 0.2 : 0.14);
+        const pillBorder = isSafe
+            ? multiplyColorOpacity(theme.colors.success, theme.dark ? 0.38 : 0.3)
+            : multiplyColorOpacity(theme.colors.box.warning.border, theme.dark ? 0.42 : 0.34);
+        // Use high-contrast semantic alert titles so light themes maintain >= 4.5:1 readability on tinted pills.
+        const pillText = isSafe
+            ? theme.colors.markdown.alerts.tip.title
+            : theme.colors.markdown.alerts.warning.title;
+        return (
+            <View
+                testID={`question-option-risk-${index}`}
+                style={[style.riskBadge, { backgroundColor: pillBg, borderColor: pillBorder }]}
+            >
+                <Text style={[style.riskBadgeText, { color: pillText }]}>
+                    {isSafe ? t('agentInput.multiSelectRiskSafe') : t('agentInput.multiSelectRiskWarn')}
+                </Text>
+            </View>
+        );
+    };
+
+    const confirmButtonLabel = sending
+        ? t('agentInput.asyncQuestion.sending')
+        : isMulti
+            ? (props.confirmLabel
+                ? (selectedMultiItems.length > 0 ? `${props.confirmLabel} (${selectedMultiItems.length})` : props.confirmLabel)
+                : t('agentInput.multiSelectConfirm', { count: selectedMultiItems.length }))
+            : t('agentInput.questionSend');
+
     return (
         <View testID="markdown-question-card" onLayout={event => setCardWidth(event.nativeEvent.layout.width)} style={[style.optionsContainer, props.onOptionPress && style.questionCard, props.variant === 'foldedPrompt' && style.foldedOptionsContainer, props.first && style.first, props.last && style.last]}>
             {props.onOptionPress && <>
                 <View style={style.questionHeader}>
-                    <Ionicons name="help-circle-outline" size={18} color={theme.colors.textSecondary} />
-                    <Text style={style.questionLabel}>{t('tools.names.question')}</Text>
+                    <Ionicons name={isMulti ? 'checkbox-outline' : 'help-circle-outline'} size={18} color={theme.colors.textSecondary} />
+                    <Text style={style.questionLabel}>{isMulti ? t('agentInput.multiSelectLabel') : t('tools.names.question')}</Text>
+                    {isMulti ? (
+                        <View
+                            testID="question-multi-count"
+                            style={[
+                                style.multiCountBadge,
+                                {
+                                    backgroundColor: multiplyColorOpacity(theme.colors.accent, theme.dark ? 0.18 : 0.12),
+                                    borderColor: multiplyColorOpacity(theme.colors.accent, theme.dark ? 0.4 : 0.3),
+                                },
+                            ]}
+                        >
+                            <Text style={[style.multiCountText, { color: theme.dark ? theme.colors.accent : theme.colors.text }]}>
+                                {t('agentInput.multiSelectCount', { count: selectedMultiItems.length })}
+                            </Text>
+                        </View>
+                    ) : null}
                     <Pressable testID="question-close" accessibilityRole="button" accessibilityLabel={t('agentInput.questionClose')} disabled={sending} onPress={() => void dismiss()} style={style.questionClose}>
                         <Ionicons name="close" size={18} color={theme.colors.textSecondary} />
                     </Pressable>
@@ -682,7 +843,11 @@ function RenderQuestionOptions(props: {
                 {props.question && <Text selectable={props.selectable} style={style.questionText}><RenderSpans spans={props.question} baseStyle={style.questionText} selectable={props.selectable} onLinkPress={props.onLinkPress} /></Text>}
             </>}
             {props.items.map((item, index) => {
-                const groupMatches = Boolean(
+                const meta = isMulti ? props.itemMeta?.[index] : undefined;
+                const prevGroup = isMulti && index > 0 ? props.itemMeta?.[index - 1]?.group : undefined;
+                const showGroupHeader = Boolean(meta?.group && meta.group !== prevGroup);
+                const isChecked = isMulti ? checkedIndices.includes(index) : selected === index;
+                const groupMatches = !isMulti && Boolean(
                     props.optionRecommendation
                     && (!props.optionRecommendation.optionGroupKey
                         || (props.responseKey && props.optionRecommendation.optionGroupKey === props.responseKey)),
@@ -695,44 +860,77 @@ function RenderQuestionOptions(props: {
                 );
                 if (props.onOptionPress) {
                     return (
-                        <Pressable
-                            key={index}
-                            testID={`question-option-${index}`}
-                            accessibilityRole="radio"
-                            aria-checked={selected === index}
-                            accessibilityState={{ checked: selected === index, selected: selected === index, disabled: sending }}
-                            accessibilityLabel={item}
-                            disabled={sending}
-                            onHoverIn={() => setHovered(index)}
-                            onHoverOut={() => setHovered(null)}
-                            style={({ pressed }) => [
-                                style.optionItem,
-                                props.variant === 'foldedPrompt' && style.foldedOptionItem,
-                                isRecommended && style.optionItemRecommended,
-                                selected === index && style.optionItemSelected,
-                                (pressed || hovered === index) && style.optionItemPressed,
-                            ]}
-                            onPress={() => { setSelected(index); setCustomText(''); setInputHeight(32); }}
-                        >
-                            <View style={[style.optionNumber, selected === index && style.optionNumberSelected]}><Text style={style.optionNumberText}>{index + 1}</Text></View>
-                            <View style={style.optionContentColumn}>
-                                <View style={style.optionTitleRow}>
-                                    <Text style={[style.optionText, { flex: 1 }, props.variant === 'foldedPrompt' && style.foldedOptionText]}>{item}</Text>
-                                    {isRecommended && (
-                                        <View testID={`question-option-steward-badge-${index}`} style={style.stewardOptionBadge}>
-                                            <Ionicons name="sparkles" size={11} color={theme.colors.accent} />
-                                            <Text style={style.stewardOptionBadgeText}>{t('steward.optionPreferenceBadge')}</Text>
-                                        </View>
-                                    )}
+                        <React.Fragment key={index}>
+                            {showGroupHeader ? (
+                                <Text testID={`question-option-group-${index}`} style={style.multiGroupLabel}>
+                                    {meta?.group}
+                                </Text>
+                            ) : null}
+                            <Pressable
+                                testID={`question-option-${index}`}
+                                accessibilityRole={isMulti ? 'checkbox' : 'radio'}
+                                aria-checked={isChecked}
+                                accessibilityState={isMulti ? { checked: isChecked, disabled: sending } : { selected: isChecked, disabled: sending }}
+                                accessibilityLabel={item}
+                                disabled={sending}
+                                onHoverIn={() => setHovered(index)}
+                                onHoverOut={() => setHovered(null)}
+                                style={({ pressed }) => [
+                                    style.optionItem,
+                                    props.variant === 'foldedPrompt' && style.foldedOptionItem,
+                                    isRecommended && style.optionItemRecommended,
+                                    isChecked && style.optionItemSelected,
+                                    (pressed || hovered === index) && style.optionItemPressed,
+                                ]}
+                                onPress={() => {
+                                    if (isMulti) {
+                                        toggleMultiIndex(index);
+                                    } else {
+                                        setSelected(index);
+                                        setCustomText('');
+                                        setInputHeight(32);
+                                    }
+                                }}
+                            >
+                                {isMulti ? (
+                                    <View
+                                        testID={`question-option-checkbox-${index}`}
+                                        style={[
+                                            style.multiCheckbox,
+                                            isChecked ? {
+                                                backgroundColor: theme.colors.accent,
+                                                borderColor: theme.colors.accent,
+                                            } : {
+                                                backgroundColor: theme.colors.surface,
+                                                borderColor: theme.colors.divider,
+                                            },
+                                        ]}
+                                    >
+                                        {isChecked ? <Ionicons name="checkmark" size={14} color={theme.colors.button.primary.tint} /> : null}
+                                    </View>
+                                ) : (
+                                    <View style={[style.optionNumber, isChecked && style.optionNumberSelected]}><Text style={style.optionNumberText}>{index + 1}</Text></View>
+                                )}
+                                <View style={style.optionContentColumn}>
+                                    <View style={style.optionTitleRow}>
+                                        <Text style={[style.optionText, { flex: 1 }, props.variant === 'foldedPrompt' && style.foldedOptionText]}>{item}</Text>
+                                        {isMulti ? renderRiskBadge(meta?.risk, index) : null}
+                                        {isRecommended && (
+                                            <View testID={`question-option-steward-badge-${index}`} style={style.stewardOptionBadge}>
+                                                <Ionicons name="sparkles" size={11} color={theme.colors.accent} />
+                                                <Text style={style.stewardOptionBadgeText}>{t('steward.optionPreferenceBadge')}</Text>
+                                            </View>
+                                        )}
+                                    </View>
+                                    {isRecommended && props.optionRecommendation?.basis ? (
+                                        <Text testID={`question-option-steward-basis-${index}`} style={style.stewardOptionBasis} numberOfLines={2}>
+                                            {t('steward.optionPreferenceBasis', { basis: props.optionRecommendation.basis })}
+                                        </Text>
+                                    ) : null}
                                 </View>
-                                {isRecommended && props.optionRecommendation?.basis ? (
-                                    <Text testID={`question-option-steward-basis-${index}`} style={style.stewardOptionBasis} numberOfLines={2}>
-                                        {t('steward.optionPreferenceBasis', { basis: props.optionRecommendation.basis })}
-                                    </Text>
-                                ) : null}
-                            </View>
-                            {selected === index && <Ionicons name="arrow-forward" size={18} color={theme.colors.textSecondary} />}
-                        </Pressable>
+                                {!isMulti && isChecked && <Ionicons name="arrow-forward" size={18} color={theme.colors.textSecondary} />}
+                            </Pressable>
+                        </React.Fragment>
                     );
                 } else {
                     return (
@@ -748,15 +946,15 @@ function RenderQuestionOptions(props: {
                         <Ionicons name="create-outline" size={18} color={theme.colors.textSecondary} />
                         <TextInput
                             testID="question-custom-input"
-                            accessibilityLabel={t('agentInput.customOptionPlaceholder')}
+                            accessibilityLabel={isMulti ? t('agentInput.multiSelectNotePlaceholder') : t('agentInput.customOptionPlaceholder')}
                             style={[style.optionCustomInput, props.variant === 'foldedPrompt' && style.foldedOptionCustomInput, { height: inputHeight }]}
                             value={customText}
                             editable={!sending}
                             onFocus={() => setInputFocused(true)}
                             onBlur={() => setInputFocused(false)}
-                            onChangeText={(value) => { setCustomText(value); if (value.trim()) setSelected(null); if (!value) setInputHeight(32); }}
+                            onChangeText={(value) => { setCustomText(value); if (!isMulti && value.trim()) setSelected(null); if (!value) setInputHeight(32); }}
                             onContentSizeChange={(event) => setInputHeight(Math.max(32, Math.min(120, event.nativeEvent.contentSize.height)))}
-                            placeholder={t('agentInput.customOptionPlaceholder')}
+                            placeholder={isMulti ? t('agentInput.multiSelectNotePlaceholder') : t('agentInput.customOptionPlaceholder')}
                             placeholderTextColor={theme.colors.textSecondary}
                             multiline
                             numberOfLines={1}
@@ -767,7 +965,7 @@ function RenderQuestionOptions(props: {
                             <Text style={style.optionText}>{t('agentInput.questionSkip')}</Text>
                         </Pressable>
                         <Pressable testID="question-send" accessibilityRole="button" aria-busy={sending} accessibilityState={{ disabled: !answer || sending, busy: sending }} disabled={!answer || sending} onPress={() => void submit()} style={[style.questionSend, (!answer || sending) && style.optionCustomSendDisabled]}>
-                            <Text style={style.questionSendText}>{sending ? t('agentInput.asyncQuestion.sending') : t('agentInput.questionSend')}</Text>
+                            <Text style={style.questionSendText}>{confirmButtonLabel}</Text>
                         </Pressable>
                     </View>
                 </View>
@@ -1267,6 +1465,57 @@ const style = StyleSheet.create((theme) => ({
     },
     optionNumber: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: theme.colors.divider, backgroundColor: theme.colors.surface },
     optionNumberSelected: { backgroundColor: theme.colors.surfaceSelected },
+    multiCheckbox: {
+        width: 22,
+        height: 22,
+        borderRadius: 6,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderWidth: 1.5,
+        flexShrink: 0,
+    },
+    multiCheckboxResolved: {
+        width: 22,
+        height: 22,
+        borderRadius: 6,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderWidth: 1,
+        flexShrink: 0,
+    },
+    multiCountBadge: {
+        flexShrink: 0,
+        paddingHorizontal: 8,
+        paddingVertical: 2,
+        borderRadius: 999,
+        borderWidth: 1,
+    },
+    multiCountText: {
+        ...Typography.default('semiBold'),
+        fontSize: 11.5,
+        lineHeight: 16,
+    },
+    multiGroupLabel: {
+        ...Typography.default('semiBold'),
+        fontSize: 11.5,
+        lineHeight: 16,
+        color: theme.colors.textSecondary,
+        paddingHorizontal: 8,
+        paddingTop: 6,
+        paddingBottom: 2,
+    },
+    riskBadge: {
+        flexShrink: 0,
+        paddingHorizontal: 7,
+        paddingVertical: 2,
+        borderRadius: 999,
+        borderWidth: 1,
+    },
+    riskBadgeText: {
+        ...Typography.default('semiBold'),
+        fontSize: 11,
+        lineHeight: 15,
+    },
     optionNumberResolved: {
         minWidth: 24,
         minHeight: 24,

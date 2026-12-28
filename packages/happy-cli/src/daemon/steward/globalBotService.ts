@@ -96,7 +96,7 @@ export interface GlobalStewardBotService {
     skillCatalog(raw?: unknown): Promise<StewardBotSkillCatalogResponse>;
     threadContextRead(raw: unknown): Promise<StewardBotThreadContextResponse>;
     threadContextWrite(raw: unknown): Promise<StewardBotThreadContextResponse>;
-    authorizeBotScope(botId: string): Promise<{ scopePath: string; name: string; avatar: StewardBotSummary['avatar']; mascot?: StewardBotSummary['mascot']; skillScope?: StewardBotSkillScope; memoryEnabled?: boolean } | null>;
+    authorizeBotScope(botId: string): Promise<{ scopePath: string; name: string; avatar: StewardBotSummary['avatar']; mascot?: StewardBotSummary['mascot']; skillScope?: StewardBotSkillScope; memoryEnabled?: boolean; onboarding?: StewardBotSummary['onboarding'] } | null>;
     resolveDelegatableBot(botId: string): Promise<ResolvedDelegatableBot | null>;
     listDelegatableBots(): Promise<DelegatableBotSummary[]>;
 }
@@ -170,6 +170,7 @@ function buildFallbackMeta(botId: string, language?: string): StewardBotFallback
             mascot: specialist.mascot,
             defaultSoul: specialist.soul,
             defaultMemory: specialist.memory,
+            ...(specialist.onboarding ? { onboarding: specialist.onboarding } : {}),
             language,
         };
     }
@@ -201,6 +202,7 @@ function toSummary(botId: string, data: GoalProjectStewardConfigData): StewardBo
         ...(data.profile.memoryEnabled !== undefined ? { memoryEnabled: data.profile.memoryEnabled } : {}),
         ...(data.profile.allowDelegation !== undefined ? { allowDelegation: data.profile.allowDelegation } : {}),
         ...(data.profile.skillScope ? { skillScope: data.profile.skillScope } : {}),
+        ...(data.profile.onboarding ? { onboarding: data.profile.onboarding } : {}),
         scopePath: data.scopePath,
         ...(data.profile.engineeringPath ? { engineeringPath: data.profile.engineeringPath } : {}),
         proactivePush: data.profile.proactivePush,
@@ -376,6 +378,12 @@ export function createGlobalStewardBotService(options: GlobalStewardBotServiceOp
                 const config = await readStewardBotConfig(scopePath, buildFallbackMeta(parsedId.data));
                 if (!config.initialized) return null;
                 const resolvedMascot = config.profile.mascot ?? config.profile.avatar ?? (parsedId.data === GLOBAL_STEWARD_BOT_ID ? 'steward' : 'project');
+                const bindingOnboarding = config.profile.onboarding
+                    ? (() => {
+                        const { defaultAssetPaths: _omitted, ...rest } = config.profile.onboarding;
+                        return rest;
+                    })()
+                    : undefined;
                 return {
                     scopePath,
                     name: config.profile.name,
@@ -383,6 +391,7 @@ export function createGlobalStewardBotService(options: GlobalStewardBotServiceOp
                     mascot: resolvedMascot,
                     ...(config.profile.skillScope ? { skillScope: config.profile.skillScope } : {}),
                     ...(config.profile.memoryEnabled !== undefined ? { memoryEnabled: config.profile.memoryEnabled } : {}),
+                    ...(bindingOnboarding ? { onboarding: bindingOnboarding } : {}),
                 };
             } catch {
                 return null;
@@ -526,6 +535,7 @@ export function createGlobalStewardBotService(options: GlobalStewardBotServiceOp
                 memoryEnabled: requestedMemoryEnabled,
                 allowDelegation: requestedAllowDelegation,
                 skillScope: requestedSkillScope,
+                onboarding: requestedOnboarding,
                 engineeringPath: requestedEngineeringPath,
                 soul: requestedSoul,
                 memory: requestedMemory,
@@ -547,6 +557,7 @@ export function createGlobalStewardBotService(options: GlobalStewardBotServiceOp
                     requestedMemoryEnabled ?? null,
                     requestedAllowDelegation ?? null,
                     normalizedSkillScope ?? null,
+                    requestedOnboarding ?? null,
                     requestedEngineeringPath ?? null,
                     requestedSoul ?? null,
                     requestedMemory ?? null,
@@ -669,6 +680,7 @@ export function createGlobalStewardBotService(options: GlobalStewardBotServiceOp
                         const finalWorkflowTemplate = specialist?.workflowTemplateId ?? blankDefaults.workflowTemplateId;
                         const finalSoul = requestedSoul ?? specialist?.soul ?? blankDefaults.soul;
                         const finalMemory = requestedMemory ?? specialist?.memory ?? blankDefaults.memory;
+                        const finalOnboarding = requestedOnboarding ?? specialist?.onboarding;
 
                         try {
                             const initializedConfig = await ensureStewardBotInitialized(scopePath, {
@@ -685,6 +697,7 @@ export function createGlobalStewardBotService(options: GlobalStewardBotServiceOp
                                 ...(requestedMemoryEnabled !== undefined ? { memoryEnabled: requestedMemoryEnabled } : {}),
                                 ...(requestedAllowDelegation !== undefined ? { allowDelegation: requestedAllowDelegation } : {}),
                                 ...(normalizedSkillScope ? { skillScope: normalizedSkillScope } : {}),
+                                ...(finalOnboarding ? { onboarding: finalOnboarding } : {}),
                                 avatar: finalAvatar,
                                 mascot: finalMascot,
                                 ...(canonicalEngineeringPath
@@ -1063,6 +1076,13 @@ export function createGlobalStewardBotService(options: GlobalStewardBotServiceOp
                             scopePath,
                             ...(normalizedScope.mode !== 'inherit' ? { skillScope: normalizedScope } : {}),
                             ...(config.profile.memoryEnabled !== undefined ? { memoryEnabled: config.profile.memoryEnabled } : {}),
+                            ...(config.profile.onboarding ? {
+                                onboarding: (() => {
+                                    // Daemon reads defaultAssetPaths directly from profile.json; omit from env binding to keep env payload compact.
+                                    const { defaultAssetPaths: _omitted, ...rest } = config.profile.onboarding;
+                                    return rest;
+                                })(),
+                            } : {}),
                             ...(authorizedGoalProject ? { goalProject: authorizedGoalProject } : {}),
                             ...(cleanAttached.length > 0 ? { attachedSessions: cleanAttached } : {}),
                             ...(cleanThreadTitle ? { threadTitle: cleanThreadTitle } : {}),

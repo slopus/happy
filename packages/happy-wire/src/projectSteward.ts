@@ -146,6 +146,24 @@ export const StewardBotSkillScopeSchema = z.object({
 }).strict();
 export type StewardBotSkillScope = z.infer<typeof StewardBotSkillScopeSchema>;
 
+const stewardBotAssetPathSchema = z
+    .string()
+    .trim()
+    .min(1)
+    .max(1024)
+    .refine(value => !/[\u0000-\u001f]/.test(value), 'Invalid asset path');
+
+/** Optional first-run onboarding contract so specialist Bots greet and configure themselves in chat. */
+export const StewardBotOnboardingConfigSchema = z.object({
+    enabled: z.boolean().default(true),
+    version: z.number().int().positive().max(1000).default(1),
+    autoPrompt: z.string().trim().min(1).max(2000).optional(),
+    welcomeMessage: z.string().trim().min(1).max(1200).optional(),
+    skipMountChecklist: z.boolean().default(false),
+    defaultAssetPaths: z.array(stewardBotAssetPathSchema).max(20).optional(),
+});
+export type StewardBotOnboardingConfig = z.infer<typeof StewardBotOnboardingConfigSchema>;
+
 const stewardBotModelCodeSchema = z
     .string()
     .trim()
@@ -174,6 +192,7 @@ export const StewardBotProfileSchema = z.object({
     memoryEnabled: z.boolean().optional(),
     allowDelegation: z.boolean().optional(),
     skillScope: StewardBotSkillScopeSchema.optional(),
+    onboarding: StewardBotOnboardingConfigSchema.optional(),
     updatedAt: z.number().int().nonnegative(),
 });
 export type StewardBotProfile = z.infer<typeof StewardBotProfileSchema>;
@@ -191,6 +210,7 @@ export const StewardBotProfileInputSchema = z.object({
     memoryEnabled: z.boolean().optional(),
     allowDelegation: z.boolean().optional(),
     skillScope: StewardBotSkillScopeSchema.optional(),
+    onboarding: StewardBotOnboardingConfigSchema.nullable().optional(),
 });
 export type StewardBotProfileInput = z.infer<typeof StewardBotProfileInputSchema>;
 

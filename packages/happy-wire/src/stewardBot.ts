@@ -9,16 +9,19 @@ import {
     StewardBotAvatarSchema,
     StewardBotMascotReadSchema,
     StewardBotMascotSchema,
+    StewardBotOnboardingConfigSchema,
     StewardBotProfileInputSchema,
     StewardBotSkillNameSchema,
     StewardBotSkillScopeSchema,
     type GoalAuthorAgent,
     type ProjectStewardTemplateId,
     type StewardBotAvatar,
+    type StewardBotOnboardingConfig,
     type StewardBotSkillScope,
 } from './projectSteward';
 import { StewardBotSpecialistTemplateIdSchema } from './stewardBotTemplates';
 
+export { StewardBotOnboardingConfigSchema, type StewardBotOnboardingConfig };
 export * from './stewardBotTemplates';
 
 export const GLOBAL_STEWARD_BOT_ID = 'global-steward' as const;
@@ -96,6 +99,7 @@ export const StewardBotSessionBindingSchema = z.object({
     delegatedBot: z.boolean().optional(),
     skillScope: StewardBotSkillScopeSchema.optional(),
     memoryEnabled: z.boolean().optional(),
+    onboarding: StewardBotOnboardingConfigSchema.optional(),
 });
 export type StewardBotSessionBinding = z.infer<typeof StewardBotSessionBindingSchema>;
 
@@ -112,6 +116,7 @@ export const StewardBotSummarySchema = z.object({
     memoryEnabled: z.boolean().optional(),
     allowDelegation: z.boolean().optional(),
     skillScope: StewardBotSkillScopeSchema.optional(),
+    onboarding: StewardBotOnboardingConfigSchema.optional(),
     scopePath: z.string().min(1).max(8192),
     engineeringPath: z.string().max(8192).optional(),
     proactivePush: z.boolean().default(true),
@@ -188,6 +193,7 @@ export const StewardBotCreateRequestSchema = z.object({
     memoryEnabled: z.boolean().optional(),
     allowDelegation: z.boolean().optional(),
     skillScope: StewardBotSkillScopeSchema.optional(),
+    onboarding: StewardBotOnboardingConfigSchema.optional(),
     engineeringPath: z.string().max(8192).optional(),
     soul: boundedUtf8(STEWARD_BOT_MAX_SOUL_BYTES, 'SOUL.md').optional(),
     memory: boundedUtf8(STEWARD_BOT_MAX_MEMORY_BYTES, 'MEMORY.md').optional(),

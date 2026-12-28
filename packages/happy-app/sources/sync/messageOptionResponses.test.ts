@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { inferMessageOptionResponses, messageOptionKey, withMessageOptionResponse } from './messageOptionResponses';
+import {
+    inferMessageOptionResponses,
+    messageOptionKey,
+    withMessageOptionResponse,
+    withStewardBotOnboardingReceipt,
+} from './messageOptionResponses';
 import { updateEncryptedSessionMetadata } from './sessionMetadata';
 import type { Message } from './typesMessage';
 import type { Metadata } from './storageTypes';
@@ -36,5 +41,57 @@ describe('message option response history', () => {
         const result = await updateEncryptedSessionMetadata('s', initial, 1, crypto, value => withMessageOptionResponse(value, 'q', receipt));
         expect(result.metadata).toMatchObject({ name: 'new title', messageOptionResponses: { other: receipt, q: receipt } });
         expect(withMessageOptionResponse(result.metadata, 'q', { status: 'dismissed', updatedAt: 11 })).toBe(result.metadata);
+    });
+
+    it('infers responses for multi-select <options mode="multi"> blocks and preserves selectedAnswers', () => {
+        const multiQuestion = {
+            id: 'q-multi',
+            createdAt: 10,
+            kind: 'agent-text',
+            text: '选择要清理的项目：\n<options mode="multi">\n<option checked>旧缓存</option>\n<option>运行镜像</option>\n</options>',
+        } as Message;
+        const reply = answer('r-multi', 12, '已确认勾选（1 项）：\n- 旧缓存');
+        const responses = inferMessageOptionResponses([reply, multiQuestion]);
+        expect(responses.get('q-multi')).toMatchObject({ status: 'answered', answer: '已确认勾选（1 项）：\n- 旧缓存' });
+
+        const meta = withMessageOptionResponse({} as Metadata, 'k-multi', {
+            status: 'answered',
+            answer: '已确认勾选（1 项）：\n- 旧缓存',
+            selectedAnswers: ['旧缓存'],
+            updatedAt: 12,
+        });
+        expect(meta.messageOptionResponses?.['k-multi']?.selectedAnswers).toEqual(['旧缓存']);
+    });
+
+    it('records Steward Bot onboarding receipts idempotently without replaying same version', () => {
+        const first = { botId: 'visual-creator', version: 1, status: 'triggered' as const, triggeredAt: 100 };
+        const meta1 = withStewardBotOnboardingReceipt({} as Metadata, first);
+        expect(meta1.stewardBotOnboarding).toEqual(first);
+
+        // Same botId + version must return identical metadata reference (no-op CAS).
+        const meta2 = withStewardBotOnboardingReceipt(meta1, { ...first, triggeredAt: 200 });
+        expect(meta2).toBe(meta1);
+
+        // Upgrading triggered -> completed is allowed, but completed cannot regress to triggered.
+        const meta3 = withStewardBotOnboardingReceipt(meta1, { ...first, status: 'completed', triggeredAt: 300 });
+        expect(meta3.stewardBotOnboarding?.status).toBe('completed');
+        expect(withStewardBotOnboardingReceipt(meta3, { ...first, triggeredAt: 400 })).toBe(meta3);
+
+        // Higher onboarding version cleanly replaces an older receipt.
+        const meta4 = withStewardBotOnboardingReceipt(meta3, { ...first, version: 2, triggeredAt: 500 });
+        expect(meta4.stewardBotOnboarding?.version).toBe(2);
+    });
+
+    it('omits selectedAnswers when >32 items are checked so MetadataSchema never fails on reload', () => {
+        const manyItems = Array.from({ length: 40 }, (_, i) => `Item ${i + 1}`);
+        const answerText = `Confirmed selection (40):\n${manyItems.map(item => `- ${item}`).join('\n')}`;
+        const meta = withMessageOptionResponse({} as Metadata, 'k-big', {
+            status: 'answered',
+            answer: answerText,
+            selectedAnswers: manyItems,
+            updatedAt: 99,
+        });
+        expect(meta.messageOptionResponses?.['k-big']?.answer).toBe(answerText);
+        expect(meta.messageOptionResponses?.['k-big']?.selectedAnswers).toBeUndefined();
     });
 });

@@ -19,12 +19,14 @@ export interface ConversationStewardSummary {
     recentMessages: StewardDigestMessage[];
 }
 
+const OPTIONS_BLOCK_TEST = /<options(?:\s+(?:"[^"]*"|'[^']*'|[^>"'])*)?>/i;
+
 /**
  * Mirrors MarkdownView.tsx's exact recursive block walk so every `<options>`
  * group gets the identical `responseKey` (`${optionKey}:${keyPrefix}${index}`).
  */
 export function extractOptionGroupsFromMarkdown(text: string, optionKey: string): StewardOptionGroup[] {
-    if (!text.includes('<options>')) return [];
+    if (!OPTIONS_BLOCK_TEST.test(text)) return [];
     const groups: StewardOptionGroup[] = [];
     const walk = (blocks: ReturnType<typeof parseMarkdown>, keyPrefix: string) => {
         for (let index = 0; index < blocks.length; index++) {
@@ -32,6 +34,8 @@ export function extractOptionGroupsFromMarkdown(text: string, optionKey: string)
             if (block.type === 'blockquote' && Array.isArray(block.blocks)) {
                 walk(block.blocks, `${keyPrefix}q${index}:`);
             } else if (block.type === 'options' && Array.isArray(block.items)) {
+                // Multi-select checklists already express defaultChecked items explicitly; skip single-choice auto-recommendation.
+                if (block.mode === 'multi') continue;
                 // Check the FULL unfiltered group against the image-style marker BEFORE slicing to 12
                 // so a 13th+ legacy image-style item still skips the entire group (R4 P2-5).
                 const rawItems = block.items.map(item => item.trim()).filter(Boolean);
@@ -51,7 +55,7 @@ export function extractOptionGroupsFromMarkdown(text: string, optionKey: string)
 }
 
 function stripOptionsXml(text: string): string {
-    return text.replace(/<options>[\s\S]*?<\/options>/g, '').trim();
+    return text.replace(/<options(?:\s+(?:"[^"]*"|'[^']*'|[^>"'])*)?>[\s\S]*?<\/options>/gi, '').trim();
 }
 
 /**

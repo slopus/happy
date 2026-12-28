@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Pressable, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { getStewardBotTemplate } from '@slopus/happy-wire';
@@ -22,10 +22,17 @@ import {
     AttachSessionsPickerModal,
     GoalProjectPickerModal,
 } from './StewardBotContextPickers';
+import {
+    resolveStewardBotOnboarding,
+    shouldAutoTriggerStewardBotOnboarding,
+    triggerStewardBotOnboardingOnce,
+} from './stewardBotOnboarding';
 
 export interface StewardBotEmptyStateProps {
     session: Session;
     onPickStarter?: (text: string) => void;
+    autoOnboard?: boolean;
+    readOnly?: boolean;
 }
 
 const STARTER_ICONS = [
@@ -42,6 +49,8 @@ const STARTER_ICONS = [
 export const StewardBotEmptyState = React.memo(function StewardBotEmptyState({
     session,
     onPickStarter,
+    autoOnboard = true,
+    readOnly = false,
 }: StewardBotEmptyStateProps) {
     const { theme } = useUnistyles();
     const styles = stylesheet;
@@ -51,6 +60,70 @@ export const StewardBotEmptyState = React.memo(function StewardBotEmptyState({
     const engine = getStewardBotDriverLabel(engineId);
     const botId = session.metadata?.stewardBot?.botId;
     const language = getCurrentLanguage();
+    const onboarding = React.useMemo(() => resolveStewardBotOnboarding(session), [session]);
+    const [onboardingBusy, setOnboardingBusy] = React.useState(false);
+    const [onboardingError, setOnboardingError] = React.useState<string | null>(null);
+    const [manualContextExpanded, setManualContextExpanded] = React.useState(false);
+    const mountedRef = React.useRef(true);
+    const sessionIdRef = React.useRef(session.id);
+    sessionIdRef.current = session.id;
+
+    React.useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+        };
+    }, []);
+
+    React.useEffect(() => {
+        setOnboardingBusy(false);
+        setOnboardingError(null);
+        setManualContextExpanded(false);
+    }, [session.id]);
+
+    React.useEffect(() => {
+        if (!autoOnboard || !onboarding) return;
+        const canAutoTrigger = shouldAutoTriggerStewardBotOnboarding({
+            session,
+            onboarding,
+            hasTranscript: false,
+            isLoaded: true,
+            readOnly,
+        });
+        if (!canAutoTrigger) return;
+        const targetSessionId = session.id;
+        setOnboardingBusy(true);
+        setOnboardingError(null);
+        void triggerStewardBotOnboardingOnce({ session, onboarding })
+            .catch(err => {
+                if (mountedRef.current && sessionIdRef.current === targetSessionId) {
+                    setOnboardingError(err instanceof Error ? err.message : t('common.error'));
+                }
+            })
+            .finally(() => {
+                if (mountedRef.current && sessionIdRef.current === targetSessionId) {
+                    setOnboardingBusy(false);
+                }
+            });
+    }, [autoOnboard, onboarding, readOnly, session]);
+
+    const handleManualOnboarding = React.useCallback(() => {
+        if (!onboarding?.autoPrompt || onboardingBusy || readOnly || !session.active) return;
+        const targetSessionId = session.id;
+        setOnboardingBusy(true);
+        setOnboardingError(null);
+        void triggerStewardBotOnboardingOnce({ session, onboarding, force: true })
+            .catch(err => {
+                if (mountedRef.current && sessionIdRef.current === targetSessionId) {
+                    setOnboardingError(err instanceof Error ? err.message : t('common.error'));
+                }
+            })
+            .finally(() => {
+                if (mountedRef.current && sessionIdRef.current === targetSessionId) {
+                    setOnboardingBusy(false);
+                }
+            });
+    }, [onboarding, onboardingBusy, readOnly, session]);
 
     const {
         context,
@@ -113,6 +186,8 @@ export const StewardBotEmptyState = React.memo(function StewardBotEmptyState({
         return base;
     }, [attachedSessions, botId, language]);
 
+    const skipMountChecklist = Boolean(onboarding?.skipMountChecklist && !manualContextExpanded);
+
     return (
         <View style={styles.root} testID="steward-bot-empty-state">
             <View style={styles.hero}>
@@ -124,6 +199,92 @@ export const StewardBotEmptyState = React.memo(function StewardBotEmptyState({
                 </View>
             </View>
 
+            {skipMountChecklist ? (
+                <View
+                    style={[styles.onboardingCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.divider }]}
+                    testID="steward-bot-onboarding-card"
+                >
+                    {onboarding?.welcomeMessage ? (
+                        <Text style={styles.onboardingWelcomeText}>{onboarding.welcomeMessage}</Text>
+                    ) : null}
+                    {onboardingBusy ? (
+                        <View style={styles.onboardingBusyRow} testID="steward-bot-onboarding-loading">
+                            <ActivityIndicator size="small" color={theme.colors.accent} />
+                            <Text style={styles.onboardingBusyText}>{t('stewardBot.onboardingStarting')}</Text>
+                        </View>
+                    ) : (onboarding?.autoPrompt && !readOnly && session.active) ? (
+                        <Pressable
+                            accessibilityRole="button"
+                            onPress={handleManualOnboarding}
+                            testID="steward-bot-onboarding-start"
+                            style={({ pressed }) => [
+                                styles.onboardingStartButton,
+                                {
+                                    backgroundColor: pressed ? theme.colors.surfaceSelected : theme.colors.surfaceHigh,
+                                    borderColor: theme.colors.divider,
+                                },
+                            ]}
+                        >
+                            <Ionicons name="sparkles-outline" size={15} color={theme.colors.accent} />
+                            <Text style={[styles.onboardingStartText, { color: theme.colors.text }]}>
+                                {t('stewardBot.onboardingStartNow')}
+                            </Text>
+                        </Pressable>
+                    ) : null}
+                    {onboardingError ? <Text style={styles.errorText}>{onboardingError}</Text> : null}
+                    {supportsContextRpc ? (
+                        <Pressable
+                            accessibilityRole="button"
+                            onPress={() => setManualContextExpanded(true)}
+                            testID="steward-bot-onboarding-expand-context"
+                            style={({ pressed }) => [
+                                styles.onboardingContextLink,
+                                pressed && { opacity: 0.7 },
+                            ]}
+                        >
+                            <Text style={styles.onboardingContextLinkText}>
+                                {t('stewardBot.onboardingManualContextLink')}
+                            </Text>
+                        </Pressable>
+                    ) : null}
+                </View>
+            ) : (
+            <>
+            {onboarding?.enabled && (onboardingBusy || onboardingError || (onboarding.autoPrompt && !readOnly && session.active)) ? (
+                <View
+                    style={[styles.onboardingCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.divider }]}
+                    testID="steward-bot-onboarding-card"
+                >
+                    {onboarding.welcomeMessage ? (
+                        <Text style={styles.onboardingWelcomeText}>{onboarding.welcomeMessage}</Text>
+                    ) : null}
+                    {onboardingBusy ? (
+                        <View style={styles.onboardingBusyRow} testID="steward-bot-onboarding-loading">
+                            <ActivityIndicator size="small" color={theme.colors.accent} />
+                            <Text style={styles.onboardingBusyText}>{t('stewardBot.onboardingStarting')}</Text>
+                        </View>
+                    ) : (onboarding.autoPrompt && !readOnly && session.active) ? (
+                        <Pressable
+                            accessibilityRole="button"
+                            onPress={handleManualOnboarding}
+                            testID="steward-bot-onboarding-start"
+                            style={({ pressed }) => [
+                                styles.onboardingStartButton,
+                                {
+                                    backgroundColor: pressed ? theme.colors.surfaceSelected : theme.colors.surfaceHigh,
+                                    borderColor: theme.colors.divider,
+                                },
+                            ]}
+                        >
+                            <Ionicons name="sparkles-outline" size={15} color={theme.colors.accent} />
+                            <Text style={[styles.onboardingStartText, { color: theme.colors.text }]}>
+                                {t('stewardBot.onboardingStartNow')}
+                            </Text>
+                        </Pressable>
+                    ) : null}
+                    {onboardingError ? <Text style={styles.errorText}>{onboardingError}</Text> : null}
+                </View>
+            ) : null}
             <View
                 style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.divider }]}
                 testID="steward-bot-empty-card"
@@ -228,6 +389,8 @@ export const StewardBotEmptyState = React.memo(function StewardBotEmptyState({
 
                 {error ? <Text style={styles.errorText}>{error}</Text> : null}
             </View>
+            </>
+            )}
 
             {onPickStarter ? (
                 <View style={styles.starters}>
@@ -323,6 +486,55 @@ const stylesheet = StyleSheet.create((theme) => ({
         borderWidth: StyleSheet.hairlineWidth,
         paddingHorizontal: 14,
         paddingVertical: 4,
+    },
+    onboardingCard: {
+        width: '100%',
+        maxWidth: 440,
+        alignSelf: 'center',
+        borderRadius: 14,
+        borderWidth: StyleSheet.hairlineWidth,
+        paddingHorizontal: 16,
+        paddingVertical: 14,
+        gap: 10,
+    },
+    onboardingWelcomeText: {
+        fontSize: 13.5,
+        lineHeight: 20,
+        color: theme.colors.text,
+        ...Typography.default(),
+    },
+    onboardingBusyRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+    },
+    onboardingBusyText: {
+        fontSize: 12.5,
+        color: theme.colors.textSecondary,
+        ...Typography.default(),
+    },
+    onboardingStartButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        alignSelf: 'flex-start',
+        gap: 6,
+        paddingHorizontal: 12,
+        paddingVertical: 7,
+        borderRadius: 10,
+        borderWidth: StyleSheet.hairlineWidth,
+    },
+    onboardingStartText: {
+        fontSize: 12.5,
+        ...Typography.default('semiBold'),
+    },
+    onboardingContextLink: {
+        alignSelf: 'flex-start',
+        paddingTop: 2,
+    },
+    onboardingContextLinkText: {
+        fontSize: 11.5,
+        color: theme.colors.textSecondary,
+        ...Typography.default('semiBold'),
     },
     checkRow: {
         width: '100%',

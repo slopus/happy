@@ -1515,6 +1515,7 @@ export async function startDaemon(): Promise<void> {
                 scopePath: authorized.scopePath,
                 ...(authorized.skillScope ? { skillScope: authorized.skillScope } : {}),
                 ...(authorized.memoryEnabled !== undefined ? { memoryEnabled: authorized.memoryEnabled } : {}),
+                ...(authorized.onboarding ? { onboarding: authorized.onboarding } : {}),
               });
             }
           } else if (typeof metadata.goalBoard?.featurePath === 'string' && metadata.goalBoard.featurePath.trim()) {

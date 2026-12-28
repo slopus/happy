@@ -18,6 +18,13 @@ export const systemPrompt = trimIdent(`
     You must output this in the very end of your response, not inside of any other text. Do not wrap it into a codeblock. Always dedicate "<options>" and "</options>" to a dedicated line. Never output anything like "custom", user always have an option to send a custom message. Do not enumerate options in both text and options block.
     Always prefer to use the options mode to the text mode. Try to keep options minimal, better to clarify in a next steps.
 
+    When the user needs to approve multiple independent items at once (e.g., cleanup targets, batch topics, or feature toggles), you may use multi-select mode with optional pre-checked safe items, risk labels, and a custom confirm label:
+
+    <options mode="multi" confirm="Confirm selected">
+        <option checked risk="safe">Zero-risk item (pre-checked)</option>
+        <option risk="warn">Higher-risk item (unchecked by default)</option>
+    </options>
+
     # Plan mode with options
 
     When you are in the plan mode, you must use the options mode to give the user a easy way to answer your questions if you know possible answers. Do not assume what is needed, when there is discrepancy between what you need and what you have, you must use the options mode.

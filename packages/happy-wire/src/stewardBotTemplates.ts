@@ -5,6 +5,7 @@ import {
     type ProjectStewardTemplateId,
     type StewardBotAvatar,
     type StewardBotMascot,
+    type StewardBotOnboardingConfig,
 } from './projectSteward';
 
 /**
@@ -56,6 +57,8 @@ export interface StewardBotSpecialistTemplate {
     soul: string;
     memory: string;
     starters: readonly [string, string, string];
+    /** Optional first-run onboarding greeting & auto-icebreaker contract. */
+    onboarding?: StewardBotOnboardingConfig;
 }
 
 export interface BlankStewardBotDefaults {
@@ -229,6 +232,13 @@ export function listStewardBotTemplates(language?: string): readonly StewardBotS
                     '分析我给的参考图风格与配色，提炼可复用的视觉规则卡片',
                     '把刚确认的素材整理成离线 HTML 知识书增量页并给预览链接',
                 ],
+                onboarding: {
+                    enabled: true,
+                    version: 1,
+                    skipMountChecklist: true,
+                    welcomeMessage: '你好！我已经就位，不用先填配置表单，直接聊你想做的视频或视觉样板即可。',
+                    autoPrompt: '你好！这是我首次打开这个视觉与视频创作 Bot。请用 2 句自然人话主动打招呼，简短确认本期想做的内容形态（例如 AI 速报带读、软件实操录屏教程、或参考风格样板卡），并直接附上极简 <options> 让我一键开跑，不要堆砌配置说明。',
+                },
             },
             {
                 id: 'infra-ops',
@@ -273,6 +283,13 @@ export function listStewardBotTemplates(language?: string): readonly StewardBotS
                     '核对当前线上 Web 版本、Android 生产 OTA 清单和本机守护进程状态',
                     '排查最近云资源或模型额度的主要消耗来源，先出只读诊断报告',
                 ],
+                onboarding: {
+                    enabled: true,
+                    version: 1,
+                    skipMountChecklist: true,
+                    welcomeMessage: '你好！运维管家已就位，默认先只读取证，任何清理或变更都会给多选确认单。',
+                    autoPrompt: '你好！这是我首次打开这个运维 & 资产管家 Bot。请用 2 句自然人话打招呼，先只读检查或询问我今天优先想排查哪一块（例如磁盘空间清理、守护进程与线上版本核验、或远端性能排查），并用简洁 <options> 给我点选。',
+                },
             },
             {
                 id: 'oss-radar',
@@ -470,6 +487,13 @@ export function listStewardBotTemplates(language?: string): readonly StewardBotS
                 'Analyze the visual style and palette of these reference images into a reusable guide',
                 'Assemble the approved cards into a clean offline HTML visual book preview',
             ],
+            onboarding: {
+                enabled: true,
+                version: 1,
+                skipMountChecklist: true,
+                welcomeMessage: 'Hi! Ready to create—no setup checklist needed. Pick a format or drop your topic to begin.',
+                autoPrompt: 'Hi! This is my first run in this Visual & Video Studio Bot. Greet me in two concise sentences, ask which format I want to produce first (news explainer, software walkthrough recording, or visual sample card), and end with minimal <options>.',
+            },
         },
         {
             id: 'infra-ops',
@@ -507,6 +531,13 @@ export function listStewardBotTemplates(language?: string): readonly StewardBotS
                 'Verify live Web revision, Android production OTA manifest, and local daemon health',
                 'Trace recent cloud traffic or model quota spend with a read-only breakdown',
             ],
+            onboarding: {
+                enabled: true,
+                version: 1,
+                skipMountChecklist: true,
+                welcomeMessage: 'Hi! Infra Ops Bot is ready—read-only diagnostics first, with multi-select approval before any cleanup or change.',
+                autoPrompt: 'Hi! This is my first run in this Infra & Asset Ops Bot. Greet me concisely in two sentences and ask which read-only check I want to start with (disk & worktree audit, live Web/OTA/daemon verification, or remote performance diagnostics), ending with minimal <options>.',
+            },
         },
         {
             id: 'oss-radar',

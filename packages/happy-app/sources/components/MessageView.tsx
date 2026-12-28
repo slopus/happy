@@ -27,7 +27,8 @@ import { getSkillCommandNames } from '@/utils/skillCommandReads';
 import { getMessageExecutionModeLabel } from '@/utils/messageExecutionMode';
 import { DesktopShortcutTooltip } from './DesktopShortcutTooltip';
 import { getUserMessageForkRewindPointId, type MessageForkTarget } from '@/utils/messageForkPoint';
-import { messageOptionKey, type MessageOptionResponse } from '@/sync/messageOptionResponses';
+import { MAX_SELECTED_OPTION_ANSWERS, messageOptionKey, type MessageOptionResponse } from '@/sync/messageOptionResponses';
+import { isArchivedLifecycleState } from '@/utils/sessionLifecycle';
 import { getUserMessageDisplayText } from './messageDisplayText';
 import { ThinkingReplyActions } from './thinking/ThinkingMode';
 import { AnnotationReviewMessage } from './annotations/AnnotationReviewMessage';
@@ -486,14 +487,22 @@ function AgentTextBlock(props: {
   const [isBroughtBack, setIsBroughtBack] = React.useState(false);
   const copyFeedbackTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const bringBackTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isArchivedSession = isArchivedLifecycleState(props.metadata?.lifecycleState);
+  const effectiveOptionsInactive = Boolean(props.optionsInactive || readOnly || isArchivedSession);
   const handleOptionPress = React.useCallback(async (option: Option) => {
-    if (readOnly || props.optionsInactive || props.optionResponse || !props.sessionId) return;
+    if (effectiveOptionsInactive || props.optionResponse || !props.sessionId) return;
     await sync.sendMessage(props.sessionId, option.title, { source: 'option', optionResponseKey: option.responseKey });
     // Once the server accepts the answer, auxiliary writes must never
     // delay the card or turn delivery into a retryable error.
     if (option.responseKey) {
+      const selectedAnswers = option.selectedItems && option.selectedItems.length > 0 && option.selectedItems.length <= MAX_SELECTED_OPTION_ANSWERS
+        ? option.selectedItems
+        : undefined;
       void sync.recordMessageOptionResponse(props.sessionId, option.responseKey, {
-        status: 'answered', answer: option.title, updatedAt: Date.now(),
+        status: 'answered',
+        answer: option.title,
+        ...(selectedAnswers ? { selectedAnswers } : {}),
+        updatedAt: Date.now(),
       }).catch(() => {});
     }
     if (stewardOptionRec?.stableTurnId === messageStableTurnId) {
@@ -507,11 +516,11 @@ function AgentTextBlock(props: {
         // Recommendation feedback is independent of message delivery.
       }
     }
-  }, [props.sessionId, props.optionsInactive, props.optionResponse, readOnly, stewardOptionRec, messageStableTurnId]);
+  }, [props.sessionId, effectiveOptionsInactive, props.optionResponse, stewardOptionRec, messageStableTurnId]);
   const handleOptionDismiss = React.useCallback(async (key: string) => {
-    if (readOnly || props.optionsInactive || !props.sessionId) throw new Error('Read-only transcript');
+    if (effectiveOptionsInactive || !props.sessionId) throw new Error('Read-only transcript');
     await sync.recordMessageOptionResponse(props.sessionId, key, { status: 'dismissed', updatedAt: Date.now() });
-  }, [props.sessionId, props.optionsInactive, readOnly]);
+  }, [props.sessionId, effectiveOptionsInactive]);
   const copyMessage = React.useCallback(async () => {
     try {
       await Clipboard.setStringAsync(props.message.text);
@@ -535,7 +544,7 @@ function AgentTextBlock(props: {
     ? `${replyWireId}${replyBlockKey ? '#' + replyBlockKey : ''}`
     : props.message.localId ?? props.message.id;
   const renderMarkdown = (markdown: string, viewOnly = false) => (
-    <MarkdownView readOnly={restrictedContent || viewOnly} optionKey={optionKey} optionResponses={props.metadata?.messageOptionResponses} optionResponse={props.optionResponse} optionRecommendation={viewOnly ? null : matchedOptionRecommendation} optionsInactive={viewOnly || props.optionsInactive || readOnly} onOptionDismiss={viewOnly ? undefined : handleOptionDismiss} markdown={markdown} onOptionPress={!viewOnly && !readOnly && props.sessionId ? handleOptionPress : undefined} sessionId={props.sessionId} typography="chatMono" />
+    <MarkdownView readOnly={restrictedContent || viewOnly} optionKey={optionKey} optionResponses={props.metadata?.messageOptionResponses} optionResponse={props.optionResponse} optionRecommendation={viewOnly ? null : matchedOptionRecommendation} optionsInactive={viewOnly || effectiveOptionsInactive} onOptionDismiss={viewOnly ? undefined : handleOptionDismiss} markdown={markdown} onOptionPress={!viewOnly && !readOnly && props.sessionId ? handleOptionPress : undefined} sessionId={props.sessionId} typography="chatMono" />
   );
 
   // Hide thinking messages

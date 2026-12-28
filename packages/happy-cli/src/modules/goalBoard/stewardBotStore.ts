@@ -18,6 +18,7 @@ import {
     type ProjectStewardTemplateId,
     type StewardBotAvatar,
     type StewardBotMascot,
+    type StewardBotOnboardingConfig,
     type StewardBotProfile,
     type StewardBotSkillScope,
 } from '@slopus/happy-wire';
@@ -70,6 +71,7 @@ export interface StewardBotFallbackMeta {
     memoryEnabled?: boolean;
     allowDelegation?: boolean;
     skillScope?: StewardBotSkillScope;
+    onboarding?: StewardBotOnboardingConfig;
     avatar?: StewardBotAvatar;
     mascot?: StewardBotMascot;
     engineeringPath?: string;
@@ -876,6 +878,7 @@ function buildFallbackData(scopePath: string, meta: StewardBotFallbackMeta): Goa
         ...(meta.memoryEnabled !== undefined ? { memoryEnabled: meta.memoryEnabled } : {}),
         ...(meta.allowDelegation !== undefined ? { allowDelegation: meta.allowDelegation } : {}),
         ...(normalizedSkillScope ? { skillScope: normalizedSkillScope } : {}),
+        ...(meta.onboarding ? { onboarding: meta.onboarding } : {}),
         updatedAt: 0,
     };
     const soul = meta.defaultSoul ?? buildDefaultStewardSoul({
@@ -1157,6 +1160,11 @@ export async function writeStewardBotConfig(
             const resolvedSkillScope = input.profile.skillScope !== undefined
                 ? normalizeStewardBotSkillScope(input.profile.skillScope)
                 : current.profile.skillScope;
+            const resolvedOnboarding = input.profile.onboarding === null
+                ? undefined
+                : input.profile.onboarding !== undefined
+                    ? input.profile.onboarding
+                    : current.profile.onboarding;
 
             const nextProfile: StewardBotProfile = {
                 version: 1,
@@ -1172,6 +1180,7 @@ export async function writeStewardBotConfig(
                 ...(resolvedMemoryEnabled !== undefined ? { memoryEnabled: resolvedMemoryEnabled } : {}),
                 ...(resolvedAllowDelegation !== undefined ? { allowDelegation: resolvedAllowDelegation } : {}),
                 ...(resolvedSkillScope ? { skillScope: resolvedSkillScope } : {}),
+                ...(resolvedOnboarding ? { onboarding: resolvedOnboarding } : {}),
                 updatedAt: Date.now(),
             };
             const nextProfileText = `${JSON.stringify(nextProfile, null, 2)}\n`;

@@ -356,4 +356,29 @@ describe('stewardBot wire contracts', () => {
             prompt: 'Auto-delegate to bot',
         }).botId).toBe('writing-bot');
     });
+
+    it('validates first-run onboarding configs on create requests and specialist templates', () => {
+        const req = StewardBotCreateRequestSchema.parse({
+            requestId: 'req-onboard-wire-1',
+            templateId: 'visual-creator',
+            onboarding: {
+                enabled: true,
+                version: 1,
+                skipMountChecklist: true,
+                welcomeMessage: '已就位',
+                autoPrompt: '请先破冰',
+                defaultAssetPaths: ['/assets/pack.json'],
+            },
+        });
+        expect(req.onboarding?.skipMountChecklist).toBe(true);
+        expect(req.onboarding?.defaultAssetPaths).toEqual(['/assets/pack.json']);
+
+        const zhTemplates = listStewardBotTemplates('zh-Hans');
+        const visual = zhTemplates.find(item => item.id === 'visual-creator');
+        const ops = zhTemplates.find(item => item.id === 'infra-ops');
+        expect(visual?.onboarding?.enabled).toBe(true);
+        expect(visual?.onboarding?.skipMountChecklist).toBe(true);
+        expect(ops?.onboarding?.enabled).toBe(true);
+        expect(ops?.onboarding?.skipMountChecklist).toBe(true);
+    });
 });
