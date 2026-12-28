@@ -190,9 +190,9 @@ class AgentHomeActions(
     /** Opens the person's Feed on this computer. */
     val onOpenFeed: () -> Unit = {},
     /**
-     * Archives what a conversation row names ([AgentFeedRow.Conversation.archive],
-     * [com.slopus.happy.agent.AgentSession.archive]): its row goes at once and
-     * comes back if the computer refuses. Null offers no Archive.
+     * Leaves or archives what a conversation row names ([AgentFeedRow.Conversation.archive],
+     * [com.slopus.happy.agent.ArchiveTarget]): its row goes at once and comes
+     * back if the computer refuses. Null offers neither.
      */
     val onArchive: (suspend (AgentFeedRow.Conversation) -> Unit)? = null,
     /**
@@ -1519,9 +1519,9 @@ private fun SignedInAgentHome(
                     else -> messaging?.onOpen?.invoke((place as com.slopus.happy.agent.HappyLink.MessagePlace.Channel).channelId)
                 }
             },
-            // Whoever may start work may archive it, as on desktop; a viewer's home has no Archive.
-            // A task is left, as iOS's home swipe leaves it; anything else is archived.
-            onArchive = if (canCompose) { row -> row.archive?.let { if (it.leaves) session.leave(it.kind, it.id) else session.archive(it.kind, it.id) } } else null,
+            // Leaving a task changes the person's own list alone, so a viewer may too. What is archived is a computer's,
+            // which gates nothing by the server's permissions; a task there says itself whether they may ([ArchiveTarget.task]).
+            onArchive = { row -> row.archive?.let { if (it.leaves) session.leave(it.kind, it.id) else session.archive(it.kind, it.id) } },
             // A workspace too, after its confirm (desktop archives one from its sidebar row).
             onArchiveWorkspace = if (canCompose) { row -> row.archive?.let { session.archive(it.kind, it.id) } } else null,
             onSignIn = { graph.agentConnections.accounts.value.firstOrNull { it.id == id }?.server?.let(onSignIn) },

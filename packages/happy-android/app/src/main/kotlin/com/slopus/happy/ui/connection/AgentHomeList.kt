@@ -114,6 +114,7 @@ import com.slopus.happy.ui.components.rememberThumbHash
 import com.slopus.happy.ui.home.BlockedDotColor
 import com.slopus.happy.ui.home.LocalHomeRowObserver
 import com.slopus.happy.ui.home.SwipeToArchive
+import com.slopus.happy.ui.home.swipeAction
 import com.slopus.happy.ui.home.UnreadDotColor
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
@@ -773,14 +774,18 @@ internal fun AgentHomeCardRow(
         // An open folder's item stands a level in under it.
         Box(if (item.nested) Modifier.fillMaxSize().padding(start = AgentHomeSpec.indent) else Modifier.fillMaxSize()) { LayoutEntrySwipe(layout, item.row.key) { when (val row = item.row) {
             is AgentFeedRow.Conversation -> if (layout != null) ConversationRow(row, onOpen, onHold)
-            // Swiped left from the card's edge, as iOS's home does: a task uncovers Leave task, anything else Archive.
+            // Swiped left from the card's edge, as iOS's home does: Leave task for a task that is left, else Archive.
             else SwipeToArchive(
                 enabled = onArchive != null && row.archive != null,
                 onArchive = { onArchive?.invoke(row) },
                 modifier = Modifier.fillMaxSize(),
                 leave = row.archive?.leaves == true,
                 card = true,
-            ) { ConversationRow(row, onOpen, onHold) }
+            ) {
+                val act = onArchive?.takeIf { row.archive != null }
+                val label = stringResource(if (row.archive?.leaves == true) R.string.task_leave else R.string.session_archive_action)
+                ConversationRow(row, onOpen, onHold, if (act == null) Modifier else Modifier.swipeAction(label) { act(row) })
+            }
             // Swiped left, a worktree's workspace uncovers Archive workspace, which asks before it archives (AgentHome).
             is AgentFeedRow.Folder -> if (layout != null || row.archive == null) FolderRow(row) else SwipeToArchive(
                 enabled = onArchiveWorkspace != null,
@@ -788,7 +793,10 @@ internal fun AgentHomeCardRow(
                 modifier = Modifier.fillMaxSize(),
                 workspace = true,
                 card = true,
-            ) { FolderRow(row) }
+            ) {
+                val label = stringResource(R.string.agent_home_archive_workspace)
+                FolderRow(row, onArchiveWorkspace?.let { act -> Modifier.swipeAction(label) { act(row) } } ?: Modifier)
+            }
             // In the layout a Space's entry leaves as any other does, from its hold or a swipe.
             is AgentFeedRow.OpenSpace -> if (layout != null) PlaceRow(row.title, { PlaceMark(row) }, { onOpenSpace(row.id, row.preview) }, onLongClick = hold)
             else com.slopus.happy.ui.spaces.SpaceShortcut(row, { onOpenSpace(row.id, row.preview) }) { modifier, tap ->
@@ -1115,7 +1123,7 @@ private fun titleStart(row: AgentFeedRow): Dp {
  * row opens it.
  */
 @Composable
-private fun ConversationRow(row: AgentFeedRow.Conversation, onOpen: (String) -> Unit, onHold: ((AgentFeedRow.Conversation, Rect) -> Unit)? = null) {
+private fun ConversationRow(row: AgentFeedRow.Conversation, onOpen: (String) -> Unit, onHold: ((AgentFeedRow.Conversation, Rect) -> Unit)? = null, modifier: Modifier = Modifier) {
     LocalHomeRowObserver.current?.let { observe -> SideEffect { observe(row.agentId) } }
     val colors = HappyTheme.colors
     val haptics = LocalHapticFeedback.current
@@ -1128,7 +1136,7 @@ private fun ConversationRow(row: AgentFeedRow.Conversation, onOpen: (String) -> 
     // The call's press of this row ([VoiceTouch]): its light in the card's shape, which clips it, and the ripple.
     val voice = rememberVoiceTouchSource()
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .onPlaced { placed[0] = it }
             .voiceTouch(CallControl.Row(row.agentId), RectangleShape, voice)
@@ -1276,11 +1284,11 @@ private fun PlaceRow(name: String, mark: @Composable () -> Unit, onClick: () -> 
  * project's mark before it ([FolderMarkView]). It opens nothing.
  */
 @Composable
-private fun FolderRow(row: AgentFeedRow.Folder) {
+private fun FolderRow(row: AgentFeedRow.Folder, modifier: Modifier = Modifier) {
     val colors = HappyTheme.colors
     val mark = row.mark
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .semantics { heading() }
             .padding(start = AgentHomeSpec.markInset + AgentHomeSpec.indent * row.depth, end = AgentHomeSpec.paddingEnd),

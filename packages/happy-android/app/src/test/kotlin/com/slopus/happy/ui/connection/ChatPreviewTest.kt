@@ -69,8 +69,8 @@ class ChatPreviewTest {
         onAdd = {},
     )
 
-    /** With [archived], the person may archive (who may start work); each archived row's agent ID lands there. */
-    private fun show(dark: Boolean = false, preview: Boolean = true, archived: MutableList<String>? = null) {
+    /** With [archived], home offers Archive or Leave task; each such row's agent ID lands there. [cloud]: a task is left, else archived. */
+    private fun show(dark: Boolean = false, preview: Boolean = true, archived: MutableList<String>? = null, cloud: Boolean = true) {
         val acting = if (archived == null) actions else AgentHomeActions(
             onOpenConversation = { opened += it },
             onCompose = {},
@@ -83,7 +83,7 @@ class ChatPreviewTest {
         rule.setHappyContent(dark) {
             AgentHomeScreen(
                 "Studio",
-                AgentFeed.derive(AgentHomeLayoutTest.catalog(AgentHomeLayoutTest.sample)),
+                AgentFeed.derive(AgentHomeLayoutTest.catalog(AgentHomeLayoutTest.sample), cloud = cloud),
                 AgentLinkStatus.Connected,
                 AccountMenu(),
                 acting,
@@ -161,6 +161,18 @@ class ChatPreviewTest {
     }
 
     @Test
+    fun onAComputerATasksMenuUnderTheCardOffersArchive() {
+        val archived = mutableListOf<String>()
+        show(archived = archived, cloud = false)
+        hold("at2")
+        rule.onNode(hasText("Archive") and hasAnyAncestor(hasTestTag(ChatPreviewTags.menuItem(0))), useUnmergedTree = true).assertExists()
+        rule.onAllNodesWithTag(ChatPreviewTags.menuItem(1), useUnmergedTree = true).assertCountEquals(0)
+        rule.onNode(hasTestTag(ChatPreviewTags.menuItem(0)), useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("at2"), archived)
+    }
+
+    @Test
     fun aBotsRowHasNoArchiveUnderTheCard() {
         // A bot is never archived from home.
         show(archived = mutableListOf())
@@ -170,7 +182,7 @@ class ChatPreviewTest {
     }
 
     @Test
-    fun aViewerWhoMayNotStartWorkHasNoArchiveUnderTheCard() {
+    fun aHomeThatOffersNoArchiveHasNoneUnderTheCard() {
         show()
         hold("at2")
         rule.node(ChatPreviewTags.CARD).assertExists()

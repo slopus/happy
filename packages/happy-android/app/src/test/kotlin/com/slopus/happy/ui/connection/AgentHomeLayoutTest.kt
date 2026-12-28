@@ -6,6 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasAnyAncestor
@@ -121,9 +123,9 @@ class AgentHomeLayoutTest {
                 Wire.bot("b2", "Research", Wire.agent("ab2", updatedAt = NOW - 3 * 3_600_000), orderKey = "2"),
             ),
             tasks = listOf(
-                Wire.task("t1", "Fix login redirect", Wire.agent("at1", status = "running_tools", updatedAt = NOW - 60_000)),
-                Wire.task("t2", "Write release notes", Wire.agent("at2", unread = true)),
-                Wire.task("t3", "Plan the sprint", Wire.agent("at3", question = true)),
+                Wire.task("t1", "Fix login redirect", Wire.agent("at1", status = "running_tools", updatedAt = NOW - 60_000), canArchive = true),
+                Wire.task("t2", "Write release notes", Wire.agent("at2", unread = true), canArchive = true),
+                Wire.task("t3", "Plan the sprint", Wire.agent("at3", question = true), canArchive = true),
             ),
             memberships = listOf(Wire.membership("t1", "1"), Wire.membership("t2", "2"), Wire.membership("t3", "3")),
             projects = listOf(Wire.project("p1", "happy", listOf(Wire.agent("ap1", title = "Android home feed", updatedAt = NOW - 2 * 86_400_000)))),
@@ -247,7 +249,8 @@ class AgentHomeLayoutTest {
             onOpenConversation = { opened += it }, onCompose = {}, onSettings = {}, onSettingsRow = {}, onSwitchAccount = {}, onAdd = {},
             onArchive = { row -> row.archive?.let { archived += "${it.kind} ${it.id}" } },
         )
-        rule.setHappyContent { AgentHomeScreen("Studio", feed(sample), AgentLinkStatus.Connected, accounts, acting) }
+        // As on Happy Cloud, where a task is left.
+        rule.setHappyContent { AgentHomeScreen("Studio", AgentFeed.derive(catalog(sample), cloud = true), AgentLinkStatus.Connected, accounts, acting) }
         val list = rule.onNode(hasTestTag(AgentHomeTags.LIST))
         fun swipe(tag: String) {
             list.performScrollToNode(hasTestTag(tag))
@@ -303,6 +306,52 @@ class AgentHomeLayoutTest {
         swipe(subtask)
         assertDp("the subtask's title after a swipe", subtaskBefore, subtaskTitle.bounds.left)
         assertEquals(listOf("agent ap1", "task t2", "task t1"), archived)
+    }
+
+    @Test
+    fun onAComputerATaskSwipesToArchive() {
+        val archived = mutableListOf<Boolean>()
+        val acting = AgentHomeActions(
+            onOpenConversation = { opened += it }, onCompose = {}, onSettings = {}, onSettingsRow = {}, onSwitchAccount = {}, onAdd = {},
+            onArchive = { row -> archived += row.archive!!.leaves },
+        )
+        rule.setHappyContent { AgentHomeScreen("Studio", feed(sample), AgentLinkStatus.Connected, accounts, acting) }
+        val task = AgentHomeTags.row("agent-at2")
+        openCardSwipe(rule.onNode(hasTestTag(AgentHomeTags.LIST)), task)
+        val inRow = hasAnyAncestor(hasTestTag(task))
+        rule.onNode(hasContentDescription("Archive") and inRow, useUnmergedTree = true).assertExists()
+        rule.onAllNodes(hasContentDescription("Leave task") and inRow, useUnmergedTree = true).assertCountEquals(0)
+        rule.onNode(hasTestTag(FlatRowTags.ARCHIVE_ACTION) and inRow, useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf(false), archived)
+    }
+
+    /** TalkBack can't swipe a row: what its swipe does is an action of the row's own. */
+    @Test
+    fun talkBackLeavesATaskAndAsksToArchiveAWorkspaceWithoutASwipe() {
+        val acted = mutableListOf<String>()
+        val acting = AgentHomeActions(
+            onOpenConversation = { opened += it }, onCompose = {}, onSettings = {}, onSettingsRow = {}, onSwitchAccount = {}, onAdd = {},
+            onArchive = { row -> acted += row.agentId },
+            onArchiveWorkspace = { folder -> acted += folder.id },
+        )
+        rule.setHappyContent { AgentHomeScreen("Studio", AgentFeed.derive(catalog(sample), cloud = true), AgentLinkStatus.Connected, accounts, acting) }
+        val list = rule.onNode(hasTestTag(AgentHomeTags.LIST))
+        fun act(tag: String, label: String) {
+            list.performScrollToNode(hasTestTag(tag))
+            val named = SemanticsMatcher("has the action $label") { node -> node.config.getOrNull(SemanticsActions.CustomActions).orEmpty().any { it.label == label } }
+            val action = rule.onNode(named and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == label }
+            rule.runOnIdle { action.action() }
+            rule.waitForIdle()
+        }
+        act(AgentHomeTags.row("agent-at2"), "Leave task")
+        assertEquals(listOf("at2"), acted)
+        act(AgentHomeTags.row("folder-w1"), "Archive workspace")
+        // Asked first, as the swipe asks.
+        assertEquals(listOf("at2"), acted)
+        rule.onNodeWithText("Archive").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("at2", "w1"), acted)
     }
 
     /** A short swipe on [tag]'s row: past half the action, short of filling the row, so it stands open. */

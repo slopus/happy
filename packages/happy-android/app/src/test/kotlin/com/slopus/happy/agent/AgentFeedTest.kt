@@ -168,8 +168,8 @@ class AgentFeedTest {
             Wire.bot("b3", "Gone", Wire.agent("ab3"), archived = true),
         ),
         tasks = listOf(
-            Wire.task("t1", "Fix login", Wire.agent("at1", status = "running_tools")),
-            Wire.task("t2", "Write docs", Wire.agent("at2", unread = true)),
+            Wire.task("t1", "Fix login", Wire.agent("at1", status = "running_tools"), canArchive = true),
+            Wire.task("t2", "Write docs", Wire.agent("at2", unread = true), canArchive = true),
             Wire.task("t3", "Not joined", Wire.agent("at3")),
         ),
         memberships = listOf(Wire.membership("t2", "1"), Wire.membership("t1", "2")),
@@ -185,18 +185,30 @@ class AgentFeedTest {
         assertEquals(null, rows.getValue("ab2"))
         assertEquals(null, rows.getValue("as1"))
         assertEquals(null, rows.getValue("as2"))
-        // A task by its task ID, which is left, never archived; a project's or worktree's chat by its agent, archived.
-        assertEquals(ArchiveTarget("task", "t1"), rows.getValue("at1"))
-        assertEquals(ArchiveTarget("task", "t2"), rows.getValue("at2"))
-        assertTrue(rows.getValue("at2")!!.leaves)
+        // On a computer a task is archived by its task ID; a project's or worktree's chat by its agent.
+        assertEquals(ArchiveTarget("task", "t1", leaves = false), rows.getValue("at1"))
+        assertEquals(ArchiveTarget("task", "t2", leaves = false), rows.getValue("at2"))
         assertEquals(ArchiveTarget("agent", "ap1"), rows.getValue("ap1"))
         assertEquals(ArchiveTarget("agent", "aw1"), rows.getValue("aw1"))
         assertFalse(rows.getValue("ap1")!!.leaves)
 
-        // A task the person may not archive is still theirs to leave.
+        // On Happy Cloud every task is left, whoever may archive it: a swipe never archives one for everyone.
+        val cloud = AgentFeed.derive(catalog(sample), cloud = true).conversations.associate { it.agentId to it.archive }
+        assertEquals(ArchiveTarget("task", "t1", leaves = true), cloud.getValue("at1"))
+        assertEquals(ArchiveTarget("task", "t2", leaves = true), cloud.getValue("at2"))
+        val mine = Wire.task("t7", "Mine", Wire.agent("at7"), canArchive = true)
+        val own = catalog(Wire.bootstrap(tasks = listOf(mine), memberships = listOf(Wire.membership("t7", "1"))))
+        assertEquals(ArchiveTarget("task", "t7", leaves = true), AgentFeed.derive(own, cloud = true).conversations.single().archive)
+        assertEquals(ArchiveTarget("task", "t7", leaves = false), AgentFeed.derive(own).conversations.single().archive)
+        // A computer with a team that doesn't say who may archive a task: left, not archived for the others.
+        val said = Wire.task("t6", "Unsaid", Wire.agent("at6"))
+        assertTrue(ArchiveTarget.task("t6", said, cloud = false, onePerson = false).leaves)
+        assertFalse(ArchiveTarget.task("t6", said, cloud = false, onePerson = true).leaves)
+
+        // A task on a computer the person may not archive is still theirs to leave.
         val locked = JsonObject(Wire.task("t9", "Theirs", Wire.agent("at9", subtasks = listOf(Wire.agent("as9", subtask = true, parent = "at9")))) + ("canArchive" to JsonPrimitive(false)))
         val theirs = AgentFeed.derive(catalog(Wire.bootstrap(tasks = listOf(locked), memberships = listOf(Wire.membership("t9", "1"))))).conversations
-        assertEquals(listOf("at9" to ArchiveTarget("task", "t9"), "as9" to null), theirs.map { it.agentId to it.archive })
+        assertEquals(listOf("at9" to ArchiveTarget("task", "t9", leaves = true), "as9" to null), theirs.map { it.agentId to it.archive })
 
         // A draft is thrown away from its menu, not swiped away.
         val draft = JsonObject(Wire.task("t8", "Draft", Wire.agent("at8")) + ("draft" to JsonPrimitive(true)))
