@@ -2452,8 +2452,8 @@ final class CloudServerRow: UIView {
     }
 
     /// In an account's card (`CloudAccountSection`), which draws the glass:
-    /// the words wrap and grow with the person's text size, the height is
-    /// `height(width:)`, and the row shows a finger on it.
+    /// the words wrap, never cut short, and grow with the person's text
+    /// size, the height is `height(width:)`, and the row shows a finger on it.
     var isGrouped = false {
         didSet {
             guard isGrouped != oldValue else { return }
@@ -2461,7 +2461,7 @@ final class CloudServerRow: UIView {
             let scale = isGrouped ? CloudAccountSection.textMaxScale : CloudStageLayout.Metrics.pillTextMaxScale
             for label in [title, subtitle] {
                 label.style.maxScale = scale
-                label.numberOfLines = isGrouped ? 2 : label === title ? 1 : subtitleLines
+                label.numberOfLines = isGrouped ? 0 : label === title ? 1 : subtitleLines
             }
             setNeedsLayout()
         }

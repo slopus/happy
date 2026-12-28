@@ -2,11 +2,11 @@ import XCTest
 @testable import HappyLayout
 
 final class CloudAccountSectionLayoutTests: XCTestCase {
-    private let name = Measurable.fixed(width: 100, height: 22)
+    private let owner = Measurable.fixed(width: 100, height: 22)
     private let email = Measurable.fixed(width: 140, height: 18)
 
     func testOneCardHoldsTheOwnerAndItsRowsWithBothActionsReachable() {
-        let frames = CloudAccountSectionLayout(width: 320, title: name, detail: email, rowHeights: [76, 98], showsCreate: true)
+        let frames = CloudAccountSectionLayout(width: 320, title: owner, detail: email, rowHeights: [76, 98], showsCreate: true)
         XCTAssertEqual(frames.title, CGRect(x: 14, y: 10, width: 218, height: 22))
         XCTAssertEqual(frames.detail, CGRect(x: 14, y: 32, width: 218, height: 18))
         XCTAssertEqual(frames.create, CGRect(x: 232, y: 8, width: 44, height: 44))
@@ -21,7 +21,7 @@ final class CloudAccountSectionLayoutTests: XCTestCase {
     }
 
     func testAnOwnerWithoutDetailIsCentredInTheHeader() {
-        let frames = CloudAccountSectionLayout(width: 320, title: name, rowHeights: [76], showsCreate: true)
+        let frames = CloudAccountSectionLayout(width: 320, title: owner, rowHeights: [76], showsCreate: true)
         XCTAssertEqual(frames.title, CGRect(x: 14, y: 17, width: 218, height: 22))
         XCTAssertEqual(frames.detail, .zero)
         XCTAssertEqual(frames.rows, [CGRect(x: 0, y: 56, width: 320, height: 76)])
@@ -29,7 +29,7 @@ final class CloudAccountSectionLayoutTests: XCTestCase {
 
     func testAFailedSectionSaysWhyOverItsActionAndMirrors() {
         let why = Measurable.fixed(width: 200, height: 40)
-        let frames = CloudAccountSectionLayout(width: 280, title: name, rowHeights: [], note: why, status: 44, showsCreate: false, rightToLeft: true)
+        let frames = CloudAccountSectionLayout(width: 280, title: owner, rowHeights: [], note: why, status: 44, showsCreate: false, rightToLeft: true)
         XCTAssertEqual(frames.title, CGRect(x: 44, y: 17, width: 222, height: 22))
         XCTAssertEqual(frames.more, CGRect(x: 0, y: 6, width: 44, height: 44))
         XCTAssertEqual(frames.create, .zero)
@@ -40,7 +40,7 @@ final class CloudAccountSectionLayoutTests: XCTestCase {
     }
 
     func testAnAccountInAnEmptyDirectoryIsItsHeadingAlone() {
-        let frames = CloudAccountSectionLayout(width: 280, title: name, rowHeights: [], showsCreate: false)
+        let frames = CloudAccountSectionLayout(width: 280, title: owner, rowHeights: [], showsCreate: false)
         XCTAssertEqual(frames.height, 56)
         XCTAssertEqual(frames.separators, [])
         XCTAssertEqual(frames.status, .zero)
@@ -54,18 +54,18 @@ final class CloudAccountSectionLayoutTests: XCTestCase {
     }
 
     func testAccountsAreFurtherApartThanTheirRows() {
-        let layout = CloudDirectoryLayout(width: 320, headline: nil, sections: [200, 100])
-        XCTAssertEqual(layout.sections, [CGRect(x: 0, y: 0, width: 320, height: 200), CGRect(x: 0, y: 220, width: 320, height: 100)])
-        XCTAssertEqual(layout.height, 320)
+        let layout = CloudDirectoryLayout(width: 320, hint: nil, sections: [200, 100])
+        XCTAssertEqual(layout.sections, [CGRect(x: 0, y: 8, width: 320, height: 200), CGRect(x: 0, y: 228, width: 320, height: 100)])
+        XCTAssertEqual(layout.height, 328)
         XCTAssertEqual(layout.art, .zero)
-        XCTAssertEqual(layout.headline, .zero)
+        XCTAssertEqual(layout.hint, .zero)
     }
 
-    func testAnEmptyDirectorySaysSoOnceOverItsAccounts() {
-        let layout = CloudDirectoryLayout(width: 320, headline: .fixed(width: 90, height: 22), sections: [56, 56])
-        XCTAssertEqual(layout.art, CGRect(x: 104, y: 20, width: 112, height: 112))
-        XCTAssertEqual(layout.headline, CGRect(x: 0, y: 144, width: 320, height: 22))
-        XCTAssertEqual(layout.sections, [CGRect(x: 0, y: 194, width: 320, height: 56), CGRect(x: 0, y: 258, width: 320, height: 56)])
-        XCTAssertEqual(layout.height, 314)
+    func testAnEmptyDirectorySaysWhatToDoOnceOverItsAccounts() {
+        let layout = CloudDirectoryLayout(width: 320, hint: .fixed(width: 200, height: 48), sections: [56, 56])
+        XCTAssertEqual(layout.art, CGRect(x: 104, y: 12, width: 112, height: 112))
+        XCTAssertEqual(layout.hint, CGRect(x: 24, y: 136, width: 272, height: 48))
+        XCTAssertEqual(layout.sections, [CGRect(x: 0, y: 212, width: 320, height: 56), CGRect(x: 0, y: 276, width: 320, height: 56)])
+        XCTAssertEqual(layout.height, 332)
     }
 }

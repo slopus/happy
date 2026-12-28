@@ -89,38 +89,43 @@ public struct CloudAccountSectionLayout: Equatable, Sendable {
 }
 
 /// What scrolls on Your servers: the accounts' cards, further apart than
-/// anything inside one. With every account confirmed empty, a computer over
-/// what is missing comes first, said once, and the cards, headings alone,
-/// close up under it.
+/// anything inside one, and as far under the screen's line. With every
+/// account confirmed empty, a computer over what to do with it comes first,
+/// said once, and the cards, headings alone, close up under it.
 public struct CloudDirectoryLayout: Equatable, Sendable {
     public enum Metrics {
         public static let sectionGap: CGFloat = 20
+        /// With the header's own gap, `sectionGap` under its line.
+        public static let top: CGFloat = sectionGap - CloudStageLayout.Metrics.compactContentGap
         public static let emptySectionGap: CGFloat = 8
         public static let art: CGFloat = 112
-        public static let artTop: CGFloat = 20
-        public static let headlineGap: CGFloat = 12
-        public static let emptyGap: CGFloat = 28
+        public static let artTop: CGFloat = 12
+        public static let hintGap: CGFloat = 12
+        /// Narrower than the column, so its lines break evenly.
+        public static let hintInset: CGFloat = 24
+        public static let hintBottom: CGFloat = 28
     }
 
     /// Zero unless the directory is empty.
-    public let art, headline: CGRect
+    public let art, hint: CGRect
     public let sections: [CGRect]
     public let height: CGFloat
 
-    /// `headline`: what is missing, only when every account has none.
-    public init(width: CGFloat, headline: Measurable?, sections heights: [CGFloat]) {
+    /// `hint`: what to do on the computer, only when every account has no server.
+    public init(width: CGFloat, hint: Measurable?, sections heights: [CGFloat]) {
         typealias M = Metrics
-        var y: CGFloat = 0
-        if let headline {
+        var y = M.top
+        if let hint {
             let side = min(M.art, width)
             art = CGRect(x: (width - side) / 2, y: M.artTop, width: side, height: side)
-            self.headline = CGRect(x: 0, y: art.maxY + M.headlineGap, width: width, height: headline.height(fitting: width))
-            y = self.headline.maxY + M.emptyGap
+            let hintWidth = max(0, width - 2 * M.hintInset)
+            self.hint = CGRect(x: M.hintInset, y: art.maxY + M.hintGap, width: hintWidth, height: hint.height(fitting: hintWidth))
+            y = self.hint.maxY + M.hintBottom
         } else {
             art = .zero
-            self.headline = .zero
+            self.hint = .zero
         }
-        let gap = headline == nil ? M.sectionGap : M.emptySectionGap
+        let gap = hint == nil ? M.sectionGap : M.emptySectionGap
         var frames: [CGRect] = []
         for height in heights {
             if !frames.isEmpty { y += gap }
@@ -128,6 +133,6 @@ public struct CloudDirectoryLayout: Equatable, Sendable {
             y += height
         }
         sections = frames
-        height = y
+        height = frames.isEmpty ? 0 : y
     }
 }

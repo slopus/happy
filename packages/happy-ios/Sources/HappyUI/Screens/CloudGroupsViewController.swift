@@ -7,19 +7,19 @@ import UIKit
 /// The landing page for all saved accounts, a card for each
 /// (`CloudAccountSectionLayout`). Each section owns a read and a set of
 /// server rows. Only a deliberate tap enters the connect driver. With every
-/// account confirmed empty, the screen says so once, over a computer, and
-/// the cards are the accounts alone.
+/// account confirmed empty, the screen says so once under its title, then
+/// the computer the QR code is on, and the cards are the accounts alone.
 @MainActor
 final class CloudGroupsViewController: CloudStageViewController {
     override var onboardingStep: AnalyticsEvent.OnboardingStep? { .servers }
     private(set) var sections: [CloudAccountSection] = []
     /// Every account was read and has no server.
     private var isEmpty = false
-    /// The computer that shows the QR code, over what is missing: there
+    /// The computer that shows the QR code, over what to do with it: there
     /// only while the directory is empty.
     private lazy var emptyArt = StateSceneView(scene: .tv, size: CloudDirectoryLayout.Metrics.art, play: .still, replayLabel: "")
     private var hasEmptyArt = false
-    private let emptyTitle = StyledLabel(style: CloudAccountSection.nameStyle, color: Palette.startText, alignment: .center)
+    private let emptyHint = StyledLabel(style: TextStyles.startSlideBody, color: Palette.startText, alignment: .center)
     private var appeared = false
     private var serverActions: [UIBarButtonItem] = []
     private var busy = false {
@@ -61,10 +61,10 @@ final class CloudGroupsViewController: CloudStageViewController {
             }
         }])
         serverActions = [more, add]
-        emptyTitle.string = Strings.CloudDirectory.noServers
-        emptyTitle.accessibilityIdentifier = "cloud-groups-empty"
-        emptyTitle.isHidden = true
-        content.addSubview(emptyTitle)
+        emptyHint.string = Strings.CloudDirectory.scanDesktop
+        emptyHint.accessibilityIdentifier = "cloud-groups-hint"
+        emptyHint.isHidden = true
+        content.addSubview(emptyHint)
         NotificationCenter.default.addObserver(self, selector: #selector(directoryChanged(_:)), name: CloudDirectory.didChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: UIApplication.willEnterForegroundNotification, object: nil)
         reconcile()
@@ -136,14 +136,14 @@ final class CloudGroupsViewController: CloudStageViewController {
         show(empty: empty)
         let actions = hasServer ? serverActions : []
         if navigationItem.rightBarButtonItems ?? [] != actions { navigationItem.rightBarButtonItems = actions }
-        let copy = empty ? Strings.CloudDirectory.scanDesktop : Strings.CloudConnect.serversMessage
+        let copy = empty ? Strings.CloudDirectory.noServers : Strings.CloudConnect.serversMessage
         if bodyLabel.string != copy { bodyLabel.string = copy }
         relayout()
     }
 
     private func show(empty: Bool) {
         isEmpty = empty
-        emptyTitle.isHidden = !empty
+        emptyHint.isHidden = !empty
         if empty, !hasEmptyArt {
             hasEmptyArt = true
             emptyArt.isUserInteractionEnabled = false
@@ -152,8 +152,8 @@ final class CloudGroupsViewController: CloudStageViewController {
         }
         if hasEmptyArt { emptyArt.isHidden = !empty }
         for section in sections { section.isHeadingOnly = empty }
-        let missing: [UIView] = empty ? [emptyTitle] : []
-        content.accessibilityElements = missing + sections.map { $0 as UIView }
+        let hint: [UIView] = empty ? [emptyHint] : []
+        content.accessibilityElements = hint + sections.map { $0 as UIView }
     }
 
     func signIn() {
@@ -185,7 +185,7 @@ final class CloudGroupsViewController: CloudStageViewController {
     }
 
     private func layout(width: CGFloat) -> CloudDirectoryLayout {
-        CloudDirectoryLayout(width: width, headline: isEmpty ? emptyTitle.measurable : nil, sections: sections.map { $0.layout(width: width).height })
+        CloudDirectoryLayout(width: width, hint: isEmpty ? emptyHint.measurable : nil, sections: sections.map { $0.layout(width: width).height })
     }
 
     override func contentHeight(width: CGFloat) -> CGFloat { layout(width: width).height }
@@ -194,7 +194,7 @@ final class CloudGroupsViewController: CloudStageViewController {
         let frames = layout(width: content.bounds.width)
         if isEmpty {
             emptyArt.setLayoutFrame(frames.art)
-            emptyTitle.setLayoutFrame(frames.headline)
+            emptyHint.setLayoutFrame(frames.hint)
         }
         for (section, frame) in zip(sections, frames.sections) { section.setLayoutFrame(frame) }
     }
@@ -214,9 +214,9 @@ final class CloudAccountSection: UIView {
     static let nameStyle = TextStyle(.semiBold, size: 17, lineHeight: 22, maxScale: textMaxScale)
     static let detailStyle = TextStyle(.regular, size: 15, lineHeight: 20, maxScale: textMaxScale)
     private let glass = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
-    private let heading = StyledLabel(style: nameStyle, color: Palette.startText, lines: 2)
+    private let heading = StyledLabel(style: nameStyle, color: Palette.startText)
     /// The account's email under its handle: which of two alike this is.
-    private let detail = StyledLabel(style: detailStyle, color: Palette.startTextSecondary, lines: 2)
+    private let detail = StyledLabel(style: detailStyle, color: Palette.startTextSecondary)
     /// Why the account's servers aren't here.
     private let note = StyledLabel(style: detailStyle, color: Palette.startTextSecondary)
     private var separators: [UIView] = []
@@ -285,6 +285,10 @@ final class CloudAccountSection: UIView {
             if self.entry.session == nil { self.host?.signIn() }
             else if home == nil { read() }
         }, for: .touchUpInside)
+        registerForTraitChanges(UIView.textSizeTraits) { (section: Self, _: UITraitCollection) in
+            section.status.setNeedsUpdateConfiguration()
+            section.host?.relayout()
+        }
         for item in [glass, heading, detail, note, create, more, status] as [UIView] { addSubview(item) }
     }
 
@@ -362,6 +366,9 @@ final class CloudAccountSection: UIView {
         status.accessibilityIdentifier = id
         status.isEnabled = enabled
         status.accessibilityTraits = enabled ? .button : .staticText
+        // From one state to another as off as it was, UIKit asks for no
+        // update, and would draw the new words dimmed.
+        status.setNeedsUpdateConfiguration()
         showStatus()
         setNeedsLayout()
         host.sectionChanged()
@@ -414,7 +421,7 @@ final class CloudAccountSection: UIView {
         while separators.count > frames.separators.count { separators.removeLast().removeFromSuperview() }
         while separators.count < frames.separators.count {
             let line = UIView()
-            line.backgroundColor = StartViewController.Colors.text.withAlphaComponent(0.14)
+            line.backgroundColor = StartViewController.Colors.text.withAlphaComponent(0.2)
             line.isUserInteractionEnabled = false
             // Over the rows, whose pressed ground runs under it.
             line.layer.zPosition = 1
