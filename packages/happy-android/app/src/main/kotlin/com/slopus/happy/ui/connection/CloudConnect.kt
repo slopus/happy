@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.connection
 
+import com.slopus.happy.connection.AgentConnection
 import com.slopus.happy.connection.nameFromEmail
 import com.slopus.happy.connection.newIdempotencyKey
 
