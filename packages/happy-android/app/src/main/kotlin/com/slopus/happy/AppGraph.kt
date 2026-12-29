@@ -56,7 +56,6 @@ import com.slopus.happy.analytics.ConnectionIncidents
 import com.slopus.happy.analytics.LinkTransport
 import com.slopus.happy.analytics.Notifications
 import com.slopus.happy.connection.PairingStart
-import com.slopus.happy.agent.CompletionChime
 import com.slopus.happy.auth.AndroidKeyStoreKeys
 import com.slopus.happy.auth.AuthCredentials
 import com.slopus.happy.auth.CredentialStore
@@ -982,7 +981,6 @@ class AppGraph(
         foreground = isForeground,
         network = appContext.defaultNetwork(),
         validated = appContext.networkSnapshots().validations(),
-        chime = CompletionChime(appContext)::play,
         // In the background its notification is what is heard.
         humanSound = { if (messageSound.enabled.value && isForeground.value) humanSound.play() },
         makeTransport = agentTransport ?: { startup?.take(it) ?: com.slopus.happy.connection.agentTransport(it.address, it.port, it.publicUrl, it.tailcatAvailable != false) },

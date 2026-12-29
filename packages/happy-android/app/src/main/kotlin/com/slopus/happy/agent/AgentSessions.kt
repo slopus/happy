@@ -57,8 +57,6 @@ class AgentSessions(
     /** Each time the network comes to reach the internet, a Wi-Fi's sign-in done ([com.slopus.happy.connection.validations]). */
     private val validated: Flow<Unit> = emptyFlow(),
     private val identityRefreshMillis: Long = 60_000,
-    /** Desktop's completion chime, for a conversation that finished while its connection is open ([CompletionWatch]). */
-    private val chime: () -> Unit = {},
     /** The sound of a person's message, for one that arrives while its connection is open ([com.slopus.happy.messaging.HumanSoundWatch]). */
     private val humanSound: () -> Unit = {},
     /**
@@ -271,7 +269,6 @@ class AgentSessions(
                     },
                     parent = scope,
                     makeTransport = makeTransport,
-                    chime = chime,
                     humanSound = humanSound,
                     openChat = { openChat?.takeIf { it.first == connectionId }?.second },
                     clock = clock,

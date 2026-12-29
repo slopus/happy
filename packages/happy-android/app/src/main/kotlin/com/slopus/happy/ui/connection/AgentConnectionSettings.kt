@@ -54,7 +54,6 @@ import com.slopus.happy.AppGraph
 import com.slopus.happy.R
 import com.slopus.happy.agent.AgentLinkStatus
 import com.slopus.happy.agent.AgentProfileState
-import com.slopus.happy.agent.CompletionSound
 import com.slopus.happy.payments.Offer
 import com.slopus.happy.ui.components.Avatar
 import com.slopus.happy.ui.components.Ionicon
@@ -683,7 +682,6 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
     val personPhoto = rememberPhoto(session?.profile?.photo?.collectAsStateWithLifecycle()?.value)
     val theme = graph.theme.resolution.collectAsStateWithLifecycle().value.preference
     val themeLibrary = rememberThemeLibraryRows(graph, connectionId)
-    val sound = session?.completionSound?.collectAsStateWithLifecycle()?.value ?: CompletionSound.Always
     val projectsHidden = session?.projectsHidden?.collectAsStateWithLifecycle()?.value ?: false
     val subtasksKept = session?.hideSubtasksAvailable?.collectAsStateWithLifecycle()?.value ?: false
     val subtasksHidden = session?.subtasksHidden?.collectAsStateWithLifecycle()?.value ?: false
@@ -780,7 +778,7 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
         aboutActions = rememberAboutActions(graph, nav),
         person = AgentPerson(personState.name, personPhoto, rememberPersonSeed(graph, connectionId)),
         appearance = agentAppearanceSections(
-            theme, { graph.theme.pick(com.slopus.happy.ui.theme.ThemeChoice.of(it)) }, projectsHidden, { session?.setProjectsHidden(it) }, sound, { session?.setCompletionSound(it) },
+            theme, { graph.theme.pick(com.slopus.happy.ui.theme.ThemeChoice.of(it)) }, projectsHidden, { session?.setProjectsHidden(it) },
             projectsAvailable = !cloud, toolCallsGrouped = toolCallsGrouped, onToolCallsGrouped = graph.toolCallsGrouped::set,
             subtasksHighlighted = subtasksHighlighted, onSubtasksHighlighted = graph.subtasksHighlighted::set,
             thinkingShown = thinkingShown, onThinkingShown = graph.thinkingShown::set,

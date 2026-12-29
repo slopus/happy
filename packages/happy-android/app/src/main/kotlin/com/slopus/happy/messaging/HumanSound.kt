@@ -49,10 +49,10 @@ class HumanSoundWatch(private val clock: () -> Long = System::currentTimeMillis)
 /**
  * The sound of a person's message: `res/raw/human.wav`, two soft notes (A5
  * then D6) rendered by `app/src/main/sounds/render_human.py` from the recipe
- * every platform shares, so it is the same file everywhere and nothing like
- * the agent's completion chime. Played as an instant message's notification
- * sound, and only in the normal ringer mode: silent and vibrate keep it
- * quiet. A missing or busy audio device never reaches whoever asked.
+ * every platform shares, so it is the same file everywhere. Played as an
+ * instant message's notification sound, and only in the normal ringer mode:
+ * silent and vibrate keep it quiet. A missing or busy audio device never
+ * reaches whoever asked.
  */
 class HumanSound(context: Context) {
     private val context = context.applicationContext

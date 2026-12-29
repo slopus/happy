@@ -122,8 +122,6 @@ class AgentSession internal constructor(
     parent: CoroutineScope,
     makeTransport: (com.slopus.happy.connection.AgentConnectionCredentials) -> Transport = { agentTransport(it.address, it.port, it.publicUrl, it.tailcatAvailable != false) },
     private val random: Random = Random.Default,
-    /** Plays desktop's completion chime ([CompletionWatch] decides when). */
-    private val chime: () -> Unit = {},
     /** Plays the sound of a person's message in a channel or DM ([com.slopus.happy.messaging.HumanSoundWatch] decides when). */
     private val humanSound: () -> Unit = {},
     private val openChat: () -> String? = { null },
@@ -1413,17 +1411,6 @@ class AgentSession internal constructor(
         scope.launch { setSetting(DesktopSettings.PROJECTS_VISIBILITY, DesktopSettings.projectsVisibility(hidden)) }
     }
 
-    /** Desktop's Completion sound for this connection, which the chime follows ([CompletionWatch]). */
-    val completionSound: StateFlow<CompletionSound> = catalogState
-        .map { DesktopSettings.completionSound(it.settingValues) }
-        .distinctUntilChanged()
-        .stateIn(scope, SharingStarted.Eagerly, DesktopSettings.completionSound(catalogState.value.settingValues))
-
-    /** Sets the Completion sound, here and on every device this connection is used from. */
-    fun setCompletionSound(sound: CompletionSound) {
-        scope.launch { setSetting(DesktopSettings.COMPLETION_SOUND, DesktopSettings.completionSoundValue(sound)) }
-    }
-
     /**
      * The person's model preferences, desktop's keys: what a new chat opens
      * on, which each new chat's first message moves ([recordStart]).
@@ -2255,8 +2242,6 @@ class AgentSession internal constructor(
     /** For each snapshot read under way, the events applied since it was asked for. Under [catalogLock]. */
     private val snapshotWindows = ArrayList<MutableList<AgentEvent>>()
 
-    private val completions = CompletionWatch()
-
     // The link starts below, on another thread, before the constructor returns:
     // everything it reads is declared above, or it can find it still null.
     init {
@@ -2792,8 +2777,6 @@ class AgentSession internal constructor(
                         if (event.type.startsWith("feed.")) feedLibrary.receive(event)
                         if (event.type == "profile.updated") profileChanged(event)
                     }
-                    val listed = { agentId: String -> feed.value.conversations.any { it.agentId == agentId } }
-                    if (completions.finished(event, catalogState.value, listed, System.currentTimeMillis()) != null) chime()
                     eventFlow.emit(event)
                 } finally {
                     unhandled.decrementAndGet()

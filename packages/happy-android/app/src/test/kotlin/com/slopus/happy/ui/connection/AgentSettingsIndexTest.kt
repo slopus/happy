@@ -234,7 +234,6 @@ class AgentSettingsIndexTest {
         rule.onNode(hasTestTag(AgentPagesTags.HIDE_PROJECTS_ROW), useUnmergedTree = true).assertDoesNotExist()
         rule.onNode(hasTestTag(AgentPagesTags.HIDE_PROJECTS), useUnmergedTree = true).assertDoesNotExist()
         rule.onNode(hasTestTag(AgentPagesTags.theme(ThemePreference.Adaptive)), useUnmergedTree = true).assertExists()
-        rule.onNode(hasTestTag(AgentPagesTags.sound(com.slopus.happy.agent.CompletionSound.Always)), useUnmergedTree = true).assertExists()
     }
 
     @Test

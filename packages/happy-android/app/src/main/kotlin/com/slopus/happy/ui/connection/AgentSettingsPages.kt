@@ -64,7 +64,6 @@ import androidx.navigation.toRoute
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
 import com.slopus.happy.agent.AgentProfileState
-import com.slopus.happy.agent.CompletionSound
 import com.slopus.happy.agent.PersonSeed
 import com.slopus.happy.attachments.ProfilePhoto
 import com.slopus.happy.ui.components.Alert
@@ -118,7 +117,6 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
         val subtasksHidden = session?.subtasksHidden?.collectAsStateWithLifecycle()?.value ?: false
         val receiptsKept = session?.client?.conversationFeatures?.collectAsStateWithLifecycle()?.value?.readReceipts ?: false
         val receiptsSent = session?.receiptsSent?.collectAsStateWithLifecycle()?.value ?: true
-        val sound = session?.completionSound?.collectAsStateWithLifecycle()?.value ?: CompletionSound.Always
         val grouped by graph.toolCallsGrouped.enabled.collectAsStateWithLifecycle()
         val subtasks by graph.subtasksHighlighted.enabled.collectAsStateWithLifecycle()
         val thinking by graph.thinkingShown.enabled.collectAsStateWithLifecycle()
@@ -131,8 +129,6 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
                 projectsHidden = hidden,
                 onProjectsHidden = { session?.setProjectsHidden(it) },
                 onBack = { nav.popBackStack() },
-                completionSound = sound,
-                onCompletionSound = { session?.setCompletionSound(it) },
                 projectsAvailable = session?.client?.cloud == false,
                 toolCallsGrouped = grouped,
                 onToolCallsGrouped = graph.toolCallsGrouped::set,
@@ -296,7 +292,6 @@ object AgentPagesTags {
     const val ALWAYS_BUBBLES_ROW = "agentPages.alwaysBubblesRow"
     const val HIGHLIGHT_SUBTASKS = "agentPages.highlightSubtasks"
     const val HIGHLIGHT_SUBTASKS_ROW = "agentPages.highlightSubtasksRow"
-    fun sound(sound: CompletionSound) = "agentPages.sound.${sound.name}"
     const val MESSAGE_SOUND = "agentPages.messageSound"
     const val MESSAGE_SOUND_ROW = "agentPages.messageSoundRow"
     const val PICTURE = "agentPages.picture"
@@ -349,9 +344,8 @@ class ThemeLibraryRows(
  * tool calls, kept on this phone and on unless turned off, which its chats
  * follow ([com.slopus.happy.conversation.ToolSections]). Then Show
  * thinking (iOS's `thinkingShown`), kept on this phone and off unless turned
- * on: on, chats draw the agent's thinking, always open. Then desktop's
- * Completion sound (Always, When focused, Never), the connection's own
- * setting too, which the chime follows here ([com.slopus.happy.agent.CompletionWatch]).
+ * on: on, chats draw the agent's thinking, always open. Desktop's Completion
+ * sound isn't here: a finished conversation makes no sound on a phone, as on iOS.
  */
 @Composable
 fun AgentAppearanceScreen(
@@ -360,8 +354,6 @@ fun AgentAppearanceScreen(
     projectsHidden: Boolean,
     onProjectsHidden: (Boolean) -> Unit,
     onBack: () -> Unit,
-    completionSound: CompletionSound = CompletionSound.Always,
-    onCompletionSound: (CompletionSound) -> Unit = {},
     projectsAvailable: Boolean = true,
     toolCallsGrouped: Boolean = true,
     onToolCallsGrouped: (Boolean) -> Unit = {},
@@ -382,7 +374,7 @@ fun AgentAppearanceScreen(
     onReceiptsSent: (Boolean) -> Unit = {},
     library: ThemeLibraryRows? = null,
 ) {
-    val sections = agentAppearanceSections(theme, onTheme, projectsHidden, onProjectsHidden, completionSound, onCompletionSound, projectsAvailable, toolCallsGrouped, onToolCallsGrouped, subtasksHighlighted, onSubtasksHighlighted, thinkingShown, onThinkingShown, alwaysBubbles, onAlwaysBubbles, messageSound, onMessageSound, subtasksHidden, onSubtasksHidden, receiptsSent, onReceiptsSent, library)
+    val sections = agentAppearanceSections(theme, onTheme, projectsHidden, onProjectsHidden, projectsAvailable, toolCallsGrouped, onToolCallsGrouped, subtasksHighlighted, onSubtasksHighlighted, thinkingShown, onThinkingShown, alwaysBubbles, onAlwaysBubbles, messageSound, onMessageSound, subtasksHidden, onSubtasksHidden, receiptsSent, onReceiptsSent, library)
     AgentPage(stringResource(R.string.settings_appearance), onBack) {
         for (section in sections) SettingsCard(section)
     }
@@ -395,8 +387,6 @@ fun agentAppearanceSections(
     onTheme: (ThemePreference) -> Unit,
     projectsHidden: Boolean,
     onProjectsHidden: (Boolean) -> Unit,
-    completionSound: CompletionSound = CompletionSound.Always,
-    onCompletionSound: (CompletionSound) -> Unit = {},
     projectsAvailable: Boolean = true,
     toolCallsGrouped: Boolean = true,
     onToolCallsGrouped: (Boolean) -> Unit = {},
@@ -568,23 +558,6 @@ fun agentAppearanceSections(
             ),
         ),
         footer = stringResource(R.string.agent_settings_highlight_subtasks_footer),
-    ),
-    SettingsSection(
-        listOf(
-            CompletionSound.Always to R.string.agent_settings_completion_sound_always,
-            CompletionSound.Focused to R.string.agent_settings_completion_sound_focused,
-            CompletionSound.Never to R.string.agent_settings_completion_sound_never,
-        ).map { (option, name) ->
-            SettingsEntry(
-                id = AgentPagesTags.sound(option),
-                title = stringResource(name),
-                checked = option == completionSound,
-                chevron = false,
-                onClick = { onCompletionSound(option) },
-            )
-        },
-        footer = stringResource(R.string.agent_settings_completion_sound_footer),
-        title = stringResource(R.string.agent_settings_completion_sound),
     ),
     messageSound?.let { on ->
         SettingsSection(
