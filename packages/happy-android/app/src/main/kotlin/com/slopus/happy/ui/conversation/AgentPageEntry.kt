@@ -26,7 +26,6 @@ import com.slopus.happy.agent.botEditable
 import com.slopus.happy.agent.string
 import com.slopus.happy.agent.isArchived
 import com.slopus.happy.agent.chiefOfStaffName
-import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.conversation.AgentDetail
 import com.slopus.happy.conversation.Conversation
 import com.slopus.happy.conversation.ConversationApi
@@ -62,8 +61,7 @@ internal class AgentPageModel(private val session: AgentSession, private val age
     @androidx.compose.runtime.Immutable
     data class Read(val detail: AgentDetail? = null, val reading: Boolean = true, val error: Problem? = null)
 
-    private val request = session.conversationRequest()
-    private val api = ConversationApi(bytesRequest = null, request = request, cloud = session.client.cloud)
+    private val api = ConversationApi(bytesRequest = null, request = session.conversationRequest(), cloud = session.client.cloud)
     private val readState = MutableStateFlow(Read())
     val read: StateFlow<Read> = readState.asStateFlow()
     private val sharedFeed = SharedFeed(api, agentId) { readState.value.detail?.agent?.parentAgentId }
@@ -106,10 +104,8 @@ internal class AgentPageModel(private val session: AgentSession, private val age
     }
 
     private suspend fun readDetail() {
-        val path = "/v0/agents/${ConversationApi.escape(agentId)}/bootstrap"
         readState.value = try {
-            val detail = AgentDetail.parse(ConversationApi.decode(request("GET", path, null, RequestCategory.Query))) ?: throw IllegalStateException()
-            Read(detail, reading = false)
+            Read(api.agentDetail(agentId), reading = false)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
