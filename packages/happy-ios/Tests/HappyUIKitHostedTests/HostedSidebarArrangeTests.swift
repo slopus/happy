@@ -293,6 +293,12 @@ final class HostedSidebarArrangeTests: XCTestCase {
         XCTAssertTrue(astray.isEmpty, "\(name): \(astray.count) frames with a name off its picture, by \(astray.map(\.astray).max() ?? 0)", file: file, line: line)
         // The list's curve over one row's height, and a picture's whole change of form, stay under these.
         XCTAssertLessThan(row.far, 13, "\(name): \(row.id) jumped at \(row.at)", file: file, line: line)
+        if picture.far > 28 {
+            let series = frames.filter { abs($0.time - first.time - picture.at) < 0.1 }.map { frame in
+                String(format: "%.3f:%.0f,%.0f %.0fx%.0f f%.0f,%.0f%@", frame.time - first.time, frame.picture?.midX ?? -1, frame.picture?.midY ?? -1, frame.picture?.width ?? -1, frame.picture?.height ?? -1, frame.finger.x, frame.finger.y, frame.released ? " up" : "")
+            }
+            print("ARRANGE \(name) PICTURE \(series.joined(separator: " | "))")
+        }
         XCTAssertLessThan(picture.far, 45, "\(name): the picture jumped at \(picture.at)", file: file, line: line)
     }
 

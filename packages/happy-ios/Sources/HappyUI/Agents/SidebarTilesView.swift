@@ -481,7 +481,9 @@ final class SidebarTileView: UIView {
     /// drawn at another width than the label has on the way.
     var nameAstray: CGFloat {
         guard large, let label = name.layer.presentation(), let mark = picture.layer.presentation() else { return 0 }
-        return max(abs(label.frame.midX - mark.frame.midX), abs(label.bounds.width - name.bounds.width) / 2)
+        // Laid out but not drawn yet, it still shows as it was, words and all.
+        let resizes = (name.layer.animationKeys() ?? []).contains { $0.hasPrefix("bounds") }
+        return max(abs(label.frame.midX - mark.frame.midX), resizes ? abs(label.bounds.width - name.bounds.width) / 2 : 0)
     }
 
     /// The tile as it rests, drawn once, for a carry's picture.
