@@ -4834,8 +4834,10 @@ above. With it, home and the phone's drawer draw the server's layout.
   measured once as it lifts (`HomeListContent`, every row's height reckoned,
   on screen or not) and the finger is read against that alone
   (`HomeLanding.Aim`). Near the pins nothing moves until the drop: a grey line
-  says where it lands, and at the line's end stand the other forms it can take
-  (small icon, large avatar, a small icon with "+" that starts an icons widget
+  says where it lands, and once the finger rests (within 10 dp for 0.14 s,
+  `HomeLanding.Rests`; never while the list scrolls under it) the other forms
+  it can take come out at the line's end, and stay while it moves among the
+  rows (small icon, large avatar, a small icon with "+" that starts an icons widget
   at the line, only where some icons widget has items, it isn't alone in one,
   and the space has room; none for a split or folder), picked by moving right
   along the line and never by drifting in. A new widget never splits a list.
@@ -4845,16 +4847,23 @@ above. With it, home and the phone's drawer draw the server's layout.
   after it. A widget goes whole by the small bar over it (`HomeLanding.handle`,
   held 180 ms, only where there are others). `homeLayoutLanded` says what a
   drop makes of the cards and which `HomeLayoutChange` it is.
-- **Its picture** (`HomeCarryPose`, `HomeCarry.kt`) goes from row to short row
-  to tile without a cut: a critically damped spring, rate 28, that keeps its
-  speed. Let go, it follows its place in the list every frame, is down in
+- **Its picture** (`HomeCarryPose`, `HomeCarry.kt`) keeps one shape on its
+  way: it shrinks once, off its own place, and takes the form of what is under
+  it only when the finger rests, or at once on a form offered (Steve found one
+  that changed at every place jarring). It goes from one to the next without a
+  cut or paling: a critically damped spring, rate 28, that keeps its speed. It
+  is made while the finger still holds (`HomeLayout.hold`), so lifting costs
+  little. What it left is an empty place with no ground of its own: the card
+  is drawn whole behind its rows (`HomeLayout.grounds`), or the place would
+  cover the rows that glide past it. Let go, it follows its place in the list every frame, is down in
   about 0.35 s, and hands over in one frame to a row that is drawn exactly as it
   is. The dropped order holds until the store's agrees (`homeLayoutAgrees`,
   4 s at most), so a late answer moves nothing. Never tell the list to scroll
   where it would hold still by itself: `requestScrollToItem` to another place
   drops every row's glide (`HomeLayout.put`). A gesture the system takes away
   comes as a consumed lift, and puts it back.
-  `HomeCarryTest` plays a finger over the real home and reads every frame;
+  `HomeCarryTest` plays a finger over the real home and reads every frame,
+  where each row stands and whether it is seen;
   run it after any change to home's list. The rest is pure:
   `HomeLandingTest`, `HomeCarryPoseTest`.
 - **Split tabs:** an entry `split:<id>` with its two items in the read's
