@@ -90,7 +90,7 @@ extension CloudDirectory {
 /// lists `DirectoryAPI` answers.
 @MainActor
 class DirectoryTestCase: XCTestCase {
-    private var coordinator: AppCoordinator?
+    private(set) var coordinator: AppCoordinator?
 
     func session(_ id: String, _ api: DirectoryAPI) -> CloudAccount {
         var grant = CloudAccount.session

@@ -356,5 +356,95 @@ final class HostedLandingTests: DirectoryTestCase {
         XCTAssertEqual(navigation.viewControllers.count, 1)
         XCTAssertEqual(context.account.cloudDirectory?.entries.count, 1)
     }
+
+    private func open(_ link: String, file: StaticString = #filePath, line: UInt = #line) throws {
+        XCTAssertEqual(coordinator?.open(try XCTUnwrap(URL(string: link))), true, link, file: file, line: line)
+    }
+
+    /// Launched by a link to the account's servers, or to one that isn't on
+    /// this phone: the launch's own lists answer it. Where they came too
+    /// late, a second read that says there are none moves nobody.
+    func testALaunchFromAServersLinkDecidesOnce() async throws {
+        let still = Landing.still
+        Landing.still = .milliseconds(300)
+        defer { Landing.still = still }
+        for link in ["happy://cloud/servers", "happy://cloud/servers/elsewhere"] {
+            let api = DirectoryAPI()
+            await api.answer("maya", .paused)
+            var frames: LandingFrames?
+            let (_, navigation, window) = try await launch(api, saved: ["maya"]) { _, navigation in
+                frames = LandingFrames(navigation)
+                try self.open(link)
+                try await self.wait { await api.reads.count == 1 }
+                await api.answer("maya", .empty)
+            }
+            // The card asks again by itself, and says so in place.
+            try await wait { (navigation.topViewController as? ServersViewController)?.isEmpty != false }
+            try await Task.sleep(for: .milliseconds(900))
+            let seen = try XCTUnwrap(frames)
+            seen.stop()
+            XCTAssertTrue(seen.movesOnce(launch: true), "\(link): \(seen.log), \(seen.transitions) transitions")
+            XCTAssertTrue(navigation.topViewController is ServersViewController, "\(link): \(seen.log)")
+            let reads = await api.reads.count
+            XCTAssertEqual(reads, 2, "\(link): the launch's, and the card's own")
+            await api.resume()
+            window.isHidden = true
+        }
+        // Signed out nothing has answered it: the sign-in.
+        for variant in WelcomeVariant.allCases {
+            let (_, navigation, window) = try await launch(DirectoryAPI(), saved: [], variant: variant) { _, _ in try self.open("happy://cloud/servers") }
+            try await wait { navigation.topViewController is CloudWelcomeViewController && navigation.transitionCoordinator == nil }
+            window.isHidden = true
+        }
+    }
+
+    /// A servers link whose list comes slowly, and what happens meanwhile:
+    /// whatever was opened stays, and a newer link has the last word.
+    func testASlowServersLinkMovesNothingOpenedAfterIt() async throws {
+        let inviteHTTP = CloudScreens.inviteHTTP
+        defer { CloudScreens.inviteHTTP = inviteHTTP }
+        enum Opened: CaseIterable { case nothing, invite, computer, scanner, newerLink }
+        for opened in Opened.allCases {
+            let api = DirectoryAPI()
+            CloudScreens.inviteHTTP = api
+            if opened != .computer { await api.answer("maya", .empty) }
+            let (_, navigation, window) = try await launch(api, saved: ["maya"])
+            let root = try XCTUnwrap(navigation.topViewController)
+            // Its answer, once it comes: the account has servers.
+            await api.answer("maya", .paused)
+            let reads = await api.reads.count
+            try open("happy://cloud/servers")
+            try await wait { await api.reads.count == reads + 1 }
+            await api.answer("maya", .empty)
+            func presented() -> UIViewController? { window.rootViewController?.presentedViewController }
+            switch opened {
+            case .nothing: break
+            case .invite:
+                try open("https://acme.\(HappyCloud.web)/join#" + String(repeating: "A", count: 43))
+                try await wait { navigation.topViewController is CloudInviteViewController && navigation.transitionCoordinator == nil }
+            case .computer:
+                try XCTUnwrap(root as? ServersViewController).primary.tapped()
+                try await wait { navigation.topViewController is ConnectViewController && navigation.transitionCoordinator == nil }
+            case .scanner:
+                try XCTUnwrap(root as? ConnectViewController).primary.tapped()
+                try await wait { (presented() as? QRScannerViewController)?.isBeingPresented == false }
+            case .newerLink:
+                try open("happy://cloud/servers")
+                try await wait { await api.reads.count == reads + 2 }
+                try await Task.sleep(for: .milliseconds(300))
+            }
+            let stack = navigation.viewControllers, over = presented()
+            await api.resume()
+            if opened == .nothing {
+                try await wait { navigation.topViewController is ServersViewController && navigation.transitionCoordinator == nil }
+            } else {
+                // Longer than a move waits for a sheet to go.
+                try await Task.sleep(for: .milliseconds(2600))
+                XCTAssertEqual(navigation.viewControllers, stack, "\(opened)")
+                XCTAssertTrue(presented() === over, "\(opened)")
+            }
+            window.isHidden = true
+        }
+    }
 }
 #endif

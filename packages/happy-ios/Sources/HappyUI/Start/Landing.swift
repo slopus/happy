@@ -90,10 +90,11 @@ enum Landing {
     /// onboarding screen in its stack, in one transition: it is the root,
     /// so nothing goes back to the slides or a sign-in. In a sheet it takes
     /// its Close. The one already there is kept, with what was read.
-    static func go(from controller: UIViewController, context: AppContext, lists: Lists) {
+    /// `wanted` is asked as it moves: false, nothing does.
+    static func go(from controller: UIViewController, context: AppContext, lists: Lists, onlyIf wanted: @escaping @MainActor () -> Bool = { true }) {
         guard let navigation = controller.navigationController else { return }
         CloudScreens.whenStill(navigation) {
-            guard navigation.viewControllers.contains(controller), CloudScreens.isShown(controller) else { return }
+            guard navigation.viewControllers.contains(controller), CloudScreens.isShown(controller), wanted() else { return }
             CloudScreens.driver(for: context).offScreen()
             navigation.view.window?.endEditing(true)
             let place = place(context, lists), old = navigation.viewControllers
@@ -114,9 +115,22 @@ enum Landing {
     }
 
     /// `go`, the lists read first, by a tap on `controller` or a link.
+    /// Nobody waits for that read: whatever was opened over `controller`
+    /// meanwhile stays, and a newer link is the one that moves.
     static func open(from controller: UIViewController, context: AppContext) async {
-        go(from: controller, context: context, lists: await read(context, within: still))
+        superseded()
+        guard let navigation = controller.navigationController else { return }
+        // A menu it was chosen in may still be on its way out.
+        let mine = latest, over = navigation.presentedViewController
+        let lists = await read(context, within: still)
+        let isLatest = { latest == mine && navigation.topViewController === controller }
+        guard isLatest(), navigation.presentedViewController.map({ $0 === over || $0.isBeingDismissed }) ?? true else { return }
+        go(from: controller, context: context, lists: lists, onlyIf: { isLatest() && navigation.presentedViewController == nil })
     }
+
+    /// Something newer than a read under way in `open`: another, or a link.
+    static func superseded() { latest += 1 }
+    private static var latest = 0
 
     /// The sign-in in `controller`'s stack, over the first screen that leads
     /// to it: a link that needs an account, with nobody signed in.

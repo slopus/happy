@@ -111,9 +111,9 @@ split contract (v1, frozen 2026-11-15).
     server in the setup chat. Signed out its second button is Sign in. The
     button is settled as the screen is made.
   - Anything else, an unread list too: **Your servers**
-    (`ServersViewController`, `ServersLayout`). The cards, over Create server
-    on Desktop, which pushes Open Happy on your computer, and Create server
-    here, the setup chat. Neither ever changes.
+    (`ServersViewController`, `ServersLayout`). The cards, over Create from
+    computer, which pushes Open Happy on your computer, and Create from this
+    phone, the setup chat. Neither ever changes.
 
   `Landing` reads every list first, decides once and then moves once, to a
   screen that is its stack's root and already filled in. What was tapped
@@ -121,7 +121,10 @@ split contract (v1, frozen 2026-11-15).
   spins and 3 s where nothing does (a launch, which keeps its launch
   screen, Add and links). One that isn't read by then is Your servers with
   Try Again on its card. An answer after that changes the card, never the
-  screen. `HostedLandingTests` reads every frame of each way.
+  screen. A servers link that launched the app is answered by that launch's
+  lists; one opened later moves nothing if, by the time they are read, a
+  screen or sheet is over the one it was opened on, or a newer link has come.
+  `HostedLandingTests` reads every frame of each way.
 
   The first button has one place on the slides, Open Happy on your computer
   and Your servers, as do the second and the art and title, the sign-in's
@@ -136,7 +139,8 @@ split contract (v1, frozen 2026-11-15).
 - **Scanning.** Whatever the camera reads goes where the code leads
   (`HappyScan`), signed in or not. Desktop's phone code signs the phone in
   to that one server, once its emoji are approved on the computer, and opens
-  it with no screen between; it is attached to no account.
+  it with no screen between; it is attached to no account. Where that server
+  is the one open already, Add closes over it (`CloudScreens.open`).
 - **Routing.** On the first screen, Connect, Your servers and a sign-in over them
   nobody has chosen where their agents run (`OnboardingScan.isNeutral`), so
   a scan or link needs no setup-switch prompt. Steps of a chosen setup still

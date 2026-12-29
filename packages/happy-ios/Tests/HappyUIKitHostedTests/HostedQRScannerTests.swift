@@ -543,6 +543,61 @@ final class HostedQRScannerTests: XCTestCase {
         withExtendedLifetime(coordinator) {}
     }
 
+    /// Add, then the code of the server already open, joined through the
+    /// account or scanned before: all of Add goes, and home is as it was.
+    func testScanningTheOpenServerInAddClosesAdd() async throws {
+        PhonePairingViewController.makeFlow = { try ServerSignInFlow.cloud($0, http: EveryNetwork(), makeTransport: { _ in ReadyDaemon() }) }
+        addTeardownBlock { @MainActor in PhonePairingViewController.makeFlow = { try ServerSignInFlow.cloud($0) } }
+        for joined in [true, false] {
+            let network = EveryNetwork()
+            network.servers = ["acme"]
+            let context = everything(network)
+            let account = context.account, connections = account.agentConnections
+            CloudScreens.account = nil
+            await connections.setForeground(false)
+            await account.restore()
+            let owner = CloudAccount.preview(token: "fixture", refreshToken: "fresh", http: network)
+            try await account.cloudDirectory?.keep(owner)
+            let origin = try AgentOrigin(HappyCloud.server(named: "acme"))
+            let method = HappyCloud.method(server: origin.value)
+            let grant = OAuthGrant(refreshToken: "first", refreshUrl: method.refreshUrl, clientId: method.clientId, resource: method.resource, audience: origin.value + "/")
+            let signedIn = ServerSignInFlow.SignedIn(origin: origin, record: ServerSignInRecord(method: method, grant: grant, userId: "u1"),
+                                                     access: OAuthAccess(token: "account", expiresAt: .distantFuture))
+            let id = try await account.addServer(signedIn, owner: joined ? owner : nil, serverID: joined ? "acme" : nil).id
+            window?.isHidden = true
+            let window = UIWindow(windowScene: try await hostedActiveScene())
+            self.window = window
+            let coordinator = AppCoordinator(window: window, context: context)
+            coordinator.start()
+            let shell = try XCTUnwrap(window.rootViewController as? ShellViewController)
+            try await wait { shell.phone.topViewController is AgentHomeViewController && shell.phone.topViewController?.viewIfLoaded?.window != nil }
+            let home = try XCTUnwrap(shell.phone.topViewController)
+
+            AccountAdding.connect(context: context, from: home)
+            try await wait { (shell.presentedViewController as? CloudNavigationController)?.isBeingPresented == false }
+            let add = try XCTUnwrap(shell.presentedViewController as? CloudNavigationController)
+            try XCTUnwrap(add.topViewController as? ServersViewController).primary.tapped()
+            try await wait { add.topViewController is ConnectViewController && add.transitionCoordinator == nil }
+            let connect = try XCTUnwrap(add.topViewController as? ConnectViewController)
+            connect.primary.tapped()
+            try await wait { (add.presentedViewController as? QRScannerViewController)?.isBeingPresented == false }
+            deliver([ScannedQR.make(cloudCode)], to: try XCTUnwrap(add.presentedViewController as? QRScannerViewController))
+            try await wait { self.pairingStep(over: shell)?.stage == .confirming(["🐶", "🍕", "🚀", "🌵"]) }
+            try await wait { self.pairingStep(over: shell)?.navigationController?.isBeingPresented == false }
+            network.redeem = (200, try redeemed("acme"))
+            try await wait { self.pairingStep(over: shell) == nil }
+            XCTAssertTrue(add.isBeingDismissed || add.presentingViewController == nil, "joined \(joined): the computer's screen between the emoji and the server")
+            try await wait { shell.presentedViewController == nil }
+            XCTAssertTrue(shell.phone.viewControllers == [home], "joined \(joined)")
+            XCTAssertNotNil(home.viewIfLoaded?.window)
+            XCTAssertEqual(connections.activeID, id)
+            XCTAssertEqual(connections.accounts.map(\.id), [id])
+            XCTAssertEqual(connections.credential(for: id)?.signIn?.grant.refreshToken, joined ? "first" : "fresh")
+            XCTAssertFalse(account.isAddingAccount)
+            withExtendedLifetime(coordinator) {}
+        }
+    }
+
     /// What Happy Cloud answers the phone once the computer said Match.
     private func redeemed(_ name: String) throws -> String {
         func encode(_ object: [String: Any]) throws -> String {

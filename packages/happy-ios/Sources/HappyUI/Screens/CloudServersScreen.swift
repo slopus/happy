@@ -263,7 +263,8 @@ enum CloudScreens {
     }
 
     /// Opens a server already on this phone, as Continue does, and ends
-    /// the flow over it.
+    /// the flow over it: where it is the one open already, with the Add
+    /// that a scanned code's step is over.
     static func open(_ id: String, context: AppContext, from controller: UIViewController) async throws {
         let accounts = context.account
         if !accounts.showsAgentConnections { await accounts.setShowsAgentConnections(true) }
@@ -272,7 +273,13 @@ enum CloudScreens {
         try await Analytics.shared.accountSwitch(on: .step(.servers)) {
             try await accounts.switchAccount(to: id)
         }
-        finish(from: controller, opened: opened)
+        guard !opened, var sheet = controller.navigationController, sheet.presentingViewController is CloudNavigationController else {
+            return finish(from: controller, opened: opened)
+        }
+        while let under = sheet.presentingViewController as? CloudNavigationController { sheet = under }
+        current?.leaving(sheet)
+        // From under the lowest, so nothing between is seen.
+        sheet.presentingViewController?.dismiss(animated: true)
     }
 
     /// Before there is a local connection, the stable directory account

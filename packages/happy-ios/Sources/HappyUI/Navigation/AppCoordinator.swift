@@ -81,6 +81,7 @@ public final class AppCoordinator {
             let invite = note.userInfo?["invite"] as? CloudInviteLink
             let text = note.userInfo?["link"] as? String
             MainActor.assumeIsolated {
+                Landing.superseded()
                 if let invite { self?.open(.invite(invite)) }
                 else if let text {
                     self?.pendingInstanceLink = text
@@ -341,6 +342,7 @@ public final class AppCoordinator {
     /// A cold launch has no chosen flow yet. On a warm launch, ask over
     /// the actual step, including a walk presented over an existing home.
     private func routeExternal(_ destination: OnboardingScan?, perform: @escaping @MainActor () -> Void) {
+        Landing.superseded()
         if let scanner = HappyScan.topmost(in: window) as? QRScannerViewController {
             scanner.closeForLink { [weak self] in self?.routeExternal(destination, perform: perform) }
             return
@@ -416,9 +418,7 @@ public final class AppCoordinator {
     /// flow opens on the account's servers.
     private func openCloudServer(_ name: String, from top: UIViewController) {
         let connections = context.account.agentConnections
-        let origin = HappyCloud.server(named: name)
-        let here = connections.accounts.filter { $0.server == origin && !connections.signedOut($0.id) }
-        guard let id = (here.first { $0.id == connections.activeID } ?? here.first)?.id else {
+        guard let id = connection(toCloudServer: name) else {
             return AccountAdding.connectToCloud(context: context, from: top)
         }
         let context = context
@@ -428,6 +428,25 @@ public final class AppCoordinator {
             }
             guard connections.activeID != id || !context.account.showsAgentConnections else { return HomeAnnouncements.opened(id) }
             HomeAnnouncements.open(id, context: context)
+        }
+    }
+
+    private func connection(toCloudServer name: String) -> String? {
+        let connections = context.account.agentConnections
+        let origin = HappyCloud.server(named: name)
+        let here = connections.accounts.filter { $0.server == origin && !connections.signedOut($0.id) }
+        return (here.first { $0.id == connections.activeID } ?? here.first)?.id
+    }
+
+    /// Whether `pendingCloudLink` only asks for where the accounts belong,
+    /// which a root just decided by their lists already is. Signed out, it
+    /// is the sign-in it asks for.
+    private var isLandingLink: Bool {
+        guard context.account.isSignedInToCloud else { return false }
+        return switch pendingCloudLink {
+        case .servers: true
+        case .server(let name): connection(toCloudServer: name) == nil
+        case .invite, nil: false
         }
     }
 
@@ -712,6 +731,7 @@ public final class AppCoordinator {
         } else {
             // No server open. A queued link opens over it.
             root = Landing.screen(Landing.place(context, lists), context: context, lists: lists)
+            if isLandingLink { pendingCloudLink = nil }
             let isUnderLink = pendingCloudLink != nil || pendingInstanceLink != nil || pendingLink != nil
             (root as? StartViewController)?.isUnderLink = isUnderLink
             (root as? CloudWelcomeViewController)?.isUnderLink = isUnderLink
