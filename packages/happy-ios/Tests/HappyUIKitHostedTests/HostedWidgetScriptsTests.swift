@@ -440,6 +440,31 @@ final class HostedWidgetScriptsTests: XCTestCase {
         document?.elements.values.lazy.compactMap { GenUIAction($0["props"]?["action"]).flatMap(WidgetScript.tap) }.first
     }
 
+    /// The server's shape as it stands: a card, its tree with a picture by
+    /// `media/0`, and the script's files by that same name.
+    func testARealScriptKeepsAPictureItsFilesName() async throws {
+        try XCTSkipIf(WidgetCore.start == nil, "built without the widget core")
+        let preamble = try XCTUnwrap(Self.real), server = FakePreambles()
+        server.serve(preamble)
+        let picture = #"{"file":"media/0","digest":"\#(String(repeating: "a", count: 64))","mimeType":"image/png","size":102,"width":4,"height":2,"thumbhash":""}"#
+        let widget = try XCTUnwrap(Widget.read(JSONValue.decode(Data("""
+        {"id":"w","name":"Chart","version":"1","preamble":"\(FakePreambles.hash(preamble))","images":[\(picture)],
+         "render":{"genuiRender":1,"root":"c","elements":{"c":{"type":"box","props":{"role":"card","gap":"blocks"},"children":["i"]},
+           "i":{"type":"image","props":{"file":"media/0","width":4,"height":2,"thumbhash":"","alt":"Chart","role":"figure","shape":"landscape"}}}},
+         "script":{"code":"ui.root.title = 'Changed'","files":{"media/0":\(picture)},
+           "ui":{"type":"card","id":"c","title":"Chart","children":[{"type":"image","id":"i","src":"media/0","alt":"Chart"}]}}}
+        """.utf8))))
+        XCTAssertNotNil(widget.document.tree())
+        let scripts = server.scripts(in: nil, start: WidgetCore.start), screen = WidgetsScreen(scripts)
+        let window = try await host(screen)
+        defer { window.isHidden = true }
+        screen.show([widget])
+        try await until("its own card") { scripts.showing(widget).live?.document != nil }
+        let elements = try XCTUnwrap(scripts.showing(widget).live?.document).elements.values
+        XCTAssertTrue(elements.contains { $0["type"]?.stringValue == "image" && $0["props"]?["file"]?.stringValue == "media/0" })
+        XCTAssertTrue(elements.contains { $0["props"]?["spans"]?.arrayValue?.first?["text"]?.stringValue == "Changed" })
+    }
+
     /// Start to its first card, tap to the next, both as the main thread has them and as they are on screen.
     func testARealScriptsTimes() async throws {
         try XCTSkipIf(WidgetCore.start == nil, "built without the widget core")
