@@ -3352,7 +3352,8 @@ A conversation that finishes chimes as on desktop (a72f8304, 962201a2).
 `AgentSession.follow` asks `CompletionWatch` about each journal event. It
 chimes for a `run.finished` of a top-level conversation that home lists,
 for its current run, ended within 30 s (so a replay after reconnecting
-stays quiet), unless the connection's `happy-desktop.completionSound` is
+stays quiet) and not `kind: "skipped"` (the agent only called `skip_turn`),
+unless the connection's `happy-desktop.completionSound` is
 "never" or the bot is muted or hidden (`happy-desktop.bot.<id>`).
 `CompletionChime` renders desktop's two sines (659.25 Hz, then 880 Hz at
 0.11 s; 15 ms attack, decay to 0.42 s) as a sonification AudioTrack and

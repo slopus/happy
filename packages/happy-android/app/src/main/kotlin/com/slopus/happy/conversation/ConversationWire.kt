@@ -627,7 +627,9 @@ data class Message(
  * once it ended when and why (`completed`, `steering`, `abort`, `error`,
  * `compaction`). One the server stored already finished, outside any turn
  * (`kind: "standalone"`), is no turn of work: a message the server wrote
- * itself with no run open lives in one.
+ * itself with no run open lives in one. A turn the agent ended without a word
+ * (`kind: "skipped"`, its `skip_turn`) did run, and ends the working state, but
+ * holds only what it was sent and shows no end.
  */
 data class Run(
     val id: String,
@@ -636,7 +638,8 @@ data class Run(
     val messages: List<Message>,
     val endedAt: Long? = null,
     val reason: String? = null,
-    val standalone: Boolean = false,
+    /** `standalone`, `skipped`, or null for an ordinary turn; kept as it came. */
+    val kind: String? = null,
 ) {
     companion object {
         /** [checked]: from a computer, each message checked on its own ([Message.decode]); else as this phone kept it. */
@@ -651,12 +654,18 @@ data class Run(
                 messages = if (checked) messages.mapIndexed { index, message -> Message.decode(message, "$id:$index") } else messages.mapNotNull(Message::parse),
                 endedAt = o["endedAt"].long,
                 reason = o["reason"].str,
-                standalone = standalone(o),
+                kind = o["kind"].str,
             )
         }
 
         /** Whether a run object, in history or an event, says it is a standalone one. */
-        fun standalone(run: JsonObject): Boolean = run["kind"].str == "standalone"
+        fun standalone(run: JsonObject): Boolean = run["kind"].str == STANDALONE
+
+        const val STANDALONE = "standalone"
+        const val SKIPPED = "skipped"
+
+        /** Whether a run object, in an event, says the agent ended it without a word. */
+        fun skipped(run: JsonObject): Boolean = run["kind"].str == SKIPPED
     }
 }
 

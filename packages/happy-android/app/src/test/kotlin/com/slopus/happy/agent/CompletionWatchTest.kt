@@ -65,6 +65,21 @@ class CompletionWatchTest {
         assertEquals("a1", watch.finished(finished("a1", "r2"), catalog, listed, now))
     }
 
+    /** The agent only called `skip_turn`: nothing to hear of, and it is the conversation's run all the same. */
+    @Test
+    fun aSkippedRunStaysQuiet() {
+        val watch = CompletionWatch()
+        val catalog = catalog()
+        val skipped = Wire.event("c", "run.finished", buildJsonObject {
+            put("agentId", "a1")
+            put("run", JsonObject(run("r1", now) + mapOf("status" to JsonPrimitive("completed"), "reason" to JsonPrimitive("completed"), "kind" to JsonPrimitive("skipped"))))
+        })
+        watch.finished(started("a1", "r1"), catalog, listed, now)
+        assertNull(watch.finished(skipped, catalog, listed, now))
+        watch.finished(started("a1", "r2"), catalog, listed, now)
+        assertEquals("the next one chimes", "a1", watch.finished(finished("a1", "r2"), catalog, listed, now))
+    }
+
     @Test
     fun neverOrAMutedOrHiddenBotSilencesIt() {
         val never = catalog(listOf(Wire.setting(DesktopSettings.COMPLETION_SOUND, JsonPrimitive("never"), "v1")))

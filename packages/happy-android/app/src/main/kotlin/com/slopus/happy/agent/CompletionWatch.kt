@@ -1,5 +1,6 @@
 package com.slopus.happy.agent
 
+import com.slopus.happy.conversation.Run
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -11,7 +12,8 @@ import kotlinx.serialization.json.longOrNull
  * lists and whose bot the person hasn't muted or hidden, while the
  * connection's completion sound isn't Never. The journal resumes from its
  * cursor after every connect, so a run that ended more than [FRESH_MILLIS]
- * ago is a replay and stays quiet; so is a run a newer one has replaced. A
+ * ago is a replay and stays quiet; so is a run a newer one has replaced, and
+ * one the agent skipped (`kind: "skipped"`), which left nothing to read. A
  * `hello` forgets the runs, as desktop's resync does.
  */
 class CompletionWatch {
@@ -38,6 +40,8 @@ class CompletionWatch {
                 if (heard != null && heard != id) return null
                 // Its start may predate this connect.
                 current[agentId] = id
+                // The agent said nothing: nothing finished that anyone should hear of.
+                if (Run.skipped(run)) return null
                 if (DesktopSettings.completionSound(catalog.settingValues) == CompletionSound.Never) return null
                 val endedAt = (run?.get("endedAt") as? JsonPrimitive)?.longOrNull ?: now
                 if (now - endedAt > FRESH_MILLIS) return null

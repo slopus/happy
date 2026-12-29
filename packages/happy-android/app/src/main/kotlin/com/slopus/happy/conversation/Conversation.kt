@@ -81,12 +81,15 @@ data class ComposerFocus(val serial: Int, val cursor: Int)
 data class NewWork(val choice: WorkChoice, val locked: Boolean = false, val bots: Boolean = true, val privateTasks: Boolean = false)
 
 /** A run's status, when it began and ended, and why it ended (`run.*` metadata). */
-internal data class RunInfo(val status: String, val startedAt: Long?, val endedAt: Long? = null, val reason: String? = null, val standalone: Boolean = false) {
+internal data class RunInfo(val status: String, val startedAt: Long?, val endedAt: Long? = null, val reason: String? = null, val kind: String? = null) {
+    val standalone get() = kind == Run.STANDALONE
+    val skipped get() = kind == Run.SKIPPED
+
     companion object {
-        fun of(run: Run) = RunInfo(run.status, run.startedAt, run.endedAt, run.reason, run.standalone)
+        fun of(run: Run) = RunInfo(run.status, run.startedAt, run.endedAt, run.reason, run.kind)
 
         /** An event's run object; [status] where it says none. */
-        fun of(run: JsonObject, status: String) = RunInfo(run["status"].str ?: status, run["startedAt"].long, run["endedAt"].long, run["reason"].str, Run.standalone(run))
+        fun of(run: JsonObject, status: String) = RunInfo(run["status"].str ?: status, run["startedAt"].long, run["endedAt"].long, run["reason"].str, run["kind"].str)
     }
 }
 
@@ -109,6 +112,8 @@ data class ConversationState(
     val rows: List<ConversationRow> = emptyList(),
     /** When each of the agent's messages in [rows] was written (ms since 1970), by its ID: a bubble's time. */
     val times: Map<String, Long> = emptyMap(),
+    /** The messages of runs the agent ended without a word (`skip_turn`), by ID: they show, and await no answer. */
+    val skippedMessages: Set<String> = emptySet(),
     val hasMore: Boolean = false,
     val loadingOlder: Boolean = false,
     /** The last page of older history failed; it waits for Retry rather than asking again by itself. */
@@ -1125,7 +1130,7 @@ class Conversation(
         val kept = KeptConversation(
             runs = newest.map { (id, ids) ->
                 val info = runInfo[id] ?: RunInfo("completed", null)
-                Run(id, info.status, info.startedAt, ids.mapNotNull(messages::get), info.endedAt, info.reason, info.standalone)
+                Run(id, info.status, info.startedAt, ids.mapNotNull(messages::get), info.endedAt, info.reason, info.kind)
             },
             pending = pending.mapNotNull(messages::get),
             hasMore = snapshot.hasMore || newest.size < runs.size,
@@ -3053,7 +3058,9 @@ class Conversation(
             }
             val info = runInfo[runId]
             // A standalone run is no turn: what the server wrote in it stands as it is, with no end and no fold.
-            if (info?.standalone == true) {
+            // So does what a skipped one was sent, which is all it holds.
+            if (info?.standalone == true || info?.skipped == true) {
+                unended -= runId
                 rows += turn
                 continue
             }
@@ -3113,6 +3120,7 @@ class Conversation(
             created = created,
             newWork = if (created && !draftPending) null else NewWork(choice, locked, makesBots, privateTasks()),
             rows = newestFirst,
+            skippedMessages = runs.filter { runInfo[it.first]?.skipped == true }.flatMapTo(HashSet()) { it.second },
             times = messages.values.filter { it.role == "agent" && it.createdAt > 0 }.associate { it.id to it.createdAt },
             agent = agent,
             mode = mode,

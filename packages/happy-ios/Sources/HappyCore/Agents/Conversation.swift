@@ -579,6 +579,9 @@ public struct ChatSnapshot: Equatable, Sendable {
     /// here or by what was kept on this phone; nil if never.
     public var syncedAt: Double?
     public var items: [ChatItem] = []
+    /// The runs the agent ended without a word (`skip_turn`), by ID: what
+    /// they were sent shows, and awaits no answer.
+    public var skippedTurns: Set<String> = []
     /// The agent is at work on a run.
     public var working = false
     /// The working line; nil when there is nothing to report.
@@ -832,8 +835,11 @@ public actor Conversation {
         var reason: String?
         /// `standalone` on a run stored already finished, outside any
         /// turn, for a message the computer wrote itself. It ends no turn.
+        /// `skipped` on a turn the agent ended without a word
+        /// (`skip_turn`): it ends the work, but leaves nothing to show.
         var kind: String?
         var standalone: Bool { kind == "standalone" }
+        var skipped: Bool { kind == "skipped" }
 
         init(_ run: AgentWire.Run) {
             startedAt = run.startedAt; endedAt = run.endedAt; reason = run.reason; kind = run.kind
@@ -3103,8 +3109,9 @@ public actor Conversation {
             if let last = rows.items.last(where: { $0.role == .agent }) { lastAgent = last }
         }
         // Ended: how, after how long, and the answer to copy (desktop's
-        // `turnStatus`). A standalone run was no turn.
-        if let time = transcript.times[run.id], !time.standalone, let ended = time.endedAt {
+        // `turnStatus`). A standalone run was no turn, and a skipped one
+        // shows nothing but what it was sent.
+        if let time = transcript.times[run.id], !time.standalone, !time.skipped, let ended = time.endedAt {
             let answer = lastAgent.map(\.text).flatMap { $0.isEmpty ? nil : $0 }
             let turnEnd = ChatItem.TurnEnd(reason: time.reason ?? "completed", durationMs: time.startedAt.map { max(0, ended - $0) }, tools: tools, copyText: answer, endedAt: ended)
             let item = ChatItem(id: "\(run.id):status", role: .turnEnd(turnEnd), pieces: [], delivery: .sent, turn: run.id)
@@ -3166,8 +3173,10 @@ public actor Conversation {
         // What a layout block's `<img src>` can name: media shown earlier.
         var shown: [String: Media] = [:]
         var produced = false
+        var skipped: Set<String> = []
         let last = transcript.lastRunId
         for run in transcript.runs {
+            if transcript.times[run.id]?.skipped == true { skipped.insert(run.id) }
             // The newest run while the agent works may end mid-block.
             let made = madeRun(run, streaming: snapshot.working && run.id == last, shown: &shown)
             items += made.items
@@ -3234,6 +3243,7 @@ public actor Conversation {
         }
         attachReactions(&items)
         snapshot.items = items
+        snapshot.skippedTurns = skipped
         // Only steering for a run already going: a send that starts one is
         // its first message, not next in line.
         var queued = 0

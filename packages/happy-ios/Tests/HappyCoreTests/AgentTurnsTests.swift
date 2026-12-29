@@ -164,6 +164,88 @@ final class AgentTurnsTests: XCTestCase {
         await conversation.stop()
     }
 
+    private static func skipped(_ id: String, messages: [JSONValue]? = nil) -> JSONValue {
+        var run: [String: JSONValue] = ["id": .string(id), "status": .string("completed"), "startedAt": .number(1_000), "endedAt": .number(3_000),
+                                        "reason": .string("completed"), "kind": .string("skipped"), "usage": .object([:])]
+        if let messages { run["messages"] = .array(messages) }
+        return .object(run)
+    }
+
+    private static func started(_ id: String) -> JSONValue {
+        TurnServer.event("run.started", ["run": .object(["id": .string(id), "status": .string("running"), "startedAt": .number(1_000)]), "acceptedMessageIds": .array([])])
+    }
+
+    /// A turn the agent only skips: its status shows at once, no row ever
+    /// does, and its end ends the work. The next turn is any turn.
+    func testASkippedTurnShowsItsStatusAndLeavesNothing() async throws {
+        let server = TurnServer(runs: [TurnServer.run("r", ended: true, content: ["Done."])])
+        var (conversation, engine, updates) = await open(server)
+        let before = try await next(&updates) { $0.synced && !$0.items.isEmpty }.items
+        await engine.spaces.externalEvent(Self.started("quiet"))
+        await engine.spaces.externalEvent(TurnServer.event("agent.updated", ["changes": .object(["status": .string("thinking")])]))
+        let running = try await next(&updates) { $0.working }
+        XCTAssertEqual(running.activity, Activity(phase: .waitingForModel, startedAt: 1_000))
+        XCTAssertEqual(running.items, before, "nothing drawn before the agent does something")
+        // One this phone never saw.
+        await engine.spaces.externalEvent(TurnServer.event("message.deleted", ["runId": .string("quiet"), "messageId": .string("never")]))
+        await engine.spaces.externalEvent(TurnServer.event("run.finished", ["run": Self.skipped("quiet")]))
+        let over = try await next(&updates) { !$0.working }
+        XCTAssertNil(over.activity)
+        XCTAssertEqual(over.items, before)
+        await engine.spaces.externalEvent(Self.started("live"))
+        await engine.spaces.externalEvent(TurnServer.event("message.created", ["runId": .string("live"), "message": TurnServer.message("m", role: "agent", content: [
+            .object(["type": .string("text"), "text": .string("Hi")])])]))
+        await engine.spaces.externalEvent(TurnServer.event("run.finished", ["run": .object(["id": .string("live"), "status": .string("completed"), "startedAt": .number(1_000), "endedAt": .number(2_000), "reason": .string("completed")])]))
+        let after = try await next(&updates) { !$0.working && $0.items.count > before.count }
+        XCTAssertEqual(after.items.dropFirst(before.count).map(\.id), ["m", "live:status"])
+        await conversation.stop()
+    }
+
+    /// History's skipped runs show only what they were sent, stay skipped
+    /// as they are kept, and a call takes no answer for them.
+    func testASkippedTurnFromHistoryShowsOnlyWhatItWasSent() async throws {
+        let thanks = TurnServer.message("u", role: "user", content: [.object(["type": .string("text"), "text": .string("Thanks")])])
+        let server = TurnServer(runs: [Self.skipped("s1", messages: [thanks]), Self.skipped("s2", messages: []), TurnServer.run("r", ended: true, content: ["Done."])])
+        var (conversation, _, updates) = await open(server)
+        let snapshot = try await next(&updates) { !$0.items.isEmpty }
+        XCTAssertEqual(snapshot.items.map(\.id), ["u", "u-r", "m-r", "r:status"])
+        XCTAssertFalse(snapshot.working)
+        let read = CallTargetState.from(snapshot, target: CallTarget(agentId: "a", title: "A", kind: .task, status: .idle))
+        XCTAssertEqual(read.exchanges.map(\.user), ["go"])
+        XCTAssertNil(read.unanswered)
+        await conversation.stop()
+
+        let alone = TurnServer(runs: [Self.skipped("s1", messages: [thanks])])
+        var (quiet, _, quietUpdates) = await open(alone)
+        let only = try await next(&quietUpdates) { !$0.items.isEmpty }
+        XCTAssertEqual(only.items.map(\.id), ["u"])
+        XCTAssertNil(CallTargetState.from(only, target: CallTarget(agentId: "a", title: "A", kind: .task, status: .idle)).unanswered, "no answer is coming")
+        await quiet.stop()
+
+        let time = Conversation.RunTime(Self.skipped("s1"))
+        let kept = try JSONDecoder().decode(Conversation.RunTime.self, from: JSONEncoder().encode(time))
+        XCTAssertEqual(kept, time)
+        XCTAssertTrue(kept.skipped)
+    }
+
+    /// A message announced only once it says something carries the thinking
+    /// before it, and its deltas go on from there.
+    func testAMessageAnnouncedLateGoesOnByItsDeltas() async throws {
+        let server = TurnServer(runs: [])
+        var (conversation, engine, updates) = await open(server)
+        _ = try await next(&updates) { $0.synced }
+        await conversation.showThinking(true)
+        await engine.spaces.externalEvent(Self.started("live"))
+        await engine.spaces.externalEvent(TurnServer.event("message.created", ["runId": .string("live"), "message": TurnServer.message("m", role: "agent", content: [
+            .object(["type": .string("reasoning"), "text": .string("Look first.")]), .object(["type": .string("text"), "text": .string("Hel")])])]))
+        await engine.spaces.externalEvent(TurnServer.event("message.delta", ["runId": .string("live"), "messageId": .string("m"), "blockIndex": .number(1),
+            "offset": .number(3), "append": .string("lo"), "seq": .number(1), "firstSeq": .number(1)]))
+        let shown = try await next(&updates) { $0.items.last?.text == "Hello" }
+        XCTAssertEqual(shown.items.count, 2)
+        XCTAssertEqual(shown.items.first?.role, .thinking)
+        await conversation.stop()
+    }
+
     /// Live, a tool call shows as it runs; the run's end adds its status.
     func testALiveTurnShowsItsToolThenEnds() async throws {
         let server = TurnServer(runs: [])

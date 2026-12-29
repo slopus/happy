@@ -309,7 +309,8 @@ data class CallTargetState(
                         }
                         val message = CallMessage(row.messageId, CallMessage.Role.User, words, row.createdAt.takeIf { it > 0 }, delivery = delivery, author = row.author)
                         messages += message
-                        if (asked == null) asked = message
+                        // The agent chose to say nothing to it: no answer is coming.
+                        if (asked == null && row.messageId !in state.skippedMessages) asked = message
                     }
                     is ConversationRow.Text -> {
                         val text = row.current

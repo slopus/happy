@@ -1250,7 +1250,9 @@ extension AgentWire {
         public var endedAt: Double?
         public var reason: String?
         /// `standalone` when it was stored already finished, outside any
-        /// turn; nil on every turn.
+        /// turn, `skipped` when the agent ended the turn without a word
+        /// (`skip_turn`) and it holds only what it was sent; nil on every
+        /// other turn.
         public var kind: String?
         public var messages: [Message]?
 

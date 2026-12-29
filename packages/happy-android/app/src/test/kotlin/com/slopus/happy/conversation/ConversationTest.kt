@@ -3187,6 +3187,82 @@ class ConversationTest {
         assertEquals(ConversationRow.TurnEnd("r2:status", "r2", "error", 5_000, 0, "Again", endedAt = 9_000), failed)
     }
 
+    private val skippedRun = """"id":"r1","status":"completed","startedAt":1000,"endedAt":3000,"reason":"completed","kind":"skipped","usage":{}"""
+
+    @Test fun `a skipped turn shows its status at once and leaves nothing behind`() = runTest {
+        for (grouped in listOf(false, true)) {
+            val agent = FakeAgent()
+            val chat = conversation(agent, grouped = MutableStateFlow(grouped))
+            advanceUntilIdle()
+            val before = chat.state.value.rows
+            signals.emit(event("run.started", """{"agentId":"a1","run":{"id":"r1","status":"running","startedAt":1000},"acceptedMessageIds":[]}"""))
+            signals.emit(event("agent.updated", """{"agentId":"a1","changes":{"status":"thinking"}}"""))
+            advanceUntilIdle()
+            assertTrue(chat.state.value.working)
+            assertEquals(Activity.WaitingForModel, chat.state.value.activity)
+            assertEquals("nothing drawn yet", before, chat.state.value.rows)
+            // One this phone never saw.
+            signals.emit(event("message.deleted", """{"agentId":"a1","runId":"r1","messageId":"never"}"""))
+            advanceUntilIdle()
+            assertEquals(before, chat.state.value.rows)
+            assertTrue(chat.state.value.working)
+            signals.emit(event("run.finished", """{"agentId":"a1","run":{$skippedRun}}"""))
+            advanceUntilIdle()
+            assertFalse(chat.state.value.working)
+            assertNull(chat.state.value.activity)
+            assertEquals(before, chat.state.value.rows)
+            // The next turn is any turn.
+            signals.emit(event("run.started", """{"agentId":"a1","run":{"id":"r2","status":"running","startedAt":4000},"acceptedMessageIds":[]}"""))
+            signals.emit(event("message.created", """{"agentId":"a1","runId":"r2","message":{"id":"n","role":"agent","createdAt":6,"content":[{"type":"text","text":"Hi"}],"metadata":{}}}"""))
+            signals.emit(event("run.finished", """{"agentId":"a1","run":{"id":"r2","status":"completed","startedAt":4000,"endedAt":9000,"reason":"completed"}}"""))
+            advanceUntilIdle()
+            assertEquals(listOf("r2:status", "n:0"), chat.state.value.rows.dropLast(before.size).map { it.key })
+        }
+    }
+
+    @Test fun `a skipped turn from history shows only what it was sent, is kept so, and answers nothing`() = runTest {
+        fun asked(id: String, text: String) = """{"id":"$id","role":"user","createdAt":1,"content":[{"type":"text","text":"$text"}],"metadata":{},"status":"accepted","delivery":"queue","mode":${FakeAgent.MODE},"runId":null}"""
+        val agent = FakeAgent().apply {
+            page = """{"runs":[{$skippedRun,"messages":[${asked("m1", "Thanks")}]},
+                {${skippedRun.replace("r1", "r2")},"messages":[]},
+                {"id":"r3","status":"completed","startedAt":4000,"endedAt":5000,"reason":"completed","messages":[${asked("m3", "And now?")},
+                    {"id":"m4","role":"agent","createdAt":2,"content":[{"type":"text","text":"Done"}],"metadata":{}}]}],"hasMore":false}"""
+        }
+        val keeper = MemoryKeeper()
+        val chat = conversation(agent, keeper = keeper)
+        advanceUntilIdle()
+        val keys = listOf("r3:status", "m4:0", "m3:user", "m1:user")
+        assertEquals(keys, chat.state.value.rows.map { it.key })
+        assertFalse(chat.state.value.working)
+        assertEquals(listOf("skipped", "skipped", null), KeptConversation.parse(keeper.value)!!.runs.map { it.kind })
+        // A call pairs the answer with the message it answered, not the skipped one.
+        val target = com.slopus.happy.call.CallTarget("a1", "Fix it", com.slopus.happy.call.CallTarget.Kind.Task, com.slopus.happy.call.CallTarget.Status.Idle)
+        val read = com.slopus.happy.call.CallTargetState.from(chat.state.value, target)
+        assertEquals(listOf("And now?" to "Done"), read.exchanges.map { it.user to it.reply })
+        assertNull(read.unanswered)
+        // From disk, before the agent answers.
+        val offline = conversation(FakeAgent().apply { gate = CompletableDeferred() }, keeper = keeper)
+        advanceUntilIdle()
+        assertEquals(keys, offline.state.value.rows.map { it.key })
+    }
+
+    @Test fun `a message first announced with reasoning in it goes on by its deltas`() = runTest {
+        val agent = FakeAgent()
+        val chat = conversation(agent)
+        advanceUntilIdle()
+        signals.emit(event("run.started", """{"agentId":"a1","run":{"id":"r1","status":"running","startedAt":1000},"acceptedMessageIds":[]}"""))
+        advanceUntilIdle()
+        assertTrue(chat.state.value.rows.isEmpty())
+        val reads = agent.requests.size
+        signals.emit(event("message.created", """{"agentId":"a1","runId":"r1","message":{"id":"m","role":"agent","createdAt":5,"content":[{"type":"reasoning","text":"Look first."},{"type":"text","text":"Hel"}],"metadata":{}}}"""))
+        signals.emit(event("message.delta", """{"agentId":"a1","runId":"r1","messageId":"m","blockIndex":1,"offset":3,"append":"lo","seq":1,"firstSeq":1}"""))
+        advanceUntilIdle()
+        assertEquals(listOf("m:1", "m:0"), chat.state.value.rows.map { it.key })
+        assertEquals("Look first.", (chat.state.value.rows[1] as ConversationRow.Reasoning).text)
+        assertEquals("Hello", (chat.state.value.rows[0] as ConversationRow.Text).current)
+        assertEquals("no gap, so no read", reads, agent.requests.size)
+    }
+
     @Test fun `another agent's steering joins the run going and its turn stays one`() = runTest {
         // happy-agent 10b6171c4: only a person's steering is a boundary; another agent's comes as
         // `message.created` in the run already going, and no lifecycle event.

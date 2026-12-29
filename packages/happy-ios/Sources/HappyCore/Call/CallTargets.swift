@@ -335,7 +335,8 @@ public struct CallTargetState: Equatable, Sendable {
                 let message = CallMessage(id: item.id, role: .user, text: text, time: item.time, delivery: delivery, author: item.author)
                 messages.append(message)
                 if let turn = item.turn, users[turn] == nil { users[turn] = message }
-                if waiting == nil { waiting = message }
+                // The agent chose to say nothing to it: no answer is coming.
+                if waiting == nil, !(item.turn.map(snapshot.skippedTurns.contains) ?? false) { waiting = message }
             case .agent:
                 let text = item.text
                 guard !text.isEmpty else { continue }
