@@ -927,12 +927,13 @@ class AgentSession internal constructor(
     private suspend fun cloudSetupSaid(answer: CloudOnboarding, grant: Long) {
         if (connections.grant(connectionId) != grant) return
         val handoff = answer.desktopHandoff
-        if (handoff != null) {
-            if (!handoff.waiting && !awaitsSetup()) return
+        if (handoff != null || answer.continueOnDesktop) {
+            val waiting = answer.continueOnDesktop || handoff?.waiting == true
+            if (!waiting && !awaitsSetup()) return
             connections.update(connectionId) { account ->
                 if (account.sessionEnded || connections.grant(connectionId) != grant) account else {
-                    setupState.value = !handoff.waiting
-                    account.copy(awaitsSetup = handoff.waiting)
+                    setupState.value = !waiting
+                    account.copy(awaitsSetup = waiting)
                 }
             }
             return
@@ -986,6 +987,7 @@ class AgentSession internal constructor(
         if (driver != null) {
             // A restarted wait has no in-memory id. Reclaim only the exact grant the server names.
             if (driver.answered.value == null) runCatching { driver.check() }.getOrElse { return }
+            if (driver.answered.value?.continueOnDesktop == true) return
             val handoff = driver.answered.value?.desktopHandoff
             if (handoff != null) {
                 if (handoff.waiting) handoff.handoffId?.let { cancelDesktop(grant, it) }
@@ -1044,8 +1046,9 @@ class AgentSession internal constructor(
             OnboardingDriver(
                 read = { grant ->
                     val key = onboardingKey
-                    val answer = onboardingClient(grant).decode<JsonObject>("GET", "/v0/onboarding")
-                    CloudOnboarding.parse(answer).also {
+                    val client = onboardingClient(grant)
+                    val answer = client.decode<JsonObject>("GET", "/v0/onboarding")
+                    OnboardingApi.resolve(client, answer).also {
                         if (grant == connections.grant(connectionId) && key != null) onboardingCache?.keepOnboarding(key, answer)
                         // Read on each `onboarding.updated` (a consent change publishes one) and as the app comes back.
                         notificationConsent(it.notificationConsent)

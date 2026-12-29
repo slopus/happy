@@ -1179,6 +1179,7 @@ fun AgentHome(
                 },
                 onOpen = { scope.launch { session.openWithoutSetup() } },
                 cloud = session.onboarding != null,
+                companion = session.onboarding?.answered?.collectAsStateWithLifecycle()?.value?.continueOnDesktop == true,
             )
             return
         }

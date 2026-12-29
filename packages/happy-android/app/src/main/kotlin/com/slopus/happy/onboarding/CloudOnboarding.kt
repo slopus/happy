@@ -37,6 +37,7 @@ data class CloudOnboarding(
     val interviewed: Boolean = false,
     /** Whose face that chat had (`interview.avatar`), for analytics; null without one. */
     val interviewAvatar: ChatAvatar? = null,
+    val continueOnDesktop: Boolean = false,
 ) {
     fun gate(id: String): OnboardingGate? = gates.firstOrNull { it.id == id }
 

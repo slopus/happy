@@ -224,6 +224,10 @@ internal fun OnboardingChatPage(
     val state = model?.state?.collectAsStateWithLifecycle()?.value ?: remember { OnboardingChatState() }
     // Another device may finish from any turn, including while Complete is on screen.
     state.completedServer?.let { named -> LaunchedEffect(model, named) { onCompleted(named) } }
+    if (state.continueOnDesktop && state.problem == null) {
+        CompanionWait(onBack.takeIf { canGoBack })
+        return
+    }
     if (state.items.isNotEmpty()) onRead(state.avatar)
     // Complete failed: never a page with no way out.
     val stopped = state.status == ChatStatus.Completable && state.problem != null
