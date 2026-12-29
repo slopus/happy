@@ -308,6 +308,7 @@ final class HomeViewController: UIViewController {
             sidebar.apply(listed(shownRows))
         }
         sidebar.images = session?.images
+        sidebar.scripts = session?.scripts
         resultsView.list.images = session?.images
         sidebar.apply([])
         shownRows = []

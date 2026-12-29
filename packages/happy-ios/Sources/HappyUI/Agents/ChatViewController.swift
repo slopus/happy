@@ -685,6 +685,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // The note is in place before the first watch can show it.
         watch = session.watch { [weak self] snapshot in self?.follow(snapshot); self?.applyGate() }
         homeWatch = session.watchHome { [weak self] home in self?.follow(home) }
+        scriptsWatch = session.scripts.watch { [weak self] id in
+            // A widget's script drew another card, and this conversation shows it.
+            if self?.planned?.widgets[id] != nil { self?.replan() }
+        }
         if !previewing {
             accessWatch = session.watchAccess { [weak self] in self?.applyGate() }
             homeGateWatch = session.watchHome { [weak self] _ in self?.applyGate(); self?.followTask() }
@@ -1715,6 +1719,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// The row's name as the sidebar has it, and whether it is one of its own.
     private var rowName: (label: String, titled: Bool, placeholder: Bool)?
     private var homeWatch: Watch?
+    private var scriptsWatch: Watch?
     /// The server's widgets as last heard, which presented ones are drawn from.
     private var widgetsHeld: WidgetLibrary.State?
 
@@ -2564,7 +2569,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let copiedId = copied?.id
         let shown = proposals.shown
         let widgetsHeld = widgetsHeld
-        let shownWidgets = Dictionary(items.flatMap(\.widgetIds).map { ($0, WidgetShown.of($0, in: widgetsHeld)) }, uniquingKeysWith: { first, _ in first })
+        let shownWidgets = Dictionary(items.flatMap(\.widgetIds).map { ($0, session.scripts.showing(WidgetShown.of($0, in: widgetsHeld))) }, uniquingKeysWith: { first, _ in first })
         let opened = opened
         let queued = Set(items.suffix(chat.queued).map(\.id))
         if let planned, planned.items == items, planned.key == key, planned.copied == copiedId, planned.opened == opened, planned.proposals == shown, planned.widgets == shownWidgets, planned.charts == expandedCharts {
@@ -4612,6 +4617,7 @@ extension ChatViewController: AgentChatTranscriptHost {
     }
 
     func transcriptScrolled() {
+        session.scripts.look()
         #if DEBUG || HAPPY_FIXTURES
         GymFrameMeter.noteScroll()
         #endif

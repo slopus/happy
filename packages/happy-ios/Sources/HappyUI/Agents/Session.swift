@@ -53,6 +53,8 @@ final class Session {
     private var accessWatchers: [UUID: () -> Void] = [:]
     /// What the controls permissions decide follow: a computer gates nothing.
     var gate: RoleGate { isCloud ? .cloud(permissions) : .open }
+    /// The widgets' scripts running for this server.
+    let scripts = WidgetScripts()
     let engine: SyncEngine
     let client: AgentClient
     let store: Store
@@ -213,6 +215,7 @@ final class Session {
     /// notifications `WarmChats` watches. Twice does nothing the second
     /// time, and a screen still holding the session simply stops hearing.
     func stop() {
+        scripts.stop()
         following?.cancel()
         following = nil
         // An isolated app might still be on screen during the transition
@@ -635,6 +638,7 @@ final class Session {
         let automata = snapshot.automata != home.automata || snapshot.automataArchived != home.automataArchived
         let lost = snapshot.lostContent.subtracting(home.lostContent)
         home = snapshot
+        scripts.follow(snapshot.widgets)
         // Out of the person's reach: no event ends a run they no longer
         // see, so what was read of its conversation is dropped.
         warm.home(snapshot)

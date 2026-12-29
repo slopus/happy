@@ -172,6 +172,7 @@ extension GenUIBlockView {
     func apply(_ embed: GenUIMessageEmbed) {
         accessibilityIdentifier = "chat-gen-ui-message"
         conversationMessage = embed.identity
+        seat(nil)
         expands(card: embed.identity, row: embed.row)
         let runs = embed.runs
         let card = embed.card

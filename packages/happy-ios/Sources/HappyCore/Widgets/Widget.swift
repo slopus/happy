@@ -20,6 +20,11 @@ public struct Widget: Equatable, Sendable, Identifiable {
     /// Each picture's digest, by its file: asked for with the picture, so a
     /// stale one is refused rather than drawn.
     public var digests: [String: String]
+    /// The code that runs on this phone and changes the card, where it has one.
+    public var script: WidgetScript?
+    /// What its running script draws now (`WidgetScripts`), in place of the
+    /// server's card; nil on every widget as it is read.
+    public var live: Live?
     /// Changes on every write.
     public var version: String
     public var ownerAgentId: String
@@ -28,18 +33,53 @@ public struct Widget: Equatable, Sendable, Identifiable {
     public var updatedAt: Double
 
     public init(id: String, name: String, description: String = "", document: GenUIRenderDocument, renders: [Place: GenUIRenderDocument] = [:], pictures: [String: GenUIPicture] = [:],
-                digests: [String: String] = [:], version: String, ownerAgentId: String = "", createdByUserId: String? = nil,
+                digests: [String: String] = [:], script: WidgetScript? = nil, version: String, ownerAgentId: String = "", createdByUserId: String? = nil,
                 createdAt: Double = 0, updatedAt: Double = 0) {
         self.id = id; self.name = name; self.description = description; self.document = document; self.renders = renders; self.pictures = pictures
-        self.digests = digests; self.version = version; self.ownerAgentId = ownerAgentId; self.createdByUserId = createdByUserId
+        self.digests = digests; self.script = script; self.version = version; self.ownerAgentId = ownerAgentId; self.createdByUserId = createdByUserId
         self.createdAt = createdAt; self.updatedAt = updatedAt
     }
 
     /// A place that may draw a widget its own way, by its name in the server's `renders`.
     public enum Place: String, CaseIterable, Hashable, Sendable { case sidebar }
 
-    /// The card as `place` draws it: the whole one, unless the place has its own.
-    public func document(in place: Place?) -> GenUIRenderDocument { place.flatMap { renders[$0] } ?? document }
+    /// A running script's card.
+    public struct Live: Equatable, Sendable {
+        /// Another number for every card any script draws, so two are told
+        /// apart without reading them through.
+        public var serial: Int
+        /// What to draw; nil until the first card of a widget that is code only.
+        public var document: GenUIRenderDocument?
+        /// The sidebar's own, where the card hides something there; nil draws `document` there too.
+        public var sidebar: GenUIRenderDocument?
+        /// The script is running: its own buttons may be tapped.
+        public var running: Bool
+        /// It never drew a card and never will.
+        public var failed: Bool
+
+        public init(serial: Int, document: GenUIRenderDocument?, sidebar: GenUIRenderDocument? = nil, running: Bool, failed: Bool = false) {
+            self.serial = serial; self.document = document; self.sidebar = sidebar; self.running = running; self.failed = failed
+        }
+    }
+
+    /// The card as `place` draws it: its script's once that has drawn one,
+    /// else the server's; the place's own where there is one, else the whole
+    /// one; code only and nothing drawn yet, words that say so.
+    public func document(in place: Place?) -> GenUIRenderDocument {
+        guard awaitsScript, live?.document == nil else { return ownCard(in: place)?.document ?? live?.document ?? document }
+        return GenUIRenderDocument(fallback: live?.failed == true ? L.native_genui_unavailable : L.native_widgets_loading, root: nil, elements: [:])
+    }
+
+    /// The server sent code and no card: there is nothing to draw until it runs.
+    public var awaitsScript: Bool { script?.isWhole == true && document.root == nil }
+
+    /// `place`'s own card, where it differs from the whole one: the
+    /// script's once that has drawn anything, never the server's behind it.
+    public func ownCard(in place: Place?) -> (place: Place, document: GenUIRenderDocument)? {
+        guard let place else { return nil }
+        let own = live?.document == nil ? renders[place] : place == .sidebar ? live?.sidebar : nil
+        return own.map { (place, $0) }
+    }
 
     /// The health flag of a server that keeps widgets.
     public static let capability = "widgets"
@@ -76,6 +116,9 @@ public struct Widget: Equatable, Sendable, Identifiable {
         // Forms, and actions that act for someone, are never a widget's.
         var document = GenUIMessage.document(value["render"], pictures: Set(pictures.keys))
         if document.isForm { document = GenUIRenderDocument(fallback: document.fallback, root: nil, elements: [:]) }
+        let script = WidgetScript.read(value["script"], rendered: value["render"]?.objectValue != nil)
+        // Not the words for a card that can't be read: there was none to read.
+        if script != nil, value["render"]?.objectValue == nil { document.fallback = "" }
         // A place's card that can't be read leaves it the whole one.
         var renders: [Place: GenUIRenderDocument] = [:]
         for place in Place.allCases {
@@ -83,7 +126,7 @@ public struct Widget: Equatable, Sendable, Identifiable {
             let own = GenUIMessage.document(sent, pictures: Set(pictures.keys))
             if own.tree() != nil, !own.isForm { renders[place] = own }
         }
-        return Widget(id: id, name: name, description: value["description"]?.stringValue ?? "", document: document, renders: renders, pictures: pictures, digests: digests,
+        return Widget(id: id, name: name, description: value["description"]?.stringValue ?? "", document: document, renders: renders, pictures: pictures, digests: digests, script: script,
                       version: version, ownerAgentId: value["ownerAgentId"]?.stringValue ?? "", createdByUserId: value["createdByUserId"]?.stringValue,
                       createdAt: value["createdAt"]?.numberValue ?? 0, updatedAt: value["updatedAt"]?.numberValue ?? 0)
     }

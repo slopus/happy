@@ -175,6 +175,14 @@ final class SidebarList: UIView {
     }
     /// A finger has a row, a tile or a whole widget in the air.
     private var isCarrying: Bool { carry != nil || arranger.isCarrying }
+    /// The scripts of the widgets it shows, whose cards take their place.
+    weak var scripts: WidgetScripts? {
+        didSet {
+            guard scripts !== oldValue else { return }
+            scriptsWatch = scripts?.watch { [weak self] id in self?.redraw(widget: id) }
+        }
+    }
+    private var scriptsWatch: Watch?
     /// Each widget card's charts opened past their `maxHeight`, by widget.
     private var expandedCharts: [String: Set<String>] = [:]
 
@@ -384,13 +392,29 @@ final class SidebarList: UIView {
         guard band.width > 0 else { return }
         let traits = traitCollection
         let input = Input(
-            rows: rows, width: band.width, dark: traits.userInterfaceStyle == .dark, theme: traits.theme,
+            rows: rows.map(live), width: band.width, dark: traits.userInterfaceStyle == .dark, theme: traits.theme,
             displayScale: traits.displayScale > 0 ? traits.displayScale : 3,
             selected: selectedRowId, notice: notice, expanded: expandedCharts
         )
         guard input != requested else { return }
         requested = input
         pipeline.update { $0 = input }
+    }
+
+    /// `row` with what its widget's script draws now.
+    private func live(_ row: Row) -> Row {
+        guard row.kind == .card, let scripts, let widget = row.widget, widget.script != nil else { return row }
+        var row = row
+        row.widget = scripts.showing(widget)
+        return row
+    }
+
+    /// A widget's script drew another card.
+    private func redraw(widget id: String) {
+        guard rows.contains(where: { $0.kind == .card && $0.targetId == id }) else { return }
+        // Not under a finger that carries a row: setting it down applies these.
+        guard carry == nil, landing == nil else { return heldRows = heldRows ?? rows }
+        update()
     }
 
     /// The rows laid out as grouped cards at `input`'s width, each slot's
@@ -426,7 +450,7 @@ final class SidebarList: UIView {
             var entry = Entry(row: row, size: slot.frame.size, box: slot.box, top: below + slot.frame.minY, drawing: drawing, revision: 0, titleRun: drawing.shimmers ? drawing.titleAdvance() : nil)
             if let widget = row.widget { entry.expanded = input.expanded[widget.id] ?? [] }
             if handled.contains(row.id) { entry.handle = SidebarLandingLayout.handle(over: slot.box) }
-            if let kept = old[row.id], kept.drawing == drawing, kept.size == entry.size, kept.expanded == entry.expanded, kept.handle == entry.handle, row.kind != .tiles || kept.row.tiles == row.tiles {
+            if let kept = old[row.id], kept.drawing == drawing, kept.size == entry.size, kept.expanded == entry.expanded, kept.handle == entry.handle, row.kind != .card || kept.row.widget == row.widget, row.kind != .tiles || kept.row.tiles == row.tiles {
                 entry.revision = kept.revision
             } else {
                 sequence += 1
@@ -704,6 +728,7 @@ final class SidebarList: UIView {
     }
 
     private func scrolled() {
+        scripts?.look()
         if list.isDecelerating, !list.isTracking { glidedAt = CACurrentMediaTime() }
         mirror()
         flashIndicator(force: false)
