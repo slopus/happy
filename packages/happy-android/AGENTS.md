@@ -293,6 +293,14 @@ win:
   screen has fully replaced this one. A new way in goes through `land`,
   never `navigate` to one of these routes. `OnboardingMovesTest` runs the
   whole app and counts the stack's changes: exactly one each time.
+- **Nothing changes in either page while one replaces the other** (Kirill:
+  no flicker). The page that leaves stays as it was: its art, spinner and
+  keyboard's room (`LocalPageLeaving`); after an email code the keyboard
+  goes with it. The page that comes is whole in its first frame: `LandingArt`
+  reads its pictures before the move, within a short limit. The setup chat
+  is one page from the moment its server is asked for (`OnboardingChatPage`
+  with no server yet), with Back's room kept (`keepsBar`), so its dots
+  never start over or move.
 - **The first screen** (`Start`, `StartRoute`; `ConnectRoute` over an open
   account) is one of two, by PostHog's `mobile-onboarding` flag
   (`WelcomeAssignment`): `computer-first` (`IntroScreen`), four slides over
