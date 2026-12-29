@@ -379,7 +379,8 @@ class HomeCarryTest {
         var astray = 0f to ""
         println("TRACE $name $start $to " + boxes())
         carry(start, to to 36, to to 18) { at ->
-            if (at % 6 == 0) println("TRACE $name $at ${layout.aimed} ${layout.carry?.landing}")
+            if (at == 20) println("TRACE $name rest " + layout.carry?.aim?.rest?.let { "foot ${it.foot} slots ${it.slots} below ${it.below.map { b -> b.kind to b.box }} title ${layout.sections.map { s -> s.id to s.keys }} origin ${layout.carry?.origin}" })
+            if (at % 6 == 0) println("TRACE $name $at ${layout.pose?.center} ${layout.aimed} ${layout.carry?.landing}")
             for (id in tiles) {
                 val within = hasAnyAncestor(hasTestTag(tile(id)))
                 val label = rule.onAllNodes(hasText(names.getValue(id)) and within, useUnmergedTree = true).fetchSemanticsNodes().singleOrNull() ?: continue
