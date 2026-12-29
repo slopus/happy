@@ -75,6 +75,9 @@ extension AgentClient {
     /// `GET /v0/widgets/preambles/:hash`; nil where the server has another (404).
     public func widgetPreamble(_ hash: String) async throws -> Data? { try await widgetText("preambles", hash) }
 
+    /// `GET /v0/widgets/page-styles/:hash`; nil where the server has another (404).
+    public func widgetPageStyles(_ hash: String) async throws -> Data? { try await widgetText("page-styles", hash) }
+
     private func widgetText(_ kind: String, _ hash: String) async throws -> Data? {
         do {
             return try await send("GET", "/v0/widgets/\(kind)/\(Self.escape(hash))", category: .query).body

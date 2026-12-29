@@ -251,6 +251,23 @@ final class WidgetTests: XCTestCase {
         XCTAssertEqual(Set(kept), Set([one] + (2..<5).map { Self.hash("next \($0)") }))
     }
 
+    func testAPageIsItsStylesThenItsFileAndManyWaitOnOneRequest() async {
+        XCTAssertEqual(WidgetPageStyles.document(Data("<p>é".utf8), styles: "p{}"), Data("<!doctype html><style>p{}</style><p>é".utf8))
+        let css = Data("p{}".utf8), hash = Hashing.sha256(css).map { String(format: "%02x", $0) }.joined()
+        let asked = Tally(), styles = WidgetPageStyles(WidgetTexts(offline: nil, in: .pageStyles, download: { _ in
+            await asked.add()
+            try await Task.sleep(for: .milliseconds(30))
+            return css
+        }, reread: {}))
+        await withTaskGroup(of: WidgetTexts.Answer.self) { group in
+            for _ in 0..<8 { group.addTask { await styles.read(hash) } }
+            for await answer in group { XCTAssertEqual(answer, .text("p{}")) }
+        }
+        _ = await styles.read(hash)
+        let count = await asked.count
+        XCTAssertEqual(count, 1)
+    }
+
     func testAListIsNewestUpdatedFirst() {
         let list = Widget.list(.object(["widgets": .array([Self.served(id: "old", updatedAt: 1), Self.served(id: "new", updatedAt: 2), .string("junk")])]))
         XCTAssertEqual(list.map(\.id), ["new", "old"])
@@ -348,6 +365,11 @@ final class WidgetTests: XCTestCase {
         let state = await library.current
         XCTAssertEqual(state.widgets.map(\.id), [], "already deleted: it stays gone")
     }
+}
+
+private actor Tally {
+    private(set) var count = 0
+    func add() { count += 1 }
 }
 
 actor FakeWidgetRoutes: WidgetRoutes {
