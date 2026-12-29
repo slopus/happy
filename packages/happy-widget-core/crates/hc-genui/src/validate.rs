@@ -205,6 +205,10 @@ impl Walk {
                 ));
             }
         }
+        if name == "html" && !self.placed {
+            self.errors
+                .push(format!("{at}: only a widget's card takes html"));
+        }
         if let Some(overrides) = fields.get(place::IN) {
             if self.placed {
                 let refused = place::errors(overrides);

@@ -222,9 +222,9 @@ class Gallery:
 
 class Image:
     _type = 'image'
-    _fields = ('src', 'alt', 'caption', 'aspect', 'maxHeight', 'preview', 'id')
+    _fields = ('src', 'alt', 'caption', 'aspect', 'maxHeight', 'preview', 'animate', 'id')
     _lists = ()
-    def __init__(self, *, src, alt, caption=None, aspect=None, maxHeight=None, preview=None, id=None):
+    def __init__(self, *, src, alt, caption=None, aspect=None, maxHeight=None, preview=None, animate=None, id=None):
         self._key = _new_key()
         self._place = None
         self.src = src
@@ -233,6 +233,19 @@ class Image:
         self.aspect = aspect
         self.maxHeight = maxHeight
         self.preview = preview
+        self.animate = animate
+        self.id = id
+
+class Html:
+    _type = 'html'
+    _fields = ('src', 'title', 'height', 'id')
+    _lists = ()
+    def __init__(self, *, src, title, height=None, id=None):
+        self._key = _new_key()
+        self._place = None
+        self.src = src
+        self.title = title
+        self.height = height
         self.id = id
 
 class Button:
@@ -262,7 +275,7 @@ class Choices:
         self.layout = layout
         self.id = id
 
-_classes = {'card': Card, 'stack': Stack, 'row': Row, 'section': Section, 'text': Text, 'badge': Badge, 'stat': Stat, 'keyvalue': KeyValue, 'callout': Callout, 'code': Code, 'diff': Diff, 'chart': Chart, 'table': Table, 'list': List, 'steps': Steps, 'progress': Progress, 'gallery': Gallery, 'image': Image, 'button': Button, 'choices': Choices}
+_classes = {'card': Card, 'stack': Stack, 'row': Row, 'section': Section, 'text': Text, 'badge': Badge, 'stat': Stat, 'keyvalue': KeyValue, 'callout': Callout, 'code': Code, 'diff': Diff, 'chart': Chart, 'table': Table, 'list': List, 'steps': Steps, 'progress': Progress, 'gallery': Gallery, 'image': Image, 'html': Html, 'button': Button, 'choices': Choices}
 
 class _Ui:
     def __init__(self):
