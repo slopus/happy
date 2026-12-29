@@ -11,10 +11,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -33,6 +31,8 @@ class WidgetPreamblesTest {
         val served = HashMap<String, String>()
         val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
         var fails = 0
+        /** How many answers more have other bytes than their hash's. */
+        var spoils = 0
         var held: CompletableDeferred<Unit>? = null
 
         fun serve(text: String): String = WidgetPreambles.hashOf(text.toByteArray()).also { served["/v0/widgets/preambles/$it"] = text }
@@ -41,6 +41,7 @@ class WidgetPreamblesTest {
             asked += "$method $path as $credential"
             held?.await()
             if (fails > 0) { fails--; throw IOException("offline") }
+            if (spoils > 0) { spoils--; return TransportResponse(200, body = "x = 666".toByteArray()) }
             return served[path]?.let { TransportResponse(200, body = it.toByteArray()) }
                 ?: TransportResponse(404, body = """{"error":"No such preamble.","code":"not_found"}""".toByteArray())
         }
@@ -89,13 +90,11 @@ class WidgetPreamblesTest {
 
     @Test fun bytesOfAnotherHashAreNeverUsedNorKept() = runTest {
         val hash = server.serve("x = 1")
-        server.served["/v0/widgets/preambles/$hash"] = "x = 666"
-        assertNull(withTimeoutOrNull(5_000) { preambles().text(hash) })
-        assertTrue("asked again, with room between: ${server.asked}", server.asked.size in 2..4)
-        assertEquals(emptyList<String>(), directory.list().orEmpty().toList())
-        // Spoiled on disk: gone, and asked for again.
-        server.serve("x = 1")
+        server.spoils = 2
         assertEquals("x = 1", preambles().text(hash))
+        assertEquals("asked again until they are right", 3, server.asked.size)
+        assertEquals("x = 1", directory.resolve(hash).readText())
+        // Spoiled on disk: gone, and asked for again.
         directory.resolve(hash).writeText("x = 666")
         val asked = server.asked.size
         assertEquals("x = 1", preambles().text(hash))
