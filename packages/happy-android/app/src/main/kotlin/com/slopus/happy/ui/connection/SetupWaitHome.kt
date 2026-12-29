@@ -23,7 +23,6 @@ import com.slopus.happy.connection.LinkState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import com.slopus.happy.ui.components.LocalBarOnGlass
-import com.slopus.happy.ui.start.HeroActionsTop
 import com.slopus.happy.ui.start.HeroStep
 import com.slopus.happy.ui.start.HeroTitle
 import com.slopus.happy.ui.start.StartGallerySpec
@@ -120,7 +119,6 @@ fun AgentSetupWaitHome(
                 }
             },
             actions = {
-                HeroActionsTop()
                 // Where Scan QR code was; the connecting page has it only once the wait is a long one.
                 if (waiting || late) {
                     RoundButton(title = open, onClick = onOpen, display = RoundButtonDisplay.Inverted, modifier = Modifier.testTag(SetupWaitTags.OPEN))

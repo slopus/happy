@@ -322,6 +322,33 @@ class TeamServerTest {
         assertEquals(first.account.id, again.account.id)
     }
 
+    /** Happy Desktop's code names the member and no account: a server held through one account is signed in again there, once that sign-in has ended, and stays the account's. */
+    @Test
+    fun aScannedSignInRenewsTheOneAnAccountHas(): Unit = runBlocking {
+        val connections = connections()
+        daemon.valid += "access"
+        val access = AccessToken("access", now + 300_000)
+        val membership = CloudMembership("cloud", "ada", "team")
+        val first = connections.keepServer(origin, member("u-a", "refresh-a").copy(membership = membership), access, fallbackName = "team")
+        connections.signedOut(first.account.id)
+        val scanned = connections.keepServer(origin, member("u-a", "scanned"), access, fallbackName = "team")
+        assertFalse(scanned.added)
+        assertEquals(first.account.id, scanned.account.id)
+        val only = connections.accounts.value.single()
+        assertEquals(membership, only.membership)
+        assertFalse(only.signInRequired)
+        assertEquals("scanned", connections.credentials(only.id)?.oauth?.refreshToken)
+        assertEquals("kept across a launch", membership, connections().credentials(only.id)?.oauth?.membership)
+        // Another member's, and one two accounts here have, are connections of their own.
+        assertTrue(connections.keepServer(origin, member("u-b", "refresh-b"), access, fallbackName = "team").added)
+        connections.keepServer(origin, member("u-a", "refresh-c").copy(membership = CloudMembership("cloud", "sam", "team")), access, fallbackName = "team")
+        val own = connections.keepServer(origin, member("u-a", "scanned-again"), access, fallbackName = "team")
+        assertTrue(own.added)
+        assertEquals(null, own.account.membership)
+        // Scanned once more, it is that one.
+        assertEquals(own.account.id, connections.keepServer(origin, member("u-a", "scanned-last"), access, fallbackName = "team").account.id)
+    }
+
     @Test
     fun theReplacedMembersCachesAreWipedEvenWhenItWasntOpen(): Unit = runBlocking {
         val connections = connections()

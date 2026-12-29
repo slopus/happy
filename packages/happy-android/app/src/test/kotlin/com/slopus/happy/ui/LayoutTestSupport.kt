@@ -1,11 +1,8 @@
 package com.slopus.happy.ui
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.SemanticsMatcher
@@ -16,7 +13,6 @@ import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
-import com.slopus.happy.ui.start.StartTags
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.ThemePreference
 import org.junit.Assert.assertEquals
@@ -59,13 +55,4 @@ fun assertBox(name: String, rect: DpRect, left: Dp, top: Dp, width: Dp, height: 
     assertDp("$name top", top, rect.top)
     assertDp("$name width", width, rect.width)
     assertDp("$name height", height, rect.height)
-}
-
-/** From the neutral first launch or Add screen, open the full setup choices. */
-@OptIn(ExperimentalTestApi::class)
-fun ComposeContentTestRule.openServerSetup() {
-    waitUntilAtLeastOneExists(hasTestTag(StartTags.MORE), 5_000)
-    onNodeWithTag(StartTags.MORE).performClick()
-    onNodeWithTag(StartTags.SET_UP_SERVER).performClick()
-    waitUntilAtLeastOneExists(hasTestTag(StartTags.TOGGLE), 5_000)
 }

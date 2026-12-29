@@ -96,9 +96,9 @@ data class StartSlide(val art: Art, val title: Int, val body: Int) {
 
 /**
  * happy-desktop's welcome deck (happyAgentWelcomeSlides.ts) without
- * "Secure and compliant", which desktop dropped: what Happy is, whichever
- * way the toggle points. Its logo, then its scenes (alien-monster, llama,
- * wand), the same Lottie files as desktop's.
+ * "Secure and compliant", which desktop dropped: what Happy is, on either
+ * first screen. Its logo, then its scenes (alien-monster, llama, wand), the
+ * same Lottie files as desktop's.
  */
 val StartSlides = listOf(
     StartSlide(StartSlide.Art.Logo, R.string.start_slide_happy_title, R.string.start_slide_happy_body),
@@ -172,7 +172,7 @@ object StartGallerySpec {
  * Every slide's words are laid over one another in each page and only its
  * own are seen ([SlideWordsRoom]), so no title, line or dot moves as the
  * slides change. They move on by themselves
- * every [advanceMillis] while the screen is resumed and
+ * every [StartGallerySpec.ADVANCE_MILLIS] while the screen is resumed and
  * nothing is being dragged, wrapping to the first with a crossfade; any
  * change starts the wait again. A slide's scene plays once each time the
  * slide settles in place and holds its last frame; a tap plays it again.
@@ -190,11 +190,7 @@ internal fun StartGallery(
     frame: HeroFrame,
     modifier: Modifier = Modifier,
     slides: List<StartSlide> = StartSlides,
-    /** Slides that take turns with these in the same place (the toggle's other side's): their words keep their room, unseen. */
-    room: List<StartSlide> = emptyList(),
-    /** Every press on a slide's art, with its time, watched and never consumed (Happy Cloud's welcome counts them). */
-    /** How long a slide holds before the next: Happy Cloud's longer lines hold 12 s, as iOS's. */
-    advanceMillis: Long = StartGallerySpec.ADVANCE_MILLIS,
+    /** Every press on a slide's art, with its time, watched and never consumed (a sign-in counts them). */
     onArtPress: ((Long) -> Unit)? = null,
 ) {
     val pager = rememberPagerState { slides.size }
@@ -232,10 +228,10 @@ internal fun StartGallery(
         }
     }
 
-    LaunchedEffect(pager.settledPage, dragged, reduceMotion, touchExploration, slides.size, advanceMillis) {
+    LaunchedEffect(pager.settledPage, dragged, reduceMotion, touchExploration, slides.size) {
         if (reduceMotion || touchExploration || dragged || slides.size < 2) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            delay(advanceMillis)
+            delay(StartGallerySpec.ADVANCE_MILLIS)
             // Not in this effect: the move changes the page, which restarts the effect, and would stop it half done (the crossfade at 0).
             scope.launch { show((pager.settledPage + 1) % slides.size) }
         }
@@ -262,7 +258,7 @@ internal fun StartGallery(
                     ),
                 )
                 Spacer(Modifier.height(frame.artGap))
-                SlideWordsRoom(slides + room, own = page, textColor = textColor, secondaryColor = secondaryColor)
+                SlideWordsRoom(slides, own = page, textColor = textColor, secondaryColor = secondaryColor)
             }
         }
         Spacer(Modifier.height(frame.dotsGap))

@@ -64,7 +64,6 @@ class AppFlowTest {
             secureStoreKeys = SoftwareKeys(),
             databaseName = null,
         )
-        // Self Hosted is chosen first: Start pairs a computer.
         rule.setContent { HappyApp(graph) }
     }
 
@@ -87,7 +86,7 @@ class AppFlowTest {
         rule.onNodeWithTag(com.slopus.happy.ui.settings.SettingsPageTags.REMOVE).performScrollTo().performClick()
         rule.onNode(hasText("Logout") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
 
-        rule.waitUntilAtLeastOneExists(hasTestTag(StartTags.CONNECT), 5_000)
+        rule.waitUntilAtLeastOneExists(hasTestTag(StartTags.CONTINUE), 5_000)
         assertEquals(AuthState.SignedOut, graph.auth.state.value)
         assertNull(graph.store.profile())
     }
@@ -99,10 +98,7 @@ class AppFlowTest {
         server.addSession("s1", updatedAt = 100)
         server.setSettings(buildJsonObject { put("analyticsOptOut", true) }, version = 2)
 
-        // Start's ways in are the next screen's ⋮.
-
-        rule.onNodeWithTag(StartTags.CONNECT).performClick()
-
+        rule.onNodeWithTag(StartTags.CONTINUE).performClick()
         rule.onNodeWithContentDescription("More").performClick()
         rule.onNodeWithText("Restore Happy CLI account").performClick()
         rule.onNodeWithText("Use a secret key instead").performClick()
@@ -117,8 +113,7 @@ class AppFlowTest {
 
     @Test
     fun aWrongSecretKeyShowsTheError() {
-        // Start's ways in are the next screen's ⋮.
-        rule.onNodeWithTag(StartTags.CONNECT).performClick()
+        rule.onNodeWithTag(StartTags.CONTINUE).performClick()
         rule.onNodeWithContentDescription("More").performClick()
         rule.onNodeWithText("Restore Happy CLI account").performClick()
         rule.onNodeWithText("Use a secret key instead").performClick()
@@ -131,7 +126,7 @@ class AppFlowTest {
     /** A right key that can't reach the server says so, not that the key is wrong. */
     @Test
     fun aRestoreThatCannotReachTheServerSaysSoNotThatTheKeyIsWrong() {
-        rule.onNodeWithTag(StartTags.CONNECT).performClick()
+        rule.onNodeWithTag(StartTags.CONTINUE).performClick()
         rule.onNodeWithContentDescription("More").performClick()
         rule.onNodeWithText("Restore Happy CLI account").performClick()
         rule.onNodeWithText("Use a secret key instead").performClick()

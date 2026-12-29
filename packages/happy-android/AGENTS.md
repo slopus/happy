@@ -271,107 +271,90 @@ win:
   time: a Happy account or an agent connection (`openAgentId`); each has
   its own back stack. **Connect** (the account menu's one add row, "+ Add" as iOS's, with
   nothing of Happy Cloud's beside it (Steve), and
-  Settings' accounts card's Add, `LocalConnect`) opens the first screen
-  itself with a ✕ (`ConnectRoute`). The open account stays signed in. A
+  Settings' accounts card's Add, `LocalConnect`) goes where the rule below
+  says, full screen with a ✕. The open account stays signed in. A
   Happy account added while one is open goes to that account's server.
   With an agent connection open, it uses the configured Happy CLI server.
-- **First launch and Add** share the welcome PostHog's `mobile-welcome` flag
-  gives this install (`WelcomeAssignment`), one of four. The last answer is
-  kept alone in `noBackupFilesDir`, so relaunches need no network. With none
-  kept, signed out, `MainActivity` holds the first frame up to 2 s for it.
-  A new answer applies from the next launch, never under the person. No
-  answer, the flag off, an opt-out and a build that never asks give `toggle`,
-  with no `welcome_variant` (`AppGraph.welcomeVariant` is null). Fixtures
-  pass `WelcomeAssignment.fixed(…)` and default to it. `toggle` is the
-  original welcome (`StartScreen`). `computer-first` and
-  `account-first-then-computer` open on the same **intro** (`IntroScreen`):
-  the same four slides in the same `StartFrame`, over a filled Continue, the
-  "or" and Scan QR code. Its ⋮ holds Set up a server and Get help. With any
-  Happy account saved, the root is Your servers instead of a welcome, unless
-  Continue or a way to sign in was pressed there: then the welcome stays
-  under what it opened, so Back returns to it.
-- **No button moves between those screens.** The filled button (Pair my
-  computer, Continue, the computer screen's Scan QR code) has one frame, and
-  every second action another: Scan QR code (`SecondaryWay`, under the "or")
-  or words alone (`QuietWay`, the "or"'s room kept): Can't access a computer?
-  and the account step's Continue without an account. They share the code,
-  not the numbers: `HeroActionsTop` keeps the toggle's room where there is
-  none, and `StartGroup` gives every one of them, and every `HeroStep`, one
-  width. It measures all their words, unseen, so a longer language widens
-  them alike. New words for either row go in it. With sign-in buttons
-  (`LoginActions`), the last is in the first row.
-- **Nor do the art and the title.** `HeroLead` places them once for all of
-  those screens, every `HeroStep` and Happy Cloud's sign-in: where
-  `login-first`'s slides clear its buttons, measured off its own
-  (`LoginActionsRoom`). `HeroFrame` gives a window's art and gaps, smaller
-  on every screen alike where `login-first` needs it. Words only grow down
-  from the title. Only words that would meet the buttons (large text, a
-  note) rise, and past the window it scrolls (`HeroColumn`). No screen has
-  a number of its own.
-- **`login-first`** (`LoginScreen`, `WelcomeLogin`) is the intro with the
-  account step's four providers where the toggle and Continue are, and no
-  way to continue without an account but Scan QR code and the ⋮. Under
-  `tightHeight` the art and gaps shrink first, then the slides rise beside
-  the ⋮, so no button leaves a small phone. Signing
-  in goes on as the account step does (`OnceSignedIn`). Once what it opened
-  covers it, this screen is the intro with Continue, as it is for anyone
-  already signed in: Back never offers a sign-in again. It tells the
-  `welcome` step, never `sign_in`, so its controls are `step_welcome`'s.
-- **After the first screen** nothing repeats the slides. On `computer-first`
-  Continue opens the computer screen (`InstallDesktopNeutralRoute`). On
-  `account-first-then-computer` it opens the sign-in first
-  (`WelcomeSignInRoute`, `WelcomeSignIn`, `AccountScreen`): one still page (`SignUpSlide`,
-  no dots), the four providers and, last, the text action Continue without
-  an account. It is a Happy account's, never Happy Cloud's, in every word
-  and message. A valid saved session skips it. Signed in, the way used spins
-  while the account's servers are read: none opens the computer screen, any
-  (or a list that can't be read, which has its own retry) Your servers.
-  Nothing there makes, picks or joins a server, and an account is never
-  required: a link or a code goes straight to its own page in every version.
-- **Can't access a computer?**, the computer screen's second
-  action, opens `CloudSetupRoute` (`CloudSetup`): the sign-in if
-  needed (Happy Cloud's first slide, still), then the onboarding chat, with
-  nothing between: the way used spins until the account is read. Signed in
-  already, the chat at once. The name form is only for an account the
-  service gives no chat (`onboarding_chat` false, or its create refused);
-  a chat that couldn't be reached says so, with Try again
-  (`CloudFlowDriver`'s `onChatUnreached`). It is the only way an account
-  with no servers makes one here. Your servers only offers that account
-  Scan QR code. An account that has servers goes to them, and nothing is
-  made. With several accounts and none open, which one is asked first.
-- **No setup is chosen** on the intro, on `login-first`'s screen or on the computer screen after them
-  (`ConnectFlow.scanAny`): no code asks "Switch setup?" (`ScanSwitch`), the
-  scanner offers Enter link manually and Get help, and without a camera it
-  asks for the link. A scanned or pasted terminal opens `TerminalRoute` with
-  its `PairingStart` for explicit approval as a **new** Happy CLI account,
-  even when a different account is open. Only Accept creates it. The same
-  screen opened by the toggle welcome's Pair my computer, or from the
-  waitlist (`InstallDesktopRoute`), is Local's: other setups' codes ask
-  first. A tapped external link keeps the saved-account rules under “Deep
-  links” below.
-- **Set up a server** (`ServerSetupRoute`) pushes the original `StartScreen`.
-  Back returns to the intro. `toggle` opens this same layout
-  directly, with no Back on first launch and ✕ on Add. Its ⋮ offers Enter link manually, Restore
-  Happy CLI account, Happy CLI server and Get help (`GetHelpAlert`).
-  The original welcome deck (`StartSlides`, desktop's happyAgentWelcomeSlides)
-  explains what Happy is. Below it are the Self Hosted / Happy Cloud toggle
-  (its Beta tag, or
-  Waitlist while a server keeps the phone waiting), Start (Pair my computer,
-  which opens the desktop instructions, or Sign up) and a faint "or" over
-  Scan QR code (Add's scanner, which reads a Local pairing code or a
-  computer's phone sign-in alike; `StartActions`, `SecondaryWay`). Happy Cloud is
-  always offered: no build default, PostHog flag, taps or Settings switch
-  hides it. The next screen keeps the toggle's and the "or"'s room, unseen,
-  so its Scan falls where Start is. Under "Open Happy on your computer" it
+- **One rule says where somebody with nothing open goes**
+  (`OnboardingPlace.of`, iOS's file of the same name; nothing else decides
+  it). Nobody signed in: this install's first screen. Every account's list
+  read and every one empty: "Open Happy on your computer". Anything else,
+  an unfinished server or a list that couldn't be read included: Your
+  servers. A launch, the end of a sign-in, a sign-out, Add and
+  `happy://cloud/servers` all use it.
+- **Read first, decide once, move once.** `AppGraph.stand` reads every
+  account's list at once within a limit (`LAND_MILLIS`, 3 s, behind the
+  splash or the screen you are on; `SPIN_MILLIS`, 10 s, where a pressed
+  button spins). `NavHostController.land` then puts that one screen in
+  place of every onboarding screen on the stack, in one change of it, with
+  the lists already in it (`AppGraph.landed`; never in the route). An
+  answer after that changes what is in the screen, never which one it is.
+  `Wait` keeps the button spinning, and the rest off, until the next
+  screen has fully replaced this one. A new way in goes through `land`,
+  never `navigate` to one of these routes. `OnboardingMovesTest` runs the
+  whole app and counts the stack's changes: exactly one each time.
+- **The first screen** (`Start`, `StartRoute`; `ConnectRoute` over an open
+  account) is one of two, by PostHog's `mobile-onboarding` flag
+  (`WelcomeAssignment`): `computer-first` (`IntroScreen`), four slides over
+  Continue, or `login-first` (`LoginScreen`), the same slides over the
+  four ways to sign in. The ⋮ of both holds Scan QR code, Enter link
+  manually, Restore Happy CLI account and Get help, so people from before
+  Happy accounts keep every way in. Only a new install asks, held up to
+  2 s behind the splash. It is decided once and kept for good in
+  `noBackupFilesDir`. No answer, an opt-out, an unknown variant and an
+  older install are `computer-first`, outside the experiment, with no
+  `welcome_variant` (`WelcomeAssignment.variant` is null). Fixtures pass
+  `WelcomeAssignment.fixed(…)` and default to that. Debug and preview
+  builds (`testsFirstScreen`), never release, show either by hand: "First
+  screen (test)" in the ⋮ and "First screen (test A/B)" in Settings.
+- **Your servers** (`Servers`, `ServersScreen`, `ServersRoute`) is under
+  "Happy Cloud" below. Its Create server here, and Continue on mobile
+  below, open `CloudSetupRoute`, a page of its own, and ask which account
+  with several. The name form there is for an account the service gives no
+  chat, or when the chat fails. Back from it, once it made a server, is
+  Your servers with that server first (`serversUnder`), and never a
+  sign-out.
+- **No button moves between those screens.** Continue, Scan QR code and
+  Create server on Desktop have one frame, and each second action
+  (`SecondaryWay`) another. `StartGroup` measures all their words, unseen,
+  so a longer language widens them alike: new words for either row go in
+  it. The sign-in's four pills (`LoginActions`) need more room and start
+  higher. A screen never changes its buttons' words, look or place.
+- **Nor do the art and the title.** `HeroLead` places them once for the
+  first screens, every `HeroStep` and the sign-in: where `login-first`'s
+  slides clear its buttons, measured off its own (`LoginActionsRoom`).
+  `HeroFrame` gives a window's art and gaps, smaller on every screen alike
+  where `login-first` needs it. Words only grow down from the title. Only
+  words that would meet the buttons (large text, a note) rise, and past
+  the window it scrolls (`HeroColumn`). No screen has a number of its own.
+  Your servers has no art: its title is 8 under the bar, over its list.
+- **No setup is chosen** on any of them (`ConnectFlow.scanAny`): no code
+  asks "Switch setup?" (`ScanSwitch`), and the scanner takes every kind. A
+  scanned or pasted terminal opens `TerminalRoute` with its `PairingStart`
+  for explicit approval as a **new** Happy CLI account, even when a
+  different account is open. Only Accept creates it. Desktop's code opens
+  that one server after the emoji match, with none of these screens
+  between. A server this phone has through an account keeps that account's
+  sign-in and its one row (`keepPhoneGrant`, `AgentConnections.keepServer`).
+  A tapped external link keeps the saved-account rules under “Deep links”
+  below.
+- Routes of earlier builds (`ServerSetupRoute`, `InstallDesktopRoute`,
+  `InstallDesktopNeutralRoute`, `WelcomeSignInRoute`, `CloudCreateRoute`)
+  only leave, so a saved back stack restores (`retired`).
+- **"Open Happy on your computer"** (`Computer`, `InstallDesktopScreen`,
+  `ComputerRoute`) has Scan QR code over Sign in, or signed in over
+  Continue on mobile. Create server on Desktop pushes it over Your
+  servers, with Back. Where it is the first screen instead, its ⋮ has each
+  account's Sign out. Continue on mobile reads the lists again: a server
+  that wasn't there as the screen opened leads to Your servers, otherwise
+  the setup chat makes one. **A server is made only by a tap.** The screen
   has two numbered steps and nothing else (`InstallSteps`): "1." and "2." in
   one column, each step's words starting on one line and wrapping under
   themselves, the block centred. "Download Happy on your computer from
   happy.engineering" (the row opens the site; it says which device, and
-  breaks after "computer") and "Follow setup until you see a QR code." (for
-  Local and Happy Cloud alike); where the first screen's Scan QR code is, Can't
-  access a computer? (`QuietWay`: words alone, no outline and no fill;
-  none in a build without Happy Cloud). No Paste link here: entering a
-  link stays in the ⋮ and the scanner's ⋮. Its TV is still, never played on arrival or on a tap. Two more of
+  breaks after "computer") and "Follow setup until you see the pairing QR
+  code." No Paste link here: entering a link stays in the ⋮ and the
+  scanner's ⋮. Its TV is still, never played on arrival or on a tap. Two more of
   Happy's scenes stand in the room the words leave, still and smaller than
   the TV (`InstallFillers`): the robot over the TV to the left, tilted 12
   back (beside the TV, a little higher, where there is no room over it), and
@@ -386,19 +369,16 @@ win:
   pill, width and weight, neither a default: Kirill) and "Continue setup on your computer", Local and
   Cloud (the same still TV, not a monitor glyph; home's bar clear over it
   for the account menu; Open anyway or Continue on this phone where Scan
-  QR code is). `HeroStep` keeps this screen's actions' room, unseen
-  (`InstallActionsRoom`), so the first action falls at the same place on
-  each of them, as the TV and the title's top do (`HeroLead`). The code is routed
+  QR code is). `HeroStep` keeps two buttons' room whatever a step has, so
+  the first action falls at the same place on each of them, as the TV and the title's top do (`HeroLead`). The code is routed
   (`ConnectKind.Add`): `happy://terminal?` creates a Happy account and
   approves that terminal in one step (`AuthRepository.createAccount`'s
   `prepare`; a failed approval keeps no account; a code whose key isn't
   32 bytes of base64url is "Invalid authentication URL" before any account
   is made, `createAccountForTerminal`), `happy:///account?`
   says it needs a signed-in phone, `happy://direct?` pairs an agent. The
-  other ways in are the self-hosted flow's. The desktop instructions’ ⋮
-  (`StartMenu`) and the scanner's (`ScannerWay`) hold Enter link manually
-  (same routing), Restore Happy CLI account, Happy CLI server and Get help,
-  with the Local Happy explanation above the viewfinder. There is no
+  other ways in are the self-hosted flow's. These screens' ⋮ (`StartMenu`)
+  holds Enter link manually with the same routing. There is no
   "Create account" because only a terminal code makes a Happy CLI account.
   A pasted link uses the same table (`ConnectFlow.connectWithUrl` through
   `ScanRoute.of`), with a separate invalid URL message and the camera-only
@@ -1687,8 +1667,8 @@ step's page, keyed by its entry and step, and the same listener's top
 page: `OnboardingSteps`; the scanner and link prompt from Start, Add and
 Pair my computer are `pair` as they open). Only the assigned welcome on
 first launch or Add carries `welcome_variant`, once per arrival, always on
-`welcome`. A link or saved account in its place, the sign-in, the computer
-screen, nested setup and other steps omit the variant. Model and effort ride on
+`welcome`, and only for an install in the experiment. A link over it before
+it was seen, a saved account in its place, and every other step omit it. Model and effort ride on
 `message_sent`. Each event goes once its step worked (or failed, for the
 `*_failed`/`_error` ones). The "fires" rules are `AnalyticsRules.kt`:
 `error_shown`'s throttle, `chat_failure_shown`'s fresh-and-unseen check,
@@ -1727,8 +1707,8 @@ install id can't be deleted, analytics stays off and `allow()` refuses
 either switch going back on, which then isn't written down, so a restart
 can't bring that id back. PostHog's `/flags` is asked only by the module, with the install id,
 under the same consent; `FeatureFlags` holds the answer in memory for the
-migration card, and `WelcomeAssignment` keeps the welcome's variant on the
-phone until an answer replaces it or an opt-out deletes it. If either switch can't be written down, its screen says
+migration card, and `WelcomeAssignment` keeps what a new install's first
+launch was told, for good. If either switch can't be written down, its screen says
 so. Each account's switch on the Account screen toggles from its switch
 only, not its title, like the app's other switch rows.
 
@@ -1739,7 +1719,7 @@ cold start.
 
 ## Full-screen steps
 
-Before changing a full-screen step (`StartScreen`, `InstallDesktopScreen`,
+Before changing a full-screen step (`StartFrame`, `InstallDesktopScreen`,
 `CloudFrame` and every Happy Cloud and onboarding step drawn with it), read
 [docs/full-screen-steps.md](../../docs/full-screen-steps.md): the four
 templates, anchor lines, spacing, keyboard, chrome and button rules, shared
@@ -1966,7 +1946,7 @@ change its wire behaviour on Android alone.
   one domain, `BuildConfig.HAPPY_CLOUD_BASE` (`happy-clusters.com`; `HAPPY_CLOUD_BASE` or
   `-Phappy.cloudBase`): the server named `acme` is `https://acme.BASE`.
   Every build has it and always offers its ways in (the first screen's
-  toggle, and so Connect's; Steve and Kirill): no build default, PostHog
+  or the computer screen's, and so Add's; Steve and Kirill): no build default, PostHog
   flag, first-screen taps or Settings switch hides it, and the prefs older
   builds kept that in (`happy-cloud`) are deleted at start. Invite links
   are claimed by every build (their filter is on `MainActivity` in the main
@@ -1974,26 +1954,21 @@ change its wire behaviour on Android alone.
   state would outlive an update), and one opens on its invite
   (`DeepLinkEffect`'s `cloudInvites` is whether the build has Happy
   Cloud).
-  The first screen's Sign up opens a full-screen
-  welcome (no dialog), desktop's (CloudConnectScreen.tsx at dca9b205): its
-  CLOUD_SLIDES (`CloudSlides`, the logo then iOS's Built for teams on the
-  alien monster, then robot, closed-lock, sparkles and
-  open-hands, desktop's Lottie files minified, and its words) as the first
-  screen's `StartGallery`, moving on every 12 s, under a clear bar with
-  back and a ⋮ holding Get help alone (`StartMore`), then four buttons in
+  Its sign-in (`CloudRoute`, `CloudWelcome`) is a full-screen page (no
+  dialog): the Happy Cloud slide, still, with no dots and no second slide,
+  under a clear bar with back and a ⋮ holding Get help alone
+  (`StartMore`), then `login-first`'s four buttons (`LoginActions`) in
   Android's order, Google first (iOS keeps Apple first; Steve kept it):
   Continue with Google, Sign in with Apple, Sign in with GitHub, Continue
   with email (`CloudProviderButtons`; placed as iOS 1229277c1's
-  CloudWelcomeLayout). **They are the first screen's button
-  group, in its place** (`CloudDeck`): Start's 50 tall pill, 12 apart,
-  17/22, as wide as Start (280) or the widest label needs; Google's and
-  Apple's where Start is, GitHub's and email's where Scan QR code is,
-  the last 24 above the bottom inset. The slides' top is the first
-  screen's, measured off its own group (`StartActions`, composed unseen
-  in a `Layout`), rising only as far as the taller group needs; no
-  last sign-in row (no Forget), only "Last used" on its pill. None is filled (Kirill: no way
-  in is put over the others, Apple's included): all four are Scan QR
-  code's see-through surface with no line, dimmed when pressed. Each has
+  CloudWelcomeLayout). They are the first screen's button group, the same
+  on `login-first`'s first screen: 50 tall pills, 12 apart, 17/22, one
+  width (280, or what the widest label needs), the last 24 above the
+  bottom inset. The art and title are where every first screen has them
+  (`HeroLead`). No last sign-in row (no Forget), only "Last used" on its
+  pill. None is filled (Kirill: no way in is put over the others, Apple's
+  included): all four are a second action's see-through surface with no
+  line, dimmed when pressed. Each has
   a 20 mark 12 before its words (GitHub's and an envelope in the ink,
   Google's G in its own four colours, never recoloured), laid from the
   start so the marks make one column and the words start at one x, the
@@ -2087,10 +2062,12 @@ change its wire behaviour on Android alone.
   in it; `CloudFlowVectorsTest` replays every vector (read from the
   model's folder, a test resource dir in `app/build.gradle.kts`; never
   copy it). **Never change `step` alone**: the model first, then every
-  client. On the phone the whole flow is one page, `CloudRoute`
-  (`CloudFlowPage`, in `CloudConnect.kt`): its back stack entry's
-  ViewModel, `CloudFlowDriver`, holds the flow (so it outlives a
-  rotation), gives `step` every tap, Back and answer, and runs its effects
+  client. On the phone the flow is one page over Your servers or the
+  computer's screen, `CloudSetupRoute` (`Setup`, in `CloudConnect.kt`),
+  begun by a tap alone (`beginSetup`) with the account and the list it
+  already has: its back stack entry's `CloudFlowDriver` holds the flow (so
+  it outlives a rotation; a page restored in another process has none and
+  leaves), gives `step` every tap, Back and answer, and runs its effects
   through `CloudFlowNetwork` (`AppCloudFlowNetwork`; a fake in tests).
   Each ticketed effect is answered once, within 30 s (a throw or a timeout
   is `failed`; a new member's time on their profile isn't counted), and
@@ -2098,22 +2075,19 @@ change its wire behaviour on Android alone.
   Nothing else routes the flow: no flags beside it, no navigation from a
   network callback. Rare races (an answer around another account's
   sign-in, a page over the flow's) are accepted, not guarded. The flow
-  never removes a saved connection, and signs the account out only where
-  `step` says. `CloudCreateRoute` is an earlier build's page, kept so a
-  saved back stack restores: it gives way to `CloudRoute`.
+  never removes a saved connection and never signs the account out: where
+  `step` says list or signed out, the page leaves for the one under it. A
+  session that ended on the way is said there in a toast.
   **The waitlist is per server** (Kirill): `GET /v1/servers`'s
   `server_waitlist` (missing is false) picks the name form, Reserve
-  server handle or plain Create your server, with no app update. An
-  account with no server gets the name form in the list's place, and +
-  opens the same. Reserve's is the waitlist page (`CloudWaitlistScreen`, a
+  server handle or plain Create your server, with no app update. Reserve's is the waitlist page (`CloudWaitlistScreen`, a
   `CloudFrame` `spread`: the ticket right under the bar, the title close
   under it, the rest stacked from the top): the ticket stub,
   Kirill's note in one paragraph (the beta; then reserve and he emails the
   address, in bold, when it is their turn, or holds the handle till then),
   his sign-off 8 under it ("[picture] Kirill, Happy co-founder", nothing
   else), and 20 under that the handle's field with its name check 8 under
-  it. Its bar has no back and no ⋮: one ✕ at the start does what back did
-  (signs out on the way in, closes when opened over home). Reserve and join waitlist is Create: `POST /v1/servers` with
+  it. Its bar has no back and no ⋮: one ✕ at the start does what back does. Reserve and join waitlist is Create: `POST /v1/servers` with
   the handle, then the flow's `ask` on the page itself: it spins, and
   once the server answers waitlisted and is kept (`keep`) the page turns
   joined in place, as iOS's and desktop's, nothing moving: "You’re on the
@@ -2125,8 +2099,8 @@ change its wire behaviour on Android alone.
   `CloudWaitlistSpec.EMAIL`, its subject "Let me in: @name" and opening
   line prefilled in the URI, `cloudWaitlistMailto`), X and Discord, 44 tall, kept 24 over the
   button on a short screen. In the button's very place, Set up Happy on my
-  machine (`InstallDesktopRoute`, the start screen's Pair my computer, over
-  the page; its back returns here, still signed in). It is asked again
+  machine (`ComputerRoute`, over the page; its back returns here, still
+  signed in). It is asked again
   at once and every 5 s while resumed (`PollWhileShown`, the flow's `tick`);
   let in, the server opens into onboarding. Once kept, both the joined page
   and background checks share the saved server grant so a refresh cannot
@@ -2155,10 +2129,8 @@ change its wire behaviour on Android alone.
   the moment it lets the member in: the sign-in that follows takes that
   connection over. It is **never the open account** (`openAgentId`,
   `computeOpenAccount`, `open`, `usableAccount` skip it; an open one put on
-  the waitlist gives way to the next): with nothing else the app opens on
-  the start screen, whose Happy Cloud tag reads "Beta · Waitlist"; its
-  Sign up is still Happy Cloud's sign-in, never the waitlist page, so the
-  account can join a server it was let in to. Home's account menu lists it under the accounts, above Add, as
+  the waitlist gives way to the next): with nothing else the app opens
+  where the first launch's rule says. Home's account menu lists it under the accounts, above Add, as
   `@name` over "Waitlist", never ticked (`AccountMenu.waitlisted`); its row
   opens the page over home with a ✕ (`LocalCloudWaitlist`,
   `CloudWaitlistRoute(closes = true)`). The page asks again at once, every
@@ -2179,50 +2151,35 @@ change its wire behaviour on Android alone.
   usable connection already on the phone it offers no setup (no Set up
   Happy on my machine; the message row stays where it is). The page's words are
   `cloud_account_waitlist_*` (a server's own waitlist screen keeps
-  `cloud_waitlist_*`). Let in, Happy Cloud skips the welcome and shows "Your servers"
-  (`GET /v1/servers`; Steve's layout, drawn as iOS's `CloudServersViewController`
-  to the point, `CloudServersSpec`): no art, the title 8 under the bar
-  and "Open any server your account is on." 6 under it, nothing else in
-  the header. The bar is back in a round glass control and, at the end,
-  one glass capsule of + (Create server, the flow's `createTapped`) and the ⋮ at
-  the edge (iOS's order; Android's vertical ⋮ for iOS's ⋯):
-  "Signed in as <email>" (the sign-in's label) over Use another account (signing
-  out, back to the welcome) and Get help. Then one list,
-  those in this app first, no group names; each server titled by its
-  `displayName` over `@name`,
-  with its picture (the ThumbHash painted first, then the bytes from its
-  `url`, which `CloudAccount.image` fetches under the account's session only
-  from the API; no picture, the placeholder its bare name picks, as
-  desktop's rail and iOS's list) and a chevron. **The whole row is one tap
-  all the way in** (Steve: never Join, then Open): a new sign-in there as
-  this account (joining it when it isn't on the phone), its token, its
-  access (the waitlist), then its home, a new join's through where the
-  server lands it. Its
-  chevron spins while it runs, the other rows dimmed and waiting, and
-  +, ⋮ and Scan QR code greyed until it ends; back returns to the list;
-  a name, a waitlist, a ban or a failure is the server's own screen on
-  the same page. Scan QR code is held at
-  the bottom (16 over the inset), the start screen's secondary pill across
-  the column, the list scrolling alone between the line and it, fading
-  at both (Steve; where "Scan or paste an invite" was): the app's
-  one scanner, the Add flow's (`ScanRoute`), so an invite opens over the
-  list and a computer's or a server's code goes to its own flow; its ⋮'s
-  Enter link manually takes a pasted link. An account with no
-  servers never sees the list empty (Steve): the name form comes in its
-  place, and its back signs the account out, to the welcome.
-  **Every saved account together** (`CloudAccounts` with a `ServerDirectory`,
-  iOS's `CloudGroupsViewController`; the first screen, Add and after a
-  sign-in, replacing the one-account list and its empty name form above): one card an account, iOS's: its
-  heading, then its rows with hairlines between, accounts 20 apart (`ServerDirectorySpec`),
-  the title and Scan QR code where they are in every state. Add account and
-  Set up a server are the bar's, only once there is a server. With every
-  account confirmed empty that is said once under the title, then the TV and
-  the line to open Happy Desktop, over the accounts' headings: scanning is the only setup.
-  Loading, failed (Retry) and signed out (Sign in again) stand in one
-  account's rows' place and are never called empty. A row's name takes two
-  lines and its handle as many as it needs: names may start alike, a handle
-  is never another server's (`CloudDirectoryTest`,
-  whose pictures `HAPPY_SHOTS_DIR` writes).
+  `cloud_waitlist_*`).
+  **Your servers** (`ServersScreen`, iOS's `ServersViewController`,
+  `CloudServersSpec`, `ServerDirectorySpec`): no art, the title 8 under the
+  bar and "Open any server your account is on." 6 under it, left out while
+  every list is empty. The bar has the ⋮ at its end, and a ✕ over an open
+  account: Enter link manually, Add account and Get help. Then one card an
+  account (`GET /v1/servers`, all read at once): its name, its email and a
+  ⋮ with Sign out, then its rows with hairlines between; cards 20 apart.
+  Its servers in one order: an unfinished setup chat (its action
+  Continue), its private one, those on this phone, the rest. Each is titled
+  by its `displayName` over `@name`, the name on two lines, the handle on
+  as many as it needs (names may start alike, a handle is never another
+  server's), with its picture (the ThumbHash first, then the bytes from
+  its `url`, which `CloudAccount.image` fetches under the account's session
+  only from the API; none, the placeholder its bare name picks) and a
+  chevron. **The whole row is one tap all the way in** (Steve: never Join,
+  then Open): a new sign-in there as this account (joining it when it
+  isn't on the phone), its token, its access (the waitlist), then its
+  home. A name, a waitlist, a ban or a failure is the server's own screen
+  on `CloudSetupRoute`. In the rows' place, one account's list can be
+  loading, empty ("No servers yet"), failed (why, and Try Again) or signed
+  out (Sign in again); a failed one is never called empty. A failed list is
+  asked again quietly once, and while every list is empty they are all read
+  again every 5 s and on coming back (`ServersModel`); an answer changes
+  the cards in place. Under the list, held where every first screen has
+  its two buttons: Create server on Desktop (`ComputerRoute`) and Create
+  server here (the setup chat). They never change. `CloudDirectoryTest`'s
+  pictures `HAPPY_SHOTS_DIR` writes. The accounts alone, to pick one for an
+  invite or a server's sign-in, are `CloudAccounts`.
   There is no join with a code: an invite is a private link, in exactly four
   forms: a server's own `https://<name>.WEB/join#<token>` (Steve, 2026-12-13:
   the link people are sent from now on), `https://join.happy.engineering/#<token>`, the older
@@ -2257,12 +2214,11 @@ change its wire behaviour on Android alone.
   replaces what it shows, over any sign-in the first had started.
   `happy://cloud/servers` (exactly that: the scheme and host in any case,
   a query or fragment ignored, `isCloudServersLink`) is where the web join
-  page sends someone who joined there: it opens Happy Cloud as the account
-  menu's Add does, with or without
-  an account in the app (`DeepLink.CloudServers`, `openCloudServers`):
-  signed in, the account's servers on a screen made then, so the list is
-  loaded now and has the server just joined; signed out, the sign-in. An
-  invite screen on the stack goes with it, and its consent too.
+  page sends someone who joined there (`DeepLink.CloudServers`,
+  `Landing.servers`): signed in, it reads the lists now and goes where the
+  first launch's rule says; signed out, the sign-in over the first screen,
+  or `login-first`'s first screen itself. An invite screen on the stack
+  goes with it, and its consent too; a newer link replaces an older one.
   **An invite met inside the app goes the same way, never to a browser**
   (v2 §4): every way the app opens a link asks `DeepLinks.offerCloudInvite`
   first and stops there when it is one: `LinkOpener`'s tap and both of its
@@ -2362,7 +2318,7 @@ change its wire behaviour on Android alone.
   waits on the account (`ServerSignInState.AccountRequired`,
   `ServerSignInFlow.awaitAccount`): the account's welcome opens over the
   server's screen by itself, and once signed in it pops back there
-  (`CloudFlowPage`) and the server's token is asked for as above; back from
+  (`OnceSignedIn`) and the server's token is asked for as above; back from
   the welcome without signing in, the server's screen goes too. **A Happy
   Cloud server never goes through `/v0/authentication` discovery or a
   browser sign-in of its own** (`ServerSignInFlow.start` refuses one): what

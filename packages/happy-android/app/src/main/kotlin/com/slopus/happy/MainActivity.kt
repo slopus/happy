@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
         else savedInstanceState.getString("share.waiting")?.let { SharedInbox.restore(applicationContext, it) }
         val ready = (application as HappyApplication).graphReady
         // The first frame waits for the graph (the system's splash stays up meanwhile); the main thread doesn't.
-        if (!ready.isCompleted || built(ready)?.awaitsWelcome == true) holdFirstFrame()
+        if (!ready.isCompleted || built(ready)?.lands == true) holdFirstFrame()
         lifecycleScope.launch {
             val built = ready.await()
             seedChat(built)
@@ -86,8 +86,13 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            // A first launch's welcome is PostHog's to choose: the splash stays while it answers, briefly.
-            if (built.awaitsWelcome) built.welcome.awaitDecision()
+            // Nothing open: the splash stays, briefly, until it is known where this phone stands, so the first screen
+            // drawn is the one that stays ([AppGraph.land]). A stack kept across a rotation needs no answer again.
+            if (built.lands) {
+                if (built.landed.value == null || savedInstanceState == null) built.land()
+            } else {
+                built.welcome.settle()
+            }
             graph.value = built
             // Start's shaders and grain, made off the main thread while its first frame is put together.
             if (built.openAccount.value == OpenAccount.None) StartWarmup.warm(this@MainActivity)
@@ -129,8 +134,8 @@ class MainActivity : ComponentActivity() {
     private fun built(ready: Deferred<AppGraph>): AppGraph? =
         if (ready.isCompleted && ready.getCompletionExceptionOrNull() == null) ready.getCompleted() else null
 
-    /** Signed out, with the welcome still PostHog's to choose. */
-    private val AppGraph.awaitsWelcome: Boolean get() = welcome.isWaiting && openAccount.value == OpenAccount.None
+    /** Nothing is open, so [AppGraph.land] decides what shows. */
+    private val AppGraph.lands: Boolean get() = openAccount.value == OpenAccount.None
 
     private fun seedChat(built: AppGraph) {
         restoredChat?.let { (connection, agent) -> built.agentSessions.setOpenChat(connection, agent) }
@@ -191,7 +196,7 @@ class MainActivity : ComponentActivity() {
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         val built = built((application as HappyApplication).graphReady) ?: return
-        if (graph.value == null && !built.awaitsWelcome) {
+        if (graph.value == null && !built.lands) {
             seedChat(built)
             graph.value = built
         }

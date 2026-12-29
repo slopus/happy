@@ -4,19 +4,16 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -45,7 +42,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextDecoration
-import com.slopus.happy.ui.components.LocalBarOnGlass
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -67,13 +63,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
 import com.slopus.happy.ui.components.RoundButton
-import com.slopus.happy.ui.components.RoundButtonSize
 import com.slopus.happy.ui.components.SceneAnimation
-import com.slopus.happy.ui.components.StackHeader
+import com.slopus.happy.ui.components.Toast
+import com.slopus.happy.ui.components.ToastTone
+import com.slopus.happy.ui.connection.CloudNotice
 import com.slopus.happy.ui.home.EmptyStateSpec
 import com.slopus.happy.ui.onboarding.OnboardingContentSpec
 import com.slopus.happy.ui.onboarding.cappedScale
-import com.slopus.happy.ui.theme.HappyTheme
 
 object InstallDesktopTags {
     const val BACKGROUND = "installDesktop.background"
@@ -84,20 +80,21 @@ object InstallDesktopTags {
     const val SCAN = "installDesktop.scan"
     const val SITE = "installDesktop.site"
     const val MORE = "installDesktop.more"
-    /** Can't access a computer?: Happy set up on this phone alone. */
-    const val ON_PHONE = "installDesktop.onPhone"
+    /** The second button: Sign in, or Continue on mobile. */
+    const val SECOND = "installDesktop.second"
     /** The still robot in the room over the TV, and the still sparkles in the room under the steps ([InstallFillers]). */
     const val ROBOT = "installDesktop.robot"
     const val SPARKLES = "installDesktop.sparkles"
 }
 
 /**
- * After the first screen's Start: get Happy on the computer and follow its
- * setup to the QR code; then scan the code. Kirill's words, laid out as iOS's
- * InstallDesktopViewController (InstallDesktopLayout), on the first
- * screen's Grain Gradient and in its frame, so the two read as one: the
- * art and the title at the slides' place ([HeroStep]), Scan QR code where
- * Start was, and the words growing down from the title:
+ * Open Happy on your computer (iOS's ConnectViewController): after the
+ * slides, while nobody is signed in; where someone signed in goes while none
+ * of their accounts has a server; and Your servers' Create server on
+ * Desktop. Kirill's words, on the first screen's Grain Gradient and in its
+ * frame, so the two read as one: the art and the title at the slides' place
+ * ([HeroStep]), Scan QR code where Continue was, and the words growing down
+ * from the title:
  *
  *   TV scene           the slides' square, still: it doesn't play on
  *                      arrival or on a tap (res/raw/state_tv.json, the
@@ -112,7 +109,7 @@ object InstallDesktopTags {
  *                      ([InstallSteps]). "Download Happy on your
  *                      computer from happy.engineering", the domain
  *                      underlined in the title's colour, opens the
- *                      site; "Follow setup until you see a QR code."
+ *                      site; "Follow setup until you see the pairing QR code."
  *   robot, sparkles    two more of Happy's scenes, small and still, in the
  *                      room the words leave: the robot over the TV to
  *                      the left, tilted 12 back (beside the TV, a little
@@ -121,35 +118,31 @@ object InstallDesktopTags {
  *                      on; each only while its room holds it
  *                      ([InstallFillers]). Pictures and nothing else: no
  *                      play, no tap, nothing read out
- *   Scan QR code       as wide as its label (at least 280), where Start is,
- *                      the toggle's room over it kept, unseen; the app's
- *                      Add flow, the scanner as ever
- *   Can't access a     where the first screen's Scan QR code is, words
- *   computer?          alone ([QuietWay]): Happy set up on this phone
- *                      ([onPhone]); without Happy Cloud, nothing, its room
- *                      kept
+ *   Scan QR code       the app's Add flow, the scanner as ever
+ *   [second]           Sign in, or Continue on mobile while signed in:
+ *                      the page settles which as it is made. None in a
+ *                      build without Happy Cloud, its room kept
  *
- * The standard bar, clear over the gradient, with back and the
- * self-hosted flow's ⋮ ([StartMenu]): the other ways in, and Get help. If
- * it outgrows the window it scrolls, as the first screen does.
+ * The first screens' bar ([StartBar]), with Back, Close or neither. While
+ * either button is at work ([scanning], [StartWay.loading]) it spins and
+ * nothing else can be pressed. Words too long for the window scroll over the
+ * buttons, which stay.
  */
 @Composable
-fun InstallDesktopScreen(
+internal fun InstallDesktopScreen(
     scanning: Boolean,
-    customServerLabel: String?,
-    onBack: () -> Unit,
     onScan: () -> Unit,
     onOpenSite: () -> Unit,
-    onEnterLink: () -> Unit,
-    onRestore: () -> Unit,
-    onServer: () -> Unit,
+    second: StartWay?,
+    menu: StartMenuItems,
     modifier: Modifier = Modifier,
-    /** Can't access a computer?: setting Happy up on this phone; null in a build without Happy Cloud. */
-    onPhone: (() -> Unit)? = null,
+    onBack: (() -> Unit)? = null,
+    onClose: (() -> Unit)? = null,
+    notice: CloudNotice? = null,
 ) {
-    val dark = HappyTheme.colors.dark
-    val text = if (dark) StartSpec.darkText else StartSpec.lightText
+    val text = heroText()
     val places = remember { InstallPlaces() }
+    val waiting = second?.loading == true
     Box(modifier.fillMaxSize()) {
         HeroStep(
             modifier = Modifier.testTag(InstallDesktopTags.BACKGROUND),
@@ -158,34 +151,23 @@ fun InstallDesktopScreen(
             artModifier = Modifier.onPlaced { places.art = it }.testTag(InstallDesktopTags.ART),
             words = { InstallWords(onOpenSite, titleModifier = Modifier.testTag(InstallDesktopTags.TITLE), stepsModifier = Modifier.onPlaced { places.steps = it }) },
             actions = {
-                HeroActionsTop()
                 RoundButton(
                     title = stringResource(R.string.onboarding_scan_button),
                     onClick = onScan,
                     loading = scanning,
+                    enabled = !waiting,
                     modifier = Modifier.onPlaced { places.scan = it }.testTag(InstallDesktopTags.SCAN),
                 )
-                if (onPhone != null) QuietWay(stringResource(R.string.start_no_computer), text, onPhone, Modifier.testTag(InstallDesktopTags.ON_PHONE), enabled = !scanning)
+                if (second != null) SecondaryWay(second, text, enabled = !scanning, Modifier.testTag(InstallDesktopTags.SECOND))
             },
             // Takes no room: everything above is where it was.
             after = { frame -> InstallFillers(places, size = InstallFillerSpec.sizeFor(frame.art)) },
         )
         // Clear: the gradient shows through the bar, over the first screen's top row, its ⋮ where that screen's is.
         Box(Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
-            CompositionLocalProvider(LocalBarOnGlass provides true) {
-                StackHeader(title = "", onBack = onBack, fullWidth = true) {
-                    StartMore(
-                        tint = text,
-                        modifier = Modifier.testTag(InstallDesktopTags.MORE),
-                        enabled = !scanning,
-                        customServerLabel = customServerLabel,
-                        onEnterLink = onEnterLink,
-                        onRestore = onRestore,
-                        onServer = onServer,
-                    )
-                }
-            }
+            StartBar(text, menu, enabled = !scanning && !waiting, onBack, onClose, moreTag = InstallDesktopTags.MORE)
         }
+        Toast(notice?.text, notice?.onClose ?: {}, tone = notice?.tone ?: ToastTone.Warning)
     }
 }
 
@@ -204,17 +186,6 @@ private fun InstallWords(onOpenSite: () -> Unit, titleModifier: Modifier, stepsM
             .then(titleModifier),
     )
     InstallSteps(heroText(), heroText(secondary = true), onOpenSite, Modifier.padding(top = InstallStepsSpec.titleGap).then(stepsModifier))
-}
-
-/**
- * This step's actions, unseen and untouchable, for [HeroStep] to keep their
- * room on every hero step: the first action stands where it stood here.
- */
-@Composable
-internal fun InstallActionsRoom() = HeroRoom {
-    HeroActionsTop()
-    Spacer(Modifier.height(RoundButtonSize.Large.height))
-    SecondaryWay(heroText(), {}, enabled = false, tagged = false)
 }
 
 /** Where the screen's parts were placed, for [InstallFillers], which comes after them in the column. */

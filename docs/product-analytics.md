@@ -741,11 +741,13 @@ can stay or go:
   opens, never dropped as a repeat) and the invites sheet (`team_invites`)
   are no pages, so they tell as they show. Arrivals are kept only while
   analytics is on, and forgotten as it goes off. Android has no Handbook.
-- Onboarding and accounts: **Scan QR code** on the first screen or Add
-  records `onboarding_way_chosen` with `scan_code`. In every version but `toggle`,
-  **⋮ → Set up a server** opens the toggle. Choosing Happy Cloud records `happy_cloud`,
-  Pair my computer records `my_computer`, and Scan QR code or Enter link
-  manually records `scan_code`. The app reads the surface as the person
+- Onboarding and accounts: **Scan QR code** or **Enter link manually** on the
+  first screen (its ⋮), Open Happy on your computer and Your servers
+  records `onboarding_way_chosen` with `scan_code`; **Sign in** and
+  `login-first`'s four ways record `happy_cloud`. **Continue on mobile**,
+  **Create server on Desktop** and **Create server here** choose no way:
+  they are `install_desktop.continue_on_phone`, `open` on `servers` and
+  `servers.create`. `my_computer` is no longer sent. The app reads the surface as the person
   chooses, including `add_account` when adding another account.
   `onboarding_step_viewed` (`OnboardingSteps`): `ScreenViewsEffect`'s
   listener says which page is on top, and that page, while resumed, which
@@ -753,8 +755,8 @@ can stay or go:
   so a step is told once as it comes to the top: a re-render, a rotation
   or a return from the background tells nothing; another page over it and
   back, or the page changing step (or to none) and back, is a new arrival.
-  `welcome` is Start (the first screen and Add), `install_desktop` Pair my
-  computer, `sign_in` Happy Cloud's welcome (`CloudRoute` signed out),
+  `welcome` is the first screen, either one (Add's too), `install_desktop` Open
+  Happy on your computer, `sign_in` the sign-in (`CloudRoute` signed out),
   `email` and `email_code` its email steps, `servers` Your servers once
   its list (or why it has none) shows, `create_server` Create your
   server, `waitlist` the waitlist page (the first server's Create in its
@@ -857,8 +859,8 @@ can stay or go:
   (`ui/home/HomeAnnouncements.kt`), shown once it is seen on screen,
   opened or closed from it, as Happy Cloud with no ids.
 - Not on Android, so never sent: `onboarding_way_chosen`'s `team_server`
-  and `self_hosted` (Start offers neither: its ⋮'s Restore Happy CLI
-  account and Happy CLI server are neither way), `onboarding_step_viewed`'s
+  and `self_hosted` (no first screen offers either: its ⋮'s Restore Happy
+  CLI account is neither way), `onboarding_step_viewed`'s
   `setup`, `subscriptions`, `get_app`, `sandbox`, `connect_phone`,
   `notifications`, `done` and `profile` (`AnalyticsSchema.stepsNotSent`), `cloud_server_joined`'s
   `invite_code` (no typed codes), `task_created`'s `chat`,
@@ -909,13 +911,13 @@ can stay or go:
   install UUID as `distinct_id` and the same consent, each time the app
   comes to the front (the first screen included, before any account).
   The app reads two: the migration card's
-  (`direct-connection-migration-note`) and the first launch's welcome
-  (`mobile-welcome`, [below](#mobile-welcome-experiment)); Happy Cloud is
-  always offered and reads no flag. The answer is kept in memory for the
+  (`direct-connection-migration-note`) and a new install's first screen
+  (`mobile-onboarding`, [the experiment](#mobile-onboarding-experiment);
+  `mobile-welcome` is no longer read); Happy Cloud is always offered and
+  reads no flag. The answer is kept in memory for the
   launch; the app's `FeatureFlags` only holds it, and without the module
-  every flag reads as off: the card never shows. The welcome's variant alone
-  is also kept on the phone (`WelcomeAssignment`), until an answer replaces
-  it or an opt-out deletes it.
+  every flag reads as off: the card never shows. What a new install's first
+  launch was told is kept on the phone for good (`WelcomeAssignment`).
 - Crashes, native crashes, hangs and failed starts come from the system's
   `ApplicationExitInfo` at the next start. Only the reason, the importance,
   the status (a native crash's `signal`) and the version that crashed are
@@ -1026,17 +1028,15 @@ app code calls `Analytics` and its typed events, and maps its own types in
      comment).
    - `ui/home/AccountMenu.kt`: the `ScreenViewedOnce(…AccountSwitcher)`
      line.
-   - `ui/start/StartRoutes.kt`: `Analytics.record(…OnboardingWayChosen…)`
-     with its comment in `onStart`, `surface`, `scanCode` and `pair` with
-     their comments, and `surface()` back to `if (onClose != null)
-     StartSurface.AddAccount else StartSurface.FirstLaunch` (`onScan` back to `add::scan`, `onEnterLink` back to
-     `{ add.enteringLink = true }`), and both `OnboardingStepShown(…)`
-     lines.
+   - `ui/start/StartRoutes.kt`: every `Analytics.record(…OnboardingWayChosen…)`
+     and `Analytics.control(…)`, `startSurface`, `welcomeScan` (its callers
+     back to `add.scanAny(nav)` and `add.enterAny(nav)`), `underLink`, and
+     both `OnboardingStepShown(…)` calls. The same calls in
+     `ui/connection/CloudAccounts.kt`.
    - `ui/connection/AgentConnectionRoutes.kt`: the
      `OnboardingStepShown(…)` call, with its comment.
    - `ui/connection/CloudConnect.kt`: the `joinedVia = …` argument in
-     `joinCloudServer`; `CloudStepShown` and its two calls (the email
-     steps'); the invite's `OnboardingStepShown(…)`.
+     `joinCloudServer`; `CloudStepShown` and its calls; the invite's `OnboardingStepShown(…)`.
    - The signup chat. `ui/connection/OnboardingChatModel.kt`: the
      `metrics` parameter with its calls, `persistently`'s `what`, and
      `topic` (with `connection/CloudOnboardingChat.kt`'s).
@@ -1057,9 +1057,6 @@ app code calls `Analytics` and its typed events, and maps its own types in
      to and read it and the `joinedVia = …` argument; unwrap
      `AnalyticsReasons.creatingCloudServer { … }` (both forms then call
      `account.create` alike); the `surface = …` argument.
-   - `ui/connection/CloudFlowPages.kt`: `CloudStepShown(…)` in
-     `CloudServersPage` and `OnboardingStepShown(…)` in
-     `CloudServerScreen`, with their comments.
    - `ui/connection/CloudInvites.kt`: `ScreenViewedOnce(…TeamInvites)` and
      the two `AnalyticsReasons.inviteCreated(…)` lines (the link's
      `TeamInvites.invite(…)` back to one expression).

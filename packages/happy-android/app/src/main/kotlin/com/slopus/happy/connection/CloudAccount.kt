@@ -6,6 +6,8 @@ import com.slopus.happy.cloudflow.Home
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -722,6 +724,35 @@ class CloudAccount(
         val home = readHome(body, session?.takeIf { it.grant === grant }?.signIn)
         saved(profile)
         return home
+    }
+
+    /**
+     * [profile]'s list, or why there is none within [limit]. The request
+     * itself can't be cut short, so it is only waited for that long.
+     */
+    internal suspend fun list(profile: CloudProfile, limit: Long): CloudList {
+        if (!profile.signedIn) return CloudList.Unread(CloudException.Reason.SignInRequired)
+        val asked = scope.async {
+            try {
+                CloudList.Read(home(profile))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: CloudException) {
+                CloudList.Unread(e.reason)
+            } catch (_: Exception) {
+                CloudList.Unread(CloudException.Reason.Failed)
+            }
+        }
+        return try {
+            withTimeoutOrNull(limit) { asked.await() } ?: CloudList.Unread(CloudException.Reason.Unreachable)
+        } finally {
+            asked.cancel()
+        }
+    }
+
+    /** Every account's list, read at once, each within [limit]. */
+    internal suspend fun lists(limit: Long): CloudLists = coroutineScope {
+        CloudLists(profiles.value.map { it to async { list(it, limit) } }.associate { (profile, list) -> profile.me.id to list.await() })
     }
 
     private fun saved(profile: CloudProfile) = sessions.session(profile) ?: throw CloudException(CloudException.Reason.SignInRequired)

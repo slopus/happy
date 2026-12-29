@@ -144,6 +144,14 @@ object Analytics {
     fun overlay(screen: Screen, account: AnalyticsAccount? = null, gate: OnboardingGateId? = null): Overlay =
         client?.overlay(screen, account, gate) ?: Overlay.None
 
+    /** Whether an earlier launch left anything of analytics on this phone. Read before [start], which leaves something. */
+    fun hasStored(context: Context): Boolean = try {
+        context.getSharedPreferences(AnalyticsSwitch.PREFS_NAME, Context.MODE_PRIVATE).all.isNotEmpty() ||
+            File(context.noBackupFilesDir, "analytics").exists()
+    } catch (_: Exception) {
+        true
+    }
+
     /**
      * The person used [control] on the place on top (`control_used`), when
      * it is a tracked one; its gate and getting-in surface come with it.

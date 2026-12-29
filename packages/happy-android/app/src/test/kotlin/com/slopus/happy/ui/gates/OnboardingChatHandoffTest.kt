@@ -25,7 +25,6 @@ import com.slopus.happy.connection.jwt
 import com.slopus.happy.testing.SoftwareKeys
 import com.slopus.happy.ui.HappyApp
 import com.slopus.happy.ui.PHONE
-import com.slopus.happy.ui.connection.CloudRoute
 import com.slopus.happy.ui.connection.OnboardingChatTags
 import com.slopus.happy.ui.connection.offlineTransport
 import com.slopus.happy.ui.connection.tenantOrigin
@@ -149,12 +148,11 @@ class OnboardingChatHandoffTest {
         val page = account.browserUrl(CloudProvider.GitHub).toHttpUrl()
         graph.oauthCallback("happy://oauth/callback?code=c1&state=${page.queryParameter("state")}")
         runBlocking { withTimeout(5_000) { account.state.first { it == CloudAccountState.SignedIn } } }
+        runBlocking { graph.land() }
         rule.mainClock.autoAdvance = false
         rule.setContent { HappyApp(graph, onNavigationReady = { nav = it }) }
-        rule.waitForIdle()
-        rule.runOnUiThread { nav!!.navigate(CloudRoute) }
         val row = com.slopus.happy.ui.connection.CloudTags.server("tmp-1")
-        frames("the server with an open chat") { top?.destination?.hasRoute<CloudRoute>() == true && exists(row) }
+        frames("the server with an open chat") { top?.destination?.hasRoute<com.slopus.happy.ui.start.ServersRoute>() == true && exists(row) }
         rule.mainClock.advanceTimeBy(1_000)
         rule.onNode(hasTestTag(row), useUnmergedTree = true).performClick()
         frames("the chat's Complete") { exists(OnboardingChatTags.COMPLETE) }
@@ -198,7 +196,7 @@ class OnboardingChatHandoffTest {
         fun back() = rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         back()
         rule.waitForIdle()
-        assertEquals("still completing: Back does nothing", true, top?.destination?.hasRoute<CloudRoute>())
+        assertEquals("still completing: Back does nothing", true, top?.destination?.hasRoute<com.slopus.happy.ui.connection.CloudSetupRoute>())
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(31))
         frames("Complete's failure") { exists(OnboardingChatTags.PROBLEM) }
         back()

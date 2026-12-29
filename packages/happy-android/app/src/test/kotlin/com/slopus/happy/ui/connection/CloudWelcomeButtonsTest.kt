@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -57,7 +58,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * The welcome's four ways in as the first screen's buttons, with real text
- * metrics: Start's pill each, Google first, Apple filled as Start, their
+ * metrics: Continue's pill each, Google first, Apple filled as Start, their
  * marks in one column and their words at one x; and the one pressed
  * spinning in its mark's place until its attempt ends. Where they stand
  * against the first screen is [CloudWelcomeLayoutTest]'s.
@@ -78,11 +79,9 @@ class CloudWelcomeButtonsTest {
 
     private fun screen(density: Density? = null, dark: Boolean = false) = rule.setHappyContent(dark) {
         CompositionLocalProvider(LocalDensity provides (density ?: LocalDensity.current)) {
-            CloudScreen(
-                state = state.value, servers = null, failure = null, here = emptySet(), joins = emptyMap(), image = { null },
-                onOpenBrowser = { state.value = CloudAccountState.InBrowser }, onSignInWithGoogle = { state.value = CloudAccountState.Finishing },
-                onEmail = { emails++ }, signInWithPassword = { _, _ -> PasswordSignIn.Wrong },
-                onReload = {}, onJoinServer = {}, onSignOut = {}, onCreate = {}, onBack = {},
+            CloudWelcome(
+                state = state.value, onSignIn = { state.value = CloudAccountState.InBrowser }, onSignInWithGoogle = { state.value = CloudAccountState.Finishing },
+                onEmail = { emails++ }, signInWithPassword = { _, _ -> PasswordSignIn.Wrong }, onBack = {},
             )
         }
     }
@@ -155,9 +154,12 @@ class CloudWelcomeButtonsTest {
         checkTheColumn(tall = 50.dp)
     }
 
+    /** A button's words, and not the ones measured for the buttons' room. */
+    private fun words(label: String) = rule.onNode(hasText(label) and hasAnyAncestor(hasTestTag(buttons.first { it.second == label }.first)), useUnmergedTree = true)
+
     private fun title(label: String): androidx.compose.ui.text.TextStyle {
         val results = ArrayList<TextLayoutResult>()
-        rule.onNode(hasText(label), useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(results)
+        words(label).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(results)
         return results.single().layoutInput.style
     }
 
@@ -166,7 +168,7 @@ class CloudWelcomeButtonsTest {
         val pills = buttons.map { rule.node(it.first).bounds }
         val marks = rule.onAllNodes(hasTestTag(CloudTags.MARK), useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }
         val labels = buttons.map { (_, label) ->
-            val node = rule.onNode(hasText(label), useUnmergedTree = true)
+            val node = words(label)
             val results = ArrayList<TextLayoutResult>()
             node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(results)
             // Its words wrap rather than cut: one line is all of them.
@@ -241,7 +243,7 @@ class CloudWelcomeButtonsTest {
         )
         for ((tag, end) in ends) {
             val pills = buttons.map { rule.node(it.first).bounds }
-            val labels = buttons.map { rule.onNode(hasText(it.second), useUnmergedTree = true).bounds }
+            val labels = buttons.map { words(it.second).bounds }
             val marks = rule.onAllNodes(hasTestTag(CloudTags.MARK), useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }
             rule.node(tag).performClick()
             rule.waitForIdle()
@@ -251,7 +253,7 @@ class CloudWelcomeButtonsTest {
             for ((i, button) in buttons.withIndex()) {
                 rule.node(button.first).assertIsNotEnabled()
                 assertEquals("$tag: ${button.second} didn't move", pills[i], rule.node(button.first).bounds)
-                assertEquals("$tag: ${button.second}'s words didn't move", labels[i], rule.onNode(hasText(button.second), useUnmergedTree = true).bounds)
+                assertEquals("$tag: ${button.second}'s words didn't move", labels[i], words(button.second).bounds)
             }
             state.value = end
             rule.waitForIdle()
@@ -280,11 +282,7 @@ class CloudWelcomeButtonsTest {
         rule.setHappyContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                 val now by account.state.collectAsState()
-                CloudScreen(
-                    state = now, servers = null, failure = null, here = emptySet(), joins = emptyMap(), image = { null },
-                    onOpenBrowser = { account.browserUrl(it) }, onSignInWithGoogle = {}, onEmail = {}, signInWithPassword = { _, _ -> PasswordSignIn.Wrong },
-                    onReload = {}, onJoinServer = {}, onSignOut = {}, onCreate = {}, onBack = {},
-                )
+                CloudWelcome(now, { account.browserUrl(it) }, {}, {}, { _, _ -> PasswordSignIn.Wrong }, onBack = {})
                 CloudBrowserReturn(account)
             }
         }

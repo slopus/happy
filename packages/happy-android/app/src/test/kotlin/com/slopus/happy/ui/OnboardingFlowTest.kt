@@ -27,6 +27,7 @@ import com.slopus.happy.testing.SoftwareKeys
 import com.slopus.happy.ui.components.PromptTags
 import com.slopus.happy.ui.connect.DeepLink
 import com.slopus.happy.ui.connect.DeepLinks
+import com.slopus.happy.ui.connect.TerminalScreenTags
 import com.slopus.happy.ui.home.HomeTags
 import com.slopus.happy.ui.onboarding.RestoreTags
 import kotlinx.coroutines.runBlocking
@@ -64,7 +65,6 @@ class OnboardingFlowTest {
             secureStoreKeys = SoftwareKeys(),
             databaseName = null,
         )
-        // Self Hosted is chosen first: Start pairs a computer.
         rule.setContent { HappyApp(graph) }
     }
 
@@ -76,8 +76,7 @@ class OnboardingFlowTest {
 
     @Test
     fun restoreByScanningTheCodeFromTheOtherPhone() {
-        // Start's ways in are the next screen's ⋮.
-        rule.onNodeWithTag(StartTags.CONNECT).performClick()
+        rule.onNodeWithTag(StartTags.CONTINUE).performClick()
         rule.onNodeWithContentDescription("More").performClick()
         rule.onNodeWithText("Restore Happy CLI account").performClick()
         rule.waitUntilAtLeastOneExists(hasTestTag(RestoreTags.QR_CODE), 5_000)
@@ -106,8 +105,7 @@ class OnboardingFlowTest {
      */
     @Test
     fun anApprovalWhileTheSecretKeyScreenIsOpenStillSignsIn() {
-        // Start's ways in are the next screen's ⋮.
-        rule.onNodeWithTag(StartTags.CONNECT).performClick()
+        rule.onNodeWithTag(StartTags.CONTINUE).performClick()
         rule.onNodeWithContentDescription("More").performClick()
         rule.onNodeWithText("Restore Happy CLI account").performClick()
         rule.waitUntilAtLeastOneExists(hasTestTag(RestoreTags.QR_CODE), 5_000)
@@ -123,22 +121,21 @@ class OnboardingFlowTest {
         assertEquals(setOf(publicKey), synchronized(server) { server.accountRequests.keys.toSet() })
     }
 
-    /** The first screen: a terminal link, once the switch from Self Hosted is confirmed, creates an account and approves the terminal with it. */
+    /** Before anybody signs in: a terminal link, once it is approved, creates an account and approves the terminal with it. */
     @Test
     fun aTerminalLinkOnTheFirstScreenCreatesAnAccountThatApprovesIt() {
         val terminal = Sodium.boxKeypair()
         server.addTerminalRequest(terminal.publicKey, supportsV2 = false)
-        // Start's ways in are the next screen's ⋮.
-        rule.onNodeWithTag(StartTags.CONNECT).performClick()
+        rule.onNodeWithTag(StartTags.CONTINUE).performClick()
         rule.onNodeWithContentDescription("More").performClick()
         rule.onNodeWithText("Enter link manually").performClick()
         rule.onNodeWithTag(PromptTags.INPUT).performTextInput(TERMINAL_URL_PREFIX + encodeBase64(terminal.publicKey, Base64Variant.Url))
         rule.onNodeWithTag(PromptTags.CONFIRM).performClick()
-        // Pair my computer is Self Hosted's setup: a terminal's link asks before it switches, and nothing is made until Continue.
-        rule.waitUntilAtLeastOneExists(hasText("link a terminal to Happy CLI", substring = true), 5_000)
+        // Nothing is made until it is approved.
+        rule.waitUntilAtLeastOneExists(hasTestTag(TerminalScreenTags.ACCEPT), 5_000)
         assertTrue(server.requestsTo("/v1/auth").isEmpty())
         assertEquals(AuthState.SignedOut, graph.auth.state.value)
-        rule.onNodeWithText("Continue").performClick()
+        rule.onNodeWithTag(TerminalScreenTags.ACCEPT).performClick()
 
         val key = encodeBase64(terminal.publicKey)
         rule.waitUntil(5_000) { synchronized(server) { server.terminalRequests.getValue(key).response != null } }
@@ -155,8 +152,7 @@ class OnboardingFlowTest {
      */
     @Test
     fun aFailedTerminalApprovalOnTheFirstScreenKeepsNoAccount() {
-        // Start's ways in are the next screen's ⋮.
-        rule.onNodeWithTag(StartTags.CONNECT).performClick()
+        rule.onNodeWithTag(StartTags.CONTINUE).performClick()
         rule.onNodeWithContentDescription("More").performClick()
         rule.onNodeWithText("Enter link manually").performClick()
         rule.onNodeWithTag(PromptTags.INPUT).performTextInput("happy://terminal?abc")
