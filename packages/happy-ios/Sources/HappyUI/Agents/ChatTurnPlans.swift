@@ -94,7 +94,7 @@ struct ToolWords: Equatable {
         if name.hasPrefix("mcp__") {
             subject = Self.humanize(name)
             mono = false
-        } else if let summary = ToolSummary.text(name: name, arguments: tool.arguments) {
+        } else if let summary = tool.label {
             verb = ""
             mono = false
             // A plan keeps its progress as well as why it changed.
