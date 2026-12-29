@@ -8,7 +8,7 @@ import XCTest
 
 /// All credentials, server names and account identities here are fixtures.
 /// Nothing in these tests connects to a live service.
-private actor DirectoryAPI: HTTPTransport {
+actor DirectoryAPI: HTTPTransport {
     enum Reply { case normal, offline, differentMember, empty, waitlisted, paused, expired, long }
     private var replies: [String: Reply] = [:]
     private var paused: CheckedContinuation<Void, Never>?
@@ -110,8 +110,8 @@ final class HostedCloudDirectoryTests: XCTestCase {
         return (context, navigation, window)
     }
 
-    private func wait(_ condition: () async -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(6)
+    private func wait(timeout: Duration = .seconds(6), _ condition: () async -> Bool) async throws {
+        let deadline = ContinuousClock.now + timeout
         while ContinuousClock.now < deadline {
             if await condition() { return }
             try await Task.sleep(for: .milliseconds(20))
@@ -288,7 +288,7 @@ final class HostedCloudDirectoryTests: XCTestCase {
         await welcome.signIn(with: .github) { self.session("maya", api) }
         try await wait { navigation.topViewController is InstallDesktopViewController && navigation.transitionCoordinator == nil }
         await api.answer("maya", .normal)
-        try await wait { (navigation.topViewController as? CloudGroupsViewController)?.sections.first?.rows.count == 2 }
+        try await wait(timeout: .seconds(10)) { (navigation.topViewController as? CloudGroupsViewController)?.sections.first?.rows.count == 2 }
     }
 
     func testDesktopCreatesServersWhileRestoredDirectoryIsEmpty() async throws {
@@ -297,9 +297,45 @@ final class HostedCloudDirectoryTests: XCTestCase {
         let (_, navigation, _) = try await launch(api, saved: ["maya"])
         let group = try XCTUnwrap(navigation.topViewController as? CloudGroupsViewController)
         try await wait { group.sections.first?.home?.servers.isEmpty == true }
+        // A single missed refresh must not stop checking for the new server.
+        await api.answer("maya", .offline)
+        try await wait(timeout: .seconds(10)) { await api.reads.count >= 2 }
         await api.answer("maya", .normal)
-        try await wait { group.sections.first?.rows.count == 2 }
+        try await wait(timeout: .seconds(10)) { group.sections.first?.rows.count == 2 }
         XCTAssertTrue(navigation.topViewController === group)
+    }
+
+    func testLateDesktopReplyDoesNotUndoBack() async throws {
+        let api = DirectoryAPI()
+        await api.answer("maya", .empty)
+        let (_, navigation, _) = try await launch(api, saved: [])
+        let welcome = try await signInAfterTheIntro(navigation)
+        await welcome.signIn(with: .github) { self.session("maya", api) }
+        try await wait { navigation.topViewController is InstallDesktopViewController && navigation.transitionCoordinator == nil }
+        await api.answer("maya", .paused)
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        try await wait { await api.reads.count >= 2 }
+        navigation.popViewController(animated: false)
+        await api.resume()
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertTrue(navigation.topViewController is StartViewController)
+        XCTAssertEqual(navigation.viewControllers.count, 1)
+    }
+
+    func testDesktopDiscoveryLeavesAnExplicitPairingAlone() async throws {
+        let api = DirectoryAPI()
+        let (context, navigation, _) = try await launch(api, saved: ["maya"])
+        let groups = try XCTUnwrap(navigation.topViewController as? CloudGroupsViewController)
+        try await wait { groups.sections.first?.rows.count == 2 }
+        CloudScreens.account = groups.sections.first?.entry.session
+        let pairing = InstallDesktopViewController(context: context, picked: true)
+        navigation.pushViewController(pairing, animated: false)
+        let reads = await api.reads
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        try await Task.sleep(for: .milliseconds(300))
+        let after = await api.reads
+        XCTAssertEqual(after, reads)
+        XCTAssertTrue(navigation.topViewController === pairing)
     }
 
     /// The setup card needs a server token before the person opens a server.

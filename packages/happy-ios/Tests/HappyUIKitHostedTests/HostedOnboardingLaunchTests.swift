@@ -106,12 +106,13 @@ final class HostedOnboardingLaunchTests: XCTestCase {
     /// Signed in to acme already, as after a restart; `walking` is what the
     /// last run left marked; `others`, servers signed in to beside it.
     /// Only then does the window come up.
-    private func launch(_ server: Server, walking: Bool, others: [String] = [], style: UIUserInterfaceStyle = .unspecified) async throws -> App {
+    private func launch(_ server: Server, walking: Bool, others: [String] = [], style: UIUserInterfaceStyle = .unspecified, directory: CloudDirectory? = nil) async throws -> App {
         let network = Tokens()
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
             agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(),
+            cloudDirectory: directory,
             agentTransport: { _ in server },
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) },
             transport: network, connector: NoSockets())
@@ -205,6 +206,42 @@ final class HostedOnboardingLaunchTests: XCTestCase {
         step.secondary?.tapped()
         try await until("home, nothing over it") { self.home(app)?.presentedViewController == nil }
         try await until("the mark goes") { !OnboardingCache.walking(app.id) }
+    }
+
+    /// An older build may have made a chat's server active already. Don't
+    /// skip its required gate, but let the person reach a different server.
+    func testRequiredSetupCanReturnToTheDirectoryWithOneLocalConnection() async throws {
+        let api = DirectoryAPI()
+        let directory = CloudDirectory(backend: NamespacedKeychainBackend(base: SecurityKeychainBackend(), namespace: UUID().uuidString), http: api)
+        directory.setForeground(false)
+        var grant = CloudAccount.session
+        grant.refreshToken = "r-maya"
+        let owner = CloudAccount(access: .init(token: "maya", expiresAt: .distantFuture), grant: grant, http: api, now: Date.init)
+        let entry = try await directory.keep(owner)
+        addTeardownBlock { @MainActor in try? await directory.remove(entry) }
+        let required = #"{"finished":false,"completed":false,"blocking":["inference"],"gates":[{"id":"inference","scope":"member","requirement":"required","status":"open","blocking":true,"canComplete":true,"data":{}}]}"#
+        let server = Server(required, delay: .milliseconds(50))
+        let app = try await launch(server, walking: true, directory: directory)
+        try await until("required setup") { walk(app)?.topViewController is OnboardingInferenceViewController }
+        let navigation = try XCTUnwrap(walk(app))
+        XCTAssertFalse(navigation.showsHeader)
+        let gate = try XCTUnwrap(navigation.topViewController as? OnboardingInferenceViewController)
+        XCTAssertNil(gate.secondary)
+        let menu = try XCTUnwrap(gate.navigationItem.rightBarButtonItem?.menu)
+        let picker = try XCTUnwrap(menu.children.compactMap { $0 as? UIAction }.first { $0.title == Strings.CloudConnect.serversTitle })
+        picker.performWithSender(nil, target: nil)
+        try await until("available servers") {
+            let flow = navigation.presentedViewController as? CloudNavigationController
+            return flow?.isBeingPresented == false && (flow?.topViewController as? CloudGroupsViewController)?.sections.first?.rows.count == 2
+        }
+        let flow = try XCTUnwrap(navigation.presentedViewController as? CloudNavigationController)
+        let close = try XCTUnwrap(flow.topViewController?.navigationItem.leftBarButtonItem?.primaryAction)
+        close.performWithSender(nil, target: nil)
+        try await until("back to the same required step") { navigation.presentedViewController == nil && navigation.topViewController === gate }
+        XCTAssertEqual(app.account.agentConnections.activeID, app.id)
+        XCTAssertFalse(app.account.isAddingAccount)
+        let requests = await server.asked
+        XCTAssertFalse(requests.contains { $0.contains("/gates/") })
     }
 
     /// Beside another server, the cover and the step both have home's
