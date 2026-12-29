@@ -3,9 +3,8 @@
 # Apple-silicon simulator static libraries, with the UniFFI C header and module map), its
 # generated Swift bindings and a Package.swift, which together are the package happy-ios links.
 #
-#   ./build-ios.sh                                # release
+#   ./build-ios.sh            # release
 #   ./build-ios.sh --debug
-#   ./build-ios.sh --into ../../../happy          # also place it in a happy checkout (ignored there)
 #
 # Needs rustup's aarch64-apple-ios and aarch64-apple-ios-sim targets and Xcode.
 set -euo pipefail
@@ -13,19 +12,13 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 profile=release
 flag=--release
-into=
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --debug) profile=debug; flag= ;;
-        --into) into="$(cd "${2:?--into needs a happy checkout}" && pwd -P)"; shift ;;
-        *) echo "usage: build-ios.sh [--debug] [--into <happy checkout>]" >&2; exit 2 ;;
+        *) echo "usage: build-ios.sh [--debug]" >&2; exit 2 ;;
     esac
     shift
 done
-if [[ -n "$into" && ! -d "$into/packages/happy-ios" ]]; then
-    echo "$into is not a happy checkout" >&2
-    exit 2
-fi
 cd "$here"
 target_dir="${CARGO_TARGET_DIR:-$here/target}"
 export CARGO_TARGET_DIR="$target_dir"
@@ -84,17 +77,3 @@ let package = Package(
 )
 SWIFT
 echo "Built dist/ios ($profile)"
-
-if [[ -n "$into" ]]; then
-    # happy is public and this source is not: never leave a build where git would add it. Its
-    # Package.swift links whatever is there.
-    placed=packages/happy-widget-core
-    if ! git -C "$into" check-ignore -q "$placed/Package.swift"; then
-        echo "$into does not ignore $placed; not placing the build there" >&2
-        exit 1
-    fi
-    rm -rf "${into:?}/$placed"
-    mkdir -p "$into/$placed"
-    cp -c -R "$out/." "$into/$placed/"
-    echo "Placed in $into/$placed"
-fi
