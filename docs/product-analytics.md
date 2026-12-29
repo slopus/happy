@@ -383,20 +383,17 @@ Definitions:
   deletes the queue, the throttle, the dedupe set and the install id at
   once, without waiting for a request on its way. If the switch can't be
   written down, Settings says so.
-- PostHog's flags, today the migration card's
-  (`direct-connection-migration-note`) and the first launch's welcome
-  (`mobile-welcome`, [below](#mobile-welcome-experiment)); Happy Cloud's
-  `happy-cloud-onboarding` is no longer asked, as Happy Cloud is always
-  offered. They are asked for by HappyAnalytics alone, in one `/flags` request
+- PostHog's flags (`FeatureFlag.all`), such as the migration card's
+  (`direct-connection-migration-note`); neither Happy Cloud's
+  `happy-cloud-onboarding` nor `mobile-welcome` is asked here any more: every
+  iPhone has the one welcome. They are asked for by HappyAnalytics alone, in one `/flags` request
   naming them (`flag_keys_to_evaluate`), with the same install UUID as `distinct_id`
   and the same rules: a release build with a key, every account allowing
   analytics. It asks once that allows it (before any account, on the
   first screen, too) and each time the app comes back. Flag targeting is
   per install, not per account. The answers are kept in memory for the
   launch and dropped on an opt-out; HappyCore's `FeatureFlag` only holds
-  them, and without HappyAnalytics every flag reads as off. The welcome's
-  variant alone is also kept on the phone (`WelcomeAssignment`), until an
-  answer replaces it or an opt-out deletes it.
+  them, and without HappyAnalytics every flag reads as off.
 - Crashes and hangs come from MetricKit at the next launch. Of each, the
   exception type and signal (mapped to `reason`) and the build that
   crashed are read. Of a crash, also its signature (`CrashSignature`):
@@ -462,30 +459,24 @@ Definitions:
   time the switcher's menu opens (its deferred items are built). The iOS screens: home (agent and
   legacy), conversation (a Happy Agent chat as task, bot or Chief of
   Staff; a Happy CLI session as session), activity, artifacts, artifact (with
-  its type), settings, account_add (Start opened over an account), team
+  its type), settings, account_add (Connect opened over an account), team
   members, team invites, teams, computers, model providers, plugins and
   vault. There is no handbook screen on iOS.
-- Getting in: **Scan QR code** on the first screen or Add records
-  `onboarding_way_chosen` with `scan_code`. In every version but `toggle`,
-  **⋯ → Set up a server** opens the toggle without committing
-  to a way. There, Pair my
-  computer records `my_computer`, Happy Cloud records `happy_cloud`, and
-  Scan QR code or Enter link records `scan_code`. Can’t access a
-  computer? on Open Happy on your computer records `happy_cloud`. That screen's
-  Scan QR code and Enter link choose no way of
-  their own: they are the `pair` step of the way already chosen. `onboarding_step_viewed` from each step's `viewDidAppear`,
+- Getting in: on Connect your computer, **Scan QR code** records
+  `onboarding_way_chosen` with `scan_code` and **Sign in** `happy_cloud`; its
+  ⋯'s Enter link, the slides' and Your servers' record `scan_code`. **Your
+  servers**, once signed in, chooses no way. `onboarding_step_viewed` from each step's `viewDidAppear`,
   once per arrival: the same screen showing the same step again before
   its `viewDidDisappear` (an edge swipe let go of halfway, a sheet over
   it) is none; covered by a full-screen one (the scanner) and back is a
-  new arrival. `welcome` is Start (Connect's too), `install_desktop`
-  Open Happy on your computer, `server_sign_in` `ServerSignInScreen`,
-  `sign_in` Happy Cloud's welcome, `email` and `email_code` its email
+  new arrival. `welcome` is the slides, `install_desktop`
+  Connect your computer, `server_sign_in` `ServerSignInScreen`,
+  `sign_in` the sign-in, `email` and `email_code` its email
   steps, `servers` Your servers, `create_server` Create your server and
   `waitlist` the waitlist (the switcher's too). The other arrivals are
   `qr_sign_in`, `invite` and `profile` (only before entering a server). `pair` has no screen of
   its own: it is sent as the scanner opens to add (`AccountAdding.begin`:
-  Start, install desktop, home's Connect and Settings; Your servers' Scan
-  QR code) and as Enter link's prompt opens (`AccountAdding.enterLink`,
+  Connect, home's scan and Settings) and as Enter link's prompt opens (`AccountAdding.enterLink`,
   Your servers' paste). A prompt over a step that never left (an alert):
   cancelled, or the code it took going nowhere, the step under it is a new
   arrival. Start's, install desktop's and `pair`'s surface is a way
@@ -610,8 +601,9 @@ app's own types. Paths are under `packages/happy-ios`.
    - `analyticsGate` in `HappyUI/Screens/QRScannerViewController.swift` and
      `ComputerSignInViewController.swift`.
    - `HappyUI/Screens/CloudEmailSignInScreen.swift`: `Analytics.shared.cloudSignInFailed`.
-   - `HappyUI/Start/StartViewController.swift`: `Analytics.shared.onboardingWayChosen`
-     in `next()` and the `screenViewed(.accountAdd)` line in `viewDidAppear`.
+   - `HappyUI/Start/StartViewController.swift` (`StartMenu`) and
+     `ConnectViewController.swift`: `Analytics.shared.onboardingWayChosen`,
+     and the latter's `screenViewed(.accountAdd)` in `viewDidAppear`.
    - `HappyUI/Onboarding/OnboardingFlow.swift`: `Analytics.shared.onboardingRead`,
      two `Analytics.shared.gateShown`, `Analytics.shared.gateSkipped` and
      `Analytics.shared.onboardingCompleted` in `complete`.
@@ -1158,12 +1150,15 @@ ORDER BY platform, version, event, outcome, duration, surface
 
 ## Mobile welcome experiment
 
+This is Android's alone now. iOS no longer reads the flag and sends no
+`welcome_variant`: every iPhone has the slides, then Connect your computer.
+
 PostHog's multivariate flag `mobile-welcome` gives each installation one of four
 versions. Its variant keys are the `welcome_variant` values below. PostHog sets
 who gets the flag and how the variants are split. The apps contain no split.
 
 A first launch waits up to 2 seconds for the answer behind the plain launch screen
-(`WelcomeAssignment.wait`, `WAIT_MS`). The app keeps the last answer on the phone,
+(`WAIT_MS`). The app keeps the last answer on the phone,
 so later launches and Add use it at once, even offline. Each launch asks again,
 and a changed answer applies from the next launch. To stop a version, move its
 share to another variant or turn the flag off.
