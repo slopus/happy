@@ -2860,7 +2860,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         else if ultra.frame != view.bounds { ultra.frame = view.bounds }
         ultra.followBudget = ChatFollow.budget(body: ChatTextStyles.text, scale: traitCollection.textEnvironment?.scale ?? .standard)
         ultra.setViewport(frame: screen.list, insets: UIEdgeInsets(top: view.safeAreaInsets.top + pinsRoom, left: 0, bottom: listBottom, right: 0),
-                          keyboard: insetMotion)
+                          keyboard: insetMotion, visibleTop: session.isCloud && automaton == nil && chat.display == .full)
         // Centred in what the transcript shows of itself.
         missing?.frame = screen.list.inset(by: UIEdgeInsets(top: view.safeAreaInsets.top, left: 0, bottom: listBottom, right: 0))
         aboutView?.frame = screen.list.inset(by: UIEdgeInsets(top: view.safeAreaInsets.top, left: 0, bottom: listBottom, right: 0))
