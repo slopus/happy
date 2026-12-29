@@ -11348,6 +11348,8 @@ public protocol AppText: Sendable {
     var native_toolTitle_readBranchMetadata: String { get }
     /// native.toolTitle.listProjects: List projects
     var native_toolTitle_listProjects: String { get }
+    /// native.toolTitle.listQuests: List quests
+    var native_toolTitle_listQuests: String { get }
     /// native.toolTitle.setProjectAvatar: Set project avatar
     var native_toolTitle_setProjectAvatar: String { get }
     /// native.toolTitle.runWorkflow: Run workflow
@@ -12264,12 +12266,14 @@ public protocol AppText: Sendable {
     /// native.messaging.nameWithAI: ${name} (with AI)
     /// - Note: Who a forwarded message came from, when their agent wrote it as them.
     func native_messaging_nameWithAI(name: String) -> String
-    /// native.serverProjects.untitled: Project
-    var native_serverProjects_untitled: String { get }
-    /// native.serverProjects.empty: Nothing here yet.
-    var native_serverProjects_empty: String { get }
-    /// native.serverProjects.owner: Owned by ${name}
-    func native_serverProjects_owner(name: String) -> String
+    /// native.quests.untitled: Quest
+    var native_quests_untitled: String { get }
+    /// native.quests.section: Quests
+    var native_quests_section: String { get }
+    /// native.quests.empty: Nothing here yet.
+    var native_quests_empty: String { get }
+    /// native.quests.owner: Owned by ${name}
+    func native_quests_owner(name: String) -> String
     /// native.serverDocuments.untitledDocument: Untitled document
     var native_serverDocuments_untitledDocument: String { get }
     /// native.serverDocuments.untitledList: Untitled list
@@ -12468,7 +12472,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5422)
+        index.reserveCapacity(5424)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -18163,6 +18167,7 @@ extension TranslationCatalog {
         index["native.toolTitle.archiveWorkspace"] = { text, _ in text.native_toolTitle_archiveWorkspace }
         index["native.toolTitle.readBranchMetadata"] = { text, _ in text.native_toolTitle_readBranchMetadata }
         index["native.toolTitle.listProjects"] = { text, _ in text.native_toolTitle_listProjects }
+        index["native.toolTitle.listQuests"] = { text, _ in text.native_toolTitle_listQuests }
         index["native.toolTitle.setProjectAvatar"] = { text, _ in text.native_toolTitle_setProjectAvatar }
         index["native.toolTitle.runWorkflow"] = { text, _ in text.native_toolTitle_runWorkflow }
         index["native.toolTitle.listWorkflows"] = { text, _ in text.native_toolTitle_listWorkflows }
@@ -18178,10 +18183,10 @@ extension TranslationCatalog {
         index["native.toolTitle.cancelScheduledMessage"] = { text, _ in text.native_toolTitle_cancelScheduledMessage }
         index["native.toolTitle.readAnswer"] = { text, _ in text.native_toolTitle_readAnswer }
         index["native.toolTitle.cancelQuestion"] = { text, _ in text.native_toolTitle_cancelQuestion }
-        index["native.toolTitle.checkPresence"] = { text, _ in text.native_toolTitle_checkPresence }
     }
 
     private static func fill25(_ index: inout [String: Lookup]) {
+        index["native.toolTitle.checkPresence"] = { text, _ in text.native_toolTitle_checkPresence }
         index["native.toolTitle.listPresenceStates"] = { text, _ in text.native_toolTitle_listPresenceStates }
         index["native.toolTitle.setPresence"] = { text, _ in text.native_toolTitle_setPresence }
         index["native.toolTitle.listSecretReferences"] = { text, _ in text.native_toolTitle_listSecretReferences }
@@ -18429,10 +18434,10 @@ extension TranslationCatalog {
         index["native.entityIcons.upload"] = { text, _ in text.native_entityIcons_upload }
         index["native.entityIcons.renameFailed"] = { text, values in text.native_entityIcons_renameFailed(name: values.text("name")) }
         index["native.entityIcons.tabMinimal"] = { text, _ in text.native_entityIcons_tabMinimal }
-        index["native.entityIcons.tabEmoji"] = { text, _ in text.native_entityIcons_tabEmoji }
     }
 
     private static func fill26(_ index: inout [String: Lookup]) {
+        index["native.entityIcons.tabEmoji"] = { text, _ in text.native_entityIcons_tabEmoji }
         index["native.entityIcons.searchEmoji"] = { text, _ in text.native_entityIcons_searchEmoji }
         index["native.entityIcons.category.smileys"] = { text, _ in text.native_entityIcons_category_smileys }
         index["native.entityIcons.category.people"] = { text, _ in text.native_entityIcons_category_people }
@@ -18599,9 +18604,10 @@ extension TranslationCatalog {
         index["native.status.couldNotSave"] = { text, _ in text.native_status_couldNotSave }
         index["native.messaging.withAI"] = { text, _ in text.native_messaging_withAI }
         index["native.messaging.nameWithAI"] = { text, values in text.native_messaging_nameWithAI(name: values.text("name")) }
-        index["native.serverProjects.untitled"] = { text, _ in text.native_serverProjects_untitled }
-        index["native.serverProjects.empty"] = { text, _ in text.native_serverProjects_empty }
-        index["native.serverProjects.owner"] = { text, values in text.native_serverProjects_owner(name: values.text("name")) }
+        index["native.quests.untitled"] = { text, _ in text.native_quests_untitled }
+        index["native.quests.section"] = { text, _ in text.native_quests_section }
+        index["native.quests.empty"] = { text, _ in text.native_quests_empty }
+        index["native.quests.owner"] = { text, values in text.native_quests_owner(name: values.text("name")) }
         index["native.serverDocuments.untitledDocument"] = { text, _ in text.native_serverDocuments_untitledDocument }
         index["native.serverDocuments.untitledList"] = { text, _ in text.native_serverDocuments_untitledList }
         index["native.serverDocuments.document"] = { text, _ in text.native_serverDocuments_document }
@@ -18646,11 +18652,11 @@ extension TranslationCatalog {
         index["native.sidebarArrangementRows.emptyFolder"] = { text, _ in text.native_sidebarArrangementRows_emptyFolder }
         index["native.sidebarArrangementStore.notAList"] = { text, _ in text.native_sidebarArrangementStore_notAList }
         index["native.sidebarArrangement.shareFolder"] = { text, _ in text.native_sidebarArrangement_shareFolder }
-        index["native.userLocation.title"] = { text, _ in text.native_userLocation_title }
-        index["native.userLocation.share"] = { text, _ in text.native_userLocation_share }
     }
 
     private static func fill27(_ index: inout [String: Lookup]) {
+        index["native.userLocation.title"] = { text, _ in text.native_userLocation_title }
+        index["native.userLocation.share"] = { text, _ in text.native_userLocation_share }
         index["native.userLocation.shareFooter"] = { text, _ in text.native_userLocation_shareFooter }
         index["native.userLocation.onProfile"] = { text, _ in text.native_userLocation_onProfile }
         index["native.userLocation.onProfileFooter"] = { text, _ in text.native_userLocation_onProfileFooter }

@@ -25,14 +25,14 @@ public enum SidebarRows {
     /// (`TaskAccess`), with when: listed, live and first in Tasks, until
     /// the server says. `shares`: what was shared with the person, newest
     /// first (`Shares`), merged into Tasks' Recent by when it was shared.
-    /// `serverProjects`: a Happy Cloud server's projects (`ServerProject`),
+    /// `quests`: a Happy Cloud server's quests (`Quest`),
     /// in the person's order, nil where its flag is off: each a tab only the
-    /// server's sidebar layout draws, as its `project:<id>` item
-    /// (`SidebarArrangementRows`), and all of them in a Projects section,
+    /// server's sidebar layout draws, as its `quest:<id>` item
+    /// (`SidebarArrangementRows`), and all of them in a Quests section,
     /// which only the old list draws (Steve, 2026-12-26) and search reads.
     public static func make(_ desktop: DesktopSnapshot, settings: [String: JSONValue], users: [String: TeamUser] = [:], feed: FeedRow? = nil, openedSpaces: [SpaceApp.Opened] = [], plugins: Bool = false, pipelines: Bool = false,
                             automations: Bool = false, widgets: Bool = false, handbook: Bool = false, memory: Bool = false, files: Bool = false, messaging: [Row] = [], brought: [String: Double] = [:], shares: [Shares.Entry] = [],
-                            serverProjects: [ServerProject]? = nil, documents: Bool = false) -> [Row] {
+                            quests: [Quest]? = nil, documents: Bool = false) -> [Row] {
         var rows: [Row] = []
         var descendants = Set<String>()
         // Subtasks stay out, as the person asked (§11): reached from their parent instead.
@@ -222,11 +222,11 @@ public enum SidebarRows {
             heading("direct:shared", L.native_sidebarRows_recent, add: nil)
             flushShares(after: nil)
         }
-        // The server's projects, each a tab (`project:<id>`) the sidebar
+        // The server's quests, each a tab (`quest:<id>`) the sidebar
         // layout places and the old list leaves out (`Drawer.home`), then
-        // their own section, the old list's alone; apart from Happy Agent's below.
-        rows += (serverProjects ?? []).map { $0.row() }
-        rows += ServerProject.section(serverProjects ?? [], title: L.native_sidebarRows_projects)
+        // their own section, the old list's alone; apart from Happy Agent's projects below.
+        rows += (quests ?? []).map { $0.row() }
+        rows += Quest.section(quests ?? [], title: L.native_quests_section)
         if !DesktopSettingKeys.projectsHidden(settings) {
             let projects = desktop.projects.filter { $0.status != "archived" && $0.status != "archiving" }.sorted { ($0.orderKey, $0.id) < ($1.orderKey, $1.id) }
             // The phone makes no projects: a title over them, no "+", and

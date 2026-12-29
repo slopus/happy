@@ -66,9 +66,9 @@ public enum Drawer {
     /// on), each group parted from the one before. Search still finds what
     /// went.
     public static func home(_ rows: [Row]) -> [Row] {
-        // A server project's tab is the sidebar layout's alone; the
-        // Projects section stays.
-        let drawn = Set(placeKinds + ["surface", "vault", "openSpace", ServerProject.rowKind])
+        // A quest's tab is the sidebar layout's alone; the
+        // Quests section stays.
+        let drawn = Set(placeKinds + ["surface", "vault", "openSpace", Quest.rowKind])
         var kept: [Row] = []
         var keeping = true
         for row in rows where row.id != "open-spaces:heading" {

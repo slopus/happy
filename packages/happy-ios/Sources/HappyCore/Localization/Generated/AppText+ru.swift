@@ -6213,6 +6213,7 @@ extension RussianText {
     public var native_toolTitle_archiveWorkspace: String { "Архивировать рабочее пространство" }
     public var native_toolTitle_readBranchMetadata: String { "Прочитать метаданные ветки" }
     public var native_toolTitle_listProjects: String { "Список проектов" }
+    public var native_toolTitle_listQuests: String { "Список квестов" }
     public var native_toolTitle_setProjectAvatar: String { "Задать аватар проекта" }
     public var native_toolTitle_runWorkflow: String { "Запустить рабочий процесс" }
     public var native_toolTitle_listWorkflows: String { "Список рабочих процессов" }
@@ -6766,9 +6767,10 @@ extension RussianText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name) (с ИИ)"
     }
-    public var native_serverProjects_untitled: String { "Проект" }
-    public var native_serverProjects_empty: String { "Здесь пока ничего нет." }
-    public func native_serverProjects_owner(name: String) -> String {
+    public var native_quests_untitled: String { "Квест" }
+    public var native_quests_section: String { "Квесты" }
+    public var native_quests_empty: String { "Здесь пока ничего нет." }
+    public func native_quests_owner(name: String) -> String {
         "Владелец: \(name)"
     }
     public var native_serverDocuments_untitledDocument: String { "Документ без названия" }

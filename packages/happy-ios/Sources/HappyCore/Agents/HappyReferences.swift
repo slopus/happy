@@ -32,7 +32,7 @@ public enum HappyReferences {
     }
 
     /// The kinds a reader resolves; any other well-formed kind reads as inert text.
-    public static let knownKinds: Set<String> = ["artifact", "agent", "workspace", "project", "service", "surface", "vault", "user", "channel"]
+    public static let knownKinds: Set<String> = ["artifact", "agent", "workspace", "project", "quest", "service", "surface", "vault", "user", "channel"]
 
     static let maxTagLength = 512
     static let maxValueLength = 256

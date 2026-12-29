@@ -78,10 +78,10 @@ public struct HomeSnapshot: Equatable, Sendable {
     /// The name the server's Chief of Staff goes by (`ChiefOfStaffName`);
     /// nil until a bootstrap names it.
     public var chiefOfStaffName: String?
-    /// A Happy Cloud server's projects (`ServerProject`) in the person's
-    /// order for the Projects section, while its `projects` flag is on;
+    /// A Happy Cloud server's quests (`Quest`) in the person's
+    /// order for the Quests section, while its `quests` flag is on;
     /// nil while it is off, or unread.
-    public var serverProjects: [ServerProject]?
+    public var quests: [Quest]?
     /// What the server says of documents and todo lists (`ServerDocument`):
     /// tasks with content; nil while unread, where one is a plain task.
     public var documents: ServerDocument.Offer?
@@ -228,25 +228,25 @@ public actor SyncEngine {
     private var features = AccountFeatures()
     /// One read of them at a time; news meanwhile reads them once more after.
     private var featuresRead = (reading: false, again: false)
-    /// The server's projects while its `projects` flag is on (cloud only),
+    /// The server's quests while its `quests` flag is on (cloud only),
     /// read on every connect, on coming back to the foreground and on
-    /// `projects.changed`, and after the first home read until one lands;
+    /// `quests.changed`, and after the first home read until one lands;
     /// nil while the flag is off, or before a read.
-    private var serverProjects: [ServerProject]?
-    private var serverProjectsRead = (reading: false, again: false, done: false)
+    private var quests: [Quest]?
+    private var questsRead = (reading: false, again: false, done: false)
     /// The placed items read because home didn't know them (`SidebarPlacedItems`), and those asked for.
     private var placedRead: [String: SidebarPlacedItems.Thing] = [:]
     private var placedAsked: Set<String> = []
     /// Conversations visited before home was read, to say once it is.
     private var conversationsVisited: [String] = []
-    /// The projects the layout placed before the list held them, read for once.
-    private var serverProjectsAsked: Set<String> = []
-    /// The Projects section's order, the person's own, kept on this device
-    /// (`ServerProject.ordered`).
-    private var serverProjectOrder: [String] = []
-    private static let serverProjectOrderKey = "serverProjectOrder"
+    /// The quests the layout placed before the list held them, read for once.
+    private var questsAsked: Set<String> = []
+    /// The Quests section's order, the person's own, kept on this device
+    /// (`Quest.ordered`).
+    private var questOrder: [String] = []
+    private static let questOrderKey = "questOrder"
     /// Whether the server has documents and todo lists, read as its
-    /// projects are and kept for the next launch.
+    /// quests are and kept for the next launch.
     private var documentsOffer: ServerDocument.Offer?
     private var documentsRead = (reading: false, again: false, done: false)
     private static let documentsOfferKey = "documentsOffer"
@@ -678,7 +678,7 @@ public actor SyncEngine {
         // At launch the first hello and home already ask for these.
         // A real wake must still check even a connection we kept open.
         if initialListsPending, !wasBackgrounded { return }
-        readServerProjects()
+        readQuests()
         readVaults()
         readDocumentsOffer()
     }
@@ -894,8 +894,8 @@ public actor SyncEngine {
             if cloud, let kept = try await database.checkpoint("features") {
                 features = AccountFeatures(AccountFeatures.read(kept.value))
             }
-            if cloud, let kept = try await database.checkpoint(Self.serverProjectOrderKey) {
-                serverProjectOrder = (kept.value.arrayValue ?? []).compactMap(\.stringValue)
+            if cloud, let kept = try await database.checkpoint(Self.questOrderKey) {
+                questOrder = (kept.value.arrayValue ?? []).compactMap(\.stringValue)
             }
             if cloud, vaultsHeld == nil { vaultsHeld = try await keptVaults(database) }
             if cloud, documentsOffer == nil, let kept = try await database.checkpoint(Self.documentsOfferKey) {
@@ -1060,7 +1060,7 @@ public actor SyncEngine {
                         if gap || (!initialListsPending && !coveredLists) { invalidateOpeningAccount() }
                         firstListsAt = nil
                         if !initialListsPending, !coveredLists {
-                            readServerProjects()
+                            readQuests()
                             readDocumentsOffer()
                         }
                         readVaults()
@@ -1145,7 +1145,7 @@ public actor SyncEngine {
                         snapshot.draining = true
                         publish()
                     }
-                    if cloud, let type = event["type"]?.stringValue, type == ServerProject.event || type == AccountFeatures.updated { readServerProjects() }
+                    if cloud, let type = event["type"]?.stringValue, type == Quest.event || type == AccountFeatures.updated { readQuests() }
                     if cloud, let type = event["type"]?.stringValue {
                         if type.hasPrefix("task.") || type == "agent.updated" || ServerDocument.movesAccess(type) {
                             catalogNews(type, event["payload"] ?? .null)
@@ -1471,8 +1471,8 @@ public actor SyncEngine {
         // Keep the separate model picker read: its ordering comes from
         // the original bytes. These two switches use the decoded config.
         let config = covers && home?.snapshot.sidebarOnly == true ? home?.config : nil
-        if !serverProjectsRead.done, !serverProjectsRead.reading {
-            readServerProjects(offered: config.map { ServerProject.flagOn(config: $0) })
+        if !questsRead.done, !questsRead.reading {
+            readQuests(offered: config.map { Quest.flagOn(config: $0) })
         }
         if !documentsRead.done, !documentsRead.reading {
             if let config { landDocumentsOffer(config) }
@@ -1590,7 +1590,7 @@ public actor SyncEngine {
         deriveDirectory()
         readShares()
         if !automataRead.done { readAutomata() }
-        if !serverProjectsRead.done, !serverProjectsRead.reading { readServerProjects() }
+        if !questsRead.done, !questsRead.reading { readQuests() }
         if !vaultsRead.reading, !vaultsRead.done || client.servesVaults != (vaultsHeld != nil) { readVaults() }
         if documentsRead.done { readComputers() } else if !documentsRead.reading { readDocumentsOffer() }
         checkKeptContent()
@@ -1645,44 +1645,44 @@ public actor SyncEngine {
         readFeatures()
     }
 
-    // MARK: Projects
+    // MARK: Quests
 
-    /// Reads whether the server has projects on (`GET /v0/config`) and, if
-    /// it does, every project (`GET /v0/projects`). A read that fails keeps
+    /// Reads whether the server has quests on (`GET /v0/config`) and, if
+    /// it does, every quest (`GET /v0/quests`). A read that fails keeps
     /// what was read; a flag found off takes them all away.
-    private func readServerProjects(offered: Bool? = nil) {
+    private func readQuests(offered: Bool? = nil) {
         guard cloud, !stopped else { return }
-        guard !serverProjectsRead.reading else { serverProjectsRead.again = true; return }
-        serverProjectsRead.reading = true
-        serverProjectsRead.again = false
+        guard !questsRead.reading else { questsRead.again = true; return }
+        questsRead.reading = true
+        questsRead.again = false
         let client = client
         Task {
-            var read: [ServerProject]?? = nil
+            var read: [Quest]?? = nil
             do {
                 let enabled: Bool
-                if let offered { enabled = offered } else { enabled = try await client.serverProjectsOffered() }
-                read = .some(enabled ? try await client.serverProjects() : nil)
+                if let offered { enabled = offered } else { enabled = try await client.questsOffered() }
+                read = .some(enabled ? try await client.quests() : nil)
             } catch {}
-            await self.landServerProjects(read)
+            await self.landQuests(read)
         }
     }
 
-    private func landServerProjects(_ read: [ServerProject]??) {
-        let again = serverProjectsRead.again
-        serverProjectsRead.reading = false
-        serverProjectsRead.again = false
+    private func landQuests(_ read: [Quest]??) {
+        let again = questsRead.again
+        questsRead.reading = false
+        questsRead.again = false
         // News came while it was on its way: what it read may be older.
-        if again { readServerProjects(); return }
+        if again { readQuests(); return }
         guard let read, !stopped else { return }
-        serverProjectsRead.done = true
-        guard read != serverProjects else { return }
-        serverProjects = read
+        questsRead.done = true
+        guard read != quests else { return }
+        quests = read
         derive()
     }
 
-    /// Reads the projects again: one was renamed or its icon changed here,
-    /// ahead of the `projects.changed` that says so.
-    public func refreshServerProjects() { readServerProjects() }
+    /// Reads the quests again: one was renamed or its icon changed here,
+    /// ahead of the `quests.changed` that says so.
+    public func refreshQuests() { readQuests() }
 
     // MARK: Vaults
 
@@ -2021,17 +2021,17 @@ public actor SyncEngine {
         visited(items.first { !$0.hasPrefix("surface:") } ?? items.first ?? "agent:\(agentId)")
     }
 
-    /// The projects in the Projects section's order.
-    private var shownServerProjects: [ServerProject]? {
-        serverProjects.map { ServerProject.ordered($0, by: serverProjectOrder) }
+    /// The quests in the Quests section's order.
+    private var shownQuests: [Quest]? {
+        quests.map { Quest.ordered($0, by: questOrder) }
     }
 
-    /// The person moved a project up (`offset` -1) or down (+1) in the
-    /// Projects section: kept on this device, the server told nothing.
-    public func moveServerProject(_ id: String, by offset: Int) async {
-        guard let shown = shownServerProjects, let order = ServerProject.moving(id, by: offset, in: shown) else { return }
-        serverProjectOrder = order
-        try? await database().commit(.init(value: .array(order.map { .string($0) }), cursor: nil), named: Self.serverProjectOrderKey)
+    /// The person moved a quest up (`offset` -1) or down (+1) in the
+    /// Quests section: kept on this device, the server told nothing.
+    public func moveQuest(_ id: String, by offset: Int) async {
+        guard let shown = shownQuests, let order = Quest.moving(id, by: offset, in: shown) else { return }
+        questOrder = order
+        try? await database().commit(.init(value: .array(order.map { .string($0) }), cursor: nil), named: Self.questOrderKey)
         derive()
     }
 
@@ -2381,7 +2381,7 @@ public actor SyncEngine {
                                                               handbook: desktop.health?.supports(Handbook.capability) == true,
                                                               memory: cloud && features.available(AccountFeatures.memory), files: desktop.health?.supports(cloud ? Vaults.capability : Files.capability) == true,
                                                               messaging: messagingRows(me: desktop.profile?.userId), brought: overlay.brought, shares: sharesShown,
-                                                              serverProjects: shownServerProjects, documents: documentsOffer?.on == true))
+                                                              quests: shownQuests, documents: documentsOffer?.on == true))
             recentAgents = SidebarRows.recentAgents(desktop, brought: overlay.brought)
             unreadTasks = Set((desktop.taskMemberships ?? []).filter { $0.unread != nil }.map(\.taskId))
             agentRows = [:]
@@ -2415,7 +2415,7 @@ public actor SyncEngine {
             snapshot.archivingTasks = Set((desktop.tasks ?? []).filter(\.isArchiving).map(\.id))
             snapshot.botKinds = desktop.bots?.contains { $0.kind != nil } == true
             snapshot.chiefOfStaffName = desktop.chiefOfStaffName
-            snapshot.serverProjects = shownServerProjects
+            snapshot.quests = shownQuests
             for row in snapshot.allRows {
                 // What it was called, for what is said of it once it is gone.
                 if let ref = row.about, !row.isPlaceholder, keptContent[ref.key] != nil { keptContent[ref.key] = row.label }
@@ -2639,23 +2639,23 @@ public actor SyncEngine {
         arrangementState = state
         // The server has them seen now: nothing more to hold.
         sharesSeenHere = sharesSeenHere.filter { item in state.shared[item.key]?.new == true || sharesHeld.contains { $0.item == item && $0.new } }
-        readUnlistedServerProjects(state)
+        readUnlistedQuests(state)
         arrange()
         publish()
     }
 
-    /// A project the layout places that the list doesn't hold yet (an agent
-    /// just made it, and its `projects.changed` hasn't come): its tab is
+    /// A quest the layout places that the list doesn't hold yet (an agent
+    /// just made it, and its `quests.changed` hasn't come): its tab is
     /// drawn from the list, so the list is read again, once for each.
-    private func readUnlistedServerProjects(_ state: SidebarArrangementStore.State) {
+    private func readUnlistedQuests(_ state: SidebarArrangementStore.State) {
         guard cloud, state.loaded else { return }
         let placed = state.spaces.flatMap { $0.widgets.flatMap(\.items) + $0.recents + $0.splits.flatMap(\.items) }
-        let listed = Set((serverProjects ?? []).map(\.id))
-        let unlisted = Set(placed.filter { $0.hasPrefix("project:") }.map { String($0.dropFirst("project:".count)) })
-            .subtracting(listed).subtracting(serverProjectsAsked)
+        let listed = Set((quests ?? []).map(\.id))
+        let unlisted = Set(placed.filter { $0.hasPrefix("quest:") }.map { String($0.dropFirst("quest:".count)) })
+            .subtracting(listed).subtracting(questsAsked)
         guard !unlisted.isEmpty else { return }
-        serverProjectsAsked.formUnion(unlisted)
-        readServerProjects()
+        questsAsked.formUnion(unlisted)
+        readQuests()
     }
 
     /// The shown space's rows from home's, once the layout is known.

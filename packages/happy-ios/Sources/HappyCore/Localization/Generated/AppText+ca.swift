@@ -6213,6 +6213,7 @@ extension CatalanText {
     public var native_toolTitle_archiveWorkspace: String { "Arxiva l’espai de treball" }
     public var native_toolTitle_readBranchMetadata: String { "Llegeix les metadades de la branca" }
     public var native_toolTitle_listProjects: String { "Llista els projectes" }
+    public var native_toolTitle_listQuests: String { "Llista les missions" }
     public var native_toolTitle_setProjectAvatar: String { "Defineix l’avatar del projecte" }
     public var native_toolTitle_runWorkflow: String { "Executa el flux de treball" }
     public var native_toolTitle_listWorkflows: String { "Llista els fluxos de treball" }
@@ -6766,9 +6767,10 @@ extension CatalanText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name) (amb IA)"
     }
-    public var native_serverProjects_untitled: String { "Projecte" }
-    public var native_serverProjects_empty: String { "Encara no hi ha res aquí." }
-    public func native_serverProjects_owner(name: String) -> String {
+    public var native_quests_untitled: String { "Missió" }
+    public var native_quests_section: String { "Missions" }
+    public var native_quests_empty: String { "Encara no hi ha res aquí." }
+    public func native_quests_owner(name: String) -> String {
         "Propietari: \(name)"
     }
     public var native_serverDocuments_untitledDocument: String { "Document sense títol" }

@@ -6213,6 +6213,7 @@ extension EnglishText {
     public var native_toolTitle_archiveWorkspace: String { "Archive workspace" }
     public var native_toolTitle_readBranchMetadata: String { "Read branch metadata" }
     public var native_toolTitle_listProjects: String { "List projects" }
+    public var native_toolTitle_listQuests: String { "List quests" }
     public var native_toolTitle_setProjectAvatar: String { "Set project avatar" }
     public var native_toolTitle_runWorkflow: String { "Run workflow" }
     public var native_toolTitle_listWorkflows: String { "List workflows" }
@@ -6766,9 +6767,10 @@ extension EnglishText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name) (with AI)"
     }
-    public var native_serverProjects_untitled: String { "Project" }
-    public var native_serverProjects_empty: String { "Nothing here yet." }
-    public func native_serverProjects_owner(name: String) -> String {
+    public var native_quests_untitled: String { "Quest" }
+    public var native_quests_section: String { "Quests" }
+    public var native_quests_empty: String { "Nothing here yet." }
+    public func native_quests_owner(name: String) -> String {
         "Owned by \(name)"
     }
     public var native_serverDocuments_untitledDocument: String { "Untitled document" }

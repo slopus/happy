@@ -6213,6 +6213,7 @@ extension SimplifiedChineseText {
     public var native_toolTitle_archiveWorkspace: String { "归档工作区" }
     public var native_toolTitle_readBranchMetadata: String { "读取分支元数据" }
     public var native_toolTitle_listProjects: String { "列出项目" }
+    public var native_toolTitle_listQuests: String { "列出征程" }
     public var native_toolTitle_setProjectAvatar: String { "设置项目头像" }
     public var native_toolTitle_runWorkflow: String { "运行工作流" }
     public var native_toolTitle_listWorkflows: String { "列出工作流" }
@@ -6766,9 +6767,10 @@ extension SimplifiedChineseText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name)（使用 AI）"
     }
-    public var native_serverProjects_untitled: String { "项目" }
-    public var native_serverProjects_empty: String { "这里还没有内容。" }
-    public func native_serverProjects_owner(name: String) -> String {
+    public var native_quests_untitled: String { "征程" }
+    public var native_quests_section: String { "征程" }
+    public var native_quests_empty: String { "这里还没有内容。" }
+    public func native_quests_owner(name: String) -> String {
         "所有者：\(name)"
     }
     public var native_serverDocuments_untitledDocument: String { "未命名文档" }

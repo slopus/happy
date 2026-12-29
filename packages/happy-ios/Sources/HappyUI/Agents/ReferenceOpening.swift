@@ -114,10 +114,10 @@ extension UIViewController {
             openArtifact(artifact, session: session)
             return
         }
-        if reference.kind == "project", references.serverProjects != nil {
-            // A Happy Cloud server's project (`ServerProject`), not Happy Agent's.
-            let name = references.serverProjects?[reference.id] ?? ""
-            navigationController?.pushViewController(ServerProjectViewController(session: session, projectId: reference.id, title: name), animated: true)
+        if reference.kind == "quest" {
+            guard references.quests != nil else { return }
+            let name = references.quests?[reference.id] ?? ""
+            navigationController?.pushViewController(QuestViewController(session: session, questId: reference.id, title: name), animated: true)
             return
         }
         if reference.kind == "vault" {

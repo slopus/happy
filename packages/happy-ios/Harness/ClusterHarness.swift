@@ -296,7 +296,7 @@ actor ClusterServer: AgentTransport {
 
     /// The sidebar the server lays out (`-sidebar`): a channel, a DM and a
     /// bot pinned (`-pinsicons`: four channels more, as an icons widget), then channels, DMs and a task; the rest stays hidden.
-    /// With `-serverprojects`, the project an agent just made for Steve, as
+    /// With `-quests`, the quest an agent just made for Steve, as
     /// happy-cluster raises it: first in the recents under the channels on
     /// top. `visited`: what was visited since (`POST /v0/sidebar/entries/open`
     /// without a space), each on top of the recents where it stood nowhere.
@@ -307,12 +307,12 @@ actor ClusterServer: AgentTransport {
         // With `-iconavatars`, #media (in its custom icon) stands in for #seven.
         let fourth = ProcessInfo.processInfo.arguments.contains("-iconavatars") ? "channel:jump" : "channel:seven"
         let pinned = icons ? ["channel:general", "channel:launch", "channel:humans", fourth, "bot:helper", "channel:olga"] : ["channel:general", "bot:helper", "channel:olga"]
-        let made = (ClusterWidgets.served ? ClusterWidgets.items : []) + (ClusterServerProjects.served ? ["project:prjrelaunch"] : []) + (ClusterServerDocuments.served ? ClusterServerDocuments.items : []) + (placesItems ? placedItems : [])
-        // With projects, the server places `nav:projects` too, which the new sidebar draws nowhere.
+        let made = (ClusterWidgets.served ? ClusterWidgets.items : []) + (ClusterQuests.served ? ["quest:qstrelaunch"] : []) + (ClusterServerDocuments.served ? ClusterServerDocuments.items : []) + (placesItems ? placedItems : [])
+        // With quests, the server places `nav:quests` too, which the new sidebar draws nowhere.
         // `-folders`: the folders under #release, what they hold standing nowhere else.
         let folders = ClusterSidebarFolders.served ? ClusterSidebarFolders.items : []
         let folded = ClusterSidebarFolders.served ? ClusterSidebarFolders.held : []
-        let listed = ["channel:release"] + folders + (ClusterServerProjects.served ? ["nav:projects"] : []) + made + ["task:t1", "channel:launch", "bot:cos", "channel:spec", "channel:humans", "channel:trio", "channel:seven", "channel:design"].filter { !folded.contains($0) }
+        let listed = ["channel:release"] + folders + (ClusterQuests.served ? ["nav:quests"] : []) + made + ["task:t1", "channel:launch", "bot:cos", "channel:spec", "channel:humans", "channel:trio", "channel:seven", "channel:design"].filter { !folded.contains($0) }
         let recent = ClusterWidgetLife.moved((visited.reversed().filter { !listed.contains($0) && !pinned.contains($0) } + listed).filter { !pinned.contains($0) })
         // `-pinsavatars`: the bots as large avatars, above the pins.
         let avatars = ProcessInfo.processInfo.arguments.contains("-pinsavatars")
@@ -1014,7 +1014,7 @@ actor ClusterServer: AgentTransport {
             }
             return answer.response
         }
-        if let answer = ClusterServerProjects.answer(method, path, sent: body.flatMap { try? JSONValue.decode($0) }) { return answer }
+        if let answer = ClusterQuests.answer(method, path, sent: body.flatMap { try? JSONValue.decode($0) }) { return answer }
         if let answer = await ClusterSearch.answer(method, path, sent: sent) { return answer }
         if ClusterShares.served, let answer = ClusterShares.answer(method, path) { return answer }
         if servesCalls, let answer = callsPreview(method, path) { return answer }
@@ -1225,7 +1225,7 @@ actor ClusterServer: AgentTransport {
                 + (ClusterAutomata.servesEntries ? [ClusterAutomata.entryCapabilities] : [])
                 + (ProcessInfo.processInfo.arguments.contains("-spaces") ? ["\"spaces\":true", "\"privateTasks\":true"] : [])
                 + (ClusterTeamPlaces.served ? ["\"handbook\":true"] : [])
-                + (ClusterServerProjects.served || ClusterServerDocuments.served ? ["\"search\":true"] : [])
+                + (ClusterQuests.served || ClusterServerDocuments.served ? ["\"search\":true"] : [])
                 + (ClusterSearch.served ? ClusterSearch.capabilities : [])
                 + (servesReplies ? ["\"channelReplies\":true", "\"channelForwards\":true"] : [])
                 + (servesSidebar ? ["\"sidebarLayout\":true"] : []) + (ClusterSidebarFolders.served ? ClusterSidebarFolders.capabilities : []) + (servesAgentForwards ? ["\"agentForwards\":true", "\"agentMessageForwards\":true", "\"agentReplies\":true"] : [])
@@ -1708,7 +1708,7 @@ final class ClusterHarness {
             if let steps = value("-steps", in: arguments) { await walk(steps, home: home, window: window, arguments: arguments) }
             // `-online`: the link as a live one, so titles say what they say then, not "Connecting…".
             if arguments.contains("-online") { session.link.want(.online) }
-            // `-find <query>` (`-serverprojects` or `-search`): typed into home's search, as a person types it; `-scope`: what it looks for.
+            // `-find <query>` (`-quests` or `-search`): typed into home's search, as a person types it; `-scope`: what it looks for.
             if let query = value("-find", in: arguments) {
                 try? await Task.sleep(for: .seconds(2))
                 home.search.begin()
@@ -1719,10 +1719,10 @@ final class ClusterHarness {
                     ClusterSearch.pick(scope, in: window)
                 }
             }
-            // `-serverprojects -moveproject <id>`: that project up one in the Projects section, as its Move up does.
-            if let id = value("-moveproject", in: arguments) {
+            // `-quests -movequest <id>`: that quest up one in the Quests section, as its Move up does.
+            if let id = value("-movequest", in: arguments) {
                 try? await Task.sleep(for: .seconds(2))
-                await session.engine.moveServerProject(id, by: -1)
+                await session.engine.moveQuest(id, by: -1)
             }
             ClusterWidgets.measureIfAsked()
             if ClusterWidgetLife.served { return await ClusterWidgetLife.run(home: home, session: session, navigation: navigation, window: window) }
@@ -1763,14 +1763,14 @@ final class ClusterHarness {
                     try? await Task.sleep(for: .seconds(1.5))
                     files.open("vault:\(parts[1])")
                 }
-            case let open? where open.hasPrefix("project:"):
-                // `-serverprojects -open project:<id>`: a server project's screen.
-                let project = ServerProjectViewController(session: session, projectId: String(open.dropFirst("project:".count)))
-                navigation.pushViewController(project, animated: false)
+            case let open? where open.hasPrefix("quest:"):
+                // `-quests -open quest:<id>`: a quest's screen.
+                let quest = QuestViewController(session: session, questId: String(open.dropFirst("quest:".count)))
+                navigation.pushViewController(quest, animated: false)
                 // `-edit`: its owner's Edit, the picker up.
                 if arguments.contains("-edit") {
                     try? await Task.sleep(for: .seconds(2))
-                    project.edit()
+                    quest.edit()
                 }
             case let open? where ClusterServerDocuments.served:
                 try? await Task.sleep(for: .seconds(1))
