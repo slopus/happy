@@ -1,8 +1,8 @@
 import XCTest
 
-/// Widgets in their three shapes (`Harness/ClusterWidgets.swift`), tapped by
-/// a real finger wherever a widget shows: its page, the sidebar and a chat.
-/// Needs a build with the widget core; without it only the snapshot draws.
+/// Widgets with code and with a web page (`Harness/ClusterWidgets.swift`),
+/// tapped by a real finger wherever a widget shows: its page, the sidebar
+/// and a chat. Needs a build with the widget core.
 @MainActor
 final class WidgetScriptsUITests: XCTestCase {
     override func setUp() async throws { continueAfterFailure = false }
@@ -25,50 +25,57 @@ final class WidgetScriptsUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
     }
 
-    private func requireScripts(_ app: XCUIApplication) throws {
-        XCTAssertTrue(text("Drawn by its code alone", in: app).waitForExistence(timeout: 20))
-        if text("Unavailable here", in: app).waitForExistence(timeout: 2) { throw XCTSkip("built without the widget core") }
+    /// Each tap changes the progress, the steps and, at the end, the button.
+    private func finishRelease(_ app: XCUIApplication, _ name: String) {
+        XCTAssertTrue(text("1 of 4", in: app).waitForExistence(timeout: 20))
+        sleep(2)
+        keep("\(name)-before")
+        app.buttons["Mark done"].firstMatch.tap()
+        XCTAssertTrue(text("2 of 4", in: app).waitForExistence(timeout: 5), "built without the widget core?")
+        keep("\(name)-after")
+        app.buttons["Mark done"].firstMatch.tap()
+        XCTAssertTrue(text("3 of 4", in: app).waitForExistence(timeout: 5))
+        app.buttons["Submit release"].firstMatch.tap()
+        XCTAssertTrue(text("Submitted", in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Submit release"].exists)
+        keep("\(name)-submitted")
     }
 
-    func testThePageDrawsAllThreeShapesAndTheirTaps() throws {
+    func testThePageDrawsEveryKindAndTheirTaps() throws {
         let app = launch(["-open", "widgets", "-widgetmeasure"])
-        try requireScripts(app)
-        XCTAssertTrue(app.staticTexts["4"].firstMatch.waitForExistence(timeout: 5), "the code changed the server's three steps to four")
-        keep("page-before")
-        app.buttons["Finish a step"].firstMatch.tap()
-        XCTAssertTrue(text("Done: Changelog", in: app).waitForExistence(timeout: 5))
+        finishRelease(app, "page")
         app.swipeUp()
-        let add = app.buttons["Add one"].firstMatch
-        XCTAssertTrue(add.waitForExistence(timeout: 5), "code only runs once it is seen")
-        for _ in 0..<5 { add.tap() }
-        XCTAssertTrue(app.staticTexts["5"].firstMatch.waitForExistence(timeout: 5), "every tap counted, a tick between them or not")
-        keep("page-after")
+        let start = app.buttons["Start"].firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 5), "code only runs once it is seen")
+        start.tap()
+        XCTAssertTrue(app.buttons["Pause"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(text("24:5", in: app).waitForExistence(timeout: 5))
+        keep("page-focus")
+        app.buttons["Reset"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Start"].firstMatch.waitForExistence(timeout: 5))
+        app.swipeUp()
+        XCTAssertTrue(text("45 min late", in: app).waitForExistence(timeout: 10), "the web page's own words")
+        keep("page-flight")
     }
 
     func testAPresentedWidgetRunsInTheChat() throws {
         let app = launch(["-open", "chat"])
-        let finish = app.buttons["Finish a step"].firstMatch
-        XCTAssertTrue(finish.waitForExistence(timeout: 20))
-        sleep(2)
-        keep("chat-before")
-        finish.tap()
-        XCTAssertTrue(text("Done: Changelog", in: app).waitForExistence(timeout: 5))
-        app.buttons["Add one"].firstMatch.tap()
-        sleep(1)
-        keep("chat-after")
+        finishRelease(app, "chat")
     }
 
     func testAPinnedWidgetRunsInTheSidebar() throws {
         let app = launch(["-sidebar"])
-        let card = app.descendants(matching: .any)["sidebar-widget:both"].firstMatch
+        let card = app.descendants(matching: .any)["sidebar-widget:release"].firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 20))
         sleep(2)
         keep("sidebar-before")
         let before = card.frame.height
-        // The card is one element to VoiceOver; its button is by its foot.
-        card.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 1)).withOffset(CGVector(dx: 60, dy: -34)).tap()
-        sleep(1)
-        XCTAssertGreaterThan(card.frame.height, before, "a line more, and the row makes room for it")
+        // The card is one element to VoiceOver; its button is by its foot. The last step takes it away.
+        for _ in 0..<3 {
+            card.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 1)).withOffset(CGVector(dx: 60, dy: -34)).tap()
+            sleep(1)
+        }
+        XCTAssertLessThan(card.frame.height, before, "the row gives back the button's room")
         keep("sidebar-after")
     }
 }

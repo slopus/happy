@@ -1606,6 +1606,10 @@ final class ClusterHarness {
             permission: { await permission.current() }, requestPermission: { await permission.request() },
             apnsToken: { Data([0xab, 0xcd, 0xef]) }
         ))
+        #if DEBUG
+        // `-online` stays so: the check of this Mac's network ten seconds in finds nothing to blame.
+        if arguments.contains("-online") { HappyCore.Connectivity.shared.stub(.failed(nil)) }
+        #endif
         do {
             // `-waitlisted`: a Happy Cloud server on the waitlist besides
             // (the switcher's Waitlist row); `-waitlistOnly`: that one alone,
