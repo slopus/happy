@@ -293,6 +293,13 @@ win:
   screen has fully replaced this one. A new way in goes through `land`,
   never `navigate` to one of these routes. `OnboardingMovesTest` runs the
   whole app and counts the stack's changes: exactly one each time.
+- **A servers link or Add moves once or not at all** (`Landing`). A link the
+  app was launched with is done once the launch has landed
+  (`landAtLaunch`); signed out, it goes on to the sign-in. Anything newer
+  ends a read under way, for good (`Landing.leave`): a page opened or left,
+  another link, the scanner or its link prompt, a press that reads.
+- **A code for the server already open** changes no account, so no stack is
+  replaced: whatever takes one goes to `HomeRoute` itself, over Add.
 - **Nothing changes in either page while one replaces the other** (Kirill:
   no flicker). The page that leaves stays as it was: its art, spinner and
   keyboard's room (`LocalPageLeaving`); after an email code the keyboard
