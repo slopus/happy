@@ -133,6 +133,11 @@ final class WidgetPageView: UIView, Seeable, WKNavigationDelegate, WKUIDelegate 
 
     private func show(_ page: BrowserPage) {
         let configuration = page.configuration
+        // WebRTC goes by no policy and no proxy, and a frame's first empty
+        // document, which no user script reaches, would give it back to the
+        // page. Lockdown Mode has none anywhere. A page goes without
+        // WebAssembly, WebGL, Web Audio and FileReader too.
+        configuration.defaultWebpagePreferences.isLockdownModeEnabled = true
         configuration.allowsInlineMediaPlayback = true
         configuration.allowsPictureInPictureMediaPlayback = false
         configuration.allowsAirPlayForMediaPlayback = false
@@ -160,9 +165,9 @@ final class WidgetPageView: UIView, Seeable, WKNavigationDelegate, WKUIDelegate 
         web.load(URLRequest(url: page.url))
     }
 
-    /// Peer connections go by no proxy, and a page is to reach nothing.
+    /// The page's own window has no peer connection even without Lockdown Mode.
     private static let sealed = """
-    for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', 'RTCIceCandidate', 'RTCSessionDescription'])
+    for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', 'RTCIceCandidate', 'RTCSessionDescription', 'WebTransport'])
       try { Object.defineProperty(window, name, { value: undefined, writable: false, configurable: false }); } catch {}
     """
 
