@@ -361,7 +361,8 @@ win:
   A tapped external link keeps the saved-account rules under “Deep links”
   below.
 - Routes of earlier builds (`ServerSetupRoute`, `InstallDesktopRoute`,
-  `InstallDesktopNeutralRoute`, `WelcomeSignInRoute`, `CloudCreateRoute`)
+  `InstallDesktopNeutralRoute`, `WelcomeSignInRoute`, `CloudCreateRoute`,
+  `QuestBeforeRenameRoute`)
   only leave, so a saved back stack restores (`retired`).
 - **"Open Happy on your computer"** (`Computer`, `InstallDesktopScreen`,
   `ComputerRoute`) has Scan QR code over Sign in, or signed in over

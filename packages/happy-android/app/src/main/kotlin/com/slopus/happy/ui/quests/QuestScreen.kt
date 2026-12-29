@@ -36,12 +36,14 @@ import com.slopus.happy.ui.components.Screen
 import com.slopus.happy.ui.components.StackHeader
 import com.slopus.happy.ui.components.StatePage
 import com.slopus.happy.ui.connection.QuestMark
+import com.slopus.happy.ui.connection.retired
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
 import com.slopus.happy.ui.page
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
@@ -50,6 +52,14 @@ import kotlinx.serialization.Serializable
  * and from links. [name] titles it until it is read.
  */
 @Serializable data class QuestRoute(val connectionId: String, val id: String, val name: String = "")
+
+/**
+ * The quest page's route of builds before quests had their name, under the serial name they saved,
+ * kept so their back stacks restore ([com.slopus.happy.ui.connection.retired]). Never change it.
+ */
+@Serializable
+@SerialName("com.slopus.happy.ui.serverprojects.ServerProjectRoute")
+data class QuestBeforeRenameRoute(val connectionId: String, val id: String, val name: String = "")
 
 object QuestTags {
     const val HEADER = "quest.header"
@@ -95,6 +105,7 @@ fun NavGraphBuilder.questRoutes(graph: AppGraph, nav: NavHostController) {
         val route = entry.toRoute<QuestRoute>()
         QuestPage(graph, route) { nav.popBackStack() }
     }
+    retired<QuestBeforeRenameRoute>(nav)
 }
 
 /**
