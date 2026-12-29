@@ -2702,7 +2702,10 @@ change its wire behaviour on Android alone.
 - **Tokens**: the refresh token lives with the credentials (Keystore,
   `ExpoSecureStore`); access tokens are in memory only (`AgentConnections.bearer`,
   refreshed 60 s before expiry, one refresh at a time per connection, rotation
-  persisted). The refresh token goes only to the `refreshUrl` and `client_id`
+  persisted). A refresh belongs to no caller: everyone who needs the token
+  shares the one under way, and one who leaves leaves at once while it goes
+  on to keep the rotation. It has a connection of its own and 45 s in all, so
+  one kept from before the phone slept never holds it up (`CloudRecoveryTest`). The refresh token goes only to the `refreshUrl` and `client_id`
   recorded at sign-in. Credentials go only in `Authorization`, on SSE and
   WebSockets too; no OkHttp client here follows redirects.
 - **Sign in again** (`SignInRule`): any 3xx but 304, any 401, or a 403 that
@@ -4015,6 +4018,13 @@ is `packages/happy-ios`. The wire keeps its own names
   sends with stable IDs share HTTP/2 with HTTP/1.1 fallback. Redirects,
   cookies, caches and automatic send retries are disabled. The outbox owns
   retries. A fresh probe retires the old pool without killing active calls.
+  So does a call given up on unanswered after 5 s (`CloudHttp.finish`), and
+  every return from the background (`HttpsTransport.resumed`): a shared
+  connection that died with nothing said while the phone slept looks healthy
+  to OkHttp, whose idle clock stands still in sleep and which suspects a
+  connection only for its own timeouts, and every retry went down it until
+  the app was restarted. A healthy event stream keeps its connection
+  through both (`CloudRecoveryTest`).
   Files, progress bodies, other mutations and non-Cloud HTTPS keep individual
   TLS sockets. `reset(category)` closes only that category's exchanges.
   `AgentEndpointTransport` passes the category on. A session
@@ -4118,8 +4128,8 @@ iOS's `docs/browser-proxy.md` is the contract; `browser/` ports it
   destination against its URL (happy-agent API.md, "Live URLs"). No workspace
   is looked up and nothing falls back to another network. There is no data
   bridge: the page's `/api/…` is the site's own. Its WebView has a profile of
-  its own (below), as every page does. A refusal of the route itself (404, 501,
-  503) is `BrowserException.Kind.LiveUnavailable` (`browser_proxy_live_unavailable`),
+  its own (below), as every page does. A refusal of the route itself (404,
+  501; a 503 is away for now and tried again) is `BrowserException.Kind.LiveUnavailable` (`browser_proxy_live_unavailable`),
   shown as "This Page's Computer Isn't Available"; a refusal inside the open
   tunnel is what it was. Over HTTPS the route is its WebSocket twin, as every
   tunnel's is (`BrowserTunnel.outer`).
@@ -4199,7 +4209,31 @@ iOS's `docs/browser-proxy.md` is the contract; `browser/` ports it
   its grace sends no news. A page reopened so whose server isn't
   responding yet (a dev server still starting) loads again after 2, 4, 8
   and 15 s (`BrowserState.reopenRetryMillis`), then leaves Try Again; an
-  ordinary load never retries by itself.
+  ordinary load never retries by itself, but an artifact's does (next).
+- **An artifact's page never ends for its connection**
+  (`BrowserView(persistent = true)`: bundled, app, live and a vault's app).
+  What `BrowserProblem.waitsOut` (no network, timeouts, the app's own proxy
+  stopped, 408, 429 and 5xx but 501 and 505) shows `ConnectionWait`, never
+  the error page: loading first, then "Waiting for network…" or
+  "Connecting…". `KeepsTrying` tries again after 1, 2, 4, 8, then every 12 s
+  (`RetryPace`), one at a time and with no last try, only while the page is
+  started: stopped, a load with nothing to show is dropped; started again,
+  or with the link back, it is tried at once and the pace starts over. A
+  load says it is connecting after 4 s unanswered, and makes way for another
+  after 30, 60, then every 120 s. Every third failure in a row opens the
+  page's proxy again under a new WebView (`BrowserState.reopens`), unless the
+  page has shown, whose history and storage would go. A page that shows is never
+  covered or reloaded for a lost connection. Answers (deleted, no access,
+  sign in, unsupported, no longer live) show as before. The reads before the
+  page (type, version, files, a document's text) wait the same way
+  (`untilAnswered`, `whileStarted`, `ArtifactUi.Waiting`).
+  Dev-server pages and Spaces keep their own retries.
+- **The proxy outlives its listener.** One the system took away under open
+  pages is opened again on its port, or another while that is taken, which
+  the override then follows (`WebViewProxyOverride.follow`). Tunnels are
+  turned off for a server (`AgentClient.blockTunnels`) only by an edge's own
+  answer, never by a dropped connection, a 429 or a passing 5xx: turned off, they stay off until the
+  app restarts.
 - **App mode** (`<meta name="happy-page-mode" content="app">`, the
   contract shared with desktop and iOS, as agents read it in
   happy-agent's docs/DESIGN.md §1.8). `artifacts/ArtifactPageMode` reads the entry's first
