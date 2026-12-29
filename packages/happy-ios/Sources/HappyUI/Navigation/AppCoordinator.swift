@@ -679,10 +679,11 @@ public final class AppCoordinator {
             answeredCloudLinks = cloudLinks
             lists = await Landing.read(context, within: Landing.still)
             // A servers link that came meanwhile may be for a server joined
-            // after its account answered: once more, whatever else comes.
+            // after its account answered: once more. One that comes during
+            // that stays pending, and opens over the root.
             guard answeredCloudLinks != cloudLinks, isLandingLink else { return }
-            lists = await Landing.read(context, within: Landing.still)
             answeredCloudLinks = cloudLinks
+            lists = await Landing.read(context, within: Landing.still)
         } else if context.welcome.isOpen {
             await Analytics.shared.flagsAnswered(within: WelcomeAssignment.wait)
             context.welcome.settle()
