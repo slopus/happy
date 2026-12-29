@@ -231,7 +231,7 @@ internal fun Servers(graph: AppGraph, nav: NavHostController, entry: NavBackStac
     val connections by graph.agentConnections.accounts.collectAsStateWithLifecycle()
     val add = LocalAddFlow.current
     val context = LocalContext.current
-    val waiting = rememberWait(entry)
+    val waiting = rememberWait(nav, entry)
     var failed by remember { mutableStateOf<CloudException.Reason?>(null) }
     val signOut = rememberCloudSignOut(graph) {
         // Nobody left is [NobodySignedIn]'s. Accounts left with nothing belong on the computer's screen.
