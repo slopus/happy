@@ -97,6 +97,13 @@ final class CloudHTTPPool: NSObject, URLSessionDataDelegate, @unchecked Sendable
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String],
                  metrics: ConnectionMetrics?, category: RequestCategory = .query, timeout: Duration = AgentHTTPTransport.deadline(.query)) async throws -> HTTP1Response {
         var request = try makeRequest(method: method, path: path, credential: credential, body: body, headers: headers, stream: false)
+        #if !canImport(FoundationNetworking)
+        if ChatReads.speculative {
+            request.networkServiceType = .background
+            request.allowsConstrainedNetworkAccess = false
+            request.allowsExpensiveNetworkAccess = false
+        }
+        #endif
         if category == .picture { request.timeoutInterval = Self.pictureSilence }
         let route = HTTPTransportTiming.Route(method: method, path: path)
         guard case let .response(response) = try await run(request, route: route, category: category, metrics: metrics, timeout: timeout) else { throw PairingError.invalidResponse }
@@ -144,7 +151,7 @@ final class CloudHTTPPool: NSObject, URLSessionDataDelegate, @unchecked Sendable
                     task.prefersIncrementalDelivery = category == .realtime
                     #endif
                     // Beside API answers and events on the same connection.
-                    if category == .picture { task.priority = URLSessionTask.lowPriority }
+                    if category == .picture || ChatReads.speculative { task.priority = URLSessionTask.lowPriority }
                     active[ObjectIdentifier(task)] = Exchange(id, task, category, route, metrics, continuation)
                     return task
                 }

@@ -525,7 +525,7 @@ public final class AgentClient: Sendable {
     /// An older server can ignore `history` and give just the bootstrap.
     func chat(_ agentId: String, after: String?, store: Store) async throws -> Chat {
         if after == nil {
-            if let chat = await store.takeOpening(agentId) {
+            if !ChatReads.speculative, let chat = await store.takeOpening(agentId) {
                 carriedLinkPreviews.carried(chat.history.linkPreviews)
                 return chat
             }
@@ -541,7 +541,7 @@ public final class AgentClient: Sendable {
                     }
                 }
                 do {
-                    let page = try await decode(Combined.self, "GET", "/v0/agents/\(Self.escape(agentId))/bootstrap?history=true")
+                    let page = try await decode(Combined.self, "GET", "/v0/agents/\(Self.escape(agentId))/bootstrap?history=true" + toolView)
                     guard page.bootstrap.agent.id == agentId else { throw AgentClientError.invalidResponse }
                     if let history = page.history {
                         guard let cursor = page.bootstrap.cursor, !cursor.isEmpty, history.cursor == cursor else {
@@ -557,6 +557,9 @@ public final class AgentClient: Sendable {
                 }
             }
         }
+        // A speculative refresh can outlive a capability change. Leave a
+        // legacy or inconsistent server's two full reads for an actual open.
+        guard !ChatReads.speculative else { throw AgentClientError.invalidResponse }
         async let start = bootstrap(agentId)
         async let page = messages(agentId, after: after)
         let chat = try await Chat(bootstrap: start, history: page)
@@ -573,17 +576,22 @@ public final class AgentClient: Sendable {
         try await decode(AgentWire.Detail.self, "GET", "/v0/agents/\(Self.escape(agentId))/bootstrap")
     }
 
+    /// Without this marker a single history can include megabytes of tool
+    /// data, even when the server respects `omitToolData`.
+    public var supportsCompactHistory: Bool { servedHealth.chatBootstrap }
+
+    /// A display label until the reader opens the call. A server ignoring
+    /// this field still sends its usual summary or the call itself.
+    var toolView: String { cluster ? "&toolView=labels" : "" }
+
     /// Newest runs first page, or the runs before `before`, or the messages after `after`.
-    /// `limit` is desktop's page (`DEFAULT_HISTORY_LIMIT`). Cloud omits redundant
-    /// tool data for calls with presentations. `open_preview` keeps its result.
+    /// `limit` is desktop's page (`DEFAULT_HISTORY_LIMIT`).
     public func messages(_ agentId: String, before: String? = nil, after: String? = nil, limit: Int = 100) async throws -> AgentWire.MessagesResponse {
         var query = "limit=\(limit)&omitToolData=true"
         if servedHealth.chatBootstrap { query += "&toolData=summary" }
         if let before { query += "&before=\(Self.escape(before))" }
         if let after { query += "&after=\(Self.escape(after))" }
-        let page = try await decode(AgentWire.MessagesResponse.self, "GET", "/v0/agents/\(Self.escape(agentId))/messages?\(query)")
-        carriedLinkPreviews.carried(page.linkPreviews)
-        return page
+        return try await history(agentId, query: query)
     }
 
     /// The reader's own `emoji` on message `messageId`, added or taken back.
@@ -602,7 +610,17 @@ public final class AgentClient: Sendable {
     public func messages(_ agentId: String, around messageId: String, limit: Int = 100) async throws -> AgentWire.MessagesResponse {
         var query = "limit=\(limit)&omitToolData=true&around=\(Self.escape(messageId))"
         if servedHealth.chatBootstrap { query += "&toolData=summary" }
-        let page = try await decode(AgentWire.MessagesResponse.self, "GET", "/v0/agents/\(Self.escape(agentId))/messages?\(query)")
+        return try await history(agentId, query: query)
+    }
+
+    private func history(_ agentId: String, query: String) async throws -> AgentWire.MessagesResponse {
+        let path = "/v0/agents/\(Self.escape(agentId))/messages?\(query)"
+        let page: AgentWire.MessagesResponse
+        do { page = try await decode(AgentWire.MessagesResponse.self, "GET", path + toolView) }
+        catch let error as AgentClientError {
+            guard cluster, error.status == 400 || error.status == 422 else { throw error }
+            page = try await decode(AgentWire.MessagesResponse.self, "GET", path)
+        }
         carriedLinkPreviews.carried(page.linkPreviews)
         return page
     }
@@ -1041,7 +1059,7 @@ public final class AgentClient: Sendable {
         if let cursor { headers["Last-Event-ID"] = cursor }
         // The first stream opens alongside home. Cloud servers ignoring
         // this option send full events, which are read the same way.
-        var response = try await transport.stream(path: cluster ? path + "?toolData=summary" : path, credential: token, headers: headers)
+        var response = try await transport.stream(path: cluster ? path + "?toolData=summary" + toolView : path, credential: token, headers: headers)
         if cluster, [400, 404, 422].contains(response.status) {
             response = try await transport.stream(path: path, credential: token, headers: headers)
         }
@@ -1240,6 +1258,34 @@ public final class ChatReads: @unchecked Sendable {
     private let lock = NSLock()
     private var reading = 0
     private var waiting: [CheckedContinuation<Void, Never>] = []
+    private var warming = false
+    private var queued: [CheckedContinuation<Void, Never>] = []
+    @TaskLocal static var speculative = false
+
+    /// The sidebar starts one at a time. A stream reset can also wake
+    /// several kept conversations together. Serialize those reads too,
+    /// without ever making an open, a picture or a sync stage wait on us.
+    func warm<T: Sendable>(_ read: @Sendable () async throws -> T) async throws -> T {
+        await withCheckedContinuation { waiter in
+            lock.withLock { queued.append(waiter) }
+            startNext()
+        }
+        defer {
+            lock.withLock { warming = false }
+            startNext()
+        }
+        try Task.checkCancellation()
+        return try await Self.$speculative.withValue(true, operation: read)
+    }
+
+    private func startNext() {
+        let next: CheckedContinuation<Void, Never>? = lock.withLock {
+            guard !warming, reading == 0, !queued.isEmpty else { return nil }
+            warming = true
+            return queued.removeFirst()
+        }
+        next?.resume()
+    }
 
     public func began() { lock.withLock { reading += 1 } }
 
@@ -1251,6 +1297,7 @@ public final class ChatReads: @unchecked Sendable {
             return waiting
         }
         for waiter in waiters { waiter.resume() }
+        startNext()
     }
 
     /// Returns once no chat history read is on its way.

@@ -76,7 +76,7 @@ extension AgentClient {
         guard cluster else { return try await read(path) }
         var (home, data): (DesktopBootstrap, Data)
         let selected = agent.map { "&agentId=\(Self.escape($0))" } ?? ""
-        do { (home, data) = try await read(path + "?view=sidebar" + selected) }
+        do { (home, data) = try await read(path + "?view=sidebar" + selected + toolView) }
         catch AgentClientError.status(400, _, _), AgentClientError.status(404, _, _), AgentClientError.status(422, _, _), AgentClientError.invalidResponse {
             if agent != nil { return try await desktopBootstrap() }
             return try await read(path)

@@ -130,8 +130,7 @@ final class AgentToolViewController: UIViewController, UIScrollViewDelegate, UIG
 
     private var detail: ToolDetail { full ?? ToolDetail(tool) }
 
-    /// Once the call has finished, read it whole when the transcript
-    /// left its data out or cut it.
+    /// Read a projected call here, or a finished call whose data was cut.
     private func readWholeIfNeeded() {
         guard reading == nil, full == nil, ToolDetail(tool).wantsFullData else { return }
         let conversation = conversation

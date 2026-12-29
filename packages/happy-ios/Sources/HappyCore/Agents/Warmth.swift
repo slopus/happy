@@ -6,11 +6,9 @@ import Foundation
 /// `releaseSession`) and its retention (`happyAgentConversationRetention.ts`),
 /// with the signals a phone's sidebar has.
 ///
-/// Both read ahead what the sidebar shows (one rule, agreed with desktop):
-/// the conversations whose rows are on screen, top to bottom, then those
-/// just off it, nearest first, the one below before the one above, the
-/// top 12 one at a time once nothing else is loading. Rows a fold hides
-/// aren't shown, so they aren't read.
+/// Read ahead what's on screen, then the nearest rows, one at a time.
+/// A paired computer takes the first twelve. Cloud favors recent activity
+/// within the viewport, and reads only a few. A fold hides its rows from both.
 public enum Warmth {
     public enum Limits {
         /// `PRELOADED_SESSIONS`: read ahead from the ranking.
@@ -49,6 +47,25 @@ public enum Warmth {
             found.append(Candidate(agentId: agentId, row: index))
         }
         return found
+    }
+
+    /// Rank only a small neighborhood. A Cloud sidebar may start with many
+    /// pinned bots, so a recent visible conversation comes before an idle pin.
+    public static func nearby(_ rows: [Row], visible: ClosedRange<Int>?) -> [Candidate] {
+        let viewport = visible ?? 0...(Limits.preloaded - 1)
+        let start = min(rows.count, max(0, viewport.lowerBound - Limits.preloaded))
+        let end = min(rows.count, viewport.upperBound + 1 + Limits.preloaded)
+        let slice = Array(rows[start..<end])
+        let local = viewport.lowerBound - start ... viewport.upperBound - start
+        let ordered = candidates(slice).sorted { first, second in
+            func key(_ row: Int) -> (Int, Double, Int) {
+                if local.contains(row) { return (0, -(slice[row].activityTime ?? 0), row) }
+                if row > local.upperBound { return (1, Double(row - local.upperBound), 0) }
+                return (1, Double(local.lowerBound - row), 1)
+            }
+            return key(first.row) < key(second.row)
+        }
+        return ordered.map { Candidate(agentId: $0.agentId, row: $0.row + start) }
     }
 
     /// The `limit` most likely opened next, most likely first: the rows in
