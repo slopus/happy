@@ -259,7 +259,7 @@ class AgentClient private constructor(
 
     private suspend fun openEvents(after: String?, onAsked: () -> Unit, summaries: Boolean = false): TransportStream {
         val link = link()
-        val path = if (summaries) "/v0/events/stream?toolData=summary" else "/v0/events/stream"
+        val path = if (summaries) "/v0/events/stream?toolData=summary&toolView=labels" else "/v0/events/stream"
         val headers = apiHeaders(link, path, after?.let { mapOf("Last-Event-ID" to it) } ?: emptyMap())
         observeAsk?.invoke("STREAM", path)
         onAsked()

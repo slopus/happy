@@ -180,7 +180,7 @@ open class ConversationApi(
     internal suspend fun bootstrapWithHistory(agentId: String): Pair<Bootstrap, MessagesPage>? {
         if (!cloud) return null
         val response = try {
-            call("GET", "/v0/agents/${escape(agentId)}/bootstrap?history=true")
+            call("GET", "/v0/agents/${escape(agentId)}/bootstrap?history=true&toolView=labels")
         } catch (e: ConversationApiException) {
             if (e.status == 400 || e.status == 404 || e.status == 422) return null
             throw e
@@ -209,7 +209,7 @@ open class ConversationApi(
         val path = "/v0/agents/${escape(agentId)}/messages?$query"
         if (cloud && summaries) {
             try {
-                return call("GET", "$path&toolData=summary")
+                return call("GET", "$path&toolData=summary&toolView=labels")
             } catch (e: ConversationApiException) {
                 if (e.status != 400 && e.status != 404 && e.status != 422) throw e
             }
