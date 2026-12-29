@@ -42,6 +42,15 @@ extension ChatItem {
 
         public var running: Bool { status == "running" }
         public var failed: Bool { status == "failed" }
+        /// A label-only projection can also describe a newer built-in tool.
+        /// Never infer a label from arbitrary fields of a full call.
+        public var label: String? {
+            if let text = ToolSummary.text(name: name, arguments: arguments) { return text }
+            guard summaryRevision != nil, presentation == nil, arguments?.objectValue?.count == 1,
+                  let text = arguments?["description"]?.stringValue else { return nil }
+            return ToolSummary.normalized(text)
+        }
+
         /// A file edit, presented media or a published artifact is a result
         /// the reader can open: it stays when the turn folds.
         public var isResult: Bool { serverPreview != nil || ["file_diff", "media", "artifact", "gen_ui"].contains(presentation?.type) }
