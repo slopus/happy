@@ -475,6 +475,41 @@ class HomeCarryTest {
     }
 
     /** The middle of a folder's row takes it in, without a row moving; its edges land beside it. */
+    /** A section in the hand leaves its place empty, whatever it holds: nothing of it is drawn twice. */
+    private fun assertLeavesNothing(section: String, item: String, away: Offset) {
+        val handle = rule.onNode(hasTestTag(HomeLayoutTags.handle(section)), useUnmergedTree = true).fetchSemanticsNode()
+        val start = (handle.positionInRoot + Offset(handle.size.width / 2f, handle.size.height / 2f)) / density
+        val list = rule.onNode(hasTestTag(AgentHomeTags.LIST))
+        val origin = list.fetchSemanticsNode().positionInRoot
+        val place = box(item)
+        var left = -1
+        carry(start, away to 30, away to 20, hold = 16) { at ->
+            if (at != 45) return@carry
+            val shot = list.captureToImage().toPixelMap()
+            val page = shot[2, 40]
+            left = 0
+            for (y in (place.top * density - origin.y).toInt() + 2 until (place.bottom * density - origin.y).toInt() - 2 step 2)
+                for (x in (place.left * density - origin.x).toInt() + 2 until (place.right * density - origin.x).toInt() - 2 step 2) if (shot[x, y] != page) left++
+        }
+        println("CARRY section $section left $left")
+        assertEquals("$section: dots of $item drawn in its old place", 0, left)
+    }
+
+    @Test fun aSectionOfIconsLeavesNothing() {
+        home()
+        assertLeavesNothing("icons", "d", Offset(205f, box("a").top - 10))
+    }
+
+    @Test fun aSectionOfAvatarsLeavesNothing() {
+        home()
+        assertLeavesNothing("large", "f", Offset(205f, box("a").top - 10))
+    }
+
+    @Test fun aSectionOfRowsLeavesNothing() {
+        home()
+        assertLeavesNothing("pins", "a", Offset(205f, box("h").top))
+    }
+
     @Test fun theMiddleOfAFolderTakesItIn() {
         home(listOf(list("pins", "a", "folder:x", "b")), listOf("g", "h", "i"), listOf(SidebarFolder("x", "Launch", listOf("task:c"))))
         val to = spot("folder:x")
