@@ -119,6 +119,8 @@ final class HostedSidebarArrangeTests: XCTestCase {
         var released: Bool
         /// The row the empty place of what is carried hides, and how much of it.
         var covered: (id: String, by: CGFloat)?
+        /// How far a large tile's name is from under its picture, at most.
+        var astray: CGFloat = 0
     }
 
     /// Where `box`, in `view`, is on the display now.
@@ -198,7 +200,8 @@ final class HostedSidebarArrangeTests: XCTestCase {
             let uncommitted = home.list.list.loadedItemViews.contains { hostedUncommitted($0.layer) }
             if !uncommitted {
                 let picture = home.list.arranger.picture.map { HostedSidebarArrangeTests.place($0, $0.bounds, in: home.window) }
-                frames.append(Frame(time: link.timestamp, finger: point, picture: picture, rows: HostedSidebarArrangeTests.rows(home), released: released != nil, covered: HostedSidebarArrangeTests.covered(home)))
+                frames.append(Frame(time: link.timestamp, finger: point, picture: picture, rows: HostedSidebarArrangeTests.rows(home), released: released != nil, covered: HostedSidebarArrangeTests.covered(home),
+                                    astray: home.list.tilesViews.flatMap(\.tileViews).map(\.nameAstray).max() ?? 0))
             }
             if let released {
                 if link.timestamp - released > watches {
@@ -286,6 +289,8 @@ final class HostedSidebarArrangeTests: XCTestCase {
         }
         let hidden = frames.filter { $0.covered?.by ?? 0 > 1.5 }
         XCTAssertTrue(hidden.isEmpty, "\(name): \(hidden.count) frames with a row hidden by the empty place: \(hidden.prefix(4).map { ($0.time - first.time, $0.covered!) })", file: file, line: line)
+        let astray = frames.filter { $0.astray > 1 }
+        XCTAssertTrue(astray.isEmpty, "\(name): \(astray.count) frames with a name off its picture, by \(astray.map(\.astray).max() ?? 0)", file: file, line: line)
         // The list's curve over one row's height, and a picture's whole change of form, stay under these.
         XCTAssertLessThan(row.far, 13, "\(name): \(row.id) jumped at \(row.at)", file: file, line: line)
         XCTAssertLessThan(picture.far, 45, "\(name): the picture jumped at \(picture.at)", file: file, line: line)

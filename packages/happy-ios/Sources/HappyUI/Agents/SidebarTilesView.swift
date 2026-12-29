@@ -472,6 +472,14 @@ final class SidebarTileView: UIView {
         dot.frame = SidebarTilesLayout.centered(CGSize(width: Metrics.newDot, height: Metrics.newDot), in: badge)
     }
 
+    /// How far a large tile's name is drawn from under its picture now: its
+    /// middle from the picture's, and what its words are off for being
+    /// drawn at another width than the label has on the way.
+    var nameAstray: CGFloat {
+        guard large, let label = name.layer.presentation(), let mark = picture.layer.presentation() else { return 0 }
+        return max(abs(label.frame.midX - mark.frame.midX), abs(label.bounds.width - name.bounds.width) / 2)
+    }
+
     /// The tile as it rests, drawn once, for a carry's picture.
     func picture(scale: CGFloat) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
