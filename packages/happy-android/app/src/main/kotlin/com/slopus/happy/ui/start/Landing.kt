@@ -245,19 +245,35 @@ internal val LocalLeavesLanding = staticCompositionLocalOf<() -> Unit> { {} }
 /**
  * [AppGraph.land] for a launch, whose stack begins where it says. A link to
  * the servers it was launched with asks for just that, so it is done: it
- * never reads again, nor moves what the launch decided. Signed out, it goes
- * on to the sign-in.
+ * never moves what the launch decided. Signed out, it goes on to the
+ * sign-in.
  */
-internal suspend fun AppGraph.landAtLaunch() {
+internal suspend fun AppGraph.landAtLaunch() = answersLink(landForLink())
+
+/**
+ * [AppGraph.land] before a stack begins, and how many links had come
+ * ([DeepLinks.arrivals]) as its lists began to be read. A link to the servers
+ * that came while they were may be for one they don't have: they are read
+ * again, once.
+ */
+internal suspend fun AppGraph.landForLink(): Int {
+    val before = DeepLinks.arrivals
     land()
-    answersLink()
+    val after = DeepLinks.arrivals
+    if (after == before || serversLink() == null) return before
+    land()
+    return after
 }
 
-/** What [AppGraph.land] just read answers a link to the servers that waits for the stack it begins. */
-internal fun AppGraph.answersLink() {
-    if (landed.value?.place == OnboardingPlace.First) return
-    val link = DeepLinks.pending.value
-    if (link is DeepLink.CloudServers || link is DeepLink.CloudServer && keptServer(link.name) == null) DeepLinks.consume(link)
+/** What [landForLink] read answers the link to the servers that was there by then, [arrivals]. One since then is the new stack's. */
+internal fun AppGraph.answersLink(arrivals: Int) {
+    val link = serversLink() ?: return
+    if (DeepLinks.arrivals == arrivals) DeepLinks.consume(link)
+}
+
+/** The waiting link, where it asks for Your servers of somebody signed in. */
+private fun AppGraph.serversLink(): DeepLink? = DeepLinks.pending.value?.takeIf { link ->
+    landed.value?.place != OnboardingPlace.First && (link is DeepLink.CloudServers || link is DeepLink.CloudServer && keptServer(link.name) == null)
 }
 
 private const val CUT_FROM = "start.cutFrom"

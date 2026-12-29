@@ -285,7 +285,8 @@ internal fun Servers(graph: AppGraph, nav: NavHostController, entry: NavBackStac
         busy = add?.isLoading == true || waiting.on || signOut.working,
         onDesktop = {
             Analytics.control(Control.Open, Place.step(OnboardingStep.InstallDesktop))
-            nav.navigate(ComputerRoute(signedIn = true, known = model.lists.servers.toList())) { launchSingleTop = true }
+            // Not singleTop: this page may itself be a computer's ([becameServers]). A second tap comes from under the first's.
+            if (nav.currentBackStackEntry?.id == entry.id) nav.navigate(ComputerRoute(signedIn = true, known = model.lists.servers.toList()))
         },
         createHere = StartWay(
             stringResource(createFromHere(LocalConfiguration.current)), { profiles.firstOrNull()?.let(createHere) }, loading = waiting.on,
@@ -300,7 +301,7 @@ internal fun Servers(graph: AppGraph, nav: NavHostController, entry: NavBackStac
             onEnterLink = add?.let { { graph.welcomeScan(Control.ServersPasteLink) { it.enterAny(nav) } } },
             onAddAccount = { nav.signIn(graph) },
         ),
-        onClose = if (first) close else null,
+        onClose = close?.takeIf { first }?.let { { if (!waiting.on) it() } },
         notice = (failed?.let { cloudFailureMessage(it) } ?: if (signOut.failed) stringResource(R.string.errors_try_again) else null)
             ?.let { CloudNotice(it, { failed = null; signOut.failed = false }) },
     )

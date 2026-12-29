@@ -119,6 +119,7 @@ import com.slopus.happy.chat.SyncChatPresenceSource
 import com.slopus.happy.ui.home.NewSessionDraftStore
 import com.slopus.happy.ui.home.PrefsReviewStamps
 import com.slopus.happy.ui.start.answersLink
+import com.slopus.happy.ui.start.landForLink
 import com.slopus.happy.chat.AgentState
 import com.slopus.happy.sync.SendOptions
 import com.slopus.happy.sync.SendResult
@@ -633,12 +634,12 @@ class AppGraph(
             if (closing?.isActive != true) {
                 closingState.value = true
                 closing = scope.launch {
-                    land()
+                    val links = landForLink()
                     synchronized(openLock) {
                         closing = null
                         if (switching == 0) {
                             val opens = computeOpenAccount()
-                            if (opens == OpenAccount.None) answersLink()
+                            if (opens == OpenAccount.None) answersLink(links)
                             openState.value = opens
                         }
                         // Last: whoever waits for it finds the account that is open now.
