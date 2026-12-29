@@ -292,7 +292,7 @@ internal fun NavHostController.heldConversation(connectionId: String, agentId: S
 internal fun AgentSession.conversationRequest(agentId: String? = null): AgentRequest = { method, path, body, category ->
     try {
         if (method == "GET" && path == "/v0/config") configuration()
-        else if (method == "GET" && agentId != null && (path.endsWith("/bootstrap") || "/messages?" in path)) {
+        else if (method == "GET" && agentId != null && (path.substringBefore('?').endsWith("/bootstrap") || "/messages?" in path)) {
             readChat(agentId) { client.send(method, path, body, category = category) }
         }
         else if (agentId != null && cloudOutbox != null && method == "POST" && (path.endsWith("/send") || path == "/v0/tasks" || path == "/v0/bots")) {

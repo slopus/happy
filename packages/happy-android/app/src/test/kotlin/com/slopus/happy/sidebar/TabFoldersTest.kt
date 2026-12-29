@@ -8,12 +8,13 @@ import com.slopus.happy.agent.HappyLink
 import com.slopus.happy.agent.HappyShareLinks
 import com.slopus.happy.agent.HappyUrls
 import com.slopus.happy.ui.connection.AgentHomeItem
+import com.slopus.happy.ui.connection.HomeLanding
 import com.slopus.happy.ui.connection.HomeLayoutBlocks
-import com.slopus.happy.ui.connection.homeLayoutFolderDrop
+import com.slopus.happy.ui.connection.HomeLayoutChange
+import com.slopus.happy.ui.connection.HomeLayoutSection
+import com.slopus.happy.ui.connection.homeLayoutLanded
 import com.slopus.happy.ui.connection.homeLayoutItems
 import com.slopus.happy.ui.connection.homeLayoutSections
-import com.slopus.happy.ui.connection.inFolder
-import com.slopus.happy.ui.connection.moved
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -252,19 +253,25 @@ class TabFoldersTest {
         val folders = start.foldersIn(start.home)
         val blocks = HomeLayoutBlocks.of(feed).withFolders(folders, setOf("f1"))
         val open = homeLayoutSections(start.home, blocks, folders, setOf("f1"))
-        // Between its items: in, after the one above.
-        val between = open.moved("bot:a", "w1", 3)
-        assertEquals("f1" to "task:2", homeLayoutFolderDrop(between, "bot:a"))
-        // Right under the folder's row: first.
-        assertEquals("f1" to null, homeLayoutFolderDrop(open.moved("bot:a", "w1", 2), "bot:a"))
-        // After its last item: outside, unless it came from inside.
-        assertNull(homeLayoutFolderDrop(open.moved("bot:a", "w1", 4), "bot:a"))
-        assertEquals("f1" to "channel:c", homeLayoutFolderDrop(open.moved("task:2", "w1", 3, wasIn = "folder:f1"), "task:2"))
-        // Dropped on the row: into it.
-        assertEquals("folder:f1", open.moved("bot:a", "w1", 4, into = "folder:f1")[0].nested["bot:a"])
-        // A split or a folder goes into none.
-        assertTrue(open.moved("folder:zz", "w1", 3).inFolder("folder:zz"))
-        assertNull(homeLayoutFolderDrop(open.moved("folder:zz", "w1", 3), "folder:zz"))
+        fun land(key: String, landing: HomeLanding.Landing, sections: List<HomeLayoutSection> = open) = homeLayoutLanded(start.home, sections, key, landing, "local-w")
+        // Between its items: in, after the one above; at its head, first.
+        val (between, change) = land("bot:a", HomeLanding.Landing.Place("folder:f1", 1))
+        assertEquals(HomeLayoutChange.Item("bot:a", "folder:f1", "task:2"), change)
+        assertEquals("folder:f1", between.first { "bot:a" in it.keys }.nested["bot:a"])
+        assertEquals(HomeLayoutChange.Item("bot:a", "folder:f1", null), land("bot:a", HomeLanding.Landing.Place("folder:f1", 0)).second)
+        // On its row: last in it, drawn there while it is open.
+        val (into, last) = land("bot:a", HomeLanding.Landing.Into("folder:f1"))
+        assertEquals(HomeLayoutChange.Item("bot:a", "folder:f1", null, placed = false), last)
+        val card = into.first { "folder:f1" in it.keys }
+        assertEquals(listOf("task:2", "channel:c", "bot:a"), card.keys.filter { card.nested[it] == "folder:f1" })
+        // Closed, it is nowhere to be seen.
+        val closed = homeLayoutSections(start.home, HomeLayoutBlocks.of(feed).withFolders(folders, emptySet()), folders)
+        assertTrue(land("bot:a", HomeLanding.Landing.Into("folder:f1"), closed).first.none { "bot:a" in it.keys })
+        // Out of it, into the recents.
+        assertEquals(HomeLayoutChange.Item("task:2", null, null), land("task:2", HomeLanding.Landing.Place(null, 0)).second)
+        // A folder goes into none, and is no icon.
+        assertNull(land("folder:f1", HomeLanding.Landing.Into("folder:f1")).second)
+        assertNull(land("folder:f1", HomeLanding.Landing.Apart(HomeLanding.Shape.Icon, null)).second)
     }
 
     @Test fun folderLinksParseAndShareAsTheirInstanceLink() {

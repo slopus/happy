@@ -12,10 +12,10 @@ import com.slopus.happy.sidebar.SidebarWidget
 import com.slopus.happy.sidebar.SidebarWidgetKind
 import com.slopus.happy.ui.connection.AgentHomeItem
 import com.slopus.happy.ui.connection.HomeLayoutBlocks
-import com.slopus.happy.ui.connection.HomeLayoutSection
-import com.slopus.happy.ui.connection.homeLayoutDrop
+import com.slopus.happy.ui.connection.HomeLanding
+import com.slopus.happy.ui.connection.HomeLayoutChange
+import com.slopus.happy.ui.connection.homeLayoutLanded
 import com.slopus.happy.ui.connection.homeLayoutItems
-import com.slopus.happy.ui.connection.moved
 import com.slopus.happy.ui.connection.homeLayoutSections
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -164,14 +164,15 @@ class WidgetsTest {
         val all = listOf("nav:activity", "widget:w1", "bot:a", "task:1", "task:2", "task:3", "task:4")
         val blocks = HomeLayoutBlocks(all.associateWith { listOf<AgentFeedRow>(AgentFeedRow.Plugins) }, emptyList())
         val sections = homeLayoutSections(space, blocks)
-        fun drop(section: String, index: Int) = homeLayoutDrop(space, sections.moved("widget:w1", section, index), "widget:w1")
+        fun drop(place: String?, index: Int) = (homeLayoutLanded(space, sections, "widget:w1", HomeLanding.Landing.Place(place, index), "local-w").second as? HomeLayoutChange.Item)?.let { it.place to it.after }
         assertEquals("l" to null, drop("l", 0))
         assertEquals("the middle", "l" to "bot:a", drop("l", 2))
         assertEquals("the end", "l" to "task:1", drop("l", 3))
+        assertNull("where it stands", drop("l", 1))
         assertEquals("another widget", "i" to "task:2", drop("i", 1))
-        assertEquals("the recents: unpinned", null to "task:3", drop(HomeLayoutSection.RECENTS, 1))
-        assertEquals(null to null, drop(HomeLayoutSection.RECENTS, 0))
-        assertNull(homeLayoutDrop(space, sections, "widget:nowhere"))
+        assertEquals("the recents: unpinned", null to "task:3", drop(null, 1))
+        assertEquals(null to null, drop(null, 0))
+        assertNull(homeLayoutLanded(space, sections, "widget:nowhere", HomeLanding.Landing.Place("l", 0), "local-w").second)
     }
 
     @Test fun whatAChatShowsFollowsTheStore() {

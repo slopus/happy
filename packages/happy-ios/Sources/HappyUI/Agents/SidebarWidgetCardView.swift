@@ -25,16 +25,20 @@ final class SidebarWidgetCardItem: ListRow {
     }
 
     func makeView() -> ListRowView { SidebarWidgetCardView(item: self) }
-    func apply(to view: ListRowView, transition: ListTransition) { (view as? SidebarWidgetCardView)?.apply(self) }
+    func apply(to view: ListRowView, transition: ListTransition) { (view as? SidebarWidgetCardView)?.apply(self, transition: transition) }
 }
 
 @MainActor
 final class SidebarWidgetCardView: ListRowView, UIGestureRecognizerDelegate {
     private(set) var item: SidebarWidgetCardItem
     private let block = GenUIBlockView()
+    private var handle: SidebarHandleView?
     /// Carried: its place stays, empty, where it will land.
     var isCarried = false {
-        didSet { block.alpha = isCarried ? 0 : 1 }
+        didSet {
+            block.alpha = isCarried ? 0 : 1
+            handle?.alpha = isCarried ? 0 : 1
+        }
     }
 
     init(item: SidebarWidgetCardItem) {
@@ -56,11 +60,16 @@ final class SidebarWidgetCardView: ListRowView, UIGestureRecognizerDelegate {
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-    func apply(_ next: SidebarWidgetCardItem) {
+    func apply(_ next: SidebarWidgetCardItem, transition: ListTransition = .none) {
+        let previous = item.entry
         item = next
         let row = next.entry.row
         accessibilityLabel = row.label
         accessibilityIdentifier = "sidebar-widget:\(row.targetId ?? "")"
+        SidebarHandleView.place(&handle, at: next.entry.handle, in: self)
+        if previous.row.id == row.id {
+            for view in [block, handle].compactMap({ $0 }) { view.glideInSlot(previous.box.minY - next.entry.box.minY, transition: transition) }
+        }
         guard let widget = row.widget else { return }
         let box = next.entry.box
         let traits = GenUITraits(text: nil, displayScale: traitCollection.displayScale > 0 ? traitCollection.displayScale : 3)

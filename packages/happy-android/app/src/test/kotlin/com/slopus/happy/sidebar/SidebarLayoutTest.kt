@@ -6,12 +6,15 @@ import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.agent.AgentFeedSection
 import com.slopus.happy.agent.ConversationKind
 import com.slopus.happy.ui.connection.AgentHomeItem
+import com.slopus.happy.ui.connection.HomeLanding.Landing
+import com.slopus.happy.ui.connection.HomeLanding.Shape
 import com.slopus.happy.ui.connection.HomeLayoutBlocks
+import com.slopus.happy.ui.connection.HomeLayoutChange
 import com.slopus.happy.ui.connection.HomeLayoutSection
-import com.slopus.happy.ui.connection.homeLayoutAfter
+import com.slopus.happy.ui.connection.homeLayoutAgrees
 import com.slopus.happy.ui.connection.homeLayoutItems
+import com.slopus.happy.ui.connection.homeLayoutLanded
 import com.slopus.happy.ui.connection.homeLayoutSections
-import com.slopus.happy.ui.connection.moved
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -160,8 +163,8 @@ class SidebarLayoutTest {
         assertEquals(listOf("server-project-p1", "server-project-p2"), blocks.blocks["nav:projects"]!!.map { it.key })
         assertTrue(blocks.projects.none { it is AgentFeedRow.ServerProject })
         val keys = homeLayoutItems(homeLayoutSections(space(recents = listOf("nav:projects", "task:1")), blocks), blocks).map { it.key }
-        val at = keys.indexOf("section-server-projects")
-        assertEquals(listOf("section-server-projects", "server-project-p1", "server-project-p2", "layout-nav:projects-after", "agent-ag-1"), keys.subList(at, at + 5))
+        val at = keys.indexOf("layout-server-projects")
+        assertEquals(listOf("layout-server-projects", "section-server-projects", "server-project-p1", "server-project-p2", "layout-nav:projects-after", "agent-ag-1"), keys.subList(at, at + 6))
         // Nowhere placed, nowhere drawn.
         assertTrue("section-server-projects" !in homeLayoutItems(homeLayoutSections(space(), blocks), blocks).map { it.key })
     }
@@ -296,10 +299,10 @@ class SidebarLayoutTest {
         assertEquals(listOf("nav:activity", "bot:a"), sections[0].keys)
         assertEquals(listOf("task:3", "task:1", "channel:c"), sections[1].keys)
         // Dropped under the unplaced one, the move is said against the placed ones: first.
-        val dropped = sections.moved("channel:c", HomeLayoutSection.RECENTS, 1)
-        assertNull(homeLayoutAfter(space, dropped[1], "channel:c"))
-        val last = sections.moved("bot:a", HomeLayoutSection.RECENTS, 3)
-        assertEquals("channel:c", homeLayoutAfter(space, last[1], "bot:a"))
+        val (dropped, first) = homeLayoutLanded(space, sections, "channel:c", Landing.Place(null, 1), "local-w")
+        assertEquals(listOf("task:3", "channel:c", "task:1"), dropped[1].keys)
+        assertEquals(HomeLayoutChange.Item("channel:c", null, null), first)
+        assertEquals(HomeLayoutChange.Item("bot:a", null, "channel:c"), homeLayoutLanded(space, sections, "bot:a", Landing.Place(null, 3), "local-w").second)
     }
 
     @Test fun aSpacesCardsAreItsWidgetsThenItsRecents() {
@@ -316,8 +319,8 @@ class SidebarLayoutTest {
             listOf(
                 "layout-w1", "layout-tiles-w1",
                 "layout-w2", "layout-empty-w2",
-                "section-tasks", "agent-ag-1", "agent-ag-2", "agent-ag-3",
-                "section-projects", "folder-p",
+                "layout-tasks", "section-tasks", "agent-ag-1", "agent-ag-2", "agent-ag-3",
+                "layout-projects", "section-projects", "folder-p",
             ),
             items.map { it.key },
         )
@@ -325,14 +328,13 @@ class SidebarLayoutTest {
         val rows = items.filterIsInstance<AgentHomeItem.Row>().associateBy { it.key }
         assertTrue(rows.getValue("agent-ag-1").first && !rows.getValue("agent-ag-1").last)
         assertTrue(rows.getValue("agent-ag-3").last)
-        // A carried entry travels without its nested rows.
-        val list = space(recents = listOf("bot:a", "task:1"), widgets = emptyList())
-        val carried = homeLayoutItems(homeLayoutSections(list, blocks), blocks, folded = "bot:a")
-        assertFalse(carried.any { it.key == "agent-ag-a1" })
-        assertTrue(homeLayoutItems(homeLayoutSections(list, blocks), blocks).any { it.key == "agent-ag-a1" })
+        // Each of the two widgets has a handle, to move it over the other; one alone has none.
+        assertTrue(items.filterIsInstance<AgentHomeItem.LayoutGap>().filter { it.sectionId.startsWith("w") }.all { it.handle })
+        val alone = homeLayoutItems(homeLayoutSections(space(), blocks), blocks)
+        assertFalse(alone.any { (it as? AgentHomeItem.LayoutGap)?.handle == true })
     }
 
-    @Test fun readsAvatarsWidgetsAndTheyTakeThreeBotsAlone() {
+    @Test fun readsAvatarsWidgetsAndTheyTakeThreeOfAnythingButASplitOrAFolder() {
         val wire = Json.parseToJsonElement(
             """
             {"spaces":[{"id":"s1","name":"Home","orderKey":"a","widgets":[
@@ -350,10 +352,15 @@ class SidebarLayoutTest {
         val avatars = start.spaces[0].widgets.first()
         assertEquals(SidebarWidget("wa", SidebarWidgetKind.Avatars, listOf("bot:a", "bot:b")), avatars)
         assertTrue(start.spaces[0].pinsAsAvatar("bot:c"))
-        assertFalse(start.spaces[0].pinsAsAvatar("task:1"))
-        // A task is refused, as the server's not_a_bot.
-        assertSame(start, start.apply(SidebarOp.MoveItem("s1", "task:1", "wa")))
-        assertSame(start, start.apply(SidebarOp.MoveItem("s1", "task:1", "wa", "bot:a", placed = true)))
+        assertTrue(start.spaces[0].pinsAsAvatar("task:1"))
+        assertEquals(listOf("bot:a", "bot:b", "task:1"), start.apply(SidebarOp.MoveItem("s1", "task:1", "wa")).spaces[0].widgets[0].items)
+        // A split or a folder is refused, as the server's not_a_list.
+        for (group in listOf("split:x", "folder:f")) {
+            assertFalse(start.spaces[0].pinsAsAvatar(group))
+            assertFalse(avatars.admits(group))
+            assertFalse(avatars.copy(kind = SidebarWidgetKind.Icons).admits(group))
+            assertTrue(avatars.copy(kind = SidebarWidgetKind.List).admits(group))
+        }
         val full = start.apply(SidebarOp.MoveItem("s1", "bot:c", "wa", "bot:a", placed = true))
         assertEquals(listOf("bot:a", "bot:c", "bot:b"), full.spaces[0].widgets[0].items)
         assertFalse(full.spaces[0].pinsAsAvatar("bot:d"))
@@ -365,14 +372,14 @@ class SidebarLayoutTest {
         assertTrue(full.apply(SidebarOp.MoveItem("s1", "bot:a", null)).spaces[0].pinsAsAvatar("bot:d"))
     }
 
-    @Test fun aWidgetMadeHereGoesFirstOrAfterTheOneNamed() {
+    @Test fun aWidgetMadeHereGoesAfterTheOneNamedOrFirst() {
         val start = layout(space())
-        val first = start.apply(SidebarOp.CreateWidget("s1", "local-a", SidebarWidgetKind.Avatars))
+        val first = start.apply(SidebarOp.CreateWidget("s1", "local-a", SidebarWidgetKind.Avatars, null))
         assertEquals(listOf("local-a", "w1"), first.spaces[0].widgets.map { it.id })
         val after = first.apply(SidebarOp.CreateWidget("s1", "local-b", SidebarWidgetKind.Icons, "local-a"))
         assertEquals(listOf("local-a", "local-b", "w1"), after.spaces[0].widgets.map { it.id })
         assertSame(start, start.apply(SidebarOp.CreateWidget("s1", "local-c", SidebarWidgetKind.List, "w9")))
-        val request = SidebarOp.CreateWidget("s1", "local-a", SidebarWidgetKind.Avatars).request("m1") { it }
+        val request = SidebarOp.CreateWidget("s1", "local-a", SidebarWidgetKind.Avatars, null).request("m1") { it }
         assertEquals("/v0/sidebar/spaces/s1/widgets", request.path)
         assertEquals("avatars", (request.body["kind"] as JsonPrimitive).content)
         assertTrue(request.body.containsKey("afterWidgetId"))
@@ -392,17 +399,18 @@ class SidebarLayoutTest {
         assertTrue(sections[0].tiles && sections[0].large)
         assertFalse(sections[1].tiles)
         val items = homeLayoutItems(sections, blocks)
-        assertEquals(listOf("layout-wa", "layout-tiles-wa", "layout-w1", "feed", "section-tasks"), items.map { it.key }.take(5))
+        assertEquals(listOf("layout-wa", "layout-tiles-wa", "layout-w1", "feed", "layout-tasks", "section-tasks"), items.map { it.key }.take(6))
         val tiles = items[1] as AgentHomeItem.Tiles
         assertTrue(tiles.large)
         assertEquals(listOf("agent-ag-a"), tiles.rows.map { it.key })
         // The first gap is the list's top; the one after the grid is the tiles' own.
         assertTrue((items[0] as AgentHomeItem.LayoutGap).first)
         assertTrue((items[2] as AgentHomeItem.LayoutGap).tight)
-        assertFalse((items[4] as AgentHomeItem.Gap).tight)
+        assertFalse((items[4] as AgentHomeItem.LayoutGap).tight)
     }
 
-    @Test fun anEmptyAvatarsWidgetIsNothingAtRestAndAPlaceToLandWhileCarrying() {
+    /** Nothing where it stands, and the first large one goes into it, wherever it is let go, rather than into a second. */
+    @Test fun anEmptyAvatarsWidgetIsDrawnNowhereAndTakesTheFirstLargeOne() {
         val blocks = HomeLayoutBlocks.of(feed())
         val space = space(
             widgets = listOf(
@@ -415,12 +423,95 @@ class SidebarLayoutTest {
         val rest = homeLayoutItems(sections, blocks)
         assertEquals(listOf("layout-w1", "feed"), rest.map { it.key }.take(2))
         assertTrue((rest[0] as AgentHomeItem.LayoutGap).first)
+        assertFalse("nothing to move it among", (rest[0] as AgentHomeItem.LayoutGap).handle)
         assertFalse(rest.any { it.key.endsWith("-wa") })
-        val carrying = homeLayoutItems(sections, blocks, folded = "bot:a")
-        assertEquals(listOf("layout-wa", "layout-empty-wa", "layout-w1"), carrying.map { it.key }.take(3))
+        val (landed, change) = homeLayoutLanded(space, sections, "bot:a", Landing.Apart(Shape.Avatar, "w1"), "local-w")
+        assertEquals(HomeLayoutChange.Apart("bot:a", SidebarWidgetKind.Avatars, "w1", "local-w"), change)
+        assertEquals(listOf("w1", "local-w", null), landed.map { it.widget?.id })
         // An empty list or icons widget keeps its hint card.
         val list = space(widgets = listOf(SidebarWidget("w2", SidebarWidgetKind.Icons, emptyList())))
         assertTrue(homeLayoutItems(homeLayoutSections(list, blocks), blocks).any { it.key == "layout-empty-w2" })
+    }
+
+    // What letting go does to the cards, and the change it is said as.
+
+    private val pinned = space(
+        widgets = listOf(
+            SidebarWidget("l", SidebarWidgetKind.List, listOf("nav:activity", "nav:plugins")),
+            SidebarWidget("i", SidebarWidgetKind.Icons, listOf("channel:c")),
+            SidebarWidget("v", SidebarWidgetKind.Avatars, listOf("bot:a")),
+        ),
+        recents = listOf("task:1", "task:2", "task:3"),
+    )
+
+    /** Lets [key] go at [landing] in [space], and checks that the store's own cards agree with the ones shown, before the server says anything. */
+    private fun land(key: String, landing: Landing, space: SidebarSpace = pinned): Pair<List<HomeLayoutSection>, HomeLayoutChange?> {
+        val blocks = HomeLayoutBlocks.of(feed())
+        val sections = homeLayoutSections(space, blocks)
+        val (landed, change) = homeLayoutLanded(space, sections, key, landing, "local-w")
+        if (change == null) return (landed to change).also { assertSame(sections, landed) }
+        val from = space.widgetOf(key)
+        var layout = layout(space)
+        when (change) {
+            is HomeLayoutChange.Item -> layout = layout.apply(SidebarOp.MoveItem("s1", key, change.place, change.after, placed = true))
+            is HomeLayoutChange.Apart -> layout = layout.apply(SidebarOp.CreateWidget("s1", change.widgetId, change.kind, change.after)).apply(SidebarOp.MoveItem("s1", key, change.widgetId, null, placed = true))
+            is HomeLayoutChange.Widget -> Unit
+        }
+        if (from != null && layout.spaces[0].widgets.first { it.id == from.id }.items.isEmpty()) layout = layout.apply(SidebarOp.RemoveWidget("s1", from.id))
+        val home = homeLayoutSections(layout.spaces[0], blocks)
+        assertEquals(home.map { it.id to it.keys }, landed.map { it.id to it.keys })
+        assertTrue(homeLayoutAgrees(landed, home, change))
+        assertFalse("not before it is there", homeLayoutAgrees(landed, sections, change))
+        return landed to change
+    }
+
+    @Test fun lettingGoSaysWhereAndMovesOnlyThat() {
+        assertEquals(HomeLayoutChange.Item("task:2", "l", "nav:activity"), land("task:2", Landing.Place("l", 1)).second)
+        assertEquals("from the recents into the icons", HomeLayoutChange.Item("task:2", "i", "channel:c"), land("task:2", Landing.Place("i", 1)).second)
+        assertEquals("a pinned one down into the list is unpinned", HomeLayoutChange.Item("nav:plugins", null, "task:1"), land("nav:plugins", Landing.Place(null, 1)).second)
+        assertEquals("within its own place", HomeLayoutChange.Item("task:3", null, null), land("task:3", Landing.Place(null, 0)).second)
+        // Where it stands already, nothing is asked.
+        assertNull(land("task:2", Landing.Home).second)
+        assertNull(land("task:2", Landing.Place(null, 1)).second)
+        assertNull(land("nav:plugins", Landing.Place("l", 1)).second)
+    }
+
+    @Test fun theLastOneOutTakesItsWidgetAlong() {
+        // The small icon into the avatars' grid, and the large one among the icons.
+        assertEquals(listOf("l", "v", "recents"), land("channel:c", Landing.Place("v", 1)).first.map { it.id })
+        assertEquals(listOf("l", "i", "recents"), land("bot:a", Landing.Place("i", 0)).first.map { it.id })
+        assertEquals(listOf("l", "v", "recents"), land("channel:c", Landing.Place(null, 0)).first.map { it.id })
+    }
+
+    @Test fun aFormThatStartsAWidgetPutsItWhereTheLineIs() {
+        val (cards, change) = land("task:1", Landing.Apart(Shape.Icon, "l"))
+        assertEquals(HomeLayoutChange.Apart("task:1", SidebarWidgetKind.Icons, "l", "local-w"), change)
+        assertEquals(listOf("l", "local-w", "i", "v", "recents"), cards.map { it.id })
+        assertEquals(listOf("local-w", "l", "i", "v", "recents"), land("task:1", Landing.Apart(Shape.Icon, null)).first.map { it.id })
+        assertEquals("after the widget it was the last of", listOf("l", "local-w", "v", "recents"), land("channel:c", Landing.Apart(Shape.Chip, "i")).first.map { it.id })
+    }
+
+    @Test fun aWholeWidgetGoesAfterAnotherOrFirst() {
+        val blocks = HomeLayoutBlocks.of(feed())
+        val sections = homeLayoutSections(pinned, blocks)
+        val (cards, change) = homeLayoutLanded(sections, "l", "v")
+        assertEquals(HomeLayoutChange.Widget("l", "v"), change)
+        assertEquals(listOf("i", "v", "l", "recents"), cards.map { it.id })
+        assertEquals(listOf("v", "l", "i", "recents"), homeLayoutLanded(sections, "v", null).first.map { it.id })
+        for (stays in listOf("i" to "l", "i" to "i", "l" to null)) assertNull("$stays", homeLayoutLanded(sections, stays.first, stays.second).second)
+        val moved = layout(pinned).apply(SidebarOp.MoveWidget("s1", "l", "v")).spaces[0]
+        assertTrue(homeLayoutAgrees(cards, homeLayoutSections(moved, blocks), change!!))
+        assertFalse(homeLayoutAgrees(cards, sections, change))
+    }
+
+    /** What came to the recents meanwhile doesn't keep the cards from agreeing, as long as it stands under the same one. */
+    @Test fun othersMayComeMeanwhile() {
+        val blocks = HomeLayoutBlocks.of(feed())
+        val (landed, change) = land("task:3", Landing.Place(null, 1))
+        val raised = pinned.copy(recents = listOf("nav:artifacts", "task:1", "task:3", "task:2"))
+        assertTrue(homeLayoutAgrees(landed, homeLayoutSections(raised, blocks), change!!))
+        val elsewhere = pinned.copy(recents = listOf("task:3", "task:1", "task:2"))
+        assertFalse(homeLayoutAgrees(landed, homeLayoutSections(elsewhere, blocks), change))
     }
 
     @Test fun theServerRefusesWhatAnAvatarsWidgetCannotTake() = runTest {
@@ -431,25 +522,24 @@ class SidebarLayoutTest {
         assertEquals(widgetId, server.held.spaces[0].widgets.first().id)
         fun move(item: String) = Json.parseToJsonElement("""{"spaceId":"home","item":"$item","widgetId":"$widgetId"}""")
         for (bot in listOf("bot:a", "bot:b", "bot:c")) server.call("POST", "/v0/sidebar/entries/move", move(bot))
-        val notABot = runCatching { server.call("POST", "/v0/sidebar/entries/move", move("task:1")) }.exceptionOrNull() as com.slopus.happy.agent.AgentApiException
-        assertEquals(400 to "not_a_bot", notABot.status to notABot.code)
+        val split = runCatching { server.call("POST", "/v0/sidebar/entries/move", move("split:x")) }.exceptionOrNull() as com.slopus.happy.agent.AgentApiException
+        assertEquals(400 to "not_a_list", split.status to split.code)
         val tooMany = runCatching { server.call("POST", "/v0/sidebar/entries/move", move("bot:d")) }.exceptionOrNull() as com.slopus.happy.agent.AgentApiException
         assertEquals(400 to "too_many_avatars", tooMany.status to tooMany.code)
         assertEquals(listOf("bot:a", "bot:b", "bot:c"), server.held.spaces[0].widgets.first().items)
     }
 
-    @Test fun pinningAsALargeAvatarMakesTheWidgetFirstAndStopsWhenFull() = runTest {
+    @Test fun pinningAsALargeAvatarMakesTheWidgetLastAndStopsWhenFull() = runTest {
         val rig = Rig(this, implicit = listOf("bot:a", "bot:b", "bot:c", "bot:d", "task:1"))
         runCurrent()
-        rig.store.pin("task:1", SidebarWidgetKind.Avatars)
-        assertEquals(1, rig.store.state.value.space.widgets.size)
-        for (bot in listOf("bot:a", "bot:b", "bot:c")) rig.store.pin(bot, SidebarWidgetKind.Avatars)
+        for (item in listOf("bot:a", "task:1", "bot:c")) assertTrue(rig.store.pin(item, SidebarWidgetKind.Avatars))
         settle()
-        val avatars = rig.server.held.spaces[0].widgets.first()
+        val avatars = rig.server.held.spaces[0].widgets.last()
+        assertEquals(2, rig.server.held.spaces[0].widgets.size)
         assertEquals(SidebarWidgetKind.Avatars, avatars.kind)
-        assertEquals(listOf("bot:a", "bot:b", "bot:c"), avatars.items)
+        assertEquals("each at the end", listOf("bot:a", "task:1", "bot:c"), avatars.items)
         val sent = rig.server.asked.size
-        rig.store.pin("bot:d", SidebarWidgetKind.Avatars)
+        assertFalse(rig.store.pin("bot:d", SidebarWidgetKind.Avatars))
         assertFalse(rig.store.move("bot:d", avatars.id, "bot:a"))
         settle()
         assertEquals(sent, rig.server.asked.size)
@@ -503,20 +593,123 @@ class SidebarLayoutTest {
         runCurrent()
         rig.server.latency = 300
         rig.store.pin("task:1", SidebarWidgetKind.Icons)
-        // Made here, a widget goes first.
-        val local = rig.store.state.value.space.widgets.first()
+        // Made here, a widget goes last.
+        val local = rig.store.state.value.space.widgets.last()
         assertTrue(local.id.startsWith(SidebarOp.LOCAL))
         assertEquals(listOf("task:1"), local.items)
         rig.store.move("bot:a", local.id, "task:1")
         settle()
-        val icons = rig.server.held.spaces[0].widgets.first()
+        val icons = rig.server.held.spaces[0].widgets.last()
         assertEquals(SidebarWidgetKind.Icons, icons.kind)
         assertEquals(listOf("task:1", "bot:a"), icons.items)
-        assertEquals(icons, rig.store.state.value.space.widgets.first())
-        assertEquals(JsonNull, rig.server.asked[0].third!!["afterWidgetId"])
+        assertEquals(icons, rig.store.state.value.space.widgets.last())
+        assertEquals(JsonPrimitive("w-home"), rig.server.asked[0].third!!["afterWidgetId"])
         // Each change once, in order, the second naming the server's widget.
         assertEquals(listOf("/v0/sidebar/spaces/home/widgets", "/v0/sidebar/entries/move", "/v0/sidebar/entries/move"), rig.server.asked.map { it.second })
         assertEquals(icons.id, (rig.server.asked[2].third!!["widgetId"] as JsonPrimitive).content)
+    }
+
+    @Test fun pinningJoinsTheEnd() = runTest {
+        val rig = Rig(this)
+        runCurrent()
+        for (item in listOf("task:1", "bot:a")) rig.store.pin(item, SidebarWidgetKind.List)
+        assertEquals(SidebarLayout.DEFAULT_PINS + listOf("task:1", "bot:a"), rig.store.state.value.space.widgets.single().items)
+        settle()
+        assertEquals(SidebarLayout.DEFAULT_PINS + listOf("task:1", "bot:a"), rig.server.held.spaces[0].widgets.single().items)
+    }
+
+    /** The last item out of a widget takes it along, in one change; put back, the widget is made again where it was. */
+    @Test fun theLastItemOutTakesItsWidgetAndUndoMakesItAgain() = runTest {
+        val rig = Rig(this)
+        runCurrent()
+        rig.store.pin("task:1", SidebarWidgetKind.Icons)
+        settle()
+        val icons = rig.store.state.value.space.widgets.last()
+        rig.store.remove("task:1")
+        assertEquals(1, rig.store.state.value.space.widgets.size)
+        settle()
+        assertEquals(1, rig.server.held.spaces[0].widgets.size)
+        rig.store.restore("task:1", icons, "w-home", null)
+        settle()
+        val again = rig.server.held.spaces[0].widgets.last()
+        assertEquals(SidebarWidgetKind.Icons to listOf("task:1"), again.kind to again.items)
+        assertTrue(rig.server.held.spaces[0].hidden.isEmpty())
+    }
+
+    @Test fun aLargeAvatarTakesTheEmptyAvatarsWidget() = runTest {
+        val rig = Rig(this)
+        runCurrent()
+        rig.store.addWidget(SidebarWidgetKind.Avatars)
+        rig.store.addWidget(SidebarWidgetKind.Icons)
+        settle()
+        val avatars = rig.server.held.spaces[0].widgets[1].id
+        assertTrue(rig.store.pinApart("bot:a", SidebarWidgetKind.Avatars, null, "local-shown"))
+        // It keeps the ID it was let go under, and moves to where it was.
+        assertEquals("local-shown", rig.store.state.value.madeAs[avatars])
+        settle()
+        val widgets = rig.server.held.spaces[0].widgets
+        assertEquals(3, widgets.size)
+        assertEquals(SidebarWidget(avatars, SidebarWidgetKind.Avatars, listOf("bot:a")), widgets.first())
+    }
+
+    /** Named by the server, a widget made here is still drawn under the ID it was first shown by, so its rows stay the same rows. */
+    @Test fun aWidgetNamedByTheServerKeepsTheIdItWasDrawnUnder() = runTest {
+        val rig = Rig(this)
+        runCurrent()
+        rig.server.latency = 300
+        val local = rig.store.newWidgetId()
+        assertTrue(rig.store.pinApart("task:1", SidebarWidgetKind.Icons, "w-home", local))
+        fun drawn() = rig.store.state.value.let { state ->
+            val blocks = HomeLayoutBlocks(state.space.places().associateWith { listOf(AgentFeedRow.Plugins) }, emptyList())
+            homeLayoutSections(state.space, blocks, madeAs = state.madeAs).map { it.id to it.keys }
+        }
+        val before = drawn()
+        assertEquals(local, before[1].first)
+        repeat(40) {
+            advanceTimeBy(50)
+            runCurrent()
+            assertEquals("at ${it * 50} ms", before, drawn())
+        }
+        settle()
+        assertFalse(rig.store.state.value.space.widgets[1].id.startsWith(SidebarOp.LOCAL))
+        assertEquals(before, drawn())
+    }
+
+    private fun SidebarSpace.places() = widgets.flatMap { it.items } + recents
+
+    /** A widget and what goes into it are one change: the second refused, the widget goes too, and what follows still goes out. */
+    @Test fun aChangeRefusedInPartIsLetGoWhole() = runTest {
+        val rig = Rig(this)
+        runCurrent()
+        rig.server.latency = 100
+        assertTrue(rig.store.pinApart("task:1", SidebarWidgetKind.Icons, null))
+        // The creation is answered, the move into it is refused.
+        advanceTimeBy(150)
+        rig.server.refuseNext = "too_many_pinned"
+        settle()
+        assertTrue(rig.store.state.value.failed)
+        assertEquals(listOf("w-home"), rig.server.held.spaces[0].widgets.map { it.id })
+        assertEquals(listOf("w-home"), rig.store.state.value.space.widgets.map { it.id })
+        assertTrue("task:1" in rig.store.state.value.space.recents)
+        // The creation refused, the move is never sent.
+        rig.server.refuseNext = "too_many_widgets"
+        val sent = rig.server.asked.size
+        assertTrue(rig.store.pinApart("task:1", SidebarWidgetKind.Icons, null))
+        settle()
+        assertEquals(sent + 1, rig.server.asked.size)
+        assertEquals(1, rig.server.held.spaces[0].widgets.size)
+    }
+
+    /** Sixteen widgets is all a space takes: one more is refused here, whole. */
+    @Test fun pastItsLimitASpaceTakesNoOtherWidget() = runTest {
+        val rig = Rig(this)
+        runCurrent()
+        rig.server.latency = 10
+        repeat(SidebarLayout.LIMIT_WIDGETS - 1) { rig.store.addWidget(SidebarWidgetKind.List) }
+        val before = rig.store.state.value.space
+        assertEquals(SidebarLayout.LIMIT_WIDGETS, before.widgets.size)
+        assertFalse(rig.store.pinApart("task:1", SidebarWidgetKind.Icons, null))
+        assertEquals(before, rig.store.state.value.space)
     }
 
     @Test fun offlineAChangeWaitsShownAndGoesOnceUnderItsMutationId() = runTest {
