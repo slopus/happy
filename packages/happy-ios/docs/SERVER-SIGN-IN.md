@@ -350,7 +350,9 @@ split contract (v1, frozen 2026-11-15).
   A server is one connection an account. Desktop's phone code for a server
   this phone already joined through an account, as the same member, goes on
   with that connection (`AgentConnections.addServer`) rather than listing it
-  twice. The other way round, a server opened from an account's card after a
+  twice. While its sign-in works its grant stays, because a session paired by
+  code can't approve a computer's sign-in, and the scanned session is revoked.
+  Once its sign-in has ended, it takes the scanned one. The other way round, a server opened from an account's card after a
   scan is a connection of its own.
 - **Create your server** (`CloudCreateViewController`): a name under
   `.<base>`, checked as it's typed with `GET /v1/servers/availability`

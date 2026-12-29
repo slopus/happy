@@ -523,6 +523,7 @@ final class HostedQRScannerTests: XCTestCase {
         try await wait(10) { connections.activeID == id && shell.phone.viewControllers.first is AgentHomeViewController }
         XCTAssertEqual(connections.accounts.map(\.id), [id], "one row for one person on one server")
         XCTAssertEqual(connections.membership(for: id), membership)
+        XCTAssertEqual(connections.credential(for: id)?.signIn?.grant.refreshToken, "account's", "its own sign-in, not the scan's")
         withExtendedLifetime(coordinator) {}
     }
 

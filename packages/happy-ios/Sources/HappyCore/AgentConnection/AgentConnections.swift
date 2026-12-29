@@ -547,7 +547,9 @@ public final class AgentConnections {
     /// false keeps the open connection open: Happy Cloud's list joins
     /// several servers before opening one. `waitlisted` keeps one whose
     /// account is on the waitlist, never opened; signed in again without
-    /// it, it is let in.
+    /// it, it is let in. A computer's code for a server an account here has
+    /// joined opens that connection, and replaces its grant only once its
+    /// sign-in has ended.
     public func addServer(_ origin: AgentOrigin, signIn: ServerSignInRecord, access: OAuthAccess, name: String, instanceId: String? = nil, select: Bool = true,
                           waitlisted: Bool = false) async throws -> AgentConnection {
         let select = select && !waitlisted
@@ -560,14 +562,21 @@ public final class AgentConnections {
             return credential.publicUrl == origin.value && (prior.userId == signIn.userId || (prior.userId == nil && isWaitlisted(id)))
         }
         // A computer's code names the member, never an account. The member's
-        // one connection joined through an account takes it and stays that
-        // account's, rather than being listed twice.
+        // one connection joined through an account stands for it, rather
+        // than the server being listed twice.
         var signIn = signIn
         let owned = exact != nil || signIn.membership != nil || signIn.userId == nil ? [] : credentials.filter {
             $0.value.publicUrl == origin.value && $0.value.signIn?.membership != nil && $0.value.signIn?.userId == signIn.userId
         }
         let matching = exact ?? (owned.count == 1 ? owned.first : nil)
-        if exact == nil { signIn.membership = signIn.membership ?? matching?.value.signIn?.membership }
+        if exact == nil, let matching {
+            // A scanned session can't sign a computer in and the account's
+            // can, so one that works stays and the scanned one is ended.
+            if !signedOut(matching.key), matching.value.signIn?.grant.refreshToken != nil, let account = accounts.first(where: { $0.id == matching.key }) {
+                return try await keep(account, insteadOf: .server(origin, signIn: signIn), select: select, waitlisted: waitlisted)
+            }
+            signIn.membership = matching.value.signIn?.membership
+        }
         let value = AgentConnectionCredentials.server(origin, signIn: signIn)
         let id = matching?.key ?? "server-\(UUID().uuidString.lowercased())"
         var account = accounts.first { $0.id == id } ?? AgentConnection(id: id, name: AgentName.friendly(name))
@@ -598,6 +607,23 @@ public final class AgentConnections {
             for (otherID, engine) in engines where otherID != id { linger(otherID, engine) }
         }
         onChange?(); startConnections()
+        return account
+    }
+
+    /// Goes on with `account` as it is signed in, and ends the session just
+    /// scanned for it. One kept on the waitlist can be opened again: if it
+    /// still waits, its next `403` says so.
+    private func keep(_ account: AgentConnection, insteadOf scanned: AgentConnectionCredentials, select: Bool, waitlisted: Bool) async throws -> AgentConnection {
+        var account = account
+        if account.waitlisted == true, !waitlisted {
+            account.waitlisted = nil
+            try await storage.update(account)
+            if let index = accounts.firstIndex(where: { $0.id == account.id }) { accounts[index].waitlisted = nil }
+            refusals[account.id] = nil
+            onChange?(); startConnections()
+        }
+        if select { try await self.select(account.id) }
+        revokeIfCloud(scanned)
         return account
     }
 
@@ -705,8 +731,9 @@ public final class AgentConnections {
         onChange?()
     }
 
-    /// A removed cloud server's session is revoked at Happy Cloud's API,
-    /// not just forgotten here, once its farewell is said.
+    /// A cloud server's session, its connection removed or never needed, is
+    /// revoked at Happy Cloud's API, not just forgotten here, once its
+    /// farewell is said.
     private func revokeIfCloud(_ removed: AgentConnectionCredentials?, after farewell: Task<Void, Never>? = nil) {
         guard let removed, HappyCloud.isCloud(removed.publicUrl), let grant = removed.signIn?.grant else { return }
         Task.detached { [http = tokens.http] in
