@@ -25,8 +25,7 @@ import com.slopus.happy.ui.components.revealRow
 import com.slopus.happy.ui.conversation.permissionName
 import kotlinx.serialization.Serializable
 
-/** An agent connection's Agents; [reveal] as on settings. */
-@Serializable data class AgentAgentsRoute(val connectionId: String, val reveal: String? = null)
+@Serializable data class AgentAgentsRoute(val connectionId: String)
 
 object AgentAgentsTags {
     const val ROW = "agentSettings.agents"

@@ -276,8 +276,8 @@ class AgentSettingsIndexTest {
             entry.destination.hasRoute<SettingsRoute>() -> entry.toRoute<SettingsRoute>().let { "settings:${it.reveal}" }
             entry.destination.hasRoute<AgentAppearanceRoute>() -> entry.toRoute<AgentAppearanceRoute>().let { "appearance:${it.connectionId}:${it.reveal}" }
             entry.destination.hasRoute<AgentSharingRoute>() -> entry.toRoute<AgentSharingRoute>().let { "notifications:${it.connectionId}:${it.reveal}" }
-            entry.destination.hasRoute<AgentAgentsRoute>() -> entry.toRoute<AgentAgentsRoute>().let { "agents:${it.connectionId}:${it.reveal}" }
-            entry.destination.hasRoute<PrivacyRoute>() -> "privacy:${entry.toRoute<PrivacyRoute>().reveal}"
+            entry.destination.hasRoute<AgentAgentsRoute>() -> entry.toRoute<AgentAgentsRoute>().let { "agents:${it.connectionId}:${entry.savedStateHandle.get<String>(REVEAL_ROW)}" }
+            entry.destination.hasRoute<PrivacyRoute>() -> "privacy:${entry.savedStateHandle.get<String>(REVEAL_ROW)}"
             entry.destination.hasRoute<ChiefOfStaffRoute>() -> entry.toRoute<ChiefOfStaffRoute>().let { "chief:${it.connectionId}:${it.prefix}" }
             else -> null
         }

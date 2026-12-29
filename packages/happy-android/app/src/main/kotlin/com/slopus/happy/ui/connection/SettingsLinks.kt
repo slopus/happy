@@ -130,12 +130,21 @@ private val SHARING_ROWS = mapOf(
     "auto-join-surfaces" to AgentSharingTags.row(AutoJoinKind.Surfaces),
 )
 
+/** Where a link leaves the row to reveal on a page whose route has no `reveal`: a route given another field can't restore a stack saved before it. */
+internal const val REVEAL_ROW = "settings.revealRow"
+
 /** Settings, on the row of [setting] or, over it, on the page that holds that row. */
 internal fun NavHostController.openGeneralSettings(connectionId: String, setting: String?) {
     navigate(SettingsRoute(reveal = SETTINGS_ROWS[setting]))
     APPEARANCE_ROWS[setting]?.let { navigate(AgentAppearanceRoute(connectionId, reveal = it)) }
-    AGENTS_ROWS[setting]?.let { navigate(AgentAgentsRoute(connectionId, reveal = it)) }
-    if (setting == "share-analytics") navigate(PrivacyRoute(reveal = PrivacyTags.ANALYTICS))
+    AGENTS_ROWS[setting]?.let {
+        navigate(AgentAgentsRoute(connectionId))
+        currentBackStackEntry?.savedStateHandle?.set(REVEAL_ROW, it)
+    }
+    if (setting == "share-analytics") {
+        navigate(PrivacyRoute)
+        currentBackStackEntry?.savedStateHandle?.set(REVEAL_ROW, PrivacyTags.ANALYTICS)
+    }
 }
 
 /** Opens [link] in [connectionId]'s settings, a web page through [openWeb], or nothing where the phone has no such page. */
@@ -147,7 +156,15 @@ fun NavHostController.openSettingsLink(graph: AppGraph, connectionId: String, li
         HappyCloud.webSettings(server, link.page, setting = link.setting)?.let(openWeb) ?: navigate(SettingsRoute())
     }
     when (val place = SettingsLinks.place(graph, connectionId, link.page, link.query, link.setting)) {
-        SettingsPlace.General -> openGeneralSettings(connectionId, link.setting)
+        SettingsPlace.General -> openGeneralSettings(connectionId, link.setting?.takeIf {
+            // Appearance leaves these out where the server has none.
+            when (it) {
+                "hide-projects" -> session?.client?.cloud == false
+                "hide-subtasks" -> session?.hideSubtasksAvailable?.value == true
+                "message-sound" -> session?.messaging != null
+                else -> true
+            }
+        })
         SettingsPlace.Profile -> navigate(AgentProfileRoute(connectionId))
         SettingsPlace.Sharing -> navigate(AgentSharingRoute(connectionId, reveal = SHARING_ROWS[link.setting]))
         SettingsPlace.Voice -> navigate(AgentVoiceRoute(connectionId))

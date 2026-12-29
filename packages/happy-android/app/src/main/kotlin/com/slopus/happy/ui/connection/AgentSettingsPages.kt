@@ -203,8 +203,7 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
         }
     }
     page<AgentAgentsRoute> { entry ->
-        val route = entry.toRoute<AgentAgentsRoute>()
-        val id = route.connectionId
+        val id = entry.toRoute<AgentAgentsRoute>().connectionId
         val session = remember(id) { graph.agentSessions.session(id) } ?: return@page
         val preferences by session.modelPreferences.collectAsStateWithLifecycle()
         // The computer's models, read each time the page opens, as a new chat reads them.
@@ -217,7 +216,7 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
                 AgentModelsCatalog.Failed
             }
         }
-        ProvideRowReveal(route.reveal) {
+        ProvideRowReveal(entry.savedStateHandle[REVEAL_ROW]) {
             AgentAgentsScreen(
                 preferences = preferences,
                 catalog = catalog,

@@ -24,6 +24,11 @@ enum SettingsLinks {
             }
         }
         switch place {
+        // On Notifications, which every cloud server has; elsewhere Settings shows that page's row.
+        case .general where setting == "message-sound" && session.isCloud:
+            let page = CloudPushSettingsViewController(session: session)
+            page.reveal = "message-sound"
+            controller.navigationController?.pushViewController(page, animated: true)
         case .general:
             SettingsViewController.open(context: context, computer: session.accountID, reveal: setting.flatMap { SettingsLinkPlace.settingRows[$0] }, from: controller)
         case .profile:
