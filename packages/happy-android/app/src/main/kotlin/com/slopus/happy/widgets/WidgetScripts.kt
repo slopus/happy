@@ -182,11 +182,13 @@ class WidgetScripts(
     }
 
     /** Closes what [widgets] no longer holds, and everything when cancelled, for good. */
-    suspend fun follow() = try {
-        widgets.collect { state -> close { id, version -> state?.widget(id)?.version != version } }
-    } finally {
-        synchronized(runs) { ended = true }
-        close { _, _ -> true }
+    suspend fun follow() {
+        try {
+            widgets.collect { state -> close { id, version -> state?.widget(id)?.version != version } }
+        } finally {
+            synchronized(runs) { ended = true }
+            close { _, _ -> true }
+        }
     }
 
     private fun close(gone: (id: String, version: String) -> Boolean) = synchronized(runs) {
