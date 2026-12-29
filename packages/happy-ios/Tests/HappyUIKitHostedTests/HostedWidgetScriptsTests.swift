@@ -2,18 +2,21 @@
 import Foundation
 @testable import HappyCore
 @testable import HappyUI
+import HappyCrypto
 import HappyWire
 import UIKit
 import XCTest
 
 /// A script that draws only what the test says.
 private final class FakeProgram: WidgetProgram, @unchecked Sendable {
+    let preamble: String
     let render: @Sendable (String, String?) -> Void
     let fail: @Sendable (String) -> Void
     private let lock = NSLock()
     private var said: [String] = []
 
-    init(render: @escaping @Sendable (String, String?) -> Void, fail: @escaping @Sendable (String) -> Void) {
+    init(preamble: String, render: @escaping @Sendable (String, String?) -> Void, fail: @escaping @Sendable (String) -> Void) {
+        self.preamble = preamble
         self.render = render
         self.fail = fail
     }
@@ -30,11 +33,45 @@ private final class FakeCore: @unchecked Sendable {
     var programs: [FakeProgram] { lock.withLock { made } }
 
     var start: WidgetProgramStart {
-        { _, _, _, render, fail in
-            let program = FakeProgram(render: render, fail: fail)
+        { preamble, _, _, _, render, fail in
+            let program = FakeProgram(preamble: preamble, render: render, fail: fail)
             self.lock.withLock { self.made.append(program) }
             return program
         }
+    }
+}
+
+/// A server's preambles, and what was asked of it.
+private final class FakePreambles: @unchecked Sendable {
+    private let lock = NSLock()
+    private var held: [String: Data] = [:]
+    private var asked: [String] = []
+    private var down = false
+    private var again = 0
+    /// Said when the widgets are to be read again.
+    var onReread: (@MainActor @Sendable () -> Void)?
+
+    static func hash(_ text: String) -> String { Hashing.sha256(Data(text.utf8)).map { String(format: "%02x", $0) }.joined() }
+
+    /// Serves these alone, each under its own hash; `bytes` in place of any one's own.
+    func serve(_ texts: String..., bytes: String? = nil) {
+        lock.withLock { held = Dictionary(texts.map { (Self.hash($0), Data((bytes ?? $0).utf8)) }, uniquingKeysWith: { $1 }) }
+    }
+    func fail(_ failing: Bool) { lock.withLock { down = failing } }
+    var requests: [String] { lock.withLock { asked } }
+    var rereads: Int { lock.withLock { again } }
+
+    @MainActor func scripts(in directory: URL?, start: WidgetProgramStart?) -> WidgetScripts {
+        WidgetScripts(preambles: WidgetPreambles(offline: directory.map(OfflineFile.init(directory:)), download: { hash in
+            try self.lock.withLock {
+                self.asked.append(hash)
+                if self.down { throw AgentClientError.status(503, code: nil, message: nil) }
+                return self.held[hash]
+            }
+        }, reread: {
+            self.lock.withLock { self.again += 1 }
+            await self.onReread?()
+        }), start: start, wait: { _ in .milliseconds(20) })
     }
 }
 
@@ -96,8 +133,21 @@ private final class WidgetsScreen: UIViewController, WidgetActing, UIScrollViewD
 /// one costs.
 @MainActor
 final class HostedWidgetScriptsTests: XCTestCase {
-    private func widget(_ id: String = "w", version: String = "1", code: String = "x", whole: Bool = true) throws -> Widget {
+    /// What a fake core's scripts run after; `real` where the widget core runs them.
+    private static let stand = "# a preamble"
+    /// The server's own, which `build-ios.sh --into` leaves beside the widget core on this Mac.
+    private static let real = try? String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("happy-widget-core/preamble.py"), encoding: .utf8)
+
+    private func following(_ start: WidgetProgramStart?) -> WidgetScripts {
+        let server = FakePreambles()
+        server.serve(Self.stand)
+        return server.scripts(in: nil, start: start)
+    }
+
+    private func widget(_ id: String = "w", version: String = "1", code: String = "x", whole: Bool = true, preamble: String? = stand) throws -> Widget {
         var served: [String: JSONValue] = ["id": .string(id), "name": .string(id), "version": .string(version)]
+        if let preamble { served["preamble"] = .string(FakePreambles.hash(preamble)) }
         var script: [String: JSONValue] = ["code": .string(code)]
         if !whole {
             script["ui"] = .object(["type": .string("card")])
@@ -139,7 +189,7 @@ final class HostedWidgetScriptsTests: XCTestCase {
     // MARK: When one runs
 
     func testAScriptStartsWhenSeenIsHeldOutOfSightAndIsOneForEveryPlace() async throws {
-        let core = FakeCore(), scripts = WidgetScripts(start: core.start), screen = WidgetsScreen(scripts)
+        let core = FakeCore(), scripts = following(core.start), screen = WidgetsScreen(scripts)
         _ = try await host(screen)
         let one = try widget("one"), two = try widget("two")
         screen.show([one, two, one])
@@ -163,7 +213,7 @@ final class HostedWidgetScriptsTests: XCTestCase {
     }
 
     func testAScriptEndsWithANewVersionADeletionAndItsSession() async throws {
-        let core = FakeCore(), scripts = WidgetScripts(start: core.start), screen = WidgetsScreen(scripts)
+        let core = FakeCore(), scripts = following(core.start), screen = WidgetsScreen(scripts)
         _ = try await host(screen)
         let first = try widget(version: "1"), next = try widget(version: "2")
         screen.show([first])
@@ -188,10 +238,105 @@ final class HostedWidgetScriptsTests: XCTestCase {
         XCTAssertTrue(scripts.running.isEmpty)
     }
 
+    // MARK: The preamble before it
+
+    /// However many wait for it; and a second launch asks for nothing.
+    func testAPreambleIsDownloadedOnceThenReadFromDisk() async throws {
+        let core = FakeCore(), server = FakePreambles(), folder = TestScratch.directory.appendingPathComponent("launches-\(UUID())")
+        server.serve("one", "two")
+        for launch in 1...2 {
+            let scripts = server.scripts(in: folder, start: core.start), screen = WidgetsScreen(scripts)
+            _ = try await host(screen)
+            screen.show([try widget("a", preamble: "one"), try widget("b", preamble: "one")], together: true)
+            try await until("both start") { core.programs.count == 2 * launch }
+            XCTAssertEqual(server.requests, [FakePreambles.hash("one")])
+            scripts.stop()
+        }
+        XCTAssertEqual(Set(core.programs.map(\.preamble)), ["one"])
+
+        // Another hash is another download, and the first is still there.
+        let scripts = server.scripts(in: folder, start: core.start), screen = WidgetsScreen(scripts)
+        _ = try await host(screen)
+        screen.show([try widget("a", preamble: "two"), try widget("b", preamble: "one")], together: true)
+        try await until("both start") { core.programs.count == 6 }
+        XCTAssertEqual(server.requests, ["one", "two"].map(FakePreambles.hash))
+        XCTAssertEqual(Set(core.programs.suffix(2).map(\.preamble)), ["one", "two"])
+    }
+
+    func testAFailedDownloadKeepsTheSnapshotAndIsTriedAgain() async throws {
+        let core = FakeCore(), server = FakePreambles(), scripts = server.scripts(in: nil, start: core.start), screen = WidgetsScreen(scripts)
+        _ = try await host(screen)
+        let both = try widget("both", whole: false), code = try widget("code")
+        server.fail(true)
+        screen.show([both, code], together: true)
+        try await until("it is tried again") { server.requests.count > 2 }
+        XCTAssertEqual(scripts.showing(both).document(in: nil), both.document)
+        XCTAssertNil(scripts.showing(code).live, "still says it loads")
+        // Bytes that aren't the hash's are no better than none.
+        server.serve(Self.stand, bytes: "something else")
+        server.fail(false)
+        let asked = server.requests.count
+        try await until("and again") { server.requests.count > asked + 2 }
+        XCTAssertTrue(core.programs.isEmpty, "never run")
+        // Out of sight nobody waits for it.
+        screen.scroll.contentOffset.y = 3000
+        try await Task.sleep(for: .milliseconds(100))
+        let unseen = server.requests.count
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(server.requests.count, unseen)
+        server.serve(Self.stand)
+        screen.scroll.contentOffset.y = 0
+        try await until("both start") { core.programs.count == 2 }
+    }
+
+    func testAPreambleTheServerNoLongerHasIsNamedAnewByItsWidget() async throws {
+        let core = FakeCore(), server = FakePreambles(), scripts = server.scripts(in: nil, start: core.start), screen = WidgetsScreen(scripts)
+        _ = try await host(screen)
+        let old = try widget(preamble: "old"), new = try widget(preamble: "new")
+        XCTAssertNotEqual(old, new, "the same version, yet every place takes the change")
+        server.serve("new")
+        server.onReread = { screen.show([new]) }
+        screen.show([old])
+        try await until("it starts") { core.programs.count == 1 }
+        XCTAssertEqual(core.programs[0].preamble, "new")
+        XCTAssertEqual(server.rereads, 1)
+    }
+
+    func testANewPreambleLeavesARunningScriptAndGivesAFailedOneAnotherGo() async throws {
+        let core = FakeCore(), server = FakePreambles(), scripts = server.scripts(in: nil, start: core.start), screen = WidgetsScreen(scripts)
+        _ = try await host(screen)
+        server.serve("old", "new")
+        screen.show([try widget("runs", preamble: "old"), try widget("failed", preamble: "old")], together: true)
+        try await until("both start") { core.programs.count == 2 }
+        let first = scripts.running.count
+        XCTAssertEqual(first, 2)
+        // Which of the two is which: the one that draws keeps running.
+        core.programs[0].render(Self.card("kept"), nil)
+        core.programs[1].fail("no such component")
+        try await until("one is left") { scripts.running.count == 1 }
+        screen.show([try widget("runs", preamble: "new"), try widget("failed", preamble: "new")], together: true)
+        try await until("the failed one starts again") { core.programs.count == 3 }
+        XCTAssertEqual(core.programs[2].preamble, "new")
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(core.programs.count, 3)
+        XCTAssertFalse(core.programs[0].log.contains("close"))
+    }
+
+    func testWithNoPreambleNamedNothingRuns() async throws {
+        let core = FakeCore(), scripts = following(core.start), screen = WidgetsScreen(scripts)
+        _ = try await host(screen)
+        let both = try widget("both", whole: false, preamble: nil), code = try widget("code", preamble: nil)
+        screen.show([both, code], together: true)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertTrue(core.programs.isEmpty)
+        XCTAssertEqual(scripts.showing(both).document(in: nil), both.document)
+        XCTAssertEqual(scripts.showing(code).document(in: nil).fallback, Strings.GenUI.unavailable)
+    }
+
     // MARK: Its cards and taps
 
     func testACardIsMeasuredAnewAndAnErrorKeepsTheLast() async throws {
-        let core = FakeCore(), scripts = WidgetScripts(start: core.start), screen = WidgetsScreen(scripts)
+        let core = FakeCore(), scripts = following(core.start), screen = WidgetsScreen(scripts)
         _ = try await host(screen)
         screen.show([try widget()])
         try await until("it starts") { core.programs.count == 1 }
@@ -202,7 +347,7 @@ final class HostedWidgetScriptsTests: XCTestCase {
         core.programs[0].render(Self.card("three", lines: 3), nil)
         try await until("it is taller") { block.frame.height > short }
         let tall = block.frame.height
-        try await until("the nodes follow") { block.built?.plan.size.height == tall }
+        try await until("the nodes follow, drawn") { block.built?.plan.size.height == tall && block.showsWhole }
         let nodes = try XCTUnwrap(block.built?.root)
         core.programs[0].render(Self.card("again", lines: 3), nil)
         try await until("the same shape says something else") { block.built.map { $0.plan.root.flattened().contains { "\($0.placed.mark)".contains("again") } } == true }
@@ -214,7 +359,7 @@ final class HostedWidgetScriptsTests: XCTestCase {
     }
 
     func testAScriptThatNeverDrewSaysSoAndASnapshotStays() async throws {
-        let core = FakeCore(), scripts = WidgetScripts(start: core.start), screen = WidgetsScreen(scripts)
+        let core = FakeCore(), scripts = following(core.start), screen = WidgetsScreen(scripts)
         _ = try await host(screen)
         let code = try widget("code"), both = try widget("both", whole: false)
         screen.show([code, both], together: true)
@@ -227,7 +372,7 @@ final class HostedWidgetScriptsTests: XCTestCase {
     }
 
     func testWithoutACoreASnapshotIsDrawnAndCodeOnlySaysSo() throws {
-        let scripts = WidgetScripts(start: nil)
+        let scripts = following(nil)
         let code = try widget("code"), both = try widget("both", whole: false)
         XCTAssertEqual(scripts.showing(code).document(in: nil).fallback, Strings.GenUI.unavailable)
         XCTAssertEqual(scripts.showing(both).document(in: nil), both.document)
@@ -235,7 +380,7 @@ final class HostedWidgetScriptsTests: XCTestCase {
 
     func testAFingersTapReachesItsHandlerEvenAsAnotherCardComes() async throws {
         try XCTSkipUnless(HostedFinger.available)
-        let core = FakeCore(), scripts = WidgetScripts(start: core.start), screen = WidgetsScreen(scripts)
+        let core = FakeCore(), scripts = following(core.start), screen = WidgetsScreen(scripts)
         let window = try await host(screen)
         screen.show([try widget()])
         try await until("it starts") { core.programs.count == 1 }
@@ -298,11 +443,14 @@ final class HostedWidgetScriptsTests: XCTestCase {
     /// Start to its first card, tap to the next, both as the main thread has them and as they are on screen.
     func testARealScriptsTimes() async throws {
         try XCTSkipIf(WidgetCore.start == nil, "built without the widget core")
+        let preamble = try XCTUnwrap(Self.real), server = FakePreambles(), folder = TestScratch.directory.appendingPathComponent("times-\(UUID())")
+        server.serve(preamble)
         var starts: [Double] = [], shown: [Double] = [], taps: [Double] = [], drawn: [Double] = []
         for round in 0..<20 {
-            let scripts = WidgetScripts(), screen = WidgetsScreen(scripts)
+            // The first downloads it, the others find it on disk, as after each launch.
+            let scripts = server.scripts(in: folder, start: WidgetCore.start), screen = WidgetsScreen(scripts)
             let window = try await host(screen)
-            let widget = try widget("r\(round)", code: Self.counter)
+            let widget = try widget("r\(round)", code: Self.counter, preamble: preamble)
             // When the main thread was told of the last card, not when this test next looked.
             var told: CFTimeInterval = 0
             let watch = scripts.watch { _ in told = CACurrentMediaTime() }
@@ -331,6 +479,7 @@ final class HostedWidgetScriptsTests: XCTestCase {
             window.isHidden = true
             window.rootViewController = nil
         }
+        XCTAssertEqual(server.requests.count, 1)
         func say(_ name: String, _ times: [Double]) {
             let sorted = times.sorted().map { $0 * 1000 }
             print(String(format: "WIDGET-TIMES %@: median %.1f ms, p95 %.1f, first %.1f, worst %.1f (%d)", name, sorted[sorted.count / 2], sorted[Int(Double(sorted.count) * 0.95)], times[0] * 1000, sorted.last ?? 0, times.count))
@@ -340,11 +489,13 @@ final class HostedWidgetScriptsTests: XCTestCase {
 
     func testClosedScriptsGiveBackTheirThreadsAndMemory() async throws {
         try XCTSkipIf(WidgetCore.start == nil, "built without the widget core")
+        let preamble = try XCTUnwrap(Self.real), server = FakePreambles()
+        server.serve(preamble)
         /// `count` scripts at once, each drawn once, then closed.
         func round(_ count: Int) async throws -> (threads: Int, footprint: Double) {
-            let scripts = WidgetScripts(), screen = WidgetsScreen(scripts)
+            let scripts = server.scripts(in: nil, start: WidgetCore.start), screen = WidgetsScreen(scripts)
             let window = try await host(screen)
-            let widgets = try (0..<count).map { try widget("m\($0)", code: Self.counter) }
+            let widgets = try (0..<count).map { try widget("m\($0)", code: Self.counter, preamble: preamble) }
             screen.show(widgets, together: true)
             try await until("every one draws") { widgets.allSatisfy { scripts.showing($0).live?.document != nil } }
             let load = (ProcessLoad.threads(named: "happy-widget"), ProcessLoad.footprint())

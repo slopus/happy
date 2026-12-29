@@ -1584,10 +1584,18 @@ final class ClusterHarness {
                                    livePipelines: arguments.contains("-livepipelines"), refusesAbort: arguments.contains("-abortrefused"), policyVault: arguments.contains("-policyvault"),
                                    production: arguments.contains("-production"), invites: value("-invites", in: arguments), botKinds: arguments.contains("-botkinds"),
                                    store: arguments.contains("-store"))
+        let signedIn = InMemoryAgentConnectionCredentialStore()
+        if arguments.contains("-keepserver") {
+            // `-keepserver`: the same signed-in server at every launch, as a phone's keychain keeps it, so what is kept of it is found again.
+            let origin = HappyCloud.server(named: "acme")
+            if let address = try? AgentOrigin(origin) {
+                try? signedIn.save(.server(address, signIn: ServerSignInRecord(method: HappyCloud.method(server: origin), grant: OAuthGrant(clientId: "harness"), userId: "steve")), id: "server-kept")
+            }
+        }
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/cluster",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
-            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in server },
+            agentConnectionCredentialStore: signedIn, agentTransport: { _ in server },
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }, transport: ClusterOffline(), connector: ClusterNoSocket()
         )
         self.account = account

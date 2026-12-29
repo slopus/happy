@@ -1,5 +1,6 @@
 #if canImport(UIKit) && (DEBUG || HAPPY_FIXTURES)
 import Foundation
+import HappyCrypto
 import HappyWire
 import UIKit
 
@@ -9,6 +10,14 @@ import UIKit
 /// the Widgets page (`-open widgets`), pinned in the sidebar (with
 /// `-sidebar`) and presented in Chief of Staff's conversation
 /// (`-open chat`). `-widgettick <seconds>`: how often `code` ticks.
+///
+/// Their preamble is the one built beside the widget core, read from this
+/// Mac's disk (`preambleFile`), so only a simulator has it: without it the
+/// widgets name none, as an older server's. It goes through the app's own
+/// download and cache; each request is a line of
+/// `Documents/widget-preambles.log`, and with `-keepserver` the next launch
+/// makes none. `-widgetpreamble changed` serves another
+/// one, `fail` answers 503, `corrupt` sends bytes that aren't the hash's.
 ///
 /// `-widgetmeasure`: every two seconds a line of the process's threads,
 /// those of scripts among them, and its memory, to
@@ -31,17 +40,45 @@ enum ClusterWidgets {
         guard served, path == "/v0/widgets" || path.hasPrefix("/v0/widgets/") else { return nil }
         let widgets = all.filter { !gone.contains($0["id"] as? String ?? "") }
         if path == "/v0/widgets" { return (200, ClusterPipelines.encode(["widgets": widgets])) }
+        if path.hasPrefix("/v0/widgets/preambles/") {
+            let mode = Self.mode
+            let known = path.hasSuffix("/" + (preamble?.hash ?? "none"))
+            let status = !known ? 404 : mode == "fail" ? 503 : 200
+            note("\(status) \(path)")
+            guard status == 200, let preamble else { return (status, #"{"code":"unavailable"}"#) }
+            return (200, preamble.text + (mode == "corrupt" ? "\n# not what was named\n" : ""))
+        }
         let id = String(path.dropFirst("/v0/widgets/".count))
         guard let widget = widgets.first(where: { $0["id"] as? String == id }) else { return (404, #"{"code":"not_found"}"#) }
         if method == "DELETE" { gone.insert(id); return (200, "{}") }
         return (200, ClusterPipelines.encode(widget))
     }
 
+    /// Placed by `build-ios.sh --into` in a folder git ignores: never in a bundle, nor in this repository.
+    private static let preambleFile = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("happy-widget-core/preamble.py")
+    private static let mode: String? = {
+        let arguments = ProcessInfo.processInfo.arguments
+        return arguments.firstIndex(of: "-widgetpreamble").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+    }()
+    private static let preamble: (hash: String, text: String)? = {
+        guard var text = try? String(contentsOf: preambleFile, encoding: .utf8) else { return nil }
+        if mode == "changed" { text += "\n# the next one\n" }
+        return (Hashing.sha256(Data(text.utf8)).map { String(format: "%02x", $0) }.joined(), text)
+    }()
+
+    private static func note(_ line: String) {
+        let log = URL.documentsDirectory.appending(path: "widget-preambles.log")
+        let held = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
+        try? Data((held + line + "\n").utf8).write(to: log)
+    }
+
     private static func json(_ text: String) -> Any { (try? JSONSerialization.jsonObject(with: Data(text.utf8))) ?? [:] }
 
     static var all: [[String: Any]] {
         func widget(_ id: String, _ name: String, _ description: String, _ at: Double, _ more: [String: Any]) -> [String: Any] {
-            ["id": id, "name": name, "description": description, "images": [], "version": "01a29035-0001", "ownerAgentId": "cos-agent", "createdAt": at, "updatedAt": at].merging(more) { $1 }
+            ["id": id, "name": name, "description": description, "images": [], "version": "01a29035-0001", "ownerAgentId": "cos-agent", "createdAt": at, "updatedAt": at]
+                .merging(preamble.map { ["preamble": $0.hash] } ?? [:]) { $1 }.merging(more) { $1 }
         }
         return [
             widget("snapshot", "Snapshot", "Drawn by the server.", 3, ["render": json(snapshot)]),

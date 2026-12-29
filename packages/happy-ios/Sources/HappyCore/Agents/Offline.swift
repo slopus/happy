@@ -161,6 +161,34 @@ public actor OfflineFile {
         return try? Data(contentsOf: privateURL.appendingPathComponent(name))
     }
 
+    // MARK: Widget preambles
+
+    /// How many are kept: the server's now, and the ones before it a deploy may go back to.
+    static let preamblesKept = 4
+    private nonisolated var preamblesURL: URL { directory.appendingPathComponent("widget-preambles", isDirectory: true) }
+
+    /// What was kept under `hash` (`WidgetPreambles`, which checks it), now the last used.
+    public nonisolated func preamble(_ hash: String) -> Data? {
+        let url = preamblesURL.appendingPathComponent(hash)
+        guard !gate.isClosed, let data = try? Data(contentsOf: url) else { return nil }
+        gate.write { try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path) }
+        return data
+    }
+
+    /// Keeps one, and drops those used longest ago.
+    public nonisolated func keepPreamble(_ data: Data, hash: String) {
+        let folder = preamblesURL
+        gate.write {
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? data.write(to: folder.appendingPathComponent(hash), options: .atomic)
+            let kept = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+            func used(_ url: URL) -> Date { (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast }
+            for old in kept.filter({ $0.lastPathComponent != hash }).sorted(by: { used($0) > used($1) }).dropFirst(Self.preamblesKept - 1) {
+                try? FileManager.default.removeItem(at: old)
+            }
+        }
+    }
+
     // MARK: Pictures
 
     /// A picture's bytes as last read, by where it is served and its hash.
