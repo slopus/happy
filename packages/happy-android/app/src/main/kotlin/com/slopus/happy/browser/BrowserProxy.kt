@@ -1,5 +1,6 @@
 package com.slopus.happy.browser
 
+import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
 import com.slopus.happy.agent.AgentClient
@@ -113,7 +114,11 @@ class BrowserProxy(parent: CoroutineScope) {
         private var resolved: Deferred<BrowserNetwork>? = null
 
         /** Keep-alive connections for this page's artifact API, closed with the page. */
-        internal val pool = BrowserConnectionPool({ scope.client.socket() })
+        internal val pool = BrowserConnectionPool(
+            { scope.client.socket() },
+            // Counts while the phone sleeps, as `nanoTime` doesn't: a connection from before is not fresh after it.
+            now = SystemClock::elapsedRealtime,
+        )
 
         /** The network the page reaches the web through, asked once; asked again after a failure. */
         internal suspend fun network(): BrowserNetwork {

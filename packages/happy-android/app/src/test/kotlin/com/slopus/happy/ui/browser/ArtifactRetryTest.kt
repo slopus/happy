@@ -5,9 +5,11 @@ import android.os.Looper
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextEquals
@@ -39,6 +41,7 @@ import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -79,7 +82,15 @@ class ArtifactRetryTest {
 
     /** Time passes for the effects (the main looper's) and for Compose alike. */
     private fun pass(millis: Long) {
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
+        // In steps, each saying what state changed: Compose's own teller of it lives only through a process's first test.
+        var left = millis
+        while (left > 0) {
+            Snapshot.sendApplyNotifications()
+            shadowOf(Looper.getMainLooper()).idle()
+            val step = minOf(left, 100)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(step))
+            left -= step
+        }
         rule.mainClock.advanceTimeBy(millis)
         rule.waitForIdle()
     }
@@ -90,7 +101,16 @@ class ArtifactRetryTest {
         state.persistent = true
         owner.registry.currentState = Lifecycle.State.RESUMED
         rule.setHappyContent {
-            CompositionLocalProvider(LocalLifecycleOwner provides owner) { KeepsTrying(state) { proxies += it } }
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                KeepsTrying(state) { proxies += it }
+                // As [BrowserView]: the page's proxy opened again brings a new WebView.
+                LaunchedEffect(state.reopens) {
+                    if (state.reopens == 0) return@LaunchedEffect
+                    val view = WebView(ApplicationProvider.getApplicationContext())
+                    state.web = view
+                    state.load(state.opening()!!, view)
+                }
+            }
         }
         rule.runOnIdle {
             state.page = BrowserPage(address, BrowserProxy.Scope.Artifact(client, "a1", 1, BrowserPolicy.Authority.of(address)!!, network = null), "a1")
@@ -129,7 +149,7 @@ class ArtifactRetryTest {
             assertEquals("at $wait", index + 2, state.loads)
             assertTrue(state.loading)
             // One at a time: nothing more while it is under way, and the wait stays up through it.
-            pass(60_000)
+            pass(20_000)
             assertEquals(index + 2, state.loads)
             assertTrue(state.awaiting != null)
         }
@@ -138,6 +158,52 @@ class ArtifactRetryTest {
         assertNull(state.problem)
         pass(600_000)
         assertEquals("a page that shows is left alone", waits.size + 1, state.loads)
+    }
+
+    @Test fun aTryNobodyAnswersMakesWayForAnother() {
+        val state = opened()
+        val first = state.web
+        pass(3_000)
+        assertNull(state.awaiting)
+        // Slow, it says so and goes on.
+        pass(1_100)
+        assertEquals(BrowserProblem.TimedOut, state.awaiting)
+        assertTrue(state.loading)
+        pass(25_800)
+        assertEquals(1, state.loads)
+        pass(1_300)
+        assertEquals(2, state.loads)
+        // Longer each time, so a link that slow gets there: 60 s, then 120.
+        pass(58_000)
+        assertEquals(2, state.loads)
+        pass(4_200)
+        assertEquals(3, state.loads)
+        pass(118_000)
+        assertEquals(3, state.loads)
+        pass(6_500)
+        assertEquals(4, state.loads)
+        // The third in a row starts from nothing.
+        assertNotSame(first, state.web)
+        // The late words of the ones before end nothing.
+        rule.runOnIdle { state.finished() }
+        assertTrue(state.awaiting != null)
+        rule.runOnIdle { state.open() }
+        assertNull(state.awaiting)
+        pass(600_000)
+        assertEquals(4, state.loads)
+    }
+
+    @Test fun failuresInARowOpenThePagesProxyAgainButNeverOnceItHasShown() {
+        val state = opened()
+        repeat(BrowserState.REBUILD_EVERY - 1) { rule.runOnIdle { state.refuse() }; pass(12_100) }
+        assertEquals(0, state.reopens)
+        rule.runOnIdle { state.refuse() }
+        pass(12_100)
+        assertEquals(1, state.reopens)
+        rule.runOnIdle { state.open() }
+        // A link inside it that fails keeps the page's history and storage.
+        repeat(BrowserState.REBUILD_EVERY * 2) { rule.runOnIdle { state.refuse() }; pass(12_100) }
+        assertEquals(1, state.reopens)
     }
 
     @Test fun offScreenNothingIsTriedAndOnReturnAtOnce() {

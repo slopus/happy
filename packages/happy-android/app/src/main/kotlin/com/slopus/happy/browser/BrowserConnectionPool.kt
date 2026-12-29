@@ -1,6 +1,5 @@
 package com.slopus.happy.browser
 
-import android.os.SystemClock
 import com.slopus.happy.connection.TransportSocket
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -16,8 +15,7 @@ import kotlinx.coroutines.isActive
 internal class BrowserConnectionPool(
     /** A new connection and the credential to use on it. */
     private val open: suspend () -> Pair<TransportSocket, String>,
-    /** Counts while the phone sleeps, as `nanoTime` doesn't: a connection from before is not fresh after it. */
-    private val now: () -> Long = { SystemClock.elapsedRealtime() },
+    private val now: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     class Lease internal constructor(val socket: TransportSocket, val token: String)
 

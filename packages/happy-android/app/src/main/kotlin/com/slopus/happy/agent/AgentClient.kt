@@ -142,7 +142,7 @@ class AgentClient private constructor(
             onAsked()
             suspend fun request() = link.transport.request(method, path, token, bytes, apiHeaders(link, path, headers), category)
             if (cloud && category == RequestCategory.Query && (method == "GET" || path.endsWith("/send"))) {
-                withTimeoutOrNull(20_000) { request() } ?: throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
+                withTimeoutOrNull(cloudDeadlineMillis) { request() } ?: throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
             } else request()
         }, method)
     }
@@ -223,6 +223,9 @@ class AgentClient private constructor(
         onAsked()
         transport.warm(count)
     }
+
+    /** How long a Happy Cloud read or send may take in all; tests shorten it. */
+    internal var cloudDeadlineMillis = 20_000L
 
     /** Observes the handoff boundary, independently of a transport's scheduling or socket writes. */
     @Volatile internal var observeAsk: ((method: String, path: String) -> Unit)? = null

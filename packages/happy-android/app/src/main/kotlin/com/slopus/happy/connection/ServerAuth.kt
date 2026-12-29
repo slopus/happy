@@ -10,6 +10,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
+import okhttp3.ConnectionPool
 import okhttp3.FormBody
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -217,6 +218,17 @@ class ServerAuthClient(
         .build()
 
     /**
+     * For renewals, each on a connection of its own: they come hours apart,
+     * often as the phone wakes, when a kept connection is dead with nothing
+     * said and the pool's clock, which stands still in sleep, calls it fresh.
+     * Bounded as a whole, for everything the account asks waits on it.
+     */
+    private val renewing = http.newBuilder()
+        .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
+        .callTimeout(45, TimeUnit.SECONDS)
+        .build()
+
+    /**
      * The `oauth` methods [origin] offers, in its order, without a
      * credential. Throws [ServerAuthException]: NoSignIn, EdgeBlocked or
      * Unreachable.
@@ -414,7 +426,7 @@ class ServerAuthClient(
             .add("client_id", credential.clientId)
             .apply { credential.resource?.let { add("resource", it) } }
             .build()
-        val grant = token(url, form, account) ?: throw ServerAuthException(ServerAuthException.Reason.SignInRequired)
+        val grant = token(url, form, account, renewal = true) ?: throw ServerAuthException(ServerAuthException.Reason.SignInRequired)
         if (!audienceIs(grant.access.value, server)) throw ServerAuthException(ServerAuthException.Reason.WrongAudience)
         return grant.access to credential.copy(refreshToken = grant.refreshToken ?: refreshToken)
     }
@@ -424,8 +436,8 @@ class ServerAuthClient(
      * which is never followed). A 5xx or 429 is a fault that passes, the
      * grant still good: Unreachable.
      */
-    private suspend fun token(url: String, form: FormBody, account: Boolean = false): OAuthGrant? {
-        val body = exchange(url, form, account) ?: return null
+    private suspend fun token(url: String, form: FormBody, account: Boolean = false, renewal: Boolean = false): OAuthGrant? {
+        val body = exchange(url, form, account, renewal) ?: return null
         val root = parse(body) ?: throw ServerAuthException(ServerAuthException.Reason.InvalidToken)
         val access = (root["access_token"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotEmpty() && it.length <= 16384 && it.none { c -> c.code <= 32 || c.code >= 127 } }
         val type = (root["token_type"] as? JsonPrimitive)?.contentOrNull
@@ -436,9 +448,9 @@ class ServerAuthClient(
     }
 
     /** A token endpoint's 200 body; null when it refused, as [token] says. */
-    private suspend fun exchange(url: String, form: FormBody, account: Boolean = false): ByteArray? {
+    private suspend fun exchange(url: String, form: FormBody, account: Boolean = false, renewal: Boolean = false): ByteArray? {
         val target = checkedUrl(url) ?: throw ServerAuthException(ServerAuthException.Reason.InvalidToken)
-        val (status, _, body) = call(Request.Builder().url(target).header("Accept", "application/json").post(form).build())
+        val (status, _, body) = call(Request.Builder().url(target).header("Accept", "application/json").post(form).build(), if (renewal) renewing else http)
         if (account && status != 200) {
             // A proxy challenge, redirect or throttled token endpoint says nothing about the account grant.
             val answer = if (status == 400 || status == 401) parse(body) else null
@@ -451,9 +463,9 @@ class ServerAuthClient(
         return body
     }
 
-    private suspend fun call(request: Request): Triple<Int, String?, ByteArray> = withContext(Dispatchers.IO) {
+    private suspend fun call(request: Request, client: OkHttpClient = http): Triple<Int, String?, ByteArray> = withContext(Dispatchers.IO) {
         try {
-            http.newCall(request).execute().use { response ->
+            client.newCall(request).execute().use { response ->
                 Triple(response.code, response.header("Content-Type"), response.peekBody(MAX_BODY.toLong()).bytes())
             }
         } catch (e: IOException) {
