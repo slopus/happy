@@ -106,14 +106,16 @@ final class HostedOnboardingLaunchTests: XCTestCase {
     /// Signed in to acme already, as after a restart; `walking` is what the
     /// last run left marked; `others`, servers signed in to beside it.
     /// Only then does the window come up.
-    private func launch(_ server: Server, walking: Bool, others: [String] = [], style: UIUserInterfaceStyle = .unspecified, directory: CloudDirectory? = nil) async throws -> App {
+    private func launch(_ server: Server, walking: Bool, others: [String] = [], style: UIUserInterfaceStyle = .unspecified,
+                        directory: CloudDirectory? = nil, studio: Server? = nil) async throws -> App {
         let network = Tokens()
+        let studioURL = HappyCloud.server(named: "studio")
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
             agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(),
             cloudDirectory: directory,
-            agentTransport: { _ in server },
+            agentTransport: { credentials in credentials.publicUrl == studioURL ? studio ?? server : server },
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) },
             transport: network, connector: NoSockets())
         account.agentConnections.tokens = OAuthTokenClient(http: network)
@@ -221,7 +223,8 @@ final class HostedOnboardingLaunchTests: XCTestCase {
         addTeardownBlock { @MainActor in try? await directory.remove(entry) }
         let required = #"{"finished":false,"completed":false,"blocking":["inference"],"gates":[{"id":"inference","scope":"member","requirement":"required","status":"open","blocking":true,"canComplete":true,"data":{}}]}"#
         let server = Server(required, delay: .milliseconds(50))
-        let app = try await launch(server, walking: true, directory: directory)
+        let studio = Server(Self.finished, delay: .milliseconds(50))
+        let app = try await launch(server, walking: true, directory: directory, studio: studio)
         try await until("required setup") { walk(app)?.topViewController is OnboardingInferenceViewController }
         let navigation = try XCTUnwrap(walk(app))
         XCTAssertFalse(navigation.showsHeader)
@@ -240,6 +243,24 @@ final class HostedOnboardingLaunchTests: XCTestCase {
         try await until("back to the same required step") { navigation.presentedViewController == nil && navigation.topViewController === gate }
         XCTAssertEqual(app.account.agentConnections.activeID, app.id)
         XCTAssertFalse(app.account.isAddingAccount)
+        // A successful admission from the directory opens its new server
+        // while both the picker and the previous server's walk are presented.
+        picker.performWithSender(nil, target: nil)
+        try await until("directory reopened") {
+            let next = navigation.presentedViewController as? CloudNavigationController
+            return next?.isBeingPresented == false && next?.topViewController is CloudGroupsViewController
+        }
+        let groups = try XCTUnwrap((navigation.presentedViewController as? CloudNavigationController)?.topViewController as? CloudGroupsViewController)
+        try await add("studio", to: app.account)
+        let other = try XCTUnwrap(app.account.agentConnections.usable.first { $0.id != app.id })
+        defer { Session.forget(other.id); OnboardingCache.keepWalking(false, for: other.id) }
+        let previous = try XCTUnwrap(home(app))
+        try await CloudScreens.open(other.id, context: groups.context, from: groups)
+        XCTAssertEqual(app.account.agentConnections.activeID, other.id)
+        try await until("second home installed") { self.home(app) != nil && self.home(app) !== previous }
+        try await until("picker dismissed") { navigation.presentedViewController == nil }
+        try await until("first server's walk dismissed") { navigation.presentingViewController == nil }
+        try await until("finished server visible") { self.home(app)?.viewIfLoaded?.window != nil && self.home(app)?.presentedViewController == nil }
         let requests = await server.asked
         XCTAssertFalse(requests.contains { $0.contains("/gates/") })
     }
