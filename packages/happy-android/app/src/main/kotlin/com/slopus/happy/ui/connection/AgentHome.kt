@@ -384,7 +384,7 @@ fun AgentHomeScreen(
 
     val ownItems = remember(shownFeed) { agentHomeItems(shownFeed) }
     // With the layout, the shown space's cards: home's own places (but those the drawer holds), its widgets, its recents.
-    val items = if (layout != null) homeLayoutItems(layout.sections, layout.blocks, folded = layout.folded) else ownItems
+    val items = if (layout != null) layout.items else ownItems
     // New work takes the screen, so the search gives it back first (iOS); everything else leaves it for coming back.
     val compose = {
         closeSearch()
@@ -782,14 +782,7 @@ fun AgentHomeScreen(
                 )
             }, content = preview)
         // Carrying a held row closes its preview: the row goes with the finger instead.
-        if (layout != null) {
-            val carried = layout.carried
-            val seen = remember { intArrayOf(carried) }
-            LaunchedEffect(carried) {
-                if (seen[0] != carried) chatPreview.close()
-                seen[0] = carried
-            }
-        }
+        WhenCarried(layout) { chatPreview.close() }
     }
     ArchiveWorkspaceDialog(
         confirming = confirmingArchive,
