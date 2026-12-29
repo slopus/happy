@@ -1,8 +1,11 @@
 package com.slopus.happy.ui.widgets
 
 import android.app.Activity
+import android.app.Application
+import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.view.View
 import androidx.activity.ComponentActivity
@@ -20,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.connection.RequestCategory
@@ -59,12 +63,19 @@ class WidgetPagesTest {
         val themes = mutableListOf<Boolean>()
         var follows = true
         override val view: View get() = this
+        /** As a WebView does while it is in a window. */
+        private val callbacks = object : ComponentCallbacks {
+            override fun onConfigurationChanged(configuration: Configuration) { heard++ }
+            @Deprecated("Deprecated in Java") override fun onLowMemory() = Unit
+        }
+        var heard = 0
+        override fun onAttachedToWindow() { super.onAttachedToWindow(); context.registerComponentCallbacks(callbacks) }
         override fun load() { loads++; events.drawn() }
         override fun run(running: Boolean) { this.running = running }
         override fun contextChanged(dark: Boolean, onKept: (Boolean) -> Unit) { themes += dark; onKept(follows) }
         override fun release() { released = true }
         override fun draw(canvas: Canvas) { super.draw(canvas); if (!canvas.isHardwareAccelerated) drawn++ }
-        override fun onDetachedFromWindow() { super.onDetachedFromWindow(); departures++ }
+        override fun onDetachedFromWindow() { super.onDetachedFromWindow(); context.unregisterComponentCallbacks(callbacks); departures++ }
         val parked get() = parent is PageParking
         val inCard get() = parent is PageHolder && !parked
     }
@@ -264,6 +275,16 @@ class WidgetPagesTest {
         assertFalse(page.released)
         assertNotNull(page.context.applicationContext)
         assertEquals(1, engine.made.size)
+
+        // Another activity's window, as the app's next one is.
+        val application = page.context.applicationContext as Application
+        ActivityScenario.launch(ComponentActivity::class.java).use { next ->
+            next.onActivity { PageWindow.show(it, it, dark = false) }
+            next.onActivity { assertSame(it, page.activity()); assertTrue(page.isAttachedToWindow); PageWindow.gone(it) }
+        }
+        val heard = page.heard
+        rule.runOnUiThread { application.onConfigurationChanged(Configuration()) }
+        assertEquals("on no list of anyone's", heard, page.heard)
     }
 
     private fun View.activity(): Activity? {

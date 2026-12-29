@@ -1,6 +1,7 @@
 package com.slopus.happy.ui.widgets
 
 import android.app.Activity
+import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.MutableContextWrapper
 import android.graphics.Bitmap
@@ -154,7 +155,7 @@ class WidgetPages internal constructor(
         @Volatile private var ended = false
         @Volatile private var route: PageEngine.Route? = null
         private var drawing: PageEngine.Drawing? = null
-        private var context: MutableContextWrapper? = null
+        private var context: PageContext? = null
         /** How the current drawing came to its end. */
         private var over = CompletableDeferred<Over>()
         private var drawnAt = 0L
@@ -258,7 +259,7 @@ class WidgetPages internal constructor(
 
         private fun draw(window: PageWindow, route: PageEngine.Route) {
             over = CompletableDeferred()
-            val context = MutableContextWrapper(window.context.withNightMode(window.dark)).also { context = it }
+            val context = PageContext(window.context.withNightMode(window.dark)).also { context = it }
             val mine = over
             drawing = engine.view(context, route, object : PageEngine.Events by this {
                 // One already dropped says nothing.
@@ -290,9 +291,11 @@ class WidgetPages internal constructor(
 
         override fun windowChanged(window: PageWindow?, last: PageWindow) {
             val drawing = drawing ?: return
-            place()
+            // Out of the old window on its own context, and into the new one on that one's.
+            if (window == null || window.parking.rootView !== drawing.view.rootView) drawing.view.moveTo(null)
             // Without a window, nothing of the activity that had it is held on to.
             context?.baseContext = (window?.context ?: last.context.applicationContext).withNightMode((window ?: last).dark)
+            place()
             val mine = over
             if (window != null) drawing.contextChanged(window.dark) { kept -> if (!kept && over === mine && PageWindow.now?.dark == window.dark) mine.complete(Over.Themed) }
         }
@@ -308,6 +311,18 @@ class WidgetPages internal constructor(
         /** One that ran this long is no page that fails as it starts. */
         const val STEADY_MILLIS = 10_000L
     }
+}
+
+/**
+ * What a page's WebView has for its context, whose base follows its window.
+ * It is told of changes through the application whatever the base: a WebView
+ * takes itself off where its context is then, and one still on an earlier
+ * activity's or the application's list would be held for good.
+ */
+private class PageContext(base: Context) : MutableContextWrapper(base) {
+    private val application = base.applicationContext
+    override fun registerComponentCallbacks(callback: ComponentCallbacks) = application.registerComponentCallbacks(callback)
+    override fun unregisterComponentCallbacks(callback: ComponentCallbacks) = application.unregisterComponentCallbacks(callback)
 }
 
 /**

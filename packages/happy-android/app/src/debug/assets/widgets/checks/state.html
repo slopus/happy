@@ -5,6 +5,7 @@
 </style>
 <b id="who"></b> <span id="ticks"></span><br>
 <button id="add">Add</button> <b id="count">0</b> <input id="text" size="12" placeholder="Type here">
+<select id="pick"><option>one<option>two<option>three</select>
 <div id="list"></div>
 <script>
   // All it knows is in this document: loaded again, it is another page.
@@ -18,6 +19,6 @@
   setInterval(() => {
     at("ticks").textContent = ++ticks;
     const dark = matchMedia("(prefers-color-scheme: dark)").matches;
-    console.log(`state ${id} ticks=${ticks} frames=${frames} count=${count} scroll=${Math.round(at("list").scrollTop)} text=${at("text").value} ${document.visibilityState} ${dark ? "dark" : "light"} ${innerWidth}x${innerHeight}`);
+    console.log(`state ${id} ticks=${ticks} frames=${frames} count=${count} scroll=${Math.round(at("list").scrollTop)} text=${at("text").value} pick=${at("pick").value} ${document.visibilityState} ${dark ? "dark" : "light"} ${innerWidth}x${innerHeight}`);
   }, 1000);
 </script>
