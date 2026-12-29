@@ -542,7 +542,7 @@ public final class AgentClient: Sendable {
                     }
                 }
                 do {
-                    let page = try await decode(Combined.self, "GET", "/v0/agents/\(Self.escape(agentId))/bootstrap?history=true")
+                    let page = try await decode(Combined.self, "GET", "/v0/agents/\(Self.escape(agentId))/bootstrap?history=true" + toolView)
                     guard page.bootstrap.agent.id == agentId else { throw AgentClientError.invalidResponse }
                     if let history = page.history {
                         guard let cursor = page.bootstrap.cursor, !cursor.isEmpty, history.cursor == cursor else {
@@ -574,17 +574,18 @@ public final class AgentClient: Sendable {
         try await decode(AgentWire.Detail.self, "GET", "/v0/agents/\(Self.escape(agentId))/bootstrap")
     }
 
+    /// A display label until the reader opens the call. A server ignoring
+    /// this field still sends its usual summary or the call itself.
+    var toolView: String { cluster ? "&toolView=labels" : "" }
+
     /// Newest runs first page, or the runs before `before`, or the messages after `after`.
-    /// `limit` is desktop's page (`DEFAULT_HISTORY_LIMIT`). Cloud omits redundant
-    /// tool data for calls with presentations. `open_preview` keeps its result.
+    /// `limit` is desktop's page (`DEFAULT_HISTORY_LIMIT`).
     public func messages(_ agentId: String, before: String? = nil, after: String? = nil, limit: Int = 100) async throws -> AgentWire.MessagesResponse {
         var query = "limit=\(limit)&omitToolData=true"
         if servedHealth.chatBootstrap { query += "&toolData=summary" }
         if let before { query += "&before=\(Self.escape(before))" }
         if let after { query += "&after=\(Self.escape(after))" }
-        let page = try await decode(AgentWire.MessagesResponse.self, "GET", "/v0/agents/\(Self.escape(agentId))/messages?\(query)")
-        carriedLinkPreviews.carried(page.linkPreviews)
-        return page
+        return try await history(agentId, query: query)
     }
 
     /// The reader's own `emoji` on message `messageId`, added or taken back.
@@ -603,7 +604,17 @@ public final class AgentClient: Sendable {
     public func messages(_ agentId: String, around messageId: String, limit: Int = 100) async throws -> AgentWire.MessagesResponse {
         var query = "limit=\(limit)&omitToolData=true&around=\(Self.escape(messageId))"
         if servedHealth.chatBootstrap { query += "&toolData=summary" }
-        let page = try await decode(AgentWire.MessagesResponse.self, "GET", "/v0/agents/\(Self.escape(agentId))/messages?\(query)")
+        return try await history(agentId, query: query)
+    }
+
+    private func history(_ agentId: String, query: String) async throws -> AgentWire.MessagesResponse {
+        let path = "/v0/agents/\(Self.escape(agentId))/messages?\(query)"
+        let page: AgentWire.MessagesResponse
+        do { page = try await decode(AgentWire.MessagesResponse.self, "GET", path + toolView) }
+        catch let error as AgentClientError {
+            guard cluster, error.status == 400 || error.status == 422 else { throw error }
+            page = try await decode(AgentWire.MessagesResponse.self, "GET", path)
+        }
         carriedLinkPreviews.carried(page.linkPreviews)
         return page
     }
@@ -1042,7 +1053,7 @@ public final class AgentClient: Sendable {
         if let cursor { headers["Last-Event-ID"] = cursor }
         // The first stream opens alongside home. Cloud servers ignoring
         // this option send full events, which are read the same way.
-        var response = try await transport.stream(path: cluster ? path + "?toolData=summary" : path, credential: token, headers: headers)
+        var response = try await transport.stream(path: cluster ? path + "?toolData=summary" + toolView : path, credential: token, headers: headers)
         if cluster, [400, 404, 422].contains(response.status) {
             response = try await transport.stream(path: path, credential: token, headers: headers)
         }
