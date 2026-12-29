@@ -90,10 +90,10 @@ fun WidgetPage(widget: Widget, file: String, title: String, host: WidgetHost, sp
         if (LocalPageStills.current) {
             val still = remember { pages.running(WidgetPages.Key(widget.id, digest, spot, twin))?.still() }
             if (still == null) HtmlPlaceholder(title) else Image(still, null, Modifier.fillMaxSize(), Alignment.TopStart, ContentScale.None)
-            return@key
+        } else {
+            val page = remember { pages.page(WidgetPages.Key(widget.id, digest, spot, twin)) }
+            if (page == null) HtmlPlaceholder(title) else Page(page, title, onOpen)
         }
-        val page = remember { pages.page(WidgetPages.Key(widget.id, digest, spot, twin)) }
-        if (page == null) HtmlPlaceholder(title) else Page(page, title, onOpen)
     }
 }
 
