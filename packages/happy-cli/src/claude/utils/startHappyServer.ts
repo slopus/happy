@@ -558,17 +558,23 @@ export async function startHappyServer(
             ? client.readPortableContext(PortableThreadReadSchema.parse(args))
             : client.readPortableContextAttachment(PortableThreadAttachmentSchema.parse(args)),
         scheduledTasks: (name, args) => {
+            const activeClient = options?.currentDelegationClient?.() ?? client;
+            const automatedTurn = isAutomatedScheduledTurn(activeClient);
             const isWriteTool = name !== 'list_scheduled_tasks';
-            if (isWriteTool && isAutomatedScheduledTurn()) {
+            if (isWriteTool && automatedTurn) {
                 return Promise.resolve(scheduledTaskToolError(new Error('Scheduled task write tools are disabled during automated or webhook runs.')));
             }
             const proof = client.getScheduledTaskControlProof?.();
             if (!proof) {
                 return Promise.resolve(scheduledTaskToolError(new Error('Session authentication proof is unavailable for scheduled task control.')));
             }
+            // Prevent automated/webhook runs from enumerating other sessions' task metadata on the machine.
+            const effectiveArgs = !isWriteTool && automatedTurn
+                ? { ...args, currentSessionOnly: true }
+                : args;
             return callDaemonScheduledTasksMcp({
                 tool: name,
-                args,
+                args: effectiveArgs,
                 sessionId: options?.currentDelegationSessionId?.() ?? client.sessionId,
                 directory: process.cwd(),
             }, proof);

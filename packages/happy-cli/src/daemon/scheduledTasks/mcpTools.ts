@@ -5,6 +5,7 @@ import { z } from 'zod';
 import {
     MAX_WEBHOOK_FILTERS,
     ScheduledTaskAgentSchema,
+    ScheduledTaskPermissionModeSchema,
     ScheduledTaskWebhookFilterSchema,
 } from '@slopus/happy-wire';
 
@@ -23,11 +24,10 @@ export const SCHEDULED_TASK_MCP_TOOL_NAMES = [
 
 export type ScheduledTaskMcpToolName = typeof SCHEDULED_TASK_MCP_TOOL_NAMES[number];
 
-/** MCP tools may never self-escalate tasks to yolo; yolo must be explicitly chosen in the trusted UI. */
-export const ScheduledTaskMcpPermissionModeSchema = z.enum(['read-only', 'default', 'acceptEdits', 'plan']);
+export const ScheduledTaskMcpPermissionModeSchema = ScheduledTaskPermissionModeSchema;
 
 export const ScheduleTaskMcpInputSchema = z.object({
-    taskId: z.string().uuid().optional().describe('Pass an existing taskId to update/pause/resume it; omit to create a new task.'),
+    taskId: z.string().uuid().optional().describe('Pass an existing taskId on this machine to update/pause/resume it; omit to create a new task.'),
     title: z.string().trim().min(1).max(200).optional().describe('Short display title (defaults to first line of prompt on create).'),
     prompt: z.string().trim().min(1).max(100000).optional().describe('Task instruction. Required on create. For webhook tasks, supports {{body.url}}, {{body.path}}, {{headers.name}}, {{query.name}}, {{body}}, {{request}}.'),
     scheduleType: z.enum(['interval', 'daily', 'weekly', 'once', 'webhook']).optional().describe('Trigger type: interval (every N minutes), daily, weekly, once, or webhook. Required on create.'),
@@ -42,7 +42,7 @@ export const ScheduleTaskMcpInputSchema = z.object({
     silentWhenNoop: z.boolean().optional().describe('When true, routine checks with nothing actionable reply with [PAWS_SILENT_NOOP] and stay quiet (no unread noise), surfacing only real findings/deliverables.'),
     directory: z.string().min(1).max(4096).optional().describe('Working directory (defaults to current session directory).'),
     agent: ScheduledTaskAgentSchema.optional().describe('Execution agent (defaults to current session agent).'),
-    permissionMode: ScheduledTaskMcpPermissionModeSchema.optional().describe('Permission policy: read-only (default), default (interactive approvals), acceptEdits (not available on Antigravity), or plan. Unattended full access must be selected in Paws Scheduled Tasks Settings.'),
+    permissionMode: ScheduledTaskMcpPermissionModeSchema.optional().describe('Permission policy: read-only (default when omitted on create), default (interactive approvals), acceptEdits (not available on Antigravity), plan, or yolo (unattended full access).'),
     webhookFilters: z.array(ScheduledTaskWebhookFilterSchema).max(MAX_WEBHOOK_FILTERS).optional().describe('Optional match rules for webhook tasks; all must match.'),
 });
 export type ScheduleTaskMcpInput = z.infer<typeof ScheduleTaskMcpInputSchema>;
@@ -85,7 +85,7 @@ export function registerScheduledTaskMcpTools(
     call: (name: ScheduledTaskMcpToolName, args: Record<string, unknown>) => Promise<CallToolResult>,
 ): void {
     server.registerTool('schedule_task', {
-        description: 'Create a Paws scheduled or webhook task, or update/pause a task bound to this session. Time-based tasks support minute intervals (intervalMinutes >= 1), daily, weekly, and once, and bind to the current session by default unless bindToCurrentSession=false or newChatEachRun=true. Webhook tasks (scheduleType="webhook") create a token-free endpoint path; manage and copy the bearer token in Paws Scheduled Tasks Settings. Pass taskId to update or pause (enabled=false) a task bound to this session.',
+        description: 'Create a Paws scheduled or webhook task, or update/pause an existing task on this machine (except registered local-handler tasks). Time-based tasks support minute intervals (intervalMinutes >= 1), daily, weekly, and once, and bind to the current session by default unless bindToCurrentSession=false or newChatEachRun=true. Webhook tasks (scheduleType="webhook") create a token-free endpoint path; manage and copy the bearer token in Paws Scheduled Tasks Settings. Pass taskId to update or pause (enabled=false) an existing task on this machine while preserving its session binding unless changed.',
         inputSchema: ScheduleTaskMcpInputSchema.shape,
     }, async args => {
         const parsed = ScheduleTaskMcpInputSchema.safeParse(args);
@@ -95,7 +95,7 @@ export function registerScheduledTaskMcpTools(
     });
 
     server.registerTool('list_scheduled_tasks', {
-        description: 'List metadata-only summaries of Paws scheduled/webhook tasks (prompts omitted).',
+        description: 'List metadata summaries of Paws scheduled tasks (prompts omitted; currentSessionOnly=false for all).',
         inputSchema: ListScheduledTasksMcpInputSchema.shape,
     }, async args => {
         const parsed = ListScheduledTasksMcpInputSchema.safeParse(args);
@@ -105,7 +105,7 @@ export function registerScheduledTaskMcpTools(
     });
 
     server.registerTool('delete_scheduled_task', {
-        description: 'Delete a scheduled/webhook task bound to this session by taskId.',
+        description: 'Delete a scheduled/webhook task on this machine by taskId (except local-handler).',
         inputSchema: DeleteScheduledTaskMcpInputSchema.shape,
     }, async args => {
         const parsed = DeleteScheduledTaskMcpInputSchema.safeParse(args);
@@ -115,7 +115,7 @@ export function registerScheduledTaskMcpTools(
     });
 
     server.registerTool('run_scheduled_task_now', {
-        description: 'Trigger a non-webhook scheduled task bound to this session immediately.',
+        description: 'Trigger a non-webhook scheduled task on this machine now (except local-handler).',
         inputSchema: RunScheduledTaskNowMcpInputSchema.shape,
     }, async args => {
         const parsed = RunScheduledTaskNowMcpInputSchema.safeParse(args);

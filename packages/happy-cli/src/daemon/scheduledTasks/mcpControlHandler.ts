@@ -154,39 +154,34 @@ export function createScheduledTaskMcpControlHandler(deps: ScheduledTaskMcpDaemo
         };
     }
 
-    function assertSessionTaskOwnership(existing: ScheduledTask, sessionId: string, action: string): void {
+    function assertMachineTaskManageable(existing: ScheduledTask, action: string): ScheduledTaskConfig {
         if (existing.executionKind === 'local-handler') {
             throw new Error(`Registered local-program tasks cannot be ${action} via MCP. Manage them in Scheduled Tasks settings.`);
-        }
-        if (existing.conversationSessionId !== sessionId) {
-            throw new Error(`Only scheduled tasks bound to the current session can be ${action} via MCP. Manage other tasks in Scheduled Tasks settings.`);
         }
         if (existing.machineId !== deps.machineId) {
             throw new Error(`Scheduled tasks belonging to another machine cannot be ${action} via MCP. Manage them in Paws Scheduled Tasks settings.`);
         }
         const existingCfg = decryptTaskConfig(existing);
         if (!existingCfg) {
-            throw new Error(`Could not verify scheduled task permissions; manage this task in Paws Scheduled Tasks settings.`);
+            throw new Error(`Could not verify scheduled task configuration; manage this task in Paws Scheduled Tasks settings.`);
         }
-        if (existingCfg.permissionMode === 'yolo') {
-            throw new Error(`Scheduled tasks with yolo permissions cannot be ${action} via MCP. Manage them in Paws Scheduled Tasks settings.`);
-        }
+        return existingCfg;
     }
 
     async function execute(req: ScheduledTaskMcpLocalRequest): Promise<CallToolResult> {
         if (req.tool === 'list_scheduled_tasks') {
             const args = ListScheduledTasksMcpInputSchema.parse(req.args);
-            const currentSessionOnly = args.currentSessionOnly ?? true;
+            const currentSessionOnly = args.currentSessionOnly ?? !args.taskId;
             const raw = await api('?protocol=2');
             const tasks = ScheduledTaskSchema.array().parse(raw.tasks);
             const filtered = tasks.filter(task =>
                 (!args.taskId || task.id === args.taskId)
                 && (!currentSessionOnly || task.conversationSessionId === req.sessionId),
             );
-            // Never decrypt config (including prompt-derived titles or directories) for tasks not bound to this session.
+            // Decrypt metadata-only summaries (prompts are still omitted by summarize()) for manageable tasks on this machine.
             const items = filtered.map(task => summarize(
                 task,
-                task.conversationSessionId === req.sessionId && task.machineId === deps.machineId
+                task.machineId === deps.machineId && task.executionKind !== 'local-handler'
                     ? decryptTaskConfig(task)
                     : null,
             ));
@@ -199,7 +194,7 @@ export function createScheduledTaskMcpControlHandler(deps: ScheduledTaskMcpDaemo
             const tasks = ScheduledTaskSchema.array().parse(raw.tasks);
             const existing = tasks.find(t => t.id === args.taskId);
             if (!existing) throw new Error(`Scheduled task not found: ${args.taskId}`);
-            assertSessionTaskOwnership(existing, req.sessionId, 'deleted');
+            assertMachineTaskManageable(existing, 'deleted');
             await api(`/${existing.id}`, 'DELETE', { expectedVersion: existing.version });
             return { content: [{ type: 'text', text: JSON.stringify({ taskId: existing.id, deleted: true }) }] };
         }
@@ -210,13 +205,13 @@ export function createScheduledTaskMcpControlHandler(deps: ScheduledTaskMcpDaemo
             const tasks = ScheduledTaskSchema.array().parse(raw.tasks);
             const existing = tasks.find(t => t.id === args.taskId);
             if (!existing) throw new Error(`Scheduled task not found: ${args.taskId}`);
-            assertSessionTaskOwnership(existing, req.sessionId, 'triggered');
+            assertMachineTaskManageable(existing, 'triggered');
             if (existing.rule.type === 'webhook') {
                 throw new Error('Webhook tasks run when their webhook URL receives an HTTP request.');
             }
             const res = await api(`/${existing.id}/run`, 'POST', {
                 requestId: randomUUID(),
-                expectedConversationSessionId: req.sessionId,
+                ...(existing.conversationSessionId ? { expectedConversationSessionId: existing.conversationSessionId } : {}),
                 expectedVersion: existing.version,
             });
             const run = ScheduledRunSchema.parse(res.run);
@@ -240,14 +235,7 @@ export function createScheduledTaskMcpControlHandler(deps: ScheduledTaskMcpDaemo
         const allTasks = ScheduledTaskSchema.array().parse((await api('?protocol=2')).tasks);
         const existing = args.taskId ? allTasks.find(t => t.id === args.taskId) : undefined;
         if (args.taskId && !existing) throw new Error(`Scheduled task not found: ${args.taskId}`);
-        if (existing) {
-            assertSessionTaskOwnership(existing, req.sessionId, 'modified');
-            if (existing.machineId !== deps.machineId) {
-                throw new Error('This scheduled task belongs to a different machine and cannot be re-encrypted from here.');
-            }
-        }
-        const existingConfig = existing ? decryptTaskConfig(existing) : null;
-        if (existing && !existingConfig) throw new Error('Could not decrypt existing scheduled task configuration.');
+        const existingConfig = existing ? assertMachineTaskManageable(existing, 'modified') : null;
 
         const prompt = args.prompt ?? existingConfig?.prompt;
         if (!prompt) throw new Error('prompt is required when creating a scheduled task.');
@@ -261,20 +249,29 @@ export function createScheduledTaskMcpControlHandler(deps: ScheduledTaskMcpDaemo
         const rule = buildScheduleRule(args, existing?.rule, now());
         const isWebhook = rule.type === 'webhook';
 
+        if (args.newChatEachRun === true && args.bindToCurrentSession === true) {
+            throw new Error('Cannot set both newChatEachRun=true and bindToCurrentSession=true.');
+        }
+
         let newChatEachRun: boolean;
         let conversationSessionId: string | null | undefined;
         if (existing) {
-            if (args.newChatEachRun !== undefined) {
-                newChatEachRun = args.newChatEachRun;
-                conversationSessionId = newChatEachRun ? null : undefined;
+            if (args.newChatEachRun === true) {
+                newChatEachRun = true;
+                conversationSessionId = null;
             } else if (args.bindToCurrentSession === true) {
                 newChatEachRun = false;
                 conversationSessionId = req.sessionId;
-            } else if (args.bindToCurrentSession === false) {
-                newChatEachRun = true;
+            } else if (args.bindToCurrentSession === false && existing.conversationSessionId === req.sessionId) {
+                // Only unbind when the task is currently bound to this session; never silently detach another session's task.
+                newChatEachRun = args.newChatEachRun === false ? false : true;
                 conversationSessionId = null;
+            } else if (args.newChatEachRun === false) {
+                newChatEachRun = false;
+                conversationSessionId = undefined;
             } else {
-                // Omit conversationSessionId on ordinary edits so server preserves dedicated vs explicit binding semantics.
+                // Omit conversationSessionId on ordinary edits (including cross-session bindToCurrentSession=false)
+                // so the server preserves dedicated vs explicit binding semantics.
                 newChatEachRun = existing.newChatEachRun;
                 conversationSessionId = undefined;
             }
@@ -296,17 +293,31 @@ export function createScheduledTaskMcpControlHandler(deps: ScheduledTaskMcpDaemo
             }
         }
 
+        const shouldResetDedicatedBinding = Boolean(
+            existing
+            && existingConfig
+            && !existing.explicitConversationBinding
+            && !newChatEachRun
+            && conversationSessionId === undefined
+            && existing.conversationSessionId
+            && (agent !== existingConfig.agent || directory !== existingConfig.directory),
+        );
+
         // This tier cannot run unattended on Antigravity. Reject it before
         // saving instead of promising edits and delivering an approval prompt.
         // Existing tasks must still be pausable without changing their policy.
         const permissionMode = args.permissionMode ?? existingConfig?.permissionMode ?? 'read-only';
-        const boundId = conversationSessionId === undefined ? existing?.conversationSessionId : conversationSessionId;
-        const executionAgent = boundId === req.sessionId ? sessionMeta?.flavor ?? agent : agent;
+        const boundId = shouldResetDedicatedBinding
+            ? null
+            : (conversationSessionId === undefined ? existing?.conversationSessionId : conversationSessionId);
+        const boundSession = boundId ? deps.findSession(boundId) : undefined;
+        const executionAgent = boundSession?.happySessionMetadataFromLocalWebhook?.flavor ?? agent;
         if (permissionMode === 'acceptEdits' && (agent === 'antigravity' || executionAgent === 'antigravity')
             && (!existing || args.permissionMode !== undefined || args.agent !== undefined || conversationSessionId !== undefined)) {
-            throw new Error('Antigravity does not support acceptEdits. Use default for interactive approvals or read-only for inspection. For unattended full access, select Full access in Paws Scheduled Tasks Settings.');
+            throw new Error('Antigravity does not support acceptEdits. Use yolo for unattended full access, default for interactive approvals, or read-only for inspection.');
         }
 
+        const agentChanged = Boolean(existing && existingConfig && agent !== existingConfig.agent);
         const silentWhenNoop = args.silentWhenNoop ?? existingConfig?.silentWhenNoop;
         const config = ScheduledTaskConfigSchema.parse({
             title,
@@ -315,10 +326,10 @@ export function createScheduledTaskMcpControlHandler(deps: ScheduledTaskMcpDaemo
             agent,
             permissionMode,
             ...(existing
-                ? (existingConfig?.model ? { model: existingConfig.model } : {})
+                ? (!agentChanged && existingConfig?.model ? { model: existingConfig.model } : {})
                 : (req.model ? { model: req.model } : {})),
-            ...(existingConfig?.effort ? { effort: existingConfig.effort } : {}),
-            ...(existingConfig?.codexAccountProfileId ? { codexAccountProfileId: existingConfig.codexAccountProfileId } : {}),
+            ...(!agentChanged && existingConfig?.effort ? { effort: existingConfig.effort } : {}),
+            ...(!agentChanged && existingConfig?.codexAccountProfileId ? { codexAccountProfileId: existingConfig.codexAccountProfileId } : {}),
             ...(silentWhenNoop ? { silentWhenNoop: true } : {}),
         });
 
@@ -335,12 +346,21 @@ export function createScheduledTaskMcpControlHandler(deps: ScheduledTaskMcpDaemo
             newChatEachRun,
             notificationPolicy: existing?.notificationPolicy ?? 'important',
             ...(conversationSessionId !== undefined ? { conversationSessionId } : {}),
+            ...(shouldResetDedicatedBinding ? { resetBinding: true } : {}),
             expectedVersion: existing?.version ?? -1,
         });
         const savedTask = ScheduledTaskSchema.parse(savedRes.task);
 
         if (savedTask.conversationSessionId && !savedTask.newChatEachRun) {
-            deps.recordBinding?.(savedTask.id, savedTask.bindingVersion, savedTask.conversationSessionId, config);
+            if (conversationSessionId === undefined) {
+                try {
+                    deps.recordBinding?.(savedTask.id, savedTask.bindingVersion, savedTask.conversationSessionId, config);
+                } catch {
+                    // Preserved cross-session bindings already committed on server; runner resolves persisted metadata on execution.
+                }
+            } else {
+                deps.recordBinding?.(savedTask.id, savedTask.bindingVersion, savedTask.conversationSessionId, config);
+            }
         }
 
         let webhookEndpointPath: string | undefined;
