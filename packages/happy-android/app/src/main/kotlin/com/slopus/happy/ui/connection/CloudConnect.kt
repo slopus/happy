@@ -1063,6 +1063,7 @@ private fun ServerActionPage(graph: AppGraph, account: CloudAccount, nav: NavHos
                 },
                 onBack = back,
                 canGoBack = screen is Screen.Chatting,
+                keepsBar = true,
                 onLeave = { driver.send(Event.Dismissed) },
                 steps = steps,
                 surface = surface,

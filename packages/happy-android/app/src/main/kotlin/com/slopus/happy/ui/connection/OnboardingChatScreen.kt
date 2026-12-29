@@ -190,6 +190,8 @@ internal fun OnboardingChatPage(
     onCompleted: (CloudServer) -> Unit,
     onBack: () -> Unit,
     canGoBack: Boolean,
+    /** Back comes and goes on this page (it has none while its server is made or opens), and its rows never move for it. */
+    keepsBar: Boolean = false,
     /** Leaves the page with the account still signed in and the chat as it is: Back once Complete failed, where [canGoBack] has no servers to go to. */
     onLeave: () -> Unit = {},
     /** The setup steps' and the theme input's doing ([SetupStepHost]); null, the cards show with nothing to do them. */
@@ -246,6 +248,7 @@ internal fun OnboardingChatPage(
             if (canGoBack) onBack() else onLeave()
         },
         canGoBack = canGoBack || stopped,
+        keepsBar = keepsBar || canGoBack || stopped,
         steps = steps,
         metrics = model?.metrics,
     )
@@ -319,6 +322,8 @@ internal fun OnboardingChatScreen(
     onBack: () -> Unit,
     /** The account has other servers to go back to, or Complete failed: a round glass back at the top. Without, there is no way back (Steve). */
     canGoBack: Boolean = false,
+    /** Back's bar has its room, with Back in it or not yet. */
+    keepsBar: Boolean = canGoBack,
     steps: SetupStepHost? = null,
     /** Several options ticked together, by id in the options' order: a `multiple` input's Continue. */
     onPickAll: (List<String>) -> Unit = {},
@@ -374,7 +379,7 @@ internal fun OnboardingChatScreen(
         ThemeFade {
             // One page for every chat, as iOS has: laid out from the top, its first row reading from a third down, so the
             // dots before the first read and the words after it stand in one place (Kirill, 2026-12-21).
-            SteadyChatPage(state, cards, look, draft, seen, steadyRoom, onSend, onPick, onPickAll, onSkip, onComplete, onRetry, onBack, canGoBack, steps)
+            SteadyChatPage(state, cards, look, draft, seen, steadyRoom, onSend, onPick, onPickAll, onSkip, onComplete, onRetry, onBack, canGoBack, keepsBar, steps)
         }
         // The chat's pictures and recordings whole, and a document in the app's preview, over the page.
         ChatViewerHost(chatMedia)
