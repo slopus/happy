@@ -40,7 +40,7 @@ object CoreWidgetInterpreter : WidgetInterpreter {
     }
 
     private class Listener(private val to: WidgetInterpreter.Listener) : WidgetListener {
-        override fun onRender(render: String) = to.rendered(render)
+        override fun onRender(render: String, sidebar: String?) = to.rendered(render, sidebar)
 
         override fun onError(message: String) = to.failed(message)
     }

@@ -651,7 +651,7 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
     fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultVoid.UniffiByValue,)
 }
 internal interface UniffiCallbackInterfaceWidgetListenerMethod0 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`render`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`render`: RustBuffer.ByValue,`sidebar`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceWidgetListenerMethod1 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`message`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
@@ -742,7 +742,7 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_happy_widget_core_fn_init_callback_vtable_widgetlistener(`vtable`: UniffiVTableCallbackInterfaceWidgetListener,
     ): Unit
-    external fun uniffi_happy_widget_core_fn_method_widgetlistener_on_render(`ptr`: Long,`render`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_happy_widget_core_fn_method_widgetlistener_on_render(`ptr`: Long,`render`: RustBuffer.ByValue,`sidebar`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_happy_widget_core_fn_method_widgetlistener_on_error(`ptr`: Long,`message`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
@@ -877,7 +877,7 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
-    if ((lib.uniffi_happy_widget_core_checksum_method_widgetlistener_on_render() and 0xFFFF) != 96) {
+    if ((lib.uniffi_happy_widget_core_checksum_method_widgetlistener_on_render() and 0xFFFF) != 52388) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_happy_widget_core_checksum_method_widgetlistener_on_error() and 0xFFFF) != 50524) {
@@ -1288,9 +1288,10 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
 public interface WidgetListener {
     
     /**
-     * A new render document, as JSON.
+     * A new render document, as JSON, and the sidebar's own when the card differs there. With
+     * no `sidebar`, `render` is drawn there too, whatever came before.
      */
-    fun `onRender`(`render`: kotlin.String)
+    fun `onRender`(`render`: kotlin.String, `sidebar`: kotlin.String?)
     
     /**
      * The script failed. The last render stands; a script that fails to start never had one.
@@ -1406,15 +1407,17 @@ open class WidgetListenerImpl: Disposable, AutoCloseable, WidgetListener
 
     
     /**
-     * A new render document, as JSON.
-     */override fun `onRender`(`render`: kotlin.String)
+     * A new render document, as JSON, and the sidebar's own when the card differs there. With
+     * no `sidebar`, `render` is drawn there too, whatever came before.
+     */override fun `onRender`(`render`: kotlin.String, `sidebar`: kotlin.String?)
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_happy_widget_core_fn_method_widgetlistener_on_render(
         it,
         
-        FfiConverterString.lower(`render`),_status)
+        FfiConverterString.lower(`render`),
+        FfiConverterOptionalString.lower(`sidebar`),_status)
 }
     }
     
@@ -1455,11 +1458,12 @@ open class WidgetListenerImpl: Disposable, AutoCloseable, WidgetListener
 // Put the implementation in an object so we don't pollute the top-level namespace
 internal object uniffiCallbackInterfaceWidgetListener {
     internal object `onRender`: UniffiCallbackInterfaceWidgetListenerMethod0 {
-        override fun callback(`uniffiHandle`: Long,`render`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+        override fun callback(`uniffiHandle`: Long,`render`: RustBuffer.ByValue,`sidebar`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeWidgetListener.handleMap.get(uniffiHandle)
             val makeCall = { ->
                 uniffiObj.`onRender`(
                     FfiConverterString.lift(`render`),
+                    FfiConverterOptionalString.lift(`sidebar`),
                 )
             }
             val writeReturn = { _: Unit -> Unit }

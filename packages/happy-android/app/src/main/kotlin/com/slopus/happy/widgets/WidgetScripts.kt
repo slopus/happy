@@ -58,8 +58,8 @@ fun interface WidgetInterpreter {
 
     /** Told on the script's own thread. */
     interface Listener {
-        /** A new render document, as JSON. */
-        fun rendered(json: String)
+        /** A new render document, as JSON, and the [sidebar]'s own where the card differs there. */
+        fun rendered(json: String, sidebar: String? = null)
         /** It failed; the last render stands. Failing before the first one, it never started. */
         fun failed(message: String)
     }
@@ -85,9 +85,15 @@ class WidgetRun internal constructor(
     private val control: CoroutineScope,
     private val log: (String, Throwable?) -> Unit,
 ) : WidgetInterpreter.Listener {
-    /** [document] is its last render, null before the first; [failed] where the last thing it did was an error. */
+    /**
+     * [document] is its last render, null before the first, and [sidebar] that render's own for the
+     * sidebar, where it has one; [failed] where the last thing it did was an error.
+     */
     @Immutable
-    data class State(val document: RenderDocument? = null, val failed: Boolean = false)
+    data class State(val document: RenderDocument? = null, val sidebar: RenderDocument? = null, val failed: Boolean = false) {
+        /** What [place] draws: the whole card, unless the place has its own. */
+        fun document(place: Widget.Place?): RenderDocument? = if (place == Widget.Place.Sidebar) sidebar ?: document else document
+    }
 
     private val stateFlow = MutableStateFlow(State())
     val state: StateFlow<State> = stateFlow.asStateFlow()
@@ -114,12 +120,15 @@ class WidgetRun internal constructor(
         stop()
     }
 
-    override fun rendered(json: String) {
+    override fun rendered(json: String, sidebar: String?) {
         if (closed) return
-        val document = runCatching { GenUiMessage.document(Json.parseToJsonElement(json), pictures) }.getOrNull()
-        if (document == null || !document.drawable || GenUiForms.isForm(document)) return failed("a render that can't be drawn")
-        stateFlow.value = State(document)
+        val document = read(json) ?: return failed("a render that can't be drawn")
+        // As the server's: a sidebar's card that can't be read leaves it the whole one.
+        stateFlow.value = State(document, sidebar?.let(::read))
     }
+
+    private fun read(json: String): RenderDocument? =
+        runCatching { GenUiMessage.document(Json.parseToJsonElement(json), pictures) }.getOrNull()?.takeIf { it.drawable && !GenUiForms.isForm(it) }
 
     override fun failed(message: String) = failed(message, null)
 

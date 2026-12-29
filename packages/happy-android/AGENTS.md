@@ -4841,7 +4841,8 @@ its source isn't public, its libraries are optional outside store builds).
 `WidgetScripts`, one per `AgentSession`, keeps one run per widget version for
 every place showing it: started when first on screen, paused while none is or
 the app is behind, closed on a new version, a delete or the session's end.
-`WidgetCard` alone draws it. A `tool` action runs only as `widget.tap`, and only
+`WidgetCard` alone draws it, in the sidebar the script's own sidebar render
+where the card hides nodes there. A `tool` action runs only as `widget.tap`, and only
 once the script has drawn. An error keeps the last render. Tests use
 `FakeInterpreter`; `WidgetScriptsFixturesActivity` runs the real core and logs
 its times.
