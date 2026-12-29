@@ -127,6 +127,20 @@ internal class HomeListContent(val items: List<AgentHomeItem>, private val colum
         }
     }
 
+    /** A card of rows drawn, by its rows' keys, and its box in dp of the content. */
+    class Rows(val keys: List<String>, val box: Rect)
+
+    /** Every card of rows, top first: a section has more than one where a widget's card stands among its rows. */
+    val rows: List<Rows> by lazy(LazyThreadSafetyMode.NONE) {
+        buildList {
+            items.forEachIndexed { index, item ->
+                if (item !is AgentHomeItem.Row) return@forEachIndexed
+                if (items.getOrNull(index - 1) !is AgentHomeItem.Row) add(Rows(listOf(item.key), box(index)))
+                else add(removeAt(lastIndex).let { Rows(it.keys + item.key, it.box.union(box(index))) })
+            }
+        }
+    }
+
     /** Where the recents begin, their title over them, in dp of the content. */
     val below: Float?
         get() = items.indexOfFirst { it is AgentHomeItem.Gap && it.key == RECENTS_TITLE }.takeIf { it >= 0 }?.let { tops[it] / density.density }

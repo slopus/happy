@@ -86,15 +86,17 @@ private fun CarryColumn(layout: HomeLayout, content: @Composable BoxScope.() -> 
     )
 }
 
-/** The recents' card whole behind its rows while they part for one of them ([HomeLayout.ground]). */
+/** The cards whole behind their rows while those part and close around what is carried ([HomeLayout.grounds]). */
 @Composable
 internal fun Modifier.homeLayoutGround(layout: HomeLayout?): Modifier {
     if (layout == null) return this
     val color = HappyTheme.colors.surfaceHigh
     return drawBehind {
-        val box = layout.ground ?: return@drawBehind
-        val left = layout.column.first + box.left.dp.toPx()
-        drawRoundRect(color, Offset(left, layout.origin + box.top.dp.toPx()), Size(box.width.dp.toPx(), box.height.dp.toPx()), CornerRadius(HomeCardSpec.radius.toPx()))
+        for (box in layout.grounds) {
+            if (box.height <= 0f) continue
+            val left = layout.column.first + box.left.dp.toPx()
+            drawRoundRect(color, Offset(left, layout.origin + box.top.dp.toPx()), Size(box.width.dp.toPx(), box.height.dp.toPx()), CornerRadius(minOf(HomeCardSpec.radius.toPx(), box.height.dp.toPx() / 2)))
+        }
     }
 }
 
@@ -194,7 +196,9 @@ private fun LandingForm(row: AgentFeedRow, form: HomeLanding.Form, over: Boolean
  */
 @Composable
 internal fun BoxScope.CarriedEntry(layout: HomeLayout, selected: String?, render: @Composable (AgentHomeItem.Row, Boolean) -> Unit) {
-    val carry = layout.carry ?: return
+    // Held still, it is drawn already, unseen on the very same thing.
+    val carry = layout.carry ?: layout.ready ?: return
+    val lifts = layout.carry != null
     val colors = HappyTheme.colors
     fun pose() = layout.pose ?: carry.motion.shown
     CompositionLocalProvider(LocalHomeLayout provides null) {
@@ -206,13 +210,13 @@ internal fun BoxScope.CarriedEntry(layout: HomeLayout, selected: String?, render
                         val lift = layout.lifted.value
                         scaleX = 1f + LIFT * lift
                         scaleY = scaleX
-                        alpha = layout.shows.value
+                        alpha = if (lifts) layout.shows.value else 1f / 255
                         shape = RoundedCornerShape(pose().radius.dp)
                         clip = false
                         // A whole widget's rows stand on the ground, not on a card of their own.
                         shadowElevation = if (carry.widget == null) 10.dp.toPx() * lift else 0f
                     }
-                    .clearAndSetSemantics { testTag = HomeLayoutTags.CARRY },
+                    .clearAndSetSemantics { if (lifts) testTag = HomeLayoutTags.CARRY },
             ) {
                 Box(
                     Modifier
@@ -232,11 +236,11 @@ internal fun BoxScope.CarriedEntry(layout: HomeLayout, selected: String?, render
                     val grip = carry.grip
                     Box(Modifier.at { Rect(pose().mark - grip.mark, grip.box.size) }.graphicsLayer { alpha = pose().whole }) { Lifted(carry, selected, render) }
                     val row = carry.row?.asTile() ?: return@Box
-                    CarryTitle(carry, row, ::pose, faded = layout.landed != null)
+                    CarryTitle(carry, row, ::pose)
                     CarryName(row, ::pose)
                     Box(
                         Modifier.at { pose().let { Rect(it.mark - Offset(BASE, BASE) / 2f, Size(BASE, BASE)) } }.graphicsLayer {
-                            alpha = 1f - pose().whole
+                            alpha = pose().markShown
                             scaleX = pose().markSide / BASE
                             scaleY = scaleX
                         },
@@ -328,9 +332,8 @@ private fun boldTitle(row: AgentFeedRow): Boolean = when (row) {
 
 /** A short row's title, as its own row writes it, from its mark on, fading out where the card is too short for it. */
 @Composable
-private fun CarryTitle(carry: HomeLayout.Carry, row: AgentFeedRow, pose: () -> HomeCarryPose, faded: Boolean) {
+private fun CarryTitle(carry: HomeLayout.Carry, row: AgentFeedRow, pose: () -> HomeCarryPose) {
     val density = LocalDensity.current
-    val gone by animateFloatAsState(if (faded) 0f else 1f, tween(120), label = "title")
     val start = AgentHomeSpec.mark / 2 + AgentHomeSpec.markGap
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val bold = boldTitle(row)
@@ -359,7 +362,7 @@ private fun CarryTitle(carry: HomeLayout.Carry, row: AgentFeedRow, pose: () -> H
                 carry.chip = AgentHomeSpec.markInset.value + AgentHomeSpec.mark.value + AgentHomeSpec.markGap.value + text + AgentHomeSpec.markInset.value
             }
             .graphicsLayer {
-                alpha = pose().title * gone
+                alpha = pose().titleShown
                 compositingStrategy = CompositingStrategy.Offscreen
             }
             .drawWithContent {
@@ -393,6 +396,6 @@ private fun CarryName(row: AgentFeedRow, pose: () -> HomeCarryPose) {
                 val placeable = measurable.measure(Constraints.fixedWidth((shown.size.width.dp.roundToPx() - 2 * side).coerceAtLeast(0)))
                 layout(constraints.maxWidth, constraints.maxHeight) { placeable.placeRelative(side, shown.nameTop.dp.roundToPx()) }
             }
-            .graphicsLayer { alpha = pose().name },
+            .graphicsLayer { alpha = pose().nameShown },
     )
 }

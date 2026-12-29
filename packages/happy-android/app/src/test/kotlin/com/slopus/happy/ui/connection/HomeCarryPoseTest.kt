@@ -77,6 +77,22 @@ class HomeCarryPoseTest {
         assertEquals(held(Shape.Chip, 195f, 238f), motion.shown)
     }
 
+    @Test fun nothingPalesBetweenTwoFormsAndTwoNamesNeverMeet() {
+        val whole = held(Shape.Whole, 195f, 312f)
+        val chip = held(Shape.Chip, 195f, 312f)
+        val avatar = held(Shape.Avatar, 195f, 312f)
+        fun between(one: HomeCarryPose, two: HomeCarryPose, part: Float) = one + (two - one) * part
+        for (step in 1..19) {
+            val part = step / 20f
+            val shrinking = between(whole, chip, part)
+            assertEquals(1f, shrinking.markShown)
+            assertTrue("the words pale at $part", 1 - (1 - shrinking.whole) * (1 - shrinking.titleShown) > 0.95f)
+            val turning = between(avatar, chip, part)
+            assertEquals("both names at $part", 0f, minOf(turning.nameShown, turning.titleShown))
+        }
+        assertEquals(listOf(0f, 0f, 1f, 1f, 0f), listOf(whole.markShown, whole.titleShown, chip.titleShown, avatar.nameShown, avatar.titleShown))
+    }
+
     /** Sent elsewhere on the way, it keeps its speed: it turns, never stops and starts. */
     @Test fun sentElsewhereOnTheWayItKeepsItsSpeed() {
         val motion = HomeCarryMotion(held(Shape.Whole, 195f, 312f))

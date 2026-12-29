@@ -219,7 +219,7 @@ private fun MessagingRow(
     val haptics = LocalHapticFeedback.current
     // In the new sidebar the hold leads with where the row stands; carrying it closes the menu.
     val layout = com.slopus.happy.ui.connection.LocalHomeLayout.current
-    if (layout != null) androidx.compose.runtime.LaunchedEffect(layout, layout.carried) { menu = false }
+    com.slopus.happy.ui.connection.WhenCarried(layout) { menu = false }
     val isUnread = unread > 0 || marked
     val state = when {
         mentions > 0 -> pluralStringResource(R.plurals.messaging_mention_count, mentions, mentions)

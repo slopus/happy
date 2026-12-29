@@ -314,6 +314,57 @@ class HomeLandingTest {
         }
     }
 
+    // Calm.
+
+    /** On its way it keeps one shape, and the forms wait for the finger to rest. */
+    @Test fun onItsWayItKeepsOneShapeAndTheFormsWait() {
+        val aim = aim("h")
+        assertEquals("among its own it is as it was", Shape.Whole, aim.at(60f, 330f, rests = false).shape)
+        // Up past the grid and through the list, never slowing down.
+        val shapes = ArrayList<Shape>()
+        for (y in 330 downTo 20 step 4) {
+            val aimed = aim.at(60f, y.toFloat(), rests = false)
+            assertNull("the forms came out at $y", aimed.offered)
+            if (aimed.shape != shapes.lastOrNull()) shapes += aimed.shape
+        }
+        assertEquals(listOf(Shape.Whole, Shape.Chip), shapes)
+        val passing = aim.at(60f, 50f, rests = false)
+        assertEquals("it still says where it lands, all the way across", Landing.Place("list", 1), passing.landing)
+        assertEquals(across(56f), passing.line)
+        val rested = aim.at(60f, 50f)
+        assertNotNull(rested.offered)
+        assertEquals("and the line ends where they begin", 178f, rested.line!!.right)
+        assertNotNull("they stay among the rows", aim.at(60f, 90f, rests = false).offered)
+        val grid = aim.at(60f, 186f, rests = false)
+        assertNull("and go over a grid", grid.offered)
+        assertEquals(Shape.Chip, grid.shape)
+        assertEquals("resting on the icons, it is one", Shape.Icon, aim.at(60f, 186f).shape)
+        assertEquals("and stays one until it rests again", Shape.Icon, aim.at(60f, 90f, rests = false).shape)
+    }
+
+    @Test fun aFormIsPickedOnlyOnceTheyAreOut() {
+        val aim = aim("h")
+        aim.at(100f, 50f, rests = false)
+        assertEquals(Landing.Place("list", 1), aim.at(200f, 50f, rests = false).landing)
+        assertEquals("out under the finger", 0, aim.at(200f, 50f).offered!!.over)
+        assertEquals("on the forms it changes at once", Shape.Avatar, aim.at(270f, 50f, rests = false).shape)
+        assertEquals("and back", Shape.Chip, aim.at(100f, 50f, rests = false).shape)
+    }
+
+    @Test fun aFingerRestsOnceItHasStayedAMoment() {
+        val rests = HomeLanding.Rests()
+        assertFalse(rests.rests(1f))
+        rests.move(Offset(100f, 100f), 1f)
+        assertFalse(rests.rests(1.1f))
+        rests.move(Offset(104f, 103f), 1.1f)
+        assertTrue("a finger is never quite still", rests.rests(1.15f))
+        rests.move(Offset(104f, 120f), 1.2f)
+        assertFalse(rests.rests(1.3f))
+        assertTrue(rests.rests(1.35f))
+        rests.start(1.4f)
+        assertFalse("what is under it moved", rests.rests(1.5f))
+    }
+
     // Whole widgets.
 
     @Test fun aWholeWidgetLandsBetweenTheOthers() {

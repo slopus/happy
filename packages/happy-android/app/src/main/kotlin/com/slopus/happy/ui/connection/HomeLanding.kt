@@ -14,9 +14,9 @@ import kotlin.math.abs
  * so what it aims at stays still under it.
  *
  * Among the widgets nothing moves until the entry is let go: a line says where
- * it lands, and at the line's end stand the other forms it can be pinned in
- * ([Offered]), a small icon, a large avatar, or the first icon of a widget of
- * its own. Up and down says where, moving onto a form says as what. Two things
+ * it lands, and once the finger rests ([Rests]) the other forms it can be
+ * pinned in stand at the line's end ([Offered]), a small icon, a large avatar,
+ * or the first icon of a widget of its own. Up and down says where, moving onto a form says as what. Two things
  * part as an entry passes: the recents' rows, for one of them, and a grid of
  * tiles, for one of its own. The middle 40% of a folder's row takes it in
  * ([EDGE]); above and below that it goes before or after the folder.
@@ -176,8 +176,6 @@ object HomeLanding {
         internal val parts: Boolean
         internal val below: List<Shown>
         internal val joins: List<Join>
-        /** The recents' card. */
-        internal val ground: Rect?
 
         init {
             // A carried folder's items go with it.
@@ -267,7 +265,6 @@ object HomeLanding {
             parts = home != null && (home.place == null || below.any { it !== home && it.place == home.place })
 
             val holder = drawn.firstOrNull { it.holds(item) }?.place
-            ground = below.map { it.box }.reduceOrNull(Rect::union)
             joins = if (row) emptyList() else drawn.mapNotNull { entry ->
                 val kind = entry.kind as? Shown.Kind.Row ?: return@mapNotNull null
                 if (kind.folder && kind.item != item && kind.item != holder) Join(kind.item, entry.headed) else null
@@ -350,8 +347,41 @@ object HomeLanding {
     }
 
     /**
+     * Whether the finger has slowed down enough to mean the place it is over:
+     * it stayed within [REACH] of a point for [DWELL] seconds. Times are in
+     * seconds.
+     */
+    class Rests {
+        private var at: Offset? = null
+        private var since = 0f
+
+        /** The finger is at [point], at [time]. */
+        fun move(point: Offset, time: Float) {
+            if (at?.let { (point - it).getDistance() <= REACH } == true) return
+            at = point
+            since = time
+        }
+
+        /** What is under it moved instead: it starts over. */
+        fun start(time: Float) {
+            since = time
+        }
+
+        fun rests(time: Float): Boolean = at != null && time - since >= DWELL
+
+        companion object {
+            const val REACH = 10f
+            const val DWELL = 0.14f
+        }
+    }
+
+    /**
      * Where the finger has the entry now, and what it was on, which holds it a
      * little past its edge. Read ([at]) for every move; it keeps what it said.
+     *
+     * Where it lands is said at once. What is in the hand is calmer: off its
+     * own place it shrinks once, and only a finger that rests turns it into
+     * what the place under it draws, or brings the forms out.
      */
     class Aim(val rest: Rest) {
         private enum class Zone { Own, Grid, Rows, Below }
@@ -364,6 +394,12 @@ object HomeLanding {
         /** Where the parted recents have it. */
         private var parted: Landing.Place? = null
         private var ownIndex = rest.ownIndex
+        private var shape = Shape.Whole
+        /** The forms are out: the finger rested among the widgets' rows. */
+        private var offers = false
+
+        /** What it is in the hand on its way anywhere: small, and still itself. */
+        private val small: Shape = rest.own?.shape ?: Shape.Chip
 
         /** The place it stands parted in, for what draws the rows: null where they stand as they did. */
         val standing: Landing.Place?
@@ -379,8 +415,16 @@ object HomeLanding {
             Landing.Place(place, rest.below.take(at).count { it.place == place })
         }
 
-        /** Reads the finger, at [x], with the carried picture's middle at [y]. */
-        fun at(x: Float, y: Float): Aimed {
+        /** Reads the finger, at [x], with the carried picture's middle at [y]; [rests]: it has slowed down there. */
+        fun at(x: Float, y: Float, rests: Boolean = true): Aimed {
+            val picked = over != null
+            val aimed = read(x, y, rests)
+            if (rests || over != null) shape = aimed.shape
+            else if (picked || (shape == Shape.Whole && aimed.shape != Shape.Whole)) shape = small
+            return if (aimed.shape == shape) aimed else aimed.copy(shape = shape)
+        }
+
+        private fun read(x: Float, y: Float, rests: Boolean): Aimed {
             rest.own?.let { own ->
                 // It holds it a little past its edge, and as long as nothing else is nearer.
                 val hold = if (zone == Zone.Own) OWN_HOLD else -OWN_HOLD
@@ -394,7 +438,7 @@ object HomeLanding {
                 ownIndex = rest.ownIndex
             }
             val among = zone == Zone.Grid || zone == Zone.Rows
-            return if (y > rest.foot + if (among) FOOT_HOLD else 0f) below(y) else pinned(x, y, among)
+            return if (y > rest.foot + if (among) FOOT_HOLD else 0f) below(y) else pinned(x, y, among, rests)
         }
 
         private fun enter(next: Zone) {
@@ -402,6 +446,7 @@ object HomeLanding {
                 came = null
                 over = null
                 slot = null
+                offers = false
             }
             if (next != Zone.Below) parted = null
             zone = next
@@ -459,7 +504,7 @@ object HomeLanding {
         }
 
         /** Among the widgets: over a grid, beside its tiles; else at the nearest place between rows, or on a form offered there. */
-        private fun pinned(x: Float, y: Float, among: Boolean): Aimed {
+        private fun pinned(x: Float, y: Float, among: Boolean, rests: Boolean): Aimed {
             // Drifting sideways on the way here picks nothing.
             if (!among) came = x else if (came?.let { abs(x - it) >= SIDEWAYS } == true) came = null
             // What it is on already holds a little past its edge.
@@ -476,16 +521,18 @@ object HomeLanding {
                 zone = Zone.Grid
                 over = null
                 slot = null
+                offers = false
                 val index = place(Offset(x, y.coerceIn(grid.box.top, grid.box.bottom)), grid.tiles)
                 return Aimed(Landing.Place(grid.widget, index), grid.shape, line(grid.tiles, index))
             }
             zone = Zone.Rows
+            if (rests) offers = true
             if (row == null) return Aimed(Landing.Home, Shape.Whole)
             pick(x)
             // On a form, up and down still says where, but takes a longer reach.
             if (over == null || slot?.let { abs(rest.slots[it].y - y) > FORM_REACH } != false) slot = row
             val at = rest.slots[slot ?: row]
-            val offered = rest.offered(at.line?.center?.y ?: at.y, over)
+            val offered = if (offers) rest.offered(at.line?.center?.y ?: at.y, over) else null
             // The line ends where the forms begin.
             fun beside(line: Rect?): Rect? =
                 if (line == null || offered == null || line.width <= line.height) line else line.copy(right = maxOf(line.left, offered.frame.left - FORM_LEAD))
@@ -500,7 +547,7 @@ object HomeLanding {
 
         /** Which form the finger is on, if it means one. */
         private fun pick(x: Float) {
-            val offered = rest.offered(0f, null)
+            val offered = if (offers) rest.offered(0f, null) else null
             if (came != null || offered == null || x < offered.frame.left - if (over == null) 0f else FORM_HOLD) {
                 over = null
                 return

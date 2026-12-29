@@ -23,7 +23,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -60,6 +62,7 @@ import com.slopus.happy.ui.layout.contentColumn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -322,6 +325,12 @@ class HomeLayout internal constructor(
         internal var widgets: HomeLanding.Widgets? = null
         internal var after: String? = null
         internal var landing: Landed? = null
+        /** Whether the finger has slowed down where it is, by the seconds since it lifted. */
+        internal val rests = HomeLanding.Rests()
+        internal var rested = false
+        internal var clock = 0f
+        /** Where the list stood as it was made. */
+        internal var origin = 0f
         /** How wide a short row is that shows its whole title, once that is laid out. */
         internal var chip = HomeCarryPose.CHIP_WIDEST
         internal val held: HomeCarryPose.Lifted get() = grip.copy(chip = chip)
@@ -340,6 +349,10 @@ class HomeLayout internal constructor(
 
     var carry by mutableStateOf<Carry?>(null)
         private set
+    /** What a finger holds still, its picture drawn unseen: lifting it then costs no frame of the finger's way. */
+    internal var ready by mutableStateOf<Carry?>(null)
+        private set
+    private var readying: Job? = null
     /** The picture as it stands now, in dp of the list's box; null with nothing carried. */
     internal var pose by mutableStateOf<HomeCarryPose?>(null)
         private set
@@ -356,8 +369,9 @@ class HomeLayout internal constructor(
     internal val lifted = Animatable(0f)
     internal val shows = Animatable(1f)
     internal val veil = Animatable(0f)
-    /** The room it lands in fades in where it had none. */
-    internal val room = Animatable(1f)
+    /** How far the cards it left and landed in are on their way to their new heights. */
+    private val closing = Animatable(1f)
+    private var closings by mutableStateOf(emptyList<Closing>())
     /** Where the list's content starts in its box, px. */
     internal var origin by mutableFloatStateOf(0f)
         private set
@@ -373,9 +387,6 @@ class HomeLayout internal constructor(
 
     /** The row or tile [rowKey] went with what is carried: its room is empty. */
     fun hides(rowKey: String): Boolean = carry?.hidden?.contains(rowKey) == true
-
-    /** It went with a whole widget, which leaves no room behind. */
-    internal fun lifts(rowKey: String): Boolean = carry?.kind == Kind.Widget && hides(rowKey)
 
     /** How much of what [rowKey]'s row or tile draws shows. */
     internal fun shown(rowKey: String): Float = if (hides(rowKey)) veil.value else 1f
@@ -466,6 +477,21 @@ class HomeLayout internal constructor(
         }
     }
 
+    /** An entry is held at [point] of the box: what lifting it takes is made ready, once the hold itself has shown. */
+    internal fun hold(point: Offset) {
+        release()
+        readying = scope.launch {
+            delay(READY_MS)
+            if (carry == null) ready = make(point)
+        }
+    }
+
+    /** Nothing is held still any more. */
+    internal fun release() {
+        readying?.cancel()
+        ready = null
+    }
+
     /** The widget whose handle is under [point] of the box. */
     internal fun widgetAt(point: Offset): String? {
         if (carry != null) return null
@@ -477,7 +503,7 @@ class HomeLayout internal constructor(
 
     /** Lifts the whole [widget], held at [point] by its handle; false where it isn't drawn. */
     internal fun lift(widget: String, point: Offset): Boolean {
-        if (carry != null || !ready()) return false
+        if (carry != null || !stands()) return false
         val drawn = content.widgets(sections)
         val lifted = drawn.firstOrNull { it.id == widget } ?: return false
         val finger = spot(point)
@@ -500,53 +526,60 @@ class HomeLayout internal constructor(
 
     /** Lifts the entry under [point] of the box: a tile, or an entry's first row in one of the space's cards; false where there is none. */
     internal fun lift(point: Offset): Boolean {
-        if (carry != null || !ready()) return false
+        val carry = ready?.takeIf { it.cards == sections && sync() && it.origin == origin } ?: make(point) ?: return false
+        start(carry)
+        return true
+    }
+
+    /** What lifting the entry under [point] carries; null where there is none. */
+    private fun make(point: Offset): Carry? {
+        if (carry != null || !stands()) return null
         val at = spot(point - Offset(0f, origin))
-        val index = content.items.indices.firstOrNull { at.y * density.density >= content.tops[it] && at.y * density.density < content.tops[it + 1] } ?: return false
+        val index = content.items.indices.firstOrNull { at.y * density.density >= content.tops[it] && at.y * density.density < content.tops[it + 1] } ?: return null
         val item = content.items[index]
         val box = content.box(index)
         val top = Offset(0f, origin / density.density)
         if (item is AgentHomeItem.Tiles) {
             val frames = content.tiles(index)
-            val tile = frames.indexOfFirst { it.contains(at) }.takeIf { it >= 0 } ?: return false
+            val tile = frames.indexOfFirst { it.contains(at) }.takeIf { it >= 0 } ?: return null
             val row = item.rows[tile]
-            val key = blocks.keyOfRow[row.key] ?: return false
+            val key = blocks.keyOfRow[row.key] ?: return null
             val mark = if (item.large) Offset(frames[tile].width / 2, (HomeLayoutSpec.avatarTileTop + HomeLayoutSpec.avatar / 2).value) else Offset(frames[tile].width / 2, frames[tile].height / 2)
             val radius = if (item.large) HomeLayoutSpec.avatarTileRadius else HomeLayoutSpec.tileRadius
-            return lift(Kind.Tile, key, row, item, setOf(row.key), frames[tile].translate(top), at - frames[tile].topLeft, radius.value, mark, item.large)
+            return make(Kind.Tile, key, row, item, setOf(row.key), frames[tile].translate(top), at - frames[tile].topLeft, radius.value, mark, item.large)
         }
-        val key = keyOf(item.key) ?: return false
-        val row = blocks.blocks[key]?.firstOrNull() ?: return false
+        val key = keyOf(item.key) ?: return null
+        val row = blocks.blocks[key]?.firstOrNull() ?: return null
         val hidden = blocks.blocks[key].orEmpty().mapTo(HashSet()) { it.key }
         if (item is AgentHomeItem.Card) {
-            if (cardHeld != key) return false
+            if (cardHeld != key) return null
             // The top of a card, however tall, moves as easily as a row.
             val height = minOf(box.height, CARD_TOP)
             val from = (at.y - height / 2).coerceIn(box.top, box.bottom - height)
             val held = Rect(box.left, from, box.right, from + height)
-            return lift(Kind.Card, key, row, item, hidden, held.translate(top), at - held.topLeft, minOf(AgentHomeSpec.cardRadius.value, height / 2), homeMarkOf(minOf(height, rowHeight), false))
+            return make(Kind.Card, key, row, item, hidden, held.translate(top), at - held.topLeft, minOf(AgentHomeSpec.cardRadius.value, height / 2), homeMarkOf(minOf(height, rowHeight), false))
         }
-        if (item !is AgentHomeItem.Row) return false
+        if (item !is AgentHomeItem.Row) return null
         // What nests under it goes with it, an open folder's items too.
-        val section = sections.firstOrNull { key in it.keys } ?: return false
+        val section = sections.firstOrNull { key in it.keys } ?: return null
         section.keys.filter { section.nested[it] == key }.forEach { nested -> blocks.blocks[nested]?.firstOrNull()?.let { hidden += it.key } }
-        return lift(Kind.Row, key, row, item, hidden, box.translate(top), at - box.topLeft, minOf(AgentHomeSpec.cardRadius.value, box.height / 2), homeMarkOf(box.height, item.nested))
+        return make(Kind.Row, key, row, item, hidden, box.translate(top), at - box.topLeft, minOf(AgentHomeSpec.cardRadius.value, box.height / 2), homeMarkOf(box.height, item.nested))
     }
 
-    private fun lift(kind: Kind, key: String, row: AgentFeedRow, item: AgentHomeItem, hidden: Set<String>, box: Rect, grab: Offset, radius: Float, mark: Offset, large: Boolean = false): Boolean {
+    private fun make(kind: Kind, key: String, row: AgentFeedRow, item: AgentHomeItem, hidden: Set<String>, box: Rect, grab: Offset, radius: Float, mark: Offset, large: Boolean = false): Carry {
         val carry = Carry(
             kind, key, null, row, listOf(item), large, sections, hidden,
             HomeCarryPose.Lifted(box, grab, radius, mark, HomeCarryPose.CHIP_WIDEST, cut = row is AgentFeedRow.Split, row = rowHeight, tall = HomeLayoutSpec.avatarTileHeight(density) / density.density),
         )
         carry.aim = HomeLanding.Aim(rest(carry))
-        start(carry)
-        return true
+        carry.origin = origin
+        return carry
     }
 
     private val rowHeight: Float get() = AgentHomeSpec.rowHeight(density).value
 
     /** The list stands as [content] has it. */
-    private fun ready(): Boolean {
+    private fun stands(): Boolean {
         content = contentOf(items)
         learn()
         return sync()
@@ -568,11 +601,12 @@ class HomeLayout internal constructor(
         aimed = null
         pose = carry.motion.shown
         this.carry = carry
+        release()
+        closings = emptyList()
         carried++
         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         scope.launch { shows.snapTo(1f) }
         scope.launch { veil.snapTo(0f) }
-        scope.launch { room.snapTo(1f) }
         scope.launch { if (reduced) lifted.snapTo(0f) else lifted.animateTo(1f, tween(LIFT_MS, easing = LinearOutSlowInEasing)) }
     }
 
@@ -581,6 +615,8 @@ class HomeLayout internal constructor(
         val carry = carry ?: return
         if (carry.landing != null) return
         carry.finger = spot(point)
+        carry.rests.move(carry.finger, carry.clock)
+        carry.rested = carry.rests.rests(carry.clock)
         follow()
     }
 
@@ -610,7 +646,7 @@ class HomeLayout internal constructor(
         }
         val aim = carry.aim ?: return
         val was = aimed
-        val now = aim.at(finger.x, middle - start)
+        val now = aim.at(finger.x, middle - start, rests = carry.rested)
         aimed = now
         if (was != null && was.landing != now.landing) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         // Only what parts for it moves; near the pins every row stands still.
@@ -636,14 +672,47 @@ class HomeLayout internal constructor(
         val cards = if (change != null) asked.first else carry.cards
         carry.landing = Landed(change)
         aimed = null
-        val from = carry.cards.firstOrNull { carry.key in it.keys }?.id
-        if (carry.key != null && cards.firstOrNull { carry.key in it.keys }?.id != from) scope.launch {
-            room.snapTo(0f)
-            room.animateTo(1f, tween(ROOM_MS))
-        }
+        val was = content
+        val stood = origin
         if (cards != order) put(cards, carry.hidden + carry.row?.let { setOf(it.key) }.orEmpty())
+        if (carry.widget == null) close(carry, was, stood)
         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         scope.launch { if (reduced) lifted.snapTo(0f) else lifted.animateTo(0f, tween(LAND_MS, easing = LinearOutSlowInEasing)) }
+    }
+
+    /**
+     * The card it left closes up and the one it lands in opens as their rows
+     * glide: each is drawn whole behind them on the way, so there is no hole
+     * between two, and its own empty room needs no ground that could cover one.
+     */
+    private fun close(carry: Carry, was: HomeListContent, stood: Float) {
+        val row = carry.row?.key ?: return
+        val moved = (stood - origin) / density.density
+        val now = content
+        fun HomeListContent.cardOf(key: String) = rows.firstOrNull { key in it.keys }?.box
+        /** The card of [section] nearest [y]. */
+        fun HomeListContent.cardOf(section: HomeLayoutSection, y: Float) =
+            rows.filter { card -> card.keys.any { blocks.keyOfRow[it] in section.keys } }.minByOrNull { abs(it.box.center.y - y) }?.box
+        fun flat(box: Rect) = box.copy(bottom = box.top)
+        val from = carry.cards.firstOrNull { carry.key in it.keys }
+        val to = sections.firstOrNull { carry.key in it.keys }
+        val left = was.cardOf(row)
+        val lands = now.cardOf(row)
+        closings = buildList {
+            // Moved within one card, that stands as it did.
+            if (left != null) {
+                val stands = left.translate(0f, moved)
+                add(Closing(stands, if (from?.id == to?.id && lands != null) lands else sections.firstOrNull { it.id == from?.id }?.let { now.cardOf(it, stands.center.y) } ?: flat(stands)))
+            }
+            if (lands != null && (left == null || from?.id != to?.id)) {
+                val before = carry.cards.firstOrNull { it.id == to?.id }?.let { was.cardOf(it, lands.center.y - moved) }
+                add(Closing(before?.translate(0f, moved) ?: flat(lands), lands))
+            }
+        }
+        scope.launch {
+            closing.snapTo(if (reduced) 1f else 0f)
+            closing.animateTo(1f, tween(HomeCardSpec.MOVE_MS))
+        }
     }
 
     /** Asks [change] of the store; false for one that would change nothing. */
@@ -658,9 +727,12 @@ class HomeLayout internal constructor(
         val carry = carry ?: return
         val width = boxSize.width
         var last = 0L
+        var began = 0L
         while (this.carry === carry) withFrameNanos { now ->
             val elapsed = if (last == 0L) 0f else ((now - last) / 1e9f).coerceAtMost(0.05f)
             last = now
+            if (began == 0L) began = now
+            carry.clock = (now - began) / 1e9f
             when {
                 carry.landing != null -> settle(carry, elapsed)
                 // Turned or resized: the list it was measured on is gone.
@@ -671,8 +743,17 @@ class HomeLayout internal constructor(
                     val speed = homeCarryScroll(top, top + carry.grip.box.height, topInset / density.density, boxSize.height / density.density)
                     if (speed != 0f && list.dispatchRawDelta(speed * elapsed * density.density) != 0f) {
                         sync()
+                        // The list goes by under it: it rests on nothing yet.
+                        carry.rests.start(carry.clock)
+                        carry.rested = false
                         follow()
-                    } else sync()
+                    } else {
+                        sync()
+                        if (!carry.rested && carry.rests.rests(carry.clock)) {
+                            carry.rested = true
+                            follow()
+                        }
+                    }
                     carry.motion.step(elapsed)
                     pose = carry.motion.shown
                 }
@@ -695,7 +776,7 @@ class HomeLayout internal constructor(
             landing.shown = landing.since
             if (target == null || target.fades) {
                 landing.fades = true
-                scope.launch { shows.animateTo(0f, tween(ROOM_MS)) }
+                scope.launch { shows.animateTo(0f, tween(GONE_MS)) }
             }
             landed = target?.face
             if (target != null) carry.motion.go(target.pose, glides = !reduced)
@@ -725,6 +806,7 @@ class HomeLayout internal constructor(
         this.carry = null
         pose = null
         landed = null
+        closings = emptyList()
         val change = carry.landing?.change
         if (change == null) {
             order = null
@@ -802,13 +884,20 @@ class HomeLayout internal constructor(
         return Target(HomeCarryPose.tile(box.topLeft + homeMarkOf(box.height, false), Size(side, side), avatar = false, grip.tall), fades = true)
     }
 
-    /** The recents' card, drawn whole behind its rows while they part, so that none leaves a hole; its top and foot in dp of the content. */
-    internal val ground: Rect?
+    /** A card on its way from one height to another, in dp of the content. */
+    private class Closing(val from: Rect, val to: Rect)
+
+    /**
+     * The cards drawn whole behind their rows: the one it was lifted from,
+     * while it is held, and those that close and open as it lands. In dp of
+     * the content.
+     */
+    internal val grounds: List<Rect>
         get() {
-            val rest = carry?.aim?.rest?.takeIf { it.parts } ?: return null
-            val landing = carry?.landing
-            if (landing != null && landing.change?.let { it is HomeLayoutChange.Item && it.place == null } == false) return null
-            return rest.ground
+            val carry = carry?.takeIf { it.widget == null } ?: return emptyList()
+            if (carry.landing == null) return listOfNotNull(content.rows.firstOrNull { carry.row?.key in it.keys }?.box)
+            val part = closing.value
+            return closings.map { Rect(it.to.left, it.from.top + (it.to.top - it.from.top) * part, it.to.right, it.from.bottom + (it.to.bottom - it.from.bottom) * part) }
         }
 
     // Swiping between spaces.
@@ -880,7 +969,9 @@ class HomeLayout internal constructor(
         const val LAND_MS = 250
         const val REVEAL_MS = 160
         const val PICTURE_FADE_MS = 120
-        const val ROOM_MS = 200
+        const val GONE_MS = 200
+        /** The hold itself shows first, then what it takes to lift is made. */
+        const val READY_MS = 50L
         /** A widget's card is carried as its top this high at most: a tall card moves as easily as a row. */
         const val CARD_TOP = 96f
         const val REMOVED_MS = 5_000L
@@ -888,6 +979,14 @@ class HomeLayout internal constructor(
         const val FLING = 800f
         val SETTLE_EASING = CubicBezierEasing(0.22f, 0.4f, 0f, 1f)
     }
+}
+
+/** Runs [act] whenever carrying starts, composing nothing: a hold's menu or preview gives way to it. */
+@Composable
+internal fun WhenCarried(layout: HomeLayout?, act: () -> Unit) {
+    if (layout == null) return
+    val now by rememberUpdatedState(act)
+    LaunchedEffect(layout) { snapshotFlow { layout.carried }.drop(1).collect { now() } }
 }
 
 /** Home's layout, for the rows and tiles that offer its hold and stand in for a carried entry. */
@@ -976,6 +1075,7 @@ fun Modifier.homeLayoutGestures(layout: HomeLayout, rtl: Boolean): Modifier = th
             // A handle lifts its widget at once: there is nothing else to hold there.
             var carrying = widget != null && layout.lift(widget, down.position)
             if (widget != null && !carrying) return@awaitEachGesture
+            if (!carrying) layout.hold(down.position)
             try {
                 while (true) {
                     val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
@@ -1000,6 +1100,7 @@ fun Modifier.homeLayoutGestures(layout: HomeLayout, rtl: Boolean): Modifier = th
                 }
             } finally {
                 if (carrying) layout.drop(cancelled = true)
+                layout.release()
                 layout.cardHeld = null
             }
         }

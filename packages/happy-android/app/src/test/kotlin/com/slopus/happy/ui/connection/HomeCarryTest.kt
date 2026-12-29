@@ -685,6 +685,24 @@ class HomeCarryTest {
         assertNothingCovered("unpin", spot("a"), spot("h", dy = 0.05f) to 30, spot("h", dy = 0.05f) to 12)
     }
 
+    /** Held still its picture is made, unseen and unsaid; let go without a move it is gone. */
+    @Test fun whatIsHeldIsMadeReadyBeforeItLifts() {
+        home()
+        val at = spot("h")
+        touch({ down(it) }, at)
+        repeat(40) { rule.mainClock.advanceTimeByFrame() }
+        val ready = layout.ready
+        assertNotNull(ready)
+        assertNull(layout.carry)
+        assertTrue(rule.onAllNodes(hasTestTag(HomeLayoutTags.CARRY), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        touch({ moveTo(it, delayMillis = 0) }, at + Offset(0f, 30f))
+        assertTrue("it lifts what was made", ready === layout.carry)
+        touch({ cancel(delayMillis = 0) }, at)
+        repeat(60) { rule.mainClock.advanceTimeByFrame() }
+        assertNull(layout.ready)
+        assertNull(layout.carry)
+    }
+
     /** While it is held nothing of it is left where it stood, and the forms' shadow comes in round, never cut off square. */
     @Test fun nothingIsLeftBehindAndNoShadowIsCutOff() {
         home()

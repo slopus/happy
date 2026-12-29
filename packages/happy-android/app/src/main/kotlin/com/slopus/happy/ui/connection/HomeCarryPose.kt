@@ -29,6 +29,19 @@ data class HomeCarryPose(
 ) {
     val frame: Rect get() = Rect(center.x - size.width / 2, center.y - size.height / 2, center.x + size.width / 2, center.y + size.height / 2)
 
+    /**
+     * How much each is drawn with. The mark is there whole as soon as what was
+     * lifted starts to go, and so are the words both have, so nothing pales
+     * between them; a title and a name are never both there.
+     */
+    val markShown: Float get() = if (whole > 0.999f) 0f else 1f
+    val titleShown: Float
+        get() {
+            val under = (whole * 10).coerceIn(0f, 1f)
+            return ((title * 6).coerceIn(0f, 1f) * under + (title * 2 - 1).coerceIn(0f, 1f) * (1 - under)) * (1 - name * 2).coerceIn(0f, 1f)
+        }
+    val nameShown: Float get() = (name * 2 - 1).coerceIn(0f, 1f)
+
     /** The top of an avatar's name in the card: under the mark, as an avatars tile's. */
     val nameTop: Float get() = mark.y + HomeLayoutSpec.avatar.value / 2 + HomeLayoutSpec.avatarNameGap.value
 

@@ -51,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.compositionLocalOf
@@ -689,7 +690,7 @@ fun LazyListScope.agentHomeRows(
     val openers = HomeRowOpeners(onOpen, onOpenArtifacts, onOpenSurface, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging, onOpenInbox, onOpenAutomations, onOpenWidgets, onOpenTeamPage)
     items(items, key = { it.key }, contentType = { (it as? AgentHomeItem.Row)?.row?.let { row -> row::class } ?: it::class }) { item ->
         // What is carried is in the finger's hand: its room is where it is at once, and gone at once.
-        val away = layout?.hides(item.key) == true
+        val away by remember(layout, item.key) { derivedStateOf { layout?.hides(item.key) == true } }
         val motion = (if (reduceMotion) Modifier else Modifier.animateItem(
             fadeInSpec = tween<Float>(180).takeUnless { away },
             placementSpec = tween<IntOffset>(HomeCardSpec.MOVE_MS).takeUnless { away },
@@ -721,9 +722,9 @@ fun LazyListScope.agentHomeRows(
                 onArchive = onArchive,
                 onArchiveWorkspace = onArchiveWorkspace,
                 glides = !reduceMotion,
-                // The carried entry's own row keeps its room, empty, where it will land; a whole widget's rows leave none.
+                // The carried entry's own row keeps its room, empty, where it will land: the card's ground is drawn behind every row ([HomeLayout.grounds]), so it never covers one that glides past.
                 shows = if (away) ({ layout?.shown(item.key) ?: 1f }) else OPAQUE,
-                ground = if (away) ({ layout?.let { if (it.lifts(item.key)) it.shown(item.key) else it.room.value } ?: 1f }) else OPAQUE,
+                ground = if (away) ({ if (layout?.carry?.widget != null) layout.shown(item.key) else 0f }) else OPAQUE,
             )
             is AgentHomeItem.Card -> LayoutWidgetCard(item, layout, motion) { onOpenWidgets(item.row.widget.id) }
             is AgentHomeItem.LayoutGap -> LayoutGapRoom(item, layout, motion)
@@ -794,7 +795,7 @@ internal fun AgentHomeCardRow(
             { haptics.performHapticFeedback(HapticFeedbackType.LongPress); held = true }
         }
         if (layout != null) {
-            LaunchedEffect(layout, layout.carried) { held = false }
+            WhenCarried(layout) { held = false }
             ActionMenu(held, layout.menuOf(item.row.key, held)) { held = false }
         }
         // An open folder's item stands a level in under it.
@@ -966,7 +967,7 @@ private fun SharedHomeRow(row: AgentFeedRow.Shared, actions: SharedRowActions?) 
     val share = actions?.onShare?.takeIf { row.canShare }
     // In the new sidebar its hold also offers where it stands ([HomeLayout.holdActions]).
     val layout = LocalHomeLayout.current
-    if (layout != null) LaunchedEffect(layout, layout.carried) { menu = false }
+    WhenCarried(layout) { menu = false }
     if (layout == null) LaunchedEffect(menu, row.key) { if (menu) actions?.onHeld?.invoke(row) }
     val layoutActions = if (layout != null) layout.menuOf(row.key, menu) else actions?.edit?.invoke(row).orEmpty()
     val holdable = share != null || link != null || layout?.keyOf(row.key) != null || layoutActions.isNotEmpty()

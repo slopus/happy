@@ -436,7 +436,7 @@ internal fun LayoutGapRoom(item: AgentHomeItem.LayoutGap, layout: HomeLayout?, m
 internal fun LayoutWidgetCard(item: AgentHomeItem.Card, layout: HomeLayout?, modifier: Modifier = Modifier, onOpen: () -> Unit) {
     val haptics = LocalHapticFeedback.current
     var menu by remember { mutableStateOf(false) }
-    if (layout != null) LaunchedEffect(layout, layout.carried) { menu = false }
+    WhenCarried(layout) { menu = false }
     val widget = item.row.widget
     Box(
         modifier
@@ -491,7 +491,7 @@ private fun LayoutTile(row: AgentFeedRow, layout: HomeLayout, openers: HomeRowOp
     val colors = HappyTheme.colors
     val haptics = LocalHapticFeedback.current
     var menu by remember { mutableStateOf(false) }
-    LaunchedEffect(layout, layout.carried) { menu = false }
+    WhenCarried(layout) { menu = false }
     val label = tileLabel(row.asTile())
     val shared = LocalSharedRowActions.current
     val hold = {
