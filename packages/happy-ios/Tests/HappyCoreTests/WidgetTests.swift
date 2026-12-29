@@ -96,6 +96,18 @@ final class WidgetTests: XCTestCase {
         XCTAssertEqual(bare, try widget(["render": nil]))
     }
 
+    func testAScriptsFilesAreHandedOnAsTheServerNamesThem() throws {
+        let image: JSONValue = .object(["file": .string("media/0"), "digest": .string("7d79"), "mimeType": .string("image/png"), "width": .number(4), "height": .number(2)])
+        let ui: JSONValue = .object(["type": .string("card"), "children": .array([.object(["type": .string("image"), "src": .string("media/0"), "alt": .string("Chart")])])])
+        let shown = try widget(["script": .object(["code": .string("x"), "ui": ui, "files": .object(["media/0": image])])])
+        let script = try XCTUnwrap(shown.script)
+        XCTAssertEqual(try JSONValue.decode(Data(XCTUnwrap(script.files).utf8)), .object(["media/0": image]))
+        XCTAssertEqual(try JSONValue.decode(Data(XCTUnwrap(script.ui).utf8)), ui)
+        XCTAssertNotNil(shown.document(in: nil).tree(), "its render is drawn at once")
+        // The first contract's name is no longer read.
+        XCTAssertNil(try widget(["script": .object(["code": .string("x"), "ui": ui, "images": .object(["media/0": image])])]).script?.files)
+    }
+
     func testAScriptsCardStandsInForTheServersAndTheSidebarKeepsItsOwn() throws {
         func card(_ words: String) -> GenUIRenderDocument {
             GenUIRenderDocument(fallback: "", root: "t", elements: ["t": .object(["type": .string("text"), "props": .object(["spans": .array([.object(["text": .string(words)])])])])])
