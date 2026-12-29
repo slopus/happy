@@ -376,7 +376,7 @@ internal fun LayoutTilesCard(item: AgentHomeItem.Tiles, layout: HomeLayout, open
         Layout(
             content = {
                 for (row in item.rows) key(row.key) {
-                    LayoutTile(row, layout, openers, selected != null && row.asTile().panelKey() == selected, large) { null }
+                    LayoutTile(row, layout, openers, selected != null && row.asTile().panelKey() == selected, large) { glides[row.key]?.to?.width?.roundToInt() }
                 }
             },
             modifier = Modifier.fillMaxWidth(),
