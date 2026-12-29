@@ -103,6 +103,7 @@ import com.slopus.happy.ui.components.HomeCardSpec
 import com.slopus.happy.ui.components.HomeCardTags
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
+import com.slopus.happy.ui.components.Unlit
 import com.slopus.happy.ui.components.Octicon
 import com.slopus.happy.ui.components.RemoteImage
 import com.slopus.happy.ui.components.ShimmerSpec
@@ -696,40 +697,42 @@ fun LazyListScope.agentHomeRows(
             placementSpec = tween<IntOffset>(HomeCardSpec.MOVE_MS).takeUnless { away },
             fadeOutSpec = tween<Float>(140).takeUnless { away },
         )).homeLayoutSwipe(layout)
-        when (item) {
-            is AgentHomeItem.Gap -> if (item.section.titled) {
-                Column(motion.contentMaxWidth(LocalWindowLayout.current).testTag(AgentHomeTags.row(item.key))) {
-                    if (item.spaced) Spacer(Modifier.height(gapHeight(item.first, tight = false)))
-                    HomeSectionTitle(item.section, adds)
+        Unlit(away) {
+            when (item) {
+                is AgentHomeItem.Gap -> if (item.section.titled) {
+                    Column(motion.contentMaxWidth(LocalWindowLayout.current).testTag(AgentHomeTags.row(item.key))) {
+                        if (item.spaced) Spacer(Modifier.height(gapHeight(item.first, tight = false)))
+                        HomeSectionTitle(item.section, adds)
+                    }
+                } else {
+                    Spacer(
+                        motion
+                            .contentMaxWidth(LocalWindowLayout.current)
+                            .height(gapHeight(item.first, tight = false))
+                            .testTag(AgentHomeTags.row(item.key)),
+                    )
                 }
-            } else {
-                Spacer(
-                    motion
-                        .contentMaxWidth(LocalWindowLayout.current)
-                        .height(gapHeight(item.first, tight = false))
-                        .testTag(AgentHomeTags.row(item.key)),
+                // Drawn from what its line shows: a change to nothing on it composes nothing.
+                is AgentHomeItem.Row -> AgentHomeCardRow(
+                    item.drawn(),
+                    motion,
+                    selected != null && selected == item.row.panelKey(), AgentHomeTags.row(item.key),
+                    onOpen, onOpenArtifacts, onOpenSurface, onHold, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging, onOpenInbox = onOpenInbox,
+                    onOpenAutomations = onOpenAutomations,
+                    onOpenWidgets = onOpenWidgets,
+                    selectedKey = selected,
+                    onArchive = onArchive,
+                    onArchiveWorkspace = onArchiveWorkspace,
+                    glides = !reduceMotion,
+                    // The carried entry's own row keeps its room, empty, where it will land: the card's ground is drawn behind every row ([HomeLayout.grounds]), so it never covers one that glides past.
+                    shows = if (away) ({ layout?.shown(item.key) ?: 1f }) else OPAQUE,
+                    ground = if (away) ({ if (layout?.carry?.widget != null) layout.shown(item.key) else 0f }) else OPAQUE,
                 )
+                is AgentHomeItem.Card -> LayoutWidgetCard(item, layout, motion) { onOpenWidgets(item.row.widget.id) }
+                is AgentHomeItem.LayoutGap -> LayoutGapRoom(item, layout, motion)
+                is AgentHomeItem.LayoutEmpty -> if (layout != null) LayoutEmptyCard(item, layout, motion.graphicsLayer { alpha = layout.shown(item.key) })
+                is AgentHomeItem.Tiles -> if (layout != null) LayoutTilesCard(item, layout, openers, selected, motion)
             }
-            // Drawn from what its line shows: a change to nothing on it composes nothing.
-            is AgentHomeItem.Row -> AgentHomeCardRow(
-                item.drawn(),
-                motion,
-                selected != null && selected == item.row.panelKey(), AgentHomeTags.row(item.key),
-                onOpen, onOpenArtifacts, onOpenSurface, onHold, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging, onOpenInbox = onOpenInbox,
-                onOpenAutomations = onOpenAutomations,
-                onOpenWidgets = onOpenWidgets,
-                selectedKey = selected,
-                onArchive = onArchive,
-                onArchiveWorkspace = onArchiveWorkspace,
-                glides = !reduceMotion,
-                // The carried entry's own row keeps its room, empty, where it will land: the card's ground is drawn behind every row ([HomeLayout.grounds]), so it never covers one that glides past.
-                shows = if (away) ({ layout?.shown(item.key) ?: 1f }) else OPAQUE,
-                ground = if (away) ({ if (layout?.carry?.widget != null) layout.shown(item.key) else 0f }) else OPAQUE,
-            )
-            is AgentHomeItem.Card -> LayoutWidgetCard(item, layout, motion) { onOpenWidgets(item.row.widget.id) }
-            is AgentHomeItem.LayoutGap -> LayoutGapRoom(item, layout, motion)
-            is AgentHomeItem.LayoutEmpty -> if (layout != null) LayoutEmptyCard(item, layout, motion.graphicsLayer { alpha = layout.shown(item.key) })
-            is AgentHomeItem.Tiles -> if (layout != null) LayoutTilesCard(item, layout, openers, selected, motion)
         }
     }
 }

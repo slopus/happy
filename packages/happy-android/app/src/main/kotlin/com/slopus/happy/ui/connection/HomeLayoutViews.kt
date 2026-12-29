@@ -25,6 +25,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +79,7 @@ import com.slopus.happy.ui.components.HomeCardSpec
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.StatusDot
+import com.slopus.happy.ui.components.Unlit
 import com.slopus.happy.ui.components.shows
 import com.slopus.happy.ui.home.BlockedDotColor
 import com.slopus.happy.ui.home.UnreadDotColor
@@ -376,7 +378,8 @@ internal fun LayoutTilesCard(item: AgentHomeItem.Tiles, layout: HomeLayout, open
         Layout(
             content = {
                 for (row in item.rows) key(row.key) {
-                    LayoutTile(row, layout, openers, selected != null && row.asTile().panelKey() == selected, large) { glides[row.key]?.to?.width?.roundToInt() }
+                    val away by remember(layout, row.key) { derivedStateOf { layout.hides(row.key) } }
+                    Unlit(away) { LayoutTile(row, layout, openers, selected != null && row.asTile().panelKey() == selected, large) { glides[row.key]?.to?.width?.roundToInt() } }
                 }
             },
             modifier = Modifier.fillMaxWidth(),

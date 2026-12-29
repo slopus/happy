@@ -23,8 +23,9 @@ import com.slopus.happy.ui.theme.HappyTheme
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.graphicsLayer
 
 object HomeCardTags {
@@ -51,16 +52,17 @@ object HomeCardSpec {
 
 private val OPAQUE: () -> Float = { 1f }
 
-/**
- * [amount] (0 to 1) of what it is on shows, read as it is drawn. At none it is
- * drawn still, a speck too faint to see: undrawn, a hold's light on it would
- * wait, and show as it comes back.
- */
-fun Modifier.shows(amount: () -> Float): Modifier = this
-    .graphicsLayer { alpha = maxOf(amount(), FAINTEST) }
-    .drawWithContent { if (amount() > 0f) drawContent() else clipRect(right = 1f, bottom = 1f) { this@drawWithContent.drawContent() } }
+/** [amount] (0 to 1) of what it is on shows, read as it is drawn. */
+fun Modifier.shows(amount: () -> Float): Modifier = graphicsLayer { alpha = amount() }
 
-private const val FAINTEST = 1f / 255
+/**
+ * [content], with no light of a press on it while it is [away]. One it had as
+ * it went would wait undrawn, and flash as it comes back.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Unlit(away: Boolean, content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalRippleConfiguration provides if (away) null else LocalRippleConfiguration.current, content = content)
 
 /**
  * Where a row stands in its card (iOS's HomeCardPlace): the [first]

@@ -6,8 +6,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.runtime.CompositionLocalProvider
@@ -668,11 +666,10 @@ class HomeCarryTest {
         assertEquals("row to row: $counts", listOf(1), counts.distinct())
     }
 
-    @OptIn(ExperimentalMaterial3Api::class)
     /** The frame the picture goes, the list draws the very same thing: a row, a small icon and a large avatar. */
     @Test fun handingOverChangesNothingOnScreen() {
-        // The light of a press runs on Android's own clock, not the test's.
-        home { content -> CompositionLocalProvider(LocalRippleConfiguration provides null, content = content) }
+        // With its press's light too, which runs on Android's own clock, not the test's: none is left waiting on the row.
+        home()
         fun shot() = rule.onNode(hasTestTag(AgentHomeTags.LIST)).captureToImage().toPixelMap()
         fun check(name: String, start: Offset, vararg legs: Pair<Offset, Int>) {
             var with: PixelMap? = null
