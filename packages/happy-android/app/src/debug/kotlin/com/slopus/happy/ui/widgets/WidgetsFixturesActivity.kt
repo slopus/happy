@@ -137,6 +137,8 @@ class WidgetsFixturesActivity : ComponentActivity() {
         val scope = MainScope()
         val widgets = MutableStateFlow<WidgetsState?>(null)
         var pages: WidgetPages? = null
+        /** The latest activity's, so that none before it is held on to. */
+        var read: () -> Unit = {}
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -149,11 +151,13 @@ class WidgetsFixturesActivity : ComponentActivity() {
         if (intent.getBooleanExtra("widgets.fresh", false)) directory.deleteRecursively()
         val client = AgentClient(server, TOKEN)
         val seal = WriteSeal()
+        held.read = ::read
+        val reread: () -> Unit = { kept?.read?.invoke() }
         val ask: suspend (String) -> ByteArray = { client.send("GET", it).body }
         val warn = { message: String, e: Throwable? -> Log.i(TAG, "$message: $e"); Unit }
         val preambles = WidgetTexts(WidgetTexts.PREAMBLES, directory.resolve("preambles"), seal, ask, ::read, warn)
-        val styles = WidgetTexts(WidgetTexts.PAGE_STYLES, directory.resolve("styles"), seal, ask, ::read, warn)
-        val files = WidgetFiles(directory.resolve("files"), seal, PictureQueue(), ask, ::read, log = warn)
+        val styles = WidgetTexts(WidgetTexts.PAGE_STYLES, directory.resolve("styles"), seal, ask, reread, warn)
+        val files = WidgetFiles(directory.resolve("files"), seal, PictureQueue(), ask, reread, log = warn)
         val pages = held.pages ?: WidgetPages(client, styles, widgets, files::read).also { held.pages = it; held.scope.launch { it.follow() } }
         val scripts = WidgetScripts(::timed, widgets, preambles::text)
         lifecycleScope.launch { scripts.follow() }

@@ -4889,7 +4889,8 @@ docs/genui/RENDER.md (Animated pictures, Web pages) are the contract.
   its widget is deleted, its file is replaced or the session closes. `HoldsWidgetPages`
   at the app's root gives it the activity's window; one made anew takes the
   pages over, and between two they hold the application's context. Paused only
-  with the whole app. A renderer the system took is loaded again in place,
+  with the whole app. A card carried over home is a picture (`LocalPageStills`): its
+  page stays in the row, a still of it shows. A renderer the system took is loaded again in place,
   when next seen. A theme change reaches a running page, drawn anew only
   where its WebView doesn't take it up. Tests: `WidgetPagesTest`; on a device,
   `WidgetsFixturesActivity` with `widgets.state`.

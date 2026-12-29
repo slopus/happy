@@ -3,6 +3,8 @@ package com.slopus.happy.ui.widgets
 import android.app.Activity
 import android.content.Context
 import android.content.MutableContextWrapper
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
@@ -15,6 +17,8 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -83,7 +87,7 @@ internal interface PageEngine {
  * A server's widgets' web pages that run, one [WidgetPages] per
  * [com.slopus.happy.agent.AgentSession]. A page once started belongs here and
  * not to the card that shows it: a list that lets go of the card, a card
- * carried elsewhere, another screen over it, all leave the same WebView
+ * moved, another screen over it, all leave the same WebView
  * running with everything it holds, parked in the window ([PageParking])
  * until its spot draws it again.
  *
@@ -117,6 +121,9 @@ class WidgetPages internal constructor(
     /** The page at [key], as it was left or to be started; null once the session has closed. */
     internal fun page(key: Key): Kept? = if (closed) null else kept.getOrPut(key) { Kept(key) }
 
+    /** The page at [key] if there is one, starting none. */
+    internal fun running(key: Key): Kept? = kept[key]
+
     /** Ends the pages [widgets] no longer has, and every page when cancelled. */
     internal suspend fun follow() {
         try {
@@ -140,7 +147,7 @@ class WidgetPages internal constructor(
         /** Whether there is something of its own to show. */
         var drawn by mutableStateOf(false)
             private set
-        /** The cards showing it, the latest last, which has it: a card carried over home and the row it left are both there. */
+        /** The cards showing it, the latest last, which has it: a chat open twice in the stack, or home under the drawer. */
         private val slots = ArrayList<PageSlot>()
         private val shown = MutableStateFlow(false)
         @Volatile private var job: Job? = null
@@ -185,6 +192,16 @@ class WidgetPages internal constructor(
             if (!slots.remove(slot)) return
             shown.value = slots.isNotEmpty()
             place()
+        }
+
+        /** What it shows now, for a picture of its card. */
+        fun still(): ImageBitmap? {
+            val view = drawing?.view?.takeIf { drawn && it.width > 0 && it.height > 0 } ?: return null
+            return runCatching { Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { bitmap ->
+                val canvas = Canvas(bitmap)
+                canvas.translate(-view.scrollX.toFloat(), -view.scrollY.toFloat())
+                view.draw(canvas)
+            }.asImageBitmap() }.getOrNull()
         }
 
         private fun place() {

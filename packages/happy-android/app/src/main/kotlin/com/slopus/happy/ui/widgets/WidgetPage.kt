@@ -17,6 +17,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -29,9 +30,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.viewinterop.AndroidView
@@ -59,6 +62,9 @@ import kotlinx.coroutines.delay
 /** What a hold on a page asks of what it stands in (home's menu for the widget); null holds select text, as a page's do. */
 val LocalWidgetHold = staticCompositionLocalOf<(() -> Unit)?> { null }
 
+/** Whether cards here are pictures of ones that stand elsewhere, as a carried one is: their pages stay where they are, and a still of each shows. */
+val LocalPageStills = staticCompositionLocalOf { false }
+
 /**
  * The web page [file] of [widget], in the box it is given (happy-cluster's
  * RENDER.md, Web pages); [title] on the placeholder until it draws, and where
@@ -81,6 +87,11 @@ fun WidgetPage(widget: Widget, file: String, title: String, host: WidgetHost, sp
     key(pages, widget.id, digest, spot) {
         val twin = remember { twins.take(digest) }
         DisposableEffect(Unit) { onDispose { twins.leave(digest, twin) } }
+        if (LocalPageStills.current) {
+            val still = remember { pages.running(WidgetPages.Key(widget.id, digest, spot, twin))?.still() }
+            if (still == null) HtmlPlaceholder(title) else Image(still, null, Modifier.fillMaxSize(), Alignment.TopStart, ContentScale.None)
+            return@key
+        }
         val page = remember { pages.page(WidgetPages.Key(widget.id, digest, spot, twin)) }
         if (page == null) HtmlPlaceholder(title) else Page(page, title, onOpen)
     }

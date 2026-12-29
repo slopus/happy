@@ -3,6 +3,7 @@ package com.slopus.happy.ui.widgets
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.Canvas
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -51,6 +53,7 @@ class WidgetPagesTest {
     private class Fake(context: Context, val events: PageEngine.Events) : View(context), PageEngine.Drawing {
         var departures = 0
         var loads = 0
+        var drawn = 0
         var released = false
         var running: Boolean? = null
         val themes = mutableListOf<Boolean>()
@@ -60,6 +63,7 @@ class WidgetPagesTest {
         override fun run(running: Boolean) { this.running = running }
         override fun contextChanged(dark: Boolean, onKept: (Boolean) -> Unit) { themes += dark; onKept(follows) }
         override fun release() { released = true }
+        override fun draw(canvas: Canvas) { super.draw(canvas); if (!canvas.isHardwareAccelerated) drawn++ }
         override fun onDetachedFromWindow() { super.onDetachedFromWindow(); departures++ }
         val parked get() = parent is PageParking
         val inCard get() = parent is PageHolder && !parked
@@ -97,6 +101,7 @@ class WidgetPagesTest {
     private var order by mutableStateOf((0 until 12).map { "w$it" })
     private var dark by mutableStateOf(false)
     private var spots by mutableStateOf(listOf("page"))
+    private var picture by mutableStateOf(false)
     private val list = LazyListState()
 
     private fun show(vararg widgets: Widget) {
@@ -104,6 +109,7 @@ class WidgetPagesTest {
         rule.setContent {
             HappyTheme(if (dark) ThemePreference.Dark else ThemePreference.Light) {
                 HoldsWidgetPages()
+                if (picture) CompositionLocalProvider(LocalPageStills provides true) { WidgetCard(widgets[0], host = host) }
                 Column {
                     for (spot in spots) Box(Modifier.weight(1f)) {
                         LazyColumn(state = if (spot == "page") list else LazyListState()) {
@@ -166,6 +172,20 @@ class WidgetPagesTest {
         rule.runOnIdle { spots = listOf("page") }
         rule.waitForIdle()
         assertEquals("the other spot's wait for it", 2, engine.made.count { it.parked })
+    }
+
+    @Test fun aPictureOfACardLeavesItsPageWhereItIs() {
+        show(widget("w0"))
+        val page = engine.made.single()
+        val slot = page.parent
+        rule.runOnIdle { picture = true }
+        rule.waitForIdle()
+        assertSame("not taken for the picture", slot, page.parent)
+        assertEquals("drawn for it", 1, page.drawn)
+        rule.runOnIdle { picture = false }
+        rule.waitForIdle()
+        assertSame(slot, page.parent)
+        assertEquals(1, engine.made.size)
     }
 
     @Test fun onlyADeletedWidgetAnotherFileOrTheSessionsEndEndsIt() {
