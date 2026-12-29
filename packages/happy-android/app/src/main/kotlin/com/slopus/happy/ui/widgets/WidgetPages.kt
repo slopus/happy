@@ -150,7 +150,7 @@ class WidgetPages internal constructor(
         private var drawnAt = 0L
 
         fun start() {
-            if (job != null || ended) return
+            if (job != null || ended || closed) return
             job = scope.launch {
                 try {
                     PageWindow.add(this@Kept)
@@ -182,8 +182,6 @@ class WidgetPages internal constructor(
             if (!slots.remove(slot)) return
             shown.value = slots.isNotEmpty()
             place()
-            // Never on screen: nothing to keep.
-            if (slots.isEmpty() && job == null) kept.remove(key, this)
         }
 
         private fun place() {
@@ -195,7 +193,7 @@ class WidgetPages internal constructor(
             val route = engine.route(client, key.widget, html) ?: awaitCancellation()
             this.route = route
             // The session may have closed on another thread meanwhile.
-            if (ended) return
+            if (ended || closed) return
             var attempt = 0
             while (true) {
                 val window = PageWindow.current.first { it != null }!!

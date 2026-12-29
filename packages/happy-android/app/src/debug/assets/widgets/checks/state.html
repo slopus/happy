@@ -8,14 +8,16 @@
 <div id="list"></div>
 <script>
   // All it knows is in this document: loaded again, it is another page.
-  const id = crypto.randomUUID().slice(0, 8), at = name => document.getElementById(name);
-  let ticks = 0, count = 0;
+  const id = Math.random().toString(16).slice(2, 10).padEnd(8, "0"), at = name => document.getElementById(name);
+  let ticks = 0, count = 0, frames = 0;
+  const frame = () => { frames++; requestAnimationFrame(frame); };
+  frame();
   at("who").textContent = id;
   at("list").innerHTML = Array.from({ length: 40 }, (_, i) => `<div>Line ${i + 1}</div>`).join("");
   at("add").onclick = () => { at("count").textContent = ++count; };
   setInterval(() => {
     at("ticks").textContent = ++ticks;
     const dark = matchMedia("(prefers-color-scheme: dark)").matches;
-    console.log(`state ${id} ticks=${ticks} count=${count} scroll=${Math.round(at("list").scrollTop)} text=${at("text").value} ${document.visibilityState} ${dark ? "dark" : "light"} ${innerWidth}x${innerHeight}`);
+    console.log(`state ${id} ticks=${ticks} frames=${frames} count=${count} scroll=${Math.round(at("list").scrollTop)} text=${at("text").value} ${document.visibilityState} ${dark ? "dark" : "light"} ${innerWidth}x${innerHeight}`);
   }, 1000);
 </script>

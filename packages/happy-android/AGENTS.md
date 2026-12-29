@@ -4876,11 +4876,23 @@ docs/genui/RENDER.md (Animated pictures, Web pages) are the contract.
   The proxy override takes those origins alone, so pages on home leave other
   WebViews the phone's network. No storage, cookies, cache, windows,
   dialogs, downloads or WebRTC, and no JavaScript interface: never add one. A
-  tapped link goes where an `open` action would. It is paused off screen
-  (`onPause`: no frames, slow timers, but its Web Workers run on); another
-  theme draws it anew, as a WebView's is fixed. Where the phone's
+  tapped link goes where an `open` action would. Where the phone's
   WebView lacks a feature this needs (`WidgetPageView.supported`), while it
   loads and where it can't, its title stands in the same box.
+- **A page that started is never unloaded for being out of sight** (Steve's
+  rule, desktop the same). `WidgetPages`, one per `AgentSession`, owns the
+  running WebViews; a card's `PageSlot` only borrows one, by widget, digest,
+  the card's `spot` (the Widgets page, the sidebar, a chat's row) and which of
+  the card's pages it is. With no card to show it, it waits in `PageParking`,
+  a view in the same window past its edge, moved there without being detached
+  from the window, which would blank it. No timer and no limit: it ends when
+  its widget is deleted, its file is replaced or the session closes. `HoldsWidgetPages`
+  at the app's root gives it the activity's window; one made anew takes the
+  pages over, and between two they hold the application's context. Paused only
+  with the whole app. A renderer the system took is loaded again in place,
+  when next seen. A theme change reaches a running page, drawn anew only
+  where its WebView doesn't take it up. Tests: `WidgetPagesTest`; on a device,
+  `WidgetsFixturesActivity` with `widgets.state`.
 - **Base styles** (`Widget.pageStyle`): a `WidgetTexts` of
   `/v0/widgets/page-styles/<hash>`, put before the file. The app ships none.
   A drawn page is not loaded again for a new hash; one that can't be read yet
