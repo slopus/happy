@@ -54,7 +54,7 @@ final class Session {
     /// What the controls permissions decide follow: a computer gates nothing.
     var gate: RoleGate { isCloud ? .cloud(permissions) : .open }
     /// The widgets' scripts running for this server.
-    let scripts = WidgetScripts()
+    let scripts: WidgetScripts
     let engine: SyncEngine
     let client: AgentClient
     let store: Store
@@ -266,6 +266,11 @@ final class Session {
         let offline = engine.offline
         self.offline = offline
         Task.detached(priority: .utility) { OfflineFile.removeLegacy(accountID) }
+        scripts = WidgetScripts(preambles: WidgetPreambles(
+            offline: offline,
+            download: { try await client.widgetPreamble($0) },
+            reread: { [widgets = engine.widgets] in await widgets.resync() }
+        ))
         store = engine.spaces
         images = Images(client: client, offline: offline, cloud: isCloud)
         warm = WarmChats(client: client, store: store, syntax: syntax, persistence: engine)

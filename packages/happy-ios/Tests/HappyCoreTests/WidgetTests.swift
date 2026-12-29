@@ -1,4 +1,6 @@
 import Foundation
+import HappyCrypto
+import HappyTestSupport
 import HappyWire
 import XCTest
 @testable import HappyCore
@@ -129,6 +131,73 @@ final class WidgetTests: XCTestCase {
         let picture = render(#"{"type":"image","props":{"file":"media/0","width":4,"height":2}}"#)
         XCTAssertNil(WidgetScript.card(picture, pictures: []), "a picture the widget doesn't hold")
         XCTAssertNil(WidgetScript.card("not json", pictures: []))
+    }
+
+    private static func hash(_ text: String) -> String { Hashing.sha256(Data(text.utf8)).map { String(format: "%02x", $0) }.joined() }
+
+    func testAPreambleIsNamedByAHashAndNothingElse() throws {
+        let hash = Self.hash("x")
+        XCTAssertEqual(try widget(["preamble": .string(hash)]).preamble, hash)
+        for strange in ["", "../../drafts.json", hash.uppercased(), String(hash.dropLast()), hash + "0"] {
+            XCTAssertNil(try widget(["preamble": .string(strange)]).preamble)
+        }
+    }
+
+    /// A deploy changes the preamble and no version, and announces nothing.
+    func testTheLibraryTakesAChangedPreambleAtTheSameVersion() async throws {
+        let routes = FakeWidgetRoutes(), library = WidgetLibrary(routes: routes, makeID: { "m" })
+        let old = Self.hash("old"), new = Self.hash("new")
+        await routes.set([try widget(["preamble": .string(old)])])
+        await library.start()
+        var held = await library.current.widgets.first?.preamble
+        XCTAssertEqual(held, old)
+        await routes.set([try widget(["preamble": .string(new)])])
+        await library.resync()
+        held = await library.current.widgets.first?.preamble
+        XCTAssertEqual(held, new)
+    }
+
+    func testAPreambleIsKeptOnDiskCheckedAndTheOldestDropped() async throws {
+        actor Server {
+            var asked = 0
+            var bytes: [String: Data] = [:]
+            func put(_ name: String, _ text: String) { bytes[name] = Data(text.utf8) }
+            func get(_ hash: String) -> Data? { asked += 1; return bytes[hash] }
+        }
+        let folder = TestScratch.directory.appendingPathComponent("preambles-\(UUID())"), server = Server()
+        func opened() -> WidgetPreambles { WidgetPreambles(offline: OfflineFile(directory: folder), download: { await server.get($0) }, reread: {}) }
+        let one = Self.hash("one")
+        var answer = await opened().read(one)
+        XCTAssertEqual(answer, .gone)
+        await server.put(one, "two")
+        answer = await opened().read(one)
+        XCTAssertEqual(answer, .failed, "not what the hash names")
+        await server.put(one, "one")
+        answer = await opened().read(one)
+        XCTAssertEqual(answer, .text("one"))
+        answer = await opened().read(one)
+        XCTAssertEqual(answer, .text("one"))
+        var asked = await server.asked
+        XCTAssertEqual(asked, 3, "the last from disk")
+
+        // Changed on disk: refused, downloaded again and put right.
+        let file = folder.appendingPathComponent("widget-preambles/\(one)")
+        try Data("oops".utf8).write(to: file)
+        answer = await opened().read(one)
+        XCTAssertEqual(answer, .text("one"))
+        XCTAssertEqual(try Data(contentsOf: file), Data("one".utf8))
+        asked = await server.asked
+        XCTAssertEqual(asked, 4)
+
+        // The last few used stay.
+        for index in 0..<5 {
+            let text = "next \(index)"
+            await server.put(Self.hash(text), text)
+            _ = await opened().read(Self.hash(text))
+            _ = await opened().read(one)
+        }
+        let kept = try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path)
+        XCTAssertEqual(Set(kept), Set([one] + (2..<5).map { Self.hash("next \($0)") }))
     }
 
     func testAListIsNewestUpdatedFirst() {

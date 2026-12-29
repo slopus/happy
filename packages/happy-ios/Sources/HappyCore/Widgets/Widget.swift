@@ -22,10 +22,14 @@ public struct Widget: Equatable, Sendable, Identifiable {
     public var digests: [String: String]
     /// The code that runs on this phone and changes the card, where it has one.
     public var script: WidgetScript?
+    /// The SHA-256 of the code its server has run before a script
+    /// (`WidgetPreambles`); nil from a server that names none, whose scripts
+    /// can't run. A deploy changes it and leaves `version` as it was.
+    public var preamble: String?
     /// What its running script draws now (`WidgetScripts`), in place of the
     /// server's card; nil on every widget as it is read.
     public var live: Live?
-    /// Changes on every write.
+    /// Changes on every write of the widget, by its owner agent.
     public var version: String
     public var ownerAgentId: String
     public var createdByUserId: String?
@@ -33,10 +37,10 @@ public struct Widget: Equatable, Sendable, Identifiable {
     public var updatedAt: Double
 
     public init(id: String, name: String, description: String = "", document: GenUIRenderDocument, renders: [Place: GenUIRenderDocument] = [:], pictures: [String: GenUIPicture] = [:],
-                digests: [String: String] = [:], script: WidgetScript? = nil, version: String, ownerAgentId: String = "", createdByUserId: String? = nil,
+                digests: [String: String] = [:], script: WidgetScript? = nil, preamble: String? = nil, version: String, ownerAgentId: String = "", createdByUserId: String? = nil,
                 createdAt: Double = 0, updatedAt: Double = 0) {
         self.id = id; self.name = name; self.description = description; self.document = document; self.renders = renders; self.pictures = pictures
-        self.digests = digests; self.script = script; self.version = version; self.ownerAgentId = ownerAgentId; self.createdByUserId = createdByUserId
+        self.digests = digests; self.script = script; self.preamble = preamble; self.version = version; self.ownerAgentId = ownerAgentId; self.createdByUserId = createdByUserId
         self.createdAt = createdAt; self.updatedAt = updatedAt
     }
 
@@ -126,7 +130,7 @@ public struct Widget: Equatable, Sendable, Identifiable {
             let own = GenUIMessage.document(sent, pictures: Set(pictures.keys))
             if own.tree() != nil, !own.isForm { renders[place] = own }
         }
-        return Widget(id: id, name: name, description: value["description"]?.stringValue ?? "", document: document, renders: renders, pictures: pictures, digests: digests, script: script,
+        return Widget(id: id, name: name, description: value["description"]?.stringValue ?? "", document: document, renders: renders, pictures: pictures, digests: digests, script: script, preamble: value["preamble"]?.stringValue.flatMap { WidgetPreambles.names($0) ? $0 : nil },
                       version: version, ownerAgentId: value["ownerAgentId"]?.stringValue ?? "", createdByUserId: value["createdByUserId"]?.stringValue,
                       createdAt: value["createdAt"]?.numberValue ?? 0, updatedAt: value["updatedAt"]?.numberValue ?? 0)
     }

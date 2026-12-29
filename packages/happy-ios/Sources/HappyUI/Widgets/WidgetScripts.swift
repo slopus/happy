@@ -7,18 +7,22 @@ import UIKit
 /// many places show it, each on a thread of its own (`WidgetCore`). It
 /// starts when its widget is first seen, is held while the widget can't be
 /// seen or the app is in the background, and ends when the widget has a new
-/// version, is deleted, or its session stops. What it draws takes the place
+/// version, is deleted, or its session stops. Its server's preamble
+/// (`WidgetPreambles`) runs before it: until that is on this phone the
+/// server's card stays, and a new one counts from the next start. What it draws takes the place
 /// of the server's card in every widget handed through `showing`.
 @MainActor
 final class WidgetScripts {
     @MainActor private final class Run {
         let version: String
+        let preamble: String
         var program: (any WidgetProgram)?
         var live: Widget.Live
         var paused = false
 
-        init(version: String, live: Widget.Live) {
+        init(version: String, preamble: String, live: Widget.Live) {
             self.version = version
+            self.preamble = preamble
             self.live = live
         }
     }
@@ -57,6 +61,15 @@ final class WidgetScripts {
     private nonisolated static let log = Logger(subsystem: "com.slopus.happy", category: "widget-scripts")
     private static var serial = 0
     private let start: WidgetProgramStart?
+    private let preambles: WidgetPreambles
+    private let wait: (Int) -> Duration
+    /// The preambles read, by hash.
+    private var ready: [String: String] = [:]
+    /// Those widgets on screen wait for, and the one task that reads each.
+    private var wanted: Set<String> = []
+    private var reading: [String: Task<Void, Never>] = [:]
+    /// Those that couldn't be read: how often in a row, and when to try again.
+    private var failures: [String: (count: Int, next: ContinuousClock.Instant)] = [:]
     private var runs: [String: Run] = [:]
     private var watchers: [UUID: (String) -> Void] = [:]
     private let seats = NSHashTable<WidgetSeat>.weakObjects()
@@ -65,9 +78,11 @@ final class WidgetScripts {
     private var stopped = false
     private var observers: [any NSObjectProtocol] = []
 
-    /// `start`: what runs a script; nil runs none.
-    init(start: WidgetProgramStart? = WidgetCore.start) {
+    /// `start`: what runs a script; nil runs none. `wait`: how long after so many failures a preamble is asked for again.
+    init(preambles: WidgetPreambles, start: WidgetProgramStart? = WidgetCore.start, wait: @escaping (Int) -> Duration = WidgetPreambles.wait) {
+        self.preambles = preambles
         self.start = start
+        self.wait = wait
         guard start != nil else { return }
         observers = [(UIApplication.didEnterBackgroundNotification, true), (UIApplication.willEnterForegroundNotification, false)].map { name, away in
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -97,7 +112,7 @@ final class WidgetScripts {
         if let run = runs[widget.id], run.version == widget.version {
             widget.live = run.live
         } else {
-            widget.live = start == nil ? Widget.Live(serial: 0, document: nil, running: false, failed: true) : nil
+            widget.live = start == nil || widget.preamble == nil ? Widget.Live(serial: 0, document: nil, running: false, failed: true) : nil
         }
         return widget
     }
@@ -123,6 +138,7 @@ final class WidgetScripts {
     func stop() {
         stopped = true
         for id in runs.keys { end(id) }
+        for task in reading.values { task.cancel() }
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers = []
     }
@@ -153,7 +169,20 @@ final class WidgetScripts {
                 seen[widget.id] = widget
             }
         }
-        for (id, widget) in seen where (runs[id]?.version ?? "") < widget.version { begin(widget) }
+        wanted = []
+        for (id, widget) in seen {
+            let run = runs[id]
+            if let run, run.version >= widget.version {
+                // A running script keeps the preamble it started with. One
+                // that never drew has nothing to lose to another.
+                guard run.live.failed, run.version == widget.version, run.preamble != widget.preamble else { continue }
+            } else {
+                end(id)
+            }
+            guard let hash = widget.preamble else { continue }
+            if let preamble = ready[hash] { begin(widget, after: preamble, hash) } else { wanted.insert(hash) }
+        }
+        for hash in wanted where reading[hash] == nil { read(hash) }
         for (id, run) in runs {
             let paused = seen[id] == nil
             guard run.paused != paused else { continue }
@@ -162,13 +191,40 @@ final class WidgetScripts {
         }
     }
 
+    // MARK: Preambles
+
+    /// Reads one, again and again while a widget on screen waits for it.
+    private func read(_ hash: String) {
+        reading[hash] = Task { [weak self, preambles] in
+            while true {
+                if let next = self?.failures[hash]?.next { try? await Task.sleep(until: next) }
+                guard !Task.isCancelled, self?.wanted.contains(hash) == true else { break }
+                let answer = await preambles.read(hash)
+                guard let self, !stopped else { return }
+                if case .text(let text) = answer {
+                    if ready.count >= 4 { ready = [:] }
+                    ready[hash] = text
+                    failures[hash] = nil
+                    reading[hash] = nil
+                    return settle()
+                }
+                let count = (failures[hash]?.count ?? 0) + 1
+                failures[hash] = (count, .now + wait(count))
+                Self.log.error("a widgets' preamble couldn't be read, try \(count)")
+                // A deploy changed it: the widgets name the one there is.
+                if answer == .gone { await preambles.reread() }
+            }
+            self?.reading[hash] = nil
+        }
+    }
+
     // MARK: Runs
 
-    private func begin(_ widget: Widget) {
+    private func begin(_ widget: Widget, after preamble: String, _ hash: String) {
         guard let start, let script = widget.script else { return }
         end(widget.id)
         let id = widget.id
-        let run = Run(version: widget.version, live: Widget.Live(serial: Self.next(), document: nil, running: true))
+        let run = Run(version: widget.version, preamble: hash, live: Widget.Live(serial: Self.next(), document: nil, running: true))
         runs[id] = run
         let mailbox = Mailbox()
         let pictures = Set(widget.pictures.keys)
@@ -183,7 +239,7 @@ final class WidgetScripts {
                 }
             }
         }
-        run.program = start(script.code, script.ui, script.images, { render, sidebar in
+        run.program = start(preamble, script.code, script.ui, script.images, { render, sidebar in
             tell(WidgetScript.card(render, pictures: pictures).map { whole in
                 Card(whole: whole, sidebar: sidebar.flatMap { WidgetScript.card($0, pictures: pictures) })
             })
