@@ -377,10 +377,7 @@ class HomeCarryTest {
     private fun assertNamed(name: String, tiles: List<String>, start: Offset, to: Offset, expected: List<String>) {
         val seen = tiles.associateWith { ArrayList<Pair<Int, Int>>() }
         var astray = 0f to ""
-        println("TRACE $name $start $to " + boxes())
         carry(start, to to 36, to to 18) { at ->
-            if (at == 20) println("TRACE $name rest " + layout.carry?.aim?.rest?.let { "foot ${it.foot} slots ${it.slots} below ${it.below.map { b -> b.kind to b.box }} title ${layout.sections.map { s -> s.id to s.keys }} origin ${layout.carry?.origin}" })
-            if (at % 6 == 0) println("TRACE $name $at ${layout.pose?.center} ${layout.aimed} ${layout.carry?.landing}")
             for (id in tiles) {
                 val within = hasAnyAncestor(hasTestTag(tile(id)))
                 val label = rule.onAllNodes(hasText(names.getValue(id)) and within, useUnmergedTree = true).fetchSemanticsNodes().singleOrNull() ?: continue
@@ -393,29 +390,28 @@ class HomeCarryTest {
             }
         }
         println("CARRY $name names: astray $astray, letters shown $seen")
-        println("TRACE $name end $widgets $recents")
         assertEquals(expected, widgets.last())
         assertTrue("$name: a name is $astray off its picture", astray.first <= 1f)
         for ((id, cuts) in seen) assertTrue("$name: $id's name was cut anew on the way: $cuts", cuts.size in 1..2)
     }
 
     @Test fun namesStayUnderTheirPicturesAsTwoAvatarsBecomeThree() {
-        home(listOf(list("pins", "a"), avatars("large", "f", "j")))
+        home(listOf(list("pins", "a"), avatars("large", "f", "j")), listOf("g", "h", "i", "k", "l"))
         assertNamed("two to three", listOf("f", "j"), spot("a"), spot("j", dx = 0.9f), listOf("f", "j", "a"))
     }
 
     @Test fun namesStayUnderTheirPicturesAsThreeAvatarsBecomeTwo() {
-        home(listOf(avatars("large", "f", "j", "c")))
+        home(listOf(avatars("large", "f", "j", "c")), listOf("g", "h", "i", "k", "l"))
         assertNamed("three to two", listOf("f", "j"), spot("c"), spot("h", dy = 0.05f), listOf("f", "j"))
     }
 
     @Test fun aNameStaysUnderItsPictureAsOneAvatarBecomesTwo() {
-        home(listOf(list("pins", "a"), avatars("large", "j")))
+        home(listOf(list("pins", "a"), avatars("large", "j")), listOf("g", "h", "i", "k", "l"))
         assertNamed("one to two", listOf("j"), spot("a"), spot("j", dx = 0.9f), listOf("j", "a"))
     }
 
     @Test fun aNameStaysUnderItsPictureAsTwoAvatarsBecomeOne() {
-        home(listOf(avatars("large", "j", "c")))
+        home(listOf(avatars("large", "j", "c")), listOf("g", "h", "i", "k", "l"))
         assertNamed("two to one", listOf("j"), spot("c"), spot("h", dy = 0.05f), listOf("j"))
     }
 
