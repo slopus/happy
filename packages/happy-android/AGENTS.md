@@ -4784,8 +4784,8 @@ same line, which italic leaves the same height, so nothing moves.
 
 ### Hide subtasks
 
-`sidebar.hideSubtasks` (§11), a user setting on unless explicitly `false`,
-behind `capabilities.hideSubtasksSetting` (`AgentSession.hideSubtasksAvailable`).
+`sidebar.hideSubtasks` (§11), a user setting on only when explicitly `true`,
+its switch behind `capabilities.hideSubtasksSetting` (`AgentSession.hideSubtasksAvailable`).
 On, `AgentFeed.derive(hideSubtasks = true)` draws no subtask rows;
 a parent with one at work still shows as delegating. Settings › Appearance
 has the switch (`AgentPagesTags.HIDE_SUBTASKS`), written with `setSetting`.

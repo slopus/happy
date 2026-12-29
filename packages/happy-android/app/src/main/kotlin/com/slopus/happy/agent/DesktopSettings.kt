@@ -28,10 +28,10 @@ object DesktopSettings {
     /** The value that hides ([hidden]) or shows the projects, as the desktop writes it. */
     fun projectsVisibility(hidden: Boolean): JsonObject = buildJsonObject { put("projectsHidden", hidden) }
 
-    /** Hide subtasks (docs/sidebar-folders-mentions-presence.md §11): a boolean, on unless explicitly `false`. */
+    /** Hide subtasks (docs/sidebar-folders-mentions-presence.md §11): a boolean; only an explicit `true` hides them, so unset, cleared or anything else shows them. */
     const val HIDE_SUBTASKS = "sidebar.hideSubtasks"
 
-    fun subtasksHidden(values: Map<String, JsonElement>): Boolean = values[HIDE_SUBTASKS] != JsonPrimitive(false)
+    fun subtasksHidden(values: Map<String, JsonElement>): Boolean = values[HIDE_SUBTASKS] == JsonPrimitive(true)
 
     /** Send read receipts (docs/sidebar-folders-mentions-presence.md §5.4): a boolean, on unless explicitly `false`. */
     const val SEND_RECEIPTS = "receipts.send"

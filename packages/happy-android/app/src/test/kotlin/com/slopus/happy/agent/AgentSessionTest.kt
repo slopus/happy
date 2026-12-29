@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.After
@@ -1809,6 +1810,32 @@ class AgentSessionTest {
         eventually({ session.catalog.value.pendingSettings }) { it.isEmpty() }
         assertFalse(session.projectsHidden.value)
         assertEquals("v2", session.catalog.value.settings.getValue(DesktopSettings.PROJECTS_VISIBILITY)["version"].toString().trim('"'))
+    }
+
+    /** Hidden subtasks never show for a moment: not as the first list comes, nor as the kept one is read on a cold start. */
+    @Test
+    fun hiddenSubtasksNeverShowWhileHomeLoads(): Unit = runBlocking {
+        agent.bootstrap = Wire.bootstrap(
+            bots = listOf(Wire.bot("b1", "Happy", Wire.agent("ab1", subtasks = listOf(Wire.agent("as1", title = "Review", subtask = true, parent = "ab1"))))),
+            capabilities = mapOf("hideSubtasksSetting" to true),
+            userSettings = listOf(Wire.setting(DesktopSettings.HIDE_SUBTASKS, JsonPrimitive(true), "v1")),
+        )
+        val drawn = java.util.concurrent.CopyOnWriteArrayList<List<String>>()
+        val first = sessions().session(id)!!
+        val watch = scope.launch(kotlinx.coroutines.Dispatchers.Unconfined) { first.feed.collect { feed -> if (feed.loaded) drawn += feed.conversations.map { it.agentId } } }
+        agent.frames.send(Wire.hello("c0"))
+        eventually({ first.status.value }) { it == AgentLinkStatus.Connected }
+        eventually({ first.feed.value.conversations.map { it.agentId } }) { it == listOf("ab1") }
+        eventually({ File(cacheDir, "$id.json").exists() }) { it }
+        watch.cancel()
+        first.close()
+        open.value = null
+
+        val offline = sessions { error("no network") }.session(id)!!
+        val again = scope.launch(kotlinx.coroutines.Dispatchers.Unconfined) { offline.feed.collect { feed -> if (feed.loaded) drawn += feed.conversations.map { it.agentId } } }
+        eventually({ offline.feed.value.conversations.map { it.agentId } }) { it == listOf("ab1") }
+        again.cancel()
+        assertEquals(setOf(listOf("ab1")), drawn.toSet())
     }
 
     @Test
