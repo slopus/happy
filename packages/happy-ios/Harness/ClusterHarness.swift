@@ -313,7 +313,7 @@ actor ClusterServer: AgentTransport {
         let folders = ClusterSidebarFolders.served ? ClusterSidebarFolders.items : []
         let folded = ClusterSidebarFolders.served ? ClusterSidebarFolders.held : []
         let listed = ["channel:release"] + folders + (ClusterServerProjects.served ? ["nav:projects"] : []) + made + ["task:t1", "channel:launch", "bot:cos", "channel:spec", "channel:humans", "channel:trio", "channel:seven", "channel:design"].filter { !folded.contains($0) }
-        let recent = (visited.reversed().filter { !listed.contains($0) && !pinned.contains($0) } + listed).filter { !pinned.contains($0) }
+        let recent = ClusterWidgetLife.moved((visited.reversed().filter { !listed.contains($0) && !pinned.contains($0) } + listed).filter { !pinned.contains($0) })
         // `-pinsavatars`: the bots as large avatars, above the pins.
         let avatars = ProcessInfo.processInfo.arguments.contains("-pinsavatars")
         let large = avatars ? ["bot:helper", "bot:cos"] : []
@@ -322,7 +322,7 @@ actor ClusterServer: AgentTransport {
             + recent.filter { !large.contains($0) }.enumerated().map { entry($1, nil, String(format: "r%03d", $0)) }
         let hidden = ["channel:specn", "channel:mine", "channel:jump", "channel:twin", "bot:notes"].filter { !pinned.contains($0) && !visited.contains($0) }.map { #"{"spaceId":"home","item":"\#($0)"}"# }
         let widgets = (avatars ? [#"{"id":"bots","kind":"avatars","orderKey":"0"}"#] : []) + [#"{"id":"pins","kind":"\#(icons ? "icons" : "list")","orderKey":"a"}"#]
-        return #"{"revision":\#(1 + visited.count + ClusterSidebarFolders.changes),"spaces":[{"id":"home","name":"Home","orderKey":"a","widgets":[\#(widgets.joined(separator: ","))]}],"entries":[\#(entries.joined(separator: ","))],"hidden":[\#(hidden.joined(separator: ","))],"splits":[],"folders":\#(ClusterSidebarFolders.served ? ClusterSidebarFolders.json : "[]")}"#
+        return #"{"revision":\#(1 + visited.count + ClusterSidebarFolders.changes + ClusterWidgetLife.moves.count),"spaces":[{"id":"home","name":"Home","orderKey":"a","widgets":[\#(widgets.joined(separator: ","))]}],"entries":[\#(entries.joined(separator: ","))],"hidden":[\#(hidden.joined(separator: ","))],"splits":[],"folders":\#(ClusterSidebarFolders.served ? ClusterSidebarFolders.json : "[]")}"#
     }
     /// Agent conversations take forwards too (`-agentforwards`, `ClusterAgentForwards`).
     private nonisolated var servesAgentForwards: Bool { ProcessInfo.processInfo.arguments.contains("-agentforwards") }
@@ -1050,6 +1050,11 @@ actor ClusterServer: AgentTransport {
             return ok(#"{"vault":{"id":"files","name":"Files","access":"write","defaultVault":true}}"#)
         }
         if Self.placesItems, method == "GET", path == "/v0/artifacts/gone" { return ok(#"{"code":"not_found","error":"Not found"}"#, status: 404) }
+        // `-widgetlife`: a row moved in the recents.
+        if servesSidebar, ClusterWidgetLife.served, method == "POST", path == "/v0/sidebar/entries/move", let item = sent?["item"]?.stringValue {
+            ClusterWidgetLife.moves.append((item, sent?["afterItem"]?.stringValue))
+            return ok(Self.sidebar(visited: visits))
+        }
         // A visit: every space, so no `spaceId`; answered with the sidebar after it.
         if servesSidebar, method == "POST", path == "/v0/sidebar/entries/open", sent?["spaceId"] == nil, let item = sent?["item"]?.stringValue {
             visits.append(item)
@@ -1720,6 +1725,7 @@ final class ClusterHarness {
                 await session.engine.moveServerProject(id, by: -1)
             }
             ClusterWidgets.measureIfAsked()
+            if ClusterWidgetLife.served { return await ClusterWidgetLife.run(home: home, session: session, navigation: navigation, window: window) }
             switch open {
             // `-places -open handbook|handbook:<page>|memory|memory:<entity>|files|files:<vault>`: the team's places,
             // `-table` Memory's table, `-select <entity>` one picked on its graph (`-zoom <factor>` in on it).

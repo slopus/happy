@@ -118,6 +118,8 @@ final class Session {
     private var connectionObservation: AccountsObservation?
     /// `AgentConnections.registersForPush`, as last seen.
     private var registersForPush = false
+    /// Whether its account was among the phone's, as last seen.
+    private var wasListed = false
     private var connectionFollowing: Task<Void, Never>?
     /// What home lists for this computer (`SidebarRows`), as it last came.
     private(set) var home = HomeSnapshot()
@@ -219,6 +221,7 @@ final class Session {
     /// time, and a screen still holding the session simply stops hearing.
     func stop() {
         scripts.stop()
+        widgetPages.running.stop()
         following?.cancel()
         following = nil
         // An isolated app might still be on screen during the transition
@@ -334,6 +337,11 @@ final class Session {
         registersForPush = account.agentConnections.registersForPush(accountID)
         connectionObservation = account.observeAccounts { [weak self, weak account] _ in
             guard let self, let account else { return }
+            // Signed out or removed, with nobody on its screens to say so:
+            // no widget's page goes on for whoever that was.
+            let listed = account.agentConnections.accounts.contains { $0.id == accountID }
+            if (wasListed && !listed) || account.agentConnections.signedOut(accountID) { widgetPages.running.endAll() }
+            wasListed = listed
             // Signing in again to the same server as the same person can
             // replace the grant without replacing the engine or home.
             if isCloud, onboarding.revision != account.agentConnections.signInRevision(for: accountID) {
@@ -654,6 +662,7 @@ final class Session {
         let lost = snapshot.lostContent.subtracting(home.lostContent)
         home = snapshot
         scripts.follow(snapshot.widgets)
+        widgetPages.running.follow(snapshot.widgets)
         // Out of the person's reach: no event ends a run they no longer
         // see, so what was read of its conversation is dropped.
         warm.home(snapshot)

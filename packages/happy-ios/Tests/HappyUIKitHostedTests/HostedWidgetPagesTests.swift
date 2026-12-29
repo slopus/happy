@@ -200,8 +200,8 @@ final class HostedWidgetPagesTests: XCTestCase {
     }
 
     @discardableResult
-    private func show(_ widget: Widget, in block: GenUIBlockView, width: CGFloat = 300) -> CGFloat {
-        let embed = WidgetEmbed(widget: widget, width: width, traits: GenUITraits(text: nil, displayScale: 3), served: GenUIServed(plugins: false))
+    private func show(_ widget: Widget, in block: GenUIBlockView, width: CGFloat = 300, row: String? = nil, turn: Int = 0) -> CGFloat {
+        let embed = WidgetEmbed(widget: widget, width: width, traits: GenUITraits(text: nil, displayScale: 3), served: GenUIServed(plugins: false), row: row, turn: turn)
         block.frame.size = CGSize(width: width, height: embed.height)
         block.apply(embed)
         return embed.height
@@ -462,7 +462,7 @@ final class HostedWidgetPagesTests: XCTestCase {
         let first = server.put(try Self.styles("one")), page = "<script>window.born = Math.random()</script>"
         let one = block(), two = block(at: 400)
         show(try widget(page, style: first), in: one)
-        show(try widget(page, style: first), in: two)
+        show(try widget(page, style: first), in: two, row: "two")
         let (view, web) = try await drawn(one)
         _ = try await drawn(two)
         XCTAssertEqual(server.requests("media/0"), 1, "\(server.paths)")
@@ -484,7 +484,7 @@ final class HostedWidgetPagesTests: XCTestCase {
 
         // The next page drawn has them.
         let three = block(at: 640)
-        show(try widget(page, style: next, version: "2"), in: three)
+        show(try widget(page, style: next, version: "2"), in: three, row: "three")
         let (_, later) = try await drawn(three)
         let changed = try await run(mark, in: later)
         XCTAssertEqual(changed, "two")
@@ -534,9 +534,9 @@ final class HostedWidgetPagesTests: XCTestCase {
 
     // MARK: Theme and sight
 
-    func testItFollowsTheThemeOnAClearGroundAndStopsOffScreen() async throws {
+    func testItFollowsTheThemeOnAClearGround() async throws {
         let block = block()
-        show(try widget("<script>window.ticks = 0; setInterval(() => ticks++, 20)</script>", style: server.put(try Self.styles("one"))), in: block)
+        show(try widget("x", style: server.put(try Self.styles("one"))), in: block)
         let (_, web) = try await drawn(block)
         XCTAssertFalse(web.isOpaque)
         for (style, name) in [(UIUserInterfaceStyle.dark, "true"), (.light, "false")] {
@@ -545,15 +545,193 @@ final class HostedWidgetPagesTests: XCTestCase {
         }
         let clear = try await run("return getComputedStyle(document.body).backgroundColor", in: web)
         XCTAssertEqual(clear, "rgba(0, 0, 0, 0)")
+    }
 
-        screen.scroll.contentOffset.y = 2000
-        try await until("it is held") { web.window == nil }
-        try await Task.sleep(for: .seconds(3))
+    // MARK: Its life
+
+    /// A page with an ID of its own, a count that goes on, a field and something to scroll.
+    private static let lively = """
+    <body style="background:#0a7f3f"><input id=i><div id=s style="height:60px;overflow:auto"><div style="height:900px">x</div></div>
+    <script>window.born = Math.random(); window.ticks = 0; window.frames_ = 0; setInterval(() => ticks++, 100);
+    (function f() { frames_++; requestAnimationFrame(f) })()</script>
+    """
+
+    private func lively(_ web: WKWebView) async throws -> (born: String, ticks: Int, frames: Int, field: String, scroll: String) {
+        let read = try await run("return [born, ticks, frames_, i.value, s.scrollTop].join('|')", in: web).split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+        return (read[0], Int(read[1]) ?? 0, Int(read[2]) ?? 0, read[3], read[4])
+    }
+
+    /// The middle of `view` as the screen shows it now, nothing waited for.
+    private func ground(_ view: UIView) -> [Int] {
+        let area = view.convert(CGRect(x: view.bounds.midX, y: view.bounds.maxY - 12, width: 1, height: 1), to: window)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1), format: format).image { context in
+            context.cgContext.translateBy(x: -area.minX, y: -area.minY)
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
+        }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            .draw(image.cgImage!, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return pixel.prefix(3).map(Int.init)
+    }
+
+    func testItRunsOnScrolledAwayAndWithItsCardGone() async throws {
+        let style = server.put(try Self.styles("one")), widget = try widget(Self.lively, style: style)
+        var block = block()
+        show(widget, in: block)
+        let (_, web) = try await drawn(block)
+        _ = try await run("i.value = 'typed'; s.scrollTop = 123", in: web)
+        try await Task.sleep(for: .milliseconds(300))
+        let first = try await lively(web)
+
+        // Scrolled away, its card still in the list.
+        screen.scroll.contentOffset.y = 2500
+        try await Task.sleep(for: .seconds(11))
+        XCTAssertTrue(web.window === window)
+        let away = try await lively(web)
+        XCTAssertEqual([away.born, away.field, away.scroll], [first.born, "typed", "123"])
+        XCTAssertGreaterThan(away.ticks, first.ticks + 60, "its timers go on")
+        XCTAssertGreaterThan(away.frames, first.frames + 60, "and its frames")
         screen.scroll.contentOffset.y = 0
-        try await until("it is back") { web.window != nil }
-        let ticks = Int(try await run("return ticks", in: web)) ?? 0
-        XCTAssertLessThan(ticks, 120, "150 more had it gone on")
-        try await until("it goes on") { (Int((try? await run("return ticks", in: web)) ?? "") ?? 0) > ticks + 5 }
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertGreaterThan(ground(block)[1], ground(block)[0] + 60, "drawn at once: \(ground(block))")
+
+        // The list lets go of its card.
+        block.removeFromSuperview()
+        XCTAssertTrue(web.window === window, "kept in the window")
+        XCTAssertEqual(web.bounds.size, CGSize(width: 300, height: 200), "at its size")
+        try await Task.sleep(for: .seconds(11))
+        let gone = try await lively(web)
+        XCTAssertEqual([gone.born, gone.field, gone.scroll], [first.born, "typed", "123"])
+        XCTAssertGreaterThan(gone.ticks, away.ticks + 60)
+        XCTAssertGreaterThan(gone.frames, away.frames + 60)
+
+        // Another card is made for it, elsewhere in the list.
+        block = self.block(at: 300)
+        show(widget, in: block)
+        // At once, before the card around it is drawn, and in the same place after.
+        XCTAssertTrue(block.pages["page"]?.web === web)
+        XCTAssertTrue(web.isDescendant(of: block))
+        let ahead = web.convert(web.bounds, to: block)
+        XCTAssertNil(block.built)
+        try await until("the card is drawn") { block.built?.pages.first?.node.view.map { web.isDescendant(of: $0) } == true }
+        XCTAssertEqual(web.convert(web.bounds, to: block), ahead)
+        XCTAssertEqual(block.pages["page"]?.isShown, true, "with no title first")
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertGreaterThan(ground(block)[1], ground(block)[0] + 60, "drawn at once: \(ground(block))")
+        let back = try await lively(web)
+        XCTAssertEqual([back.born, back.field, back.scroll], [first.born, "typed", "123"])
+        XCTAssertEqual(server.requests("media/0"), 1)
+    }
+
+    func testTheNextViewOfItsPlaceTakesItAndGivesItBack() async throws {
+        let widget = try widget(Self.lively, style: server.put(try Self.styles("one")))
+        let one = block()
+        show(widget, in: one)
+        let (_, web) = try await drawn(one)
+        let two = block(at: 400)
+        show(widget, in: two)
+        try await until("the next one has it") { two.pages["page"]?.web === web }
+        XCTAssertNil(one.pages["page"]?.web)
+        two.removeFromSuperview()
+        XCTAssertTrue(one.pages["page"]?.web === web)
+        XCTAssertTrue(web.isDescendant(of: one))
+    }
+
+    func testAWidgetInTwoPlacesHasAPageInEach() async throws {
+        let widget = try widget(Self.lively, style: server.put(try Self.styles("one")))
+        let one = block(), two = block(at: 400), three = block(at: 640)
+        show(widget, in: one, row: "a")
+        show(widget, in: two, row: "a", turn: 1)
+        show(widget, in: three, row: "b")
+        var born: Set<String> = []
+        for block in [one, two, three] { born.insert(try await lively(try await drawn(block).web).born) }
+        XCTAssertEqual(born.count, 3)
+        XCTAssertEqual(screen.pages.running.all.count, 3)
+    }
+
+    func testItEndsWithItsWidgetItsFileOrItsSession() async throws {
+        let style = server.put(try Self.styles("one")), first = try widget(Self.lively, style: style), next = try widget("<p>next", style: style, version: "2")
+        let running = screen.pages.running
+        running.follow(.init(loaded: true, widgets: [first]))
+        var block = block()
+        show(first, in: block)
+        weak var web = try await drawn(block).web
+
+        // Read again as it was, or not read: it stays.
+        running.follow(.init(loaded: true, widgets: [first]))
+        running.follow(.init())
+        running.follow(nil)
+        XCTAssertNotNil(block.pages["page"]?.web)
+
+        // Its file replaced: it ends as its card shows the new one.
+        running.follow(.init(loaded: true, widgets: [next]))
+        XCTAssertNotNil(block.pages["page"]?.web, "until then it is what the card shows")
+        show(next, in: block)
+        try await until("the new page is drawn") { block.pages["page"]?.isShown == true && block.pages["page"]?.source.digest != first.digests["media/0"] }
+        XCTAssertEqual(running.all.count, 1)
+        try await until("the old web view is gone") { web == nil }
+
+        // Its widget deleted while no card shows it.
+        weak var last = block.pages["page"]?.web
+        block.removeFromSuperview()
+        XCTAssertEqual(running.all.count, 1)
+        running.follow(.init(loaded: true, widgets: []))
+        XCTAssertEqual(running.all.count, 0)
+        try await until("it is gone too") { last == nil }
+
+        // The session over: gone, off its card too, and none starts again.
+        running.follow(.init(loaded: true, widgets: [first]))
+        block = self.block()
+        show(first, in: block)
+        let (view, _) = try await drawn(block)
+        running.stop()
+        XCTAssertNil(view.web)
+        XCTAssertFalse(view.isShown)
+        let again = self.block(at: 400)
+        show(first, in: again)
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(running.all.count, 0)
+        XCTAssertFalse(window.subviews.flatMap(\.subviews).contains { $0 is WKWebView })
+    }
+
+    func testAPageTheSystemEndedStartsAgainInItsPlace() async throws {
+        let widget = try widget(Self.lively, style: server.put(try Self.styles("one")))
+        let block = block()
+        show(widget, in: block)
+        let (view, web) = try await drawn(block)
+        let born = try await lively(web).born
+        // As the system ends one for memory.
+        func end(_ web: WKWebView) throws {
+            guard web.responds(to: NSSelectorFromString("_webProcessIdentifier")), let id = web.value(forKey: "_webProcessIdentifier") as? Int32, id > 0 else { throw XCTSkip("its process can't be told here") }
+            XCTAssertEqual(kill(id, SIGKILL), 0)
+        }
+        try end(web)
+        try await until("another is drawn") { view.isShown && view.web !== web }
+        let next = try await lively(try XCTUnwrap(view.web)).born
+        XCTAssertNotEqual(next, born)
+
+        // One ended out of sight is back when its card is.
+        block.removeFromSuperview()
+        let parked = try XCTUnwrap(screen.pages.running.all.first?.web)
+        try end(parked)
+        try await until("its process is gone") { screen.pages.running.all.first?.web == nil }
+        screen.scroll.addSubview(block)
+        try await until("it is drawn again") { block.pages["page"]?.isShown == true }
+    }
+
+    func testItReachesItsAPIAfterTheAppWasSuspended() async throws {
+        let block = block()
+        show(try widget("<script src='/api/v1/client.js'></script><script>window.born = Math.random()</script>", style: server.put(try Self.styles("one"))), in: block)
+        let (_, web) = try await drawn(block)
+        let born = try await run("return born", in: web)
+        await screen.pages.running.all.first?.proxy?.dropped()
+        try await Task.sleep(for: .milliseconds(200))
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        try await until("it gets through") { (try? await run("await happy.kv.set('city', 'Oslo'); return await happy.kv.get('city')", in: web)) == "Oslo" }
+        let after = try await run("return born", in: web)
+        XCTAssertEqual(after, born)
     }
 }
 
